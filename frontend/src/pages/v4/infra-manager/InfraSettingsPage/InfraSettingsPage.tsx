@@ -7,6 +7,7 @@ import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
 import { InfraVariablesPage } from "../InfraVariablesPage/InfraVariablesPage";
 import { infraHref } from "../resources/shared";
+import { AwsCredentialsSettings } from "./aws-credentials";
 import { ExecutionSettings } from "./execution";
 import { VersionControlSettings } from "./version-control";
 
@@ -33,6 +34,12 @@ export const InfraSettingsPage = () => {
           name: "Version control",
           description: "The repository every stack in this project reads its configuration from.",
           Body: VersionControlSettings
+        },
+        {
+          key: "tab-cloud-credentials",
+          name: "Cloud credentials",
+          description: "Short-lived cloud credentials runs get when they start.",
+          Body: AwsCredentialsSettings
         },
         {
           key: "tab-shared-variables",

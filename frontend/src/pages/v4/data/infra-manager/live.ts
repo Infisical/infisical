@@ -1,5 +1,7 @@
 import {
+  infraAwsCredentialActions,
   infraManagerActions,
+  useInfraAwsCredentials,
   useInfraAvailableConnections,
   useInfraBranches,
   useInfraRepositories,
@@ -14,6 +16,8 @@ export const infraManagerLive: InfraManagerAdapter = {
   useStackName: useInfraStackName,
   actions: infraManagerActions,
   useAvailableConnections: useInfraAvailableConnections,
+  useAwsCredentials: useInfraAwsCredentials,
+  awsCredentialActions: infraAwsCredentialActions,
   useRepositories: useInfraRepositories,
   useBranches: useInfraBranches
 };

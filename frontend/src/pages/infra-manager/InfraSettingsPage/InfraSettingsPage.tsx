@@ -11,6 +11,7 @@ import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/Pr
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { InfraVariablesPage } from "../InfraVariablesPage/InfraVariablesPage";
+import { AwsCredentialsSection } from "./components/AwsCredentialsSection";
 import { ExecutionSection } from "./components/ExecutionSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
@@ -42,11 +43,15 @@ export const InfraSettingsPage = () => {
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
+          <TabsTrigger value="cloud-credentials">Cloud Credentials</TabsTrigger>
           <TabsTrigger value="shared-variables">Shared Variables</TabsTrigger>
         </TabsList>
         <TabsContent value="execution">{guarded(<ExecutionSection key={projectId} />)}</TabsContent>
         <TabsContent value="version-control">
           {guarded(<VersionControlSection key={projectId} createdConnection={createdConnection} />)}
+        </TabsContent>
+        <TabsContent value="cloud-credentials">
+          <AwsCredentialsSection key={projectId} />
         </TabsContent>
         <TabsContent value="shared-variables">
           <InfraVariablesPage embedded />

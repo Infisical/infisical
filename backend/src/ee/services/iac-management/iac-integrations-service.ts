@@ -51,7 +51,7 @@ type TIacIntegrationsServiceDeps = {
   iacStackService: Pick<TIacStackService, "findStackForProject">;
   iacVcsConnectionService: TIacVcsConnectionService;
   iacExecutorService: TIacExecutorService;
-  iacCloudCredentialService: Pick<TIacCloudCredentialService, "saveCredential">;
+  iacCloudCredentialService: Pick<TIacCloudCredentialService, "authorizeSave" | "saveCredential">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findGatewayByIdentity" | "listPoolIdsForGateway">;
@@ -59,7 +59,7 @@ type TIacIntegrationsServiceDeps = {
     TGatewayAttachService,
     "assertIndividualGatewayAllowed" | "resolveAttachableGatewayFromPool"
   >;
-  connectionAccessService: Pick<TConnectionAccessService, "reveal" | "connectForProject">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "connectForProject">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -218,6 +218,7 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   const saveCloudCredential: TIacIntegrations["saveCloudCredential"] = async ({ actor, projectId, ...settings }) => {
+    await iacCloudCredentialService.authorizeSave({ actor, projectId, ...settings });
     const connectionIds = [
       ...new Set([settings.appConnectionId, ...(settings.planAppConnectionId ? [settings.planAppConnectionId] : [])])
     ];
@@ -252,17 +253,23 @@ export const iacIntegrationsServiceFactory = ({
 
   // The permission to use the app connection was checked when the credentials were saved.
   const issueAwsCredentials = async (credential: TIacJobCloudCredential): Promise<TIacJobVariable[]> => {
-    const appConnection = await connectionAccessService.reveal<TAwsConnection>(credential.appConnectionId);
+    const unusable = new BadRequestError({
+      message:
+        "The AWS connection this stack's credentials use was removed or no longer assumes a role. Choose another in Settings."
+    });
+    const summary = await connectionAccessService.findById(credential.appConnectionId);
+    // Checked on the summary so a connection the run may not use is never decrypted. One that belongs to another
+    // project is refused even though it was usable when the credentials were saved.
     if (
-      !appConnection ||
-      appConnection.app !== AppConnectionProvider.AWS ||
-      appConnection.method !== AwsConnectionMethod.AssumeRole
+      !summary ||
+      summary.app !== AppConnectionProvider.AWS ||
+      summary.method !== AwsConnectionMethod.AssumeRole ||
+      (summary.projectId && summary.projectId !== credential.projectId)
     ) {
-      throw new BadRequestError({
-        message:
-          "The AWS connection this stack's credentials use was removed or no longer assumes a role. Choose another in Settings."
-      });
+      throw unusable;
     }
+    const appConnection = await connectionAccessService.reveal<TAwsConnection>(credential.appConnectionId);
+    if (!appConnection || appConnection.method !== AwsConnectionMethod.AssumeRole) throw unusable;
     let credentials: Awaited<ReturnType<typeof assumeAwsRole>>;
     try {
       credentials = await assumeAwsRole(

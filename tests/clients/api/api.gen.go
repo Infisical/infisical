@@ -14566,6 +14566,21 @@ const (
 	ClaimIacJob200JSONResponseBodyJobSpecTypePlan  ClaimIacJob200JSONResponseBodyJobSpecType = "plan"
 )
 
+// Defines values for DeleteIacAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	DeleteIacAwsCredentials200JSONResponseBodyCredentialProviderAws DeleteIacAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
+)
+
+// Defines values for GetIacAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	GetIacAwsCredentials200JSONResponseBodyCredentialProviderAws GetIacAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
+)
+
+// Defines values for SaveIacAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	SaveIacAwsCredentials200JSONResponseBodyCredentialProviderAws SaveIacAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
+)
+
 // Defines values for ListIacStacks200JSONResponseBodyStacksEngine.
 const (
 	ListIacStacks200JSONResponseBodyStacksEngineCustom    ListIacStacks200JSONResponseBodyStacksEngine = "custom"
@@ -14702,6 +14717,21 @@ const (
 // Defines values for UpdateIacStack200JSONResponseBodyStackLock1Kind.
 const (
 	UpdateIacStack200JSONResponseBodyStackLock1KindUser UpdateIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProviderAws DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
+)
+
+// Defines values for GetIacStackAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	GetIacStackAwsCredentials200JSONResponseBodyCredentialProviderAws GetIacStackAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
+)
+
+// Defines values for SaveIacStackAwsCredentials200JSONResponseBodyCredentialProvider.
+const (
+	SaveIacStackAwsCredentials200JSONResponseBodyCredentialProviderAws SaveIacStackAwsCredentials200JSONResponseBodyCredentialProvider = "aws"
 )
 
 // Defines values for ListIacRunsParamsStatus.
@@ -52397,6 +52427,30 @@ type ClaimIacJob200JSONResponseBodyJobSpecEngine string
 // ClaimIacJob200JSONResponseBodyJobSpecType defines parameters for ClaimIacJob.
 type ClaimIacJob200JSONResponseBodyJobSpecType string
 
+// DeleteIacAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for DeleteIacAwsCredentials.
+type DeleteIacAwsCredentials200JSONResponseBodyCredentialProvider string
+
+// GetIacAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for GetIacAwsCredentials.
+type GetIacAwsCredentials200JSONResponseBodyCredentialProvider string
+
+// SaveIacAwsCredentialsJSONBody defines parameters for SaveIacAwsCredentials.
+type SaveIacAwsCredentialsJSONBody struct {
+	// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+	AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+	// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+	PlanAppConnectionId *openapi_types.UUID `json:"planAppConnectionId,omitempty"`
+
+	// Region The AWS region runs use by default, such as `us-east-1`.
+	Region string `json:"region"`
+
+	// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+	SessionDurationSeconds *int `json:"sessionDurationSeconds,omitempty"`
+}
+
+// SaveIacAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for SaveIacAwsCredentials.
+type SaveIacAwsCredentials200JSONResponseBodyCredentialProvider string
+
 // UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
 type UpdateIacSettingsJSONBody struct {
 	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
@@ -52697,6 +52751,30 @@ type UpdateIacStack200JSONResponseBodyStackLock1Kind string
 type UpdateIacStack200JSONResponseBody_Stack_Lock struct {
 	union json.RawMessage
 }
+
+// DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for DeleteIacStackAwsCredentials.
+type DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProvider string
+
+// GetIacStackAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for GetIacStackAwsCredentials.
+type GetIacStackAwsCredentials200JSONResponseBodyCredentialProvider string
+
+// SaveIacStackAwsCredentialsJSONBody defines parameters for SaveIacStackAwsCredentials.
+type SaveIacStackAwsCredentialsJSONBody struct {
+	// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+	AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+	// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+	PlanAppConnectionId *openapi_types.UUID `json:"planAppConnectionId,omitempty"`
+
+	// Region The AWS region runs use by default, such as `us-east-1`.
+	Region string `json:"region"`
+
+	// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+	SessionDurationSeconds *int `json:"sessionDurationSeconds,omitempty"`
+}
+
+// SaveIacStackAwsCredentials200JSONResponseBodyCredentialProvider defines parameters for SaveIacStackAwsCredentials.
+type SaveIacStackAwsCredentials200JSONResponseBodyCredentialProvider string
 
 // ListIacRunsParams defines parameters for ListIacRuns.
 type ListIacRunsParams struct {
@@ -68750,6 +68828,9 @@ type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
 // LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
 type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
 
+// SaveIacAwsCredentialsJSONRequestBody defines body for SaveIacAwsCredentials for application/json ContentType.
+type SaveIacAwsCredentialsJSONRequestBody SaveIacAwsCredentialsJSONBody
+
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
 type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
 
@@ -68758,6 +68839,9 @@ type CreateIacStackJSONRequestBody CreateIacStackJSONBody
 
 // UpdateIacStackJSONRequestBody defines body for UpdateIacStack for application/json ContentType.
 type UpdateIacStackJSONRequestBody UpdateIacStackJSONBody
+
+// SaveIacStackAwsCredentialsJSONRequestBody defines body for SaveIacStackAwsCredentials for application/json ContentType.
+type SaveIacStackAwsCredentialsJSONRequestBody SaveIacStackAwsCredentialsJSONBody
 
 // CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
 type CreateIacRunJSONRequestBody CreateIacRunJSONBody
@@ -129949,6 +130033,135 @@ func (c *ClientWithResponses) ClaimIacJobWithResponse(ctx context.Context, reqEd
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteIacAwsCredentialsResponse is the answer to DeleteIacAwsCredentials.
+type DeleteIacAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The removed AWS credentials.
+		Credential struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider DeleteIacAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// DeleteIacAwsCredentialsWithResponse calls DELETE /api/v1/iac/projects/{projectId}/aws-credentials.
+func (c *ClientWithResponses) DeleteIacAwsCredentialsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*DeleteIacAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	res := new(DeleteIacAwsCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacAwsCredentialsResponse is the answer to GetIacAwsCredentials.
+type GetIacAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The project's AWS credentials, which every stack uses unless it has its own, or null when none are set.
+		Credential *struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider GetIacAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// GetIacAwsCredentialsWithResponse calls GET /api/v1/iac/projects/{projectId}/aws-credentials.
+func (c *ClientWithResponses) GetIacAwsCredentialsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacAwsCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// SaveIacAwsCredentialsResponse is the answer to SaveIacAwsCredentials.
+type SaveIacAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The saved AWS credentials.
+		Credential struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider SaveIacAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// SaveIacAwsCredentialsWithResponse calls PUT /api/v1/iac/projects/{projectId}/aws-credentials with a typed body.
+func (c *ClientWithResponses) SaveIacAwsCredentialsWithResponse(ctx context.Context, projectId string, body SaveIacAwsCredentialsJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveIacAwsCredentialsResponse, error) {
+	return c.SaveIacAwsCredentialsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// SaveIacAwsCredentialsWithBodyWithResponse calls PUT /api/v1/iac/projects/{projectId}/aws-credentials.
+func (c *ClientWithResponses) SaveIacAwsCredentialsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveIacAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/iac/projects/{projectId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(SaveIacAwsCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetIacSettingsResponse is the answer to GetIacSettings.
 type GetIacSettingsResponse struct {
 	Response
@@ -130419,6 +130632,138 @@ func (c *ClientWithResponses) UpdateIacStackWithBodyWithResponse(ctx context.Con
 	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(UpdateIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacStackAwsCredentialsResponse is the answer to DeleteIacStackAwsCredentials.
+type DeleteIacStackAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The removed AWS credentials.
+		Credential struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider DeleteIacStackAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// DeleteIacStackAwsCredentialsWithResponse calls DELETE /api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials.
+func (c *ClientWithResponses) DeleteIacStackAwsCredentialsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacStackAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(DeleteIacStackAwsCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacStackAwsCredentialsResponse is the answer to GetIacStackAwsCredentials.
+type GetIacStackAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The stack's own AWS credentials, or null when it uses the project's. The project's are not returned here.
+		Credential *struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider GetIacStackAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// GetIacStackAwsCredentialsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials.
+func (c *ClientWithResponses) GetIacStackAwsCredentialsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStackAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(GetIacStackAwsCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// SaveIacStackAwsCredentialsResponse is the answer to SaveIacStackAwsCredentials.
+type SaveIacStackAwsCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		// Credential The saved AWS credentials.
+		Credential struct {
+			// AppConnectionId The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.
+			AppConnectionId string `json:"appConnectionId"`
+
+			// Id The ID of the credentials.
+			Id string `json:"id"`
+
+			// PlanAppConnectionId The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.
+			PlanAppConnectionId *string `json:"planAppConnectionId"`
+
+			// ProjectId The ID of the project the credentials belong to.
+			ProjectId string `json:"projectId"`
+
+			// Provider The cloud the credentials are for, such as `aws`.
+			Provider SaveIacStackAwsCredentials200JSONResponseBodyCredentialProvider `json:"provider"`
+
+			// Region The AWS region runs use by default, such as `us-east-1`.
+			Region string `json:"region"`
+
+			// SessionDurationSeconds How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised.
+			SessionDurationSeconds float32 `json:"sessionDurationSeconds"`
+
+			// StackId The ID of the stack the credentials belong to. Null for the project's credentials.
+			StackId *string `json:"stackId"`
+		} `json:"credential"`
+	}
+}
+
+// SaveIacStackAwsCredentialsWithResponse calls PUT /api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials with a typed body.
+func (c *ClientWithResponses) SaveIacStackAwsCredentialsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body SaveIacStackAwsCredentialsJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveIacStackAwsCredentialsResponse, error) {
+	return c.SaveIacStackAwsCredentialsWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// SaveIacStackAwsCredentialsWithBodyWithResponse calls PUT /api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials.
+func (c *ClientWithResponses) SaveIacStackAwsCredentialsWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveIacStackAwsCredentialsResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/aws-credentials")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.setBody(contentType, body)
+	res := new(SaveIacStackAwsCredentialsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

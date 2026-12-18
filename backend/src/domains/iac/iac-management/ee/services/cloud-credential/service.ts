@@ -20,6 +20,8 @@ type TCredentialSettings = {
 
 export type TIacCloudCredentialService = {
   findCredential(input: TScopeInput): Promise<IacCloudCredential | null>;
+  // Refuses whoever may not save and settings that could never be saved, for a caller that reaches AWS before saving.
+  authorizeSave(input: TScopeInput & TCredentialSettings): Promise<void>;
   // Saves the settings. The cloud is never called from here: the caller checks the connections can be used first.
   saveCredential(input: TScopeInput & TCredentialSettings): Promise<IacCloudCredential>;
   deleteCredential(input: TScopeInput): Promise<IacCloudCredential>;
@@ -48,6 +50,15 @@ export class IacCloudCredentialService implements TIacCloudCredentialService {
       if (!stack) throw new EntityNotFoundError({ message: `Stack '${stackId}' not found` });
     }
     return this.cloudCredentialStore.findByScope({ projectId, stackId });
+  }
+
+  async authorizeSave({ actor, projectId, stackId, ...settings }: TScopeInput & TCredentialSettings): Promise<void> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacSettingsActions.Edit, subject: ProjectPermissionSub.IacSettings });
+    if (stackId && !(await this.stackStore.findById({ projectId, stackId }, { readFrom: ReadFrom.Primary }))) {
+      throw new EntityNotFoundError({ message: `Stack '${stackId}' not found` });
+    }
+    IacCloudCredential.create({ projectId, stackId, ...settings });
   }
 
   async saveCredential({

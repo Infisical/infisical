@@ -8,6 +8,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfraLoadError } from "../components/InfraLoadError";
 import { StackNav } from "../components/StackNav";
 import { useInfraStackRef } from "../components/useInfraScope";
+import { AwsCredentialsSection } from "../InfraSettingsPage/components/AwsCredentialsSection";
 import { ExecutionSection } from "../InfraSettingsPage/components/ExecutionSection";
 import { RunBehaviorSection } from "../InfraSettingsPage/components/RunBehaviorSection";
 import { DeleteStackSection } from "./components/DeleteStackSection";
@@ -37,6 +38,7 @@ export const InfraStackSettingsPage = () => {
           <StackDetailsSection key={`details-${stackId}`} />
           <StackSourceSection key={`source-${stackId}`} />
           <ExecutionSection key={`engine-${stackId}`} />
+          <AwsCredentialsSection key={`aws-${stackId}`} />
           <RunBehaviorSection key={`run-${stackId}`} />
           <DeleteStackSection />
         </div>
