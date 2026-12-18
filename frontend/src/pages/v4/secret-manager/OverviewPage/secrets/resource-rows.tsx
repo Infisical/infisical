@@ -983,7 +983,6 @@ function CountText({
       tone={status?.tone}
       icon={status?.icon}
       className={styles.importCount}
-      data-empty={count === 0 || undefined}
       loading={count === undefined}
       reason={reason}
     >
