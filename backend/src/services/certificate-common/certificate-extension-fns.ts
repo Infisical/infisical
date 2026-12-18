@@ -543,6 +543,13 @@ const findApplicationPoliciesRuleError = (oid: string, displayValue: string, rul
   const required = rule.required ?? [];
   const accepted = [...required, ...(rule.allowed ?? [])];
 
+  // Rules saved before Application policies became a preset matched the whole value, so an entry can still hold
+  // several OIDs. It would never match a single OID, and a denied one would stop blocking anything.
+  const multiOidEntries = [...denied, ...accepted].filter((pattern) => pattern.includes(","));
+  if (multiOidEntries.length) {
+    return `This policy's rule for custom extension '${oid}' lists ${quotePolicyValues(multiOidEntries)}, but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`;
+  }
+
   const deniedOids = listed.filter((item) => matchesAnyPattern(item, denied));
   if (deniedOids.length) {
     return `Custom extension '${oid}' lists ${quotePolicyValues(deniedOids)}, which this policy denies. Denied values: ${quotePolicyValues(denied)}`;

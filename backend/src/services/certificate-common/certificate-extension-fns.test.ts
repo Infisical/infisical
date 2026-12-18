@@ -340,6 +340,16 @@ describe("application policies validation", () => {
       expect(errorsFor({ denied: [SMART_CARD] }, `${SERVER_AUTH},${CLIENT_AUTH}`)).toEqual([]);
     });
 
+    it.each([
+      ["denied", { denied: [`${SERVER_AUTH},${CLIENT_AUTH}`] }],
+      ["allowed", { allowed: [`${SERVER_AUTH},${CLIENT_AUTH}`] }],
+      ["required", { required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }]
+    ])("refuses a request under a %s entry saved with several OIDs", (_, rule) => {
+      expect(errorsFor(rule, `${SERVER_AUTH},${CLIENT_AUTH}`)).toContain(
+        `This policy's rule for custom extension '${APPLICATION_POLICIES_OID}' lists '${SERVER_AUTH},${CLIENT_AUTH}', but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`
+      );
+    });
+
     it("accepts any list under an asterisk", () => {
       expect(errorsFor({ allowed: ["*"] }, reordered)).toEqual([]);
     });
