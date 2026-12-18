@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Alert } from "@infisical/cipher/ui/alert";
+import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import { Card } from "@infisical/cipher/ui/card";
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -65,6 +65,18 @@ const newPolicyDrafts = (resourceType: AlertResourceType, projectId: string): Ev
         { enabled: true, channels: [toDraftChannel(buildApproversChannel(projectId))] }
       ])
   );
+
+// Recipient cleanup switches off a saved email channel once everyone on it has left.
+const getEmptiedChannelNames = (channels: TDraftChannel[]) =>
+  channels
+    .filter(
+      (channel) =>
+        channel.id &&
+        !channel.enabled &&
+        channel.channelType === AlertChannelType.Email &&
+        !channel.recipients.length
+    )
+    .map((channel) => `"${channel.name}"`);
 
 const toInput = (channel: TDraftChannel) => toChannelInput(fromDraftChannel(channel));
 
@@ -286,6 +298,7 @@ export const usePolicyAlerts = ({
           const draft = draftOf(event);
           const channels = draft.channels ?? [];
           const eventErrors = errors[event] ?? {};
+          const emptiedChannelNames = getEmptiedChannelNames(channels);
           return (
             <Card key={event}>
               <Stack gap={16}>
@@ -311,6 +324,14 @@ export const usePolicyAlerts = ({
                 </Inline>
                 {draft.enabled && (
                   <Stack gap={12}>
+                    {emptiedChannelNames.length > 0 && (
+                      <Alert tone="warn">
+                        <AlertDescription>
+                          Channels with no recipients left are switched off:{" "}
+                          {emptiedChannelNames.join(", ")}. Add a recipient or remove them.
+                        </AlertDescription>
+                      </Alert>
+                    )}
                     {eventErrors.channels && (
                       <FieldError errors={[{ message: eventErrors.channels }]} />
                     )}
