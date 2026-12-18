@@ -4,6 +4,8 @@ import { AccessScope, ProjectMembershipRole, TApprovalRequests, TSecretChangeReq
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  areAutoApprovalInputsRequiredTogether,
+  hasAutoApprovalRuleWithoutInputs,
   TApprovalRequestView,
   TAutoApprovalInputValue,
   TAutoApprovalOutcome,
@@ -978,7 +980,7 @@ export const secretChangeRequestServiceFactory = ({
         message: `Secret approval policy '${policy.name}' has no auto-approval rules, so this request needs a review from its approvers.`
       });
     }
-    if (!autoApprovalInputs.some((input) => input.value) && !autoApprovalService.hasRuleWithoutInputs(stored)) {
+    if (!autoApprovalInputs.some((input) => input.value) && !hasAutoApprovalRuleWithoutInputs(stored)) {
       throw new BadRequestError({
         message: `Every auto-approval rule of secret approval policy '${policy.name}' checks a request form field, such as a Jira ticket. Enter one and submit again.`
       });
@@ -1109,10 +1111,9 @@ export const secretChangeRequestServiceFactory = ({
     const autoApprovalInputs =
       canSubmitAutoApproval && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
     const lastAutoApprovalCheck = toAutoApprovalOutcome(approvalRequest);
-    const isAutoApprovalInputRequired =
-      canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval);
+    const isAutoApprovalInputRequired = canSubmitAutoApproval && !hasAutoApprovalRuleWithoutInputs(storedAutoApproval);
     const autoApprovalInputsRequiredTogether =
-      canSubmitAutoApproval && autoApprovalService.areInputsRequiredTogether(storedAutoApproval);
+      canSubmitAutoApproval && areAutoApprovalInputsRequiredTogether(storedAutoApproval);
     let autoApproval: TAutoApprovalOutcome | undefined;
     if (canViewAutoApprovalResults) {
       autoApproval = toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined;

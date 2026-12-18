@@ -362,13 +362,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
   >;
   autoApprovalService: Pick<
     TAutoApprovalService,
-    | "findByPolicyIds"
-    | "within"
-    | "hasRuleWithoutInputs"
-    | "areInputsRequiredTogether"
-    | "getInputDetails"
-    | "parseInputValues"
-    | "evaluate"
+    "findByPolicyIds" | "within" | "getInputDetails" | "parseInputValues" | "evaluate"
   >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;

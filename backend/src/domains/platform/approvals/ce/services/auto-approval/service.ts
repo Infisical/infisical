@@ -60,7 +60,6 @@ import {
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
   TAutoApprovalOption,
-  TAutoApprovalPolicyResponse,
   TAutoApprovalProviderDeps,
   TAutoApprovalProviderRegistry,
   TParsedAutoApprovalInput,
@@ -225,9 +224,6 @@ export type TAutoApprovalService = {
   // Reads the replica. Only policies with stored inputs or rules are in the map.
   findByPolicyIds(policyIds: string[]): Promise<Map<string, TStoredAutoApproval>>;
   within(tx: TTransaction): TAutoApprovalTransaction;
-  toPolicyResponse(stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse;
-  hasRuleWithoutInputs(stored?: TStoredAutoApproval): boolean;
-  areInputsRequiredTogether(stored?: TStoredAutoApproval): boolean;
   getInputDetails(stored: TStoredAutoApproval | undefined): Promise<TAutoApprovalInputDetails[]>;
   parseInputValues(input: {
     stored: TStoredAutoApproval | undefined;
@@ -769,49 +765,6 @@ export class AutoApprovalService implements TAutoApprovalService {
       replaceConfig: (policyId, config) =>
         runner.run(({ stores }) => stores.autoApprovalConfigStore.replace(policyId, config))
     };
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  toPolicyResponse(stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse {
-    return {
-      inputs: (stored?.inputs ?? []).map(({ id, connectionId, subject }) => ({ id, connectionId, subject })),
-      rules: (stored?.rules ?? []).map((rule) => ({
-        id: rule.id,
-        name: rule.name,
-        conditions: rule.conditions.map(
-          ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds }) => ({
-            id,
-            connectionId,
-            subject,
-            constraint,
-            values,
-            prompt,
-            contextConnectionIds
-          })
-        )
-      }))
-    };
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  hasRuleWithoutInputs(stored?: TStoredAutoApproval): boolean {
-    return Boolean(
-      stored?.rules.some(
-        (rule) => rule.conditions.length > 0 && rule.conditions.every((condition) => !condition.inputId)
-      )
-    );
-  }
-
-  // True when a requester has to fill in every request form field, because each rule that reads one reads all of them
-  // eslint-disable-next-line class-methods-use-this
-  areInputsRequiredTogether(stored?: TStoredAutoApproval) {
-    if (!stored?.inputs.length) return false;
-    const inputRules = stored.rules
-      .map((rule) => new Set(rule.conditions.flatMap((condition) => (condition.inputId ? [condition.inputId] : []))))
-      .filter((inputIds) => inputIds.size > 0);
-    return (
-      inputRules.length > 0 && inputRules.every((inputIds) => stored.inputs.every((input) => inputIds.has(input.id)))
-    );
   }
 
   // The inputs a request form shows for a policy, labelled by the provider

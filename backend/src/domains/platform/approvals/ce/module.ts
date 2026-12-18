@@ -187,10 +187,13 @@ export type {
   TAutoApprovalEndpointsConfig
 } from "./router/approval-policy-router";
 export {
+  areAutoApprovalInputsRequiredTogether,
   getAutoApprovalSummary,
   getClosestFailedRule,
+  hasAutoApprovalRuleWithoutInputs,
   isDevicePostureCondition,
-  toAutoApprovalOutcome
+  toAutoApprovalOutcome,
+  toAutoApprovalPolicyResponse
 } from "./models/auto-approval-rules";
 export { SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY } from "./models/auto-approval-types";
 export type {

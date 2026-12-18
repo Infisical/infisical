@@ -50,15 +50,6 @@ export class FakeAutoApprovalService implements TAutoApprovalService {
     return { findByPolicyIds: async () => new Map(), replaceConfig: async () => {} };
   }
 
-  toPolicyResponse: TAutoApprovalService["toPolicyResponse"] = (stored) => ({
-    inputs: stored?.inputs ?? [],
-    rules: stored?.rules ?? []
-  });
-
-  hasRuleWithoutInputs: TAutoApprovalService["hasRuleWithoutInputs"] = () => false;
-
-  areInputsRequiredTogether: TAutoApprovalService["areInputsRequiredTogether"] = () => false;
-
   getInputDetails: TAutoApprovalService["getInputDetails"] = async () => [];
 
   parseInputValues: TAutoApprovalService["parseInputValues"] = async ({ values }) =>

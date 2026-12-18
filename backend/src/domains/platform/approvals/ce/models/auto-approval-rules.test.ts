@@ -1,4 +1,5 @@
 import {
+  areAutoApprovalInputsRequiredTogether,
   createCreatedRelativeToChangeConstraints,
   evaluateAutoApprovalRules,
   filterAvailableAutoApprovalApps,
@@ -6,6 +7,7 @@ import {
   getAvailableAutoApprovalConstraints,
   getClaimedAutoApprovalRecords,
   getClosestFailedRule,
+  hasAutoApprovalRuleWithoutInputs,
   isAutoApprovalAiAvailable,
   isAutoApprovalConstraintAvailable,
   toAutoApprovalOutcome,
@@ -627,5 +629,80 @@ describe("getClaimedAutoApprovalRecords", () => {
     };
     expect(getClaimedAutoApprovalRecords(evidence)).toEqual([input("ticket")]);
     expect(getClaimedAutoApprovalRecords({ ...evidence, approvedByRuleId: null })).toEqual([]);
+  });
+});
+
+type TStoredCondition = TStoredAutoApproval["rules"][number]["conditions"][number];
+
+const statusCondition = (id: string, status: string): TStoredCondition => ({
+  id,
+  inputId: null,
+  connectionId: "connection-1",
+  subject: AUTO_APPROVAL_REQUESTER_SUBJECT,
+  constraint: "status",
+  values: [status],
+  prompt: null,
+  contextConnectionIds: []
+});
+
+describe("hasAutoApprovalRuleWithoutInputs", () => {
+  const ticketCondition: TStoredCondition = { ...statusCondition("ticket", "Approved"), inputId: "input-1" };
+  const rule = (conditions: TStoredCondition[]) => ({ id: "rule-1", name: "Rule", conditions });
+  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
+    inputs: [{ id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" }],
+    rules
+  });
+
+  test("is true when one rule reads no request form field", () => {
+    expect(
+      hasAutoApprovalRuleWithoutInputs(
+        stored([rule([ticketCondition]), rule([statusCondition("on-call", "Approved")])])
+      )
+    ).toBe(true);
+  });
+
+  test("is false when every rule reads a request form field, has no conditions, or the policy has no rules", () => {
+    expect(hasAutoApprovalRuleWithoutInputs(stored([rule([ticketCondition])]))).toBe(false);
+    expect(
+      hasAutoApprovalRuleWithoutInputs(stored([rule([ticketCondition, statusCondition("on-call", "Approved")])]))
+    ).toBe(false);
+    expect(hasAutoApprovalRuleWithoutInputs(stored([rule([])]))).toBe(false);
+    expect(hasAutoApprovalRuleWithoutInputs(stored([]))).toBe(false);
+    expect(hasAutoApprovalRuleWithoutInputs(undefined)).toBe(false);
+  });
+});
+
+describe("areAutoApprovalInputsRequiredTogether", () => {
+  const reads = (id: string, inputId: string): TStoredCondition => ({ ...statusCondition(id, "Approved"), inputId });
+  const rule = (id: string, conditions: TStoredCondition[]) => ({ id, name: id, conditions });
+  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
+    inputs: [
+      { id: "input-jira", connectionId: "connection-jira", subject: "submitted-ticket" },
+      { id: "input-linear", connectionId: "connection-linear", subject: "submitted-issue" }
+    ],
+    rules
+  });
+
+  test("is true when every rule that reads a field reads all of them", () => {
+    expect(
+      areAutoApprovalInputsRequiredTogether(
+        stored([
+          rule("rule-1", [reads("jira", "input-jira"), reads("linear", "input-linear")]),
+          rule("rule-2", [statusCondition("on-call", "Approved")])
+        ])
+      )
+    ).toBe(true);
+  });
+
+  test("is false when a rule can approve with only some of the fields", () => {
+    expect(
+      areAutoApprovalInputsRequiredTogether(
+        stored([rule("rule-1", [reads("jira", "input-jira")]), rule("rule-2", [reads("linear", "input-linear")])])
+      )
+    ).toBe(false);
+    expect(
+      areAutoApprovalInputsRequiredTogether(stored([rule("rule-1", [statusCondition("on-call", "Approved")])]))
+    ).toBe(false);
+    expect(areAutoApprovalInputsRequiredTogether(undefined)).toBe(false);
   });
 });

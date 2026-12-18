@@ -717,68 +717,6 @@ describe("autoApprovalService catalog availability", () => {
   });
 });
 
-describe("autoApprovalService.hasRuleWithoutInputs", () => {
-  const service = buildService();
-  const ticketCondition: TCondition = { ...statusCondition("ticket", "Approved"), inputId: "input-1" };
-  const rule = (conditions: TCondition[]) => ({ id: "rule-1", name: "Rule", conditions });
-  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
-    inputs: [{ id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" }],
-    rules
-  });
-
-  test("is true when one rule reads no request form field", () => {
-    expect(
-      service.hasRuleWithoutInputs(stored([rule([ticketCondition]), rule([statusCondition("on-call", "Approved")])]))
-    ).toBe(true);
-  });
-
-  test("is false when every rule reads a request form field, has no conditions, or the policy has no rules", () => {
-    expect(service.hasRuleWithoutInputs(stored([rule([ticketCondition])]))).toBe(false);
-    expect(
-      service.hasRuleWithoutInputs(stored([rule([ticketCondition, statusCondition("on-call", "Approved")])]))
-    ).toBe(false);
-    expect(service.hasRuleWithoutInputs(stored([rule([])]))).toBe(false);
-    expect(service.hasRuleWithoutInputs(stored([]))).toBe(false);
-    expect(service.hasRuleWithoutInputs(undefined)).toBe(false);
-  });
-});
-
-describe("autoApprovalService.areInputsRequiredTogether", () => {
-  const service = buildService();
-  const reads = (id: string, inputId: string): TCondition => ({ ...statusCondition(id, "Approved"), inputId });
-  const rule = (id: string, conditions: TCondition[]) => ({ id, name: id, conditions });
-  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
-    inputs: [
-      { id: "input-jira", connectionId: "connection-jira", subject: "submitted-ticket" },
-      { id: "input-linear", connectionId: "connection-linear", subject: "submitted-issue" }
-    ],
-    rules
-  });
-
-  test("is true when every rule that reads a field reads all of them", () => {
-    expect(
-      service.areInputsRequiredTogether(
-        stored([
-          rule("rule-1", [reads("jira", "input-jira"), reads("linear", "input-linear")]),
-          rule("rule-2", [statusCondition("on-call", "Approved")])
-        ])
-      )
-    ).toBe(true);
-  });
-
-  test("is false when a rule can approve with only some of the fields", () => {
-    expect(
-      service.areInputsRequiredTogether(
-        stored([rule("rule-1", [reads("jira", "input-jira")]), rule("rule-2", [reads("linear", "input-linear")])])
-      )
-    ).toBe(false);
-    expect(service.areInputsRequiredTogether(stored([rule("rule-1", [statusCondition("on-call", "Approved")])]))).toBe(
-      false
-    );
-    expect(service.areInputsRequiredTogether(undefined)).toBe(false);
-  });
-});
-
 describe("autoApprovalService checks that need another check", () => {
   const service = buildService({
     connectionAccessService: { connectForProject: async () => ({ app: "jira", name: "Jira" }) },

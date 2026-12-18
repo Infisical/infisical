@@ -196,10 +196,6 @@ const buildService = ({
           replaceConfig: (policyId: string, config: TAutoApprovalConfig) => this.replaceConfig(policyId, config, tx)
         };
       },
-      toPolicyResponse: vi.fn((stored?: TStoredAutoApproval) => ({
-        inputs: stored?.inputs ?? [],
-        rules: stored?.rules ?? []
-      })),
       getCatalog: vi.fn().mockResolvedValue({ apps: [], fieldApps: [], requesterApps: [], ai: {}, connections: [] }),
       listOptions: vi.fn().mockResolvedValue({ options: [{ value: "Done", label: "Done" }] })
     }
@@ -1006,7 +1002,13 @@ describe("secretChangePolicy auto-approval", () => {
     });
     expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
     expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], TX);
-    expect(policy.autoApproval).toEqual({ inputs: storedAutoApproval.inputs, rules: storedAutoApproval.rules });
+    expect(policy.autoApproval).toEqual({
+      inputs: storedAutoApproval.inputs,
+      rules: storedAutoApproval.rules.map((rule) => ({
+        ...rule,
+        conditions: rule.conditions.map(({ inputId: _inputId, ...condition }) => condition)
+      }))
+    });
   });
 
   test("creates a policy without rules when none are sent", async () => {

@@ -4,6 +4,7 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
+import { toAutoApprovalPolicyResponse } from "../../models/auto-approval-rules";
 import {
   TAutoApprovalConfig,
   TAutoApprovalOption,
@@ -374,7 +375,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         const config = (await stores.autoApprovalConfigStore.findByPolicyIds([created.id])).get(created.id);
         return {
           policy: {
-            ...presentPolicy(created, this.context.toAutoApprovalResponse(config)),
+            ...presentPolicy(created, toAutoApprovalPolicyResponse(config?.toJSON())),
             steps: input.steps,
             bypassers
           }
@@ -403,7 +404,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const configs = await this.stores.autoApprovalConfigStore.findByPolicyIds(policies.map((policy) => policy.id));
     return {
       policies: policies.map((policy) =>
-        presentPolicy(policy, this.context.toAutoApprovalResponse(configs.get(policy.id)))
+        presentPolicy(policy, toAutoApprovalPolicyResponse(configs.get(policy.id)?.toJSON()))
       ),
       projectId: resolved.projectId
     };
@@ -412,7 +413,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   async getById(policyId: string, actor: TApprovalActor, policyType: ApprovalPolicyType) {
     const policy = await this.loadForManagement(policyId, actor, PolicyManagementAction.Read, policyType);
     const config = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
-    return { policy: presentPolicy(policy, this.context.toAutoApprovalResponse(config)) };
+    return { policy: presentPolicy(policy, toAutoApprovalPolicyResponse(config?.toJSON())) };
   }
 
   async updateById(policyId: string, input: TUpdatePolicyInput, actor: TApprovalActor, policyType: ApprovalPolicyType) {
@@ -462,7 +463,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       const saved = await stores.approvalPolicyStore.save(locked);
       if (autoApprovalConfig) await stores.autoApprovalConfigStore.replace(policyId, autoApprovalConfig);
       const config = (await stores.autoApprovalConfigStore.findByPolicyIds([policyId])).get(policyId);
-      return presentPolicy(saved, this.context.toAutoApprovalResponse(config));
+      return presentPolicy(saved, toAutoApprovalPolicyResponse(config?.toJSON()));
     });
 
     return { policy: updated };
@@ -501,7 +502,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
           bypassers: policy.bypassers.map((bypasser) => ({ type: bypasser.type, id: bypasser.id })),
           autoApproval: policy.autoApproval
         }
-      : { steps: [], bypassers: [], autoApproval: this.context.toAutoApprovalResponse() };
+      : { steps: [], bypassers: [], autoApproval: toAutoApprovalPolicyResponse() };
   }
 
   async setScopeConfiguration(

@@ -7,7 +7,8 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   TApprovalPolicyService,
   TAutoApprovalConfig,
-  TAutoApprovalService
+  TAutoApprovalService,
+  toAutoApprovalPolicyResponse
 } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -41,7 +42,7 @@ type TSecretChangePolicyFnsFactoryDep = {
   >;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
-  autoApprovalService: Pick<TAutoApprovalService, "within" | "findByPolicyIds" | "toPolicyResponse">;
+  autoApprovalService: Pick<TAutoApprovalService, "within" | "findByPolicyIds">;
 };
 
 type TUpdatePolicyInput = Pick<
@@ -216,7 +217,7 @@ export const secretChangePolicyFnsFactory = ({
       : await autoApprovalService.findByPolicyIds(policyIds);
     return policies.map((policy) => ({
       ...policy,
-      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+      autoApproval: toAutoApprovalPolicyResponse(stored.get(policy.id))
     }));
   };
 

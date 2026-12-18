@@ -17,8 +17,6 @@ import { delegatedOauthScopesOf } from "@app/lib/auth/principal";
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { ApprovalRequest } from "../../models/approval-request";
 import { ApproverIdentity } from "../../models/approver-identity";
-import { AutoApprovalConfig } from "../../models/auto-approval-config";
-import { TAutoApprovalPolicyResponse } from "../../models/auto-approval-types";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -334,10 +332,6 @@ export class ApprovalContext {
 
   get autoApproval(): TAutoApprovalService {
     return this.deps.autoApprovalService;
-  }
-
-  toAutoApprovalResponse(config?: AutoApprovalConfig): TAutoApprovalPolicyResponse {
-    return this.deps.autoApprovalService.toPolicyResponse(config?.toJSON());
   }
 
   async listUserNames(userIds: string[]): Promise<Map<string, string>> {

@@ -216,6 +216,7 @@ const TICKET_RULE = {
 };
 const TICKET_INPUT = { id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" };
 const STORED_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKETLESS_RULE, TICKET_RULE] };
+const TICKET_ONLY_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKET_RULE] };
 const TICKET_INPUT_DETAILS = {
   connectionId: "connection-1",
   connectionName: "jira",
@@ -264,8 +265,7 @@ const buildService = ({
   policy = POLICY as typeof POLICY | null,
   steps = [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: "approver-1" }] }],
   requestSteps = [REQUEST_STEP] as (typeof REQUEST_STEP)[],
-  storedAutoApproval = undefined as { inputs: unknown[]; rules: unknown[] } | undefined,
-  hasRuleWithoutInputs = Boolean(storedAutoApproval)
+  storedAutoApproval = undefined as TStoredAutoApproval | undefined
 } = {}) => {
   let requestCounter = 0;
   const hasRole = vi.fn().mockReturnValue(false);
@@ -433,8 +433,6 @@ const buildService = ({
             this.findByPolicyIds(policyIds, tx) as Promise<Map<string, TStoredAutoApproval>>
         };
       },
-      hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
-      areInputsRequiredTogether: vi.fn().mockReturnValue(false),
       getInputDetails: vi.fn().mockResolvedValue([TICKET_INPUT_DETAILS]),
       parseInputValues: vi.fn().mockResolvedValue([PARSED_TICKET]),
       evaluate: vi.fn().mockResolvedValue(evidenceFor("rule-2"))
@@ -1696,7 +1694,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
   });
 
   test("refuses a submission without a form field when every rule reads one, before calling anything", async () => {
-    const { service, deps } = buildService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    const { service, deps } = buildService({ storedAutoApproval: TICKET_ONLY_AUTO_APPROVAL });
 
     await expect(submit(service, { autoApprovalInputs: [{ ...TICKET_VALUE, value: "" }] })).rejects.toThrow(
       "checks a request form field, such as a Jira ticket. Enter one and submit again."
@@ -1955,7 +1953,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
   });
 
   test("asks the opener for a form field only when every rule reads one", async () => {
-    const inputsOnly = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    const inputsOnly = buildDetailsService({ storedAutoApproval: TICKET_ONLY_AUTO_APPROVAL });
 
     expect(await details(inputsOnly.service, { actorId: "user-1" })).toMatchObject({
       canSubmitAutoApproval: true,

@@ -160,6 +160,6 @@ export type TSecretChangePolicyServiceFactoryDep = {
   licenseService: TLicenseService;
   autoApprovalService: Pick<
     TAutoApprovalService,
-    "validateConfig" | "within" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
+    "validateConfig" | "within" | "findByPolicyIds" | "getCatalog" | "listOptions"
   >;
 };

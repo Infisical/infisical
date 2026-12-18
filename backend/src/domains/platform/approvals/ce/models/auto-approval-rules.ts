@@ -19,6 +19,7 @@ import {
   TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalOutcome,
+  TAutoApprovalPolicyResponse,
   TAutoApprovalSubject,
   TAutoApprovalTestResult,
   TDevicePostureJudge,
@@ -374,5 +375,40 @@ export const getClaimedAutoApprovalRecords = (
         condition.connectionId === input.connectionId &&
         condition.subject === input.subject
     )
+  );
+};
+
+export const toAutoApprovalPolicyResponse = (stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse => ({
+  inputs: (stored?.inputs ?? []).map(({ id, connectionId, subject }) => ({ id, connectionId, subject })),
+  rules: (stored?.rules ?? []).map((rule) => ({
+    id: rule.id,
+    name: rule.name,
+    conditions: rule.conditions.map(
+      ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds }) => ({
+        id,
+        connectionId,
+        subject,
+        constraint,
+        values,
+        prompt,
+        contextConnectionIds
+      })
+    )
+  }))
+});
+
+export const hasAutoApprovalRuleWithoutInputs = (stored?: TStoredAutoApproval): boolean =>
+  Boolean(
+    stored?.rules.some((rule) => rule.conditions.length > 0 && rule.conditions.every((condition) => !condition.inputId))
+  );
+
+// True when a requester has to fill in every request form field, because each rule that reads one reads all of them
+export const areAutoApprovalInputsRequiredTogether = (stored?: TStoredAutoApproval): boolean => {
+  if (!stored?.inputs.length) return false;
+  const inputRules = stored.rules
+    .map((rule) => new Set(rule.conditions.flatMap((condition) => (condition.inputId ? [condition.inputId] : []))))
+    .filter((inputIds) => inputIds.size > 0);
+  return (
+    inputRules.length > 0 && inputRules.every((inputIds) => stored.inputs.every((input) => inputIds.has(input.id)))
   );
 };
