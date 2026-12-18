@@ -51,7 +51,6 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import {
-  accessText,
   AccessTokenSheet,
   AppConnectionSheet,
   appAccessOf,
@@ -205,15 +204,6 @@ const columns: DataTableColumn<TRow>[] = [
     )
   },
   {
-    id: "access",
-    header: "Can access",
-    width: 168,
-    render: (row) =>
-      row.kind === "token"
-        ? accessText(row.token)
-        : accessText(row.access)
-  },
-  {
     // Tells apart two connections that look the same, such as Claude signed in from two places.
     id: "created",
     header: "Created",
@@ -231,19 +221,6 @@ const columns: DataTableColumn<TRow>[] = [
     width: 132,
     sortable: true,
     render: (row) => (row.lastUsedAt ? startedText(row.lastUsedAt) : "Never")
-  },
-  {
-    id: "expires",
-    header: "Expires",
-    width: 120,
-    render: (row) => {
-      if (row.kind === "app") return "—";
-      if (!row.token.expiresAt) return "Never";
-      const minutes = Math.round((new Date(row.token.expiresAt).getTime() - Date.now()) / 60_000);
-      if (minutes < 120) return `In ${minutes} min`;
-      const days = Math.round((minutes * 60_000) / DAY);
-      return `In ${days} ${days === 1 ? "day" : "days"}`;
-    }
   }
 ];
 
