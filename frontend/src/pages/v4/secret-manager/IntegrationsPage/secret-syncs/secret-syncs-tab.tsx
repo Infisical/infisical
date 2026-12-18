@@ -48,6 +48,7 @@ import {
 } from "./model";
 import {
   AutoSyncOff,
+  DeletionProtected,
   SyncDialog,
   type SyncDialogKind,
   SyncJobs,
@@ -326,6 +327,9 @@ export const SecretSyncsTab = ({
             <SyncStatus sync={sync} />
           </span>
           {!sync.isAutoSyncEnabled && <AutoSyncOff />}
+          {sync.syncOptions.disableSecretDeletion && (
+            <DeletionProtected destination={sync.destination} />
+          )}
           <SyncJobs sync={sync} />
         </Inline>
       )

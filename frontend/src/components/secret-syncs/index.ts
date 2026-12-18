@@ -1,6 +1,7 @@
 export * from "./CreateSecretSyncModal";
 export * from "./DeleteSecretSyncModal";
 export * from "./EditSecretSyncModal";
+export * from "./SecretSyncDeletionProtectedBadge";
 export * from "./SecretSyncImportSecretsModal";
 export * from "./SecretSyncImportStatusBadge";
 export * from "./SecretSyncRemoveSecretsModal";
