@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { IAC_MANAGEMENT } from "@app/lib/api-docs";
 
+import { IacCloudCredential, IacCloudProvider } from "../models/iac-cloud-credential";
 import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
@@ -232,4 +233,19 @@ export const IacVcsConnectionSchema = z.object({
 
 export const serializeVcsConnection = (connection: IacVcsConnection): z.infer<typeof IacVcsConnectionSchema> => {
   return connection.toJSON();
+};
+
+export const IacCloudCredentialSchema = z.object({
+  id: z.string().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.id),
+  projectId: z.string().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.projectId),
+  stackId: z.string().nullable().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.stackId),
+  provider: z.nativeEnum(IacCloudProvider).describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.provider),
+  appConnectionId: z.string().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.appConnectionId),
+  planAppConnectionId: z.string().nullable().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.planAppConnectionId),
+  region: z.string().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.region),
+  sessionDurationSeconds: z.number().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.sessionDurationSeconds)
+});
+
+export const serializeCloudCredential = (credential: IacCloudCredential): z.infer<typeof IacCloudCredentialSchema> => {
+  return credential.toJSON();
 };

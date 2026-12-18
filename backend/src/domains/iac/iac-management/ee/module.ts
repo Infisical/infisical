@@ -4,6 +4,7 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
+import { IacCloudCredentialStore } from "./data-access/iac-cloud-credential-store";
 import { IacProjectSettingsStore } from "./data-access/iac-project-settings-store";
 import { IacRunJobStore } from "./data-access/iac-run-job-store";
 import { IacRunLogStore } from "./data-access/iac-run-log-store";
@@ -12,6 +13,7 @@ import { IacStackStore } from "./data-access/iac-stack-store";
 import { IacStateVersionStore } from "./data-access/iac-state-version-store";
 import { IacVariableStore } from "./data-access/iac-variable-store";
 import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
+import { IacCloudCredentialService, TIacCloudCredentialService } from "./services/cloud-credential/service";
 import { TIacStores } from "./services/dependencies";
 import { IacExecutorService, TIacExecutorService } from "./services/executor/service";
 import { IacGatewayUsageProvider } from "./services/gateway-usage/provider";
@@ -32,6 +34,7 @@ export { IacStateVersion } from "./models/iac-state-version";
 export { IacVariable, IacVariableCategory } from "./models/iac-variable";
 export { IacVcsConnection, IacVcsProvider } from "./models/iac-vcs-connection";
 export type { TIacVcsEvent } from "./models/iac-vcs-connection";
+export { IacCloudCredential, IacCloudProvider } from "./models/iac-cloud-credential";
 export { IacProjectSettings } from "./models/iac-project-settings";
 export { IacEngine, IacStack } from "./models/iac-stack";
 export {
@@ -42,7 +45,14 @@ export {
 export { registerIacRouter } from "./router/iac-router";
 export type { TIacIntegrations, TIacRouterServices } from "./router/types";
 export type { TIacExecutorScope } from "./services/dependencies";
-export type { TIacExecutorService, TIacJobSource, TIacJobSpec } from "./services/executor/service";
+export type { TIacCloudCredentialService } from "./services/cloud-credential/service";
+export type {
+  TIacExecutorService,
+  TIacJobCloudCredential,
+  TIacJobSource,
+  TIacJobSpec,
+  TIacJobVariable
+} from "./services/executor/service";
 export type { TIacRunService } from "./services/run/service";
 export type { TIacStackOverview, TIacStackService } from "./services/stack/service";
 export type { TIacStateService } from "./services/state/service";
@@ -74,6 +84,8 @@ export class IacManagementEeModule {
 
   readonly iacVcsConnectionService: TIacVcsConnectionService;
 
+  readonly iacCloudCredentialService: TIacCloudCredentialService;
+
   // For domains.ts to register on the Gateway usage registry, so a gateway or pool that runs a project's
   // infrastructure lists it and cannot be deleted from under it.
   readonly gatewayUsageProvider: IacGatewayUsageProvider;
@@ -88,6 +100,7 @@ export class IacManagementEeModule {
     const runLogStore = new IacRunLogStore(pool);
     const stateVersionStore = new IacStateVersionStore(pool);
     const vcsConnectionStore = new IacVcsConnectionStore(pool);
+    const cloudCredentialStore = new IacCloudCredentialStore(pool);
     const transactionRunner = new TransactionRunner<TIacStores>(db, (trx, locks) => {
       const connection = singleStoreConnection(trx);
       return {
@@ -99,6 +112,7 @@ export class IacManagementEeModule {
         runLogStore: new IacRunLogStore(connection),
         stateVersionStore: new IacStateVersionStore(connection),
         vcsConnectionStore: new IacVcsConnectionStore(connection),
+        cloudCredentialStore: new IacCloudCredentialStore(connection),
         locks
       };
     });
@@ -150,6 +164,7 @@ export class IacManagementEeModule {
       runJobStore,
       variableStore,
       stateVersionStore,
+      cloudCredentialStore,
       transactionRunner,
       kmsDataKeyService,
       clock
@@ -161,6 +176,12 @@ export class IacManagementEeModule {
       transactionRunner,
       this.iacPermissionService,
       this.iacRunService
+    );
+    this.iacCloudCredentialService = new IacCloudCredentialService(
+      cloudCredentialStore,
+      stackStore,
+      transactionRunner,
+      this.iacPermissionService
     );
   }
 }

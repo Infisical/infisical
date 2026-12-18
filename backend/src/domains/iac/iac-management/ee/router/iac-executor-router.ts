@@ -153,7 +153,7 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
         })
       }
     },
-    handler: async (req) => ({ variables: await services.iacExecutorService.getVariables(jobToken(req)) })
+    handler: async (req) => ({ variables: await services.iacIntegrations.getJobVariables(jobToken(req)) })
   });
 
   server.route({

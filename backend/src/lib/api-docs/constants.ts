@@ -6343,6 +6343,25 @@ export const IAC_MANAGEMENT = {
     outputValue: "The output's value as text, or (sensitive) for a sensitive output.",
     outputSensitive: "Whether the output is sensitive."
   },
+  CLOUD_CREDENTIAL: {
+    credential:
+      "The project's AWS credentials, which every stack uses unless it has its own, or null when none are set.",
+    stackCredential:
+      "The stack's own AWS credentials, or null when it uses the project's. The project's are not returned here.",
+    savedCredential: "The saved AWS credentials.",
+    deletedCredential: "The removed AWS credentials.",
+    id: "The ID of the credentials.",
+    projectId: "The ID of the project the credentials belong to.",
+    stackId: "The ID of the stack the credentials belong to. Null for the project's credentials.",
+    provider: "The cloud the credentials are for, such as `aws`.",
+    appConnectionId:
+      "The ID of the AWS App Connection whose role runs assume. It must use the Assume Role method, so every run gets credentials that expire.",
+    planAppConnectionId:
+      "The ID of an AWS App Connection that plans assume instead, such as one with a read-only role. Null to plan with the same connection as applies.",
+    region: "The AWS region runs use by default, such as `us-east-1`.",
+    sessionDurationSeconds:
+      "How long the credentials handed to a run last, in seconds, from 900 to 43200. AWS refuses more than the role's maximum session duration, which is one hour unless raised."
+  },
   VCS_CONNECTION: {
     connection: "The project's repository connection, or null when no repository is connected.",
     savedConnection: "The saved repository connection.",

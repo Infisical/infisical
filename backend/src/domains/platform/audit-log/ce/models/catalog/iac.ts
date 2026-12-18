@@ -28,4 +28,45 @@ export interface IacStackDeleteEvent {
   };
 }
 
-export type TIacAuditLogEvent = IacStateImportEvent | IacStackDeleteEvent;
+type TIacCloudCredentialSettings = {
+  // Null for the project's credential, which stacks without their own use.
+  stackId: string | null;
+  provider: "aws";
+  appConnectionId: string;
+  // Null when plans use the same connection as applies.
+  planAppConnectionId: string | null;
+  region: string;
+  sessionDurationSeconds: number;
+};
+
+export interface IacCloudCredentialSaveEvent {
+  type: EventType.IAC_CLOUD_CREDENTIAL_SAVE;
+  metadata: TIacCloudCredentialSettings;
+}
+
+export interface IacCloudCredentialDeleteEvent {
+  type: EventType.IAC_CLOUD_CREDENTIAL_DELETE;
+  metadata: TIacCloudCredentialSettings;
+}
+
+// Short-lived credentials handed to a run when its job started.
+export interface IacCloudCredentialIssueEvent {
+  type: EventType.IAC_CLOUD_CREDENTIAL_ISSUE;
+  metadata: {
+    stackId: string;
+    runId: string;
+    jobId: string;
+    jobType: "plan" | "apply";
+    provider: "aws";
+    appConnectionId: string;
+    region: string;
+    sessionDurationSeconds: number;
+  };
+}
+
+export type TIacAuditLogEvent =
+  | IacStateImportEvent
+  | IacStackDeleteEvent
+  | IacCloudCredentialSaveEvent
+  | IacCloudCredentialDeleteEvent
+  | IacCloudCredentialIssueEvent;

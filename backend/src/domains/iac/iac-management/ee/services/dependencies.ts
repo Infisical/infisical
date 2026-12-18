@@ -1,6 +1,7 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
+import { IacCloudCredential } from "../models/iac-cloud-credential";
 import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJob } from "../models/iac-run-job";
@@ -23,6 +24,10 @@ export const iacStackLock = (stackId: string) => `iac-stack:${stackId}`;
 export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
 // Separate from the stack lock, so saving a variable never waits on a run.
 export const iacVariablesLock = ({ projectId, stackId }: TIacVariableScope) => `iac-variables:${stackId ?? projectId}`;
+
+// Separate from the stack lock, so saving credentials never waits on a run.
+export const iacCloudCredentialLock = ({ projectId, stackId }: TIacVariableScope) =>
+  `iac-cloud-credential:${stackId ?? projectId}`;
 
 export type TIacExecutorAssignment = { projectId: string; orgId: string; executorId: string };
 
@@ -145,6 +150,15 @@ export type TIacVcsConnectionStore = {
   delete(connection: IacVcsConnection): Promise<void>;
 };
 
+export type TIacCloudCredentialStore = {
+  findByScope(scope: TIacVariableScope, options?: TReadOptions): Promise<IacCloudCredential | null>;
+  // The project's credential and the stack's own, whichever exist.
+  listForStack(ref: TIacStackRef, options?: TReadOptions): Promise<IacCloudCredential[]>;
+  insert(credential: IacCloudCredential): Promise<void>;
+  save(credential: IacCloudCredential): Promise<void>;
+  delete(credential: IacCloudCredential): Promise<void>;
+};
+
 export type TIacStores = {
   projectSettingsStore: TIacProjectSettingsStore;
   stackStore: TIacStackStore;
@@ -154,6 +168,7 @@ export type TIacStores = {
   runLogStore: TIacRunLogStore;
   stateVersionStore: TIacStateVersionStore;
   vcsConnectionStore: TIacVcsConnectionStore;
+  cloudCredentialStore: TIacCloudCredentialStore;
   locks: TStoreLocks;
 };
 

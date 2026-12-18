@@ -3,6 +3,7 @@ import { AuthenticationRefusedError, RuleViolationError, StateConflictError } fr
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
+import { IacCloudCredential } from "../../models/iac-cloud-credential";
 import { IAC_PLAN_MAX_BYTES, IacPlanDocument } from "../../models/iac-plan-document";
 import { IacPlanReview } from "../../models/iac-plan-review";
 import { IacPlanOutcome, IacRun, IacRunKind } from "../../models/iac-run";
@@ -13,6 +14,7 @@ import { IacStateVersion } from "../../models/iac-state-version";
 import { IacVariableCategory } from "../../models/iac-variable";
 import {
   TIacClock,
+  TIacCloudCredentialStore,
   TIacExecutorScope,
   TIacRunJobStore,
   TIacRunStore,
@@ -60,6 +62,18 @@ export type TIacJobVariable = {
   isHcl: boolean;
 };
 
+export type TIacJobCloudCredential = {
+  projectId: string;
+  stackId: string;
+  runId: string;
+  jobId: string;
+  jobType: IacRunJobType;
+  // The plan connection for a plan job when the credential names one.
+  appConnectionId: string;
+  region: string;
+  sessionDurationSeconds: number;
+};
+
 export type TIacJobSource = { projectId: string; repository: string | null; branch: string; commitSha: string };
 
 export type TIacJobResult = { exitCode: number; errorMessage?: string };
@@ -72,6 +86,8 @@ export type TIacExecutorService = {
   appendLogs(token: string, chunk: Buffer): Promise<{ cancelRequested: boolean }>;
   getSource(token: string): Promise<TIacJobSource>;
   getVariables(token: string): Promise<TIacJobVariable[]>;
+  // The cloud credential the job's stack runs with, or null when neither the stack nor its project has one.
+  getCloudCredential(token: string): Promise<TIacJobCloudCredential | null>;
   // Refuses a token that is not a running job's, for a route to call before it reads a large body.
   assertActiveJob(token: string): Promise<void>;
   uploadPlan(token: string, plan: { planFile: Buffer; planJson: Buffer }): Promise<void>;
@@ -101,6 +117,7 @@ export class IacExecutorService implements TIacExecutorService {
     private readonly runJobStore: TIacRunJobStore,
     private readonly variableStore: TIacVariableStore,
     private readonly stateVersionStore: TIacStateVersionStore,
+    private readonly cloudCredentialStore: TIacCloudCredentialStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly clock: TIacClock
@@ -225,6 +242,22 @@ export class IacExecutorService implements TIacExecutorService {
       isSensitive: variable.isSensitive,
       isHcl: variable.isHcl
     }));
+  }
+
+  async getCloudCredential(token: string): Promise<TIacJobCloudCredential | null> {
+    const job = await this.authenticate(token);
+    const credential = IacCloudCredential.effectiveFor(await this.cloudCredentialStore.listForStack(refOf(job), FRESH));
+    if (!credential) return null;
+    return {
+      projectId: job.projectId,
+      stackId: job.stackId,
+      runId: job.runId,
+      jobId: job.id,
+      jobType: job.type,
+      appConnectionId: credential.connectionIdFor(job.type),
+      region: credential.region,
+      sessionDurationSeconds: credential.sessionDurationSeconds
+    };
   }
 
   async uploadPlan(token: string, { planFile, planJson }: { planFile: Buffer; planJson: Buffer }): Promise<void> {
