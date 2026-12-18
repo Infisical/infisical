@@ -1,22 +1,9 @@
 import { z } from "zod";
 
-import { TBlocklistService } from "@app/domains/domains";
-import {
-  EntityNotFoundError,
-  PermissionDeniedError,
-  RuleViolationError,
-  StateConflictError
-} from "@app/domains/lib/errors";
-import {
-  ApprovalAuditAction,
-  ApprovalPolicyType,
-  ApprovalRequestStatus,
-  TApprovalAccessService,
-  TApprovalDecisionService,
-  TApprovalRequestView,
-  TApprovalType
-} from "@app/domains/platform/approvals/ce/module";
-import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { StateConflictError } from "@app/domains/lib/errors";
+import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import {
   TChatDeliveryService,
   TSlackInteractionHandler,
@@ -24,18 +11,25 @@ import {
   TWorkflowIntegrationService,
   WorkflowIntegrationProvider
 } from "@app/domains/platform/workflow-integrations/ce/module";
-import { Event, TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isForbiddenError, isNotFoundError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { toApprovalActorContext } from "../approval-policy-fns";
-import { isActiveOrgMember } from "../approval-request-fns";
-import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
-import { SlackApprovalAction } from "./approval-slack-dm-fns";
+import { ApprovalSlackMessage } from "../../models/approval-slack-message";
+import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "../../models/enums";
+import { TApprovalAccessService } from "../access/service";
+import { TApprovalDecisionService } from "../decisions/service";
+import {
+  TApprovalActor,
+  TApprovalReads,
+  TApprovalsBlocklist,
+  TApprovalSlackDecisionLegacyPorts,
+  TApprovalType
+} from "../dependencies";
+import { isActiveOrgMember, TActiveOrgMemberDeps } from "../helpers/active-org-member";
+import { TApprovalsPoolStores } from "../helpers/approval-context";
+import { SlackApprovalAction } from "../helpers/slack-decision-blocks";
 
 const DENY_MODAL_CALLBACK_ID = "approval_deny";
 const DENY_REASON_BLOCK_ID = "reason";
@@ -92,61 +86,95 @@ const isUnsafeDenyReason = (reason: string | null) =>
 
 // Errors the approver can act on; anything else may carry internal details.
 const isUserFacingError = (err: unknown): err is Error =>
-  err instanceof BadRequestError ||
-  err instanceof ForbiddenRequestError ||
-  err instanceof NotFoundError ||
-  err instanceof RuleViolationError ||
-  err instanceof PermissionDeniedError ||
-  err instanceof EntityNotFoundError ||
-  err instanceof StateConflictError;
+  isBadRequestError(err) || isForbiddenError(err) || isNotFoundError(err) || err instanceof StateConflictError;
+
+const toApprovalActor = (actor: TActorContext): TApprovalActor => ({
+  ...actor,
+  id: actor.principal.id,
+  type: actor.principal.type,
+  authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
+  orgId: actor.org.id
+});
 
 type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string } & (
   | { approve: true }
   | { approve: false; comment?: string }
 );
 
-export type TApprovalSlackInteractionServiceDep = {
-  approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "findById">;
-  approvalReads: { findRequest(requestId: string): Promise<TApprovalRequestView | null> };
-  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
-  chatDeliveryService: Pick<TChatDeliveryService, "postSlackEphemeral" | "openSlackModal">;
-  userDAL: Pick<TUserDALFactory, "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
-  blocklistService: Pick<TBlocklistService, "findBlock">;
-  actorContextService: Pick<TActorContextService, "forPrincipal">;
-  approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">;
-  approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  findType: (type: string) => TApprovalType | undefined;
-};
+type TDecisionContext = { message: ApprovalSlackMessage; tellApprover: (text: string) => Promise<void> };
 
-export type TApprovalSlackInteractionService = ReturnType<typeof approvalSlackInteractionServiceFactory>;
+export type TApprovalSlackDecisionService = TSlackInteractionHandler;
 
-// Workflow Integrations verifies that a request came from Slack, then hands Approvals the form body.
-export const approvalSlackInteractionServiceFactory = ({
-  approvalRequestSlackMessageDAL,
-  approvalReads,
-  workflowIntegrationService,
-  chatDeliveryService,
-  userDAL,
-  orgDAL,
-  blocklistService,
-  actorContextService,
-  approvalDecisionService,
-  approvalAccessService,
-  auditLogService,
-  findType
-}: TApprovalSlackInteractionServiceDep) => {
-  const $loadDecisionContext = async ({
+// Approve and Deny clicks on an approver's Slack DM. Workflow Integrations verifies that a request came from Slack,
+// then hands this the form body. A click acts as the approver the DM was sent to.
+export class ApprovalSlackDecisionService implements TApprovalSlackDecisionService {
+  constructor(
+    private readonly stores: Pick<TApprovalsPoolStores, "approvalSlackMessageStore">,
+    private readonly reads: Pick<TApprovalReads, "findRequest">,
+    private readonly workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">,
+    private readonly chatDeliveryService: Pick<TChatDeliveryService, "postSlackEphemeral" | "openSlackModal">,
+    private readonly userService: Pick<TUserService, "findUser">,
+    private readonly organizationsService: Pick<TOrganizationsService, "findRootOrgId">,
+    private readonly memberDeps: TActiveOrgMemberDeps,
+    private readonly blocklist: TApprovalsBlocklist,
+    private readonly approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">,
+    private readonly approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">,
+    private readonly findType: (type: string) => TApprovalType | undefined,
+    private readonly ports: () => TApprovalSlackDecisionLegacyPorts
+  ) {}
+
+  // Runs before the acknowledgement: a modal shows field errors only from Slack's immediate response.
+  // eslint-disable-next-line class-methods-use-this
+  immediateResponse(formBody: string): TSlackInteractionResponse | null {
+    const payload = parseInteractionPayload(formBody);
+    if (!payload || !isUnsafeDenyReason(denyReasonOf(payload))) return null;
+    return { response_action: "errors", errors: { [DENY_REASON_BLOCK_ID]: LOG_UNSAFE_TEXT_MESSAGE } };
+  }
+
+  // Slack drops a click it hasn't heard back about within 3 seconds, so the caller acknowledges first and runs this after.
+  async handle(formBody: string): Promise<void> {
+    const payload = parseInteractionPayload(formBody);
+    if (!payload) return;
+    const slackUserId = payload.user.id;
+    const slackTeamId = payload.team?.id;
+
+    if (payload.type === "block_actions") {
+      const [action] = payload.actions;
+      if (!action.value) return;
+      if (action.action_id === SlackApprovalAction.Approve) {
+        await this.decide({ messageId: action.value, slackUserId, slackTeamId, approve: true });
+      } else if (action.action_id === SlackApprovalAction.Deny) {
+        await this.openDenyModal({
+          messageId: action.value,
+          slackUserId,
+          slackTeamId,
+          triggerId: payload.trigger_id
+        });
+      }
+      return;
+    }
+
+    const reason = denyReasonOf(payload);
+    if (reason === null || isUnsafeDenyReason(reason)) return;
+    await this.decide({
+      messageId: payload.view.private_metadata,
+      slackUserId,
+      slackTeamId,
+      approve: false,
+      comment: reason ? reason.slice(0, MAX_DENY_REASON_LENGTH) : undefined
+    });
+  }
+
+  private async loadDecisionContext({
     messageId,
     slackUserId,
     slackTeamId
-  }: Pick<TDecision, "messageId" | "slackUserId" | "slackTeamId">) => {
+  }: Pick<TDecision, "messageId" | "slackUserId" | "slackTeamId">): Promise<TDecisionContext | null> {
     if (!z.string().uuid().safeParse(messageId).success) return null;
-    const message = await approvalRequestSlackMessageDAL.findById(messageId);
-    if (!message || message.slackUserId !== slackUserId) return null;
+    const message = await this.stores.approvalSlackMessageStore.findById(messageId);
+    if (!message || !message.isSentTo(slackUserId)) return null;
 
-    const slackIntegration = await workflowIntegrationService.findInOrg({
+    const slackIntegration = await this.workflowIntegrationService.findInOrg({
       orgId: message.orgId,
       id: message.workflowIntegrationId,
       provider: WorkflowIntegrationProvider.Slack
@@ -155,7 +183,7 @@ export const approvalSlackInteractionServiceFactory = ({
     if (slackTeamId && slackIntegration.slackInstallation().teamId !== slackTeamId) return null;
 
     const tellApprover = async (text: string) => {
-      const result = await chatDeliveryService.postSlackEphemeral({
+      const result = await this.chatDeliveryService.postSlackEphemeral({
         orgId: message.orgId,
         integrationId: message.workflowIntegrationId,
         channelId: message.slackChannelId,
@@ -170,26 +198,25 @@ export const approvalSlackInteractionServiceFactory = ({
     };
 
     return { message, tellApprover };
-  };
+  }
 
-  // Infisical Cloud's blocklist, which signed-in requests check in inject-actor-context.
-  const $isBlocked = async ({ userId, orgId }: { userId: string; orgId: string }) => {
-    const [user, org] = await Promise.all([userDAL.findById(userId), orgDAL.findById(orgId)]);
-    if (!user || !org) return true;
+  private async isBlocked({ userId, orgId }: { userId: string; orgId: string }): Promise<boolean> {
+    const [user, rootOrgId] = await Promise.all([
+      this.userService.findUser(userId),
+      this.organizationsService.findRootOrgId(orgId)
+    ]);
+    if (!user || !rootOrgId) return true;
     return Boolean(
-      blocklistService.findBlock({
-        orgIds: [org.id, org.rootOrgId].filter((id): id is string => Boolean(id)),
+      this.blocklist.findBlock({
+        orgIds: rootOrgId === orgId ? [orgId] : [orgId, rootOrgId],
         userId: user.id,
         email: user.email ?? null
       })
     );
-  };
+  }
 
-  const $checkCanDecide = async ({
-    message,
-    tellApprover
-  }: NonNullable<Awaited<ReturnType<typeof $loadDecisionContext>>>) => {
-    const request = await approvalReads.findRequest(message.approvalRequestId);
+  private async checkCanDecide({ message, tellApprover }: TDecisionContext) {
+    const request = await this.reads.findRequest(message.approvalRequestId);
     if (!request) {
       await tellApprover("This request no longer exists.");
       return null;
@@ -198,7 +225,7 @@ export const approvalSlackInteractionServiceFactory = ({
       await tellApprover(`This request is already ${request.status}.`);
       return null;
     }
-    const resource = findType(request.type);
+    const resource = this.findType(request.type);
     if (
       !resource?.allowsSlackDecisions ||
       !(await resource.allowsSlackDecisions(request, message.workflowIntegrationId))
@@ -208,15 +235,15 @@ export const approvalSlackInteractionServiceFactory = ({
       );
       return null;
     }
-    if (!(await isActiveOrgMember(orgDAL, message.userId, message.orgId)) || (await $isBlocked(message))) {
+    if (!(await isActiveOrgMember(this.memberDeps, message.userId, message.orgId)) || (await this.isBlocked(message))) {
       await tellApprover("Your Infisical account can't review requests in this organization.");
       return null;
     }
     return request;
-  };
+  }
 
-  const $decide = async (decision: TDecision) => {
-    const context = await $loadDecisionContext(decision);
+  private async decide(decision: TDecision): Promise<void> {
+    const context = await this.loadDecisionContext(decision);
     if (!context) {
       logger.warn(`Ignored a Slack approval action that did not match a DM we sent [messageId=${decision.messageId}]`);
       return;
@@ -224,21 +251,22 @@ export const approvalSlackInteractionServiceFactory = ({
     const { message, tellApprover } = context;
 
     try {
-      const request = await $checkCanDecide(context);
+      const request = await this.checkCanDecide(context);
       if (!request) return;
       const policyType = request.type as ApprovalPolicyType;
 
-      const user = await userDAL.findById(message.userId);
+      const user = await this.userService.findUser(message.userId);
       if (!user) return;
-      const actor = toApprovalActorContext(
-        await actorContextService.forPrincipal({
+      const ports = this.ports();
+      const actor = toApprovalActor(
+        await ports.actorContextService.forPrincipal({
           principal: {
             type: ActorType.USER,
             id: user.id,
             username: user.username,
             email: user.email ?? null,
             authMethod: null,
-            isSuperAdmin: Boolean(user.superAdmin)
+            isSuperAdmin: user.isServerAdmin
           },
           orgId: message.orgId
         })
@@ -246,26 +274,21 @@ export const approvalSlackInteractionServiceFactory = ({
 
       const comment = decision.approve ? undefined : decision.comment;
       const { request: decided } = decision.approve
-        ? await approvalDecisionService.approveRequest(request.id, {}, actor, policyType)
-        : await approvalDecisionService.rejectRequest(request.id, { comment }, actor, policyType);
+        ? await this.approvalDecisionService.approveRequest(request.id, {}, actor, policyType)
+        : await this.approvalDecisionService.rejectRequest(request.id, { comment }, actor, policyType);
 
-      const event = await approvalAccessService.buildAuditEvent({
+      const event = await this.approvalAccessService.buildAuditEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request: decided,
         actorId: user.id,
         comment
       });
       if (event) {
-        await auditLogService.createAuditLog({
-          actor: {
-            type: ActorType.USER,
-            metadata: { userId: user.id, email: user.email, username: user.username }
-          },
-          userAgent: "Slack",
-          userAgentType: UserAgentType.SLACK,
+        await ports.recordReviewAuditLog({
           orgId: message.orgId,
           projectId: decided.projectId,
-          event: event as Event
+          user: { id: user.id, email: user.email, username: user.username },
+          event
         });
       }
 
@@ -277,9 +300,9 @@ export const approvalSlackInteractionServiceFactory = ({
       logger.warn(err, `A Slack approval action was refused [messageId=${message.id}]`);
       await tellApprover(`Couldn't ${decision.approve ? "approve" : "deny"} this request. ${reason}`);
     }
-  };
+  }
 
-  const $openDenyModal = async ({
+  private async openDenyModal({
     messageId,
     slackUserId,
     slackTeamId,
@@ -289,11 +312,11 @@ export const approvalSlackInteractionServiceFactory = ({
     slackUserId: string;
     slackTeamId?: string;
     triggerId: string;
-  }) => {
-    const context = await $loadDecisionContext({ messageId, slackUserId, slackTeamId });
-    if (!context || !(await $checkCanDecide(context))) return;
+  }): Promise<void> {
+    const context = await this.loadDecisionContext({ messageId, slackUserId, slackTeamId });
+    if (!context || !(await this.checkCanDecide(context))) return;
     const { message } = context;
-    const opened = await chatDeliveryService.openSlackModal({
+    const opened = await this.chatDeliveryService.openSlackModal({
       orgId: message.orgId,
       integrationId: message.workflowIntegrationId,
       triggerId,
@@ -326,47 +349,5 @@ export const approvalSlackInteractionServiceFactory = ({
       );
       await context.tellApprover("Couldn't open the deny dialog. Use View in Infisical to deny this request.");
     }
-  };
-
-  // Runs before the acknowledgement: a modal shows field errors only from Slack's immediate response.
-  const getImmediateResponse = (formBody: string): TSlackInteractionResponse | null => {
-    const payload = parseInteractionPayload(formBody);
-    if (!payload || !isUnsafeDenyReason(denyReasonOf(payload))) return null;
-    return { response_action: "errors", errors: { [DENY_REASON_BLOCK_ID]: LOG_UNSAFE_TEXT_MESSAGE } };
-  };
-
-  // Slack drops a click it hasn't heard back about within 3 seconds, so the caller acknowledges first and runs this after.
-  const handleInteraction = async (formBody: string) => {
-    const payload = parseInteractionPayload(formBody);
-    if (!payload) return;
-    const slackUserId = payload.user.id;
-    const slackTeamId = payload.team?.id;
-
-    if (payload.type === "block_actions") {
-      const [action] = payload.actions;
-      if (!action.value) return;
-      if (action.action_id === SlackApprovalAction.Approve) {
-        await $decide({ messageId: action.value, slackUserId, slackTeamId, approve: true });
-      } else if (action.action_id === SlackApprovalAction.Deny) {
-        await $openDenyModal({ messageId: action.value, slackUserId, slackTeamId, triggerId: payload.trigger_id });
-      }
-      return;
-    }
-
-    const reason = denyReasonOf(payload);
-    if (reason === null || isUnsafeDenyReason(reason)) return;
-    await $decide({
-      messageId: payload.view.private_metadata,
-      slackUserId,
-      slackTeamId,
-      approve: false,
-      comment: reason ? reason.slice(0, MAX_DENY_REASON_LENGTH) : undefined
-    });
-  };
-
-  const handler: TSlackInteractionHandler = {
-    immediateResponse: getImmediateResponse,
-    handle: handleInteraction
-  };
-  return handler;
-};
+  }
+}

@@ -259,9 +259,7 @@ import { codeSigningApprovalResourceFactory } from "@app/services/approval-polic
 import { buildDelegatedApprovalLegacyPorts } from "@app/services/approval-policy/delegated-approval-legacy-ports";
 import { pkiApplicationApprovalScopeFactory } from "@app/services/approval-policy/pki-approvers/pki-application-approval-scope";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
-import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
-import { approvalSlackDmResolutionConsumerFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-resolution-consumer";
-import { approvalSlackInteractionServiceFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
+import { buildSlackDecisionLegacyPorts } from "@app/services/approval-policy/slack-decision-legacy-ports";
 import { authDALFactory } from "@app/services/auth/auth-dal";
 import { authSignupServiceFactory } from "@app/services/auth/auth-signup-service";
 import { certManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
@@ -814,7 +812,6 @@ export const registerRoutes = async (
     trustedIpDAL
   });
 
-  const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
   const certManagerCaAlertDAL = certManagerCaAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
@@ -907,14 +904,7 @@ export const registerRoutes = async (
   );
   domains.events.registerConsumer(alerting.alertEventConsumer);
   domains.events.registerConsumer(alerting.alertMessageResolutionConsumer);
-  domains.events.registerConsumer(
-    approvalSlackDmResolutionConsumerFactory({
-      alertProviderRegistry: alerting.alertProviderRegistry,
-      approvalRequestSlackMessageDAL,
-      chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-      kmsDataKeyService
-    })
-  );
+  domains.events.registerConsumer(domains.approvals.approvalSlackDmResolutionConsumer);
 
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     honeyTokenDAL,
@@ -3191,12 +3181,7 @@ export const registerRoutes = async (
         inAppNotificationService,
         smtpService,
         chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-        slackDirectMessages: {
-          chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-          approvalRequestSlackMessageDAL,
-          orgDAL,
-          kmsDataKeyService
-        },
+        slackDirectMessageService: domains.approvals.approvalSlackDirectMessageService,
         eventEmitter
       },
       delegatedApproval: buildDelegatedApprovalLegacyPorts({
@@ -3204,25 +3189,11 @@ export const registerRoutes = async (
         membershipDAL,
         auditLogService,
         secretAccessApprovalRequestService
-      })
+      }),
+      slackDecisions: buildSlackDecisionLegacyPorts({ actorContextService, auditLogService })
     })
   );
-  domains.workflowIntegrations.slackInteractionService.registerHandler(
-    approvalSlackInteractionServiceFactory({
-      approvalRequestSlackMessageDAL,
-      approvalReads,
-      workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
-      chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-      userDAL,
-      orgDAL,
-      blocklistService: domains.blocklist.blocklistService,
-      actorContextService,
-      approvalDecisionService,
-      approvalAccessService,
-      auditLogService,
-      findType: (type) => domains.approvals.findType(type)
-    })
-  );
+  domains.workflowIntegrations.slackInteractionService.registerHandler(domains.approvals.approvalSlackDecisionService);
 
   const certificateAuthorityService = certificateAuthorityServiceFactory({
     alertLifecycleService,

@@ -11,13 +11,25 @@ import type { TUserService } from "@app/domains/platform/user-accounts/ce/module
 type TGroupRow = { id: string; orgId: string; name: string; members: Set<string> };
 type TGroups = Awaited<ReturnType<TGroupService["findUserGroupsInOrg"]>>;
 type TUsers = Awaited<ReturnType<TUserService["listUsersByIds"]>>;
+type TUserRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  email: string;
+  isEmailVerified: boolean;
+  isServerAdmin: boolean;
+};
 
 // Groups and users as Access Control and User Accounts answer for them, over one in-memory list. Reads outside a
 // transaction and through membershipService.within(tx) see the same rows, so a change between them shows in the second.
 export class FakeApproverDirectory {
   private readonly groups = new Map<string, TGroupRow>();
 
-  private readonly users = new Map<string, { id: string; firstName: string; lastName: string; username: string }>();
+  private readonly users = new Map<string, TUserRow>();
+
+  // `${orgId}:${userId}` -> whether the org membership is active. Missing means no accepted membership.
+  private readonly orgMemberships = new Map<string, boolean>();
 
   private afterGroupReadHook: (() => Promise<void>) | null = null;
 
@@ -31,8 +43,13 @@ export class FakeApproverDirectory {
     this.groups.get(groupId)?.members.delete(userId);
   }
 
-  addUser(id: string, firstName: string, lastName = ""): void {
-    this.users.set(id, { id, firstName, lastName, username: `${firstName.toLowerCase()}@example.com` });
+  addUser(id: string, firstName: string, lastName = "", { isEmailVerified = true } = {}): void {
+    const email = `${firstName.toLowerCase()}@example.com`;
+    this.users.set(id, { id, firstName, lastName, username: email, email, isEmailVerified, isServerAdmin: false });
+  }
+
+  addOrgMember(orgId: string, userId: string, { isActive = true } = {}): void {
+    this.orgMemberships.set(`${orgId}:${userId}`, isActive);
   }
 
   // Runs once, right after the next group read outside a transaction.
@@ -68,7 +85,11 @@ export class FakeApproverDirectory {
       new Map(groupIds.map((id) => [id, [...(this.groups.get(id)?.members ?? [])]]))
   };
 
-  readonly membershipService: Pick<TMembershipService, "listMembers" | "within"> = {
+  readonly membershipService: Pick<TMembershipService, "listMembers" | "within" | "findEffectiveOrgMembership"> = {
+    findEffectiveOrgMembership: async ({ actor, orgId }) => {
+      const isActive = this.orgMemberships.get(`${orgId}:${actor.id}`);
+      return isActive === undefined ? null : { id: `${orgId}:${actor.id}`, isActive, status: "accepted" };
+    },
     listMembers: async () => {
       throw new Error("FakeApproverDirectory.membershipService.listMembers was called but the test did not set it");
     },
@@ -79,11 +100,15 @@ export class FakeApproverDirectory {
       }) as unknown as TMembershipsTransaction
   };
 
-  readonly userService: Pick<TUserService, "listUsersByIds"> = {
+  readonly userService: Pick<TUserService, "listUsersByIds" | "findUser"> = {
     listUsersByIds: async (userIds) =>
       userIds.flatMap((id) => {
         const user = this.users.get(id);
-        return user ? [user] : [];
-      }) as unknown as TUsers
+        return user ? [{ ...user }] : [];
+      }) as unknown as TUsers,
+    findUser: async (userId) => {
+      const user = this.users.get(userId);
+      return user ? ({ ...user } as unknown as TUsers[number]) : null;
+    }
   };
 }

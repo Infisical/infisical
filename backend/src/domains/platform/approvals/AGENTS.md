@@ -54,6 +54,24 @@ the approver gets an error for a request that is one approval from done.
   (`linkedRecordLockKey`). Pods of the previous release take the same advisory locks, so never change its format or
   the lock SQL.
 
+## Slack DMs
+
+Approvers of a type whose `buildNotification` returns `slackDirectMessage` get a Slack DM per new request
+(`approvalSlackDirectMessageService.send`, called by the legacy notifier), stored in
+`approval_request_slack_messages` (`ApprovalSlackMessageStore`). Clicks on its buttons reach
+`approvalSlackDecisionService`, registered with Workflow Integrations' `slackInteractionService`, and
+`approvalSlackDmResolutionConsumer` rewrites the DMs when the request closes.
+
+- Don't change `SLACK_DECISION_BLOCK_ID`, `SlackApprovalAction` or the deny modal's ids: DMs already sent carry them,
+  and Slack sends them back on every click. Don't rename the consumer (`approval-slack-dm-resolution`): the outbox keys
+  delivery state on it.
+- A click acts as the approver the DM was sent to, so it re-checks, in order, the request is pending, the type's
+  `allowsSlackDecisions`, an accepted active org membership with the root-org rule (`isActiveOrgMember` in
+  `services/helpers/`) and the blocklist, before deciding.
+- A click's actor context and its audit log come through `TApprovalSlackDecisionLegacyPorts`: the top level's actor
+  contexts carry the audit configuration, and the legacy writer records no IP address, where the recorder would take
+  Slack's from the request.
+
 ## Delegated approval
 
 Requests a delegated approval system (ServiceNow) reviews live in `delegated_approval_policies` and
@@ -76,7 +94,8 @@ Requests a delegated approval system (ServiceNow) reviews live in `delegated_app
 Auto-approval evaluation (`TAutoApprovalEngine`), approval notifications (`TApprovalNotifier`) and what delegated
 approval needs from legacy code (`TDelegatedApprovalLegacyPorts`: dispatch details builders, decision notifiers, the
 project membership check and the platform audit log writer, built in
-`services/approval-policy/delegated-approval-legacy-ports.ts`) still live in `services/approval-policy/`, reached
+`services/approval-policy/delegated-approval-legacy-ports.ts`) and what a Slack decision needs from the top level
+(`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live in `services/approval-policy/`, reached
 through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`),
 a declared exception to "a domain never takes legacy services". `start()` refuses to run without them. Their outputs
 (auto-approval outcome, catalog, input details, audit events) cross the module as `unknown`;

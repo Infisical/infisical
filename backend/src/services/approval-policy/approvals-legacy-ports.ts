@@ -1,6 +1,7 @@
 import type {
   TApprovalsLegacyPorts,
   TAutoApprovalEngine,
+  TApprovalSlackDecisionLegacyPorts,
   TAutoApprovalEvidence,
   TDelegatedApprovalLegacyPorts
 } from "@app/domains/platform/approvals/ce/module";
@@ -36,11 +37,13 @@ const claimedRecords = (evidence: TAutoApprovalEvidence) => {
 export const buildApprovalsLegacyPorts = ({
   autoApprovalService,
   notificationDeps,
-  delegatedApproval
+  delegatedApproval,
+  slackDecisions
 }: {
   autoApprovalService: TAutoApprovalServiceFactory;
   notificationDeps: TApprovalNotificationDeps;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
+  slackDecisions: TApprovalSlackDecisionLegacyPorts;
 }): TApprovalsLegacyPorts => {
   const autoApprovalEngine: TAutoApprovalEngine = {
     validateConfig: ({ projectId, config, actor, policyType }) =>
@@ -76,6 +79,7 @@ export const buildApprovalsLegacyPorts = ({
     notifier: {
       notify: ({ type, ...args }) => dispatchApprovalNotification({ ...args, resource: type }, notificationDeps)
     },
-    delegatedApproval
+    delegatedApproval,
+    slackDecisions
   };
 };

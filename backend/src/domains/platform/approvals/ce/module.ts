@@ -6,12 +6,17 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
+import type { TAlertProviderRegistry } from "@app/domains/platform/alerting/ce/module";
 import type { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import type {
+  TChatDeliveryService,
+  TWorkflowIntegrationService
+} from "@app/domains/platform/workflow-integrations/ce/module";
 
 import { serviceNowProvider } from "./clients/servicenow/servicenow-fns";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
@@ -24,6 +29,7 @@ import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-p
 import { DelegatedApprovalRequestStore } from "./data-access/delegated-approval-request-store";
 import { DelegatedApprovalPolicyType } from "./models/delegated-enums";
 import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
+import { ApprovalSlackDmResolutionConsumer } from "./services/consumers/approval-slack-dm-resolution-consumer";
 import { DelegatedApprovalDecisionConsumer } from "./services/consumers/delegated-approval-decision-consumer";
 import { DelegatedApprovalDispatchConsumer } from "./services/consumers/delegated-approval-dispatch-consumer";
 import { PrivilegeGrantsDeletedConsumer } from "./services/consumers/privilege-grants-deleted-consumer";
@@ -37,6 +43,7 @@ import { DelegatedApprovalDecisionService } from "./services/delegated-decision/
 import { DelegatedApprovalDispatchService } from "./services/delegated-dispatch/service";
 import {
   TApprovalReads,
+  TApprovalsBlocklist,
   TApprovalsLegacyPorts,
   TApprovalsStores,
   TApprovalScope,
@@ -52,6 +59,11 @@ import { ApprovalLifecycleService, TApprovalLifecycleService } from "./services/
 import { ApprovalPolicyService, TApprovalPolicyService } from "./services/policies/service";
 import { ApprovalRequestService, TApprovalRequestService } from "./services/requests/service";
 import { ApprovalRevisableReviewService, TApprovalRevisableReviewService } from "./services/revisable-reviews/service";
+import { ApprovalSlackDecisionService, TApprovalSlackDecisionService } from "./services/slack-decisions/service";
+import {
+  ApprovalSlackDirectMessageService,
+  TApprovalSlackDirectMessageService
+} from "./services/slack-direct-messages/service";
 import { ApprovalTypeRegistry } from "./services/type-registry/registry";
 
 export {
@@ -81,6 +93,8 @@ export type {
   TApprovalReads,
   TApprovalRequestView,
   TApprovalScope,
+  TApprovalSlackDirectMessage,
+  TApprovalsBlocklist,
   TApprovalType,
   TAutoApprovalDevice
 } from "./services/dependencies";
@@ -93,6 +107,12 @@ export type {
 export type { TApprovalRequestService, TPreApproveInput } from "./services/requests/service";
 export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } from "./services/access/service";
 export type { TApprovalDecisionService } from "./services/decisions/service";
+export type { TApprovalSlackDecisionService } from "./services/slack-decisions/service";
+export type {
+  TApprovalSlackDirectMessageService,
+  TSendApprovalSlackDirectMessagesInput
+} from "./services/slack-direct-messages/service";
+export { APPROVAL_SLACK_DM_RESOLUTION_CONSUMER } from "./services/consumers/approval-slack-dm-resolution-consumer";
 export type { TApprovalGrantService, TApprovalGrantTransaction } from "./services/grants/service";
 export type { TApprovalLifecycleService, TApprovalLifecycleTransaction } from "./services/lifecycle/service";
 export type {
@@ -103,6 +123,7 @@ export type { TLiveApprovers, TReviewShortfall } from "./models/approval-request
 export type { TStepDecisionRecord } from "./models/request-step";
 export type {
   TApprovalNotifier,
+  TApprovalSlackDecisionLegacyPorts,
   TApprovalsLegacyPorts,
   TAutoApprovalEngine,
   TAutoApprovalEvidence,
@@ -152,14 +173,24 @@ export type TApprovalsDeps = (
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg" | "findGroupsByIds">;
   groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">;
-  membershipService: Pick<TMembershipService, "listMembers" | "within">;
-  userService: Pick<TUserService, "listUsersByIds">;
+  membershipService: Pick<TMembershipService, "listMembers" | "within" | "findEffectiveOrgMembership">;
+  userService: Pick<TUserService, "listUsersByIds" | "findUser">;
+  organizationsService: Pick<TOrganizationsService, "findRootOrgId">;
   projectsService: Pick<TProjectsService, "findProject">;
   connectionAccessService: Pick<
     TConnectionAccessService,
     "connectForProject" | "within" | "assertProviderOnPlan" | "revealMany"
   >;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  // Approver Slack DMs and the clicks on them.
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
+  chatDeliveryService: Pick<
+    TChatDeliveryService,
+    "slackDirectMessageReadiness" | "sendSlackDirectMessage" | "update" | "postSlackEphemeral" | "openSlackModal"
+  >;
+  // The close rewrite takes its wording from the request type's alert provider.
+  alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
+  blocklist: TApprovalsBlocklist;
   // Where a delegated approval system calls Infisical back. Delegated dispatch fails without it.
   siteUrl?: string;
   // Tests pass fakes for the delegated approval systems.
@@ -226,6 +257,15 @@ export class ApprovalsModule {
   readonly delegatedApprovalDispatchConsumer: TEventConsumer<unknown>;
 
   readonly delegatedApprovalDecisionConsumer: TEventConsumer<unknown>;
+
+  // Sends approvers a Slack DM about a new request, for the legacy notifier.
+  readonly approvalSlackDirectMessageService: TApprovalSlackDirectMessageService;
+
+  // Rewrites approvers' Slack DMs when their request closes.
+  readonly approvalSlackDmResolutionConsumer: TEventConsumer<unknown>;
+
+  // The Slack interaction handler, registered with Workflow Integrations.
+  readonly approvalSlackDecisionService: TApprovalSlackDecisionService;
 
   // What an approval type's hooks read, for a product service that needs the same view.
   readonly reads: TApprovalReads;
@@ -315,6 +355,34 @@ export class ApprovalsModule {
         providers,
         this.legacyPorts
       )
+    );
+
+    const memberDeps = { membershipService: deps.membershipService, organizationsService: deps.organizationsService };
+    this.approvalSlackDirectMessageService = new ApprovalSlackDirectMessageService(
+      stores,
+      deps.chatDeliveryService,
+      deps.kmsDataKeyService,
+      deps.userService,
+      memberDeps,
+      deps.alertProviderRegistry
+    );
+    this.approvalSlackDmResolutionConsumer = new ApprovalSlackDmResolutionConsumer(
+      this.approvalSlackDirectMessageService,
+      deps.alertProviderRegistry
+    );
+    this.approvalSlackDecisionService = new ApprovalSlackDecisionService(
+      stores,
+      context.reads,
+      deps.workflowIntegrationService,
+      deps.chatDeliveryService,
+      deps.userService,
+      deps.organizationsService,
+      memberDeps,
+      deps.blocklist,
+      this.approvalDecisionService,
+      this.approvalAccessService,
+      (type) => this.registry.find(type),
+      () => this.legacyPorts.get().slackDecisions
     );
   }
 

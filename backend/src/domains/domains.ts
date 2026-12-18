@@ -695,6 +695,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectsService,
     connectionAccessService: appConnections.connectionAccessService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
+    organizationsService: organizations.organizationsService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    alertProviderRegistry: alerting.alertProviderRegistry,
+    blocklist: blocklist.blocklistService,
     siteUrl: deps.envConfig.SITE_URL
   });
   events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);

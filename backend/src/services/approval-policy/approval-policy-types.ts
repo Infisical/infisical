@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ApprovalAccessStatus } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalAccessStatus, TApprovalSlackDirectMessage } from "@app/domains/platform/approvals/ce/module";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
@@ -70,7 +70,6 @@ import {
   TSecretAccessRequest,
   TSecretAccessRequestData
 } from "./secret-access/secret-access-policy-types";
-import { TApprovalSlackDirectMessage } from "./slack-direct-message/approval-slack-dm-fns";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 

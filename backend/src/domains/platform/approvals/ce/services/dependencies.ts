@@ -8,6 +8,7 @@ import type { TAppConnection } from "@app/domains/platform/app-connections/ce/mo
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import type { TEventInput } from "@app/domains/platform/events/ce/module";
 import type { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import type { TSlackPayload } from "@app/lib/slack/slack-webhook";
@@ -296,7 +297,15 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; message: ChatMessage }[];
-  slackDirectMessage?: { workflowIntegrationId: string; allowDecisions: boolean; message: TSlackPayload };
+  slackDirectMessage?: TApprovalSlackDirectMessage;
+};
+
+// A DM to each approver of a new request, through the org's Slack integration, with Approve and Deny buttons when
+// allowDecisions.
+export type TApprovalSlackDirectMessage = {
+  workflowIntegrationId: string;
+  allowDecisions: boolean;
+  message: TSlackPayload;
 };
 
 // What issuing a grant needs from the type, read before the approval transaction opens.
@@ -673,8 +682,29 @@ export type TDelegatedApprovalLegacyPorts = {
   recordPlatformAuditLog(input: { orgId: string; projectId: string; event: TAuditLogEvent }): Promise<void>;
 };
 
+// What a decision from an approver's Slack DM needs from the top level.
+export type TApprovalSlackDecisionLegacyPorts = {
+  // The top level's, whose contexts carry the audit configuration that decision hooks may record with.
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
+  // The legacy audit log writer: the recorder would add the IP address of Slack's callback, which these logs have
+  // never carried. May throw; the caller reports it to the approver.
+  recordReviewAuditLog(input: {
+    orgId: string;
+    projectId: string;
+    user: { id: string; email: string | null; username: string };
+    event: unknown;
+  }): Promise<void>;
+};
+
 export type TApprovalsLegacyPorts = {
   autoApprovalEngine: TAutoApprovalEngine;
   notifier: TApprovalNotifier;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
+  slackDecisions: TApprovalSlackDecisionLegacyPorts;
+};
+
+// Infisical Cloud's blocklist, which signed-in requests check in inject-actor-context. An EE domain, so taken as a
+// type. Non-null when the subject is blocked.
+export type TApprovalsBlocklist = {
+  findBlock(subject: { orgIds: string[]; userId?: string; email?: string | null }): unknown;
 };

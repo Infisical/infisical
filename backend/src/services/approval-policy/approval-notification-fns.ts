@@ -1,6 +1,7 @@
 import type {
   TApprovalNotification,
   TApprovalRequestView,
+  TApprovalSlackDirectMessageService,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -20,7 +21,6 @@ import {
   ApproverType
 } from "./approval-policy-enums";
 import { isActiveOrgMember } from "./approval-request-fns";
-import { sendApprovalSlackDirectMessages, TApprovalSlackDmDeps } from "./slack-direct-message/approval-slack-dm-fns";
 
 const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
@@ -32,7 +32,7 @@ export type TApprovalNotificationDeps = {
   smtpService: Pick<TSmtpService, "sendMail">;
   chatDeliveryService: Pick<TChatDeliveryService, "post">;
   // Leave out for an approval type that sends no Slack DMs.
-  slackDirectMessages?: TApprovalSlackDmDeps;
+  slackDirectMessageService?: Pick<TApprovalSlackDirectMessageService, "send">;
   eventEmitter?: Pick<TEventEmitter, "emit">;
 };
 
@@ -223,11 +223,11 @@ export const dispatchApprovalNotification = async (
     if (!content) return;
 
     const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, decisionRecipient, deps);
-    const dmDeps = deps.slackDirectMessages;
-    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage && dmDeps) {
+    const { slackDirectMessageService } = deps;
+    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage && slackDirectMessageService) {
       // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
-      void sendApprovalSlackDirectMessages(
-        {
+      void slackDirectMessageService
+        .send({
           request,
           recipientUserIds: recipientIds,
           directMessage: content.slackDirectMessage,
@@ -236,11 +236,10 @@ export const dispatchApprovalNotification = async (
             const closeEvent = resource.buildEvent?.({ event: ApprovalRequestClosure.Cancelled, request });
             if (closeEvent && deps.eventEmitter) await deps.eventEmitter.emit([closeEvent]);
           }
-        },
-        { ...dmDeps, userDAL: deps.userDAL }
-      ).catch((err: unknown) =>
-        logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
-      );
+        })
+        .catch((err: unknown) =>
+          logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
+        );
     }
     await deliverToUsers(content, recipientIds, request, deps);
     await deliverToChat(content, request, deps);

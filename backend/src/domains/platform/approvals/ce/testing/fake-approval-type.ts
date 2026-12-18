@@ -47,6 +47,12 @@ export class FakeApprovalType implements TApprovalType {
 
   isBreakGlassEligible?: TApprovalType["isBreakGlassEligible"];
 
+  assertCanReview?: TApprovalType["assertCanReview"];
+
+  allowsSlackDecisions?: TApprovalType["allowsSlackDecisions"];
+
+  buildAuditEvent?: TApprovalType["buildAuditEvent"];
+
   constructor(type: ApprovalPolicyType = ApprovalPolicyType.PamAccess) {
     this.type = type;
   }

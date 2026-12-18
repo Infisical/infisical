@@ -167,7 +167,7 @@ until one succeeds and enforces nothing until then). The check is `blocklistServ
 `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
 identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
 there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
-repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackDecisionService`) and app tokens
 at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
@@ -213,9 +213,9 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
-Approver Slack DMs live in `services/approval-policy/slack-direct-message/`; they reach Slack only through Workflow
+Approver Slack DMs live in the Approvals domain (`ce/services/slack-direct-messages/`, `slack-decisions/` and `consumers/approval-slack-dm-resolution-consumer.ts`); they reach Slack only through Workflow
 Integrations (`chatDeliveryService.sendSlackDirectMessage`, `postSlackEphemeral`, `openSlackModal`), which also verifies
-each click's signature before `approvalSlackInteractionServiceFactory` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+each click's signature before `approvalSlackDecisionService` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackDecisionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
 
 Code outside the Approvals domain closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly, or the request's Slack message keeps showing it as pending.
 

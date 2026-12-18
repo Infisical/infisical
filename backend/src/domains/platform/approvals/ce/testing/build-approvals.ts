@@ -2,13 +2,17 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 
 import { DelegatedApprovalPolicyType } from "../models/delegated-enums";
 import { ApprovalsModule } from "../module";
-import { TApprovalType } from "../services/dependencies";
+import { TApprovalsBlocklist, TApprovalType } from "../services/dependencies";
 import { ApprovalsSeeder } from "./approvals-fixture";
 import { FakeApprovalNotifier } from "./fake-approval-notifier";
+import { FakeApprovalSlackDecisionPorts } from "./fake-approval-slack-decision-ports";
 import { FakeApprovalType } from "./fake-approval-type";
 import { FakeApproverDirectory } from "./fake-approver-directory";
 import { FakeAutoApprovalEngine } from "./fake-auto-approval-engine";
@@ -37,6 +41,20 @@ export const buildApprovals = ({
   const delegatedPorts = new FakeDelegatedApprovalLegacyPorts();
   const projects = new FakeProjectsService();
   const kms = new FakeKmsCore();
+  const organizations = new FakeOrganizationsService();
+  const workflowIntegrations = new FakeWorkflowIntegrationService();
+  const chatDelivery = new FakeChatDeliveryService();
+  const slackDecisionPorts = new FakeApprovalSlackDecisionPorts();
+  // Alert providers by resource type; the Slack DM close rewrite takes its wording from their messageResolver.
+  const alertProviders = new Map<string, { messageResolver?: unknown }>();
+  // Event types that close a request's messages.
+  const closingEventTypes = new Set<string>();
+  // Users and orgs the blocklist refuses.
+  const blocked = new Set<string>();
+  const blocklist: TApprovalsBlocklist = {
+    findBlock: ({ orgIds, userId }) =>
+      [...orgIds, userId].some((id) => id !== undefined && blocked.has(id)) ? { message: "Blocked" } : null
+  };
   const orgPermissionService = new FakeOrgPermissionService();
   orgPermissionService.getOrgPermission = async ({ actor, orgId }) => {
     if (orgId && orgId !== actor.org.id) {
@@ -62,11 +80,24 @@ export const buildApprovals = ({
     projectsService: projects,
     connectionAccessService: connections,
     kmsDataKeyService: kms.kmsDataKeyService,
+    organizationsService: organizations,
+    workflowIntegrationService: workflowIntegrations,
+    chatDeliveryService: chatDelivery,
+    alertProviderRegistry: {
+      get: (resourceType) => alertProviders.get(resourceType) as never,
+      messageClosingKeys: () => closingEventTypes
+    },
+    blocklist,
     siteUrl,
     delegatedApprovalProviders: { [DelegatedApprovalPolicyType.ServiceNow]: serviceNow },
     now
   });
-  module.registerLegacyPorts({ autoApprovalEngine: engine, notifier, delegatedApproval: delegatedPorts });
+  module.registerLegacyPorts({
+    autoApprovalEngine: engine,
+    notifier,
+    delegatedApproval: delegatedPorts,
+    slackDecisions: slackDecisionPorts
+  });
   const registered = types ?? [new FakeApprovalType()];
   registered.forEach((type) => module.registerType(type));
   module.start();
@@ -91,6 +122,13 @@ export const buildApprovals = ({
     connections,
     delegatedPorts,
     projects,
-    kms
+    kms,
+    organizations,
+    workflowIntegrations,
+    chatDelivery,
+    slackDecisionPorts,
+    alertProviders,
+    closingEventTypes,
+    blocked
   };
 };
