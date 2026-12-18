@@ -3046,9 +3046,12 @@ const OverviewPageContent = () => {
     revealGenerationRef.current += 1;
     if (next) {
       localStorage.setItem(OVERVIEW_REVEAL_ALL_KEY, "true");
-      if (expandedSecretRows.size === 0 && expandedResourceRows.size === 0) {
-        setExpandedSecretRows(new Set(mergedSecKeys));
-        setExpandedResourceRows(new Set(expandableResourceRowKeys));
+      if (
+        !mergedSecKeys.some((key) => expandedSecretRows.has(key)) &&
+        !expandableResourceRowKeys.some((key) => expandedResourceRows.has(key))
+      ) {
+        setExpandedSecretRows((prev) => new Set([...prev, ...mergedSecKeys]));
+        setExpandedResourceRows((prev) => new Set([...prev, ...expandableResourceRowKeys]));
         revealSecretRows(mergedSecKeys);
       } else revealSecretRows([...expandedSecretRows]);
     } else {
