@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -23,10 +23,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { AccessRestricted, labelledPermission } from "../access/ui";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
-  useCertManagerAdminAccess,
   useCertManagerProjectId,
-  useHasProjectApprovalPolicies,
-  useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
 import { useV4Adapter } from "../data/adapters";
@@ -38,7 +35,7 @@ import { usePendingApprovals } from "../secret-manager/pending-approvals";
 import { useAgentVaultNav } from "./agent-vault-nav";
 import { type ShellBannerContext, type ShellBannerScope, PageFrame, ShellBanners } from "./banners";
 import { useShellChrome } from "./chrome";
-import { CommandPalette } from "./command-palette";
+import { CommandPalette, type CommandPaletteHandle } from "./command-palette";
 import { useCornerCard } from "./corner";
 import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
@@ -53,6 +50,7 @@ import {
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
+import { adminOnlyPkiPages, usePkiNav } from "./pki-nav";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
 import { useProductUpgradeGate } from "./product-gate";
@@ -74,16 +72,6 @@ const RoutePageEndMarks = () => {
   });
   return shown ? <PageEndMarks /> : null;
 };
-
-const adminOnlyPkiPages = [
-  "authorities",
-  "policies",
-  "profiles",
-  "approval-policies",
-  "access",
-  "audit",
-  "settings"
-];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");
@@ -213,7 +201,7 @@ export const V4Shell = ({
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
   const resolve = useResolveV4Href();
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const palette = useRef<CommandPaletteHandle>(null);
   const inbox = useNotificationInbox(orgId);
   const [switchingTo, setSwitchingTo] = useState<string>();
   const switching =
@@ -247,20 +235,7 @@ export const V4Shell = ({
       : resolved;
   const loadedProjectId = projectAccess.loaded ? located.projectId : undefined;
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
-  const needsPkiNav = located.level === "pki" || paletteOpen;
-  const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
-  const certManagerAdmin = useCertManagerAdminAccess(orgId, needsPkiNav);
-  const hasLegacyApprovalPolicies = useHasProjectApprovalPolicies(
-    orgId,
-    needsPkiNav && !certManagerAdmin.isPending && !certManagerAdmin.denied
-  );
-  const pkiHidden = [
-    ...(hasCertificateSyncs ? [] : ["syncs"]),
-    ...(hasLegacyApprovalPolicies ? [] : ["approval-policies"]),
-    ...(certManagerAdmin.denied
-      ? ["dashboard", "inventory", "discovery", ...adminOnlyPkiPages]
-      : [])
-  ];
+  const { hidden: pkiHidden, certManagerAdmin } = usePkiNav(orgId, located.level === "pki");
   const adminOnlyPage =
     located.level === "pki" &&
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
@@ -459,7 +434,7 @@ export const V4Shell = ({
                 breadcrumb={breadcrumb}
                 notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
                 actions={chrome.topBarActions}
-                search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
+                search={{ onClick: () => palette.current?.open(), label: "Search" }}
                 account={chrome.account}
               />
             </PopoverAnchor>
@@ -502,12 +477,10 @@ export const V4Shell = ({
           </AppInset>
           {chrome.dialog}
           <CommandPalette
+            ref={palette}
             orgId={orgId}
             projectId={at.projectId}
             hidden={agentVaultNav.hidden}
-            pkiHidden={pkiHidden}
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
           />
         </HuePortal>
       </AppShell>
