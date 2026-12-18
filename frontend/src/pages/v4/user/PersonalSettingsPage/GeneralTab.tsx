@@ -35,8 +35,6 @@ import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
-import { resolveV4Href } from "../../resolveV4Href";
-import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
 const SESSION_PAGE_SIZES = [10, 20, 50];
 
@@ -54,8 +52,8 @@ const fullDate = (date: Date) =>
   });
 
 const useSignedOutHref = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
-  return v4Mode === "demo" ? orgHref("demo", "/projects") : resolveV4Href(v4Path("/login"), v4Mode);
+  const { v4Mode } = useRouteContext({ from: "/personal-settings" });
+  return v4Mode === "demo" ? orgHref("demo", "/projects") : v4Path("/login");
 };
 
 const Profile = () => {
@@ -470,32 +468,11 @@ const DeleteAccount = () => {
   );
 };
 
-const ClassicUi = () => {
-  const switchToClassic = useSwitchToClassic();
-  return (
-    <SettingsCard
-      title="Classic UI"
-      description="Applies to this browser. Switch back anytime from Personal settings."
-      action={
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => switchToClassic("/personal-settings", "settings-card")}
-        >
-          Switch to classic UI
-        </Button>
-      }
-    />
-  );
-};
-
 export const GeneralTab = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
   return (
     <Stack gap={24}>
       <Profile />
       <Sessions />
-      {v4Mode === "live" && <ClassicUi />}
       <DeleteAccount />
     </Stack>
   );

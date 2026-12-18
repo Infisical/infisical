@@ -38,7 +38,7 @@ const STEP_LABELS: Partial<Record<OnboardingSection, string>> = {
 export const OrgOnboardingPage = () => {
   const navigate = useNavigate();
   const { callback_port: callbackPort, preview } = useSearch({
-    from: "/v4/organizations/onboarding"
+    from: "/organizations/onboarding"
   });
   const { data: serverDetails } = useFetchServerStatus();
   const { mutateAsync: selectOrganization } = useSelectOrganization();

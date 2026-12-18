@@ -18,7 +18,7 @@ import { v4Path } from "../../links";
 // see Sessions, on their own services.
 export const AgentVaultIndexRedirect = () => {
   const { orgId, projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/"
+    from: "/organizations/$orgId/projects/agent-vault/$projectId/"
   });
   const { permission } = useProjectPermission(projectId);
   const progress = useAgentVaultSetupProgress(orgId, projectId);

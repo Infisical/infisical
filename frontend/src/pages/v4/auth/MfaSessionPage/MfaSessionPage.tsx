@@ -37,7 +37,7 @@ const Page = ({
 );
 
 export const MfaSessionPage = () => {
-  const { mfaSessionId } = useParams({ from: "/v4/mfa-session/$mfaSessionId" });
+  const { mfaSessionId } = useParams({ from: "/mfa-session/$mfaSessionId" });
   const { data: sessionStatus, isError } = useMfaSessionStatus(mfaSessionId);
 
   useEffect(() => {

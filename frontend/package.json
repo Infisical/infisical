@@ -18,7 +18,6 @@
     "type:check": "tsc --noEmit --project ./tsconfig.app.json",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "v4:parity": "node --import tsx scripts/v4-route-parity.ts",
     "react:doctor": "react-doctor . --no-telemetry",
     "react:doctor:diff": "react-doctor . --no-telemetry --scope changed",
     "react:doctor:trace": "react-doctor scan",
