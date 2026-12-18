@@ -110,7 +110,7 @@ export const RundeckConfigurePage = () => {
                 alt="Rundeck logo"
               />
               Rundeck Integration
-              <DocumentationLinkBadge href="https://infisical.com/docs/integrations/cloud/flyio" />
+              <DocumentationLinkBadge href="https://infisical.com/docs/integrations/cicd/rundeck" />
             </CardTitle>
             <CardDescription>
               Choose which environment or folder in Infisical you want to sync to the Rundeck Key
