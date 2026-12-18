@@ -1,11 +1,12 @@
-/* eslint-disable no-nested-ternary */
-/* eslint-disable no-bitwise */
 import * as x509 from "@peculiar/x509";
 import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
 import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+/* eslint-disable no-nested-ternary */
+/* eslint-disable no-bitwise */
+import { ReadFrom } from "@app/domains/lib/data-access";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -1643,7 +1644,9 @@ export const internalCertificateAuthorityServiceFactory = ({
       "crlRegenerationTrigger" in params && params.crlRegenerationTrigger
         ? params.crlRegenerationTrigger
         : CaCrlRegenerationTrigger.CaCertificateImport;
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const readDb =
+      "readFrom" in params && params.readFrom === ReadFrom.Primary ? certificateAuthorityDAL.primaryNode() : undefined;
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, readDb);
     if (!isInternal) {
       const { actor } = params;
       await $assertCaInActorOrg(ca, caId, actor.org.id);
@@ -1695,7 +1698,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     const caCert = ca.internalCa.activeCaCertId
-      ? await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId)
+      ? await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId, readDb)
       : undefined;
 
     const certObj = new x509.X509Certificate(certificate);
@@ -1810,7 +1813,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: readDb
+        ? { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, readDb) }
+        : undefined
     });
     const { caPublicKey } = signer;
 
@@ -1899,7 +1905,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     maxPathLength?: number;
     actor: TActorContext;
   }) => {
-    const intermediateCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const primaryDb = certificateAuthorityDAL.primaryNode();
+    const intermediateCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, primaryDb);
     await $assertCaInActorOrg(intermediateCa, caId, actor.org.id);
     if (!intermediateCa.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
@@ -1938,7 +1945,11 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: {
+        ca: intermediateCa,
+        caSecret: await certificateAuthoritySecretDAL.findOne({ caId: intermediateCa.id }, primaryDb)
+      }
     });
 
     const csrObj = await signer.createCsr({
@@ -1967,11 +1978,12 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificate: signedResult.certificate,
       certificateChain: signedResult.certificateChain,
       parentCaId,
-      crlRegenerationTrigger: CaCrlRegenerationTrigger.CaCertificateGeneration
+      crlRegenerationTrigger: CaCrlRegenerationTrigger.CaCertificateGeneration,
+      readFrom: ReadFrom.Primary
     });
 
     const internalCaId = intermediateCa.internalCa.id;
-    const existingSigningConfig = await caSigningConfigDAL.findByCaId(internalCaId);
+    const existingSigningConfig = await caSigningConfigDAL.findByCaId(internalCaId, primaryDb);
     if (!existingSigningConfig) {
       await caSigningConfigDAL.create({
         caId: internalCaId,
@@ -1995,7 +2007,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       });
     }
 
-    const updatedCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const updatedCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, primaryDb);
     if (!updatedCa.internalCa?.activeCaCertId) {
       throw new Error("Failed to get certificate ID after import");
     }

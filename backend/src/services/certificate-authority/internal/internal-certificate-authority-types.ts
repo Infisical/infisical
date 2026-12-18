@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TCertificates } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -212,6 +213,7 @@ export type TImportCertToCaDTO = {
       certificateChain: string;
       parentCaId?: string | undefined;
       crlRegenerationTrigger?: CaCrlRegenerationTrigger;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -363,7 +365,7 @@ export type TGetCaSignerDTO = {
   kmsKeyService: TKmsKeyService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   signatureAlgorithm?: RsaHashedImportParams | EcKeyImportParams;
-  prefetched?: { kmsKeyId?: string };
+  prefetched?: TGetCaCredentialsDTO["prefetched"];
 };
 
 export type TGetCaCertChainsDTO = {

@@ -513,10 +513,10 @@ export const getCaSigner = async ({
   caSecret: Awaited<ReturnType<typeof getCaCredentials>>["caSecret"];
   signer: TCaSigner;
 }> => {
-  const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+  const ca = prefetched?.ca ?? (await certificateAuthorityDAL.findByIdWithAssociatedCa(caId));
   if (!ca?.internalCa?.id) throw new NotFoundError({ message: `Internal CA with ID '${caId}' not found` });
 
-  const caSecret = await certificateAuthoritySecretDAL.findOne({ caId });
+  const caSecret = prefetched?.caSecret ?? (await certificateAuthoritySecretDAL.findOne({ caId }));
   if (!caSecret) throw new NotFoundError({ message: `CA secret for CA with ID '${caId}' not found` });
 
   const keyAlgorithm = ca.internalCa.keyAlgorithm as CertKeyAlgorithm;
@@ -867,7 +867,8 @@ export const rebuildCaCrl = async ({
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, primary) }
     });
 
     const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);

@@ -1,33 +1,38 @@
 import { useState } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger
-} from "@infisical/cipher/ui/collapsible";
+import { Card } from "@infisical/cipher/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { Icon } from "@infisical/cipher/ui/icon";
+import { Halftone } from "@infisical/cipher/ui/halftone";
+import { Icon, type IconName } from "@infisical/cipher/ui/icon";
 import { Inset } from "@infisical/cipher/ui/inset";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
-import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Toaster } from "@infisical/cipher/ui/sonner";
-import { Heading, Meta, StatusText, Text } from "@infisical/cipher/ui/text";
+import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { addSeconds, formatISO } from "date-fns";
 
 import { SessionStorageKeys } from "@app/const";
-import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import {
+  getProductCapabilities,
+  getProductGrantedScopes,
+  getRequestedProductAccess,
+  NO_ACCESS_LEVEL,
+  PRODUCT_ACCESS,
+  TRequestedProductAccess
+} from "@app/helpers/oauthAccessLevels";
 import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import type { TOauthAuthorizeInfo } from "@app/hooks/api/oauthClients/types";
 import type { TOrgWithSubOrgs } from "@app/hooks/api/organization/queries";
@@ -41,135 +46,134 @@ import { v4Path } from "../../links";
 const ROUTE = v4Path("/organization/oauth-consent");
 const PAGE_TITLE = "Authorize Application";
 
-// The user picks one access level per product rather than individual scopes. A level is offered when the application
-// asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted.
-const PRODUCT_ACCESS = [
-  {
-    key: "secrets-management",
-    product: "Secrets Management",
-    levels: SECRETS_MANAGEMENT_ACCESS_LEVELS,
-    // A capability is granted when any one of its scopes is. The MCP tools accept read in place of describe.
-    capabilities: [
-      {
-        label: "List projects, environments and folders",
-        anyOf: ["secrets:describe", "secrets:read"]
-      },
-      { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
-      { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
-      { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },
-      { label: "List dynamic secrets", anyOf: ["secrets:describe", "secrets:read"] },
-      { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
-      { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
-      { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
-      {
-        label: "Create, change and delete environments",
-        anyOf: ["secrets:write"],
-        isSensitive: true
-      },
-      { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
-      {
-        label: "Create, change and delete dynamic secrets, and attach gateways to them",
-        anyOf: ["secrets:write"],
-        isSensitive: true
-      },
-      {
-        label: "Create, renew and revoke dynamic secret leases",
-        anyOf: ["secrets:write"],
-        isSensitive: true
-      },
-      { label: "Create folders and projects", anyOf: ["secrets:write"] }
-    ]
-  } as const
-];
-
-type TProductAccess = (typeof PRODUCT_ACCESS)[number];
-type TRequestedProduct = Omit<TProductAccess, "levels"> & {
-  levels: TProductAccess["levels"][number][];
-};
-
-// Preselected when offered, least access first: reading secret values and writes are opted into.
-const DEFAULT_LEVEL_ORDER = ["describe", "read", "full"];
-
-const LEVEL_BADGE_TONE = { neutral: "soft", info: "info", warning: "warn" } as const;
-
 // Long enough to pick an organization and pass its MFA or SSO before returning here.
 const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
+
+const PREVIEW_TOOL_COUNT = 4;
+
+const LEVEL_LABEL: Record<TRequestedProductAccess["levels"][number]["level"], string> = {
+  none: "No access",
+  describe: "Describe",
+  read: "Read",
+  full: "Full access"
+};
+
+const PRODUCT_ICON: Record<string, IconName> = {
+  "secrets-management": "key",
+  "certificate-manager": "cert"
+};
+
+const LEVEL_SUMMARY: Record<string, Record<string, string>> = {
+  "secrets-management": {
+    describe: "Names and metadata only. Secret values stay hidden.",
+    read: "Names, metadata and secret values. No changes.",
+    full: "Read, create, change and delete secrets, environments and dynamic secrets.",
+    write:
+      "Create, change and delete secrets, environments and dynamic secrets. Secret values stay hidden."
+  },
+  "certificate-manager": {
+    read: "Certificates, authorities, profiles, policies and syncs. Private keys stay hidden.",
+    full: "Read private keys, issue, renew, revoke and delete certificates, and manage authorities."
+  }
+};
 
 const ProductAccess = ({
   productAccess,
   level,
   grantedScopes,
   clientName,
+  isDisabled,
   onLevelChange
 }: {
-  productAccess: TRequestedProduct;
+  productAccess: TRequestedProductAccess;
   level: string;
   grantedScopes: string[];
   clientName: string;
+  isDisabled: boolean;
   onLevelChange: (level: string) => void;
 }) => {
-  const capabilities = productAccess.capabilities.map((capability) => ({
-    label: capability.label,
-    isSensitive: "isSensitive" in capability && capability.isSensitive,
-    isGranted: capability.anyOf.some((scope) => grantedScopes.includes(scope))
-  }));
-  const grantedCount = capabilities.filter(({ isGranted }) => isGranted).length;
-  const headingId = `oauth-access-${productAccess.key}`;
+  const [isShowingAll, setIsShowingAll] = useState(false);
+  const isMobile = useIsMobile();
+  const capabilities = getProductCapabilities(productAccess, grantedScopes);
+  const allowed = capabilities.filter(({ isGranted }) => isGranted);
+  const shown = isShowingAll
+    ? capabilities
+    : [...allowed]
+        .sort((a, b) => Number(b.isSensitive) - Number(a.isSensitive))
+        .slice(0, PREVIEW_TOOL_COUNT);
+  const isNoAccess = level === NO_ACCESS_LEVEL.level;
+  const summaries = LEVEL_SUMMARY[productAccess.key];
+  const isWriteOnly = level === "full" && !grantedScopes.some((scope) => scope.endsWith(":read"));
+  const summary = (isWriteOnly ? summaries?.write : undefined) ?? summaries?.[level] ?? "";
 
   return (
-    <Stack gap={8}>
-      <Inline justify="between" align="baseline">
-        <Heading level={2} size="subsection" id={headingId}>
-          {productAccess.product} access
-        </Heading>
-        <Meta mono={false}>Within your existing permissions</Meta>
-      </Inline>
-      <RadioGroup aria-labelledby={headingId} value={level} onValueChange={onLevelChange}>
-        {productAccess.levels.map((option) => (
-          <RadioGroupCard
-            key={option.level}
-            value={option.level}
-            title={
-              <Inline gap={8} align="center">
-                {option.title}
-                <Badge tone={LEVEL_BADGE_TONE[option.badge.variant]}>{option.badge.label}</Badge>
-              </Inline>
-            }
-            description={option.description}
-          />
-        ))}
-      </RadioGroup>
-      <Collapsible>
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="sm" iconRight="chev-down">
-            Review what {clientName} can do ({grantedCount} of {capabilities.length})
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
+    <Card
+      backdrop={<Halftone seed={productAccess.key} tone="accent" bounds="header" width={160} />}
+      title={
+        <Inline gap={8} align="center" wrap={false}>
+          <Icon name={PRODUCT_ICON[productAccess.key]} size={16} />
+          {productAccess.product}
+        </Inline>
+      }
+    >
+      <Stack gap={12}>
+        <ToggleGroup
+          type="single"
+          width="full"
+          orientation={isMobile ? "vertical" : "horizontal"}
+          aria-label={`${productAccess.product} access`}
+          value={level}
+          disabled={isDisabled}
+          onValueChange={(value) => {
+            if (value) onLevelChange(value);
+          }}
+        >
+          {productAccess.levels.map((option) => (
+            <ToggleGroupItem key={option.level} value={option.level}>
+              {LEVEL_LABEL[option.level]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Text muted>
+          {isNoAccess ? `${clientName} can't use ${productAccess.product}.` : summary}
+        </Text>
+        {!isNoAccess && (
           <Inset>
-            <ul aria-label={`What ${clientName} can do`}>
-              <Stack gap={8}>
-                {capabilities.map(({ label, isGranted, isSensitive }) => (
-                  <li key={label}>
-                    <Inline gap={8} align="center" wrap={false}>
-                      <Icon
-                        name={isGranted ? "check" : "x"}
-                        label={isGranted ? "Allowed" : "Not allowed"}
-                        className="shrink-0"
-                      />
-                      <Text muted={!isGranted} className="min-w-0 flex-1">
-                        {label}
-                      </Text>
-                      {isGranted && isSensitive && <Badge tone="warn">Sensitive</Badge>}
-                    </Inline>
-                  </li>
-                ))}
-              </Stack>
-            </ul>
+            <Stack gap={12}>
+              <Inline justify="between" align="center">
+                <Meta mono={false}>{isShowingAll ? "All tools" : "Allowed tools"}</Meta>
+                <Button
+                  variant="link"
+                  size="sm"
+                  aria-expanded={isShowingAll}
+                  onClick={() => setIsShowingAll((value) => !value)}
+                >
+                  {isShowingAll ? "Show less" : "See all tools"}
+                </Button>
+              </Inline>
+              <ul aria-label={`What ${clientName} can do in ${productAccess.product}`}>
+                <Grid columns={2} gap={8}>
+                  {shown.map(({ label, isGranted, isSensitive }) => (
+                    <li key={label}>
+                      <Inline gap={8} align="center" wrap={false}>
+                        <StatusText
+                          tone={isGranted ? "ok" : "neutral"}
+                          icon={isGranted ? "check" : "x"}
+                        >
+                          <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
+                          {label}
+                        </StatusText>
+                        {isGranted && isSensitive && <Badge tone="warn">Sensitive</Badge>}
+                      </Inline>
+                    </li>
+                  ))}
+                </Grid>
+              </ul>
+            </Stack>
           </Inset>
-        </CollapsibleContent>
-      </Collapsible>
-    </Stack>
+        )}
+      </Stack>
+    </Card>
   );
 };
 
@@ -228,30 +232,42 @@ const OauthConsent = () => {
   const isMcpTurnedOff = isPublicClient && organization.data?.mcpEnabled === false;
 
   const requestedScopes = (info.data?.requestedScopes ?? []).map(({ scope }) => scope);
-  const requestedProducts: TRequestedProduct[] = PRODUCT_ACCESS.map((productAccess) => ({
-    ...productAccess,
-    levels: productAccess.levels.filter(({ requires }) => requestedScopes.includes(requires))
-  })).filter(({ levels }) => levels.length > 0);
-  const getAccessLevel = ({ key, levels }: TRequestedProduct) =>
-    accessLevels[key] ??
-    DEFAULT_LEVEL_ORDER.find((level) => levels.some((offered) => offered.level === level)) ??
-    levels[0].level;
-  const getGrantedScopes = (productAccess: TRequestedProduct): string[] =>
-    (
-      productAccess.levels.find(({ level }) => level === getAccessLevel(productAccess))?.scopes ??
-      []
-    ).filter((scope) => requestedScopes.includes(scope));
-  const productScopes = PRODUCT_ACCESS.flatMap(({ levels }) =>
+  const requestedProducts = getRequestedProductAccess(requestedScopes);
+  const getAccessLevel = ({ key }: TRequestedProductAccess) =>
+    accessLevels[key] ?? NO_ACCESS_LEVEL.level;
+  const getGrantedScopes = (productAccess: TRequestedProductAccess): string[] =>
+    getProductGrantedScopes(productAccess, getAccessLevel(productAccess), requestedScopes);
+  const productScopes: string[] = PRODUCT_ACCESS.flatMap(({ levels }) =>
     levels.flatMap(({ scopes }) => scopes)
   );
   const grantedScopes = [
     ...requestedProducts.flatMap(getGrantedScopes),
-    ...requestedScopes.filter(
-      (scope) => !productScopes.some((productScope) => productScope === scope)
-    )
+    ...requestedScopes.filter((scope) => !productScopes.includes(scope))
   ];
   const isNothingGranted = requestedScopes.length > 0 && grantedScopes.length === 0;
   const isGrantingSecretValues = grantedScopes.includes("secrets:read");
+  const isGrantingPrivateKeys = grantedScopes.includes("certificate-manager:write");
+  const getSaferLevelLabel = (productKey: string, saferLevel: "describe" | "read") =>
+    requestedProducts
+      .find(({ key }) => key === productKey)
+      ?.levels.some(({ level }) => level === saferLevel)
+      ? LEVEL_LABEL[saferLevel]
+      : LEVEL_LABEL.none;
+  const secretValuesFallback = getSaferLevelLabel("secrets-management", "describe");
+  const privateKeysFallback = getSaferLevelLabel("certificate-manager", "read");
+  const sensitiveGrants = [
+    ...(isGrantingSecretValues
+      ? [{ data: "secret values", choice: `${secretValuesFallback} for Secrets Management` }]
+      : []),
+    ...(isGrantingPrivateKeys
+      ? [
+          {
+            data: "certificate private keys",
+            choice: `${privateKeysFallback} for Certificate Manager`
+          }
+        ]
+      : [])
+  ];
 
   // The backend validates the client and redirect URI when it returns authorize info. Until then
   // the redirect_uri in the URL is untrusted, so Deny must not follow it (open redirect).
@@ -328,72 +344,42 @@ const OauthConsent = () => {
   else if (isMcpTurnedOff) authorizeReason = "MCP access is turned off for this organization";
   else if (isNothingGranted) authorizeReason = "Choose an access level";
 
-  const organizationValue = organization.isPending ? (
-    <Skeleton width={80} />
-  ) : (
-    (organization.data?.name ?? "")
-  );
+  const organizationName = isPublicClient ? organization.data?.name : undefined;
+  const switchOrganization = switchableOrganizations.length ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="link"
+          disabledReason={consent.isPending ? "Wait for the authorization to finish" : undefined}
+        >
+          Switch organization
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {switchableOrganizations.map((switchableOrganization) => (
+          <DropdownMenuItem
+            key={switchableOrganization.id}
+            onSelect={() => handleSwitchOrganization(switchableOrganization)}
+          >
+            {switchableOrganization.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 
   const renderDetails = (data: TOauthAuthorizeInfo) => (
     <Stack gap={8}>
       <DataList
         variant="props"
         items={[
-          ...(isPublicClient
-            ? [
-                [
-                  "Organization",
-                  organizationValue,
-                  {
-                    action: switchableOrganizations.length ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            disabledReason={
-                              consent.isPending ? "Wait for the authorization to finish" : undefined
-                            }
-                          >
-                            Switch
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {switchableOrganizations.map((switchableOrganization) => (
-                            <DropdownMenuItem
-                              key={switchableOrganization.id}
-                              onSelect={() => handleSwitchOrganization(switchableOrganization)}
-                            >
-                              {switchableOrganization.name}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : undefined
-                  }
-                ] as const
-              ]
-            : []),
-          ["Account", accountEmail] as const,
           [
-            "Application",
-            isPublicClient ? (
-              <Inline gap={8} align="center" wrap={false}>
-                <span className="min-w-0 truncate">{clientName}</span>
-                <Badge tone="warn" reason="The application chose this name itself">
-                  Self-reported
-                </Badge>
-              </Inline>
-            ) : (
-              clientName
-            )
-          ] as const,
-          [
-            "Redirects to",
+            "Returns to",
             <Meta key="redirect" title={search.redirect_uri} className="break-all">
               {search.redirect_uri}
             </Meta>
-          ] as const
+          ] as const,
+          ["Access expiry", "Until you revoke this session"] as const
         ]}
       />
       {isPublicClient ? (
@@ -413,18 +399,26 @@ const OauthConsent = () => {
 
   const renderAccess = (data: TOauthAuthorizeInfo) => {
     if (requestedProducts.length > 0) {
-      return requestedProducts.map((productAccess) => (
-        <ProductAccess
-          key={productAccess.key}
-          productAccess={productAccess}
-          level={getAccessLevel(productAccess)}
-          grantedScopes={getGrantedScopes(productAccess)}
-          clientName={clientName}
-          onLevelChange={(level) =>
-            setAccessLevels((prev) => ({ ...prev, [productAccess.key]: level }))
-          }
-        />
-      ));
+      return (
+        <>
+          {requestedProducts.map((productAccess) => (
+            <ProductAccess
+              key={productAccess.key}
+              productAccess={productAccess}
+              level={getAccessLevel(productAccess)}
+              grantedScopes={getGrantedScopes(productAccess)}
+              clientName={clientName}
+              isDisabled={consent.isPending}
+              onLevelChange={(level) =>
+                setAccessLevels((prev) => ({ ...prev, [productAccess.key]: level }))
+              }
+            />
+          ))}
+          <Text muted>
+            {clientName} acts on your behalf, limited to your Infisical permissions.
+          </Text>
+        </>
+      );
     }
     return (
       <Stack gap={12}>
@@ -442,23 +436,36 @@ const OauthConsent = () => {
     <AuthPage
       variant="focused"
       pageTitle={PAGE_TITLE}
-      title={info.data ? clientName : "Authorize application"}
-      description={
+      wide={requestedProducts.length > 0}
+      title={
         info.data
-          ? "wants to access your Infisical organization and act on your behalf."
-          : undefined
+          ? `Authorize ${clientName}${organizationName ? ` for ${organizationName}` : ""}`
+          : "Authorize application"
+      }
+      description={
+        info.data ? (
+          <span className="flex flex-wrap items-center gap-3">
+            <span>
+              On behalf of <span className="text-foreground">{accountEmail}</span>
+            </span>
+            {switchOrganization}
+          </span>
+        ) : undefined
       }
     >
       <Stack gap={24}>
         {info.isPending && <Skeleton lines={4} />}
-        {info.data && renderDetails(info.data)}
         {info.data && renderAccess(info.data)}
-        {isGrantingSecretValues && (
-          <Alert tone="warn">
-            {clientName} will be able to read secret values. Choose Describe Only to keep secret
-            values in Infisical.
+        {sensitiveGrants.length > 0 && (
+          <Alert
+            tone="warn"
+            title={`${clientName} will be able to read ${sensitiveGrants.map(({ data }) => data).join(" and ")}`}
+          >
+            To keep them in Infisical, choose{" "}
+            {sensitiveGrants.map(({ choice }) => choice).join(" and ")}.
           </Alert>
         )}
+        {info.data && renderDetails(info.data)}
         {!info.isPending && Boolean(info.error) && (
           <Alert
             tone="bad"
@@ -483,11 +490,11 @@ const OauthConsent = () => {
             with PKCE enabled.
           </Alert>
         )}
-        <Inline gap={8} wrap={false}>
+        <Grid columns={2} gap={8}>
           <Button
             variant="outline"
             size="lg"
-            className="flex-1"
+            className="w-full"
             onClick={handleDeny}
             disabledReason={
               (consent.isPending && "Wait for the authorization to finish") ||
@@ -500,7 +507,7 @@ const OauthConsent = () => {
           <Button
             variant="accent"
             size="lg"
-            className="min-w-0 flex-2"
+            className="w-full min-w-0"
             onClick={handleAuthorize}
             loading={consent.isPending}
             disabledReason={authorizeReason}
@@ -510,7 +517,7 @@ const OauthConsent = () => {
               {info.data ? `Authorize ${clientName}` : "Authorize"}
             </span>
           </Button>
-        </Inline>
+        </Grid>
       </Stack>
     </AuthPage>
   );

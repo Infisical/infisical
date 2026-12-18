@@ -108,6 +108,7 @@ const approvalRequester = {
 
 describe("CertificateV3Service", () => {
   const mockGetRequiredSignatureAlgorithm = vi.fn().mockResolvedValue(undefined);
+  const mockGetProfileById = vi.fn();
   let service: TCertificateV3ServiceFactory;
   let licenseService: FakeLicenseService;
 
@@ -385,6 +386,7 @@ describe("CertificateV3Service", () => {
         }
       },
       certificatePolicyService: mockCertificatePolicyService,
+      certificateProfileService: { getProfileById: mockGetProfileById },
       acmeAccountDAL: mockAcmeAccountDAL,
       internalCaService: mockInternalCaService,
       caKeySourceService: { getRequiredSignatureAlgorithm: mockGetRequiredSignatureAlgorithm },
@@ -7171,6 +7173,86 @@ describe("CertificateV3Service", () => {
           })
         })
       );
+    });
+  });
+
+  describe("requestCertificate", () => {
+    const profileId = "profile-request";
+
+    const requestHeldForApproval = async (
+      externalCaType: CaType | undefined,
+      request: { csr?: string; attributes?: { commonName: string; ttl: string } }
+    ) => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: profileId,
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "web-servers",
+        enrollmentType: EnrollmentType.API,
+        apiConfigId: "api-config-123",
+        defaults: { ttlDays: 7 }
+      } as any);
+      mockGetProfileById.mockResolvedValue({ id: profileId, caId: "ca-123" });
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        status: CaStatus.ACTIVE,
+        externalCa: externalCaType && { id: "ext-ca-1", type: externalCaType },
+        internalCa: externalCaType
+          ? undefined
+          : { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048", activeCaCertId: "cert-123" }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        projectId: "project-123"
+      } as any);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: [],
+        warnings: []
+      });
+      mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+        id: "approval-policy-1",
+        isActive: true,
+        bypassForMachineIdentities: false,
+        maxRequestTtl: null
+      });
+      mockCertificateRequestDAL.transaction.mockImplementation(async (callback: (tx: any) => Promise<unknown>) =>
+        callback({})
+      );
+
+      return service.requestCertificate({ profileId, ...request, ...mockActorContext });
+    };
+
+    it.each([
+      {
+        flow: "signs a CSR on an internal CA",
+        externalCaType: undefined,
+        request: { csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC..." },
+        eventType: EventType.SIGN_CERTIFICATE_FROM_PROFILE
+      },
+      {
+        flow: "issues from attributes on an internal CA",
+        externalCaType: undefined,
+        request: { attributes: { commonName: "app.example.com", ttl: "30d" } },
+        eventType: EventType.ISSUE_CERTIFICATE_FROM_PROFILE
+      },
+      {
+        flow: "orders from an external CA",
+        externalCaType: CaType.ADCS,
+        request: { attributes: { commonName: "app.example.com", ttl: "30d" } },
+        eventType: EventType.ORDER_CERTIFICATE_FROM_PROFILE
+      }
+    ])("returns the pending request and issues nothing when it $flow under an approval policy", async (testCase) => {
+      const result = await requestHeldForApproval(testCase.externalCaType, testCase.request);
+
+      expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+      expect(result.certificateRequestId).toBeTruthy();
+      expect(result.certificate).toBeUndefined();
+      expect(result.auditEvent.type).toBe(testCase.eventType);
+      expect(mockInternalCaService.signCertFromCa).not.toHaveBeenCalled();
+      expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
     });
   });
 });

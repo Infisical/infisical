@@ -52,7 +52,10 @@ import {
   useOrgPermission
 } from "@app/context";
 import { formatDateTime } from "@app/helpers/datetime";
-import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
+import {
+  getCertificateManagerAccessLevel,
+  getSecretsManagementAccessLevel
+} from "@app/helpers/oauthAccessLevels";
 import { usePagination, useResetPageHelper } from "@app/hooks";
 import { TMcpConnection, useListMcpConnections, useRevokeMcpConnection } from "@app/hooks/api";
 import { timeAgo } from "@app/lib/fn/date";
@@ -73,6 +76,19 @@ const RelativeTime = ({ date }: { date: string }) => (
     <TooltipContent>{formatDateTime({ timestamp: date })}</TooltipContent>
   </Tooltip>
 );
+
+const AccessLevelBadge = ({
+  accessLevel
+}: {
+  accessLevel: ReturnType<
+    typeof getSecretsManagementAccessLevel | typeof getCertificateManagerAccessLevel
+  >;
+}) =>
+  accessLevel ? (
+    <Badge variant={accessLevel.badge.variant}>{accessLevel.title}</Badge>
+  ) : (
+    <Badge variant="neutral">No Access</Badge>
+  );
 
 export const OrgMcpConnections = () => {
   const { currentOrg } = useOrganization();
@@ -202,7 +218,8 @@ export const OrgMcpConnections = () => {
                 <TableRow>
                   <TableHead>Member</TableHead>
                   <TableHead>Client</TableHead>
-                  <TableHead>Access Level</TableHead>
+                  <TableHead>Secrets Management</TableHead>
+                  <TableHead>Certificate Manager</TableHead>
                   <TableHead>Authorized</TableHead>
                   <TableHead>Last Used</TableHead>
                   <TableHead className="w-px">
@@ -214,7 +231,7 @@ export const OrgMcpConnections = () => {
                 {isLoading &&
                   Array.from({ length: 3 }).map((_, index) => (
                     <TableRow key={`mcp-connection-skeleton-${index + 1}`}>
-                      <TableCell colSpan={6}>
+                      <TableCell colSpan={7}>
                         <Skeleton className="h-5 w-full" />
                       </TableCell>
                     </TableRow>
@@ -222,7 +239,6 @@ export const OrgMcpConnections = () => {
                 {!isLoading &&
                   connections.map((connection) => {
                     const memberName = getMemberName(connection.user);
-                    const accessLevel = getSecretsManagementAccessLevel(connection.scopes);
                     return (
                       <TableRow key={connection.id}>
                         <TableCell>
@@ -263,7 +279,14 @@ export const OrgMcpConnections = () => {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={accessLevel.badge.variant}>{accessLevel.title}</Badge>
+                          <AccessLevelBadge
+                            accessLevel={getSecretsManagementAccessLevel(connection.scopes)}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <AccessLevelBadge
+                            accessLevel={getCertificateManagerAccessLevel(connection.scopes)}
+                          />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
                           <RelativeTime date={connection.createdAt} />

@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
@@ -1001,5 +1002,72 @@ describe("composite key algorithm guards", () => {
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("composite");
     });
+  });
+});
+
+describe("signing a new intermediate CA right after it is created", () => {
+  const intermediate = {
+    type: InternalCaType.INTERMEDIATE,
+    keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+    dn: "CN=intermediate",
+    parentCaId: null,
+    activeCaCertId: null
+  };
+
+  test("reads the new CA and its key from the primary", async () => {
+    const findOne = vi.fn(async () => undefined);
+    const { service, findByIdWithAssociatedCa } = buildService({
+      internalCa: intermediate,
+      extraDeps: { certificateAuthoritySecretDAL: { findOne } }
+    });
+
+    await service
+      .generateIntermediateCaCertificate({
+        caId: CA_ID,
+        parentCaId: CA_ID,
+        notBefore: new Date().toISOString(),
+        notAfter: new Date(Date.now() + 86_400_000).toISOString(),
+        actor: { org: { id: "org-1" } } as never
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+    expect(findOne).toHaveBeenCalledWith({ caId: CA_ID }, PRIMARY);
+  });
+
+  test("installing its certificate reads the CA from the primary when asked to", async () => {
+    const { service, findByIdWithAssociatedCa } = buildService({ internalCa: intermediate });
+
+    await service
+      .importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: "not a certificate",
+        certificateChain: "",
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+  });
+
+  test("replacing its certificate reads the current one from the primary when asked to", async () => {
+    const findById = vi.fn(async () => undefined);
+    const { service } = buildService({
+      internalCa: { ...intermediate, activeCaCertId: "ca-cert-1" },
+      extraDeps: { certificateAuthorityCertDAL: { findById } }
+    });
+
+    await service
+      .importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: "not a certificate",
+        certificateChain: "",
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findById).toHaveBeenCalledWith("ca-cert-1", PRIMARY);
   });
 });

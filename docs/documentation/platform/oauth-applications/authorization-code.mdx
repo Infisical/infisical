@@ -48,7 +48,7 @@ sequenceDiagram
 
 ## Scopes
 
-Scopes are a coarse, named contract for what a delegated token is allowed to do. The requested scopes are passed as a space-delimited `scope` parameter on the authorization request and are shown to the user on the consent screen.
+Scopes are a coarse, named contract for what a delegated token is allowed to do. The requested scopes are passed as a space-delimited `scope` parameter on the authorization request. On the consent screen, the user chooses an access level for each product the scopes belong to. Every product starts at **No Access**, and the token gets only the scopes of the levels the user chooses.
 
 | Scope          | Grants                          |
 | -------------- | ------------------------------- |

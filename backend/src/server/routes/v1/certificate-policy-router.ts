@@ -218,7 +218,7 @@ const policyBasicConstraintsSchema = z
   })
   .nullable();
 
-const createCertificatePolicySchema = z.object({
+export const createCertificatePolicySchema = z.object({
   projectId: z.string().min(1).optional().describe(openApiHidden()),
   name: slugSchema({ min: 1, max: 255, field: "Name" }).describe(CERTIFICATE_POLICIES.name),
   description: pkiDescriptionSchema.optional().describe(CERTIFICATE_POLICIES.description),

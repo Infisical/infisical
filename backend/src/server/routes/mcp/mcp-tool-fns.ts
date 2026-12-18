@@ -153,7 +153,11 @@ export const createMcpToolContext = (
         // secrets-management.create-project without the org permission or a tool the connection's scopes don't cover.
         const denial =
           getPermissionDenialDetails(error) ??
-          (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined);
+          (error instanceof BadRequestError ? getPermissionDenialDetails(error.error) : undefined) ??
+          (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined) ??
+          (error instanceof BadRequestError && error.error instanceof ForbiddenRequestError
+            ? { errorName: error.error.name }
+            : undefined);
         if (denial) {
           void server.services.auditLog.recordPermissionDenied({
             ...auditLogInfo,
