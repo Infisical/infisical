@@ -1,8 +1,9 @@
 import { packRules } from "@casl/ability/extra";
 import { Knex } from "knex";
 import isEqual from "lodash.isequal";
+import { v5 as uuidv5 } from "uuid";
 
-import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
+import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -13,6 +14,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { getPredefinedProjectRoles, ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
+import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -20,8 +22,12 @@ import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
-import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
-import { resolveProjectTemplateV2 } from "./project-template-v2-fns";
+import {
+  PROJECT_TEMPLATE_V2_VERSION,
+  TProjectTemplateV2DALFactory,
+  TProjectTemplateV2Row
+} from "./project-template-v2-dal";
+import { DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS, resolveProjectTemplateV2 } from "./project-template-v2-fns";
 import {
   ProjectTemplateV2LinkStatus,
   TCreateProjectTemplateV2DTO,
@@ -32,9 +38,66 @@ import {
   TListProjectTemplatesV2DTO,
   TProjectTemplateV2Definition,
   TProjectTemplateV2Input,
+  TProjectTemplateV2Summary,
   TProjectTemplateV2View,
   TUpdateProjectTemplateV2DTO
 } from "./project-template-v2-types";
+
+// Gives each project type's built-in template, and its environments, stable ids, so they stay distinct across types and
+// the template can be opened by id.
+const DEFAULT_TEMPLATE_ID_NAMESPACE = "0b8f3c4e-5d1a-4e7b-9c2f-6a8d1e3b5f70";
+
+const defaultTemplateId = (type: ProjectType) => uuidv5(type, DEFAULT_TEMPLATE_ID_NAMESPACE);
+
+const findDefaultTemplateType = (templateId: string) =>
+  Object.values(ProjectType).find(
+    (type) => ProjectProductPolicy.forType(type).supportsTemplates && defaultTemplateId(type) === templateId
+  );
+
+// Infisical's built-in template for a type. Not stored, so it can be read but not changed or deleted, and a project
+// created from it gets the default environments and links to nothing.
+const defaultTemplateView = (orgId: string, type: ProjectType): TProjectTemplateV2View => {
+  const now = new Date();
+  return {
+    id: defaultTemplateId(type),
+    orgId,
+    name: InfisicalProjectTemplate.Default,
+    description: `Infisical's ${type} default project template`,
+    type,
+    isDefault: true,
+    revision: 1,
+    lastAppliedRevision: null,
+    lastAppliedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    environments: {
+      strict: false,
+      items: ProjectProductPolicy.forType(type).templatesCarryEnvironments
+        ? DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS.items.map((environment, index) => ({
+            id: uuidv5(`${type}:${environment.slug}`, DEFAULT_TEMPLATE_ID_NAMESPACE),
+            ...environment,
+            position: index + 1
+          }))
+        : []
+    },
+    accessControl: {
+      roles: { strict: false, items: [] },
+      users: { strict: false, items: [] },
+      groups: { strict: false, items: [] },
+      identities: { strict: false, items: [] }
+    }
+  };
+};
+
+const defaultTemplateSummary = (orgId: string, type: ProjectType): TProjectTemplateV2Summary => {
+  const { environments: _environments, accessControl: _accessControl, ...summary } = defaultTemplateView(orgId, type);
+  return { ...summary, version: PROJECT_TEMPLATE_V2_VERSION, linkedProjectCount: 0 };
+};
+
+const assertNotDefaultTemplate = (templateId: string, verb: string) => {
+  if (findDefaultTemplateType(templateId))
+    throw new BadRequestError({ message: `Infisical's built-in default project template can't be ${verb}.` });
+};
 
 type TProjectTemplateV2ServiceFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -182,7 +245,7 @@ export const projectTemplateV2ServiceFactory = ({
     return definition;
   };
 
-  const $toView = async (template: TProjectTemplatesV2): Promise<TProjectTemplateV2View> => {
+  const $toView = async (template: TProjectTemplateV2Row): Promise<TProjectTemplateV2View> => {
     const definition = template.definition as TProjectTemplateV2Definition;
     const userIds = definition.users.items.map((user) => user.userId);
     const groupIds = definition.groups.items.map((group) => group.groupId);
@@ -207,6 +270,7 @@ export const projectTemplateV2ServiceFactory = ({
       name: template.name,
       description: template.description ?? null,
       type: template.type as ProjectType,
+      isDefault: false,
       revision: template.revision,
       lastAppliedRevision: template.lastAppliedRevision ?? null,
       lastAppliedAt: template.lastAppliedAt ?? null,
@@ -244,8 +308,7 @@ export const projectTemplateV2ServiceFactory = ({
   };
 
   const $assertNameAvailable = async (orgId: string, name: string, templateId?: string) => {
-    const existing = await projectTemplateV2DAL.findOne({ orgId, name });
-    if (existing && existing.id !== templateId)
+    if (await projectTemplateV2DAL.isNameTaken(orgId, name, templateId))
       throw new BadRequestError({ message: `A project template with the name "${name}" already exists.` });
   };
 
@@ -271,10 +334,39 @@ export const projectTemplateV2ServiceFactory = ({
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
 
-    return projectTemplateV2DAL.findByOrgPaginated({ orgId: actor.org.id, offset, limit, search, type });
+    // The built-in default goes first, for each type, when the search matches its name.
+    const isDefaultSearched = !search || InfisicalProjectTemplate.Default.includes(search.toLowerCase());
+    const defaults = isDefaultSearched
+      ? (type ? [type] : Object.values(ProjectType))
+          .filter((projectType) => ProjectProductPolicy.forType(projectType).supportsTemplates)
+          .map((projectType) => defaultTemplateSummary(actor.org.id, projectType))
+      : [];
+    const pageDefaults = defaults.slice(offset, offset + limit);
+
+    const { templates, totalCount } = await projectTemplateV2DAL.findByOrgPaginated({
+      orgId: actor.org.id,
+      offset: Math.max(0, offset - defaults.length),
+      limit: limit - pageDefaults.length,
+      search,
+      type
+    });
+    return {
+      templates: [
+        ...pageDefaults,
+        ...templates.map((template): TProjectTemplateV2Summary => ({ ...template, isDefault: false }))
+      ],
+      totalCount: totalCount + defaults.length
+    };
   };
 
   const getTemplateById = async ({ actor, templateId }: TGetProjectTemplateV2DTO) => {
+    const defaultType = findDefaultTemplateType(templateId);
+    if (defaultType) {
+      const permission = await orgPermissionService.getOrgPermission({ actor });
+      permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+      return defaultTemplateView(actor.org.id, defaultType);
+    }
+
     const template = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -332,6 +424,7 @@ export const projectTemplateV2ServiceFactory = ({
     description,
     template
   }: TUpdateProjectTemplateV2DTO) => {
+    assertNotDefaultTemplate(templateId, "changed");
     const plan = await $getPlanAllowingTemplates(actor, "update");
     const existing = await $getOrgTemplate(actor, templateId);
 
@@ -339,7 +432,7 @@ export const projectTemplateV2ServiceFactory = ({
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
 
     const conflictError = new ConflictError({
-      message: `Project existing "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
+      message: `Project template "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
     });
     if (existing.revision !== revision) throw conflictError;
 
@@ -375,6 +468,7 @@ export const projectTemplateV2ServiceFactory = ({
   };
 
   const deleteTemplate = async ({ actor, templateId }: TDeleteProjectTemplateV2DTO) => {
+    assertNotDefaultTemplate(templateId, "deleted");
     const template = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -388,6 +482,10 @@ export const projectTemplateV2ServiceFactory = ({
   // For project creation, which needs the plan and template read access, as v1 templates do. Members are the ones
   // that still have active org access now; anyone else is skipped, as v1 skips members that left.
   const getTemplateForProject = async ({ actor, templateId, type }: TGetProjectTemplateV2ForProjectDTO) => {
+    if (findDefaultTemplateType(templateId))
+      throw new BadRequestError({
+        message: "To use Infisical's built-in default project template, create the project without a template."
+      });
     await $getPlanAllowingTemplates(actor, "use");
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });

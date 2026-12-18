@@ -55,6 +55,8 @@ export const projectTemplateStoreContract = (
       ]);
       expect((await store.findByName({ orgId, name: "standard" }))?.id).toBe(created.id);
       expect(await store.findByName({ orgId: otherOrgId, name: "standard" })).toBeNull();
+      expect(await store.isNameTaken({ orgId, name: "standard" })).toBe(true);
+      expect(await store.isNameTaken({ orgId: otherOrgId, name: "standard" })).toBe(false);
       expect((await store.listByOrg({ orgId })).map((t) => t.id)).toEqual([created.id]);
       expect(await store.listByOrg({ orgId, type: ProjectType.KMS })).toEqual([]);
     });

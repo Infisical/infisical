@@ -65,6 +65,8 @@ import styles from "./product-settings.module.css";
 
 type Links = { back: string; backLabel: string; template: string };
 
+const READ_ONLY = "This is a read-only template";
+
 const roleLink = (templateHref: string, key: string) =>
   `${templateHref}?role=${encodeURIComponent(key)}`;
 
@@ -285,6 +287,7 @@ const TemplateV2Editor = ({
     draft,
     projectType: base.type,
     canEdit: canEdit && !update.isPending,
+    readOnlyReason: base.isDefault ? READ_ONLY : undefined,
     onChange: setDraft
   };
 
@@ -304,29 +307,42 @@ const TemplateV2Editor = ({
           <PageHeader
             breadcrumb={[{ label: links.backLabel, link: go.link(links.back) }]}
             title={draft.name}
-            badges={<Badge tone="soft">{productOf(base.type).label}</Badge>}
+            badges={
+              <>
+                <Badge tone="soft">{productOf(base.type).label}</Badge>
+                {base.isDefault && <Badge tone="soft">Built-in</Badge>}
+              </>
+            }
             description={draft.description || undefined}
             actions={
-              <Inline gap={8}>
-                <Button
-                  variant="outline"
-                  icon="pencil"
-                  disabledReason={canEdit ? undefined : RESTRICTED}
-                  onClick={() => setEditingDetails(true)}
-                >
-                  Edit details
-                </Button>
-                <Button
-                  variant="outline"
-                  icon="trash"
-                  disabledReason={canDelete ? undefined : RESTRICTED}
-                  onClick={() => setDeleting(true)}
-                >
-                  Delete template
-                </Button>
-              </Inline>
+              !base.isDefault && (
+                <Inline gap={8}>
+                  <Button
+                    variant="outline"
+                    icon="pencil"
+                    disabledReason={canEdit ? undefined : RESTRICTED}
+                    onClick={() => setEditingDetails(true)}
+                  >
+                    Edit details
+                  </Button>
+                  <Button
+                    variant="outline"
+                    icon="trash"
+                    disabledReason={canDelete ? undefined : RESTRICTED}
+                    onClick={() => setDeleting(true)}
+                  >
+                    Delete template
+                  </Button>
+                </Inline>
+              )
             }
           />
+          {base.isDefault && (
+            <Alert tone="info" title="Infisical's built-in template">
+              Projects created without a template get this setup. It can&apos;t be changed: create a
+              template to use a different setup.
+            </Alert>
+          )}
           {conflict && (
             <Alert
               tone="warn"
@@ -463,11 +479,12 @@ export const TemplateV2Detail = ({
   } = productSettings.useProjectTemplateV2(templateId, { enabled: canRead });
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
   const canEdit =
-    inPlan && permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
-  const canDelete = permission.can(
-    OrgPermissionActions.Delete,
-    OrgPermissionSubjects.ProjectTemplates
-  );
+    !template?.isDefault &&
+    inPlan &&
+    permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  const canDelete =
+    !template?.isDefault &&
+    permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
 
   let body;
   if (permissionPending || subscriptionPending || (canRead && isPending))

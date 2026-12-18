@@ -47,6 +47,10 @@ export class InMemoryProjectTemplateStore implements TProjectTemplateStore {
     return row ? InMemoryProjectTemplateStore.restore(row) : null;
   }
 
+  async isNameTaken({ orgId, name }: { orgId: string; name: string }) {
+    return Boolean(await this.findByName({ orgId, name }));
+  }
+
   async listByOrg({ orgId, type }: { orgId: string; type?: ProjectType }) {
     return [...this.rows.values()]
       .filter((r) => r.orgId === orgId && (!type || r.type === type))

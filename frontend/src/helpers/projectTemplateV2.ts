@@ -1,10 +1,12 @@
 import { isAxiosError } from "axios";
 
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { InfisicalProjectTemplate } from "@app/hooks/api/projectTemplates/types";
 import type {
   TProjectTemplateV2,
   TProjectTemplateV2Input,
-  TProjectTemplateV2Section
+  TProjectTemplateV2Section,
+  TProjectTemplateV2Summary
 } from "@app/hooks/api/projectTemplatesV2/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -313,6 +315,13 @@ const TEMPLATE_V2_OPTION_PREFIX = "v2:";
 
 export const templateV2OptionValue = (templateId: string) =>
   `${TEMPLATE_V2_OPTION_PREFIX}${templateId}`;
+
+// The built-in default and legacy templates are picked by name, v2 templates by id.
+export const projectTemplateOptionValue = (template: TProjectTemplateV2Summary) => {
+  if (template.isDefault) return InfisicalProjectTemplate.Default;
+  if (template.version === 1) return template.name;
+  return templateV2OptionValue(template.id);
+};
 
 export const parseProjectTemplateOption = (value: string) =>
   value.startsWith(TEMPLATE_V2_OPTION_PREFIX)

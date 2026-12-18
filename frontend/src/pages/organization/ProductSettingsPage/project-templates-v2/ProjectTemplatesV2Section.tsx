@@ -35,6 +35,7 @@ import {
 import { OrgPermissionActions, OrgPermissionSubjects, useSubscription } from "@app/context";
 import { useDebounce, usePopUp } from "@app/hooks";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { useDeleteProjectTemplate } from "@app/hooks/api/projectTemplates";
 import {
   TProjectTemplateV2Summary,
   useDeleteProjectTemplateV2,
@@ -46,6 +47,7 @@ import { ProjectTemplateV2DetailsModal } from "./ProjectTemplateV2DetailsModal";
 type Props = {
   projectType: ProjectType;
   getTemplateLink: (templateId: string) => LinkOptions;
+  getLegacyTemplateLink: (templateId: string) => LinkOptions;
 };
 
 const skeletonRowIds = [
@@ -54,9 +56,16 @@ const skeletonRowIds = [
   "template-v2-skeleton-3"
 ];
 
+const isNeverLinked = (template: TProjectTemplateV2Summary) =>
+  template.isDefault || template.version === 1;
+
 const tableColumnKeys = ["name", "linked", "applied", "actions"];
 
-export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Props) => {
+export const ProjectTemplatesV2Section = ({
+  projectType,
+  getTemplateLink,
+  getLegacyTemplateLink
+}: Props) => {
   const navigate = useNavigate();
   const { subscription } = useSubscription();
   const [search, setSearch] = useState("");
@@ -69,6 +78,7 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
   });
   const templates = data?.projectTemplates ?? [];
   const deleteTemplate = useDeleteProjectTemplateV2();
+  const deleteLegacyTemplate = useDeleteProjectTemplate();
 
   const { popUp, handlePopUpOpen, handlePopUpToggle, handlePopUpClose } = usePopUp([
     "upgradePlan",
@@ -80,7 +90,13 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
 
   const handleDeleteTemplate = async () => {
     if (!templateToDelete) return;
-    await deleteTemplate.mutateAsync({ templateId: templateToDelete.id });
+    if (templateToDelete.version === 1) {
+      await deleteLegacyTemplate.mutateAsync({
+        templateId: templateToDelete.id
+      });
+    } else {
+      await deleteTemplate.mutateAsync({ templateId: templateToDelete.id });
+    }
     createNotification({
       text: `Deleted project template "${templateToDelete.name}"`,
       type: "success"
@@ -98,7 +114,6 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
           <CardTitle>
             <LayoutTemplate className="size-4 text-accent" />
             Project Templates
-            <Badge variant="neutral">v2</Badge>
           </CardTitle>
           <CardDescription>
             Start new projects from a shared setup. Projects stay linked to their template, so
@@ -115,7 +130,9 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
                   isDisabled={!isAllowed}
                   onClick={() => {
                     if (!subscription?.projectTemplates) {
-                      handlePopUpOpen("upgradePlan", { isEnterpriseFeature: true });
+                      handlePopUpOpen("upgradePlan", {
+                        isEnterpriseFeature: true
+                      });
                       return;
                     }
 
@@ -175,7 +192,17 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
                   <TableRow linked key={template.id}>
                     <TableCell>
                       <div className="flex flex-col">
-                        <RowLink {...getTemplateLink(template.id)}>{template.name}</RowLink>
+                        <div className="flex items-center gap-2">
+                          <RowLink
+                            {...(template.version === 1
+                              ? getLegacyTemplateLink(template.id)
+                              : getTemplateLink(template.id))}
+                          >
+                            {template.name}
+                          </RowLink>
+                          {template.isDefault && <Badge variant="neutral">Built-in</Badge>}
+                          {template.version === 1 && <Badge variant="neutral">Legacy</Badge>}
+                        </div>
                         {template.description && (
                           <span className="truncate text-xs text-muted">
                             {template.description}
@@ -183,33 +210,39 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>{template.linkedProjectCount}</TableCell>
+                    <TableCell className={isNeverLinked(template) ? "text-muted" : undefined}>
+                      {isNeverLinked(template) ? "-" : template.linkedProjectCount}
+                    </TableCell>
                     <TableCell className="text-muted">
-                      {template.lastAppliedAt
-                        ? formatDistanceToNow(new Date(template.lastAppliedAt), {
-                            addSuffix: true
-                          })
-                        : "Never"}
+                      {isNeverLinked(template) && "-"}
+                      {!isNeverLinked(template) &&
+                        (template.lastAppliedAt
+                          ? formatDistanceToNow(new Date(template.lastAppliedAt), {
+                              addSuffix: true
+                            })
+                          : "Never")}
                     </TableCell>
                     <TableCell className="w-5">
-                      <OrgPermissionCan
-                        I={OrgPermissionActions.Delete}
-                        a={OrgPermissionSubjects.ProjectTemplates}
-                      >
-                        {(isAllowed) => (
-                          <IconButton
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePopUpOpen("deleteTemplate", template);
-                            }}
-                            variant="ghost-muted"
-                            aria-label="Delete template"
-                            isDisabled={!isAllowed}
-                          >
-                            <Trash2 className="size-4" />
-                          </IconButton>
-                        )}
-                      </OrgPermissionCan>
+                      {!template.isDefault && (
+                        <OrgPermissionCan
+                          I={OrgPermissionActions.Delete}
+                          a={OrgPermissionSubjects.ProjectTemplates}
+                        >
+                          {(isAllowed) => (
+                            <IconButton
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePopUpOpen("deleteTemplate", template);
+                              }}
+                              variant="ghost-muted"
+                              aria-label="Delete template"
+                              isDisabled={!isAllowed}
+                            >
+                              <Trash2 className="size-4" />
+                            </IconButton>
+                          )}
+                        </OrgPermissionCan>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -228,7 +261,11 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
         isOpen={popUp.deleteTemplate.isOpen}
         title={`Delete ${templateToDelete?.name ?? "template"}?`}
         confirmKey="delete"
-        description="Linked projects keep everything they already got from it. This can't be undone."
+        description={
+          templateToDelete?.version === 1
+            ? "Projects created from it keep their setup. This can't be undone."
+            : "Linked projects keep everything they already got from it. This can't be undone."
+        }
         onOpenChange={(isOpen) => handlePopUpToggle("deleteTemplate", isOpen)}
         onConfirm={handleDeleteTemplate}
       />

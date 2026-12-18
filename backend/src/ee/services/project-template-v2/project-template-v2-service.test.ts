@@ -1,9 +1,10 @@
 import { vi } from "vitest";
 
-import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
+import { ProjectType } from "@app/db/schemas";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
+import { TProjectTemplateV2Row } from "./project-template-v2-dal";
 import { projectTemplateV2ServiceFactory } from "./project-template-v2-service";
 import { TProjectTemplateV2Definition, TProjectTemplateV2Input } from "./project-template-v2-types";
 
@@ -25,12 +26,14 @@ const definition: TProjectTemplateV2Definition = {
   identities: { strict: false, items: [] }
 };
 
-const storedTemplate = (overrides: Partial<TProjectTemplatesV2> = {}): TProjectTemplatesV2 => ({
+const storedTemplate = (overrides: Partial<TProjectTemplateV2Row> = {}): TProjectTemplateV2Row => ({
   id: TEMPLATE_ID,
   orgId: "org-1",
   name: "backend-service",
   description: null,
   type: ProjectType.SecretManager,
+  version: 2,
+  roles: [],
   revision: 3,
   definition,
   lastAppliedRevision: null,
@@ -78,17 +81,19 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     ),
     findUsersByIds: vi.fn(async () => [] as { userId: string; username: string }[]),
     findOrgMemberActorIds: vi.fn(async () => ({ userIds: new Set<string>(), identityIds: new Set<string>() })),
-    findOne: vi.fn(async (filter: { id?: string; orgId: string; name?: string }) => {
-      if (filter.orgId !== template.orgId) return undefined;
-      if (filter.id && filter.id !== template.id) return undefined;
-      if (filter.name && filter.name !== template.name) return undefined;
-      return template;
-    }),
+    isNameTaken: vi.fn(
+      async (orgId: string, name: string, excludeId?: string) =>
+        orgId === template.orgId && name === template.name && excludeId !== template.id
+    ),
+    findByOrgPaginated: vi.fn(async ({ offset, limit }: { offset: number; limit: number }) => ({
+      templates: [{ ...template, linkedProjectCount: 0 }].slice(offset, offset + limit),
+      totalCount: 1
+    })),
     updateIfRevision: vi.fn(
       async (
         { revision }: { revision: number },
-        data: Partial<TProjectTemplatesV2>
-      ): Promise<TProjectTemplatesV2 | undefined> =>
+        data: Partial<TProjectTemplateV2Row>
+      ): Promise<TProjectTemplateV2Row | undefined> =>
         revision === template.revision
           ? { ...template, ...data, definition: JSON.parse(data.definition as string), revision: revision + 1 }
           : undefined
@@ -305,7 +310,7 @@ describe("project template v2 service", () => {
 
   test("turns a name taken by a concurrent create into a readable error", async () => {
     const { service, dal } = buildService();
-    dal.findOne.mockResolvedValueOnce(undefined);
+    dal.isNameTaken.mockResolvedValueOnce(false);
     dal.create.mockRejectedValueOnce(
       new DatabaseError({ error: { code: DatabaseErrorCode.UniqueViolation }, name: "Create" })
     );
@@ -351,5 +356,89 @@ describe("project template v2 service", () => {
     });
 
     await expect(result).rejects.toThrow("Certificate Manager project templates are not supported");
+  });
+
+  test("lists the built-in default first, beside the organization's own templates", async () => {
+    const { service } = buildService();
+
+    const result = await service.listTemplates({
+      actor,
+      offset: 0,
+      limit: 100,
+      type: ProjectType.SecretManager
+    });
+
+    expect(result.templates.map(({ name, isDefault }) => ({ name, isDefault }))).toEqual([
+      { name: "default", isDefault: true },
+      { name: "backend-service", isDefault: false }
+    ]);
+    expect(result.totalCount).toBe(2);
+  });
+
+  test("pages past the built-in default into the stored templates", async () => {
+    const { service, dal } = buildService();
+
+    const secondPage = await service.listTemplates({
+      actor,
+      offset: 1,
+      limit: 1,
+      type: ProjectType.SecretManager
+    });
+
+    expect(dal.findByOrgPaginated).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 1 }));
+    expect(secondPage.templates.map((template) => template.name)).toEqual(["backend-service"]);
+    expect(secondPage.totalCount).toBe(2);
+  });
+
+  test("leaves the built-in default out of a search that doesn't match it", async () => {
+    const { service } = buildService();
+
+    const result = await service.listTemplates({
+      actor,
+      offset: 0,
+      limit: 100,
+      search: "backend",
+      type: ProjectType.SecretManager
+    });
+
+    expect(result.templates.map((template) => template.name)).toEqual(["backend-service"]);
+  });
+
+  test("refuses a name a template of either version already uses", async () => {
+    const { service, dal } = buildService();
+
+    const result = service.createTemplate({
+      actor,
+      name: "backend-service",
+      type: ProjectType.SecretManager,
+      template: NEW_TEMPLATE
+    });
+
+    await expect(result).rejects.toThrow('A project template with the name "backend-service" already exists.');
+    expect(dal.create).not.toHaveBeenCalled();
+  });
+
+  test("opens the listed built-in default read-only", async () => {
+    const { service, dal } = buildService();
+    const [listed] = (await service.listTemplates({ actor, offset: 0, limit: 1, type: ProjectType.SecretManager }))
+      .templates;
+
+    const template = await service.getTemplateById({ actor, templateId: listed.id });
+
+    expect(template).toMatchObject({ isDefault: true, name: "default", type: ProjectType.SecretManager });
+    expect(template.environments.items.map((environment) => environment.slug)).toEqual(["dev", "staging", "prod"]);
+    await expect(
+      service.updateTemplate({
+        actor,
+        templateId: listed.id,
+        revision: 1,
+        name: "renamed",
+        template: templateFor("Dev")
+      })
+    ).rejects.toThrow("Infisical's built-in default project template can't be changed.");
+    await expect(service.deleteTemplate({ actor, templateId: listed.id })).rejects.toThrow(
+      "Infisical's built-in default project template can't be deleted."
+    );
+    expect(dal.findByIdInOrg).not.toHaveBeenCalled();
   });
 });

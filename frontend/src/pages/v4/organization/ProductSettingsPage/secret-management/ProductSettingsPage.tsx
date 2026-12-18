@@ -15,7 +15,6 @@ import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { useV4Adapter } from "../../../data/adapters";
 import { orgHref } from "../../../links";
 import { ProjectTemplatesSection } from "../components/templates-section";
-import { ProjectTemplatesV2Section } from "../components/templates-v2-section";
 import { HoneyTokensCard } from "./honey-tokens";
 import { PoliciesCard } from "./policies-card";
 
@@ -47,7 +46,7 @@ export const ProductSettingsPage = () => {
           )}
         />
         {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
-          <ProjectTemplatesV2Section
+          <ProjectTemplatesSection
             projectType={ProjectType.SecretManager}
             templateHref={(templateId) =>
               orgHref(
@@ -55,12 +54,7 @@ export const ProductSettingsPage = () => {
                 `/projects/secret-management/product-settings/project-templates-v2/${templateId}`
               )
             }
-          />
-        )}
-        {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
-          <ProjectTemplatesSection
-            projectType={ProjectType.SecretManager}
-            templateHref={(templateId) =>
+            legacyTemplateHref={(templateId) =>
               orgHref(
                 orgId,
                 `/projects/secret-management/product-settings/project-templates/${templateId}`

@@ -51,6 +51,8 @@ export type TProjectTemplateV2 = {
   name: string;
   description: string | null;
   type: ProjectType;
+  // Infisical's built-in template: not stored, so it opens read-only.
+  isDefault: boolean;
   revision: number;
   lastAppliedRevision: number | null;
   lastAppliedAt: string | null;
@@ -65,6 +67,8 @@ export type TProjectTemplateV2 = {
   };
 };
 
+// The list also returns legacy templates (version 1), read and edited through the v1 API, and Infisical's built-in
+// default (isDefault), listed first for each type; it isn't stored.
 export type TProjectTemplateV2Summary = Pick<
   TProjectTemplateV2,
   | "id"
@@ -76,8 +80,9 @@ export type TProjectTemplateV2Summary = Pick<
   | "lastAppliedRevision"
   | "lastAppliedAt"
   | "createdAt"
+  | "isDefault"
   | "updatedAt"
-> & { linkedProjectCount: number };
+> & { version: 1 | 2; linkedProjectCount: number };
 
 type TWithOptionalId<T extends { id: string }> = Omit<T, "id"> & { id?: string };
 

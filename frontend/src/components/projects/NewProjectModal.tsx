@@ -1,4 +1,4 @@
-import { FC, useEffect } from "react";
+import { FC, useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,6 +13,7 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -51,12 +52,15 @@ import {
   getProjectTitle,
   hasProjectTemplates
 } from "@app/helpers/project";
-import { parseProjectTemplateOption, templateV2OptionValue } from "@app/helpers/projectTemplateV2";
+import {
+  parseProjectTemplateOption,
+  projectTemplateOptionValue
+} from "@app/helpers/projectTemplateV2";
 import { usePopUp } from "@app/hooks";
 import { useCreateWorkspace, useGetExternalKmsList, useGetUserProjects } from "@app/hooks/api";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { InfisicalProjectTemplate, useListProjectTemplates } from "@app/hooks/api/projectTemplates";
+import { InfisicalProjectTemplate } from "@app/hooks/api/projectTemplates";
 import { useListProjectTemplatesV2 } from "@app/hooks/api/projectTemplatesV2";
 
 const formSchema = z.object({
@@ -107,6 +111,8 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { isSubmitting, errors }
   } = useForm<TAddProjectFormData>({
     resolver: zodResolver(formSchema),
@@ -118,15 +124,25 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
   });
 
   const selectedProjectType = watch("type");
-  const { data: projectTemplates = [] } = useListProjectTemplates({
-    enabled: Boolean(canReadProjectTemplates && subscription?.projectTemplates),
-    select: (template) => template.filter((el) => el.type === selectedProjectType)
-  });
-
-  const { data: projectTemplatesV2 } = useListProjectTemplatesV2(
+  const { data: projectTemplates } = useListProjectTemplatesV2(
     { type: selectedProjectType },
     { enabled: Boolean(canReadProjectTemplates && subscription?.projectTemplates) }
   );
+  const templateOptions = useMemo(
+    () =>
+      (projectTemplates?.projectTemplates ?? []).map((template) => ({
+        value: projectTemplateOptionValue(template),
+        label: template.name,
+        isLegacy: template.version === 1
+      })),
+    [projectTemplates]
+  );
+
+  useEffect(() => {
+    if (!templateOptions.length) return;
+    if (templateOptions.some((option) => option.value === getValues("template"))) return;
+    setValue("template", templateOptions[0].value);
+  }, [templateOptions, getValues, setValue]);
 
   const { data: externalKmsList } = useGetExternalKmsList(currentOrg.id, {
     enabled: canReadKms
@@ -272,10 +288,19 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
                                 <SelectValue placeholder={InfisicalProjectTemplate.Default} />
                               </SelectTrigger>
                               <SelectContent position="popper">
-                                {projectTemplates.length
-                                  ? projectTemplates.map((template) => (
-                                      <SelectItem key={template.id} value={template.name}>
-                                        {template.name}
+                                {templateOptions.length
+                                  ? templateOptions.map((option) => (
+                                      <SelectItem
+                                        key={option.value}
+                                        value={option.value}
+                                        className={option.isLegacy ? "text-muted" : undefined}
+                                      >
+                                        <span className="flex items-center gap-2">
+                                          {option.label}
+                                          {option.isLegacy && (
+                                            <Badge variant="neutral">Legacy</Badge>
+                                          )}
+                                        </span>
                                       </SelectItem>
                                     ))
                                   : Object.values(InfisicalProjectTemplate).map((template) => (
@@ -283,14 +308,6 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
                                         {template}
                                       </SelectItem>
                                     ))}
-                                {projectTemplatesV2?.projectTemplates.map((template) => (
-                                  <SelectItem
-                                    key={template.id}
-                                    value={templateV2OptionValue(template.id)}
-                                  >
-                                    {template.name} (v2)
-                                  </SelectItem>
-                                ))}
                               </SelectContent>
                             </Select>
                           </Field>

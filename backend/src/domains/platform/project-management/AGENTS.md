@@ -77,7 +77,11 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through
-  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
+  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy.
+  `project_templates` also holds v2 templates (`version = 2`), which legacy `ee/services/project-template-v2` reads
+  and writes until it moves into this domain: keep every `ProjectTemplateStore` read and write filtered to
+  `version = 1` so the v1 API never returns or changes a v2 template, but check names (`isNameTaken`) and the plan's
+  template cap across both versions, since they are listed together and share the cap. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,

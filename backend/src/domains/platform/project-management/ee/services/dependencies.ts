@@ -14,6 +14,8 @@ export type TProjectTemplateMemberWrites = {
 export type TProjectTemplateStore = {
   findById(id: string, options?: TReadOptions): Promise<ProjectTemplate | null>;
   findByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<ProjectTemplate | null>;
+  // Counts v2 templates too, which share the table and the org's list of names.
+  isNameTaken(input: { orgId: string; name: string }, options?: TReadOptions): Promise<boolean>;
   listByOrg(input: { orgId: string; type?: ProjectType }, options?: TReadOptions): Promise<ProjectTemplate[]>;
   // Across a root org and its sub-orgs (declared read of organizations for the tree).
   countByTypeInOrgTree(input: { rootOrgId: string; type: ProjectType }, options?: TReadOptions): Promise<number>;

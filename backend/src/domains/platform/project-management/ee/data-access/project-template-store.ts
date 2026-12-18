@@ -5,6 +5,10 @@ import { DatabaseError } from "@app/lib/errors";
 import { ProjectTemplate, TProjectTemplateMembers } from "../models/project-template";
 import { TProjectTemplateMemberWrites, TProjectTemplateStore } from "../services/dependencies";
 
+// v2 templates share the table but are read and written by project-template-v2 in legacy code; this store only ever
+// sees v1 rows, so the v1 API never returns or changes a v2 template.
+const V1 = { version: 1 };
+
 const serialize = (template: ProjectTemplate) => {
   const { roles, environments, projectManagedIdentities, ...rest } = template.toJSON();
   return {
@@ -25,7 +29,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     try {
       const row = await this.connection
         .reader(options)<TProjectTemplates>(TableName.ProjectTemplates)
-        .where({ id })
+        .where({ id, ...V1 })
         .first();
       return row ? ProjectTemplate.restore(row) : null;
     } catch (error) {
@@ -37,7 +41,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     try {
       const row = await this.connection
         .reader(options)<TProjectTemplates>(TableName.ProjectTemplates)
-        .where({ orgId, name })
+        .where({ orgId, name, ...V1 })
         .first();
       return row ? ProjectTemplate.restore(row) : null;
     } catch (error) {
@@ -45,11 +49,24 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     }
   }
 
+  // Any version: v1 and v2 templates are listed together, so their names must not collide.
+  async isNameTaken({ orgId, name }: { orgId: string; name: string }, options?: TReadOptions) {
+    try {
+      const row = await this.connection
+        .reader(options)<TProjectTemplates>(TableName.ProjectTemplates)
+        .where({ orgId, name })
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IsProjectTemplateNameTaken" });
+    }
+  }
+
   async listByOrg({ orgId, type }: { orgId: string; type?: ProjectType }, options?: TReadOptions) {
     try {
       const rows = await this.connection
         .reader(options)<TProjectTemplates>(TableName.ProjectTemplates)
-        .where({ orgId, ...(type ? { type } : {}) });
+        .where({ orgId, ...V1, ...(type ? { type } : {}) });
       return rows.map((row) => ProjectTemplate.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListProjectTemplates" });
@@ -60,6 +77,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     { rootOrgId, type }: { rootOrgId: string; type: ProjectType },
     options?: TReadOptions
   ): Promise<number> {
+    // Every version: v1 and v2 templates share the plan's cap.
     try {
       const reader = this.connection.reader(options);
       const result = await reader(TableName.ProjectTemplates)
@@ -141,7 +159,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
       const { id, orgId: _orgId, createdAt: _createdAt, ...columns } = serialize(template);
       const [row] = await this.connection
         .writer()<TProjectTemplates>(TableName.ProjectTemplates)
-        .where({ id })
+        .where({ id, ...V1 })
         .update(columns as never)
         .returning("*");
       return ProjectTemplate.restore(row as TProjectTemplates);
@@ -172,7 +190,7 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     try {
       const [row] = await this.connection
         .writer()<TProjectTemplates>(TableName.ProjectTemplates)
-        .where({ id })
+        .where({ id, ...V1 })
         .delete()
         .returning("*");
       return row ? ProjectTemplate.restore(row as TProjectTemplates) : null;

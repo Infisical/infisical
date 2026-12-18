@@ -8,7 +8,6 @@ import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { z } from "zod";
 
-import type { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import { slugSchema } from "@app/lib/schemas";
 
@@ -21,55 +20,38 @@ const schema = z.object({
 });
 
 export const TemplateDetailsDialog = ({
-  projectType,
   template,
-  onOpenChange,
-  onComplete
+  onOpenChange
 }: {
-  projectType: ProjectType;
-  template?: TProjectTemplate;
+  template: TProjectTemplate;
   onOpenChange: (open: boolean) => void;
-  onComplete?: (template: TProjectTemplate) => void;
 }) => {
-  const productSettings = useV4Adapter("productSettings");
-  const createTemplate = productSettings.useCreateProjectTemplate();
-  const updateTemplate = productSettings.useUpdateProjectTemplate();
+  const updateTemplate = useV4Adapter("productSettings").useUpdateProjectTemplate();
   const completed = useRef(false);
   const [draft, setDraft] = useState({
-    name: template?.name ?? "",
-    description: template?.description ?? ""
+    name: template.name,
+    description: template.description ?? ""
   });
   const guard = useDiscardChangesGuard({
-    isDirty:
-      draft.name !== (template?.name ?? "") || draft.description !== (template?.description ?? ""),
+    isDirty: draft.name !== template.name || draft.description !== (template.description ?? ""),
     onDiscard: () => onOpenChange(false)
   });
 
   const submit = async () => {
-    let result: TProjectTemplate;
     try {
-      result = template
-        ? await updateTemplate.mutateAsync({
-            templateId: template.id,
-            name: draft.name,
-            description: draft.description
-          })
-        : await createTemplate.mutateAsync({
-            name: draft.name,
-            description: draft.description || undefined,
-            type: projectType
-          });
+      await updateTemplate.mutateAsync({
+        templateId: template.id,
+        name: draft.name,
+        description: draft.description
+      });
     } catch (error) {
       const conflict = duplicateNameMessage(error, draft.name);
       if (conflict) return { fields: { name: conflict } };
-      return readableFailure(
-        template ? "Couldn't update template details" : "Couldn't create project template"
-      )(error);
+      return readableFailure("Couldn't update template details")(error);
     }
-    saved(template ? "Template details updated" : `Project template "${result.name}" created`);
+    saved("Template details updated");
     completed.current = true;
     onOpenChange(false);
-    onComplete?.(result);
     return true;
   };
 
@@ -83,8 +65,8 @@ export const TemplateDetailsDialog = ({
           if (completed.current) onOpenChange(false);
           else guard.requestDiscard();
         }}
-        title={template ? "Edit template details" : "Create project template"}
-        completeLabel={template ? "Save" : "Create template"}
+        title="Edit template details"
+        completeLabel="Save"
         onComplete={submit}
         steps={[
           {

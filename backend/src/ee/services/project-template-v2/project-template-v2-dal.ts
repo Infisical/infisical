@@ -1,16 +1,24 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
+import { AccessScope, ProjectType, TableName, TProjectTemplates, TProjectTemplatesUpdate } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
 export type TProjectTemplateV2DALFactory = ReturnType<typeof projectTemplateV2DALFactory>;
 
-export const projectTemplateV2DALFactory = (db: TDbClient) => {
-  const projectTemplateV2Orm = ormify(db, TableName.ProjectTemplateV2);
+// v1 and v2 templates share project_templates. v1 rows belong to the Project Management domain's ProjectTemplateStore;
+// this DAL writes only v2 rows and reads v1 rows only to list both versions together.
+export const PROJECT_TEMPLATE_V2_VERSION = 2;
+const V2 = { version: PROJECT_TEMPLATE_V2_VERSION };
 
+export type TProjectTemplateV2Row = TProjectTemplates & { definition: unknown };
+
+export const projectTemplateV2DALFactory = (db: TDbClient) => {
+  const { transaction } = ormify(db, TableName.ProjectTemplates);
+
+  // Both versions, so the organization's templates are listed in one place.
   const findByOrgPaginated = async ({
     orgId,
     offset,
@@ -26,52 +34,72 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   }) => {
     try {
       const query = db
-        .replicaNode()(TableName.ProjectTemplateV2)
-        .where(`${TableName.ProjectTemplateV2}.orgId`, orgId)
+        .replicaNode()(TableName.ProjectTemplates)
+        .where(`${TableName.ProjectTemplates}.orgId`, orgId)
         .where((qb) => {
-          if (type) void qb.where(`${TableName.ProjectTemplateV2}.type`, type);
-          if (search) void qb.whereILike(`${TableName.ProjectTemplateV2}.name`, `%${sanitizeSqlLikeString(search)}%`);
+          if (type) void qb.where(`${TableName.ProjectTemplates}.type`, type);
+          if (search) void qb.whereILike(`${TableName.ProjectTemplates}.name`, `%${sanitizeSqlLikeString(search)}%`);
         });
 
+      // A page the built-in defaults fill entirely still needs the count.
       const [rows, countResult] = await Promise.all([
-        query
-          .clone()
-          .select(
-            db.ref("id").withSchema(TableName.ProjectTemplateV2),
-            db.ref("orgId").withSchema(TableName.ProjectTemplateV2),
-            db.ref("name").withSchema(TableName.ProjectTemplateV2),
-            db.ref("description").withSchema(TableName.ProjectTemplateV2),
-            db.ref("type").withSchema(TableName.ProjectTemplateV2),
-            db.ref("revision").withSchema(TableName.ProjectTemplateV2),
-            db.ref("lastAppliedRevision").withSchema(TableName.ProjectTemplateV2),
-            db.ref("lastAppliedAt").withSchema(TableName.ProjectTemplateV2),
-            db.ref("createdAt").withSchema(TableName.ProjectTemplateV2),
-            db.ref("updatedAt").withSchema(TableName.ProjectTemplateV2),
-            db
-              .replicaNode()(TableName.ProjectTemplateV2ProjectLink)
-              .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
-              .whereRaw("??.?? = ??.??", [
-                TableName.ProjectTemplateV2ProjectLink,
-                "templateId",
-                TableName.ProjectTemplateV2,
-                "id"
-              ])
-              // A deleted project keeps its link until it is purged.
-              .whereNull(`${TableName.Project}.softDeletedAt`)
-              .count("*")
-              .as("linkedProjectCount")
-          )
-          .orderBy(`${TableName.ProjectTemplateV2}.name`, "asc")
-          .offset(offset)
-          .limit(limit),
+        limit <= 0
+          ? []
+          : query
+              .clone()
+              .select(
+                db.ref("id").withSchema(TableName.ProjectTemplates),
+                db.ref("orgId").withSchema(TableName.ProjectTemplates),
+                db.ref("name").withSchema(TableName.ProjectTemplates),
+                db.ref("description").withSchema(TableName.ProjectTemplates),
+                db.ref("type").withSchema(TableName.ProjectTemplates),
+                db.ref("version").withSchema(TableName.ProjectTemplates),
+                db.ref("revision").withSchema(TableName.ProjectTemplates),
+                db.ref("lastAppliedRevision").withSchema(TableName.ProjectTemplates),
+                db.ref("lastAppliedAt").withSchema(TableName.ProjectTemplates),
+                db.ref("createdAt").withSchema(TableName.ProjectTemplates),
+                db.ref("updatedAt").withSchema(TableName.ProjectTemplates),
+                db
+                  .replicaNode()(TableName.ProjectTemplateV2ProjectLink)
+                  .join(
+                    TableName.Project,
+                    `${TableName.Project}.id`,
+                    `${TableName.ProjectTemplateV2ProjectLink}.projectId`
+                  )
+                  .whereRaw("??.?? = ??.??", [
+                    TableName.ProjectTemplateV2ProjectLink,
+                    "templateId",
+                    TableName.ProjectTemplates,
+                    "id"
+                  ])
+                  // A deleted project keeps its link until it is purged.
+                  .whereNull(`${TableName.Project}.softDeletedAt`)
+                  .count("*")
+                  .as("linkedProjectCount")
+              )
+              // v2 first: v1 templates are legacy.
+              .orderBy(`${TableName.ProjectTemplates}.version`, "desc")
+              .orderBy(`${TableName.ProjectTemplates}.name`, "asc")
+              .offset(offset)
+              .limit(limit),
         query.clone().count("*", { as: "count" }).first()
       ]);
 
       return {
         templates: (
-          rows as unknown as (Omit<
-            TProjectTemplatesV2,
-            "definition" | "lastAppliedByActorType" | "lastAppliedByActorId"
+          rows as unknown as (Pick<
+            TProjectTemplates,
+            | "id"
+            | "orgId"
+            | "name"
+            | "description"
+            | "type"
+            | "version"
+            | "revision"
+            | "lastAppliedRevision"
+            | "lastAppliedAt"
+            | "createdAt"
+            | "updatedAt"
           > & {
             linkedProjectCount: string | number;
           })[]
@@ -86,7 +114,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
         totalCount: Number(countResult?.count ?? 0)
       };
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find project templates v2 by org" });
+      throw new DatabaseError({ error, name: "Find project templates by org" });
     }
   };
 
@@ -94,36 +122,79 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   // a save that follows another one right away.
   const findByIdInOrg = async (id: string, orgId: string) => {
     try {
-      return (await db.primaryNode()(TableName.ProjectTemplateV2).where({ id, orgId }).first()) as
-        | TProjectTemplatesV2
-        | undefined;
+      return (await db
+        .primaryNode()(TableName.ProjectTemplates)
+        .where({ id, orgId, ...V2 })
+        .first()) as TProjectTemplateV2Row | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project template v2 by id" });
+    }
+  };
+
+  // Any version: both are listed together, so a name can't be used twice.
+  const isNameTaken = async (orgId: string, name: string, excludeId?: string) => {
+    try {
+      const row = await db
+        .primaryNode()(TableName.ProjectTemplates)
+        .where({ orgId, name })
+        .where((qb) => {
+          if (excludeId) void qb.whereNot("id", excludeId);
+        })
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check project template name" });
+    }
+  };
+
+  const create = async (
+    data: Pick<TProjectTemplates, "orgId" | "name" | "description" | "type"> & { definition: string },
+    tx?: Knex
+  ) => {
+    try {
+      const [created] = await (tx || db)(TableName.ProjectTemplates)
+        .insert({ ...data, ...V2, roles: JSON.stringify([]) })
+        .returning("*");
+      return created as TProjectTemplateV2Row;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create project template v2" });
+    }
+  };
+
+  const deleteById = async (id: string, tx?: Knex) => {
+    try {
+      const [deleted] = await (tx || db)(TableName.ProjectTemplates)
+        .where({ id, ...V2 })
+        .delete()
+        .returning("*");
+      return deleted as TProjectTemplateV2Row | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project template v2" });
     }
   };
 
   // Returns undefined when the template has moved past the revision the caller read.
   const updateIfRevision = async (
     { id, orgId, revision }: { id: string; orgId: string; revision: number },
-    data: Omit<TProjectTemplatesV2Update, "revision">,
+    data: Omit<TProjectTemplatesUpdate, "revision" | "version">,
     tx?: Knex
   ) => {
     try {
-      const [updated] = await (tx || db)(TableName.ProjectTemplateV2)
-        .where({ id, orgId, revision })
+      const [updated] = await (tx || db)(TableName.ProjectTemplates)
+        .where({ id, orgId, revision, ...V2 })
         .update({ ...data, revision: db.raw("?? + 1", ["revision"]) as unknown as number })
         .returning("*");
-      return updated as TProjectTemplatesV2 | undefined;
+      return updated as TProjectTemplateV2Row | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Update project template v2 if revision matches" });
     }
   };
 
-  // Templates of one type across a root org and all its sub-orgs.
+  // Templates of one type, of either version, across a root org and all its sub-orgs: both count toward one cap.
   const countByTypeInOrgTree = async (rootOrgId: string, type: ProjectType, tx?: Knex) => {
     try {
       const conn = tx || db.replicaNode();
-      const doc = await conn(TableName.ProjectTemplateV2)
+      const doc = await conn(TableName.ProjectTemplates)
         .where({ type })
         .whereIn(
           "orgId",
@@ -133,7 +204,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
         .first();
       return Number(doc?.count ?? 0);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Count project templates v2 in organization tree" });
+      throw new DatabaseError({ error, name: "Count project templates in organization tree" });
     }
   };
 
@@ -235,7 +306,10 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   };
 
   return {
-    ...projectTemplateV2Orm,
+    transaction,
+    create,
+    deleteById,
+    isNameTaken,
     findByOrgPaginated,
     updateIfRevision,
     countByTypeInOrgTree,

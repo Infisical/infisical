@@ -185,6 +185,10 @@ export class ProjectProductPolicy {
     return this.rules.templatesCarryEnvironments ?? false;
   }
 
+  get supportsTemplates(): boolean {
+    return !this.rules.templateTypeRefusal;
+  }
+
   get temporaryAccessNeedsPlan(): boolean {
     return this.rules.temporaryAccessNeedsPlan ?? false;
   }

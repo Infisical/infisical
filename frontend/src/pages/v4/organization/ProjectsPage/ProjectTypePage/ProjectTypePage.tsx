@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import {
   Accordion,
@@ -70,7 +70,10 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
-import { parseProjectTemplateOption, templateV2OptionValue } from "@app/helpers/projectTemplateV2";
+import {
+  parseProjectTemplateOption,
+  projectTemplateOptionValue
+} from "@app/helpers/projectTemplateV2";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -947,14 +950,22 @@ const TemplateField = ({
   const { data: subscription } = productSettings.useSubscription(orgId);
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
   const licensed = Boolean(subscription?.projectTemplates);
-  const { data: templates = [] } = productSettings.useProjectTemplates({
-    enabled: canRead && licensed
-  });
-  const ofType = templates.filter((template) => template.type === projectType);
-  const { data: templatesV2 } = productSettings.useProjectTemplatesV2(
+  const { data: templates } = productSettings.useProjectTemplatesV2(
     { type: projectType },
     { enabled: canRead && licensed }
   );
+  const options = templates?.projectTemplates.length
+    ? templates.projectTemplates.map((template) => ({
+        value: projectTemplateOptionValue(template),
+        label: template.name,
+        badge: template.version === 1 ? <Badge tone="soft">Legacy</Badge> : undefined
+      }))
+    : Object.values(InfisicalProjectTemplate).map((name) => ({ value: name, label: name }));
+  const firstOption = options[0]?.value;
+  const isValueListed = options.some((option) => option.value === value);
+  useEffect(() => {
+    if (!isValueListed && firstOption) onChange(firstOption);
+  }, [isValueListed, firstOption, onChange]);
   const disabledReason =
     (!canRead && RESTRICTED) ||
     (subscription && !licensed ? "Project templates are not included in your plan" : undefined);
@@ -967,18 +978,7 @@ const TemplateField = ({
       <Combobox
         label="Project template"
         disabledReason={disabledReason}
-        options={[
-          ...(ofType.length
-            ? ofType.map((template) => ({ value: template.name, label: template.name }))
-            : Object.values(InfisicalProjectTemplate).map((name) => ({
-                value: name,
-                label: name
-              }))),
-          ...(templatesV2?.projectTemplates ?? []).map((template) => ({
-            value: templateV2OptionValue(template.id),
-            label: `${template.name} (v2)`
-          }))
-        ]}
+        options={options}
         value={value}
         onChange={onChange}
       />

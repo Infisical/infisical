@@ -41,7 +41,7 @@ export type TProjectTemplateV2Identity = {
   roles: string[];
 };
 
-// Stored as project_templates_v2.definition. Item ids are permanent: resource links store them as templateItemId.
+// Stored as project_templates.definition on version 2 rows. Item ids are permanent: resource links store them as templateItemId.
 export type TProjectTemplateV2Definition = {
   environments: TProjectTemplateV2Section<TProjectTemplateV2Environment>;
   roles: TProjectTemplateV2Section<TProjectTemplateV2Role>;
@@ -73,6 +73,8 @@ export type TProjectTemplateV2View = {
   name: string;
   description: string | null;
   type: ProjectType;
+  // Infisical's built-in template, which isn't stored and can't be changed or deleted.
+  isDefault: boolean;
   revision: number;
   lastAppliedRevision: number | null;
   lastAppliedAt: Date | null;
@@ -88,6 +90,8 @@ export type TProjectTemplateV2View = {
   };
 };
 
+// Lists v1 templates too (version 1), which are read and edited through the v1 API, and Infisical's built-in default
+// (isDefault), which isn't stored.
 export type TProjectTemplateV2Summary = Pick<
   TProjectTemplateV2View,
   | "id"
@@ -99,8 +103,9 @@ export type TProjectTemplateV2Summary = Pick<
   | "lastAppliedRevision"
   | "lastAppliedAt"
   | "createdAt"
+  | "isDefault"
   | "updatedAt"
-> & { linkedProjectCount: number };
+> & { version: number; linkedProjectCount: number };
 
 export type TListProjectTemplatesV2DTO = {
   actor: TActorContext;

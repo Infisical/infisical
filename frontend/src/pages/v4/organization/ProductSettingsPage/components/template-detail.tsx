@@ -242,13 +242,7 @@ const TemplateOverview = ({
           <TemplateIdentitiesCard template={template} canEdit={canEdit} />
         </>
       )}
-      {editing && (
-        <TemplateDetailsDialog
-          projectType={template.type}
-          template={template}
-          onOpenChange={setEditing}
-        />
-      )}
+      {editing && <TemplateDetailsDialog template={template} onOpenChange={setEditing} />}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>

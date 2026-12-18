@@ -7,7 +7,6 @@ import type {
 } from "@app/hooks/api/honeyToken";
 import type { TSearchIdentitiesDTO } from "@app/hooks/api/identities/types";
 import type {
-  TCreateProjectTemplateDTO,
   TDeleteProjectTemplateDTO,
   TProjectTemplate,
   TUpdateProjectTemplateDTO
@@ -48,7 +47,6 @@ export type TemplateOrgIdentity = { identity: { id: string; name: string } };
 export type ProductSettingsAdapter = {
   useSubscription: (orgId: string) => V4QueryResult<ProductSettingsSubscription>;
   useProjectTemplates: (options?: { enabled?: boolean }) => V4QueryResult<TProjectTemplate[]>;
-  useCreateProjectTemplate: V4Mutation<TCreateProjectTemplateDTO, TProjectTemplate>;
   useUpdateProjectTemplate: V4Mutation<TUpdateProjectTemplateDTO, TProjectTemplate>;
   useDeleteProjectTemplate: V4Mutation<TDeleteProjectTemplateDTO>;
   useProjectTemplatesV2: (

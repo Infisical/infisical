@@ -88,12 +88,12 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
 
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
   const canEdit =
+    !template.isDefault &&
     Boolean(subscription?.projectTemplates) &&
     permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
-  const canDelete = permission.can(
-    OrgPermissionActions.Delete,
-    OrgPermissionSubjects.ProjectTemplates
-  );
+  const canDelete =
+    !template.isDefault &&
+    permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
   // A save resets the draft to the saved template, so edits made while it runs would be lost.
   const canEditSections = canEdit && !updateTemplate.isPending;
   const withEnvironments = template.type === ProjectType.SecretManager;
@@ -197,23 +197,38 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
             Save
           </Button>
         )}
-        <Button
-          variant="outline"
-          isDisabled={!canEdit}
-          onClick={() => handlePopUpOpen("editDetails")}
-        >
-          <Pencil className="size-4" />
-          Edit Details
-        </Button>
-        <Button
-          variant="danger"
-          isDisabled={!canDelete}
-          onClick={() => handlePopUpOpen("deleteTemplate")}
-        >
-          <Trash2 className="size-4" />
-          Delete Template
-        </Button>
+        {template.isDefault ? (
+          <Badge variant="neutral">Built-in</Badge>
+        ) : (
+          <>
+            <Button
+              variant="outline"
+              isDisabled={!canEdit}
+              onClick={() => handlePopUpOpen("editDetails")}
+            >
+              <Pencil className="size-4" />
+              Edit Details
+            </Button>
+            <Button
+              variant="danger"
+              isDisabled={!canDelete}
+              onClick={() => handlePopUpOpen("deleteTemplate")}
+            >
+              <Trash2 className="size-4" />
+              Delete Template
+            </Button>
+          </>
+        )}
       </PageHeader>
+      {template.isDefault && (
+        <Alert variant="info" className="mb-4">
+          <AlertTitle>Infisical&apos;s built-in template</AlertTitle>
+          <AlertDescription>
+            Projects created without a template get this setup. It can&apos;t be changed: create a
+            template to use a different setup.
+          </AlertDescription>
+        </Alert>
+      )}
       {hasConflict && (
         <Alert variant="warning" className="mb-4">
           <AlertTitle>Someone else changed this template</AlertTitle>

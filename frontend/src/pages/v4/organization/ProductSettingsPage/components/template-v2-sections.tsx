@@ -36,12 +36,13 @@ import { AddDialog, AddIdentityDialog, RolesField } from "./template-assignments
 import styles from "./product-settings.module.css";
 
 const LEFT_ORG = "Left the organization";
-const SLUG_FIXED = "The slug is fixed once the template is saved";
 
 export type SectionProps = {
   draft: TProjectTemplateV2Draft;
   projectType: ProjectType;
   canEdit: boolean;
+  // Shown on disabled controls instead of the permission message, for a template nobody can edit.
+  readOnlyReason?: string;
   onChange: (draft: TProjectTemplateV2Draft) => void;
 };
 
@@ -65,7 +66,8 @@ export const TemplateV2EnvironmentsCard = ({
   showErrors,
   ...props
 }: SectionProps & { showErrors: boolean }) => {
-  const { draft, canEdit, onChange } = props;
+  const { draft, canEdit, readOnlyReason, onChange } = props;
+  const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: subscription } = useV4Adapter("productSettings").useSubscription(orgId);
   const [touchedSlugs, setTouchedSlugs] = useState<Set<string>>(new Set());
@@ -88,7 +90,7 @@ export const TemplateV2EnvironmentsCard = ({
           aria-label="Environment name"
           placeholder="Name"
           data-1p-ignore
-          disabledReason={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : blocked}
           error={showErrors ? templateV2EnvironmentErrors(rows, row).name : undefined}
           value={row.name}
           onChange={(event) =>
@@ -113,7 +115,7 @@ export const TemplateV2EnvironmentsCard = ({
           aria-label="Environment slug"
           placeholder="slug"
           data-1p-ignore
-          disabledReason={(!canEdit && RESTRICTED) || (row.id ? SLUG_FIXED : undefined)}
+          disabledReason={canEdit ? undefined : blocked}
           error={showErrors ? templateV2EnvironmentErrors(rows, row).slug : undefined}
           value={row.slug}
           onChange={(event) => {
@@ -134,7 +136,7 @@ export const TemplateV2EnvironmentsCard = ({
           variant="outline"
           icon="plus"
           disabledReason={
-            (!canEdit && RESTRICTED) ||
+            (!canEdit && blocked) ||
             (limitReached
               ? `Your plan allows ${limit} environments. Contact Infisical to raise the limit.`
               : undefined)
@@ -154,7 +156,7 @@ export const TemplateV2EnvironmentsCard = ({
           rowLabel={(row) => row.name || "New environment"}
           reorder={canEdit ? { onReorder: setRows } : undefined}
           rowActions={{
-            menuDisabledReason: () => (canEdit ? undefined : RESTRICTED),
+            menuDisabledReason: () => (canEdit ? undefined : blocked),
             renderMenu: (row) => (
               <DropdownMenuItem
                 variant="destructive"
@@ -244,7 +246,8 @@ export const TemplateV2RolesCard = ({
   roleHref,
   ...props
 }: SectionProps & { roleHref: (key: string) => string }) => {
-  const { draft, projectType, canEdit, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const blocked = readOnlyReason ?? RESTRICTED;
   const go = useGo();
   const [adding, setAdding] = useState(false);
   const rows: RoleRow[] = [
@@ -292,7 +295,7 @@ export const TemplateV2RolesCard = ({
           <Button
             variant="outline"
             icon="plus"
-            disabledReason={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : blocked}
             onClick={() => setAdding(true)}
           >
             Add role
@@ -311,7 +314,7 @@ export const TemplateV2RolesCard = ({
             renderMenu: (row) => {
               const usage = templateV2RoleUsage(draft, row.slug);
               const reason =
-                (!canEdit && RESTRICTED) ||
+                (!canEdit && blocked) ||
                 (usage.length ? `Assigned to ${usage.join(", ")}` : undefined);
               return (
                 <>
@@ -389,6 +392,7 @@ const MembersTable = ({
   rows,
   roleOptions,
   canEdit,
+  readOnlyReason,
   emptyTitle,
   onRolesChange,
   onRemove
@@ -397,10 +401,12 @@ const MembersTable = ({
   rows: MemberRow[];
   roleOptions: MultiSelectOption[];
   canEdit: boolean;
+  readOnlyReason?: string;
   emptyTitle: string;
   onRolesChange: (key: string, roles: string[]) => void;
   onRemove: (key: string) => void;
 }) => {
+  const blocked = readOnlyReason ?? RESTRICTED;
   const columns: DataTableColumn<MemberRow>[] = [
     {
       id: "name",
@@ -456,7 +462,7 @@ const MembersTable = ({
       getRowId={(row) => row.key}
       rowLabel={(row) => row.name}
       rowActions={{
-        menuDisabledReason: () => (canEdit ? undefined : RESTRICTED),
+        menuDisabledReason: () => (canEdit ? undefined : blocked),
         renderMenu: (row) => (
           <DropdownMenuItem variant="destructive" onSelect={() => onRemove(row.key)}>
             <Icon name="trash" />
@@ -482,7 +488,8 @@ const patchSection = <K extends "users" | "groups" | "identities">(
 ): TProjectTemplateV2Draft => ({ ...draft, [section]: { ...draft[section], items } });
 
 export const TemplateV2UsersCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: orgUsers = [] } = useV4Adapter("productSettings").useOrgUsers(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
@@ -512,7 +519,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
             variant="outline"
             icon="plus"
             disabledReason={
-              (!canEdit && RESTRICTED) ||
+              (!canEdit && blocked) ||
               (available.length ? undefined : "Every organization member is already added")
             }
             onClick={() => {
@@ -544,6 +551,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
           })}
           roleOptions={roleOptions}
           canEdit={canEdit}
+          readOnlyReason={readOnlyReason}
           onRolesChange={(key, next) =>
             onChange(
               patchSection(
@@ -607,7 +615,8 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
 };
 
 export const TemplateV2GroupsCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: orgGroups = [] } = useV4Adapter("productSettings").useOrgGroups(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
@@ -629,7 +638,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
             variant="outline"
             icon="plus"
             disabledReason={
-              (!canEdit && RESTRICTED) ||
+              (!canEdit && blocked) ||
               (available.length ? undefined : "Every organization group is already added")
             }
             onClick={() => {
@@ -654,6 +663,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
           }))}
           roleOptions={roleOptions}
           canEdit={canEdit}
+          readOnlyReason={readOnlyReason}
           onRolesChange={(key, next) =>
             onChange(
               patchSection(
@@ -718,7 +728,8 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
 };
 
 export const TemplateV2IdentitiesCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const blocked = readOnlyReason ?? RESTRICTED;
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
   const { items } = draft.identities;
@@ -731,7 +742,7 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
           <Button
             variant="outline"
             icon="plus"
-            disabledReason={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : blocked}
             onClick={() => setAdding(true)}
           >
             Add machine identity
@@ -750,6 +761,7 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
           }))}
           roleOptions={roleOptions}
           canEdit={canEdit}
+          readOnlyReason={readOnlyReason}
           onRolesChange={(key, next) =>
             onChange(
               patchSection(

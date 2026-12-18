@@ -134,7 +134,6 @@ export const TemplateV2EnvironmentsSection = ({
                         value={item.slug}
                         placeholder="Slug..."
                         className="h-8 px-2 text-sm"
-                        disabled={isSaved}
                         isError={Boolean(errors.slug) && isVisible(`${item.key}:slug`)}
                         onBlur={() => touch(`${item.key}:slug`)}
                         onChange={(e) => {
@@ -142,7 +141,7 @@ export const TemplateV2EnvironmentsSection = ({
                           updateItem(item.key, { slug: e.target.value });
                         }}
                       />
-                      {!isSaved && errors.slug && isVisible(`${item.key}:slug`) && (
+                      {errors.slug && isVisible(`${item.key}:slug`) && (
                         <FieldError>{errors.slug}</FieldError>
                       )}
                     </Field>

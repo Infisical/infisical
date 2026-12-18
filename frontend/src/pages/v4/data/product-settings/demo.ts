@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { hasProjectTemplates } from "@app/helpers/project";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   HoneyTokenConfigStatus,
@@ -7,7 +8,7 @@ import {
   type THoneyTokenConfig
 } from "@app/hooks/api/honeyToken";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import type { TProjectTemplate } from "@app/hooks/api/projectTemplates";
+import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import type {
   TProjectTemplateV2,
   TProjectTemplateV2Input,
@@ -282,7 +283,7 @@ const refused = (status: 400 | 409, message: string) =>
     data: { message }
   });
 
-type TemplateV2Fixture = TProjectTemplateV2 & { linkedProjectCount: number };
+type TemplateV2Fixture = Omit<TProjectTemplateV2, "isDefault"> & { linkedProjectCount: number };
 
 const section = <T>(items: T[], strict = false) => ({ strict, items });
 
@@ -426,10 +427,75 @@ const summaryOf = ({
   environments: _environments,
   accessControl: _accessControl,
   ...summary
-}: TemplateV2Fixture): TProjectTemplateV2Summary => summary;
+}: TemplateV2Fixture): TProjectTemplateV2Summary => ({ ...summary, version: 2, isDefault: false });
 
-const viewOf = ({ linkedProjectCount: _count, ...view }: TemplateV2Fixture): TProjectTemplateV2 =>
-  view;
+const builtInId = (type: ProjectType) => `template-builtin-${type}`;
+
+const legacySummaryOf = (legacy: TProjectTemplate): TProjectTemplateV2Summary => ({
+  id: legacy.id,
+  orgId: "demo-org",
+  name: legacy.name,
+  description: legacy.description ?? null,
+  type: legacy.type,
+  version: 1,
+  isDefault: false,
+  revision: 1,
+  lastAppliedRevision: null,
+  lastAppliedAt: null,
+  createdAt: legacy.createdAt,
+  updatedAt: legacy.updatedAt,
+  linkedProjectCount: 0
+});
+
+const defaultSummaryOf = (type: ProjectType): TProjectTemplateV2Summary => ({
+  id: builtInId(type),
+  orgId: "demo-org",
+  name: InfisicalProjectTemplate.Default,
+  description: `Infisical's ${type} default project template`,
+  type,
+  version: 2,
+  isDefault: true,
+  revision: 1,
+  lastAppliedRevision: null,
+  lastAppliedAt: null,
+  createdAt: at(400),
+  updatedAt: at(400),
+  linkedProjectCount: 0
+});
+
+const viewOf = ({
+  linkedProjectCount: _count,
+  ...view
+}: TemplateV2Fixture): TProjectTemplateV2 => ({
+  ...view,
+  isDefault: false
+});
+
+const defaultViewOf = (templateId: string): TProjectTemplateV2 | undefined => {
+  const type = Object.values(ProjectType).find(
+    (projectType) => builtInId(projectType) === templateId
+  );
+  if (!type) return undefined;
+  const { version: _version, linkedProjectCount: _count, ...summary } = defaultSummaryOf(type);
+  return {
+    ...summary,
+    environments: section(
+      type === ProjectType.SecretManager
+        ? [
+            { id: `${templateId}-dev`, name: "Development", slug: "dev", position: 1 },
+            { id: `${templateId}-staging`, name: "Staging", slug: "staging", position: 2 },
+            { id: `${templateId}-prod`, name: "Production", slug: "prod", position: 3 }
+          ]
+        : []
+    ),
+    accessControl: {
+      roles: section([]),
+      users: section([]),
+      groups: section([]),
+      identities: section([])
+    }
+  };
+};
 
 const resolveTemplateInput = (
   input: Partial<TProjectTemplateV2Input>
@@ -519,22 +585,6 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useSubscription: () =>
     ok({ projectTemplates: true, crossProjectSecretSharing: true, environmentLimit: 0 }),
   useProjectTemplates: () => ok(templates.use()),
-  useCreateProjectTemplate: fixtureMutation(({ name, description, type }) => {
-    const isKms = type === ProjectType.KMS;
-    const created = template(
-      {
-        id: `template-${crypto.randomUUID()}`,
-        name,
-        description,
-        type: type ?? ProjectType.SecretManager,
-        roles: isKms ? kmsBuiltInRoles : builtInRoles,
-        environments: isKms ? null : standardEnvironments()
-      },
-      0
-    );
-    templates.update((current) => [...current, created]);
-    return created;
-  }),
   useUpdateProjectTemplate: fixtureMutation(({ templateId, ...changes }) => {
     const current = templates.get().find((item) => item.id === templateId);
     if (!current) throw new Error("Project template not found");
@@ -555,19 +605,30 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   }),
   useProjectTemplatesV2: ({ type, search }) => {
     const needle = search?.toLowerCase();
-    const rows = templatesV2
+    const matches = (item: { type: ProjectType; name: string }) =>
+      (!type || item.type === type) && (!needle || item.name.includes(needle));
+    const v2 = templatesV2.use().filter(matches);
+    const legacy = templates
       .use()
-      .filter((item) => (!type || item.type === type) && (!needle || item.name.includes(needle)))
-      .map(summaryOf);
+      .filter((item) => item.name !== InfisicalProjectTemplate.Default && matches(item));
+    const defaults = (type ? [type] : Object.values(ProjectType))
+      .filter(hasProjectTemplates)
+      .map(defaultSummaryOf)
+      .filter(matches);
+    const rows = [
+      ...defaults,
+      ...v2.map(summaryOf).sort((a, b) => a.name.localeCompare(b.name)),
+      ...legacy.map(legacySummaryOf).sort((a, b) => a.name.localeCompare(b.name))
+    ];
     return ok({ projectTemplates: rows, totalCount: rows.length });
   },
   useProjectTemplateV2: (templateId) => {
     const found = templatesV2.use().find((item) => item.id === templateId);
     return {
-      ...ok(found ? viewOf(found) : undefined),
+      ...ok(found ? viewOf(found) : defaultViewOf(templateId)),
       refetch: async () => {
         const fresh = templatesV2.get().find((item) => item.id === templateId);
-        return { data: fresh ? viewOf(fresh) : undefined };
+        return { data: fresh ? viewOf(fresh) : defaultViewOf(templateId) };
       }
     };
   },

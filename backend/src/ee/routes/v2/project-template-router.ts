@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ProjectType } from "@app/db/schemas";
+import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
@@ -79,7 +80,11 @@ const templateSchema = ({ withItemIds }: { withItemIds: boolean }) => {
 const CreateTemplateSchema = templateSchema({ withItemIds: false });
 const UpdateTemplateSchema = templateSchema({ withItemIds: true });
 
-const nameSchema = slugSchema({ field: "Name" }).describe(TEMPLATE.name);
+const nameSchema = slugSchema({ field: "Name" })
+  .refine((name) => name !== InfisicalProjectTemplate.Default, {
+    message: `"${InfisicalProjectTemplate.Default}" is reserved for Infisical's built-in project template.`
+  })
+  .describe(TEMPLATE.name);
 const descriptionSchema = auditSafeText(z.string().trim().max(255), { allowMultiline: true })
   .nullish()
   .describe(TEMPLATE.description);
@@ -90,6 +95,7 @@ const ProjectTemplateV2Schema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   type: z.nativeEnum(ProjectType),
+  isDefault: z.boolean().describe(ProjectTemplatesV2.LIST.isDefault),
   revision: z.number(),
   lastAppliedRevision: z.number().nullable(),
   lastAppliedAt: z.date().nullable(),
@@ -150,6 +156,7 @@ const ProjectTemplateV2Schema = z.object({
 
 const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   id: true,
+  isDefault: true,
   orgId: true,
   name: true,
   description: true,
@@ -159,7 +166,10 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   lastAppliedAt: true,
   createdAt: true,
   updatedAt: true
-}).extend({ linkedProjectCount: z.number() });
+}).extend({
+  version: z.number().describe(ProjectTemplatesV2.LIST.version),
+  linkedProjectCount: z.number()
+});
 
 // Spreads every access control section, so a new section reaches the audit log without another change here.
 const toAuditTemplate = ({
@@ -200,7 +210,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       hide: false,
       operationId: "listProjectTemplatesV2",
       tags: [ApiDocsTags.ProjectTemplates],
-      description: "List the project templates in the organization, without their environments, roles or members.",
+      description:
+        "List the project templates in the organization, without their environments, roles or members. Includes legacy (version 1) templates, and Infisical's built-in default template for each project type.",
       querystring: z.object({
         offset: z.coerce.number().int().min(0).default(0).describe(ProjectTemplatesV2.LIST.offset),
         limit: z.coerce.number().int().min(1).max(100).default(100).describe(ProjectTemplatesV2.LIST.limit),
@@ -220,6 +231,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         actor: req.actor,
         ...req.query
       });
+      const auditTemplates = templates.filter((template) => !template.isDefault);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -227,8 +239,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         event: {
           type: EventType.GET_PROJECT_TEMPLATES_V2,
           metadata: {
-            count: templates.length,
-            templates: templates.map((template) => ({ templateId: template.id, templateName: template.name }))
+            count: auditTemplates.length,
+            templates: auditTemplates.map((template) => ({ templateId: template.id, templateName: template.name }))
           }
         }
       });

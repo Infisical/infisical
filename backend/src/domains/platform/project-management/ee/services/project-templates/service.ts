@@ -111,7 +111,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     const { roles, environments, users, groups, identities, projectManagedIdentities, type } = input;
     ProjectTemplate.assertValidContent({ type, roles, environments, action: "create" }, environmentLimitOf(plan));
 
-    if (await this.projectTemplateStore.findByName({ orgId: actor.org.id, name: input.name })) {
+    if (await this.projectTemplateStore.isNameTaken({ orgId: actor.org.id, name: input.name })) {
       throw new RuleViolationError({ message: `A project template with the name "${input.name}" already exists.` });
     }
 
@@ -177,7 +177,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
       );
     }
     if (name && template.name !== name) {
-      if (await this.projectTemplateStore.findByName({ orgId: template.orgId, name })) {
+      if (await this.projectTemplateStore.isNameTaken({ orgId: template.orgId, name })) {
         throw new RuleViolationError({ message: `A project template with the name "${name}" already exists.` });
       }
     }
