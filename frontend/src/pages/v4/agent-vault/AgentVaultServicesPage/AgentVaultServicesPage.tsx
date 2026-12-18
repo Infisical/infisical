@@ -176,11 +176,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           }
           onEdit={(service) => setSheet({ service })}
           onOpen={(service) => setOpened({ id: service.id })}
-          onManageAccess={
-            canManageGrants
-              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
-              : undefined
-          }
+          canManageAccess={canManageGrants}
         />
       </Stack>
       {canManageServices && sheet && (

@@ -197,7 +197,7 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   marksAppAvailability = false,
-  onManageAccess,
+  canManageAccess = false,
   onOpen
 }: {
   projectId: string;
@@ -212,8 +212,8 @@ export const ServicesTable = ({
   onEdit: (service: TAgentVaultService) => void;
   /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
-  // Set for whoever can grant a service on its own.
-  onManageAccess?: (service: TListedService) => void;
+  // True for whoever can grant a service on its own.
+  canManageAccess?: boolean;
   // Opens a service's details and access when its row is clicked. Without it, rows don't open.
   onOpen?: (service: TListedService) => void;
 }) => {
@@ -265,18 +265,19 @@ export const ServicesTable = ({
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
     menuDisabledReason: () =>
-      canManage || onManageAccess ? undefined : "Only admins can change services",
+      canManage || canManageAccess ? undefined : "Only admins can change services",
     renderMenu: (service) => (
       <>
-        {onManageAccess && (
-          <DropdownMenuItem onSelect={() => onManageAccess(service)}>
-            <Icon name="users" />
-            Manage access
+        {/* The details sheet holds both editing and access, so one item opens it. */}
+        {onOpen && (
+          <DropdownMenuItem onSelect={() => onOpen(service)}>
+            <Icon name="settings" />
+            Manage service
           </DropdownMenuItem>
         )}
         {canManage && (
           <>
-            {onManageAccess && <DropdownMenuSeparator />}
+            {onOpen && <DropdownMenuSeparator />}
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(service)}>
               {isBundle ? <Icon icon={UnlinkIcon} /> : <Icon name="trash" />}
               {isBundle ? "Remove from bundle" : "Delete service"}

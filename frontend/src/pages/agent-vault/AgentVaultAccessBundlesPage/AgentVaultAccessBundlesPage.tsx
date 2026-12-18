@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { format } from "date-fns";
 import {
   ChevronDownIcon,
   MoreHorizontalIcon,
@@ -86,8 +85,7 @@ import { DeleteAccessBundleDialog } from "./components/DeleteAccessBundleDialog"
 
 enum SortColumn {
   Name = "name",
-  Services = "serviceCount",
-  Created = "createdAt"
+  Services = "serviceCount"
 }
 
 const AccessBundlesList = () => {
@@ -114,8 +112,8 @@ const AccessBundlesList = () => {
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
-  const [sortColumn, setSortColumn] = useState(SortColumn.Created);
-  const [sortDirection, setSortDirection] = useState<"ascending" | "descending">("descending");
+  const [sortColumn, setSortColumn] = useState(SortColumn.Name);
+  const [sortDirection, setSortDirection] = useState<"ascending" | "descending">("ascending");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(() =>
     getUserTablePreference("agentVaultAccessBundlesTable", PreferenceKey.PerPage, 20)
@@ -151,8 +149,8 @@ const AccessBundlesList = () => {
   const handleSort = (column: SortColumn, direction: "ascending" | "descending" | "none") => {
     setPage(1);
     if (direction === "none") {
-      setSortColumn(SortColumn.Created);
-      setSortDirection("descending");
+      setSortColumn(SortColumn.Name);
+      setSortDirection("ascending");
       return;
     }
 
@@ -292,13 +290,6 @@ const AccessBundlesList = () => {
                   <ChevronDownIcon className={sortIconClassName(SortColumn.Services)} />
                 </TableHead>
                 <TableHead>Members</TableHead>
-                <TableHead
-                  sortDirection={sortColumn === SortColumn.Created ? sortDirection : "none"}
-                  onSortChange={(direction) => handleSort(SortColumn.Created, direction)}
-                >
-                  Created
-                  <ChevronDownIcon className={sortIconClassName(SortColumn.Created)} />
-                </TableHead>
                 <TableHead className="w-0" />
                 <TableHead variant="action" />
               </TableRow>
@@ -308,7 +299,7 @@ const AccessBundlesList = () => {
                 Array.from({ length: 3 }).map((_, index) => (
                   // eslint-disable-next-line react/no-array-index-key
                   <TableRow key={`bundle-skeleton-${index}`}>
-                    {Array.from({ length: 4 }).map((__, cell) => (
+                    {Array.from({ length: 3 }).map((__, cell) => (
                       // eslint-disable-next-line react/no-array-index-key
                       <TableCell key={`bundle-skeleton-${index}-${cell}`}>
                         <Skeleton className="h-4 w-full" />
@@ -349,7 +340,7 @@ const AccessBundlesList = () => {
                       {canManageBundleMembers ? (
                         <button
                           type="button"
-                          className="cursor-pointer underline decoration-muted underline-offset-2 hover:decoration-foreground"
+                          className="cursor-pointer underline decoration-muted decoration-dotted underline-offset-2 hover:decoration-foreground"
                           onClick={(event) => {
                             event.stopPropagation();
                             setBundleToManage(bundle);
@@ -362,18 +353,6 @@ const AccessBundlesList = () => {
                           {bundle.memberCount} member{bundle.memberCount === 1 ? "" : "s"}
                         </>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="text-sm">
-                            {format(new Date(bundle.createdAt), "MMM d, yyyy")}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {format(new Date(bundle.createdAt), "MMM d, yyyy h:mm a")}
-                        </TooltipContent>
-                      </Tooltip>
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-center">

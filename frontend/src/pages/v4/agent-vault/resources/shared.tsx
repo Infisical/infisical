@@ -148,7 +148,29 @@ export const AccessBundlesHint = ({
   );
 };
 
-// A skill's description follows its name on the same line, as a service's host does, so every row stays one line tall.
+// A description follows its name on the same line, as a service's host does, so every row stays one line tall.
+export const NameAndDescription = ({
+  name,
+  description,
+  children
+}: {
+  name: string;
+  description?: string | null;
+  children?: ReactNode;
+}) => (
+  <Inline gap={8} align="center" wrap={false}>
+    <span title={name} className={css.name}>
+      {name}
+    </span>
+    {description && (
+      <Meta mono={false} truncate title={description} className={css.inlineTarget}>
+        {description}
+      </Meta>
+    )}
+    {children}
+  </Inline>
+);
+
 export const SkillNameCell = ({
   skill,
   bundles,
@@ -159,18 +181,10 @@ export const SkillNameCell = ({
   onOpen: () => void;
 }) => (
   <RowButton onClick={onOpen}>
-    <Inline gap={8} align="center" wrap={false}>
-      <span title={skill.name} className={css.name}>
-        {skill.name}
-      </span>
-      {skill.description && (
-        <Meta mono={false} truncate title={skill.description} className={css.inlineTarget}>
-          {skill.description}
-        </Meta>
-      )}
+    <NameAndDescription name={skill.name} description={skill.description}>
       {/* Inside the button so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the button. */}
       <AccessBundlesHint bundles={bundles} />
-    </Inline>
+    </NameAndDescription>
   </RowButton>
 );
 

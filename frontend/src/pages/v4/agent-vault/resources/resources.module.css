@@ -134,3 +134,23 @@
 .fitMeasure > * {
   flex: none;
 }
+
+/* A count that opens more on click, quieter than a link: body text with a faint dotted underline. */
+.countButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--cipher-muted);
+  text-underline-offset: var(--cipher-space-3);
+}
+.countButton:hover {
+  text-decoration-color: currentColor;
+}
+.countButton:focus-visible {
+  outline: var(--cipher-size-focus-ring) solid var(--cipher-focus-ring);
+  outline-offset: 2px;
+}

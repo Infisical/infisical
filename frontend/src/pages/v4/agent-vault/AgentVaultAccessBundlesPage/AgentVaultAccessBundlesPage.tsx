@@ -4,7 +4,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
-  type DataTableRowAction,
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -41,7 +40,7 @@ import { PageLoader } from "../../shell/project-gate";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AgentVaultDocs, plural } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
-import { DateCell, descriptionLine, ServiceGlyphList } from "../resources/shared";
+import { NameAndDescription, ServiceGlyphList } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -51,11 +50,11 @@ const detailRoute = v4Path(
 );
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultAccessBundlesTable";
-const SORTABLE = ["name", "serviceCount", "createdAt"] as const;
+const SORTABLE = ["name", "serviceCount"] as const;
 type TSortColumn = (typeof SORTABLE)[number];
 const DEFAULT_SORT = {
-  columnId: "createdAt" as TSortColumn,
-  direction: "desc" as const
+  columnId: "name" as TSortColumn,
+  direction: "asc" as const
 };
 
 const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
@@ -114,6 +113,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
       text: (bundle) => bundle.name,
       render: (bundle) => (
         <span className={css.linkWrap}>
+          {/* The link holds the description too, so its arrow follows the description rather than sitting between it and the name. */}
           <RowLink
             link={{
               to: detailRoute,
@@ -121,11 +121,10 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
               search: allResourcesSearch
             }}
           >
-            {bundle.name}
+            <NameAndDescription name={bundle.name} description={bundle.description} />
           </RowLink>
         </span>
-      ),
-      secondary: (bundle) => descriptionLine(bundle.description)
+      )
     },
     {
       id: "serviceCount",
@@ -156,61 +155,52 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
       width: 128,
       render: (bundle) =>
         canManageBundleMembers ? (
-          <Button
-            variant="link"
-            underline="always"
+          <button
+            type="button"
+            className={css.countButton}
+            data-row-interactive
             onClick={(event) => {
               event.stopPropagation();
               setManaging(bundle);
             }}
           >
             {plural(bundle.memberCount, "member")}
-          </Button>
+          </button>
         ) : (
           <span>{plural(bundle.memberCount, "member")}</span>
         )
-    },
-    {
-      id: "createdAt",
-      header: "Created",
-      sortable: true,
-      width: 128,
-      render: (bundle) => <DateCell value={bundle.createdAt} />
     }
   ];
 
-  const hasMenu = canManageBundleMembers || canDeleteBundles;
-  const editAction: DataTableRowAction<TAgentVaultAccessBundleListItem> = {
-    label: "Edit access bundle",
-    icon: "pencil",
-    onSelect: setEditing
-  };
-  const inlineActions: DataTableRowActions<TAgentVaultAccessBundleListItem>["inline"] =
-    canEditBundles ? [editAction] : undefined;
   const rowActions: DataTableRowActions<TAgentVaultAccessBundleListItem> | undefined =
-    inlineActions || hasMenu
+    canEditBundles || canManageBundleMembers || canDeleteBundles
       ? {
           menuLabel: "Access bundle options",
-          inline: inlineActions,
-          renderMenu: hasMenu
-            ? (bundle) => (
-                <>
-                  {canManageBundleMembers && (
-                    <DropdownMenuItem onSelect={() => setManaging(bundle)}>
-                      <Icon name="users" />
-                      Manage access
-                    </DropdownMenuItem>
-                  )}
-                  {canManageBundleMembers && canDeleteBundles && <DropdownMenuSeparator />}
-                  {canDeleteBundles && (
-                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(bundle)}>
-                      <Icon name="trash" />
-                      Delete access bundle
-                    </DropdownMenuItem>
-                  )}
-                </>
-              )
-            : undefined
+          renderMenu: (bundle) => (
+            <>
+              {canEditBundles && (
+                <DropdownMenuItem onSelect={() => setEditing(bundle)}>
+                  <Icon name="pencil" />
+                  Edit access bundle
+                </DropdownMenuItem>
+              )}
+              {canManageBundleMembers && (
+                <DropdownMenuItem onSelect={() => setManaging(bundle)}>
+                  <Icon name="users" />
+                  Manage access
+                </DropdownMenuItem>
+              )}
+              {(canEditBundles || canManageBundleMembers) && canDeleteBundles && (
+                <DropdownMenuSeparator />
+              )}
+              {canDeleteBundles && (
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(bundle)}>
+                  <Icon name="trash" />
+                  Delete access bundle
+                </DropdownMenuItem>
+              )}
+            </>
+          )
         }
       : undefined;
 

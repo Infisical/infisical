@@ -440,15 +440,7 @@ const AccessBundleDetail = ({
                 empty={servicesEmpty}
                 onEdit={(service) => setSheet({ service })}
                 onOpen={(service) => setOpened({ id: service.id })}
-                onManageAccess={
-                  canManageBundleMembers
-                    ? (service) =>
-                        setOpened({
-                          id: service.id,
-                          tab: ServiceDetailsTab.DirectAccess
-                        })
-                    : undefined
-                }
+                canManageAccess={canManageBundleMembers}
               />
             </Card>
             {canReadSkills && (
