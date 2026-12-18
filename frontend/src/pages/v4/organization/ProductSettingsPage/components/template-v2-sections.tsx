@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -31,7 +31,7 @@ import { failed } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useGo } from "../../../links";
-import { AddDialog, AddIdentityDialog, RolesField } from "./template-assignments";
+import { AddDialog, AddIdentityDialog, RolesField, withOrphans } from "./template-assignments";
 
 import styles from "./product-settings.module.css";
 
@@ -45,22 +45,6 @@ export type SectionProps = {
   onUpgrade?: () => void;
   onChange: (draft: TProjectTemplateV2Draft) => void;
 };
-
-const SectionCard = ({
-  title,
-  description,
-  action,
-  children
-}: {
-  title: string;
-  description?: string;
-  action: ReactNode;
-  children: ReactNode;
-}) => (
-  <SettingsCard title={title} description={description} action={action}>
-    {children}
-  </SettingsCard>
-);
 
 export const TemplateV2EnvironmentsCard = ({
   showErrors,
@@ -128,7 +112,7 @@ export const TemplateV2EnvironmentsCard = ({
   ];
 
   return (
-    <SectionCard
+    <SettingsCard
       title="Environments"
       description="Environments created in every linked project."
       action={
@@ -180,7 +164,7 @@ export const TemplateV2EnvironmentsCard = ({
           description="Add one, and every linked project gets it on the next apply."
         />
       )}
-    </SectionCard>
+    </SettingsCard>
   );
 };
 
@@ -292,7 +276,7 @@ export const TemplateV2RolesCard = ({
 
   return (
     <>
-      <SectionCard
+      <SettingsCard
         title="Roles"
         description="Custom roles created in every linked project."
         action={
@@ -348,7 +332,7 @@ export const TemplateV2RolesCard = ({
             }
           }}
         />
-      </SectionCard>
+      </SettingsCard>
       {adding && (
         <AddRoleDialog
           draft={draft}
@@ -378,14 +362,6 @@ type MemberRow = {
   roles: string[];
   missing: boolean;
   managedBy?: string;
-};
-
-const withOrphans = (options: readonly MultiSelectOption[], roles: readonly string[]) => {
-  const known = new Set(options.map((option) => option.value));
-  return [
-    ...options,
-    ...roles.filter((slug) => !known.has(slug)).map((slug) => ({ value: slug, label: slug }))
-  ];
 };
 
 const useRoleOptions = (projectType: ProjectType, draft: TProjectTemplateV2Draft) =>
@@ -516,7 +492,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
     }));
   return (
     <>
-      <SectionCard
+      <SettingsCard
         title="Users"
         description={missingNote(items, "Some users have left the organization.")}
         action={
@@ -581,7 +557,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
             )
           }
         />
-      </SectionCard>
+      </SettingsCard>
       {adding && (
         <AddDialog
           title="Add users to template"
@@ -640,7 +616,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
     .map((group) => ({ value: group.slug, label: group.name, description: group.slug }));
   return (
     <>
-      <SectionCard
+      <SettingsCard
         title="Groups"
         description={missingNote(items, "Some groups have been deleted.")}
         action={
@@ -698,7 +674,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
             )
           }
         />
-      </SectionCard>
+      </SettingsCard>
       {adding && (
         <AddDialog
           title="Add groups to template"
@@ -750,7 +726,7 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
   const { items } = draft.identities;
   return (
     <>
-      <SectionCard
+      <SettingsCard
         title="Machine identities"
         description={missingNote(items, "Some machine identities have been deleted.")}
         action={
@@ -799,7 +775,7 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
             )
           }
         />
-      </SectionCard>
+      </SettingsCard>
       {adding && (
         <AddIdentityDialog
           roleOptions={roleOptions}

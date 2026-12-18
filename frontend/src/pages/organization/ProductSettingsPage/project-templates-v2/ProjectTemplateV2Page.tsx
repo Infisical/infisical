@@ -31,7 +31,7 @@ import {
   draftToTemplateV2Input,
   isTemplateV2ConflictError,
   templateV2EnvironmentErrors,
-  platformTemplateRoles,
+  templateV2RoleOptions,
   templateV2ToDraft,
   TProjectTemplateV2Draft,
   TSectionUpdate,
@@ -107,13 +107,10 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   const canEditSections = canEdit && !updateTemplate.isPending;
   const changeCount = countTemplateV2Changes(savedDraft, draft);
   const blockingProblem = findBlockingProblem(draft);
-  const draftRoles = draft.roles.items;
+  const draftRoleSection = draft.roles;
   const roleOptions = useMemo(
-    () => [
-      ...platformTemplateRoles(ProjectType.SecretManager),
-      ...draftRoles.map(({ slug, name }) => ({ slug, name }))
-    ],
-    [draftRoles]
+    () => templateV2RoleOptions(ProjectType.SecretManager, { roles: draftRoleSection }),
+    [draftRoleSection]
   );
 
   // Stable per section, so memoized rows don't re-render when another part of the draft changes.

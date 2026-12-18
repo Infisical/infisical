@@ -49,7 +49,8 @@ export const useTemplateRoleOptions = (template: TProjectTemplate) =>
     [template.roles]
   );
 
-const withOrphans = (options: readonly MultiSelectOption[], roles: readonly string[]) => {
+// Keeps a role a member still holds selectable after it left the template's role list.
+export const withOrphans = (options: readonly MultiSelectOption[], roles: readonly string[]) => {
   const known = new Set(options.map((option) => option.value));
   return [
     ...options,

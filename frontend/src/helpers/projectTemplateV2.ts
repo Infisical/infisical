@@ -225,7 +225,10 @@ export const countTemplateV2Changes = (
 export const isTemplateV2ConflictError = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 409;
 
-export const templateV2RoleOptions = (type: ProjectType, draft: TProjectTemplateV2Draft) => [
+export const templateV2RoleOptions = (
+  type: ProjectType,
+  draft: Pick<TProjectTemplateV2Draft, "roles">
+) => [
   ...platformTemplateRoles(type),
   ...draft.roles.items.map(({ slug, name }) => ({ slug, name }))
 ];
