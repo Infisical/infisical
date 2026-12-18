@@ -3,7 +3,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Link } from "@tanstack/react-router";
 
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
@@ -45,22 +45,26 @@ export const SessionConnectionDetail = ({
     <Detail>
       <DetailLabel>Connection</DetailLabel>
       <DetailValue>
-        <Stack gap={4} align="start">
-          <Inline gap={8} align="center" wrap={false}>
-            <Icon name="key" />
+        {/* A chip like the Services and Skills beside it, opening the connection's panel. */}
+        <Inline gap={8} align="center" wrap={false}>
+          <Badge tone="soft" size="md" icon="key" asChild={Boolean(connection.tokenId)}>
             {connection.tokenId ? (
-              <ConnectionLink orgId={orgId} projectId={projectId} search={{ connectionId: connection.tokenId }}>
+              <Link
+                to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections")}
+                params={{ orgId, projectId }}
+                search={{ connectionId: connection.tokenId }}
+              >
                 {connection.name}
-              </ConnectionLink>
+              </Link>
             ) : (
-              <span className="truncate">{connection.name}</span>
+              connection.name
             )}
-            {/* A running session's token can't be revoked, so the badge is only for ended ones. */}
-            {!connection.tokenId && session.status !== AgentVaultSessionStatus.Active && (
-              <Badge tone="soft">Revoked</Badge>
-            )}
-          </Inline>
-        </Stack>
+          </Badge>
+          {/* A running session's token can't be revoked, so the badge is only for ended ones. */}
+          {!connection.tokenId && session.status !== AgentVaultSessionStatus.Active && (
+            <Badge tone="outline">Revoked</Badge>
+          )}
+        </Inline>
       </DetailValue>
     </Detail>
   );

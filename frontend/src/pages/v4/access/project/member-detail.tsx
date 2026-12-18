@@ -123,7 +123,8 @@ export const ProjectMemberDetail = () => {
         title={name}
         actions={
           <Inline gap={8}>
-            {!isCertManager && (
+            {/* Agent Vault has two fixed roles, so there's nothing for a permission audit to explain. */}
+            {!isCertManager && !isAgentVault && (
               <PermissionAuditAction
                 projectId={projectId}
                 projectType={scope.projectType}

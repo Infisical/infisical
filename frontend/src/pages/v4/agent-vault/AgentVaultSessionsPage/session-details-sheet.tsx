@@ -33,6 +33,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { McpAppLine } from "../resources/mcp-app";
 import { NameList, ServiceIcon } from "../resources/shared";
 import { IdentityLink } from "../resources/cross-links";
+import { SkillChips } from "../resources/agent-connections";
 import { AppSessionAccess } from "./app-session";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
@@ -216,7 +217,7 @@ const MetadataDetail = ({ session }: { session: TAgentVaultSession }) => {
   );
 };
 
-const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
+const SkillDetails = ({ projectId, session }: { projectId: string; session: TAgentVaultSession }) => {
   const namedSkills = sessionNamedSkills(session);
   const inlineSkills = sessionInlineSkills(session);
   return (
@@ -225,18 +226,7 @@ const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
         <Detail>
           <DetailLabel>Skills</DetailLabel>
           <DetailValue>
-            <NameList
-              label="Skills"
-              caption="The project's skills, named when the session was created."
-              shown={SHOWN_SKILLS}
-              items={namedSkills.map((skill) => ({
-                id: skill.id,
-                name: skill.name,
-                media: <Icon name="book" />,
-                tooltip: `A project skill this session names. ${skill.description}`,
-                detail: skill.description
-              }))}
-            />
+            <SkillChips projectId={projectId} names={namedSkills.map((skill) => skill.name)} />
           </DetailValue>
         </Detail>
       )}
@@ -342,7 +332,7 @@ const SessionStrip = ({
           </DetailValue>
         </Detail>
       )}
-      <SkillDetails session={session} />
+      <SkillDetails projectId={projectId} session={session} />
       <Detail>
         <DetailLabel>Started</DetailLabel>
         <DetailValue>{formatTimestamp(session.createdAt)}</DetailValue>
