@@ -400,7 +400,8 @@ export const SessionLogsPanel = ({
   const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
   const [opened, setOpened] = useState<TAgentVaultSessionLogRecord | null>(null);
   const [serviceRequest, setServiceRequest] = useState<{ host: string; path: string } | null>(null);
-  const bundle = session.accessBundle;
+  // Prototype: access bundles are gone, so a log never offers to add a host to one.
+  const bundle = null as { id: string | null; name: string } | null;
   const { data: bundleDetail } = useV4Adapter("agentVaultResources").useAccessBundle(
     projectId,
     canAddService ? (bundle?.id ?? "") : ""

@@ -43,7 +43,7 @@ import { OrgConnectionBadge, type TListedService } from "./services-table";
 import { ServiceIcon } from "./shared";
 
 import css from "./resources.module.css";
-import { connectionsLink, connectionsText, CountLink, sessionsLink, useConnectionCounts } from "./cross-links";
+import { connectionsLink, connectionsText, CountLink, useConnectionCounts } from "./cross-links";
 
 export enum ServiceDetailsTab {
   DirectAccess = "direct-access",
@@ -151,7 +151,7 @@ const detailsOf = (service: TAgentVaultService): DataListItem[] => {
   return items;
 };
 
-// What can reach the service and what has used it: the two questions an incident on a service starts with.
+// What can reach the service: the first question an incident on a service starts with.
 const ServiceActivity = ({
   orgId,
   projectId,
@@ -166,9 +166,6 @@ const ServiceActivity = ({
     <Stack gap={4} align="start">
       <CountLink link={connectionsLink(orgId, projectId, { service: name })}>
         {`${connectionsText(counts.byService(name))} can reach it`}
-      </CountLink>
-      <CountLink link={sessionsLink(orgId, projectId, { service: name })}>
-        Sessions that used it
       </CountLink>
     </Stack>
   );

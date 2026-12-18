@@ -90,21 +90,16 @@ const otherAccessBadge = (member: TActor, noun: string) => {
       </Badge>
     );
   }
-  const { accessBundles = [], groups = [] } = member.otherAccess ?? {};
-  const first = accessBundles[0] ?? groups[0];
+  // Prototype: access bundles are gone, so a group is the only other way to have access.
+  const { groups = [] } = member.otherAccess ?? {};
+  const first = groups[0];
   if (!first) return null;
-  const others = accessBundles.length + groups.length - 1;
-  const through = [
-    accessBundles.length > 0 &&
-      `the ${nameList(accessBundles.map(({ name }) => name))} access bundle${accessBundles.length === 1 ? "" : "s"}`,
-    groups.length > 0 &&
-      `the ${nameList(groups.map(({ name }) => name))} group${groups.length === 1 ? "" : "s"}`
-  ].filter(Boolean);
+  const others = groups.length - 1;
   return (
     <Badge
       tone="soft"
-      icon={accessBundles.length > 0 ? "package" : "users"}
-      reason={`Can use this ${noun} through ${through.join(" and ")}.`}
+      icon="users"
+      reason={`Can use this ${noun} through the ${nameList(groups.map(({ name }) => name))} group${groups.length === 1 ? "" : "s"}.`}
     >
       {`Via ${first.name}${others > 0 ? ` +${others}` : ""}`}
     </Badge>

@@ -1,5 +1,4 @@
 import { type Dispatch, type SetStateAction, useMemo, useRef, useState } from "react";
-import { useParams } from "@tanstack/react-router";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
@@ -80,7 +79,6 @@ import { SaveSkillVersionSheet } from "./skill-review-sheet";
 import { SkillUploadDialog, type TSkillUpload } from "./skill-upload-dialog";
 
 import styles from "./skills.module.css";
-import { connectionsLink, connectionsText, CountLink, useConnectionCounts } from "./cross-links";
 
 const HEADER_KEYS = ["name", "description"] as const;
 type THeaderFields = Record<(typeof HEADER_KEYS)[number], string>;
@@ -820,7 +818,6 @@ const SkillSheetEditor = ({
       <SheetHeader>
         <SheetTitle>{skill.name}</SheetTitle>
         <SheetDescription>{skill.description}</SheetDescription>
-        <SkillActivity name={skill.name} />
       </SheetHeader>
       <SheetBody className={styles.skillBody}>
         {isOlder && (
@@ -971,20 +968,6 @@ const SkillSheetBody = ({ skillId, ...props }: TSkillSheetProps & { skillId: str
       </SheetBody>
     );
   return <SkillSheetEditor skill={skill} onRefetch={refetch} {...props} />;
-};
-
-// How many connections can give an agent this skill, opening that list.
-const SkillActivity = ({ name }: { name: string }) => {
-  const { orgId = "", projectId = "" } = useParams({ strict: false }) as {
-    orgId?: string;
-    projectId?: string;
-  };
-  const counts = useConnectionCounts(orgId, projectId);
-  return (
-    <CountLink link={connectionsLink(orgId, projectId, { skill: name })}>
-      {`${connectionsText(counts.bySkill(name))} have it`}
-    </CountLink>
-  );
 };
 
 export const SkillSheet = ({
