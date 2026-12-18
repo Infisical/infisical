@@ -739,7 +739,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
                       search: { selectedTab: "tab-connected-apps" }
                     }}
                   >
-                    Connected apps
+                    Allowed MCP apps
                   </Link>
                   .
                 </>
