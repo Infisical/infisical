@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical/cipher/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +13,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
+import { Text } from "@infisical/cipher/ui/text";
 import { MailIcon } from "lucide-react";
 
 import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS, formatProjectRoleName } from "@app/helpers/roles";
@@ -199,5 +201,52 @@ export const ChangeRoleDialog = ({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+};
+
+// Prototype: on a person's or machine identity's page, their one Agent Vault role and the way to change it,
+// in place of the generic roles table (Agent Vault has exactly one role per member, admin or member).
+export const AgentVaultRoleCard = ({
+  projectId,
+  actorType,
+  matches,
+  selfReason
+}: {
+  projectId: string;
+  actorType: AgentVaultMemberType.User | AgentVaultMemberType.MachineIdentity;
+  matches: (member: TAgentVaultProductMember) => boolean;
+  selfReason?: string;
+}) => {
+  const { data } = useV4Adapter("agentVault").useMembers(projectId, {
+    actorType,
+    limit: 100,
+    offset: 0
+  });
+  const member = (data?.members as TAgentVaultProductMember[] | undefined)?.find(matches);
+  const [editing, setEditing] = useState(false);
+  return (
+    <Card variant="framed">
+      <CardHeader>
+        <CardTitle>Role</CardTitle>
+        <CardAction>
+          <Button
+            variant="outline"
+            size="sm"
+            disabledReason={selfReason ?? (member ? undefined : "Not a member of this project")}
+            onClick={() => setEditing(true)}
+          >
+            Change role
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {member ? <ProductRoleBadge role={member.role} /> : <Text muted>-</Text>}
+      </CardContent>
+      <ChangeRoleDialog
+        projectId={projectId}
+        member={editing ? member : undefined}
+        onOpenChange={(open) => !open && setEditing(false)}
+      />
+    </Card>
   );
 };

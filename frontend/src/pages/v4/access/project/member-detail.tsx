@@ -23,6 +23,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
+import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
@@ -31,6 +32,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { PageLoader } from "../../shell/project-gate";
 import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
+import { AgentVaultRoleCard } from "../product/agent-vault/shared";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -96,6 +98,7 @@ export const ProjectMemberDetail = () => {
   );
 
   const isCertManager = scope.projectType === ProjectType.CertificateManager;
+  const isAgentVault = scope.projectType === ProjectType.AgentVault;
 
   const remove = async () => {
     setRemoving(false);
@@ -183,6 +186,7 @@ export const ProjectMemberDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
+          <Stack gap={16}>
           <Card variant="framed">
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -206,12 +210,26 @@ export const ProjectMemberDetail = () => {
               />
             </CardContent>
           </Card>
+          {/* Prototype: Agent Vault has one role per member, so it sits here with a way to change it. */}
+          {isAgentVault && (
+            <AgentVaultRoleCard
+              projectId={projectId}
+              actorType={AgentVaultMemberType.User}
+              matches={(entry) =>
+                entry.type === AgentVaultMemberType.User && entry.email === user.email
+              }
+              selfReason={isSelf ? "You cannot change your own role" : undefined}
+            />
+          )}
+          </Stack>
         }
       >
         <Stack gap={24}>
-          <MemberRolesSection member={member} projectId={projectId} isSelf={isSelf} />
+          {!isAgentVault && (
+            <MemberRolesSection member={member} projectId={projectId} isSelf={isSelf} />
+          )}
           {/* Prototype: what this person can use, what they connected, and their agents' runs. */}
-          {scope.projectType === ProjectType.AgentVault && (
+          {isAgentVault && (
             <IdentityAgentVaultSections
               orgId={orgId}
               projectId={projectId}

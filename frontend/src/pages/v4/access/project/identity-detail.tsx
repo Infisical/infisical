@@ -40,6 +40,7 @@ import {
 import { supportsAssumePrivileges } from "@app/helpers/project";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
 import type { Identity } from "@app/hooks/api/identities/types";
+import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
@@ -49,6 +50,7 @@ import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
+import { AgentVaultRoleCard } from "../product/agent-vault/shared";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgPermission, useProjectPermission } from "../permissions";
@@ -518,7 +520,17 @@ export const ProjectIdentityDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
+          <Stack gap={16}>
+            <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
+            {/* Prototype: Agent Vault has one role per member, so it sits here with a way to change it. */}
+            {scope.projectType === ProjectType.AgentVault && (
+              <AgentVaultRoleCard
+                projectId={projectId}
+                actorType={AgentVaultMemberType.MachineIdentity}
+                matches={(entry) => entry.id === identity.id}
+              />
+            )}
+          </Stack>
         }
       >
         <Stack gap={24}>

@@ -54,7 +54,7 @@ export const AGENT_VAULT_PRODUCT_ROLE_OPTIONS = [
   {
     value: ProjectMembershipRole.Member,
     label: "Member",
-    description: "Create sessions with the access bundles they're granted"
+    description: "Connect agents to the services and skills they're granted"
   }
 ];
 
