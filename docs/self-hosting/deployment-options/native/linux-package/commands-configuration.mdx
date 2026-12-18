@@ -15,16 +15,16 @@ infisical_core['REDIS_URL'] = 'redis://<host>:6379'
 ```
 
 <Note>
-  After you change `infisical.rb`, run `infisical-ctl reconfigure` to apply the changes.
+  After you change `infisical.rb`, run `sudo infisical-ctl reconfigure` to apply the changes.
 </Note>
 
 ## infisical-ctl commands
 
-Use `infisical-ctl` to manage the Infisical service:
+Use `infisical-ctl` to manage the Infisical service. Run it as root, with `sudo`:
 
 | Command | Description |
 |---------|-------------|
-| `infisical-ctl reconfigure` | Applies the changes in `infisical.rb` and restarts the Infisical services |
+| `infisical-ctl reconfigure` | Applies the changes in `infisical.rb`, and restarts the Infisical services if the configuration changed |
 | `infisical-ctl start` | Starts the Infisical services |
 | `infisical-ctl stop` | Stops the Infisical services |
 | `infisical-ctl status` | Shows the status of the Infisical services |
