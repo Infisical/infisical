@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestStatus, EnforcementLevel } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
@@ -127,6 +127,23 @@ describe("ApprovalPolicyService.create", () => {
   });
 });
 
+describe("ApprovalPolicyService.getById", () => {
+  test("should answer not found for a policy that does not exist", async () => {
+    // Setup
+    const h = buildApprovals({ types: [new FakeApprovalType()] });
+    const policy = await h.seed.policy();
+    const actor = approvalUser({ orgId: policy.organizationId });
+    await h.stores.approvalPolicyStore.deleteById(policy.id);
+
+    // Action
+    const read = h.policies.getById(policy.id, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(read).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(read).rejects.toThrow("Policy not found");
+  });
+});
+
 describe("ApprovalPolicyService.updateById", () => {
   test("should refuse a policy deleted after it was read", async () => {
     // Setup
@@ -140,7 +157,8 @@ describe("ApprovalPolicyService.updateById", () => {
     const updated = h.policies.updateById(policy.id, { name: "Renamed" }, actor, ApprovalPolicyType.PamAccess);
 
     // Assert
-    await expect(updated).rejects.toThrow(new PermissionDeniedError({ message: "Policy not found" }));
+    await expect(updated).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(updated).rejects.toThrow("Policy not found");
     expect(await h.stores.approvalPolicyStore.findById(policy.id)).toBeNull();
   });
 

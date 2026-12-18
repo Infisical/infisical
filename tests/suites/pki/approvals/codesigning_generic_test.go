@@ -302,7 +302,7 @@ func TestCodeSigningApprovalPolicy_Generic(t *testing.T) {
 		require.Empty(t, projectSigningPolicyIDs(t, tn, proj))
 		got, err := tn.Admin.API.GetCertCodeSigningApprovalPolicyWithResponse(t.Context(), policyID)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusForbidden, got.StatusCode())
+		require.Equal(t, http.StatusNotFound, got.StatusCode())
 		require.Equal(t, "Policy not found", apierr.Message(got.Body))
 	})
 

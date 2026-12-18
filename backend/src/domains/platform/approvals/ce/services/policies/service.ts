@@ -1,4 +1,4 @@
-import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -243,7 +243,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     policyType: ApprovalPolicyType
   ): Promise<ApprovalPolicy> {
     const policy = await this.stores.approvalPolicyStore.findById(policyId);
-    if (!policy) throw new PermissionDeniedError({ message: "Policy not found" });
+    if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
 
     await this.context.assertCanManagePolicy(policy, actor, action, policy.type);
     if (policy.type !== policyType) {
@@ -445,7 +445,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
 
     const updated = await this.transactionRunner.run(async ({ stores }) => {
       const locked = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
-      if (!locked) throw new PermissionDeniedError({ message: "Policy not found" });
+      if (!locked) throw new EntityNotFoundError({ message: "Policy not found" });
       if (input.name !== undefined) locked.rename(input.name);
       if (input.maxRequestTtl !== undefined) locked.changeMaxRequestTtl(input.maxRequestTtl);
       if (input.conditions !== undefined) locked.changeConditions(input.conditions);

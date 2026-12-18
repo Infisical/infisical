@@ -136,7 +136,7 @@ func TestCertificateRevocationApprovalPolicy_Manage(t *testing.T) {
 		require.Empty(t, g.revocationPolicyIDs(t))
 		got, err := tn.Admin.API.GetCertRevocationApprovalPolicyWithResponse(t.Context(), policyID)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusForbidden, got.StatusCode())
+		require.Equal(t, http.StatusNotFound, got.StatusCode())
 		require.Equal(t, "Policy not found", apierr.Message(got.Body))
 		refused := pki.RevokeRequest(t, g.Operator, cert.ID, keyCompromise)
 		require.Equal(t, http.StatusForbidden, refused.StatusCode())

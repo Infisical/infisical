@@ -142,7 +142,7 @@ func TestCertificateDeletionApprovalPolicy_Manage(t *testing.T) {
 		require.Empty(t, g.deletionPolicyIDs(t))
 		got, err := tn.Admin.API.GetCertDeletionApprovalPolicyWithResponse(t.Context(), policyID)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusForbidden, got.StatusCode())
+		require.Equal(t, http.StatusNotFound, got.StatusCode())
 		require.Equal(t, "Policy not found", apierr.Message(got.Body))
 		deleted := g.deleteCertificate(t, tn.Admin, cert.ID)
 		require.NotNilf(t, deleted.JSON200, "deleting the certificate returned %d: %s", deleted.StatusCode(), apierr.Body(deleted.Body))
