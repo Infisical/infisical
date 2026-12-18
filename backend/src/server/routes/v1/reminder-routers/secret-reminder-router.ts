@@ -9,6 +9,7 @@ import {
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -110,7 +111,8 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
       description:
         "Create a reminder for a secret that has none. Returns 409 and changes nothing if it already has one.",
       body: ReminderBodySchema.extend({
-        secretId: z.string().uuid().describe("The ID of the secret to add the reminder to.")
+        secretId: z.string().uuid().describe("The ID of the secret to add the reminder to."),
+        message: auditSafeText(z.string().trim().max(1024), { allowMultiline: true }).optional()
       }).refine(hasSchedule, SCHEDULE_REQUIRED),
       response: {
         201: z.object({
