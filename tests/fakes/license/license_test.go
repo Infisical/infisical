@@ -51,7 +51,7 @@ func TestPlan_Payload(t *testing.T) {
 		p := Enterprise()
 
 		// Assert
-		for _, f := range []Feature{ReadRateLimit, WriteRateLimit, SecretsRateLimit} {
+		for _, f := range []Feature{ReadRateLimit, WriteRateLimit, SecretsRateLimit, OrgRateLimit} {
 			got, ok := p.Features[f.V2].(int)
 			require.Truef(t, ok, "%s is not a number", f.V2)
 			require.GreaterOrEqualf(t, got, 100_000, "%s would throttle the suite", f.V2)

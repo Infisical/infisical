@@ -40,6 +40,22 @@ const zodStrBool = z
   .optional()
   .transform((val) => val === "true");
 
+export const rateLimitEnabledSchema = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((val) => (val === undefined ? undefined : val === "true"));
+
+// Unset keeps rate limiting to Infisical Cloud in production; an explicit value wins either way.
+export const resolveRateLimitEnabled = ({
+  override,
+  isProductionMode,
+  isCloud
+}: {
+  override: boolean | undefined;
+  isProductionMode: boolean;
+  isCloud: boolean;
+}) => override ?? (isProductionMode && isCloud);
+
 // Which responsibilities this process takes on, as a comma-separated list. Splitting the fleet by
 // run mode is what lets an API pod, a general worker pod and a secret scanning pod share one image.
 export const runModesSchema = zpStr(z.string().optional())
@@ -703,6 +719,9 @@ const envSchema = z
     INFISICAL_CLOUD: zodStrBool.default("false"),
     INFISICAL_DEDICATED: zodStrBool.default("false"),
     MAINTENANCE_MODE: zodStrBool.default("false"),
+    RATE_LIMIT_ENABLED: rateLimitEnabledSchema.describe(
+      "Turn API rate limiting on (true) or off (false). Unset, it is on only for Infisical Cloud. Limits come from the license plan's rate limits, and counters are shared across instances through Redis"
+    ),
     CAPTCHA_SECRET: zpStr(z.string().optional()),
     CAPTCHA_SITE_KEY: zpStr(z.string().optional()),
     INTERCOM_ID: zpStr(z.string().optional()),
@@ -904,6 +923,11 @@ const envSchema = z
         ? removeTrailingSlash(data.AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL)
         : undefined,
     isProductionMode: data.NODE_ENV === "production" || IS_PACKAGED,
+    isRateLimitEnabled: resolveRateLimitEnabled({
+      override: data.RATE_LIMIT_ENABLED,
+      isProductionMode: data.NODE_ENV === "production" || IS_PACKAGED,
+      isCloud: Boolean(data.LICENSE_SERVER_V2_SERVICE_KEY)
+    }),
     isApiRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.Api),
     isGeneralWorkerRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.GeneralWorkers),
     isSecretScanningRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.SecretScanning),

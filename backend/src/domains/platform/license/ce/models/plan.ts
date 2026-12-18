@@ -65,6 +65,7 @@ export type TPlanFeatures = {
     readLimit: number;
     writeLimit: number;
     secretsLimit: number;
+    orgLimit: number | null;
   };
   kmsPqc: boolean;
   enforceMfa: boolean;

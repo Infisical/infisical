@@ -85,6 +85,7 @@ clients/api/        API client: api.gen.go is generated from templates/ (never e
 - A package on `harness.Isolated` lives under `suitesisolated/` (or `harnesstest/isolated/`),
   and nothing else uses it. A runner cannot hold several isolated stacks beside the shared one,
   so CI runs these on their own jobs with `-p 1`; a layout test in `harness/` enforces it.
+- The suites run with Infisical's rate limiting off (`RATE_LIMIT_ENABLED=false` in `harness/infisical`), so a test that needs a 429 from it goes in `suitesisolated/ratelimits`, which turns it on.
 - Every test body is `// Setup`, `// Action`, `// Assert`.
 - Assert with `testify/require` only.
 - Every test creates its own tenant.

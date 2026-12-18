@@ -264,6 +264,8 @@ declare module "fastify" {
     };
     // identity injection. depending on which kinda of token the information is filled in auth
     auth: TAuthMode;
+    // Set by verifyAuth once the route has accepted req.auth; public routes leave it false.
+    isAuthVerified: boolean;
     shouldForwardWritesToPrimaryInstance: boolean;
     actor: TRequestActor;
     rateLimits: RateLimitConfiguration;
