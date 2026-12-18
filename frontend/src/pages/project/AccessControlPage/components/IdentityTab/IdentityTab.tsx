@@ -388,28 +388,26 @@ export const IdentityTab = withProjectPermission(
                           return (
                             <TableRow linked key={`st-v3-${id}`}>
                               <TableCell isTruncatable>
-                                <RowLink
-                                  {...(getInstancePinningLink(
-                                    currentOrg.id,
-                                    currentProject,
-                                    `identities/${id}`
-                                  ) ??
-                                    ({
-                                      to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
-                                      params: {
-                                        orgId: currentOrg.id,
-                                        projectId: currentProject.id,
-                                        identityId: id
-                                      }
-                                    } as const))}
-                                >
-                                  {name}
-                                </RowLink>
-                                {isManaged && (
-                                  <span className="ml-2 inline-flex">
-                                    <ManagedBadge message={lockMessage} />
-                                  </span>
-                                )}
+                                <div className="flex items-center gap-x-1.5">
+                                  <RowLink
+                                    {...(getInstancePinningLink(
+                                      currentOrg.id,
+                                      currentProject,
+                                      `identities/${id}`
+                                    ) ??
+                                      ({
+                                        to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
+                                        params: {
+                                          orgId: currentOrg.id,
+                                          projectId: currentProject.id,
+                                          identityId: id
+                                        }
+                                      } as const))}
+                                  >
+                                    {name}
+                                  </RowLink>
+                                  {isManaged && <ManagedBadge message={lockMessage} />}
+                                </div>
                               </TableCell>
                               <TableCell>
                                 <IdentityRoleBadges roles={roles} />

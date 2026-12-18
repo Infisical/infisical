@@ -212,28 +212,26 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                     return (
                       <TableRow linked key={`st-v3-${id}`}>
                         <TableCell isTruncatable>
-                          <RowLink
-                            {...(getInstancePinningLink(
-                              currentOrg.id,
-                              currentProject,
-                              `groups/${id}`
-                            ) ??
-                              ({
-                                to: `${getProjectBaseURL(currentProject.type)}/groups/$groupId`,
-                                params: {
-                                  orgId: currentOrg.id,
-                                  projectId: currentProject.id,
-                                  groupId: id
-                                }
-                              } as const))}
-                          >
-                            {name}
-                          </RowLink>
-                          {isManaged && (
-                            <span className="ml-2 inline-flex">
-                              <ManagedBadge message={lockMessage} />
-                            </span>
-                          )}
+                          <div className="flex items-center gap-x-1.5">
+                            <RowLink
+                              {...(getInstancePinningLink(
+                                currentOrg.id,
+                                currentProject,
+                                `groups/${id}`
+                              ) ??
+                                ({
+                                  to: `${getProjectBaseURL(currentProject.type)}/groups/$groupId`,
+                                  params: {
+                                    orgId: currentOrg.id,
+                                    projectId: currentProject.id,
+                                    groupId: id
+                                  }
+                                } as const))}
+                            >
+                              {name}
+                            </RowLink>
+                            {isManaged && <ManagedBadge message={lockMessage} />}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <ProjectPermissionCan

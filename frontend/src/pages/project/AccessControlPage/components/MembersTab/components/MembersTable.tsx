@@ -390,29 +390,27 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                           {name ?? <span className="text-muted">&mdash;</span>}
                         </TableCell>
                         <TableCell isTruncatable>
-                          <RowLink
-                            {...(getInstancePinningLink(
-                              currentOrg.id,
-                              currentProject,
-                              `members/${detailKey}`
-                            ) ??
-                              ({
-                                to: `${getProjectBaseURL(currentProject.type)}/members/$membershipId`,
-                                params: {
-                                  orgId: currentOrg.id,
-                                  projectId,
-                                  membershipId: detailKey
-                                }
-                              } as const))}
-                            aria-label={email ? undefined : (name ?? u.username)}
-                          >
-                            {email}
-                          </RowLink>
-                          {isManaged && (
-                            <span className="ml-2 inline-flex">
-                              <ManagedBadge message={lockMessage} />
-                            </span>
-                          )}
+                          <div className="flex items-center gap-x-1.5">
+                            <RowLink
+                              {...(getInstancePinningLink(
+                                currentOrg.id,
+                                currentProject,
+                                `members/${detailKey}`
+                              ) ??
+                                ({
+                                  to: `${getProjectBaseURL(currentProject.type)}/members/$membershipId`,
+                                  params: {
+                                    orgId: currentOrg.id,
+                                    projectId,
+                                    membershipId: detailKey
+                                  }
+                                } as const))}
+                              aria-label={email ? undefined : (name ?? u.username)}
+                            >
+                              {email}
+                            </RowLink>
+                            {isManaged && <ManagedBadge message={lockMessage} />}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
