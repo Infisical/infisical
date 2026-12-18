@@ -166,6 +166,9 @@ export class RequestStep {
   }
 
   recordRejection(userId: string, comment: string | null, now: Date): void {
+    if (this.hasDecisionFrom(userId)) {
+      throw new RuleViolationError({ message: "You have already approved this request" });
+    }
     this.record(userId, ApprovalRequestApprovalDecision.Rejected, comment, now);
   }
 

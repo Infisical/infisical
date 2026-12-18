@@ -164,6 +164,39 @@ describe("ApprovalRequest", () => {
 
       expect(() => request.reject(carol, undefined, NOW)).toThrow(PermissionDeniedError);
     });
+
+    test("should refuse an approver who already approved the step and keep the request pending", () => {
+      const request = ApprovalRequest.open(openInput(), NOW);
+      request.approve(alice, undefined, NOW);
+      request.approve(bob, undefined, NOW);
+
+      expect(() => request.reject(bob, "changed my mind", NOW)).toThrow(RuleViolationError);
+      expect(() => request.reject(bob, "changed my mind", NOW)).toThrow("You have already approved this request");
+      expect(request.status).toBe(ApprovalRequestStatus.Pending);
+      expect(request.steps[1].approvals.map((approval) => approval.decision)).toEqual([
+        ApprovalRequestApprovalDecision.Approved
+      ]);
+    });
+  });
+
+  describe("rejectAsRequester", () => {
+    test("should refuse a requester who already approved the step and keep the request pending", () => {
+      const request = ApprovalRequest.open(
+        openInput({
+          policy: {
+            ...openInput().policy,
+            steps: [
+              { name: null, requiredApprovals: 2, notifyApprovers: false, approvers: [user("requester"), user("bob")] }
+            ]
+          }
+        }),
+        NOW
+      );
+      request.approve(ApproverIdentity.of("requester", []), null, NOW);
+
+      expect(() => request.rejectAsRequester("requester", null, NOW)).toThrow("You have already approved this request");
+      expect(request.status).toBe(ApprovalRequestStatus.Pending);
+    });
   });
 
   describe("bypass", () => {
