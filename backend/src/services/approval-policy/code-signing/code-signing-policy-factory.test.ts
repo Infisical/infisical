@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { PolicyManagementAction } from "@app/domains/platform/approvals/ce/module";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
@@ -134,5 +135,59 @@ describe("codeSigningApprovalResourceFactory.assertCanWithdraw", () => {
     ).toThrow(
       "Request 'r-1' has no signing access left to revoke. Its access already expired, was revoked, or was never approved."
     );
+  });
+});
+
+describe("codeSigningApprovalResourceFactory.assertCanManagePolicy", () => {
+  const actor = { id: "user-1" } as never;
+  const build = (isAdmin: boolean) =>
+    codeSigningApprovalResourceFactory({
+      projectPermissionService: {
+        getProjectPermission: vi.fn().mockResolvedValue({ hasRole: () => isAdmin })
+      } as never
+    });
+
+  it("refuses deleting a signer's own policy and points to the signer", async () => {
+    const managing = build(true).assertCanManagePolicy!({
+      projectId: "project-1",
+      scopeId: "signer-1",
+      actor,
+      action: PolicyManagementAction.Delete
+    });
+
+    await expect(managing).rejects.toThrow(
+      "This approval policy belongs to a code signing signer and is removed with it. Delete the signer instead, or change its approvals from the signer."
+    );
+  });
+
+  it.each([PolicyManagementAction.Read, PolicyManagementAction.Edit])(
+    "lets a project admin %s a signer's own policy",
+    async (action) => {
+      await expect(
+        build(true).assertCanManagePolicy!({ projectId: "project-1", scopeId: "signer-1", actor, action })
+      ).resolves.toBeUndefined();
+    }
+  );
+
+  it("lets a project admin delete a policy on the project", async () => {
+    await expect(
+      build(true).assertCanManagePolicy!({
+        projectId: "project-1",
+        scopeId: null,
+        actor,
+        action: PolicyManagementAction.Delete
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a project member who is not an admin", async () => {
+    await expect(
+      build(false).assertCanManagePolicy!({
+        projectId: "project-1",
+        scopeId: null,
+        actor,
+        action: PolicyManagementAction.Read
+      })
+    ).rejects.toThrow("User has insufficient privileges");
   });
 });

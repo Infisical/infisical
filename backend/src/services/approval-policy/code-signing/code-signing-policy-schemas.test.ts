@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { ApprovalPolicyScope } from "../approval-policy-enums";
 import {
+  CodeSigningPolicySchema,
   CodeSigningRequestSchema,
   CreateCodeSigningRequestSchema,
   signingJustificationSchema
@@ -74,4 +75,17 @@ describe("CreateCodeSigningRequestSchema", () => {
       expect(parsed.requestData.justification).toBe("nightly build signing");
     }
   );
+});
+
+describe("CodeSigningPolicySchema", () => {
+  test("returns a signer's own policy, stored with object conditions and unset constraints", () => {
+    const parsed = CodeSigningPolicySchema.shape.conditions.parse({ version: 1, conditions: {} });
+    const constraints = CodeSigningPolicySchema.shape.constraints.parse({
+      version: 1,
+      constraints: { maxSignings: 1, maxWindowDuration: null }
+    });
+
+    expect(parsed).toEqual({ version: 1, conditions: [] });
+    expect(constraints).toEqual({ version: 1, constraints: { maxSignings: 1, maxWindowDuration: null } });
+  });
 });

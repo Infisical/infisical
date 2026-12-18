@@ -99,14 +99,21 @@ export const CodeSigningPolicyRequestDataSchema = z.object({
   scope: CodeSigningScopeSchema.optional()
 });
 
+// A signer's own policy is stored with conditions {} and may have no constraint set, so the response accepts both.
 export const CodeSigningPolicySchema = BaseApprovalPolicySchema.extend({
   conditions: z.object({
     version: z.literal(1),
-    conditions: CodeSigningPolicyConditionsSchema
+    conditions: z.preprocess(
+      (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []),
+      CodeSigningPolicyConditionsSchema
+    )
   }),
   constraints: z.object({
     version: z.literal(1),
-    constraints: CodeSigningPolicyConstraintsSchema
+    constraints: z.object({
+      maxWindowDuration: z.string().nullish(),
+      maxSignings: z.number().int().positive().nullish()
+    })
   })
 });
 

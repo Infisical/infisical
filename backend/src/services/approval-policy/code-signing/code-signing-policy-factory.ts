@@ -1,7 +1,10 @@
+import { ProjectMembershipRole } from "@app/db/schemas/models";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyType,
+  PolicyManagementAction,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -155,6 +158,21 @@ export const codeSigningApprovalResourceFactory = ({
       action: ProjectPermissionCodeSigningActions.Sign,
       subject: ProjectPermissionSub.CodeSigners
     });
+  },
+
+  // A signer's own policy has the signer's id as its scope and is what the signer reads to gate signing, so deleting
+  // it here would leave the signer without one.
+  assertCanManagePolicy: async ({ projectId, scopeId, actor, action }) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+      throw new PermissionDeniedError({ message: "User has insufficient privileges" });
+    }
+    if (scopeId && action === PolicyManagementAction.Delete) {
+      throw new BadRequestError({
+        message:
+          "This approval policy belongs to a code signing signer and is removed with it. Delete the signer instead, or change its approvals from the signer."
+      });
+    }
   },
 
   selfApprovalMessage: "You cannot approve your own signing request",

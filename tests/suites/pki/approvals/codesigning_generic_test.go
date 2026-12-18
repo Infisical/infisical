@@ -336,3 +336,73 @@ func TestCodeSigningApprovalPolicy_Generic(t *testing.T) {
 		g.requireCannotSign(t)
 	})
 }
+
+// policyID is the id of the approval policy the signer gates signing with.
+func (g gatedSigner) policyID(t *testing.T) uuid.UUID {
+	t.Helper()
+	res, err := g.tn.Admin.API.GetSignerApprovalPolicyWithResponse(t.Context(), g.signer.ID)
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "reading the signer's policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return res.JSON200.Id
+}
+
+func TestCodeSigningSignerPolicy_Generic(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should read a signer's policy through the generic route with its constraints", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGatedSigner(t, tn)
+		policyID := g.policyID(t)
+
+		// Action
+		res, err := tn.Admin.API.GetCertCodeSigningApprovalPolicyWithResponse(t.Context(), policyID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "reading returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, policyID, res.JSON200.Policy.Id)
+		require.Equal(t, 1, *res.JSON200.Policy.Constraints.Constraints.MaxSignings)
+	})
+
+	t.Run("should store a new name for a signer's policy through the generic route", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGatedSigner(t, tn)
+		policyID := g.policyID(t)
+
+		// Action
+		res, err := tn.Admin.API.UpdateCertCodeSigningApprovalPolicyWithResponse(t.Context(), policyID, api.UpdateCertCodeSigningApprovalPolicyJSONRequestBody{
+			Name: new("renamed-policy"),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "updating returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "renamed-policy", signingPolicyName(t, tn, policyID))
+	})
+
+	t.Run("should refuse deleting a signer's policy through the generic route and keep gating signing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGatedSigner(t, tn)
+		policyID := g.policyID(t)
+
+		// Action
+		res, err := tn.Admin.API.DeleteCertCodeSigningApprovalPolicyWithResponse(t.Context(), policyID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "This approval policy belongs to a code signing signer and is removed with it. Delete the signer instead, or change its approvals from the signer.", apierr.Message(res.Body))
+		require.Equal(t, policyID, g.policyID(t))
+		g.requireCannotSign(t)
+	})
+}
