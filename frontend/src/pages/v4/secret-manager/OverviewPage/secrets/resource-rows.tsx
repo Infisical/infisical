@@ -1351,7 +1351,7 @@ export function ImportRow({
           <TableRow key={secret.id} className={styles.importedRow}>
             <TableCell pin="start" selection divider={false} />
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
-              <span className={styles.truncate}>{secret.name}</span>
+              <div className={styles.truncate}>{secret.name}</div>
             </TableCell>
             <TableCell colSpan={2} className={styles.valueCell}>
               <ImportedValue
@@ -1387,7 +1387,7 @@ export function ImportRow({
           <TableRow key={name} className={styles.importedRow}>
             <TableCell pin="start" selection divider={false} />
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
-              <span className={styles.truncate}>{name}</span>
+              <div className={styles.truncate}>{name}</div>
             </TableCell>
             {ctx.columns.map((environment) => (
               <ImportedKeyCell
