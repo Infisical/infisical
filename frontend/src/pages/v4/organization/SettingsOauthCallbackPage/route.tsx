@@ -19,8 +19,7 @@ const SettingsOauthCallbackSearchSchema = z.object({
   code: z.string().catch("")
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/settings/oauth/callback")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/settings/oauth/callback")({
   component: SettingsOauthCallbackPage,
   validateSearch: zodValidator(SettingsOauthCallbackSearchSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

@@ -27,7 +27,6 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { useBillingSubscription } from "../../license/product-icon";
-import { useResolveV4Href } from "../../resolveV4Href";
 import { accessLinks } from "../links";
 import { useOrgId, useOrgPermission, useProjectPermission } from "../permissions";
 import { roleOptions } from "../roles";
@@ -56,7 +55,6 @@ const AddMemberFlow = ({
   const project = access.useProject(projectId);
   const { assignable, refetchRoles } = useMemberRoleAccess(projectId);
   const subscription = useBillingSubscription();
-  const resolveHref = useResolveV4Href();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const addUsers = access.useAddProjectUsers();
   const navigate = useNavigate();
@@ -248,9 +246,7 @@ const AddMemberFlow = ({
                                 return;
                               }
                               window.open(
-                                resolveHref(
-                                  `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`
-                                ),
+                                `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`,
                                 "_blank",
                                 "noopener"
                               );

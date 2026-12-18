@@ -7,7 +7,7 @@ import { v4Path } from "../../links";
 // Hooks are managed from the services they check, so the old Hooks page opens the Manage hooks dialog there.
 export const AgentVaultHooksRedirect = () => {
   const { orgId, projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks"
+    from: "/organizations/$orgId/projects/agent-vault/$projectId/hooks"
   });
   return (
     <Navigate

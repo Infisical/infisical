@@ -78,4 +78,4 @@ export type PersonalAdapter = MfaEnrollmentAdapter & {
 };
 
 export const usePersonalSettings = () =>
-  useRouteContext({ from: "/v4/personal-settings", select: (context) => context.personal });
+  useRouteContext({ from: "/personal-settings", select: (context) => context.personal });

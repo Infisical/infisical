@@ -998,8 +998,8 @@ const OrgAuditLogs = () => {
 
 export const AuditLogsPage = () => {
   const scope = useOrgPageScope();
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/audit-logs" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/audit-logs" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/audit-logs" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/audit-logs" });
   const navigate = useNavigate();
   const activeTab = tabs.some((tab) => tab.value === selectedTab) ? selectedTab : "audit-logs";
   return (

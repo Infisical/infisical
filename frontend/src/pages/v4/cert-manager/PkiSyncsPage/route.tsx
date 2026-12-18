@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/integrations/")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/integrations/")({
   validateSearch: zodValidator(
     z.object({
       addSync: z.nativeEnum(PkiSync).optional(),
