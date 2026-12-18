@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 
 import {
   Badge,
@@ -41,18 +43,46 @@ import { runInfraAction } from "../../components/runInfraAction";
 import { useInfraScope } from "../../components/useInfraScope";
 import { ToggleRow } from "./SettingRow";
 
-type TDraft = TInfraAwsCredentials & { isEnabled: boolean; hasPlanConnection: boolean };
+const formSchema = z
+  .object({
+    isEnabled: z.boolean(),
+    hasPlanConnection: z.boolean(),
+    connectionId: z.string(),
+    planConnectionId: z.string(),
+    region: z.string(),
+    sessionDurationSeconds: z.number()
+  })
+  .superRefine((form, ctx) => {
+    if (!form.isEnabled) return;
+    if (!form.connectionId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["connectionId"],
+        message: INFRA_AWS_COPY.connectionRequired
+      });
+    }
+    if (form.hasPlanConnection && !form.planConnectionId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["planConnectionId"],
+        message: INFRA_AWS_COPY.connectionRequired
+      });
+    }
+  });
 
-const toDraft = (saved: TInfraAwsCredentials | null): TDraft => ({
+type TForm = z.infer<typeof formSchema>;
+
+const toForm = (saved: TInfraAwsCredentials | null): TForm => ({
   ...(saved ?? INFRA_AWS_DEFAULTS),
   isEnabled: Boolean(saved),
   hasPlanConnection: Boolean(saved?.planConnectionId)
 });
 
-const comparable = (draft: TDraft) =>
+// Fields hidden by a switched-off toggle keep their values, so they are left out of what counts as a change.
+const comparable = (form: TForm) =>
   JSON.stringify(
-    draft.isEnabled
-      ? { ...draft, planConnectionId: draft.hasPlanConnection ? draft.planConnectionId : "" }
+    form.isEnabled
+      ? { ...form, planConnectionId: form.hasPlanConnection ? form.planConnectionId : "" }
       : { isEnabled: false }
   );
 
@@ -64,32 +94,21 @@ type FormProps = {
 
 const AwsCredentialsForm = ({ scope, saved, hasProjectCredentials }: FormProps) => {
   const isStack = Boolean(scope.stackId);
-  const initial = toDraft(saved);
-  const [draft, setDraft] = useState(initial);
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const set = (patch: Partial<TDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const initial = toForm(saved);
+  const {
+    control,
+    handleSubmit,
+    formState: { errors }
+  } = useForm<TForm>({ resolver: zodResolver(formSchema), defaultValues: initial });
+  const draft = useWatch({ control }) as TForm;
   const { data: connections } = useInfraAvailableConnections(AppConnection.AWS, scope.projectId);
   const named = (id: string) =>
     id
       ? { id, name: connections?.find((entry) => entry.id === id)?.name ?? "AWS connection" }
       : null;
 
-  const errors = draft.isEnabled
-    ? {
-        connection: draft.connectionId ? undefined : INFRA_AWS_COPY.connectionRequired,
-        planConnection:
-          draft.hasPlanConnection && !draft.planConnectionId
-            ? INFRA_AWS_COPY.connectionRequired
-            : undefined
-      }
-    : {};
-  const shown: typeof errors = isSubmitted ? errors : {};
-
-  const onSave = async () => {
-    setIsSubmitted(true);
-    if (Object.values(errors).some(Boolean)) return;
-    const { isEnabled, hasPlanConnection, ...credentials } = draft;
-    const isSaved = await runInfraAction(
+  const onSubmit = async ({ isEnabled, hasPlanConnection, ...credentials }: TForm) => {
+    await runInfraAction(
       isEnabled
         ? infraAwsCredentialActions.save(scope, {
             ...credentials,
@@ -99,127 +118,166 @@ const AwsCredentialsForm = ({ scope, saved, hasProjectCredentials }: FormProps) 
       isEnabled ? "AWS credentials saved" : "AWS credentials removed",
       "Couldn't save AWS credentials"
     );
-    if (isSaved) setIsSubmitted(false);
   };
 
   let status = saved ? "Configured" : "Not configured";
   if (isStack && !saved) status = hasProjectCredentials ? "Using the project's" : "Not configured";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          AWS Credentials
-          <Badge variant={saved || (isStack && hasProjectCredentials) ? "success" : "neutral"}>
-            {status}
-          </Badge>
-        </CardTitle>
-        <CardDescription>
-          {isStack
-            ? INFRA_AWS_COPY.stackDescription(hasProjectCredentials)
-            : INFRA_AWS_COPY.projectDescription}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          <ToggleRow
-            id="infra-aws-enabled"
-            label={isStack ? "Use This Stack's Own AWS Credentials" : "Give Runs AWS Credentials"}
-            description={INFRA_AWS_COPY.projectToggleDescription}
-            isChecked={draft.isEnabled}
-            onChange={(isEnabled) => set({ isEnabled })}
-          />
-          {draft.isEnabled && (
-            <>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field>
-                  <FieldLabel>AWS Connection</FieldLabel>
-                  <FieldContent>
-                    <InfraConnectionPicker
-                      app={AppConnection.AWS}
-                      value={named(draft.connectionId)}
-                      onChange={({ id }) => set({ connectionId: id })}
-                      isError={Boolean(shown.connection)}
-                    />
-                    <FieldDescription>{INFRA_AWS_COPY.connectionHint}</FieldDescription>
-                    <FieldError>{shown.connection}</FieldError>
-                  </FieldContent>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="infra-aws-region">Default Region</FieldLabel>
-                  <FieldContent>
-                    <Select value={draft.region} onValueChange={(region) => set({ region })}>
-                      <SelectTrigger id="infra-aws-region" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {AWS_REGIONS.map(({ name, slug }) => (
-                          <SelectItem key={slug} value={slug} description={name}>
-                            {slug}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FieldDescription>{INFRA_AWS_COPY.regionHint}</FieldDescription>
-                  </FieldContent>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="infra-aws-session">Session Length</FieldLabel>
-                  <FieldContent>
-                    <Select
-                      value={String(draft.sessionDurationSeconds)}
-                      onValueChange={(value) => set({ sessionDurationSeconds: Number(value) })}
-                    >
-                      <SelectTrigger id="infra-aws-session" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {INFRA_AWS_SESSION_DURATIONS.map(({ seconds, label }) => (
-                          <SelectItem key={seconds} value={String(seconds)}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FieldDescription>{INFRA_AWS_COPY.sessionHint}</FieldDescription>
-                  </FieldContent>
-                </Field>
-              </div>
-              <ToggleRow
-                id="infra-aws-plan-connection"
-                label="Plan With a Separate Connection"
-                description={INFRA_AWS_COPY.planConnectionHint}
-                isChecked={draft.hasPlanConnection}
-                onChange={(hasPlanConnection) => set({ hasPlanConnection })}
-              />
-              {draft.hasPlanConnection && (
-                <Field className="md:w-1/2">
-                  <FieldLabel>Plan Connection</FieldLabel>
-                  <FieldContent>
-                    <InfraConnectionPicker
-                      app={AppConnection.AWS}
-                      value={named(draft.planConnectionId)}
-                      onChange={({ id }) => set({ planConnectionId: id })}
-                      isError={Boolean(shown.planConnection)}
-                    />
-                    <FieldError>{shown.planConnection}</FieldError>
-                  </FieldContent>
-                </Field>
+    <form onSubmit={handleSubmit(onSubmit)}>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            AWS Credentials
+            <Badge variant={saved || (isStack && hasProjectCredentials) ? "success" : "neutral"}>
+              {status}
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            {isStack
+              ? INFRA_AWS_COPY.stackDescription(hasProjectCredentials)
+              : INFRA_AWS_COPY.projectDescription}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Controller
+              control={control}
+              name="isEnabled"
+              render={({ field }) => (
+                <ToggleRow
+                  id="infra-aws-enabled"
+                  label={
+                    isStack ? "Use This Stack's Own AWS Credentials" : "Give Runs AWS Credentials"
+                  }
+                  description={INFRA_AWS_COPY.projectToggleDescription}
+                  isChecked={field.value}
+                  onChange={field.onChange}
+                />
               )}
-            </>
-          )}
-        </FieldGroup>
-      </CardContent>
-      <CardFooter className="justify-end">
-        <Button
-          variant="project"
-          isDisabled={comparable(draft) === comparable(initial)}
-          onClick={onSave}
-        >
-          Save
-        </Button>
-      </CardFooter>
-    </Card>
+            />
+            {draft.isEnabled && (
+              <>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel>AWS Connection</FieldLabel>
+                    <FieldContent>
+                      <Controller
+                        control={control}
+                        name="connectionId"
+                        render={({ field }) => (
+                          <InfraConnectionPicker
+                            app={AppConnection.AWS}
+                            value={named(field.value)}
+                            onChange={({ id }) => field.onChange(id)}
+                            isError={Boolean(errors.connectionId)}
+                          />
+                        )}
+                      />
+                      <FieldDescription>{INFRA_AWS_COPY.connectionHint}</FieldDescription>
+                      <FieldError>{errors.connectionId?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="infra-aws-region">Default Region</FieldLabel>
+                    <FieldContent>
+                      <Controller
+                        control={control}
+                        name="region"
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger id="infra-aws-region" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper">
+                              {AWS_REGIONS.map(({ name, slug }) => (
+                                <SelectItem key={slug} value={slug} description={name}>
+                                  {slug}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                      <FieldDescription>{INFRA_AWS_COPY.regionHint}</FieldDescription>
+                    </FieldContent>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="infra-aws-session">Session Length</FieldLabel>
+                    <FieldContent>
+                      <Controller
+                        control={control}
+                        name="sessionDurationSeconds"
+                        render={({ field }) => (
+                          <Select
+                            value={String(field.value)}
+                            onValueChange={(value) => field.onChange(Number(value))}
+                          >
+                            <SelectTrigger id="infra-aws-session" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper">
+                              {INFRA_AWS_SESSION_DURATIONS.map(({ seconds, label }) => (
+                                <SelectItem key={seconds} value={String(seconds)}>
+                                  {label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                      <FieldDescription>{INFRA_AWS_COPY.sessionHint}</FieldDescription>
+                    </FieldContent>
+                  </Field>
+                </div>
+                <Controller
+                  control={control}
+                  name="hasPlanConnection"
+                  render={({ field }) => (
+                    <ToggleRow
+                      id="infra-aws-plan-connection"
+                      label="Plan With a Separate Connection"
+                      description={INFRA_AWS_COPY.planConnectionHint}
+                      isChecked={field.value}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+                {draft.hasPlanConnection && (
+                  <Field className="md:w-1/2">
+                    <FieldLabel>Plan Connection</FieldLabel>
+                    <FieldContent>
+                      <Controller
+                        control={control}
+                        name="planConnectionId"
+                        render={({ field }) => (
+                          <InfraConnectionPicker
+                            app={AppConnection.AWS}
+                            value={named(field.value)}
+                            onChange={({ id }) => field.onChange(id)}
+                            isError={Boolean(errors.planConnectionId)}
+                          />
+                        )}
+                      />
+                      <FieldError>{errors.planConnectionId?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              </>
+            )}
+          </FieldGroup>
+        </CardContent>
+        <CardFooter className="justify-end">
+          <Button
+            type="submit"
+            variant="project"
+            isDisabled={comparable(draft) === comparable(initial)}
+          >
+            Save
+          </Button>
+        </CardFooter>
+      </Card>
+    </form>
   );
 };
 

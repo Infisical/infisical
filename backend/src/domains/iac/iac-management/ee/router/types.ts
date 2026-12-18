@@ -42,6 +42,13 @@ export type TIacIntegrations = {
   }): Promise<IacVcsConnection>;
   disconnectRepository(input: { actor: TActorContext; projectId: string }): Promise<IacVcsConnection>;
   // Checks the actor may use the connections and that each one's role can be assumed, then saves.
+  // The names an audit log shows beside a credential's IDs. A name is null when what it names is gone.
+  cloudCredentialNames(credential: {
+    projectId: string;
+    stackId: string | null;
+    appConnectionId: string;
+    planAppConnectionId: string | null;
+  }): Promise<{ stackName: string | null; appConnectionName: string | null; planAppConnectionName: string | null }>;
   saveCloudCredential(input: {
     actor: TActorContext;
     projectId: string;

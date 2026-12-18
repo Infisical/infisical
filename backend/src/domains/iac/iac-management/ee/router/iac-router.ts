@@ -491,9 +491,10 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           })
         );
         const { id, projectId, ...metadata } = credential;
+        const names = await services.iacIntegrations.cloudCredentialNames(credential);
         await services.auditLogRecorderService.record(req.actor, {
           projectId,
-          event: { type: EventType.IAC_CLOUD_CREDENTIAL_SAVE, metadata }
+          event: { type: EventType.IAC_CLOUD_CREDENTIAL_SAVE, metadata: { ...metadata, ...names } }
         });
         return { credential };
       }
@@ -521,9 +522,10 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           })
         );
         const { id, projectId, ...metadata } = credential;
+        const names = await services.iacIntegrations.cloudCredentialNames(credential);
         await services.auditLogRecorderService.record(req.actor, {
           projectId,
-          event: { type: EventType.IAC_CLOUD_CREDENTIAL_DELETE, metadata }
+          event: { type: EventType.IAC_CLOUD_CREDENTIAL_DELETE, metadata: { ...metadata, ...names } }
         });
         return { credential };
       }

@@ -103,7 +103,9 @@ const AWS_IDENTITY_KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SE
 const AWS_REGION_KEYS = ["AWS_REGION", "AWS_DEFAULT_REGION"];
 
 const awsRefusalOf = (error: unknown) =>
-  error instanceof STSServiceException ? `${error.name}: ${error.message}` : "the role could not be assumed";
+  error instanceof STSServiceException
+    ? `${error.name}: ${error.message}`
+    : "AWS could not be reached or Infisical has no AWS credentials of its own; the server log has the cause";
 
 const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
   `${run.resourcesToAdd ?? 0} to add, ${run.resourcesToChange ?? 0} to change, ${run.resourcesToDestroy ?? 0} to destroy`;
@@ -244,12 +246,31 @@ export const iacIntegrationsServiceFactory = ({
           sessionName: `infisical-iac-check-${projectId}`.slice(0, 64)
         });
       } catch (error) {
+        logger.warn(
+          error,
+          `iac: could not assume the role to check AWS credentials [projectId=${projectId}] [appConnectionId=${connectionId}]`
+        );
         throw new BadRequestError({
           message: `AWS refused a ${settings.sessionDurationSeconds / 60}-minute session with connection '${appConnection.name}' (${awsRefusalOf(error)}). Check the role's trust policy and its maximum session duration.`
         });
       }
     }
     return iacCloudCredentialService.saveCredential({ actor, projectId, ...settings });
+  };
+
+  const cloudCredentialNames: TIacIntegrations["cloudCredentialNames"] = async (credential) => {
+    const [stack, appConnection, planAppConnection] = await Promise.all([
+      credential.stackId
+        ? iacStackService.findStackForProject({ projectId: credential.projectId, stackId: credential.stackId })
+        : null,
+      connectionAccessService.findById(credential.appConnectionId),
+      credential.planAppConnectionId ? connectionAccessService.findById(credential.planAppConnectionId) : null
+    ]);
+    return {
+      stackName: stack?.name ?? null,
+      appConnectionName: appConnection?.name ?? null,
+      planAppConnectionName: planAppConnection?.name ?? null
+    };
   };
 
   // The permission to use the app connection was checked when the credentials were saved.
@@ -283,10 +304,15 @@ export const iacIntegrationsServiceFactory = ({
         }
       );
     } catch (error) {
+      logger.warn(
+        error,
+        `iac: could not assume the role for a run [runId=${credential.runId}] [appConnectionId=${credential.appConnectionId}]`
+      );
       throw new BadRequestError({
         message: `AWS refused to hand this run credentials through connection '${appConnection.name}' (${awsRefusalOf(error)}). Check the role's trust policy and its maximum session duration.`
       });
     }
+    const stack = await iacStackService.findStackForProject(credential);
     await auditLogService.createAuditLog({
       orgId: appConnection.orgId,
       projectId: credential.projectId,
@@ -295,11 +321,13 @@ export const iacIntegrationsServiceFactory = ({
         type: EventType.IAC_CLOUD_CREDENTIAL_ISSUE,
         metadata: {
           stackId: credential.stackId,
+          stackName: stack?.name ?? null,
           runId: credential.runId,
           jobId: credential.jobId,
           jobType: credential.jobType,
           provider: IacCloudProvider.Aws,
           appConnectionId: credential.appConnectionId,
+          appConnectionName: appConnection.name,
           region: credential.region,
           sessionDurationSeconds: credential.sessionDurationSeconds
         }
@@ -537,6 +565,7 @@ export const iacIntegrationsServiceFactory = ({
     connectRepository,
     disconnectRepository,
     saveCloudCredential,
+    cloudCredentialNames,
     getJobVariables,
     receiveGitHubWebhook,
     resolveExecutorScope,
