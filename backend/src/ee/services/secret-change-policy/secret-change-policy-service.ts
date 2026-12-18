@@ -172,30 +172,27 @@ export const secretChangePolicyServiceFactory = ({
           `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
       });
 
-      const doc = await approvalPolicies.createScopePolicy(
-        {
-          projectId,
-          organizationId: actor.org.id,
-          type: ApprovalPolicyType.SecretChange,
-          name,
-          enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
-          bypassForMachineIdentities,
-          conditions: [],
-          constraints: { allowedSelfApprovals, enforceOnSecretImports },
-          scopeType: null,
-          scopeId: null,
-          steps: [
-            {
-              name: null,
-              requiredApprovals: approvals,
-              notifyApprovers: false,
-              approvers: toPolicyApprovers(userApproverIds, groupApprovers)
-            }
-          ],
-          bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
-        },
-        { skipCompletionCheck: true }
-      );
+      const doc = await approvalPolicies.createScopePolicy({
+        projectId,
+        organizationId: actor.org.id,
+        type: ApprovalPolicyType.SecretChange,
+        name,
+        enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
+        bypassForMachineIdentities,
+        conditions: [],
+        constraints: { allowedSelfApprovals, enforceOnSecretImports },
+        scopeType: null,
+        scopeId: null,
+        steps: [
+          {
+            name: null,
+            requiredApprovals: approvals,
+            notifyApprovers: false,
+            approvers: toPolicyApprovers(userApproverIds, groupApprovers)
+          }
+        ],
+        bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
+      });
 
       await approvalPolicies.addSecretEnvironments(
         doc.id,

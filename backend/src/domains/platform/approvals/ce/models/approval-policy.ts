@@ -53,10 +53,6 @@ const CURRENT_ENVELOPE_VERSION = 1;
 
 export type TPolicyChanges = { row: boolean; steps: boolean; bypassers: boolean };
 
-// Secret change policies have always been saved with steps that can never collect their approvals (an approver
-// listed twice, an empty user entry). Refusing them is a separate change, so they skip the check until it ships.
-export type TStepCheckOptions = { skipCompletionCheck?: boolean };
-
 // The rules a scope's requests of one type must pass: ordered approval steps, who may bypass them, and how long
 // an approval may last. Stored across approval_policies, its steps, step approvers and bypassers.
 export class ApprovalPolicy {
@@ -83,8 +79,8 @@ export class ApprovalPolicy {
     private readonly changes: TPolicyChanges = { row: false, steps: false, bypassers: false }
   ) {}
 
-  static create(input: TCreateApprovalPolicyInput, options: TStepCheckOptions = {}): ApprovalPolicy {
-    if (!options.skipCompletionCheck) PolicyStep.assertCanComplete(input.steps);
+  static create(input: TCreateApprovalPolicyInput): ApprovalPolicy {
+    PolicyStep.assertCanComplete(input.steps);
     const now = new Date();
     return ApprovalPolicy.restore({
       id: randomUUID(),
@@ -205,8 +201,8 @@ export class ApprovalPolicy {
     this.currentConstraints = { version: CURRENT_ENVELOPE_VERSION, constraints };
   }
 
-  changeSteps(steps: TPolicyStepRecord[], options: TStepCheckOptions = {}): void {
-    if (!options.skipCompletionCheck) PolicyStep.assertCanComplete(steps);
+  changeSteps(steps: TPolicyStepRecord[]): void {
+    PolicyStep.assertCanComplete(steps);
     this.changes.steps = true;
     this.currentSteps = steps.map((step) => PolicyStep.restore(step));
   }

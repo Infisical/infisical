@@ -2,7 +2,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { DatabaseError } from "@app/lib/errors";
 
-import { ApprovalPolicy, TCreateApprovalPolicyInput, TStepCheckOptions } from "../../models/approval-policy";
+import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
 import {
   TAutoApprovalConfig,
@@ -63,7 +63,7 @@ export type TScopeConfiguration = {
 };
 
 export type TApprovalPolicyTransaction = {
-  createScopePolicy(input: TCreateApprovalPolicyInput, options?: TStepCheckOptions): Promise<TApprovalPolicyView>;
+  createScopePolicy(input: TCreateApprovalPolicyInput): Promise<TApprovalPolicyView>;
   // Reads through the caller's transaction, without a lock.
   findPolicy(policyId: string): Promise<TApprovalPolicyView | null>;
   // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
@@ -71,7 +71,7 @@ export type TApprovalPolicyTransaction = {
   // Takes the row lock an update holds; false when the policy is gone.
   lockForUpdate(policyId: string): Promise<boolean>;
   // Changes only what the caller passes.
-  changePolicy(policyId: string, changes: TPolicyChangesInput, options?: TStepCheckOptions): Promise<void>;
+  changePolicy(policyId: string, changes: TPolicyChangesInput): Promise<void>;
   // The environments and secret path a secrets management policy governs.
   addSecretEnvironments(policyId: string, environments: TSecretEnvironmentInput[]): Promise<void>;
   removeSecretEnvironments(policyId: string): Promise<void>;
@@ -255,9 +255,9 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   within(tx: TTransaction): TApprovalPolicyTransaction {
     const runner = this.transactionRunner.within(tx);
     return {
-      createScopePolicy: (input, options) =>
+      createScopePolicy: (input) =>
         runner.run(async ({ stores }) =>
-          (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input, options))).toJSON()
+          (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).toJSON()
         ),
       findPolicy: (policyId) =>
         runner.run(
@@ -269,11 +269,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         ),
       lockForUpdate: (policyId) =>
         runner.run(async ({ stores }) => Boolean(await stores.approvalPolicyStore.findByIdForUpdate(policyId))),
-      changePolicy: (
-        policyId,
-        { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers },
-        options
-      ) =>
+      changePolicy: (policyId, { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers }) =>
         runner.run(async ({ stores }) => {
           const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
           if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
@@ -281,7 +277,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
           if (enforcementLevel !== undefined) policy.changeEnforcement(enforcementLevel);
           if (bypassForMachineIdentities !== undefined) policy.changeMachineIdentityBypass(bypassForMachineIdentities);
           if (constraints !== undefined) policy.changeConstraints(constraints);
-          if (steps !== undefined) policy.changeSteps(steps, options);
+          if (steps !== undefined) policy.changeSteps(steps);
           if (bypassers !== undefined) policy.changeBypassers(bypassers);
           await stores.approvalPolicyStore.save(policy);
         }),

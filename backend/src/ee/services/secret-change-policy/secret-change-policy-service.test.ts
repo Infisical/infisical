@@ -126,17 +126,15 @@ const buildService = ({
       approvers: row.approvers.map(({ type, id }) => ({ type, id }))
     }));
   const policies = {
-    createScopePolicy: vi.fn<(input: Record<string, unknown>, options?: unknown) => Promise<Record<string, unknown>>>(
-      (input) => Promise.resolve({ id: "policy-1", ...input })
+    createScopePolicy: vi.fn<(input: Record<string, unknown>) => Promise<Record<string, unknown>>>((input) =>
+      Promise.resolve({ id: "policy-1", ...input })
     ),
     lockForUpdate: vi.fn((id: string) => Promise.resolve(rows.some((row) => row.id === id))),
     findPolicy: vi.fn((id: string) => {
       const row = rows.find((el) => el.id === id);
       return Promise.resolve(row ? { ...row, steps: toStoredSteps(row), bypassers: [] } : null);
     }),
-    changePolicy: vi
-      .fn<(id: string, changes: Record<string, unknown>, options?: unknown) => Promise<void>>()
-      .mockResolvedValue(),
+    changePolicy: vi.fn<(id: string, changes: Record<string, unknown>) => Promise<void>>().mockResolvedValue(),
     addSecretEnvironments: vi.fn().mockResolvedValue([]),
     removeSecretEnvironments: vi.fn().mockResolvedValue(undefined),
     countPoliciesByEnvIds: vi.fn().mockResolvedValue(envPolicyCounts)
@@ -409,37 +407,34 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     });
 
     expect(deps.approvalPolicyService.within).toHaveBeenCalledWith(TX);
-    expect(deps.policies.createScopePolicy).toHaveBeenCalledWith(
-      {
-        projectId: PROJECT_ID,
-        organizationId: ORG_ID,
-        type: ApprovalPolicyType.SecretChange,
-        name: "dev-policy",
-        enforcementLevel: PolicyEnforcementLevel.Hard,
-        bypassForMachineIdentities: false,
-        conditions: [],
-        constraints: { allowedSelfApprovals: true, enforceOnSecretImports: false },
-        scopeType: null,
-        scopeId: null,
-        steps: [
-          {
-            name: null,
-            requiredApprovals: 1,
-            notifyApprovers: false,
-            approvers: [
-              { type: PolicyApproverType.User, id: "user-1" },
-              { type: PolicyApproverType.User, id: "user-2" },
-              { type: PolicyApproverType.Group, id: "g-1" }
-            ]
-          }
-        ],
-        bypassers: [
-          { type: PolicyApproverType.User, id: "u-3" },
-          { type: PolicyApproverType.Group, id: "g-2" }
-        ]
-      },
-      { skipCompletionCheck: true }
-    );
+    expect(deps.policies.createScopePolicy).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      organizationId: ORG_ID,
+      type: ApprovalPolicyType.SecretChange,
+      name: "dev-policy",
+      enforcementLevel: PolicyEnforcementLevel.Hard,
+      bypassForMachineIdentities: false,
+      conditions: [],
+      constraints: { allowedSelfApprovals: true, enforceOnSecretImports: false },
+      scopeType: null,
+      scopeId: null,
+      steps: [
+        {
+          name: null,
+          requiredApprovals: 1,
+          notifyApprovers: false,
+          approvers: [
+            { type: PolicyApproverType.User, id: "user-1" },
+            { type: PolicyApproverType.User, id: "user-2" },
+            { type: PolicyApproverType.Group, id: "g-1" }
+          ]
+        }
+      ],
+      bypassers: [
+        { type: PolicyApproverType.User, id: "u-3" },
+        { type: PolicyApproverType.Group, id: "g-2" }
+      ]
+    });
     expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
       { envId: ENV_DEV.id, secretPath: "/" },
       { envId: ENV_PROD.id, secretPath: "/" }
@@ -632,21 +627,17 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
 
     expect(deps.policies.removeSecretEnvironments).not.toHaveBeenCalled();
     expect(deps.policies.addSecretEnvironments).not.toHaveBeenCalled();
-    expect(deps.policies.changePolicy).toHaveBeenCalledWith(
-      "policy-1",
-      {
-        steps: [
-          {
-            name: null,
-            requiredApprovals: 1,
-            notifyApprovers: false,
-            approvers: [{ type: PolicyApproverType.User, id: "user-1" }]
-          }
-        ],
-        bypassers: []
-      },
-      { skipCompletionCheck: true }
-    );
+    expect(deps.policies.changePolicy).toHaveBeenCalledWith("policy-1", {
+      steps: [
+        {
+          name: null,
+          requiredApprovals: 1,
+          notifyApprovers: false,
+          approvers: [{ type: PolicyApproverType.User, id: "user-1" }]
+        }
+      ],
+      bypassers: []
+    });
     expect(policy).toMatchObject({
       id: "policy-1",
       secretPath: "/",
@@ -665,8 +656,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
 
     expect(deps.policies.changePolicy).toHaveBeenCalledWith(
       "policy-1",
-      expect.objectContaining({ constraints: { allowedSelfApprovals: false, enforceOnSecretImports: true } }),
-      { skipCompletionCheck: true }
+      expect.objectContaining({ constraints: { allowedSelfApprovals: false, enforceOnSecretImports: true } })
     );
     expect(Object.keys(deps.policies.changePolicy.mock.calls[0][1]).sort()).toEqual([
       "bypassers",
@@ -718,29 +708,25 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       bypassers: [{ type: BypasserType.User, id: "u-3" }]
     });
 
-    expect(deps.policies.changePolicy).toHaveBeenCalledWith(
-      "policy-1",
-      {
-        name: "renamed",
-        enforcementLevel: PolicyEnforcementLevel.Soft,
-        bypassForMachineIdentities: true,
-        constraints: { allowedSelfApprovals: false },
-        steps: [
-          {
-            name: null,
-            requiredApprovals: 2,
-            notifyApprovers: false,
-            approvers: [
-              { type: PolicyApproverType.User, id: "user-1" },
-              { type: PolicyApproverType.User, id: "user-2" },
-              { type: PolicyApproverType.Group, id: "g-1" }
-            ]
-          }
-        ],
-        bypassers: [{ type: PolicyApproverType.User, id: "u-3" }]
-      },
-      { skipCompletionCheck: true }
-    );
+    expect(deps.policies.changePolicy).toHaveBeenCalledWith("policy-1", {
+      name: "renamed",
+      enforcementLevel: PolicyEnforcementLevel.Soft,
+      bypassForMachineIdentities: true,
+      constraints: { allowedSelfApprovals: false },
+      steps: [
+        {
+          name: null,
+          requiredApprovals: 2,
+          notifyApprovers: false,
+          approvers: [
+            { type: PolicyApproverType.User, id: "user-1" },
+            { type: PolicyApproverType.User, id: "user-2" },
+            { type: PolicyApproverType.Group, id: "g-1" }
+          ]
+        }
+      ],
+      bypassers: [{ type: PolicyApproverType.User, id: "u-3" }]
+    });
     expect(deps.policies.removeSecretEnvironments).toHaveBeenCalledWith("policy-1");
     expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
       { envId: ENV_DEV.id, secretPath: "/new" },
@@ -818,8 +804,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
             approvers: [{ type: PolicyApproverType.User, id: "user-1" }]
           }
         ]
-      }),
-      { skipCompletionCheck: true }
+      })
     );
   });
 });

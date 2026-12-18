@@ -431,26 +431,22 @@ export const secretChangePolicyFnsFactory = ({
         if (enforceOnSecretImports !== undefined) constraints.enforceOnSecretImports = enforceOnSecretImports;
       }
       const [firstStep, ...laterSteps] = lockedPolicy.steps;
-      await policies.changePolicy(
-        policy.id,
-        {
-          ...(name !== undefined && { name }),
-          ...(enforcementLevel !== undefined && { enforcementLevel: toPolicyEnforcementLevel(enforcementLevel) }),
-          ...(bypassForMachineIdentities !== undefined && { bypassForMachineIdentities }),
-          ...(constraints && { constraints }),
-          steps: [
-            {
-              name: firstStep?.name ?? null,
-              requiredApprovals: firstStep && approvals === undefined ? firstStep.requiredApprovals : nextApprovals,
-              notifyApprovers: firstStep ? firstStep.notifyApprovers : false,
-              approvers: toPolicyApprovers(userApproverIds, groupApprovers)
-            },
-            ...laterSteps
-          ],
-          bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
-        },
-        { skipCompletionCheck: true }
-      );
+      await policies.changePolicy(policy.id, {
+        ...(name !== undefined && { name }),
+        ...(enforcementLevel !== undefined && { enforcementLevel: toPolicyEnforcementLevel(enforcementLevel) }),
+        ...(bypassForMachineIdentities !== undefined && { bypassForMachineIdentities }),
+        ...(constraints && { constraints }),
+        steps: [
+          {
+            name: firstStep?.name ?? null,
+            requiredApprovals: firstStep && approvals === undefined ? firstStep.requiredApprovals : nextApprovals,
+            notifyApprovers: firstStep ? firstStep.notifyApprovers : false,
+            approvers: toPolicyApprovers(userApproverIds, groupApprovers)
+          },
+          ...laterSteps
+        ],
+        bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
+      });
 
       if (requestedEnvs || secretPath !== undefined) {
         await assertApprovalPolicyEnvironmentCapacity({
