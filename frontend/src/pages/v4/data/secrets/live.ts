@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 
 import {
   secretKeyExistsQueryOptions,
@@ -19,6 +19,8 @@ import {
   useUpdateSecretV3
 } from "@app/hooks/api/secrets/mutations";
 import {
+  fetchProjectSecrets,
+  secretKeys,
   useGetExpandedSecretValue,
   useGetSecretReferences,
   useGetSecretReferenceTree
@@ -86,6 +88,37 @@ export const secretsLive: SecretsAdapter = {
   useSecretReferenceTree: useGetSecretReferenceTree,
   useSecretReferences: useGetSecretReferences,
   useExpandedSecretValue: useGetExpandedSecretValue,
+  useSecretsExportPreflight: ({ projectId, environments, secretPath }) => {
+    const queries = useQueries({
+      queries: environments.map((environment) => ({
+        enabled: Boolean(projectId && environment),
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath
+        }),
+        queryFn: () =>
+          fetchProjectSecrets({
+            projectId,
+            environment,
+            secretPath,
+            includeImports: true,
+            viewSecretValue: false
+          })
+      }))
+    });
+    return Object.fromEntries(
+      environments.map((environment, index) => [
+        environment,
+        {
+          data: queries[index]?.data,
+          isPending: queries[index]?.isPending ?? true,
+          error: queries[index]?.error ?? null
+        }
+      ])
+    );
+  },
+  useFetchSecretsExport: () => fetchProjectSecrets,
   useCreateSecret: withMutationMeta(useCreateSecretV3),
   useUpdateSecret: withMutationMeta(useUpdateSecretV3),
   useDeleteSecret: withMutationMeta(useDeleteSecretV3),

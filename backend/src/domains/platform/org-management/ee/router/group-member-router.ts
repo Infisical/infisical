@@ -37,7 +37,7 @@ export const registerUserGroupMemberRouter = async (
       tags: [ApiDocsTags.Groups],
       params: z.object({
         id: z.string().trim().uuid().describe(GROUPS.ADD_USER.id),
-        username: z.string().trim().describe(GROUPS.ADD_USER.username)
+        username: z.string().trim().max(255).describe(GROUPS.ADD_USER.username)
       }),
       response: {
         200: GroupUserSchema
@@ -85,7 +85,7 @@ export const registerUserGroupMemberRouter = async (
       tags: [ApiDocsTags.Groups],
       params: z.object({
         id: z.string().trim().uuid().describe(GROUPS.DELETE_USER.id),
-        username: z.string().trim().describe(GROUPS.DELETE_USER.username)
+        username: z.string().trim().max(255).describe(GROUPS.DELETE_USER.username)
       }),
       response: {
         200: GroupUserSchema

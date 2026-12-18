@@ -92,7 +92,7 @@ describe("toStoredCertificateChange", () => {
     ["their username when they have neither", { firstName: null, email: null, username: "ada" }, "ada"]
   ])("names a user by %s", async (_label, row, name) => {
     const stored = await toStoredCertificateChange(
-      { userDAL: { findById: vi.fn().mockResolvedValue(row) }, identityDAL: { findById: vi.fn() } },
+      { userDAL: { findById: vi.fn().mockResolvedValue(row) }, machineIdentityService: { findById: vi.fn() } },
       change
     );
     expect(stored.actorName).toBe(name);
@@ -102,7 +102,7 @@ describe("toStoredCertificateChange", () => {
     const stored = await toStoredCertificateChange(
       {
         userDAL: { findById: vi.fn().mockResolvedValue({ firstName: "A".repeat(300) }) },
-        identityDAL: { findById: vi.fn() }
+        machineIdentityService: { findById: vi.fn() }
       },
       change
     );
@@ -113,7 +113,7 @@ describe("toStoredCertificateChange", () => {
     const stored = await toStoredCertificateChange(
       {
         userDAL: { findById: vi.fn().mockRejectedValue(new Error("connection terminated")) },
-        identityDAL: { findById: vi.fn() }
+        machineIdentityService: { findById: vi.fn() }
       },
       change
     );
@@ -123,7 +123,7 @@ describe("toStoredCertificateChange", () => {
   test("keeps a name recorded earlier instead of reading the current one", async () => {
     const userDAL = { findById: vi.fn() };
     const stored = await toStoredCertificateChange(
-      { userDAL, identityDAL: { findById: vi.fn() } },
+      { userDAL, machineIdentityService: { findById: vi.fn() } },
       { ...change, actorName: "Ada Lovelace" }
     );
     expect(stored.actorName).toBe("Ada Lovelace");
@@ -133,7 +133,7 @@ describe("toStoredCertificateChange", () => {
   test("reads no name for the platform", async () => {
     const userDAL = { findById: vi.fn() };
     const stored = await toStoredCertificateChange(
-      { userDAL, identityDAL: { findById: vi.fn() } },
+      { userDAL, machineIdentityService: { findById: vi.fn() } },
       { actorType: ActorType.PLATFORM, actorId: null, via: CertificateChangeVia.AutoRenewal }
     );
     expect(stored.actorName).toBeNull();

@@ -54,6 +54,7 @@ import { FireworksConnectionForm } from "./FireworksConnectionForm";
 import { FlyioConnectionForm } from "./FlyioConnectionForm";
 import { GcpConnectionForm } from "./GcpConnectionForm";
 import { GitHubConnectionForm } from "./GitHubConnectionForm";
+import { GitHubIacConnectionForm } from "./GitHubIacConnectionForm";
 import { GitHubRadarConnectionForm } from "./GitHubRadarConnectionForm";
 import { GitLabConnectionForm } from "./GitLabConnectionForm";
 import { GoDaddyConnectionForm } from "./GoDaddyConnectionForm";
@@ -172,7 +173,7 @@ const RotationConfirmation = ({
         >
           I Understand
         </Button>
-        <Button variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+        <Button variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
           Cancel
         </Button>
       </div>
@@ -237,6 +238,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <GitHubConnectionForm projectId={projectId} onSubmit={onSubmit} />;
       case AppConnection.GitHubRadar:
         return <GitHubRadarConnectionForm projectId={projectId} />;
+      case AppConnection.GitHubIac:
+        return <GitHubIacConnectionForm projectId={projectId} />;
       case AppConnection.GCP:
         return <GcpConnectionForm onSubmit={onSubmit} />;
       case AppConnection.AzureKeyVault:
@@ -539,6 +542,13 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
       case AppConnection.GitHubRadar:
         return (
           <GitHubRadarConnectionForm
+            appConnection={appConnection}
+            projectId={appConnection.projectId}
+          />
+        );
+      case AppConnection.GitHubIac:
+        return (
+          <GitHubIacConnectionForm
             appConnection={appConnection}
             projectId={appConnection.projectId}
           />

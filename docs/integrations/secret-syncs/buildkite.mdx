@@ -7,6 +7,9 @@ description: "Learn how to configure a Buildkite sync for Infisical."
 
 import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Buildkite Secret Sync pushes secrets from Infisical into the [Buildkite secrets](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets) of a cluster, where the cluster's agents read them with `buildkite-agent secret get` or the `secrets` key of a pipeline step. Each Infisical secret becomes a Buildkite secret with the same key, unless you customize key names to add a prefix or suffix. You can also limit the synced secrets to selected pipelines in the cluster.
 
@@ -59,7 +62,7 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
         </Note>
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         ![Configure Source](/images/secret-syncs/buildkite/configure-source.png)
@@ -133,7 +136,7 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
         Then select **Continue**.
     </Step>
     <Step>
-        Under **Set up failure alerts**, choose who hears about it when the sync fails after all of its retries. The [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default under **Alert on Sync Failure**, with an email to the project's admins. Select **Add channel** to also notify Slack, a webhook, or PagerDuty, or turn the alert off to skip this step.
+        Under **Set up failure alerts**, choose who hears about it when the sync fails after all of its retries. The [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default under **Alert on Sync Failure**, with an email to the project's admins. Select **Add channel** to also notify Slack, Microsoft Teams, a webhook, PagerDuty, or incident.io, or turn the alert off to skip this step.
 
         ![Failure Alerts](/images/secret-syncs/buildkite/configure-alerts.png)
 

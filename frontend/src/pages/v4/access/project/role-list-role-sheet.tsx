@@ -7,9 +7,9 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import slugify from "@sindresorhus/slugify";
 
+import { sanitizeDuplicateRolePermissions } from "@app/helpers/duplicateProjectRole";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
-import { sanitizeDuplicateRolePermissions } from "@app/pages/project/RoleDetailsBySlugPage/components/DuplicateProjectRoleModal.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";

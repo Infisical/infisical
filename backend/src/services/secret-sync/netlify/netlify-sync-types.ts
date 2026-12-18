@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TNetlifyConnection } from "@app/services/app-connection/netlify";
+import { TNetlifyConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateNetlifySyncSchema, NetlifySyncListItemSchema, NetlifySyncSchema } from "./netlify-sync-schemas";
 

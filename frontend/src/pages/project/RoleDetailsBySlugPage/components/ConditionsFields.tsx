@@ -31,6 +31,7 @@ import {
   ConditionalProjectPermissionSubject,
   PermissionConditionOperators
 } from "@app/context/ProjectPermissionContext/types";
+import { TFormSchema } from "@app/helpers/projectRolePermissions";
 import { projectKeys } from "@app/hooks/api";
 import { useGetWsTags } from "@app/hooks/api/tags";
 
@@ -38,7 +39,6 @@ import {
   getConditionOperatorHelperInfo,
   renderOperatorSelectItems
 } from "./PermissionConditionHelpers";
-import { TFormSchema } from "./ProjectRoleModifySection.utils";
 
 type ActionConditionsMap = Partial<Record<string, string[]>>;
 type ActionLabelsMap = Record<string, string>;

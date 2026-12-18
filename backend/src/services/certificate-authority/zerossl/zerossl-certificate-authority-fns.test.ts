@@ -2,17 +2,17 @@ import * as x509 from "@peculiar/x509";
 import { AxiosError, AxiosHeaders } from "axios";
 
 import { TCertificateRequests } from "@app/db/schemas";
-import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { QueueJobs, QueueName } from "@app/queue";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
+  AppConnectionProvider,
   assertZeroSslSuccessPayload,
   toZeroSslApiError,
   ZEROSSL_ERROR_CODES,
   ZeroSslApiError
-} from "@app/services/app-connection/zerossl";
+} from "@app/domains/platform/app-connections/ce/module";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import { QueueJobs, QueueName } from "@app/queue";
 import {
   CertificateRequestStatus,
   CertSubjectAlternativeNameType
@@ -44,6 +44,9 @@ import {
   validateZeroSslIssuanceInputs
 } from "./zerossl-certificate-authority-validators";
 import { matchZeroSslDcvRecords, zeroSslDomainValidationFactory } from "./zerossl-domain-validation";
+
+// executionPromise marks it a Knex transaction, which sealKnexTransaction requires.
+const KNEX_TX = { executionPromise: Promise.resolve() };
 
 const {
   client,
@@ -84,10 +87,6 @@ vi.mock("@app/lib/delay", () => ({
 }));
 vi.mock("./zerossl-api-client", () => ({
   createZeroSslApiClient: () => client
-}));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ apiKey: "test-api-key" }),
-  decryptAppConnection: vi.fn().mockResolvedValue({ id: "dns-conn-1", credentials: { apiToken: "tok" } })
 }));
 vi.mock("../dns-providers/dns-txt-records", () => ({
   DNS_TXT_RECORD_PROVIDERS: {
@@ -355,11 +354,11 @@ describe("ZeroSSL error handling and pending message", () => {
 
 describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
   const buildFns = () => {
-    const validateAppConnectionUsageById = vi
+    const connectForProject = vi
       .fn()
       .mockImplementation(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
         id: connectionId,
-        app: connectionId === CONN_ID ? AppConnection.ZeroSSL : AppConnection.Cloudflare,
+        app: connectionId === CONN_ID ? AppConnectionProvider.ZeroSSL : AppConnectionProvider.Cloudflare,
         credentials: { apiToken: "tok" }
       }));
     const certificateDALCreate = vi.fn();
@@ -379,12 +378,12 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
         return {};
       });
     const findExistingIdsForKeyShare = vi.fn().mockResolvedValue([DNS_CONN_ID]);
-    const appConnectionFindById = vi.fn().mockImplementation(async (id: string) => ({
+    const appConnectionReveal = vi.fn().mockImplementation(async (id: string) => ({
       id,
-      app: id === CONN_ID ? AppConnection.ZeroSSL : AppConnection.Cloudflare,
+      app: id === CONN_ID ? AppConnectionProvider.ZeroSSL : AppConnectionProvider.Cloudflare,
       orgId: "org-1",
       projectId: null,
-      encryptedCredentials: Buffer.from("")
+      credentials: id === CONN_ID ? { apiKey: "test-api-key" } : { apiToken: "tok" }
     }));
     const caCreate = vi.fn().mockResolvedValue({
       id: CA_ID,
@@ -418,17 +417,17 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
     }));
 
     const fns = ZeroSslCertificateAuthorityFns({
-      appConnectionDAL: {
-        findById: appConnectionFindById,
-        findExistingIdsForKeyShare
+      connectionAccessService: {
+        reveal: appConnectionReveal,
+        within: () => ({ lockExistingForKeyShare: findExistingIdsForKeyShare }),
+        connectForProject
       },
-      appConnectionService: { validateAppConnectionUsageById },
       certificateAuthorityDAL: {
         create: caCreate,
         updateById: caUpdateById,
         findById: vi.fn().mockResolvedValue({ id: CA_ID, projectId: PROJECT_ID }),
         findWithAssociatedCa: vi.fn().mockResolvedValue([]),
-        transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb({})),
+        transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb(KNEX_TX)),
         findByIdWithAssociatedCa: caFindByIdWithAssociatedCa
       },
       externalCertificateAuthorityDAL: {
@@ -444,7 +443,7 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
         findById: vi.fn(),
         findOne: vi.fn(),
         updateById: vi.fn(),
-        transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb({})),
+        transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb(KNEX_TX)),
         findOneLiveFirst: vi.fn().mockResolvedValue({
           id: "cert-1",
           serialNumber: SERIAL_NUMBER,
@@ -465,20 +464,20 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       },
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn().mockResolvedValue({ release: vi.fn().mockResolvedValue(undefined) }) },
       queueService: { queue: vi.fn() }
     } as unknown as Parameters<typeof ZeroSslCertificateAuthorityFns>[0]);
 
     return {
       fns,
-      validateAppConnectionUsageById,
+      connectForProject,
       certificateDALCreate,
       externalCaCreate,
       externalCaUpdate,
       findExistingIdsForKeyShare,
-      appConnectionFindById,
+      appConnectionReveal,
       caFindByIdWithAssociatedCa
     };
   };
@@ -963,14 +962,18 @@ describe("ZeroSSL DNS CNAME cleanup retry", () => {
   const buildCleanupFns = () => {
     const queueServiceQueue = vi.fn().mockResolvedValue(undefined);
     const fns = ZeroSslCertificateAuthorityFns({
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({ id: DNS_CONN_ID, app: AppConnection.Cloudflare })
+      connectionAccessService: {
+        reveal: vi.fn().mockResolvedValue({
+          id: DNS_CONN_ID,
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() },
       queueService: { queue: queueServiceQueue }
     } as unknown as Parameters<typeof ZeroSslCertificateAuthorityFns>[0]);
@@ -1122,14 +1125,18 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
 
   test("provisionAndVerifyCnameDcv creates CNAME, retries verifyDomains, and rolls back on write error", async () => {
     const dv = zeroSslDomainValidationFactory({
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({ id: "cf-conn-1", app: AppConnection.Cloudflare })
+      connectionAccessService: {
+        reveal: vi.fn().mockResolvedValue({
+          id: "cf-conn-1",
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() }
     } as unknown as Parameters<typeof zeroSslDomainValidationFactory>[0]);
 
@@ -1191,14 +1198,18 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
 
   test("ensureDcvRecords stops when cancelled and returns only the records it wrote", async () => {
     const dv = zeroSslDomainValidationFactory({
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({ id: "cf-conn-1", app: AppConnection.Cloudflare })
+      connectionAccessService: {
+        reveal: vi.fn().mockResolvedValue({
+          id: "cf-conn-1",
+          app: AppConnectionProvider.Cloudflare,
+          credentials: { apiToken: "tok" }
+        })
       },
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() }
     } as unknown as Parameters<typeof zeroSslDomainValidationFactory>[0]);
 
@@ -1273,13 +1284,13 @@ describe("processZeroSslPendingValidationRequest", () => {
           externalCa: { id: "ext-1", type: CaType.ZEROSSL, appConnectionId: CONN_ID, configuration: {} }
         })
       },
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({
+      connectionAccessService: {
+        reveal: vi.fn().mockResolvedValue({
           id: CONN_ID,
-          app: AppConnection.ZeroSSL,
+          app: AppConnectionProvider.ZeroSSL,
           orgId: "org-1",
           projectId: null,
-          encryptedCredentials: Buffer.from("")
+          credentials: { apiKey: "test-api-key" }
         })
       },
       kmsDataKeyService: {},

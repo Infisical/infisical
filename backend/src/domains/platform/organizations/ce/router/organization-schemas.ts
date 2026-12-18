@@ -15,6 +15,7 @@ export const sanitizedOrganizationSchema = OrganizationsSchema.pick({
   enforceMfa: true,
   allowedMfaMethods: true,
   ssoMfaTrust: true,
+  trustSsoEmails: true,
   allowSecretSharingOutsideOrganization: true,
   shouldUseNewPrivilegeSystem: true,
   privilegeUpgradeInitiatedByUsername: true,

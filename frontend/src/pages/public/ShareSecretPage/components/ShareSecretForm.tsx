@@ -50,6 +50,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { emailListSchema } from "@app/helpers/email";
 import { useToggle } from "@app/hooks";
 import { useCreatePublicSharedSecret, useCreateSharedSecret } from "@app/hooks/api";
@@ -276,7 +277,7 @@ export const ShareSecretForm = ({
       });
 
       try {
-        await navigator.clipboard.writeText(link.toString());
+        await copyToClipboard(link.toString());
         createNotification({
           text: "Shared secret link copied to clipboard.",
           type: "success"

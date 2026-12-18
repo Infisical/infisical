@@ -568,4 +568,18 @@ describe("validateExternalCaIssuanceInputs", () => {
       })
     ).toThrow(/valid DNS hostnames/i);
   });
+
+  it("validates GCP CAS SANs through EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS", () => {
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.GCP_CAS, {
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "app.example.com" }]
+      })
+    ).not.toThrow();
+
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.GCP_CAS, {
+        altNames: [{ type: CertSubjectAlternativeNameType.UPN, value: "user@example.com" }]
+      })
+    ).toThrow(/UPN/i);
+  });
 });

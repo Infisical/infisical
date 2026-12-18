@@ -19,6 +19,7 @@ import {
   canManageAgentVaultSkills
 } from "@app/helpers/agentVaultPermissions";
 import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSessionLogs";
+import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 
 import { useProjectPermission } from "../access/permissions";
 import { useV4Adapter } from "../data/adapters";
@@ -41,9 +42,6 @@ export const useAgentVaultNav = (
   const canReadSettings =
     enabled && permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
   const settingsAdapter = useV4Adapter("agentVaultSettings");
-  const { data: grantedRequiringSetup } = useV4Adapter(
-    "agentVault"
-  ).useGrantedServicesRequiringSetupCount(orgId, id, enabled);
   const { data: sessionLogState } = settingsAdapter.useSessionLogSettings(
     orgId,
     id,
@@ -71,6 +69,20 @@ export const useAgentVaultNav = (
     ProjectPermissionAgentVaultVariableActions.Read,
     ProjectPermissionSub.AgentVaultVariables
   );
+  // Variables are being retired, so their rows show only to someone who still has one to manage.
+  const resources = useV4Adapter("agentVaultResources");
+  const { data: globalVariables } = resources.useVariables(
+    id,
+    { scope: AgentVaultVariableScope.Global, limit: 1 },
+    { enabled: enabled && canReadGlobalVariables }
+  );
+  const { data: personalVariables } = resources.useVariables(
+    id,
+    { scope: AgentVaultVariableScope.Personal, limit: 1 },
+    { enabled }
+  );
+  const hasGlobalVariables = Boolean(globalVariables?.totalCount);
+  const hasPersonalVariables = Boolean(personalVariables?.totalCount);
   const canManageBundles = canManageAgentVaultAccessBundles(permission);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageSkills = canManageAgentVaultSkills(permission);
@@ -87,13 +99,17 @@ export const useAgentVaultNav = (
             [
               ["skills", canReadSkills],
               ["sessions", canReadAnySession],
+              ["connected-apps-settings", canReadSettings && canReadAnySession],
               ["all-resources", canManageBundles || canManageServices || canManageSkills],
               ["all-access-bundles", canManageBundles],
               ["all-services", canManageServices],
               ["all-skills", canManageSkills],
-              ["global-variables", canReadGlobalVariables],
+              ["personal-variables", hasPersonalVariables],
+              ["global-variables", canReadGlobalVariables && hasGlobalVariables],
               ["hooks", canManageHooks],
+              ["infrastructure", canManageProxies],
               ["proxies", canManageProxies],
+              ["mcp-gateways", canManageProxies],
               ["access", canReadAccess],
               ["audit", canReadAudit],
               ["settings", canReadSettings]
@@ -111,6 +127,8 @@ export const useAgentVaultNav = (
       canManageServices,
       canManageSkills,
       canReadGlobalVariables,
+      hasGlobalVariables,
+      hasPersonalVariables,
       canManageHooks,
       canManageProxies,
       canReadAccess,
@@ -132,7 +150,6 @@ export const useAgentVaultNav = (
   return {
     hidden,
     badges: {
-      services: grantedRequiringSetup ? attention("warn") : undefined,
       settings: canReadSettings ? settingsAlert : undefined
     }
   };

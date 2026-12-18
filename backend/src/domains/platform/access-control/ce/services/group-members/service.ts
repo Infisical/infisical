@@ -15,6 +15,9 @@ export type TGroupMemberService = {
     input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
     options?: TReadOptions
   ): Promise<GroupMember[]>;
+  // Every user of each group, pending ones included. A group with no users has no key. Reads the replica unless
+  // options say otherwise.
+  listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
   within(tx: TTransaction): TGroupMembersTransaction;
 };
 
@@ -27,6 +30,10 @@ export class GroupMemberService implements TGroupMemberService {
 
   findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }, options?: TReadOptions) {
     return this.groupMemberStore.findMembers(input, options);
+  }
+
+  listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions) {
+    return this.groupMemberStore.listUserIdsByGroupIds(groupIds, options);
   }
 
   within(tx: TTransaction): TGroupMembersTransaction {

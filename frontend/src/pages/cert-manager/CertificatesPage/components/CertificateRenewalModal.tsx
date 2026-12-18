@@ -36,6 +36,7 @@ import {
   CertSubjectAttributeType
 } from "@app/helpers/certificateConstants";
 import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePolicyGuidance";
+import { type RenewalFormData, renewalFormSchema } from "@app/helpers/certificateRenewalForm";
 import {
   buildRenewalFormDefaults,
   buildRenewalRequestAttributes,
@@ -55,7 +56,7 @@ import { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/type
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
-  getCaSignatureIncompatibilityReason,
+  getSignatureIncompatibilityReason,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -88,76 +89,9 @@ import { SubjectAttributesField } from "./SubjectAttributesField";
 import { usePolicyGuidance } from "./usePolicyGuidance";
 import { ValidityField } from "./ValidityField";
 
-const formSchema = z
-  .object({
-    keySource: z.nativeEnum(CertificateRenewalKeySource),
-    reissue: z.boolean().default(false),
-    csr: z.string().trim().optional(),
-    ttl: z.string().trim().min(1, "TTL is required"),
-    subjectAttributes: z
-      .array(
-        z.object({
-          type: z.nativeEnum(CertSubjectAttributeType),
-          value: z.string().trim().min(1, "Value is required")
-        })
-      )
-      .default([]),
-    subjectAltNames: z
-      .array(
-        z.object({
-          type: z.nativeEnum(CertSubjectAlternativeNameType),
-          value: z.string().trim().min(1, "Value is required")
-        })
-      )
-      .default([]),
-    basicConstraints: z
-      .object({
-        isCA: z.boolean().default(false),
-        pathLength: z.number().min(0).nullable().optional()
-      })
-      .default({ isCA: false }),
-    signatureAlgorithm: z.string().optional(),
-    keyAlgorithm: z.string().optional(),
-    keyUsages: z.record(z.boolean().optional()).default({}),
-    extendedKeyUsages: z.record(z.boolean().optional()).default({}),
-    customExtensions: z
-      .array(
-        z.object({ oid: z.string().trim(), value: z.string(), critical: z.boolean().optional() })
-      )
-      .default([]),
-    renewsFromStoredCsr: z.boolean().default(false)
-  })
-  .superRefine((data, ctx) => {
-    if (data.keySource === CertificateRenewalKeySource.Csr && !data.csr) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["csr"],
-        message: "A certificate signing request is required"
-      });
-    }
-    if (data.keySource !== CertificateRenewalKeySource.Csr && !data.renewsFromStoredCsr) {
-      if (!data.signatureAlgorithm) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["signatureAlgorithm"],
-          message: "Signature algorithm is required"
-        });
-      }
-      if (data.keySource === CertificateRenewalKeySource.New && !data.keyAlgorithm) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["keyAlgorithm"],
-          message: "Key algorithm is required"
-        });
-      }
-    }
-  });
-
-const externalTemplateFormSchema = formSchema.innerType().omit({ ttl: true }).extend({
+const externalTemplateFormSchema = renewalFormSchema.innerType().omit({ ttl: true }).extend({
   ttl: z.string().trim().optional()
 });
-
-export type RenewalFormData = z.infer<typeof formSchema>;
 
 type RenewalStepKey = "setup" | "csr" | "storedCsr" | "subject" | "options" | "extensions";
 
@@ -483,11 +417,9 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
     formState: { isSubmitting }
   } = useForm<RenewalFormData>({
     resolver: (values, context, options) =>
-      zodResolver(isExternalTemplateProfileRef.current ? externalTemplateFormSchema : formSchema)(
-        values,
-        context,
-        options
-      ),
+      zodResolver(
+        isExternalTemplateProfileRef.current ? externalTemplateFormSchema : renewalFormSchema
+      )(values, context, options),
     defaultValues: {
       keySource: CertificateRenewalKeySource.New,
       reissue: false,
@@ -592,10 +524,16 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
   // and the field asking again beats posting one the CA is guaranteed to reject.
   useEffect(() => {
     if (!isOpen || !watchedSignatureAlgorithm) return;
-    if (getCaSignatureIncompatibilityReason(watchedSignatureAlgorithm, caKeyAlgorithm)) {
+    if (
+      getSignatureIncompatibilityReason(
+        watchedSignatureAlgorithm,
+        caKeyAlgorithm,
+        watchedKeyAlgorithm
+      )
+    ) {
       setValue("signatureAlgorithm", "");
     }
-  }, [isOpen, watchedSignatureAlgorithm, caKeyAlgorithm, setValue]);
+  }, [isOpen, watchedSignatureAlgorithm, caKeyAlgorithm, watchedKeyAlgorithm, setValue]);
 
   const selectableSubjectAttributeTypes = useMemo(
     () =>
@@ -759,6 +697,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
   const [isSeeded, setIsSeeded] = useState(false);
   const seededCertificateIdRef = useRef<string | null>(null);
   const seededTtlRef = useRef("");
+  const seededKeyAlgorithmRef = useRef<string | undefined>(undefined);
   const newOrderTtlRef = useRef("");
   useEffect(() => {
     if (!isOpen) {
@@ -777,6 +716,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
     seededCertificateIdRef.current = certificate.id;
     const renewalDefaults = buildRenewalFormDefaults(certificate, constraints, renewalPreview);
     seededTtlRef.current = renewalDefaults.ttl ?? "";
+    seededKeyAlgorithmRef.current = renewalDefaults.keyAlgorithm;
     newOrderTtlRef.current = "";
     // Seed the rows the policy requires so they are visible as fields from the start.
     const seeded = withRequiredRows(
@@ -990,7 +930,12 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
                 label="Key pair"
                 idPrefix="key-source"
                 value={value}
-                onChange={onChange}
+                onChange={(nextKeySource) => {
+                  onChange(nextKeySource);
+                  if (nextKeySource === CertificateRenewalKeySource.Reuse) {
+                    setValue("keyAlgorithm", seededKeyAlgorithmRef.current);
+                  }
+                }}
                 options={keySourceOptions}
               />
             )}
@@ -1138,6 +1083,8 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
             availableSignatureAlgorithms={selectableSignatureAlgorithms}
             availableKeyAlgorithms={selectableKeyAlgorithms}
             caKeyAlgorithm={caKeyAlgorithm}
+            isExternalCa={profile?.certificateAuthority?.isExternal}
+            requiredKeyUsages={constraints.requiredKeyUsages}
             keyAlgorithmDisabledReason={
               keySource === CertificateRenewalKeySource.Reuse
                 ? "The key algorithm is fixed while the existing key pair is reused."
@@ -1163,6 +1110,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
                   namePrefix="keyUsages"
                   options={selectableKeyUsages}
                   requiredUsages={constraints.requiredKeyUsages}
+                  keyAlgorithm={watchedKeyAlgorithm}
                 />
               </div>
               <div>

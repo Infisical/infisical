@@ -1,8 +1,7 @@
 import { isAxiosError } from "axios";
 
+import type { CopySecretsSource } from "@app/helpers/copySecrets.types";
 import type { TSecretMetadataPage } from "@app/hooks/api/dashboard/types";
-
-import type { CopySecretsSource } from "./copySecrets.types";
 
 export type CopySecretsErrorKind = "unauthorized" | "forbidden" | "unknown";
 

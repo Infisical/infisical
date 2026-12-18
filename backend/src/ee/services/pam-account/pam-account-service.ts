@@ -7,6 +7,13 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -14,10 +21,6 @@ import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/mo
 import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TMfaFactorService, TMfaSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -26,14 +29,12 @@ import { logger } from "@app/lib/logger";
 import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { testBuiltConnectionWithGateway } from "../gateway-v2/gateway-v2-fns";
 import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
 import {
   HEARTBEAT_PAUSED_FOR_ROUTING_CHANGE,
@@ -60,6 +61,7 @@ import {
   PamProductRole,
   PamSessionStatus
 } from "../pam/pam-enums";
+import { testBuiltConnectionWithGateway } from "../pam/pam-gateway-fns";
 import { enforceMfa } from "../pam/pam-mfa";
 import {
   accountAccessAllows,
@@ -134,18 +136,18 @@ type TPamAccountServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne" | "find">;
-  gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "findHealthyGatewaysByPoolId">;
-  gatewayV2Service: Pick<
-    TGatewayV2ServiceFactory,
-    "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "listGatewaysByIds">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails" | "withProxy" | "agent"
   >;
   eventBusService: Pick<TEventBusService, "publish">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "listHealthyGateways">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertGatewayBindingInOrg" | "assertIndividualGatewayAllowed"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   pamAccessRequestService: Pick<
     TPamAccessRequestServiceFactory,
     | "getAccessStatusBatch"
@@ -226,11 +228,11 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     projectPermissionService,
     pamPermissionService,
     kmsDataKeyService,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService,
-    gatewayPoolService,
-    gatewayPoolMembershipDAL,
-    gatewayV2DAL,
+    gatewayRoutingService,
+    gatewayAttachService,
+    gatewayReadService,
     licenseService,
     instanceConfigService
   } = deps;
@@ -302,7 +304,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const poolDegraded = new Map<string, boolean>();
     await Promise.all(
       poolIds.map(async (poolId) => {
-        const healthy = await gatewayPoolMembershipDAL.findHealthyGatewaysByPoolId(poolId);
+        const healthy = await gatewayRoutingService.listHealthyGateways(poolId);
         poolDegraded.set(
           poolId,
           healthy.some((gateway) => !supportsMasking(gateway))
@@ -313,7 +315,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const directIds = [...new Set(candidates.filter((c) => c.enabled && c.gatewayId).map((c) => c.gatewayId!))];
     const unsupported = new Set(
       directIds.length
-        ? (await gatewayV2DAL.find({ orgId, $in: { id: directIds } }))
+        ? (await gatewayReadService.listGatewaysByIds({ orgId, gatewayIds: directIds }))
             .filter((g) => !supportsMasking(g))
             .map((g) => g.id)
         : []
@@ -651,14 +653,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       return true;
     }
 
-    await gatewayPoolService.assertGatewayBindingInOrg({
+    await gatewayAttachService.assertGatewayBindingInOrg({
       gatewayId: gateway.gatewayId ?? gateway.templateGatewayId,
       gatewayPoolId: gateway.gatewayPoolId ?? gateway.templateGatewayPoolId,
       orgId
     });
 
     const effectiveGatewayId = gateway.gatewayId ?? gateway.templateGatewayId;
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: effectiveGatewayId,
       gatewayPoolId: effectiveGatewayId ? null : (gateway.gatewayPoolId ?? gateway.templateGatewayPoolId)
     });
@@ -667,7 +669,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       throw new BadRequestError({ message: "A gateway must be attached to this account." });
     }
 
-    const attachedGateway = await gatewayV2DAL.findOne({ id: gatewayId });
+    const attachedGateway = await gatewayReadService.findGatewayById({ gatewayId });
     const capabilities = attachedGateway?.capabilities as {
       supported_account_types?: string[];
       clickhouseNativeProtocol?: boolean;
@@ -690,7 +692,12 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     });
     if (!test) return false;
 
-    const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);
+    const result = await testBuiltConnectionWithGateway(
+      test,
+      gatewayId,
+      gatewayConnectionService,
+      CONNECTION_TEST_TIMEOUT_MS
+    );
 
     // a null result means the gateway couldn't be reached (offline / pre-protocol) — skip rather than block
     if (result && !result.ok) {
@@ -716,6 +723,11 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     skipConnectionTest,
     actor: ctx
   }: TCreatePamAccountDTO & TActorInput) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+
     const permission = await checkFolder(folderId, projectId, ctx);
     permission.assert({
       action: PamResourcePermissionActions.CreateAccounts,
@@ -746,11 +758,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Failed to create PAM account due to plan limit reached. Upgrade plan to add more PAM accounts."
         });
       }
-    }
-
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
 
     const resourceLimits = resourceLimitsForPlan(plan);
@@ -1262,7 +1269,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             actorId: ctx.principal.id,
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             eventBusService,
             tx
           });
@@ -1458,6 +1465,10 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
 
     await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.EditAccounts, ctx);
+
+    if (account.accountType !== PamAccountType.SSH) {
+      throw new BadRequestError({ message: "SSH certificate authorities are only available for SSH accounts" });
+    }
 
     const existing = parseInternalMetadata(
       account.accountType as PamAccountType,

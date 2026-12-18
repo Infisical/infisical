@@ -13,6 +13,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgKmipServerPermissionActions,
   OrgPermissionSubjects
@@ -30,7 +31,7 @@ import { CreateKmipServerDialog } from "./create-server-dialog";
 import { DeleteKmipServerDialog } from "./server-dialogs";
 import { KMIP_SERVER_DOCS, kmipLinks } from "./shared";
 
-export const KmipServersPage = () => {
+const KmipServersPageContent = () => {
   const orgId = useOrgId();
   const go = useGo();
   const kmip = useV4Adapter("kmip");
@@ -188,3 +189,10 @@ export const KmipServersPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipServersPage = () => (
+  <>
+    <PageTitle title="KMIP servers" />
+    <KmipServersPageContent />
+  </>
+);

@@ -12,6 +12,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { OrgMembershipRole } from "@app/helpers/roles";
@@ -78,14 +79,12 @@ export const OrganizationsTab = () => {
       grow: true,
       text: (organization) => organization.name,
       render: (organization) => (
-        <Button
-          variant="link"
-          underline="hover"
+        <RowButton
           title={organization.name || undefined}
           onClick={() => setViewingId(organization.id)}
         >
           {organization.name || <Muted>Not set</Muted>}
-        </Button>
+        </RowButton>
       )
     },
     {
@@ -175,7 +174,6 @@ export const OrganizationsTab = () => {
         getRowId={(organization) => organization.id}
         rowLabel={(organization) => organization.name}
         rowActions={rowActions}
-        onRowActivate={(organization) => setViewingId(organization.id)}
         empty={
           debouncedSearch ? (
             <NoResultsState

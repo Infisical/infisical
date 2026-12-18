@@ -31,6 +31,7 @@ import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { isInfisicalCloud } from "@app/helpers/platform";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
@@ -72,7 +73,7 @@ const upgradeDescriptions: Record<string, string> = {
   "Admin SSO Bypass": "Allow organization admins to sign in without single sign-on."
 };
 
-type SettingKey = EnforceAuthType | "bypass" | "mfaTrust";
+type SettingKey = EnforceAuthType | "bypass" | "mfaTrust" | "trustSsoEmails";
 
 const SettingRow = ({
   id,
@@ -171,12 +172,18 @@ export const EnforcementSection = ({
     if (!currentOrg?.id || !enforcementTypeInModal) return;
     setConfirmPending(true);
     try {
-      if (bypassEnabledInModal && !currentOrg.bypassOrgAuthEnabled) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: true });
-      }
+      // One request, so a rejected enforcement does not leave bypass switched on.
+      const bypassChange =
+        bypassEnabledInModal && !currentOrg.bypassOrgAuthEnabled
+          ? { bypassOrgAuthEnabled: true }
+          : {};
 
       if (enforcementTypeInModal === EnforceAuthType.SAML) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level SAML SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -185,7 +192,11 @@ export const EnforcementSection = ({
         window.open(`/api/v1/sso/redirect/saml2/organizations/${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.GOOGLE) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          googleSsoAuthEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level Google SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -194,13 +205,30 @@ export const EnforcementSection = ({
         window.open(`/api/v1/sso/redirect/google?org_slug=${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.LDAP) {
-        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
         saved("Successfully enabled org-level LDAP enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
         setEnforcementTypeInModal(null);
         await logout.mutateAsync();
         window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
+        window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.OIDC) {
+        await updateSsoSettings.mutateAsync({
+          orgId: currentOrg.id,
+          authEnforced: true,
+          ...bypassChange
+        });
+        saved("Successfully enabled org-level OIDC SSO enforcement");
+        setConfirmPending(false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+        await logout.mutateAsync();
+        window.open(`/api/v1/sso/oidc/login?orgSlug=${currentOrg.slug}`);
         window.close();
       }
     } catch (error) {
@@ -268,13 +296,14 @@ export const EnforcementSection = ({
       openUpgrade("OIDC SSO", "Enterprise");
       return;
     }
+    if (value) {
+      setBypassEnabledInModal(true);
+      setEnforcementTypeInModal(EnforceAuthType.OIDC);
+      return;
+    }
     await runSetting(type, async () => {
       await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
-      saved(`Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`);
-      if (value) {
-        await logout.mutateAsync();
-        window.close();
-      }
+      saved("Successfully disabled org-level OIDC SSO enforcement");
     });
   };
 
@@ -305,6 +334,14 @@ export const EnforcementSection = ({
         ssoMfaTrust: value ? SsoMfaTrust.Signal : SsoMfaTrust.None
       });
       saved(`Successfully ${value ? "enabled" : "disabled"} IdP MFA trust`);
+    });
+  };
+
+  const handleTrustSsoEmailsToggle = async (value: boolean) => {
+    if (!currentOrg?.id) return;
+    await runSetting("trustSsoEmails", async () => {
+      await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, trustSsoEmails: value });
+      saved(`Successfully ${value ? "enabled" : "disabled"} skipping email verification`);
     });
   };
 
@@ -428,6 +465,17 @@ export const EnforcementSection = ({
             disabledReason={restricted}
             onChange={handleMfaTrustToggle}
           />
+          {!isInfisicalCloud() && (
+            <SettingRow
+              id="trust-sso-emails"
+              title="Skip email verification"
+              description="Members signing in through SAML or OIDC for the first time aren't sent a verification code. Turn this on only if your identity provider verifies every email address it sends."
+              checked={currentOrg?.trustSsoEmails ?? false}
+              pending={pendingKey === "trustSsoEmails"}
+              disabledReason={restricted}
+              onChange={handleTrustSsoEmailsToggle}
+            />
+          )}
         </FieldGroup>
       </Card>
 
@@ -479,7 +527,7 @@ export const EnforcementSection = ({
           </Stack>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
             <Button loading={confirmPending} onClick={handleEnforceSsoConfirm}>
               Enable enforcement

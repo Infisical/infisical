@@ -15,7 +15,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import { RowLink } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -37,6 +37,7 @@ import type {
 } from "@app/hooks/api/ca/types";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
+import { failed, saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, projectPermission } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -46,7 +47,7 @@ import { CertManagerNotSetUp, shortDate } from "../components/certificate";
 import { CreateCaSheet } from "./create-ca-sheet";
 import { ExternalCaSheet } from "./external-ca-sheet";
 import { InstallCaCertificateSheet } from "./install/install-certificate-sheet";
-import { CA_DOCS, caBlock, useCaScope } from "./scope";
+import { CA_DOCS, caBlock, caDeleteBlock, useCaScope } from "./scope";
 import {
   CaCertificateDialog,
   type CaStatusChange,
@@ -187,7 +188,7 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       const installBlocked = block(ProjectPermissionCertificateAuthorityActions.Create, ca.name);
       const readBlocked = block(ProjectPermissionCertificateAuthorityActions.Read, ca.name);
       const editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-      const deleteBlocked = block(ProjectPermissionCertificateAuthorityActions.Delete, ca.name);
+      const deleteBlocked = caDeleteBlock(permission, ca);
       return (
         <>
           {pending ? (
@@ -313,7 +314,9 @@ const externalSortKey = (ca: TUnifiedCertificateAuthority, columnId: string) =>
 
 const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
-  const { data, isPending } = useV4Adapter("certificateAuthorities").useExternalCas();
+  const adapter = useV4Adapter("certificateAuthorities");
+  const { data, isPending } = adapter.useExternalCas();
+  const update = adapter.useUpdateCa();
   const list = useListState(data ?? [], externalText, externalSortKey);
   const quota = useCaQuotaGate("external");
   const [sheet, setSheet] = useState<{ ca?: TUnifiedCertificateAuthority }>();
@@ -321,6 +324,16 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [deleting, setDeleting] = useState<TUnifiedCertificateAuthority>();
   const block = (action: ProjectPermissionCertificateAuthorityActions, name?: string) =>
     caBlock(permission, action, name);
+
+  const toggleDeleteProtection = async (ca: TUnifiedCertificateAuthority) => {
+    const next = !ca.hasDeleteProtection;
+    try {
+      await update.mutateAsync({ id: ca.id, type: ca.type, hasDeleteProtection: next });
+      saved(`Delete protection turned ${next ? "on" : "off"} for ${ca.name}`);
+    } catch (error) {
+      failed("Could not update delete protection", error);
+    }
+  };
 
   const columns: DataTableColumn<TUnifiedCertificateAuthority>[] = [
     {
@@ -330,7 +343,14 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       sortable: true,
       grow: true,
       text: (ca) => ca.name,
-      render: (ca) => ca.name
+      render: (ca) => (
+        <RowButton
+          disabled={Boolean(block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name))}
+          onClick={() => setSheet({ ca })}
+        >
+          {ca.name}
+        </RowButton>
+      )
     },
     {
       id: "type",
@@ -365,7 +385,7 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
     ],
     renderMenu: (ca) => {
       const editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-      const deleteBlocked = block(ProjectPermissionCertificateAuthorityActions.Delete, ca.name);
+      const deleteBlocked = caDeleteBlock(permission, ca);
       return (
         <>
           {ca.status !== CaStatus.PENDING_CERTIFICATE && (
@@ -382,6 +402,13 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
               {ca.status === CaStatus.ACTIVE ? "Disable CA" : "Enable CA"}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem
+            disabledReason={editBlocked}
+            onSelect={() => toggleDeleteProtection(ca)}
+          >
+            <Icon name="shield-check" />
+            {ca.hasDeleteProtection ? "Turn off delete protection" : "Turn on delete protection"}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
@@ -433,9 +460,6 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           loadingRows={3}
           sort={list.sort}
           onSortChange={list.setSort}
-          onRowActivate={(ca) =>
-            !block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name) && setSheet({ ca })
-          }
           empty={
             list.filtered ? (
               <NoResultsState filters={list.hasFilters} onClear={list.clear} />

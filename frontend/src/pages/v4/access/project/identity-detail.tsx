@@ -241,7 +241,7 @@ const EditIdentityDialog = ({
         </form>
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? "Wait for the update to finish" : undefined}
             onClick={() => onOpenChange(false)}
           >

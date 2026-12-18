@@ -2,11 +2,14 @@ import * as x509 from "@peculiar/x509";
 import { webcrypto } from "crypto";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  HostScanCapability,
   importCertificateChains,
+  resolveScanConnection,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
@@ -16,6 +19,7 @@ import {
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
+  PkiDiscoveryType,
   PkiInstallationLocationType
 } from "./pki-discovery-types";
 
@@ -46,26 +50,97 @@ const request = {
 };
 
 const scanDeps = (admitted: boolean) => {
-  const keyStore = {
-    incrementByAndRefreshExpiryIfUnderLimit: vi.fn().mockResolvedValue(admitted ? 1 : -1),
-    decrementByOrDelete: vi.fn().mockResolvedValue(0)
+  const connectionAccessService = {
+    tryClaimJobSlot: vi.fn().mockResolvedValue(admitted),
+    releaseJobSlot: vi.fn().mockResolvedValue(undefined)
   };
-  const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue(null) };
-  return { keyStore, gatewayV2Service, deps: { keyStore, gatewayV2Service } as unknown as THostScanDeps };
+  const gatewayConnectionService = { getPlatformConnectionDetailsByGatewayId: vi.fn().mockResolvedValue(null) };
+  return {
+    connectionAccessService,
+    gatewayConnectionService,
+    deps: { connectionAccessService, gatewayConnectionService } as unknown as THostScanDeps
+  };
 };
 
 describe("scanHost", () => {
   test("gives up on a busy connection without reaching the gateway", async () => {
-    const { keyStore, gatewayV2Service, deps } = scanDeps(false);
+    const { connectionAccessService, gatewayConnectionService, deps } = scanDeps(false);
     await expect(scanHost(host, request, deps)).rejects.toThrow("The SSH connection is busy");
-    expect(gatewayV2Service.getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
-    expect(keyStore.decrementByOrDelete).not.toHaveBeenCalled();
+    expect(gatewayConnectionService.getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+    expect(connectionAccessService.releaseJobSlot).not.toHaveBeenCalled();
   });
 
   test("releases the connection slot when the scan fails", async () => {
-    const { keyStore, deps } = scanDeps(true);
+    const { connectionAccessService, deps } = scanDeps(true);
     await expect(scanHost(host, request, deps)).rejects.toBeInstanceOf(NotFoundError);
-    expect(keyStore.decrementByOrDelete).toHaveBeenCalledTimes(1);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("resolveScanConnection", () => {
+  test("routes through the gateway of the same read its credentials come from", async () => {
+    const orgId = "a0f1e2d3-c4b5-4a69-8778-695a4b3c2d1e";
+    const cached = {
+      id: host.connectionId,
+      orgId,
+      app: AppConnectionProvider.Kubernetes,
+      name: "cluster",
+      gatewayId: "gateway-a",
+      gatewayPoolId: null
+    };
+    const revealed = { ...cached, gatewayId: "gateway-b", credentials: { token: "token-for-b" } };
+    const findGatewayById = vi.fn(({ gatewayId }: { gatewayId: string }) =>
+      Promise.resolve({ id: gatewayId, name: gatewayId, capabilities: { kubernetesCertificateScan: true } })
+    );
+    const deps = {
+      connectionAccessService: { reveal: vi.fn().mockResolvedValue(revealed) },
+      gatewayReadService: { findGatewayById }
+    } as unknown as THostScanDeps;
+
+    const resolved = await resolveScanConnection<{ token: string }>(
+      cached as unknown as Parameters<typeof resolveScanConnection>[0],
+      orgId,
+      {
+        discoveryType: PkiDiscoveryType.Kubernetes,
+        label: "Kubernetes",
+        app: AppConnectionProvider.Kubernetes,
+        capability: HostScanCapability.KubernetesCertificateScan
+      },
+      deps
+    );
+
+    expect(resolved.credentials).toEqual({ token: "token-for-b" });
+    expect(resolved.gateway.gatewayId).toBe("gateway-b");
+    expect(resolved.connection.gatewayId).toBe("gateway-b");
+    expect(findGatewayById).toHaveBeenCalledWith({ gatewayId: "gateway-b" });
+  });
+
+  test("refuses a connection from another org without decrypting it", async () => {
+    const reveal = vi.fn();
+    const deps = { connectionAccessService: { reveal } } as unknown as THostScanDeps;
+    const foreign = {
+      id: host.connectionId,
+      orgId: "other-org",
+      app: AppConnectionProvider.Kubernetes,
+      name: "cluster",
+      gatewayId: "gateway-a",
+      gatewayPoolId: null
+    };
+
+    await expect(
+      resolveScanConnection(
+        foreign as unknown as Parameters<typeof resolveScanConnection>[0],
+        "a0f1e2d3-c4b5-4a69-8778-695a4b3c2d1e",
+        {
+          discoveryType: PkiDiscoveryType.Kubernetes,
+          label: "Kubernetes",
+          app: AppConnectionProvider.Kubernetes,
+          capability: HostScanCapability.KubernetesCertificateScan
+        },
+        deps
+      )
+    ).rejects.toThrow("no longer exists");
+    expect(reveal).not.toHaveBeenCalled();
   });
 });
 

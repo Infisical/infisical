@@ -28,12 +28,12 @@ import {
   useServerConfig
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { chunkByCount } from "@app/helpers/parseNestedJson";
 import { useCreateWsTag, useGetWsTags, useUpdateSecretBatch } from "@app/hooks/api";
 import { ProjectEnv } from "@app/hooks/api/projects/types";
 import { SecretType, SecretV3RawSanitized } from "@app/hooks/api/secrets/types";
 import { slugSchema } from "@app/lib/schemas";
 
-import { chunkByCount } from "../../../SecretDropzone/parseNestedJson";
 import { BulkSelectionTable } from "../BulkSelectionTable";
 
 const formSchema = z.object({
@@ -271,7 +271,9 @@ const BulkTagDialogContent = ({
         <DialogTitle>Bulk Tag Secrets</DialogTitle>
         <DialogDescription>
           Apply tags to {selectedSecretCount} selected secret{selectedSecretCount !== 1 ? "s" : ""}{" "}
-          across all environments.
+          {visibleEnvs.length === 1
+            ? `in ${visibleEnvs[0].name}.`
+            : "in each environment marked Tag below."}
         </DialogDescription>
       </DialogHeader>
       {selectedResources.length > 0 && (

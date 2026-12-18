@@ -5,7 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { decodeBase64 } from "@app/components/utilities/cryptography/crypto";
 import {
   Button,
@@ -84,9 +84,8 @@ const DecryptForm = ({ cmek, cmekDecrypt }: FormProps) => {
     setPlaintext(shouldDecode ? Buffer.from(decodeBase64(text)).toString("utf8") : text);
   }, [shouldDecode]);
 
-  const handleCopyToClipboard = () => {
-    navigator.clipboard.writeText(plaintext ?? "");
-
+  const handleCopyToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(plaintext ?? ""))) return;
     setCopyCipherText("Copied to Clipboard");
   };
 

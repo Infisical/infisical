@@ -1,11 +1,11 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
+  AppConnectionProvider,
   assertKnownHostKeysAreNegotiable,
   parseKnownHostKeys
-} from "@app/services/app-connection/ssh/ssh-host-key-fns";
+} from "@app/domains/platform/app-connections/ce/module";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
@@ -30,7 +30,7 @@ import {
   UpdatePkiSyncFiltersField
 } from "@app/services/pki-sync/pki-sync-schemas";
 
-import { LINUX_SERVER_NAMING } from "./linux-server-pki-sync-constants";
+import { LINUX_SERVER_DEFAULT_EXPORT_FORMAT, LINUX_SERVER_NAMING } from "./linux-server-pki-sync-constants";
 
 const PATH_TRAVERSAL = new RE2("(^|/)\\.\\.(/|$)");
 // A 3- or 4-digit octal file mode, optionally with a leading zero (e.g. "640", "0640").
@@ -70,7 +70,7 @@ export const LinuxServerPkiSyncOptionsSchema = z.object({
   canRemoveCertificates: z.boolean().default(false),
   includeRootCa: z.boolean().default(false),
   includePrivateKey: z.boolean().default(true),
-  exportFormat: z.nativeEnum(PkiSyncExportFormat).default(PkiSyncExportFormat.Pem),
+  exportFormat: z.nativeEnum(PkiSyncExportFormat).default(LINUX_SERVER_DEFAULT_EXPORT_FORMAT),
   pemCertificateExtension: z.nativeEnum(PemCertificateExtension).default(PemCertificateExtension.Pem),
   combineCertificateChain: z.boolean().default(false),
   keystoreAlias: KeystoreAliasSchema,
@@ -177,8 +177,8 @@ export const UpdateLinuxServerPkiSyncSchema = z.object({
 
 export const LinuxServerPkiSyncListItemSchema = z.object({
   name: z.literal("Linux Server"),
-  connection: z.literal(AppConnection.SSH),
-  additionalConnections: z.literal(AppConnection.LDAP).array().optional(),
+  connection: z.literal(AppConnectionProvider.SSH),
+  additionalConnections: z.literal(AppConnectionProvider.LDAP).array().optional(),
   destination: z.literal(PkiSync.LinuxServer),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

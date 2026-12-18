@@ -9,7 +9,7 @@ import {
   XIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -145,8 +145,8 @@ export const UserDetailsSection = ({ membershipId, handlePopUpOpen }: Props) => 
               <Tooltip hoverable delayDuration={50}>
                 <TooltipTrigger asChild>
                   <IconButton
-                    onClick={() => {
-                      navigator.clipboard.writeText(membership.user.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(membership.user.id))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"
@@ -182,8 +182,8 @@ export const UserDetailsSection = ({ membershipId, handlePopUpOpen }: Props) => 
                   <Tooltip hoverable delayDuration={50}>
                     <TooltipTrigger asChild>
                       <IconButton
-                        onClick={() => {
-                          navigator.clipboard.writeText(membership.user.email!);
+                        onClick={async () => {
+                          if (!(await copyToClipboardOrNotify(membership.user.email!))) return;
                           setCopyEmail("Copied");
                         }}
                         variant="ghost"

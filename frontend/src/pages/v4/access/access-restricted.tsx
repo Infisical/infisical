@@ -10,7 +10,13 @@ import { HalftoneFill } from "@infisical/cipher/ui/halftone";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 
-import { permissionLabel, type MissingPermission } from "./missing-permission";
+import { formatPermissionRequest } from "@app/helpers/permissionRequest";
+
+import {
+  type MissingPermission,
+  permissionLabel,
+  permissionRequestEntry
+} from "./missing-permission";
 import { saved } from "./toast";
 
 import styles from "./access-restricted.module.css";
@@ -75,9 +81,9 @@ export const AccessRestricted = ({
               </dl>
               <CopyButton
                 iconOnly
-                label={`Copy ${noun}`}
-                value={labels.map((label) => `${label.action} on ${label.subject}`).join("\n")}
-                onCopy={() => saved(`Missing ${noun} copied`)}
+                label="Copy request"
+                value={formatPermissionRequest(missing.map(permissionRequestEntry))}
+                onCopy={() => saved("Request copied")}
               />
             </div>
           )}

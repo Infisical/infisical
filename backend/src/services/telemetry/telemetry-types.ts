@@ -1,4 +1,6 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import type { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
   AgentVaultMemberType,
@@ -24,7 +26,6 @@ import {
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
-import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   SecretScanningDataSource,
@@ -34,7 +35,6 @@ import {
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import { WebhookType } from "@app/services/webhook/webhook-types";
@@ -384,6 +384,8 @@ export type TTelemetryInstanceStatsEvent = {
     proxiedServicesUsedLast7Days: number;
     agentVaultProxies: number;
     activeAgentVaultProxies: number;
+    agentVaultMcpGateways: number;
+    activeAgentVaultMcpGateways: number;
     agentVaultAccessBundles: number;
     agentVaultServices: number;
     integrationBreakdown: Record<string, number>;
@@ -760,7 +762,7 @@ export type TAppConnectionCreatedEvent = {
   event: PostHogEventTypes.AppConnectionCreated;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
     method: string;
   };
 };
@@ -769,7 +771,7 @@ export type TAppConnectionDeletedEvent = {
   event: PostHogEventTypes.AppConnectionDeleted;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
   };
 };
 
@@ -999,7 +1001,7 @@ export type TResourceAuthMethodEvent = {
     resourceType: "gateway";
     resourceId: string;
     orgId: string;
-    method: TSettableAuthMethod;
+    method: `${TSettableAuthMethod}`;
   };
 };
 
@@ -2068,7 +2070,7 @@ export type TAppConnectionUpdatedEvent = {
   event: PostHogEventTypes.AppConnectionUpdated;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
   };
 };
 
@@ -2220,6 +2222,19 @@ export type TAgentVaultOauthVariableConnectedEvent = {
   properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
+// Backend-owned: a machine identity's request to a variables route that succeeded. Finds the scripts that still read
+// or write variables before they are removed. operation: the route's operationId.
+export type TAgentVaultVariableApiCalledEvent = {
+  event: PostHogEventTypes.AgentVaultVariableApiCalled;
+  properties: TAgentVaultEventBase & { operation: string };
+};
+
+// Backend-owned: a text or personal variable create refused because its project has no text variables.
+export type TAgentVaultVariableCreateRefusedEvent = {
+  event: PostHogEventTypes.AgentVaultVariableCreateRefused;
+  properties: TAgentVaultEventBase & { scope: string };
+};
+
 export type TAgentVaultVariableUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableUpdated;
   properties: TAgentVaultEventBase & {
@@ -2335,6 +2350,10 @@ export type TAgentVaultSessionCreatedEvent = {
     metadataCount: number;
     ttlSeconds: number | null;
     isOnBehalfOfUser: boolean;
+    // "token" when minted, "app" when an app signed in through an MCP gateway.
+    source: string;
+    // For an "app" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
+    clientKey: string | null;
   };
 };
 
@@ -2383,6 +2402,31 @@ export type TAgentVaultProxyAccessRevokedEvent = {
 export type TAgentVaultProxyTokenRotatedEvent = {
   event: PostHogEventTypes.AgentVaultProxyTokenRotated;
   properties: TAgentVaultEventBase & { proxyId: string };
+};
+
+export type TAgentVaultMcpGatewayCreatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayCreated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayUpdatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayUpdated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean };
+};
+
+export type TAgentVaultMcpGatewayDeletedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayDeleted;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayAccessRevokedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayAccessRevoked;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayTokenRotatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayTokenRotated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
 };
 
 // Sent per upload link a proxy is given, and aggregated (POSTHOG_AGGREGATED_EVENTS), so bytes and records sum per org.
@@ -2458,6 +2502,8 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
   | TAgentVaultOauthVariableConnectedEvent
+  | TAgentVaultVariableApiCalledEvent
+  | TAgentVaultVariableCreateRefusedEvent
   | TAgentVaultSkillCreatedEvent
   | TAgentVaultSkillVersionPublishedEvent
   | TAgentVaultSkillDeletedEvent
@@ -2480,6 +2526,11 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultProxyDeletedEvent
   | TAgentVaultProxyAccessRevokedEvent
   | TAgentVaultProxyTokenRotatedEvent
+  | TAgentVaultMcpGatewayCreatedEvent
+  | TAgentVaultMcpGatewayUpdatedEvent
+  | TAgentVaultMcpGatewayDeletedEvent
+  | TAgentVaultMcpGatewayAccessRevokedEvent
+  | TAgentVaultMcpGatewayTokenRotatedEvent
   | TAgentVaultSessionLogChunkAcceptedEvent
   | TAgentVaultProductMemberAddedEvent
   | TAgentVaultProductMemberUpdatedEvent

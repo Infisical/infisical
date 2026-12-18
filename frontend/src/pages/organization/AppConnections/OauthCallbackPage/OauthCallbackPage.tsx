@@ -35,6 +35,7 @@ import { FormDataMap } from "./OauthCallbackPage.types";
 const formDataStorageFieldMap: Partial<Record<AppConnection, string>> = {
   [AppConnection.GitHub]: GITHUB_CONNECTION_FORM_STORAGE_KEY,
   [AppConnection.GitHubRadar]: "githubRadarConnectionFormData",
+  [AppConnection.GitHubIac]: "githubIacConnectionFormData",
   [AppConnection.GitLab]: "gitlabConnectionFormData",
   [AppConnection.AzureKeyVault]: "azureKeyVaultConnectionFormData",
   [AppConnection.AzureAppConfiguration]: "azureAppConfigurationConnectionFormData",
@@ -568,6 +569,57 @@ export const OAuthCallbackPage = () => {
       connection
     };
   }, []);
+  const handleGitHubIac = useCallback(async () => {
+    const formData = getFormData(AppConnection.GitHubIac);
+    if (formData === null) return null;
+
+    clearState(AppConnection.GitHubIac);
+
+    const { connectionId, name, description, returnUrl, projectId } = formData;
+
+    let connection: TAppConnection;
+
+    try {
+      if (connectionId) {
+        connection = await updateAppConnection.mutateAsync({
+          app: AppConnection.GitHubIac,
+          connectionId,
+          credentials: {
+            code: code as string,
+            installationId: installationId as string
+          }
+        });
+      } else {
+        connection = await createAppConnection.mutateAsync({
+          app: AppConnection.GitHubIac,
+          name,
+          description,
+          method: GitHubConnectionMethod.App,
+          projectId,
+          credentials: {
+            code: code as string,
+            installationId: installationId as string
+          }
+        });
+      }
+    } catch {
+      navigate({
+        to: returnUrl,
+        params: {
+          projectId
+        }
+      });
+      return null;
+    }
+
+    return {
+      connectionId,
+      returnUrl,
+      appConnectionName: formData.app,
+      projectId,
+      connection
+    };
+  }, []);
 
   const handleHeroku = useCallback(async () => {
     const formData = getFormData(AppConnection.Heroku);
@@ -706,6 +758,8 @@ export const OAuthCallbackPage = () => {
           data = await handleGitHub();
         } else if (appConnection === AppConnection.GitHubRadar) {
           data = await handleGitHubRadar();
+        } else if (appConnection === AppConnection.GitHubIac) {
+          data = await handleGitHubIac();
         } else if (appConnection === AppConnection.GitLab) {
           data = await handleGitLab();
         } else if (appConnection === AppConnection.AzureKeyVault) {

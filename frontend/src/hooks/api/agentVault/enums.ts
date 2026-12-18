@@ -108,6 +108,28 @@ export enum AgentVaultSessionScope {
   All = "all"
 }
 
+/** How a session was created: minted with a session token, or by an app signing in through an MCP gateway. */
+export enum AgentVaultSessionSource {
+  Token = "token",
+  App = "app"
+}
+
+/** Why the MCP gateway's approval page can't offer Allow yet. */
+export enum AgentVaultMcpAuthorizationRefusal {
+  NotInOrg = "not-in-org",
+  ChooseOrg = "choose-org",
+  SwitchOrg = "switch-org",
+  NotAMember = "not-a-member",
+  SubOrg = "sub-org",
+  AppNotAllowed = "app-not-allowed"
+}
+
+/** Whether an app can use a service through an MCP gateway. */
+export enum AgentVaultMcpAvailability {
+  Available = "available",
+  UnsupportedTransport = "unsupportedTransport"
+}
+
 /** Which users a machine identity can start sessions on behalf of. */
 export enum AgentVaultDelegationScope {
   AllMembers = "all-members",
@@ -170,4 +192,13 @@ export enum AgentVaultLlmUnknownUsageReason {
   Incomplete = "incomplete",
   Compressed = "compressed",
   Unrecognized = "unrecognized"
+}
+
+// Kinds of value the server knows how to find. It expands each into patterns before the proxy sees it.
+export enum AgentVaultResponseMaskingPreset {
+  Email = "email",
+  IpAddress = "ip-address",
+  PhoneNumber = "phone-number",
+  CreditCard = "credit-card",
+  Jwt = "jwt"
 }

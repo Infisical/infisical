@@ -34,8 +34,8 @@ const buildService = () => {
     pkiApplicationProfileDAL: { find: vi.fn(async () => []) },
     pkiSubscriberDAL: {},
     pkiApplicationDAL: { findById: vi.fn(async () => ({ id: APPLICATION_ID, name: "web" })) },
-    appConnectionService: {
-      validateAppConnectionUsageById: vi.fn(async () => ({ id: CONNECTION_ID, orgId: "org", app: "chef" }))
+    connectionAccessService: {
+      connectForProject: vi.fn(async () => ({ id: CONNECTION_ID, orgId: "org", app: "chef" }))
     },
     projectPermissionService: {},
     applicationPermissionService: {

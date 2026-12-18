@@ -1,6 +1,6 @@
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { computePkceChallenge } from "@app/lib/auth/oauth";
+import { computePkceChallenge, OauthProductResource } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "./oauth-grant-refused-error";
@@ -22,6 +22,9 @@ export type TAuthorizationCodeRecord = {
   // Recognized OauthScope values only, resolved at consent so redemption doesn't re-parse the raw request.
   scopes?: string[];
   resource?: string;
+  // Set only for a resource a product serves; absent means Infisical's own MCP server (or no resource). A pod of a
+  // release before this field drops it, which is why a refresh takes the kind from the session's recorded grant.
+  resourceKind?: OauthProductResource;
 };
 
 export type TAuthorizationCodeIssue = Omit<TAuthorizationCodeRecord, "scopes"> & { scopes: string[] };
@@ -46,7 +49,8 @@ export class AuthorizationCode {
     private readonly codeChallenge: string | undefined,
     private readonly codeChallengeMethod: "S256" | undefined,
     private readonly grantedScopes: string[] | undefined,
-    readonly resource: string | undefined
+    readonly resource: string | undefined,
+    readonly resourceKind: OauthProductResource | undefined
   ) {}
 
   static issue(grant: TAuthorizationCodeIssue): AuthorizationCode {
@@ -124,7 +128,8 @@ export class AuthorizationCode {
       codeChallenge: this.codeChallenge,
       codeChallengeMethod: this.codeChallengeMethod,
       scopes: this.grantedScopes ? [...this.grantedScopes] : undefined,
-      resource: this.resource
+      resource: this.resource,
+      resourceKind: this.resourceKind
     };
   }
 
@@ -143,7 +148,8 @@ export class AuthorizationCode {
       record.codeChallenge,
       record.codeChallengeMethod,
       record.scopes,
-      record.resource
+      record.resource,
+      record.resourceKind
     );
   }
 }

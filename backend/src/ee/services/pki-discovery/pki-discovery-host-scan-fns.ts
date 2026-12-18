@@ -5,33 +5,31 @@ import pLimit from "p-limit";
 import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  APP_CONNECTION_NAME_MAP,
+  toSshExecCredentials,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TCertificateScanRequest,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { asNonSharedBuffer } from "@app/lib/fn";
-import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "@app/services/app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
-import { toSshExecCredentials } from "@app/services/app-connection/ssh/ssh-connection-fns";
-import { TSshConnectionConfig } from "@app/services/app-connection/ssh/ssh-connection-types";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { PKI_SYNC_CONNECTION_LOCK_RETRY } from "@app/services/pki-sync/pki-sync-enums";
@@ -92,11 +90,16 @@ export type THostScanDeps = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
-  keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
+  >;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
@@ -133,7 +136,7 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
     logger.warn(`${logContext} [error=${error.message}]`);
     return "Could not reach the gateway through its relay. Check that the gateway and its relay are running.";
   }
-  if (error instanceof BadRequestError || error instanceof NotFoundError || error instanceof DomainError) {
+  if (isBadRequestError(error) || isNotFoundError(error) || error instanceof DomainError) {
     logger.warn(`${logContext} [error=${error.message}]`);
     return error.message;
   }
@@ -141,26 +144,26 @@ export const toHostScanErrorMessage = (error: unknown, logContext: string): stri
   return UNEXPECTED_HOST_SCAN_ERROR;
 };
 
-export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["appConnectionDAL"]["findById"]>>;
+export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["connectionAccessService"]["findById"]>>;
 
 export type TScanGateway = { gatewayId: string; gatewayName: string; fingerprintGatewayKey: string };
 
 export type THostScanType = {
   discoveryType: PkiDiscoveryType;
   label: string;
-  app: AppConnection;
+  app: AppConnectionProvider;
   capability: HostScanCapability;
 };
 
-const connectionKindOf = (app: AppConnection) => APP_CONNECTION_NAME_MAP[app];
+const connectionKindOf = (app: AppConnectionProvider) => APP_CONNECTION_NAME_MAP[app];
 
 const selectScanGateway = async (
-  connection: NonNullable<TAppConnectionRow>,
+  connection: { name: string; gatewayId?: string | null; gatewayPoolId?: string | null },
   type: THostScanType,
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
   if (connection.gatewayPoolId) {
-    const selected = await deps.gatewayPoolService.selectGatewayFromPool({
+    const selected = await deps.gatewayRoutingService.selectGatewayFromPool({
       poolId: connection.gatewayPoolId,
       filter: (gateway) => hasCapability(gateway.capabilities, type.capability),
       unavailableMessage:
@@ -168,7 +171,7 @@ const selectScanGateway = async (
     });
     return { gatewayId: selected.id, gatewayName: selected.name, fingerprintGatewayKey: connection.gatewayPoolId };
   }
-  const gateway = await deps.gatewayV2DAL.findById(connection.gatewayId as string);
+  const gateway = await deps.gatewayReadService.findGatewayById({ gatewayId: connection.gatewayId as string });
   if (!gateway) {
     throw new BadRequestError({
       message: `The gateway of ${connectionKindOf(type.app)} connection '${connection.name}' no longer exists`
@@ -188,23 +191,22 @@ export const resolveScanConnection = async <TCredentials>(
   type: THostScanType,
   deps: THostScanDeps
 ) => {
-  if (!connection || connection.orgId !== orgId || connection.app !== type.app) {
-    throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
+  const isUsable = (c: { orgId: string; app: string } | null | undefined) => c?.orgId === orgId && c.app === type.app;
+  const missingConnection = () =>
+    new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
+  if (!connection || !isUsable(connection)) throw missingConnection();
+
+  // Route and credentials come from one read: the scan's cached row can name a gateway the credentials weren't set for.
+  const revealed = await deps.connectionAccessService.reveal(connection.id);
+  if (!revealed || !isUsable(revealed)) throw missingConnection();
+  if (!revealed.gatewayId && !revealed.gatewayPoolId) {
+    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, revealed.name) });
   }
-  if (!connection.gatewayId && !connection.gatewayPoolId) {
-    throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, connection.name) });
-  }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: connection.orgId,
-    encryptedCredentials: connection.encryptedCredentials,
-    kmsDataKeyService: deps.kmsDataKeyService,
-    projectId: connection.projectId
-  })) as unknown as TCredentials;
+  const credentials = revealed.credentials as unknown as TCredentials;
+  const gateway = await selectScanGateway(revealed, type, deps);
 
-  const gateway = await selectScanGateway(connection, type, deps);
-
-  return { connection, credentials, gateway };
+  return { connection: revealed, credentials, gateway };
 };
 
 export const resolveHostConnection = async <TCredentials extends { host: string }>(
@@ -227,7 +229,7 @@ export const resolveHostConnection = async <TCredentials extends { host: string 
 const LINUX_SERVER_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.LinuxServer,
   label: "Linux Server",
-  app: AppConnection.SSH,
+  app: AppConnectionProvider.SSH,
   capability: HostScanCapability.CertificateScan
 };
 
@@ -299,7 +301,7 @@ const admitConnectionScanSlot = async (connectionId: string, deps: THostScanDeps
     // eslint-disable-next-line no-await-in-loop
     if (attempt > 0) await delay(retryDelay + Math.random() * retryJitter);
     // eslint-disable-next-line no-await-in-loop
-    if (await tryAdmitAppConnectionConcurrency(deps.keyStore, connectionId)) return true;
+    if (await deps.connectionAccessService.tryClaimJobSlot(connectionId)) return true;
   }
   return false;
 };
@@ -325,7 +327,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   },
   deps: THostScanDeps
 ): Promise<TResult> => {
-  const connectionDetails = await deps.gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await deps.gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId: host.gatewayId,
     targetHost: host.targetHost,
     targetPort: host.targetPort
@@ -336,7 +338,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
 
   let response: { ok: true; result: unknown } | TFailure;
   try {
-    response = await withGatewayV2Proxy(call, { protocol, longLived: true, ...connectionDetails });
+    response = await deps.gatewayConnectionService.withProxy(call, { protocol, longLived: true, ...connectionDetails });
   } catch (error) {
     if (error instanceof GatewayTransportError) throw error;
     logger.warn(
@@ -375,7 +377,8 @@ const runCertificateScan = (
     host,
     {
       protocol: GatewayProxyProtocol.Discovery,
-      call: (port) => callCertificateScan({ port, credentials: host.credentials, request }),
+      call: (port) =>
+        deps.gatewayConnectionService.agent.certificateScan({ port, credentials: host.credentials, request }),
       describeFailure: (failure) => describeCertificateScanFailure(failure, host.gatewayName),
       schema: CertificateScanResponseSchema,
       logLabel: "Certificate scan"
@@ -385,7 +388,7 @@ const runCertificateScan = (
 
 export const withConnectionScanSlot = async <T>(
   connectionId: string,
-  app: AppConnection,
+  app: AppConnectionProvider,
   deps: THostScanDeps,
   fn: () => Promise<T>
 ): Promise<T> => {
@@ -397,9 +400,11 @@ export const withConnectionScanSlot = async <T>(
   try {
     return await fn();
   } finally {
-    await releaseAppConnectionConcurrency(deps.keyStore, connectionId).catch((error: unknown) =>
-      logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
-    );
+    await deps.connectionAccessService
+      .releaseJobSlot(connectionId)
+      .catch((error: unknown) =>
+        logger.error(error, `Failed to release the connection scan slot [connectionId=${connectionId}]`)
+      );
   }
 };
 
@@ -408,7 +413,9 @@ export const scanHost = (
   request: TCertificateScanRequest,
   deps: THostScanDeps
 ): Promise<TCertificateScanResponse> =>
-  withConnectionScanSlot(host.connectionId, AppConnection.SSH, deps, () => runCertificateScan(host, request, deps));
+  withConnectionScanSlot(host.connectionId, AppConnectionProvider.SSH, deps, () =>
+    runCertificateScan(host, request, deps)
+  );
 
 export type TWriteContext = {
   projectId: string;
@@ -794,7 +801,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     };
 
     const connectionsById = new Map(
-      (await deps.appConnectionDAL.find({ $in: { id: targetConfig.connectionIds } })).map((connection) => [
+      (await deps.connectionAccessService.findByIds(targetConfig.connectionIds)).map((connection) => [
         connection.id,
         connection
       ])

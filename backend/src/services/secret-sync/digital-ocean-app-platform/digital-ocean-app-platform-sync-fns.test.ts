@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TDigitalOceanApp } from "@app/services/app-connection/digital-ocean";
+import { TDigitalOceanApp } from "@app/domains/platform/app-connections/ce/module";
 
 import { SecretSyncError } from "../secret-sync-errors";
 import { TSecretSyncPayload } from "../secret-sync-payload";

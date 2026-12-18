@@ -2,6 +2,7 @@ import type { IconName } from "@infisical/cipher/ui/icon";
 import { HashIcon, MailIcon } from "lucide-react";
 import { z } from "zod";
 
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import {
   ALERT_CHANNEL_TYPE_LABELS,
   alertDescriptionFormSchema,
@@ -26,7 +27,6 @@ import {
 import { toChannelForm } from "@app/hooks/api/alerts/utils";
 import { CertSource } from "@app/hooks/api/certificates/enums";
 import type { OrgUser } from "@app/hooks/api/users/types";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 export enum CertificateAlertScopeKind {
   Application = "application",
@@ -589,22 +589,28 @@ export const toAlertDraft = (form: TAlertForm): TAlertDraft => ({
 export const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.SlackApp,
   AlertChannelType.Slack,
+  AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
-  AlertChannelType.PagerDuty
+  AlertChannelType.PagerDuty,
+  AlertChannelType.IncidentIo
 ];
 
 export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon> = {
   [AlertChannelType.Email]: MailIcon,
   [AlertChannelType.SlackApp]: HashIcon,
   [AlertChannelType.Slack]: HashIcon,
+  [AlertChannelType.MicrosoftTeams]: HashIcon,
   [AlertChannelType.Webhook]: "link",
-  [AlertChannelType.PagerDuty]: "alert"
+  [AlertChannelType.PagerDuty]: "alert",
+  [AlertChannelType.IncidentIo]: "alert"
 };
 
 export const CHANNEL_LOGOS: Partial<Record<AlertChannelType, string>> = {
   [AlertChannelType.SlackApp]: "Slack.svg",
   [AlertChannelType.Slack]: "Slack.svg",
-  [AlertChannelType.PagerDuty]: "PagerDuty.svg"
+  [AlertChannelType.MicrosoftTeams]: "Microsoft Teams.svg",
+  [AlertChannelType.PagerDuty]: "PagerDuty.svg",
+  [AlertChannelType.IncidentIo]: "incident.io.png"
 };
 
 export const buildNextChannel = (
@@ -627,6 +633,7 @@ export const buildNextChannel = (
     signingSecret: "",
     headers: [],
     integrationKey: "",
+    token: "",
     workflowIntegrationId: "",
     slackChannels: []
   };
@@ -675,7 +682,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
           !members.emailByUserId.has(recipient.principalId)
       ).length;
       const labels = projectRecipientLabels();
-      return [
+      const recipients = [
         ...channel.recipients.flatMap(({ principalType }) =>
           labels[principalType] ? [labels[principalType]] : []
         ),
@@ -683,6 +690,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
         ...(unnamedCount ? [pluralize(unnamedCount, "member")] : []),
         ...(groupCount ? [pluralize(groupCount, "group")] : [])
       ].join(", ");
+      return channel.sendOneEmailToAllRecipients ? `Grouped email: ${recipients}` : recipients;
     }
     case AlertChannelType.Webhook:
       return channel.url ?? "";
@@ -690,8 +698,12 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
       return (channel.slackChannels ?? []).map(({ name }) => `#${name}`).join(", ");
     case AlertChannelType.Slack:
       return "Slack incoming webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams incoming webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }

@@ -692,8 +692,8 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         <CardHeader>
           <CardTitle>Alerts</CardTitle>
           <CardDescription>
-            Notify email, Slack, webhook, or PagerDuty channels about access request activity for
-            accounts in this folder.
+            Notify email, Slack, Microsoft Teams, webhook, PagerDuty, or incident.io channels about
+            access request activity for accounts in this folder.
           </CardDescription>
           <CardAction>
             <AlertAction
@@ -707,8 +707,10 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                       lockedChannelTypes: [
                         AlertChannelType.SlackApp,
                         AlertChannelType.Slack,
+                        AlertChannelType.MicrosoftTeams,
                         AlertChannelType.Webhook,
-                        AlertChannelType.PagerDuty
+                        AlertChannelType.PagerDuty,
+                        AlertChannelType.IncidentIo
                       ],
                       intent: PamEnterpriseAlertingUpgradeIntent,
                       paywallKey: "pam.folder-alert-channels"

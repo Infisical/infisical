@@ -21,35 +21,17 @@ import {
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
 import { SentinelOneConnectionMethod, TSentinelOneConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { sentinelOneConnectionFormSchema } from "@app/lib/schemas/app-connections";
 
 import { AppConnectionFormFooter } from "./AppConnectionFormFooter";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type Props = {
   appConnection?: TSentinelOneConnection;
   onSubmit: (formData: FormData) => Promise<void>;
 };
 
-const rootSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.SentinelOne)
-});
-
-const formSchema = z.discriminatedUnion("method", [
-  rootSchema.extend({
-    method: z.literal(SentinelOneConnectionMethod.ApiToken),
-    credentials: z.object({
-      instanceUrl: z
-        .string()
-        .trim()
-        .url("Enter the console URL, like https://usea1-acme.sentinelone.net")
-        .refine((value) => value.startsWith("https://"), "The console URL must use https"),
-      apiToken: z.string().trim().min(1, "API Token required")
-    })
-  })
-]);
+const formSchema = sentinelOneConnectionFormSchema;
 
 type FormData = z.infer<typeof formSchema>;
 

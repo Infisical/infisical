@@ -18,6 +18,7 @@ import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
 import { ProjectType } from "@app/db/schemas";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -27,8 +28,6 @@ import { opensslDerivePublicKey, opensslGenpkey, verifyPqcOpenSSLAvailability } 
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
 import { wrapRsaPkcs1DigestInfo } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError } from "@app/lib/errors";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -39,15 +38,25 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn(async (connection: unknown) => connection)
-}));
-
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
-  getAwsConnectionConfig: vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: string) => ({
+// AwsClient.getConfig, called with the client's connection and instance config service ahead of its own arguments
+const getAwsConfig = vi.hoisted(() =>
+  vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: unknown) => ({
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
     region
   }))
+);
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  AwsClient: class {
+    constructor(
+      private readonly connection: unknown,
+      private readonly instanceConfigService: unknown
+    ) {}
+
+    getConfig(region?: unknown) {
+      return getAwsConfig(this.connection, this.instanceConfigService, region);
+    }
+  }
 }));
 
 const KEY_ARN = "arn:aws:kms:us-east-1:111122223333:key/0b7fd7dd-bac6-4ef2-8790-7413567cad8c";
@@ -143,6 +152,52 @@ const mlDsaKms = async (algorithm: string) => {
   });
 };
 
+const COMPOSITE_ML_DSA_ARN = "arn:aws:kms:us-east-1:111122223333:key/11111111-bac6-4ef2-8790-7413567cad8c";
+const COMPOSITE_CLASSICAL_ARN = "arn:aws:kms:us-east-1:111122223333:key/22222222-bac6-4ef2-8790-7413567cad8c";
+
+const compositeKms = async ({ failClassicalCreation = false, malformedClassicalPublicKey = false } = {}) => {
+  const mlDsaPrivateKeyDer = await opensslGenpkey("ML-DSA-65");
+  const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const publicKeys: Record<string, Buffer> = {
+    [COMPOSITE_ML_DSA_ARN]: await opensslDerivePublicKey(mlDsaPrivateKeyDer),
+    [COMPOSITE_CLASSICAL_ARN]: malformedClassicalPublicKey ? Buffer.from("not a public key") : spkiOf(publicKey)
+  };
+  const createdKeySpecs: string[] = [];
+  const signCalls: (TSignInput & { KeyId: string })[] = [];
+  const deletedKeyIds: string[] = [];
+
+  const send = async (command: unknown) => {
+    if (command instanceof CreateKeyCommand) {
+      const { KeySpec } = command.input as { KeySpec: string };
+      createdKeySpecs.push(KeySpec);
+      if (KeySpec !== "ML_DSA_65" && failClassicalCreation) {
+        throw Object.assign(new Error("limit exceeded"), { name: "LimitExceededException" });
+      }
+      return { KeyMetadata: { Arn: KeySpec === "ML_DSA_65" ? COMPOSITE_ML_DSA_ARN : COMPOSITE_CLASSICAL_ARN } };
+    }
+    if (command instanceof GetPublicKeyCommand) return { PublicKey: publicKeys[command.input.KeyId as string] };
+    if (command instanceof CreateAliasCommand) return {};
+    if (command instanceof ScheduleKeyDeletionCommand) {
+      deletedKeyIds.push(command.input.KeyId as string);
+      return {};
+    }
+    if (command instanceof SignCommand) {
+      const input = command.input as TSignInput & { KeyId: string };
+      signCalls.push(input);
+      return {
+        Signature:
+          input.KeyId === COMPOSITE_ML_DSA_ARN
+            ? opensslPkeySign(mlDsaPrivateKeyDer, Buffer.from(input.Message), ["mu:1"])
+            : nodeCrypto.sign("sha256", Buffer.from(input.Message), { key: privateKey, dsaEncoding: "der" })
+      };
+    }
+    throw new Error("unexpected KMS command");
+  };
+  vi.spyOn(KMSClient.prototype, "send").mockImplementation(send as never);
+
+  return { createdKeySpecs, signCalls, deletedKeyIds };
+};
+
 const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
   const dir = mkdtempSync(join(tmpdir(), "kms-verify-"));
   try {
@@ -158,8 +213,11 @@ const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
 };
 
 const buildDeps = (plan: Record<string, unknown> = { pkiAwsKmsSigning: true }) => ({
-  appConnectionDAL: { findById: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })) } as never,
-  appConnectionService: { validateAppConnectionUsageById: vi.fn() } as never,
+  connectionAccessService: {
+    reveal: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
+    findById: vi.fn(async () => ({ id: "conn", name: "prod-aws", app: "aws", orgId: "org" })),
+    connectForProject: vi.fn()
+  } as never,
   kmsDataKeyService: {} as never,
   instanceConfigService: new FakeInstanceConfigService(),
   projectDAL: { findById: vi.fn(async () => ({ id: "project", orgId: "org" })) } as never,
@@ -209,7 +267,7 @@ describe("AWS KMS CA key source", () => {
 
     expect(createCalls[0]).toMatchObject({ KeySpec: "RSA_2048", KeyUsage: "SIGN_VERIFY" });
     expect(reference).toEqual({ appConnectionId: "conn", externalKeyId: KEY_ARN, publicKeySpki });
-    expect(getAwsConnectionConfig).toHaveBeenCalledWith(
+    expect(getAwsConfig).toHaveBeenCalledWith(
       expect.objectContaining({ projectType: ProjectType.CertificateManager }),
       expect.anything(),
       AWSRegion.US_EAST_1
@@ -347,6 +405,40 @@ describe("AWS KMS CA key source", () => {
     ).rejects.toThrow(/kms:CreateKey/);
   });
 
+  test("describes a key without decrypting its connection, so a KMS outage can't block reading the CA", async () => {
+    // Setup
+    const deps = buildDeps();
+    const provider = awsKmsCaKeySourceFactory(deps);
+    const keyArn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+
+    // Action
+    const described = await provider.describeKey({
+      reference: { appConnectionId: "conn", externalKeyId: keyArn } as never
+    });
+
+    // Assert
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    expect(described).toMatchObject({ appConnectionId: "conn", appConnectionName: "prod-aws", externalKeyId: keyArn });
+    expect(access.findById).toHaveBeenCalledWith("conn");
+    expect(access.reveal).not.toHaveBeenCalled();
+  });
+
+  test("refuses a connection that is not AWS without decrypting it", async () => {
+    const deps = buildDeps();
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    access.findById.mockResolvedValue({ id: "conn", name: "prod-gcp", app: "gcp", orgId: "org" });
+
+    await expect(
+      awsKmsCaKeySourceFactory(deps).createKey({
+        projectId: "project",
+        caName: "root-ca",
+        keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+        input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
+      })
+    ).rejects.toThrow("is not an AWS connection");
+    expect(access.reveal).not.toHaveBeenCalled();
+  });
+
   test("releasing a key schedules its deletion with a 30-day window", async () => {
     const send = vi.spyOn(KMSClient.prototype, "send").mockResolvedValue({} as never);
     const provider = awsKmsCaKeySourceFactory(buildDeps());
@@ -360,6 +452,66 @@ describe("AWS KMS CA key source", () => {
     const command = send.mock.calls[0][0] as unknown;
     expect(command).toBeInstanceOf(ScheduleKeyDeletionCommand);
     expect((command as ScheduleKeyDeletionCommand).input).toEqual({ KeyId: KEY_ARN, PendingWindowInDays: 30 });
+  });
+
+  test("releasing a key already pending deletion succeeds", async () => {
+    vi.spyOn(KMSClient.prototype, "send").mockRejectedValue(
+      Object.assign(new Error(`${KEY_ARN} is pending deletion.`), { name: "KMSInvalidStateException" }) as never
+    );
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: { appConnectionId: "conn", externalKeyId: KEY_ARN }
+    });
+
+    await expect(release?.()).resolves.toBeUndefined();
+  });
+
+  test("releasing a disabled key still fails", async () => {
+    vi.spyOn(KMSClient.prototype, "send").mockRejectedValue(
+      Object.assign(new Error(`${KEY_ARN} is disabled.`), { name: "KMSInvalidStateException" }) as never
+    );
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: { appConnectionId: "conn", externalKeyId: KEY_ARN }
+    });
+
+    await expect(release?.()).rejects.toThrow(KEY_ARN);
+  });
+
+  test("releasing a composite key retries each half and names the half AWS never scheduled for deletion", async () => {
+    const throttled = Object.assign(new Error("rate exceeded"), { name: "ThrottlingException" });
+    const accessDenied = Object.assign(new Error("denied"), { name: "AccessDeniedException" });
+    const scheduled: string[] = [];
+    let classicalAttempts = 0;
+    vi.spyOn(KMSClient.prototype, "send").mockImplementation((async (command: unknown) => {
+      const keyId = (command as ScheduleKeyDeletionCommand).input.KeyId as string;
+      if (keyId === COMPOSITE_CLASSICAL_ARN) {
+        classicalAttempts += 1;
+        if (classicalAttempts === 1) throw throttled;
+      }
+      if (keyId === COMPOSITE_ML_DSA_ARN) throw accessDenied;
+      scheduled.push(keyId);
+      return {};
+    }) as never);
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: {
+        appConnectionId: "conn",
+        externalKeyId: COMPOSITE_CLASSICAL_ARN,
+        postQuantumExternalKeyId: COMPOSITE_ML_DSA_ARN
+      }
+    });
+
+    const error = await release?.().then(
+      () => undefined,
+      (releaseError: Error) => releaseError
+    );
+    expect(scheduled).toEqual([COMPOSITE_CLASSICAL_ARN]);
+    expect(error?.message).toContain(COMPOSITE_ML_DSA_ARN);
+    expect(error?.message).not.toContain(`${COMPOSITE_CLASSICAL_ARN} (`);
   });
 
   test("names the new key with an alias built from the CA name", async () => {
@@ -441,19 +593,20 @@ describe("AWS KMS CA key source", () => {
     expect(await required(CertKeySource.Infisical, CertKeyAlgorithm.ECDSA_P384)).toBeUndefined();
   });
 
-  test("the registry rejects algorithms a key source cannot hold", async () => {
+  test("the registry rejects algorithms a key source cannot hold, including non-ECDSA composites on HSM", async () => {
     const service = caKeySourceServiceFactory(buildDeps());
-
-    await expect(
+    const createHsmKey = (keyAlgorithm: CertKeyAlgorithm) =>
       service.createKey({
         keySource: CertKeySource.Hsm,
         projectId: "project",
         caName: "root-ca",
-        keyAlgorithm: CertKeyAlgorithm.ECDSA_P521,
+        keyAlgorithm,
         input: { hsmConnectorId: "connector" }
-      })
-    ).rejects.toThrow(/not supported for HSM-backed/);
+      });
 
+    await expect(createHsmKey(CertKeyAlgorithm.ECDSA_P521)).rejects.toThrow(/not supported for HSM-backed/);
+    await expect(createHsmKey(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512)).rejects.toThrow(BadRequestError);
+    await expect(createHsmKey(CertKeyAlgorithm.MLDSA44_ED25519_SHA512)).rejects.toThrow(BadRequestError);
     await expect(
       service.createKey({
         keySource: CertKeySource.AwsKms,
@@ -463,5 +616,53 @@ describe("AWS KMS CA key source", () => {
         input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
       })
     ).rejects.toThrow(/not supported for AWS KMS-backed/);
+  });
+
+  test("a composite CA keeps an ML-DSA key and a classical key in KMS and signs with both", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    await initializePqcSupport();
+    try {
+      const { createdKeySpecs, signCalls } = await compositeKms();
+
+      const { reference, signer, certificate } = await createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512);
+
+      expect(createdKeySpecs).toEqual(["ML_DSA_65", "ECC_NIST_P256"]);
+      expect(reference).toMatchObject({
+        externalKeyId: COMPOSITE_CLASSICAL_ARN,
+        postQuantumExternalKeyId: COMPOSITE_ML_DSA_ARN
+      });
+      expect(
+        signCalls.map(({ KeyId, MessageType, SigningAlgorithm }) => ({ KeyId, MessageType, SigningAlgorithm }))
+      ).toEqual(
+        expect.arrayContaining([
+          { KeyId: COMPOSITE_ML_DSA_ARN, MessageType: "EXTERNAL_MU", SigningAlgorithm: "ML_DSA_SHAKE_256" },
+          { KeyId: COMPOSITE_CLASSICAL_ARN, MessageType: "RAW", SigningAlgorithm: "ECDSA_SHA_256" }
+        ])
+      );
+      const parsed = AsnConvert.parse(certificate.rawData, Certificate);
+      expect(parsed.signatureAlgorithm.algorithm).toBe("1.3.6.1.5.5.7.6.45");
+      expect(parsed.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm).toBe("1.3.6.1.5.5.7.6.45");
+      expect(await certificate.verify({ publicKey: signer.caPublicKey, signatureOnly: true })).toBe(true);
+    } finally {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    }
+  });
+
+  test("releases the ML-DSA key when the classical key of a composite CA cannot be created", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    const { deletedKeyIds } = await compositeKms({ failClassicalCreation: true });
+
+    await expect(createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512)).rejects.toThrow(BadRequestError);
+
+    expect(deletedKeyIds).toEqual([COMPOSITE_ML_DSA_ARN]);
+  });
+
+  test("releases both keys when the composite public key cannot be assembled from them", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    const { deletedKeyIds } = await compositeKms({ malformedClassicalPublicKey: true });
+
+    await expect(createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512)).rejects.toThrow();
+
+    expect(deletedKeyIds.sort()).toEqual([COMPOSITE_ML_DSA_ARN, COMPOSITE_CLASSICAL_ARN].sort());
   });
 });

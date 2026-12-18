@@ -9,7 +9,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   DropdownMenu,
@@ -59,10 +59,9 @@ export const PolicyList = ({ onEditPolicy, onDeletePolicy }: Props) => {
   const policies = data?.certificatePolicies || [];
 
   const handleCopyId = useCallback(
-    (policyId: string) => {
+    async (policyId: string) => {
+      if (!(await copyToClipboardOrNotify(policyId))) return;
       setIsIdCopied.on();
-      navigator.clipboard.writeText(policyId);
-
       createNotification({
         text: "Policy ID copied to clipboard",
         type: "info"

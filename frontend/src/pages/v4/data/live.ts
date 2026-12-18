@@ -17,6 +17,7 @@ import { certificatesLive } from "./certificates/live";
 import { codeSigningLive } from "./code-signing/live";
 import { homeLive } from "./home/live";
 import { hsmConnectorsLive } from "./hsm-connectors/live";
+import { infraManagerLive } from "./infra-manager/live";
 import { integrationsLive } from "./integrations/live";
 import { kmipLive } from "./kmip/live";
 import { kmsLive } from "./kms/live";
@@ -46,6 +47,7 @@ import { ssoLive } from "./sso/live";
 export const liveAdapters: V4Adapters = {
   agentVault: agentVaultLive,
   agentVaultSettings: agentVaultSettingsLive,
+  infraManager: infraManagerLive,
   kms: kmsLive,
   kmip: kmipLive,
   org: orgLive,

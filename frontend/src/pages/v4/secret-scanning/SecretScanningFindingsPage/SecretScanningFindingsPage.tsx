@@ -6,6 +6,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningFindingActions,
   ProjectPermissionSub
@@ -89,7 +90,8 @@ const Findings = ({ projectId }: { projectId: string }) => {
         filters={{
           status: search.status ?? SecretScanningFindingStatus.Unresolved,
           dataSourceId: search.dataSourceId,
-          resourceId: search.resourceId
+          resourceId: search.resourceId,
+          scanId: search.scanId
         }}
         onFiltersChange={(change) =>
           navigate({ search: (prev) => ({ ...prev, ...change }), replace: true })
@@ -99,9 +101,16 @@ const Findings = ({ projectId }: { projectId: string }) => {
   );
 };
 
-export const SecretScanningFindingsPage = () => {
+const SecretScanningFindingsPageContent = () => {
   const { orgId } = useParams({ from: route });
   const { data: projectId } = useV4Adapter("secretScanning").useProjectId(orgId);
   if (!projectId) return <Loader size="page" label="Loading findings" />;
   return <Findings projectId={projectId} />;
 };
+
+export const SecretScanningFindingsPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Findings" />
+    <SecretScanningFindingsPageContent />
+  </>
+);

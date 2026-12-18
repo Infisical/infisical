@@ -272,7 +272,7 @@ export const ChangeEmailSection = () => {
             <DialogFooter>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 onClick={closeOtpModal}
                 isDisabled={isOtpSubmitLoading}
               >

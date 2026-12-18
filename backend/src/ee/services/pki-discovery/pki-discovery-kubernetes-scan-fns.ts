@@ -3,26 +3,25 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { TPkiDiscoveryConfigs } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { ActorType } from "@app/lib/auth/actor-types";
 import {
-  callKubernetesCertificateScan,
-  KubernetesScanAuthMethod,
-  KubernetesScanFailureKind,
-  TKubernetesCertificateScanRequest,
-  TKubernetesCertificateScanRpcFailure
-} from "@app/lib/gateway-v2/kubernetes-certificate-scan-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  getKubernetesClusterTarget,
+  AppConnectionProvider,
+  kubernetesClusterTarget,
   KUBERNETES_DEFAULT_API_PORT,
   KUBERNETES_IN_CLUSTER_API_HOST,
   KubernetesConnectionMethod,
   TKubernetesServiceAccountTokenCredentials
-} from "@app/services/app-connection/kubernetes";
+} from "@app/domains/platform/app-connections/ce/module";
+import {
+  GatewayProxyProtocol,
+  KubernetesScanAuthMethod,
+  KubernetesScanFailureKind,
+  TKubernetesCertificateScanRequest,
+  TKubernetesCertificateScanRpcFailure
+} from "@app/domains/platform/gateway/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { logger } from "@app/lib/logger";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {
@@ -126,7 +125,7 @@ type TScannedCluster = TResolvedCluster & { clusterId: string };
 const KUBERNETES_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.Kubernetes,
   label: "Kubernetes",
-  app: AppConnection.Kubernetes,
+  app: AppConnectionProvider.Kubernetes,
   capability: HostScanCapability.KubernetesCertificateScan
 };
 
@@ -158,7 +157,7 @@ export const resolveKubernetesCluster = async (
   }
 
   const credentials = resolved.credentials as TKubernetesServiceAccountTokenCredentials;
-  const target = getKubernetesClusterTarget(credentials.url);
+  const target = kubernetesClusterTarget(credentials.url);
   const [targetHost] = await verifyHostInputValidity({ host: target.host, isGateway: true, isDynamicSecret: false });
   return {
     ...base,
@@ -221,7 +220,7 @@ const runKubernetesCertificateScan = (
     {
       protocol: GatewayProxyProtocol.Discovery,
       call: (port) =>
-        callKubernetesCertificateScan({
+        deps.gatewayConnectionService.agent.kubernetesCertificateScan({
           port,
           request: { ...cluster.auth, namespaces, maxSecrets: MAX_KUBERNETES_SCAN_SECRETS }
         }),
@@ -565,7 +564,7 @@ const scanKubernetesConnection = async (
   const issues: string[] = [];
   try {
     const cluster = await resolveKubernetesCluster(connection, run.orgId, deps);
-    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
+    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnectionProvider.Kubernetes, deps, () =>
       runKubernetesCertificateScan(cluster, run.targetConfig.namespaces, deps)
     );
     if (!isWithinRequestedNamespaces(listing, run.targetConfig.namespaces)) {

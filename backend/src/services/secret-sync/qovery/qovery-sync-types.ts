@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TQoveryConnection } from "@app/services/app-connection/qovery";
+import { TQoveryConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateQoverySyncSchema, QoverySyncListItemSchema, QoverySyncSchema } from "./qovery-sync-schemas";
 

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ExternalLinkIcon, HardDriveIcon, InfoIcon, UserIcon } from "lucide-react";
 
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   Badge,
   Card,
@@ -20,13 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
-import {
-  formatDateUTC,
-  UtcDateWithLocalTooltip
-} from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
-
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   getCertificateChangeSummary,
   getCertificateDisplayStatus,
@@ -34,7 +27,14 @@ import {
   getCertValidUntilBadgeDetails,
   getProviderReference,
   getRevokedAtNote
-} from "../../CertificatesPage/components/CertificatesTable.utils";
+} from "@app/helpers/certificateTable";
+import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
+import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  formatDateUTC,
+  UtcDateWithLocalTooltip
+} from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
+
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
 
 type Props = {
@@ -361,7 +361,14 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                 {providerReference.references.map((reference) => (
                   <Detail key={reference.label}>
                     <DetailLabel>{reference.label}</DetailLabel>
-                    <DetailValue className="font-mono">{reference.value}</DetailValue>
+                    {reference.copyLabel ? (
+                      <DetailValue className="flex items-center gap-2 font-mono text-xs">
+                        {reference.value}
+                        <CopyButton value={reference.value} ariaLabel={reference.copyLabel} />
+                      </DetailValue>
+                    ) : (
+                      <DetailValue className="font-mono">{reference.value}</DetailValue>
+                    )}
                   </Detail>
                 ))}
               </>

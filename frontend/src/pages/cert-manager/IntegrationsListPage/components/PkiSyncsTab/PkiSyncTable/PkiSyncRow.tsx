@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   PkiSyncImportStatusBadge,
   PkiSyncRemoveStatusBadge,
@@ -93,10 +93,9 @@ export const PkiSyncRow = ({
     canRemoveCertificates
   } = usePkiSyncPermissions(pkiSync);
 
-  const handleCopyId = useCallback(() => {
+  const handleCopyId = useCallback(async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     setIsIdCopied.on();
-    navigator.clipboard.writeText(id);
-
     createNotification({
       text: "PKI Sync ID copied to clipboard",
       type: "info"

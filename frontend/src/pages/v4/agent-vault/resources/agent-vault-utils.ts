@@ -25,9 +25,13 @@ export const AgentVaultDocs = {
   hooks: `${DOCS}/hooks`,
   memberProvidedValues: `${DOCS}/http-apis#member-provided-values`,
   variables: `${DOCS}/variables`,
+  movingOffVariables: `${DOCS}/moving-off-variables`,
   skills: `${DOCS}/skills`,
   skillDirectGrants: `${DOCS}/skills#grant-a-skill-directly`,
-  proxies: `${DOCS}/proxies`
+  proxies: `${DOCS}/proxies`,
+  mcpGateways: `${DOCS}/mcp-gateways`,
+  allowedApps: `${DOCS}/mcp-gateways#choose-which-apps-can-connect`,
+  appsGuide: `${DOCS}/guides/apps`
 } as const;
 
 export const formatDay = (value: string) => format(new Date(value), "MMM d, yyyy");

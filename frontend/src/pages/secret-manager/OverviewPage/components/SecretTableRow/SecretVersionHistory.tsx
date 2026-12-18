@@ -41,6 +41,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useGetSecretVersion, useRedactSecretValue, useUpdateSecretV3 } from "@app/hooks/api";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
@@ -173,7 +174,7 @@ function VersionItem({
   const handleCopyValue = async () => {
     try {
       const value = await handleFetchSecretValue();
-      await navigator.clipboard.writeText(value || "");
+      await copyToClipboard(value || "");
       createNotification({ type: "success", text: "Value copied to clipboard" });
     } catch {
       // Error notification already handled in handleFetchSecretValue

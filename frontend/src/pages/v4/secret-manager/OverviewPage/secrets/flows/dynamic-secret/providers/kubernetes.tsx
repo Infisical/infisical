@@ -12,6 +12,7 @@ import {
   getKubernetesCreatePayload,
   getKubernetesEditDefaultValues,
   getKubernetesEditPayload,
+  getKubernetesVaultImportValues,
   KubernetesAuthMethod,
   kubernetesCreateFormSchema,
   kubernetesEditFormSchema,
@@ -25,10 +26,12 @@ import {
   DynamicSecretProviders,
   KubernetesDynamicSecretCredentialType
 } from "@app/hooks/api/dynamicSecret/types";
+import type { VaultKubernetesRole } from "@app/hooks/api/migration/types";
 
 import { GatewayPicker } from "../../../../../../networking/gateway-picker";
 import { fieldError, ProviderFields, ProviderGroup } from "../fields";
 import { defineFlowProvider, type DynamicSecretRendererProps } from "../types";
+import { VaultRoleImport } from "../vault-role-import";
 
 const authMethodField = [
   {
@@ -129,7 +132,7 @@ const roleFields = [
   }
 ] satisfies readonly TDynamicSecretProviderField<TKubernetesFormValues>[];
 
-function KubernetesFields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
+function KubernetesFields({ mode, context }: Pick<DynamicSecretRendererProps, "mode" | "context">) {
   const { control, getValues, setValue, watch } = useFormContext<TKubernetesFormValues>();
   const audienceFields = useFieldArray({ control, name: "inputs.audiences" });
   const sslEnabled = watch("inputs.sslEnabled");
@@ -147,8 +150,40 @@ function KubernetesFields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
     }
   }, [credentialType, getValues, setValue]);
 
+  const importRole = (role: VaultKubernetesRole) => {
+    const imported = getKubernetesVaultImportValues(role);
+    setValue("name", imported.name, { shouldDirty: true });
+    setValue("inputs.url", imported.inputs.url, { shouldDirty: true });
+    if (imported.inputs.ca) {
+      setValue("inputs.ca", imported.inputs.ca, { shouldDirty: true });
+      setValue("inputs.sslEnabled", true, { shouldDirty: true });
+    }
+    if (imported.inputs.credentialType)
+      setValue("inputs.credentialType", imported.inputs.credentialType, { shouldDirty: true });
+    if (imported.inputs.namespace !== undefined)
+      setValue("inputs.namespace", imported.inputs.namespace, { shouldDirty: true });
+    if (imported.inputs.serviceAccountName)
+      setValue("inputs.serviceAccountName", imported.inputs.serviceAccountName, {
+        shouldDirty: true
+      });
+    if (imported.inputs.role) {
+      setValue("inputs.role", imported.inputs.role, { shouldDirty: true });
+      setValue("inputs.roleType", imported.inputs.roleType, { shouldDirty: true });
+    }
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL, { shouldDirty: true });
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL, { shouldDirty: true });
+    if (imported.inputs.audiences) audienceFields.replace(imported.inputs.audiences);
+  };
+
   return (
     <>
+      {mode === "create" && (
+        <VaultRoleImport
+          engine="kubernetes"
+          projectId={context.projectSlug}
+          onImport={importRole}
+        />
+      )}
       <ProviderGroup id="kubernetes-connection">
         <Controller
           control={control}

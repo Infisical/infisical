@@ -2,11 +2,9 @@ import { HttpStatusCode } from "axios";
 import net from "net";
 import { z } from "zod";
 
+import { AppConnectionProvider, TWinRMCredentials } from "@app/domains/platform/app-connections/ce/module";
+import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/lib/gateway-v2/winrm-rpc";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TWinRMCredentials } from "@app/services/app-connection/winrm/winrm-connection-fns";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import { buildHostInstallationName, normalizeHostIdentifier } from "./pki-discovery-host-fns";
@@ -97,7 +95,7 @@ type TScannedWindowsHost = TResolvedWindowsHost & { hostname: string };
 const WINDOWS_SERVER_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.WindowsServer,
   label: "Windows Server",
-  app: AppConnection.WinRM,
+  app: AppConnectionProvider.WinRM,
   capability: HostScanCapability.WindowsCertificateScan
 };
 
@@ -153,7 +151,7 @@ const runWindowsCertificateScan = (
     {
       protocol: GatewayProxyProtocol.WinRm,
       call: (port) =>
-        callWinRmEndpoint<unknown>({
+        deps.gatewayConnectionService.agent.winRm<unknown>({
           port,
           endpoint: WinRmRpcEndpoint.ScanCertificates,
           maxResponseBytes: MAX_WINDOWS_SCAN_RESPONSE_BYTES,
@@ -334,7 +332,7 @@ const scanWindowsConnection = async (
   try {
     const host = await resolveWindowsHost(connection, run.orgId, deps);
     hostLabel = host.hostIdentifier;
-    const response = await withConnectionScanSlot(host.connectionId, AppConnection.WinRM, deps, () =>
+    const response = await withConnectionScanSlot(host.connectionId, AppConnectionProvider.WinRM, deps, () =>
       runWindowsCertificateScan(host, run.targetConfig.certificateStores, deps)
     );
     issues.push(...summarizeWindowsScanIssues(host.hostIdentifier, response, run.ctx.importStandaloneCaCertificates));

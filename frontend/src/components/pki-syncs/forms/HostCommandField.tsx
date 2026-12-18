@@ -20,6 +20,8 @@ type Props = {
   placeholder?: string;
   canEditCommand?: boolean;
   action?: ReactNode;
+  // Limits the variables offered, for a destination that supports only some of them.
+  allowedVariables?: HostCommandVariable[];
 };
 
 export const HostCommandField = ({
@@ -32,7 +34,8 @@ export const HostCommandField = ({
   noPermissionDescription,
   placeholder,
   canEditCommand = true,
-  action
+  action,
+  allowedVariables
 }: Props) => {
   const { control, watch } = useFormContext<TPkiSyncForm>();
   const isKeystore = isKeystoreExportFormat(watch("syncOptions.exportFormat"));
@@ -40,7 +43,8 @@ export const HostCommandField = ({
   const variables = Object.values(HostCommandVariable).filter(
     (variable) =>
       variable !== HostCommandVariable.Pkcs12Password &&
-      (variable !== HostCommandVariable.ExportPassword || isKeystore)
+      (variable !== HostCommandVariable.ExportPassword || isKeystore) &&
+      (!allowedVariables || allowedVariables.includes(variable))
   );
 
   return (
@@ -50,7 +54,7 @@ export const HostCommandField = ({
       render={({ field: { value, onChange }, fieldState: { error } }) => (
         <Field data-invalid={Boolean(error)} data-disabled={!canEditCommand}>
           <FieldLabel htmlFor={id}>
-            {label}
+            {label} <span className="text-muted">(optional)</span>
             <HostCommandVariablesTooltip
               variables={variables}
               descriptions={buildHostCommandTooltipDescriptions(descriptions)}

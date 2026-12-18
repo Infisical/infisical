@@ -10,6 +10,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 
 import { ProjectPermissionIdentityActions } from "@app/context/ProjectPermissionContext/types";
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
@@ -113,7 +114,9 @@ export const ProjectIdentityAuthSection = ({
       header: "Auth method",
       render: (method) => (
         <Inline gap={8} wrap={false}>
-          <ProviderLabel kind="identity-auth" value={method} />
+          <RowButton onClick={() => flows.view(method)}>
+            <ProviderLabel kind="identity-auth" value={method} />
+          </RowButton>
           {identity.activeLockoutAuthMethods?.includes(method) && (
             <LockedBadge label={ACTIVE_LOCKOUTS} />
           )}
@@ -165,7 +168,6 @@ export const ProjectIdentityAuthSection = ({
             rowActions={rowActions}
             getRowId={(method) => method}
             rowLabel={authMethodName}
-            onRowActivate={flows.view}
           />
         ) : (
           <EmptyState

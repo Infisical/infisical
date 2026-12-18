@@ -2,6 +2,8 @@ import { AccessScope, TableName, TOrganizations, TUsers } from "@app/db/schemas"
 import { ScimEventType, type TScimService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
@@ -12,7 +14,6 @@ import {
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { reapDeletedGroupFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -34,8 +35,6 @@ import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { prepareDeletedGroupAlertRecipientCleanup } from "@app/services/alert/alert-recipient-cleanup-fns";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { assertWillRetainOrgAdmin } from "@app/services/membership-user/membership-user-fns";
@@ -84,10 +83,10 @@ type TScimUserChangeServiceFactoryDep = {
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   eventEmitter: TEventEmitter;
@@ -113,11 +112,11 @@ export const scimUserChangeServiceFactory = ({
   projectAccessRevokeService,
   orgUserMembershipService,
   auditLogService,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   emailDomainDAL,
   pamSessionDAL,
   pamAccountDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   eventEmitter,
   agentVaultPersonalValueDAL,
@@ -129,7 +128,7 @@ export const scimUserChangeServiceFactory = ({
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   };
 
@@ -331,7 +330,7 @@ export const scimUserChangeServiceFactory = ({
             orgIds: [orgId, ...childOrgs.map((el) => el.id)],
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             eventBusService,
             tx
           });
@@ -482,7 +481,7 @@ export const scimUserChangeServiceFactory = ({
             orgIds: [orgId, ...childOrgs.map((el) => el.id)],
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
-            gatewayV2Service,
+            gatewayConnectionService,
             eventBusService,
             tx
           });
@@ -629,11 +628,9 @@ export const scimUserChangeServiceFactory = ({
       if (!isUuidV4(groupId)) return [];
       if (!(await groupDAL.findOne({ id: groupId, orgId }, tx))) return [];
 
-      const finalizeAlertRecipients = await prepareDeletedGroupAlertRecipientCleanup(
-        { userGroupMembershipDAL, alertChannelRecipientDAL },
-        groupId,
-        tx
-      );
+      const finalizeAlertRecipients = await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .prepareDeletedGroupCleanup(groupId);
 
       await reapDeletedGroupFolderGrants(
         { userGroupMembershipDAL, identityGroupMembershipDAL, membershipGroupDAL, additionalPrivilegeDAL },

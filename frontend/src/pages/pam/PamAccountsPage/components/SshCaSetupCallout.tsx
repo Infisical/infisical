@@ -1,6 +1,6 @@
 import { AlertTriangle, Copy } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { Button, DocumentationLinkBadge } from "@app/components/v3";
 import { PamAccountType } from "@app/hooks/api/pam";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
@@ -22,9 +22,9 @@ export const SshCaSetupCallout = ({ accountType, authMethod, accountId }: Props)
     return null;
   }
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!accountId) return;
-    navigator.clipboard.writeText(buildInstallCommand(accountId));
+    if (!(await copyToClipboardOrNotify(buildInstallCommand(accountId)))) return;
     createNotification({ type: "success", text: "Install command copied to clipboard" });
   };
 

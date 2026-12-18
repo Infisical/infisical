@@ -11,6 +11,10 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import {
+  TAppConnectionCredentialRotationRotateJobPayload,
+  TAppConnectionCredentialRotationSendNotificationJobPayload
+} from "@app/domains/platform/app-connections/ce/module";
 import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
@@ -42,12 +46,9 @@ import {
   queueStalledCounter,
   resolveCoreMeter
 } from "@app/lib/telemetry/metrics";
-import {
-  TAppConnectionCredentialRotationRotateJobPayload,
-  TAppConnectionCredentialRotationSendNotificationJobPayload
-} from "@app/services/app-connection/credential-rotation/app-connection-credential-rotation-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { TZeroSslDcvRecord } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-types";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
@@ -534,7 +535,7 @@ export type TQueueJobTypes = {
       profileId: string;
       caId: string;
       commonName?: string;
-      altNames?: Array<{ type: string; value: string }>;
+      altNames?: TAltNameEntry[];
       ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;

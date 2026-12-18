@@ -1,14 +1,17 @@
 /* eslint-disable no-nested-ternary */
 import { AsnConvert } from "@peculiar/asn1-schema";
-import { CRLNumber, id_ce_cRLNumber } from "@peculiar/asn1-x509";
+import { AttributeValue, CRLNumber, id_ce_cRLNumber, Name as AsnName } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { DomainError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { keyAlgorithmToAlgCfg, parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcAlgorithm, PqcCryptoKey } from "@app/lib/crypto/pqc";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -22,18 +25,19 @@ import {
 import { pick, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 
-import { CERT_CLOCK_SKEW_MS } from "../certificate-common/certificate-constants";
+import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
+import type { TAltNameEntry } from "../certificate-common/certificate-constants";
+import { hasNonAscii, nonAsciiDomainComponentError } from "../certificate-common/certificate-idn-fns";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
+import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   ECDSA_SIGNATURE_ALGORITHMS,
-  parsePemCertificateChain,
   RSA_SIGNATURE_ALGORITHMS,
   toMinimalSerialNumber
 } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "../certificate/certificate-types";
+import { CERT_MANAGER_CA_RESOURCE_TYPE } from "./ca-alert-events";
 import { isExternalCaKeySource } from "./ca-key-source/ca-key-source-fns";
 import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-service";
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
@@ -51,17 +55,6 @@ import {
   TGetCaSignerDTO,
   TRebuildCaCrlDTO
 } from "./internal/internal-certificate-authority-types";
-
-/* eslint-disable no-bitwise */
-export const createSerialNumber = () => {
-  const randomBytes = crypto.randomBytes(20); // 20 bytes = 160 bits
-  randomBytes[0] = randomBytes[0] & 0x7f || 0x01;
-  return randomBytes.toString("hex");
-};
-
-// on anything short-lived these belong together: backdating the start without pushing out the
-// expiry leaves the certificate rejected as expired by a host whose clock runs ahead of ours
-export const getNotBeforeWithClockSkew = (issuedAt: Date) => new Date(issuedAt.getTime() - CERT_CLOCK_SKEW_MS);
 
 export const assertPathLengthMatchesCa = ({
   storedPathLength,
@@ -81,8 +74,6 @@ export const assertPathLengthMatchesCa = ({
   });
 };
 
-export const getNotAfterWithClockSkew = (expiresAt: Date) => new Date(expiresAt.getTime() + CERT_CLOCK_SKEW_MS);
-
 export const assertCaInProfileProject = (ca: { projectId: string }, profile: { projectId: string }) => {
   if (ca.projectId !== profile.projectId) {
     throw new ForbiddenRequestError({
@@ -97,11 +88,33 @@ export const assertCaInProfileProject = (ca: { projectId: string }, profile: { p
 const escapeLeadingHash = (value: string) => (value.startsWith("#") ? `\\${value}` : value);
 
 /**
- * Create an RFC 4514 Distinguished Name string from parts.
- * Uses x509 library's Name class for escaping, except a leading # that escapeLeadingHash handles.
+ * The value a subject attribute built by createDistinguishedName is signed as: x509.Name keeps only
+ * the first "..." section and unescapes \0a, \0d, \0g and \X. Certificate policies check this form
+ * as well as the value as sent.
  */
-export const createDistinguishedName = (parts: TDNParts) => {
-  // Build JSON array for x509.Name - the library handles RFC 4514 escaping apart from a leading #
+export const normalizeSubjectValue = (value: string): string => {
+  try {
+    return new x509.Name([{ CN: [escapeLeadingHash(value)] }]).getField("CN")[0];
+  } catch {
+    // x509.Name throws on an empty quoted section (""). Such a value can't be built into a subject,
+    // and a CSR's own value is signed as decoded, so the value as sent is the only form to check.
+    return value;
+  }
+};
+
+// IA5String keeps only the low byte of each character, so "Ī" would be written as "*".
+const assertDomainComponentAscii = (value: string) => {
+  if (hasNonAscii(value)) {
+    throw nonAsciiDomainComponentError(value);
+  }
+};
+
+/**
+ * Builds the subject from parts. x509.Name reads each value once (see normalizeSubjectValue) and
+ * stores it typed, so never turn the result into text and parse it back for signing, which would
+ * read the values a second time.
+ */
+export const createDistinguishedName = (parts: TDNParts): x509.Name => {
   const jsonName: Array<{ [type: string]: string[] }> = [];
   const push = (type: string, value: string) => jsonName.push({ [type]: [escapeLeadingHash(value)] });
 
@@ -117,9 +130,66 @@ export const createDistinguishedName = (parts: TDNParts) => {
   if (parts.commonName) push("CN", parts.commonName);
   if (parts.locality) push("L", parts.locality);
 
-  // Create Name object from JSON and convert to properly escaped string
   const name = new x509.Name(jsonName);
-  return name.toString();
+  name.getField("DC").forEach(assertDomainComponentAscii);
+  return name;
+};
+
+// AD CS and Azure AD CS build the subject from the common name alone.
+export const toValidMicrosoftCaCommonName = (commonName: string): string => {
+  if (!commonName || !commonName.trim()) {
+    throw new BadRequestError({ message: "Common Name is required and cannot be empty" });
+  }
+
+  const trimmedCN = commonName.trim();
+
+  const invalidCharsRegex = new RE2("[,=+<>#;\\\\\\]]");
+  if (invalidCharsRegex.test(trimmedCN)) {
+    throw new BadRequestError({
+      message: "Common Name contains invalid characters: , = + < > # ; \\ ]"
+    });
+  }
+
+  return trimmedCN;
+};
+
+const firstSanOfType = (altNames: TAltNameEntry[], type: CertSubjectAlternativeNameType): string | undefined =>
+  altNames.find((san) => san.type === type && san.value.trim())?.value.trim();
+
+// The common name DigiCert and GoDaddy order with: the request's, else the first DNS SAN, else the first
+// IP SAN, so an IP-only DigiCert Private SSL order still has one.
+export const getOrderCommonName = (commonName: string | undefined, altNames: TAltNameEntry[]): string =>
+  commonName?.trim() ||
+  firstSanOfType(altNames, CertSubjectAlternativeNameType.DNS_NAME) ||
+  firstSanOfType(altNames, CertSubjectAlternativeNameType.IP_ADDRESS) ||
+  "";
+
+const DOMAIN_COMPONENT_RDN_KEYS = new Set(["DC", "0.9.2342.19200300.100.1.25"]);
+
+const EMAIL_ADDRESS_OID = "1.2.840.113549.1.9.1";
+
+/**
+ * A CSR's own subject, re-encoded with the string types x509.Name picks for text, as signing the
+ * subject's DN text used to produce, but without reading the decoded values a second time.
+ */
+export const retypeSubjectName = (name: x509.Name): x509.Name => {
+  const asnName = AsnConvert.parse(name.toArrayBuffer(), AsnName);
+  for (const rdn of asnName) {
+    for (const attribute of rdn) {
+      if (!attribute.value.anyValue) {
+        const value = attribute.value.toString();
+        if (DOMAIN_COMPONENT_RDN_KEYS.has(attribute.type) || attribute.type === EMAIL_ADDRESS_OID) {
+          if (DOMAIN_COMPONENT_RDN_KEYS.has(attribute.type)) assertDomainComponentAscii(value);
+          attribute.value = new AttributeValue({ ia5String: value });
+        } else {
+          attribute.value = new AttributeValue(
+            x509.Name.isPrintableString(value) ? { printableString: value } : { utf8String: value }
+          );
+        }
+      }
+    }
+  }
+  return new x509.Name(asnName);
 };
 
 /**
@@ -131,8 +201,6 @@ const getNameField = (name: x509.Name, field: string): string | undefined => {
   const values = name.getField(field);
   return values.length > 0 ? values[values.length - 1] : undefined;
 };
-
-const DOMAIN_COMPONENT_RDN_KEYS = new Set(["DC", "0.9.2342.19200300.100.1.25"]);
 
 /**
  * Reads a DC chain into display order, most specific component first. An RDNSequence is encoded
@@ -244,83 +312,6 @@ export const hasSamePublicKey = (a: x509.X509Certificate, b: x509.X509Certificat
 export const isSameCertificateIdentity = (a: x509.X509Certificate, b: x509.X509Certificate) =>
   a.subject === b.subject && hasSamePublicKey(a, b);
 
-export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
-  switch (keyAlgorithm) {
-    case CertKeyAlgorithm.RSA_3072:
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 3072
-      };
-    case CertKeyAlgorithm.RSA_4096:
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 4096
-      };
-    case CertKeyAlgorithm.ECDSA_P256:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-256",
-        hash: "SHA-256"
-      };
-    case CertKeyAlgorithm.ECDSA_P384:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-384",
-        hash: "SHA-384"
-      };
-    case CertKeyAlgorithm.ECDSA_P521:
-      return {
-        name: "ECDSA",
-        namedCurve: "P-521",
-        hash: "SHA-512"
-      };
-    // PQC: hash/namedCurve set to satisfy the TypeScript union return type; only `name` is used
-    case CertKeyAlgorithm.ML_DSA_44:
-      return { name: "ML-DSA-44", hash: "ML-DSA-44", namedCurve: "ML-DSA-44" };
-    case CertKeyAlgorithm.ML_DSA_65:
-      return { name: "ML-DSA-65", hash: "ML-DSA-65", namedCurve: "ML-DSA-65" };
-    case CertKeyAlgorithm.ML_DSA_87:
-      return { name: "ML-DSA-87", hash: "ML-DSA-87", namedCurve: "ML-DSA-87" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128F:
-      return { name: "SLH-DSA-SHA2-128f", hash: "SLH-DSA-SHA2-128f", namedCurve: "SLH-DSA-SHA2-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_128S:
-      return { name: "SLH-DSA-SHA2-128s", hash: "SLH-DSA-SHA2-128s", namedCurve: "SLH-DSA-SHA2-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192F:
-      return { name: "SLH-DSA-SHA2-192f", hash: "SLH-DSA-SHA2-192f", namedCurve: "SLH-DSA-SHA2-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_192S:
-      return { name: "SLH-DSA-SHA2-192s", hash: "SLH-DSA-SHA2-192s", namedCurve: "SLH-DSA-SHA2-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256F:
-      return { name: "SLH-DSA-SHA2-256f", hash: "SLH-DSA-SHA2-256f", namedCurve: "SLH-DSA-SHA2-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHA2_256S:
-      return { name: "SLH-DSA-SHA2-256s", hash: "SLH-DSA-SHA2-256s", namedCurve: "SLH-DSA-SHA2-256s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128F:
-      return { name: "SLH-DSA-SHAKE-128f", hash: "SLH-DSA-SHAKE-128f", namedCurve: "SLH-DSA-SHAKE-128f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_128S:
-      return { name: "SLH-DSA-SHAKE-128s", hash: "SLH-DSA-SHAKE-128s", namedCurve: "SLH-DSA-SHAKE-128s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192F:
-      return { name: "SLH-DSA-SHAKE-192f", hash: "SLH-DSA-SHAKE-192f", namedCurve: "SLH-DSA-SHAKE-192f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_192S:
-      return { name: "SLH-DSA-SHAKE-192s", hash: "SLH-DSA-SHAKE-192s", namedCurve: "SLH-DSA-SHAKE-192s" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256F:
-      return { name: "SLH-DSA-SHAKE-256f", hash: "SLH-DSA-SHAKE-256f", namedCurve: "SLH-DSA-SHAKE-256f" };
-    case CertKeyAlgorithm.SLH_DSA_SHAKE_256S:
-      return { name: "SLH-DSA-SHAKE-256s", hash: "SLH-DSA-SHAKE-256s", namedCurve: "SLH-DSA-SHAKE-256s" };
-    default: {
-      // RSA_2048
-      return {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: "SHA-256",
-        publicExponent: new Uint8Array([1, 0, 1]),
-        modulusLength: 2048
-      };
-    }
-  }
-};
-
 export const keyAlgorithmToDefaultSignatureAlgorithm = (keyAlgorithm: CertKeyAlgorithm): CertSignatureAlgorithm => {
   const { name, hash } = keyAlgorithmToAlgCfg(keyAlgorithm);
   if (name === "RSASSA-PKCS1-v1_5") return RSA_SIGNATURE_ALGORITHMS[hash];
@@ -366,7 +357,7 @@ const SIGNATURE_HASHES: Record<string, string> = {
 };
 
 export const signatureAlgorithmToAlgCfg = (signatureAlgorithm: string, keyAlgorithm: CertKeyAlgorithm | string) => {
-  if (signatureAlgorithm.startsWith("ML-DSA-") || signatureAlgorithm.startsWith("SLH-DSA-")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return { name: signatureAlgorithm, hash: signatureAlgorithm, namedCurve: signatureAlgorithm };
   }
 
@@ -1124,6 +1115,7 @@ const CA_KEY_SOURCE_AUDIT_FIELDS = [
   "appConnectionId",
   "appConnectionName",
   "externalKeyId",
+  "postQuantumExternalKeyId",
   "region"
 ] as const;
 
@@ -1137,17 +1129,18 @@ export const deleteCaAndReleaseExternalKey = async ({
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService,
-  certManagerCaAlertDAL,
-  alertService
+  alertLifecycleService
 }: {
   caId: string;
   caName: string;
   projectId: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode" | "transaction">;
+  certificateAuthorityDAL: Pick<
+    TCertificateAuthorityDALFactory,
+    "delete" | "find" | "findById" | "primaryNode" | "transaction"
+  >;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
-  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
@@ -1161,10 +1154,14 @@ export const deleteCaAndReleaseExternalKey = async ({
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);
     if (deleted) {
-      await alertService.deleteAlertsByIds(
-        await certManagerCaAlertDAL.findAlertIdsTargetingOnlyCaForUpdate({ projectId, caId }, tx),
-        tx
-      );
+      await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
+        resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
+        projectId,
+        field: "caIds",
+        resourceId: caId,
+        findLiveIds: async (ids) =>
+          (await certificateAuthorityDAL.find({ projectId, $in: { id: ids } }, { tx })).map((ca) => ca.id)
+      });
     }
     return deleted;
   });
