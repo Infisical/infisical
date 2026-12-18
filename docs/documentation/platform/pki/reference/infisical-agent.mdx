@@ -381,10 +381,20 @@ certificates:
 
 To move an entry whose key Infisical makes to keys made on the machine:
 
-1. If a service reads the key through its group, set `file-output.private-key.permission`, such as `"0640"`, because the agent gives the key file `0600` by default
-2. Plan how each service that uses the key reloads. Either set an `on-issuance` [hook](#post-event-hooks) that reloads it, because the agent runs `on-issuance` for the new certificate, not `on-renewal`, or reload it by hand after the agent writes the new certificate and key, which can be well after the restart when the request waits for approval or an external CA
-3. Add `private-key-source: local` to the entry and restart the agent, which then requests a new certificate with a new key
-4. Check that each service presents the new certificate, then [retire the previous certificate](/documentation/platform/pki/concepts/certificate-lifecycle#retirement)
+<Steps>
+  <Step>
+    If a service reads the key through its group, set `file-output.private-key.permission`, such as `"0640"`, because the agent gives the key file `0600` by default.
+  </Step>
+  <Step>
+    Plan how each service that uses the key reloads. Either set an `on-issuance` [hook](#post-event-hooks) that reloads it, because the agent runs `on-issuance` for the new certificate, not `on-renewal`, or reload it by hand after the agent writes the new certificate and key, which can be well after the restart when the request waits for approval or an external CA.
+  </Step>
+  <Step>
+    Add `private-key-source: local` to the entry and restart the agent, which then requests a new certificate with a new key.
+  </Step>
+  <Step>
+    Check that each service presents the new certificate, then [retire the previous certificate](/documentation/platform/pki/concepts/certificate-lifecycle#retirement).
+  </Step>
+</Steps>
 
 Switching doesn't delete the previous certificate or the private key Infisical made for it. Infisical keeps them until you delete the certificate, or until [certificate cleanup](/documentation/platform/pki/settings/certificate-cleanup) deletes it after it expires.
 
@@ -408,15 +418,30 @@ certificates:
 
 - The agent renews the certificate for the key in the CSR file at the time it sends the renewal
 - Without `lifecycle.renew-before-expiry`, the agent doesn't renew the certificate (on restart, it keeps the certificate only under the conditions in [`cert-manager agent`](/cli/reference#cert-manager-agent), which include an unchanged CSR)
-- If the CSR file is missing or invalid when a renewal is due, each renewal attempt fails as [Recovery by failure type](#recovery-by-failure-type) describes, until you put a valid CSR file back
+- If the CSR file is missing or invalid when a renewal is due, the agent [retries the renewal and runs `on-failure` after each failed attempt](#recovery-by-failure-type), and keeps the certificate already on disk, until you put a valid CSR file back
 
 To move to a new key:
 
-1. Make a new key pair and CSR, and keep the new key where the service doesn't read it yet
-2. Set both the `on-issuance` and `on-renewal` [hooks](#post-event-hooks) to put in place the key that matches the certificate the agent wrote, then reload the service
-3. Load the new hooks and the new CSR, because the agent reads its config only at start:
-   - To switch at the next renewal, restart the agent before the renewal window opens. Wait until it logs `resuming management of the existing certificate on disk`, then replace the file at `csr-path` with the new CSR. The agent sends it at the next renewal. If the agent restarts before then, such as after a reboot, it issues a new certificate for the new key at once and runs `on-issuance`, not `on-renewal`
-   - To switch now, or when the renewal window is already open, stop the agent, replace the file at `csr-path`, then start the agent. It issues a new certificate for the new key and runs `on-issuance`, not `on-renewal`
+<Steps>
+  <Step>
+    Make a new key pair and CSR, and keep the new key where the service doesn't read it yet.
+  </Step>
+  <Step>
+    Set both the `on-issuance` and `on-renewal` [hooks](#post-event-hooks) to put in place the key that matches the certificate the agent wrote, then reload the service.
+  </Step>
+  <Step>
+    Load the new hooks and the new CSR, because the agent reads its config only at start. Pick when the agent switches to the new key:
+
+    <Tabs>
+      <Tab title="At the next renewal">
+        Restart the agent before the renewal window opens. Wait until it logs `resuming management of the existing certificate on disk`, then replace the file at `csr-path` with the new CSR. The agent sends it at the next renewal. If the agent restarts before then, such as after a reboot, it issues a new certificate for the new key at once and runs `on-issuance`, not `on-renewal`.
+      </Tab>
+      <Tab title="Now">
+        Use this when you want the new key now, or when the renewal window is already open. Stop the agent, replace the file at `csr-path`, then start the agent. It issues a new certificate for the new key and runs `on-issuance`, not `on-renewal`.
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
 
 If you restart the agent inside the renewal window before you replace the file, it can renew at once with the previous CSR, and the new key waits for the next renewal. A renewal that was already waiting for approval or an external CA when you replaced the file still returns a certificate for the previous key, so the hooks have to check which key the certificate is for.
 
