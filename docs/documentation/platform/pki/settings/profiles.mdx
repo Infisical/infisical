@@ -94,31 +94,9 @@ Enter the value as you want it read and Infisical encodes it. A few well-known e
 | AD SID security extension | A security identifier, such as `S-1-5-21-1004336348-1177238915-682003330-1103` |
 | Certificate template name | The template name, such as `Machine` |
 | Certificate template information | The template OID, a colon, then the version, such as `1.3.6.1.4.1.311.21.8.1.2:100.3` |
-| Application policies | The OIDs of the usages the certificate allows, separated by commas with no spaces, such as `1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2` for Server Authentication and Client Authentication. List up to 20 OIDs, none of them twice, each at most 64 characters and with no number above 4294967295 |
+| Application policies | Up to 20 OIDs of the usages the certificate allows, separated by commas with no spaces, such as `1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2` for Server Authentication and Client Authentication |
 
 Any other OID takes whatever text you enter.
-
-A CSR that carries Application policies must list only OIDs. If an entry includes policy qualifiers, Infisical refuses the request. Generate a new CSR without them.
-
-<Note>
-Infisical used to store Application policies as text. If a profile still holds a text or hexadecimal value, replace it with a list of OIDs. Until you do, Infisical refuses requests that don't supply their own Application policies, and you can't save other changes to the profile.
-
-If the certificate policy's rule for Application policies matches only the old value or marks the extension critical, neither the profile nor the policy can be saved first. Make the changes in this order:
-
-<Steps>
-  <Step>
-    Remove the Application policies default from every profile that uses the policy.
-  </Step>
-  <Step>
-    Update the policy's rules so they allow each OID in the list, then save the policy, which also clears the rule's criticality setting.
-  </Step>
-  <Step>
-    Add the default back to each of those profiles as a list of OIDs.
-  </Step>
-</Steps>
-
-A certificate issued with the old text value can't carry it into a renewal, even after you fix the profile's default. An automatic renewal issues the certificate without Application policies. To keep the extension, renew the certificate manually and add Application policies as a list of OIDs in the **Custom Extensions** step. If the old extension was marked critical, Infisical refuses every renewal of the certificate, automatic or manual. Request a new certificate instead.
-</Note>
 
 
 ## How profiles are used
@@ -160,6 +138,28 @@ This separation means:
   </Accordion>
   <Accordion title="What happens if I delete a profile?">
     Applications using that profile can no longer issue new certificates. Existing certificates remain valid until they expire or are revoked.
+  </Accordion>
+  <Accordion title="What if a profile's Application policies default isn't a list of OIDs?">
+    Replace the default with a list of OIDs. Until you do, Infisical refuses requests that don't supply their own Application policies, and you can't save other changes to the profile.
+
+    If the certificate policy's rule for Application policies matches only the profile's current value or marks the extension critical, Infisical refuses to save the profile until the policy changes, and the policy until the profile changes. Make the changes in this order:
+
+    <Steps>
+      <Step>
+        Remove the Application policies default from every profile that uses the policy.
+      </Step>
+      <Step>
+        Update the policy's rules so they allow each OID in the list, then save the policy. Saving also clears the rule's criticality setting.
+      </Step>
+      <Step>
+        Add the default back to each of those profiles as a list of OIDs.
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Why did a renewed certificate lose its Application policies?">
+    If the original certificate carries Application policies as text, a renewal can't carry that value over, even after you fix the profile's default. An automatic renewal issues the certificate without Application policies.
+
+    To keep the extension, renew the certificate manually and enter Application policies as a list of OIDs in the **Custom Extensions** step. If the original extension is marked critical, Infisical refuses every renewal of the certificate. Request a new certificate instead.
   </Accordion>
 </AccordionGroup>
 
