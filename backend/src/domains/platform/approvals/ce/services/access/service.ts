@@ -2,7 +2,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TApprovalGrantRecord } from "../../models/approval-grant";
+import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
 import { ApproverIdentity } from "../../models/approver-identity";
 import { toAutoApprovalOutcome } from "../../models/auto-approval-rules";
@@ -138,16 +138,12 @@ export class ApprovalAccessService implements TApprovalAccessService {
     actor: TApprovalSubjectActor,
     inputs: unknown,
     options?: TReadOptions
-  ): Promise<TApprovalGrantRecord[]> {
+  ): Promise<ApprovalGrant[]> {
     const grants = await this.stores.approvalGrantStore.list(
       { type: type.type, projectId, status: ApprovalRequestGrantStatus.Active, grantee: granteeOf(actor) },
       options
     );
-    return grants.map((grant) => grant.toJSON()).filter((grant) => type.matchesInputs?.(grant.attributes, inputs));
-  }
-
-  private isUnexpired(grant: { expiresAt: Date | null }): boolean {
-    return !grant.expiresAt || new Date(grant.expiresAt) > this.context.now();
+    return grants.filter((grant) => type.matchesInputs?.(grant.attributes, inputs));
   }
 
   // Whether the policy's auto-approval rules apply to this request, and the inputs its form asks for.
@@ -223,7 +219,8 @@ export class ApprovalAccessService implements TApprovalAccessService {
     inputs: unknown
   ) {
     const matched = await this.matchingGrants(this.context.type(policyType), projectId, actor, inputs);
-    return matched.find((grant) => this.isUnexpired(grant)) ?? matched[0] ?? null;
+    const now = this.context.now();
+    return (matched.find((grant) => grant.isActive(now)) ?? matched[0])?.toJSON() ?? null;
   }
 
   async getActiveGrants(
@@ -233,7 +230,8 @@ export class ApprovalAccessService implements TApprovalAccessService {
     inputs: unknown
   ) {
     const matched = await this.matchingGrants(this.context.type(policyType), projectId, actor, inputs, PRIMARY);
-    return matched.filter((grant) => this.isUnexpired(grant));
+    const now = this.context.now();
+    return matched.filter((grant) => grant.isActive(now)).map((grant) => grant.toJSON());
   }
 
   async getAccessStatuses(
@@ -257,7 +255,8 @@ export class ApprovalAccessService implements TApprovalAccessService {
       this.stores.approvalRequestStore.listPendingByRequester({ type: policyType, projectId, requester: grantee })
     ]);
 
-    const liveGrants = grants.map((grant) => grant.toJSON()).filter((grant) => this.isUnexpired(grant));
+    const now = this.context.now();
+    const liveGrants = grants.filter((grant) => grant.isActive(now));
     const pending = pendingRequests.map((request) => request.toJSON());
 
     return inputsList.map((inputs) => {
@@ -265,7 +264,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
       if (grant) {
         return {
           accessStatus: ApprovalAccessStatus.Granted,
-          grantExpiresAt: grant.expiresAt ? new Date(grant.expiresAt) : null,
+          grantExpiresAt: grant.expiresAt,
           pendingRequestId: null
         };
       }

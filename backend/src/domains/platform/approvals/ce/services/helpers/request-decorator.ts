@@ -123,6 +123,6 @@ export class RequestDecorator {
 
   private async findRequesterGrant(requestId: string, requesterId: string): Promise<ApprovalGrant | null> {
     const grants = await this.stores.approvalGrantStore.listByRequestIds([requestId]);
-    return grants.find((grant) => grant.toJSON().granteeUserId === requesterId) ?? null;
+    return grants.find((grant) => grant.isHeldBy({ id: requesterId, isMachineIdentity: false })) ?? null;
   }
 }
