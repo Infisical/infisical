@@ -107,7 +107,7 @@ export const toAuditLogRow = (raw: unknown, backend: TAuditLogStorageBackend): T
     ),
     userAgent: normalizeEmptyValue(fitTextColumn(sanitizeLogText(entry.userAgent), backend), backend),
     userAgentType: normalizeEmptyValue(entry.userAgentType, backend),
-    projectId: normalizeEmptyValue(fitTextColumn(entry.projectId, backend), backend),
+    projectId: normalizeEmptyValue(fitTextColumn(sanitizeLogText(entry.projectId), backend), backend),
     orgId: entry.orgId,
     expiresAt: new Date(entry.expiresAt),
     createdAt,

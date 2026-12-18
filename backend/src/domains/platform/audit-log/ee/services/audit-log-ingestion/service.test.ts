@@ -481,7 +481,7 @@ describe("AuditLogIngestionService.drain row shape", () => {
   describe("free text", () => {
     const hostileEntry = () =>
       bufferedEntry({
-        projectId: "p1",
+        projectId: `p1${NUL}`,
         projectName: `proj${RLO}x`,
         ipAddress: `1.1.1.1${String.fromCharCode(0x9b)}[31m`,
         userAgent: `Agent/1.0${ESC}[31m`,
@@ -494,6 +494,7 @@ describe("AuditLogIngestionService.drain row shape", () => {
 
     const expectClean = (row: TAuditLogs, { withProjectName = true } = {}) => {
       if (withProjectName) expect(row.projectName).toBe("projx");
+      expect(row.projectId).toBe("p1");
       expect(row.ipAddress).toBe("1.1.1.1[31m");
       expect(row.userAgent).toBe("Agent/1.0");
       expect((row.actorMetadata as Record<string, unknown>).name).toBe("svcacct");
