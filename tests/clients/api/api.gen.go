@@ -61108,6 +61108,21 @@ type CreateProjectMachineIdentityJSONBody_Roles_Item struct {
 	union json.RawMessage
 }
 
+// UpdateProjectMachineIdentityJSONBody defines parameters for UpdateProjectMachineIdentity.
+type UpdateProjectMachineIdentityJSONBody struct {
+	// HasDeleteProtection Prevents deletion of the identity when enabled.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// Metadata An optional array of key-value pairs to attach to the identity.
+	Metadata *[]struct {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	} `json:"metadata,omitempty"`
+
+	// Name The new name of the identity.
+	Name *string `json:"name,omitempty"`
+}
+
 // RemoveProjectMembersJSONBody defines parameters for RemoveProjectMembers.
 type RemoveProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to remove from the project.
@@ -65651,6 +65666,218 @@ type ResetUserPasswordJSONBody struct {
 	OldPassword string `json:"oldPassword"`
 }
 
+// ListProjectTemplatesV2Params defines parameters for ListProjectTemplatesV2.
+type ListProjectTemplatesV2Params struct {
+	// Offset The number of project templates to skip.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The maximum number of project templates to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Search Only return project templates whose name contains this text.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+}
+
+// CreateProjectTemplateV2JSONBody defines parameters for CreateProjectTemplateV2.
+type CreateProjectTemplateV2JSONBody struct {
+	// AccessControl The roles and members every linked project has.
+	AccessControl *struct {
+		// Groups The groups added to every linked project.
+		Groups *struct {
+			Items []struct {
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+
+				// Slug The slug of a group in the organization.
+				Slug string `json:"slug"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"groups,omitempty"`
+
+		// Identities The machine identities added to every linked project.
+		Identities *struct {
+			Items []struct {
+				// IdentityId The ID of an existing machine identity in the organization.
+				IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
+
+				// IdentityName The name of a new machine identity to create in each linked project. Ignored when identityId is set.
+				IdentityName *string `json:"identityName,omitempty"`
+
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"identities,omitempty"`
+
+		// Roles The custom roles every linked project has.
+		Roles *struct {
+			Items []struct {
+				// Name The name of the role.
+				Name string `json:"name"`
+
+				// Permissions The permissions the role grants.
+				Permissions []map[string]interface{} `json:"permissions"`
+
+				// Slug The slug of the role.
+				Slug string `json:"slug"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"roles,omitempty"`
+
+		// Users The users added to every linked project.
+		Users *struct {
+			Items []struct {
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+
+				// Username The username of a user in the organization.
+				Username string `json:"username"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"users,omitempty"`
+	} `json:"accessControl,omitempty"`
+
+	// Description An optional description of the project template.
+	Description *string `json:"description,omitempty"`
+
+	// Environments The environments every linked project has. Only Secrets Management templates can have environments.
+	Environments *struct {
+		Items []struct {
+			// Name The name of the environment.
+			Name string `json:"name"`
+
+			// Position The position of the environment, starting from 1.
+			Position int `json:"position"`
+
+			// Slug The slug of the environment.
+			Slug string `json:"slug"`
+		} `json:"items"`
+
+		// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+		Strict bool `json:"strict"`
+	} `json:"environments,omitempty"`
+
+	// Name The name of the project template. Must be slug-friendly.
+	Name string `json:"name"`
+}
+
+// UpdateProjectTemplateV2JSONBody defines parameters for UpdateProjectTemplateV2.
+type UpdateProjectTemplateV2JSONBody struct {
+	// AccessControl The roles and members every linked project has.
+	AccessControl struct {
+		// Groups The groups added to every linked project.
+		Groups struct {
+			Items []struct {
+				// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
+				Id *openapi_types.UUID `json:"id,omitempty"`
+
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+
+				// Slug The slug of a group in the organization.
+				Slug string `json:"slug"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"groups"`
+
+		// Identities The machine identities added to every linked project.
+		Identities struct {
+			Items []struct {
+				// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
+				Id *openapi_types.UUID `json:"id,omitempty"`
+
+				// IdentityId The ID of an existing machine identity in the organization.
+				IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
+
+				// IdentityName The name of a new machine identity to create in each linked project. Ignored when identityId is set.
+				IdentityName *string `json:"identityName,omitempty"`
+
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"identities"`
+
+		// Roles The custom roles every linked project has.
+		Roles struct {
+			Items []struct {
+				// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
+				Id *openapi_types.UUID `json:"id,omitempty"`
+
+				// Name The name of the role.
+				Name string `json:"name"`
+
+				// Permissions The permissions the role grants.
+				Permissions []map[string]interface{} `json:"permissions"`
+
+				// Slug The slug of the role.
+				Slug string `json:"slug"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"roles"`
+
+		// Users The users added to every linked project.
+		Users struct {
+			Items []struct {
+				// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
+				Id *openapi_types.UUID `json:"id,omitempty"`
+
+				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+				Roles []string `json:"roles"`
+
+				// Username The username of a user in the organization.
+				Username string `json:"username"`
+			} `json:"items"`
+
+			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict bool `json:"strict"`
+		} `json:"users"`
+	} `json:"accessControl"`
+
+	// Description An optional description of the project template.
+	Description *string `json:"description,omitempty"`
+
+	// Environments The environments every linked project has. Only Secrets Management templates can have environments.
+	Environments struct {
+		Items []struct {
+			// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
+			Id *openapi_types.UUID `json:"id,omitempty"`
+
+			// Name The name of the environment.
+			Name string `json:"name"`
+
+			// Position The position of the environment, starting from 1.
+			Position int `json:"position"`
+
+			// Slug The slug of the environment.
+			Slug string `json:"slug"`
+		} `json:"items"`
+
+		// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+		Strict bool `json:"strict"`
+	} `json:"environments"`
+
+	// Name The name of the project template. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// Revision The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.
+	Revision int `json:"revision"`
+}
+
 // CreateRelayJSONBody defines parameters for CreateRelay.
 type CreateRelayJSONBody struct {
 	AuthMethod CreateRelayJSONBody_AuthMethod `json:"authMethod"`
@@ -69216,6 +69443,9 @@ type AddGroupToProjectJSONRequestBody AddGroupToProjectJSONBody
 // CreateProjectMachineIdentityJSONRequestBody defines body for CreateProjectMachineIdentity for application/json ContentType.
 type CreateProjectMachineIdentityJSONRequestBody CreateProjectMachineIdentityJSONBody
 
+// UpdateProjectMachineIdentityJSONRequestBody defines body for UpdateProjectMachineIdentity for application/json ContentType.
+type UpdateProjectMachineIdentityJSONRequestBody UpdateProjectMachineIdentityJSONBody
+
 // RemoveProjectMembersJSONRequestBody defines body for RemoveProjectMembers for application/json ContentType.
 type RemoveProjectMembersJSONRequestBody RemoveProjectMembersJSONBody
 
@@ -69479,6 +69709,12 @@ type ResetPasswordJSONRequestBody ResetPasswordJSONBody
 
 // ResetUserPasswordJSONRequestBody defines body for ResetUserPassword for application/json ContentType.
 type ResetUserPasswordJSONRequestBody ResetUserPasswordJSONBody
+
+// CreateProjectTemplateV2JSONRequestBody defines body for CreateProjectTemplateV2 for application/json ContentType.
+type CreateProjectTemplateV2JSONRequestBody CreateProjectTemplateV2JSONBody
+
+// UpdateProjectTemplateV2JSONRequestBody defines body for UpdateProjectTemplateV2 for application/json ContentType.
+type UpdateProjectTemplateV2JSONRequestBody UpdateProjectTemplateV2JSONBody
 
 // CreateRelayJSONRequestBody defines body for CreateRelay for application/json ContentType.
 type CreateRelayJSONRequestBody CreateRelayJSONBody
@@ -142659,6 +142895,44 @@ func (c *ClientWithResponses) GetProjectMachineIdentityByIdWithResponse(ctx cont
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// UpdateProjectMachineIdentityResponse is the answer to UpdateProjectMachineIdentity.
+type UpdateProjectMachineIdentityResponse struct {
+	Response
+	JSON200 *struct {
+		Identity struct {
+			ActiveLockoutAuthMethods *[]string          `json:"activeLockoutAuthMethods,omitempty"`
+			AuthMethods              *[]string          `json:"authMethods,omitempty"`
+			CreatedAt                time.Time          `json:"createdAt"`
+			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                       openapi_types.UUID `json:"id"`
+			Metadata                 *[]struct {
+				Id    string `json:"id"`
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"metadata,omitempty"`
+			Name      string             `json:"name"`
+			OrgId     openapi_types.UUID `json:"orgId"`
+			ProjectId *string            `json:"projectId,omitempty"`
+			UpdatedAt time.Time          `json:"updatedAt"`
+		} `json:"identity"`
+	}
+}
+
+// UpdateProjectMachineIdentityWithResponse calls PATCH /api/v1/projects/{projectId}/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdateProjectMachineIdentityWithResponse(ctx context.Context, projectId string, identityId string, body UpdateProjectMachineIdentityJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectMachineIdentityResponse, error) {
+	return c.UpdateProjectMachineIdentityWithBodyWithResponse(ctx, projectId, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectMachineIdentityWithBodyWithResponse calls PATCH /api/v1/projects/{projectId}/identities/{identityId}.
+func (c *ClientWithResponses) UpdateProjectMachineIdentityWithBodyWithResponse(ctx context.Context, projectId string, identityId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectMachineIdentityResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/projects/{projectId}/identities/{identityId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectMachineIdentityResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // LeaveProjectResponse is the answer to LeaveProject.
 type LeaveProjectResponse struct {
 	Response
@@ -151332,6 +151606,397 @@ func (c *ClientWithResponses) ResetUserPasswordWithBodyWithResponse(ctx context.
 	req.setBody(contentType, body)
 	res := new(ResetUserPasswordResponse)
 	return send(ctx, req, reqEditors, res)
+}
+
+// ListProjectTemplatesV2Response is the answer to ListProjectTemplatesV2.
+type ListProjectTemplatesV2Response struct {
+	Response
+	JSON200 *struct {
+		ProjectTemplates []struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description"`
+			Id          openapi_types.UUID `json:"id"`
+
+			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
+			IsDefault           bool               `json:"isDefault"`
+			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
+			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
+			LinkedProjectCount  float32            `json:"linkedProjectCount"`
+			Name                string             `json:"name"`
+			OrgId               openapi_types.UUID `json:"orgId"`
+			Revision            *float32           `json:"revision,omitempty"`
+			UpdatedAt           time.Time          `json:"updatedAt"`
+
+			// Version 1 for a legacy template, read and edited through /api/v1/project-templates and applied only when a project is created. 2 for a template that stays linked to the projects created from it.
+			Version float32 `json:"version"`
+		} `json:"projectTemplates"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListProjectTemplatesV2WithResponse calls GET /api/v2/project-templates.
+func (c *ClientWithResponses) ListProjectTemplatesV2WithResponse(ctx context.Context, params *ListProjectTemplatesV2Params, reqEditors ...RequestEditorFn) (*ListProjectTemplatesV2Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/project-templates")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("search", params.Search)
+	}
+	res := new(ListProjectTemplatesV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateProjectTemplateV2Response is the answer to CreateProjectTemplateV2.
+type CreateProjectTemplateV2Response struct {
+	Response
+	JSON201 *struct {
+		ProjectTemplate struct {
+			AccessControl struct {
+				Groups struct {
+					Items []struct {
+						GroupId openapi_types.UUID `json:"groupId"`
+						Id      openapi_types.UUID `json:"id"`
+						Name    *string            `json:"name"`
+						Roles   []string           `json:"roles"`
+						Slug    *string            `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"groups"`
+				Identities struct {
+					Items []struct {
+						Id           openapi_types.UUID  `json:"id"`
+						IdentityId   *openapi_types.UUID `json:"identityId"`
+						IdentityName *string             `json:"identityName"`
+						Roles        []string            `json:"roles"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"identities"`
+				Roles struct {
+					Items []struct {
+						Id          openapi_types.UUID       `json:"id"`
+						Name        string                   `json:"name"`
+						Permissions []map[string]interface{} `json:"permissions"`
+						Slug        string                   `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"roles"`
+				Users struct {
+					Items []struct {
+						Id       openapi_types.UUID `json:"id"`
+						Roles    []string           `json:"roles"`
+						UserId   openapi_types.UUID `json:"userId"`
+						Username *string            `json:"username"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"users"`
+			} `json:"accessControl"`
+			CreatedAt    time.Time `json:"createdAt"`
+			Description  *string   `json:"description"`
+			Environments struct {
+				Items []struct {
+					Id       openapi_types.UUID `json:"id"`
+					Name     string             `json:"name"`
+					Position float32            `json:"position"`
+					Slug     string             `json:"slug"`
+				} `json:"items"`
+				Strict bool `json:"strict"`
+			} `json:"environments"`
+			Id openapi_types.UUID `json:"id"`
+
+			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
+			IsDefault           bool               `json:"isDefault"`
+			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
+			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
+			Name                string             `json:"name"`
+			OrgId               openapi_types.UUID `json:"orgId"`
+			Revision            *float32           `json:"revision,omitempty"`
+			UpdatedAt           time.Time          `json:"updatedAt"`
+		} `json:"projectTemplate"`
+	}
+}
+
+// CreateProjectTemplateV2WithResponse calls POST /api/v2/project-templates with a typed body.
+func (c *ClientWithResponses) CreateProjectTemplateV2WithResponse(ctx context.Context, body CreateProjectTemplateV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectTemplateV2Response, error) {
+	return c.CreateProjectTemplateV2WithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateProjectTemplateV2WithBodyWithResponse calls POST /api/v2/project-templates.
+func (c *ClientWithResponses) CreateProjectTemplateV2WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateProjectTemplateV2Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/project-templates")
+	req.setBody(contentType, body)
+	res := new(CreateProjectTemplateV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("201", &res.JSON201))
+}
+
+// DeleteProjectTemplateV2Response is the answer to DeleteProjectTemplateV2.
+type DeleteProjectTemplateV2Response struct {
+	Response
+	JSON200 *struct {
+		ProjectTemplate struct {
+			AccessControl struct {
+				Groups struct {
+					Items []struct {
+						GroupId openapi_types.UUID `json:"groupId"`
+						Id      openapi_types.UUID `json:"id"`
+						Name    *string            `json:"name"`
+						Roles   []string           `json:"roles"`
+						Slug    *string            `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"groups"`
+				Identities struct {
+					Items []struct {
+						Id           openapi_types.UUID  `json:"id"`
+						IdentityId   *openapi_types.UUID `json:"identityId"`
+						IdentityName *string             `json:"identityName"`
+						Roles        []string            `json:"roles"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"identities"`
+				Roles struct {
+					Items []struct {
+						Id          openapi_types.UUID       `json:"id"`
+						Name        string                   `json:"name"`
+						Permissions []map[string]interface{} `json:"permissions"`
+						Slug        string                   `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"roles"`
+				Users struct {
+					Items []struct {
+						Id       openapi_types.UUID `json:"id"`
+						Roles    []string           `json:"roles"`
+						UserId   openapi_types.UUID `json:"userId"`
+						Username *string            `json:"username"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"users"`
+			} `json:"accessControl"`
+			CreatedAt    time.Time `json:"createdAt"`
+			Description  *string   `json:"description"`
+			Environments struct {
+				Items []struct {
+					Id       openapi_types.UUID `json:"id"`
+					Name     string             `json:"name"`
+					Position float32            `json:"position"`
+					Slug     string             `json:"slug"`
+				} `json:"items"`
+				Strict bool `json:"strict"`
+			} `json:"environments"`
+			Id openapi_types.UUID `json:"id"`
+
+			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
+			IsDefault           bool               `json:"isDefault"`
+			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
+			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
+			Name                string             `json:"name"`
+			OrgId               openapi_types.UUID `json:"orgId"`
+			Revision            *float32           `json:"revision,omitempty"`
+			UpdatedAt           time.Time          `json:"updatedAt"`
+		} `json:"projectTemplate"`
+	}
+}
+
+// DeleteProjectTemplateV2WithResponse calls DELETE /api/v2/project-templates/{templateId}.
+func (c *ClientWithResponses) DeleteProjectTemplateV2WithResponse(ctx context.Context, templateId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteProjectTemplateV2Response, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v2/project-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	res := new(DeleteProjectTemplateV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectTemplateV2Response is the answer to GetProjectTemplateV2.
+type GetProjectTemplateV2Response struct {
+	Response
+	JSON200 *struct {
+		ProjectTemplate struct {
+			AccessControl struct {
+				Groups struct {
+					Items []struct {
+						GroupId openapi_types.UUID `json:"groupId"`
+						Id      openapi_types.UUID `json:"id"`
+						Name    *string            `json:"name"`
+						Roles   []string           `json:"roles"`
+						Slug    *string            `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"groups"`
+				Identities struct {
+					Items []struct {
+						Id           openapi_types.UUID  `json:"id"`
+						IdentityId   *openapi_types.UUID `json:"identityId"`
+						IdentityName *string             `json:"identityName"`
+						Roles        []string            `json:"roles"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"identities"`
+				Roles struct {
+					Items []struct {
+						Id          openapi_types.UUID       `json:"id"`
+						Name        string                   `json:"name"`
+						Permissions []map[string]interface{} `json:"permissions"`
+						Slug        string                   `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"roles"`
+				Users struct {
+					Items []struct {
+						Id       openapi_types.UUID `json:"id"`
+						Roles    []string           `json:"roles"`
+						UserId   openapi_types.UUID `json:"userId"`
+						Username *string            `json:"username"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"users"`
+			} `json:"accessControl"`
+			CreatedAt    time.Time `json:"createdAt"`
+			Description  *string   `json:"description"`
+			Environments struct {
+				Items []struct {
+					Id       openapi_types.UUID `json:"id"`
+					Name     string             `json:"name"`
+					Position float32            `json:"position"`
+					Slug     string             `json:"slug"`
+				} `json:"items"`
+				Strict bool `json:"strict"`
+			} `json:"environments"`
+			Id openapi_types.UUID `json:"id"`
+
+			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
+			IsDefault           bool               `json:"isDefault"`
+			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
+			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
+			Name                string             `json:"name"`
+			OrgId               openapi_types.UUID `json:"orgId"`
+			Revision            *float32           `json:"revision,omitempty"`
+			UpdatedAt           time.Time          `json:"updatedAt"`
+		} `json:"projectTemplate"`
+	}
+}
+
+// GetProjectTemplateV2WithResponse calls GET /api/v2/project-templates/{templateId}.
+func (c *ClientWithResponses) GetProjectTemplateV2WithResponse(ctx context.Context, templateId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetProjectTemplateV2Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/project-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	res := new(GetProjectTemplateV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateProjectTemplateV2Response is the answer to UpdateProjectTemplateV2.
+type UpdateProjectTemplateV2Response struct {
+	Response
+	JSON200 *struct {
+		ProjectTemplate struct {
+			AccessControl struct {
+				Groups struct {
+					Items []struct {
+						GroupId openapi_types.UUID `json:"groupId"`
+						Id      openapi_types.UUID `json:"id"`
+						Name    *string            `json:"name"`
+						Roles   []string           `json:"roles"`
+						Slug    *string            `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"groups"`
+				Identities struct {
+					Items []struct {
+						Id           openapi_types.UUID  `json:"id"`
+						IdentityId   *openapi_types.UUID `json:"identityId"`
+						IdentityName *string             `json:"identityName"`
+						Roles        []string            `json:"roles"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"identities"`
+				Roles struct {
+					Items []struct {
+						Id          openapi_types.UUID       `json:"id"`
+						Name        string                   `json:"name"`
+						Permissions []map[string]interface{} `json:"permissions"`
+						Slug        string                   `json:"slug"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"roles"`
+				Users struct {
+					Items []struct {
+						Id       openapi_types.UUID `json:"id"`
+						Roles    []string           `json:"roles"`
+						UserId   openapi_types.UUID `json:"userId"`
+						Username *string            `json:"username"`
+					} `json:"items"`
+					Strict bool `json:"strict"`
+				} `json:"users"`
+			} `json:"accessControl"`
+			CreatedAt    time.Time `json:"createdAt"`
+			Description  *string   `json:"description"`
+			Environments struct {
+				Items []struct {
+					Id       openapi_types.UUID `json:"id"`
+					Name     string             `json:"name"`
+					Position float32            `json:"position"`
+					Slug     string             `json:"slug"`
+				} `json:"items"`
+				Strict bool `json:"strict"`
+			} `json:"environments"`
+			Id openapi_types.UUID `json:"id"`
+
+			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
+			IsDefault           bool               `json:"isDefault"`
+			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
+			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
+			Name                string             `json:"name"`
+			OrgId               openapi_types.UUID `json:"orgId"`
+			Revision            *float32           `json:"revision,omitempty"`
+			UpdatedAt           time.Time          `json:"updatedAt"`
+		} `json:"projectTemplate"`
+	}
+}
+
+// UpdateProjectTemplateV2WithResponse calls PUT /api/v2/project-templates/{templateId} with a typed body.
+func (c *ClientWithResponses) UpdateProjectTemplateV2WithResponse(ctx context.Context, templateId openapi_types.UUID, body UpdateProjectTemplateV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectTemplateV2Response, error) {
+	return c.UpdateProjectTemplateV2WithBodyWithResponse(ctx, templateId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectTemplateV2WithBodyWithResponse calls PUT /api/v2/project-templates/{templateId}.
+func (c *ClientWithResponses) UpdateProjectTemplateV2WithBodyWithResponse(ctx context.Context, templateId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectTemplateV2Response, error) {
+	req := c.newRequest(http.MethodPut, "/api/v2/project-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectTemplateV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectTemplateLinkResponse is the answer to GetProjectTemplateLink.
+type GetProjectTemplateLinkResponse struct {
+	Response
+	JSON200 *struct {
+		// TemplateLink The project template the project is linked to, or null when the project isn't linked to one. Resources it manages can't be changed in the project, only in the template.
+		TemplateLink *struct {
+			AppliedAt       time.Time `json:"appliedAt"`
+			AppliedRevision *float32  `json:"appliedRevision"`
+
+			// EnvironmentIds The IDs of the project's environments the template manages.
+			EnvironmentIds []openapi_types.UUID `json:"environmentIds"`
+
+			// IdentityIds The IDs of the machine identities the template created in the project.
+			IdentityIds []openapi_types.UUID `json:"identityIds"`
+
+			// MembershipIds The IDs of the project memberships of users, groups and machine identities the template manages, including the memberships of machine identities it created.
+			MembershipIds []openapi_types.UUID `json:"membershipIds"`
+
+			// RoleIds The IDs of the project's custom roles the template manages.
+			RoleIds      []openapi_types.UUID `json:"roleIds"`
+			TemplateId   openapi_types.UUID   `json:"templateId"`
+			TemplateName string               `json:"templateName"`
+		} `json:"templateLink"`
+	}
+}
+
+// GetProjectTemplateLinkWithResponse calls GET /api/v2/projects/{projectId}/template-link.
+func (c *ClientWithResponses) GetProjectTemplateLinkWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetProjectTemplateLinkResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/projects/{projectId}/template-link")
+	req.pathParam("projectId", projectId)
+	res := new(GetProjectTemplateLinkResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
 // CreateRelayResponse is the answer to CreateRelay.

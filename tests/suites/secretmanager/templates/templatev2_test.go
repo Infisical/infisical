@@ -1,0 +1,188 @@
+package templates_test
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/Infisical/infisical/tests/harness"
+	"github.com/stretchr/testify/require"
+)
+
+func TestProjectTemplateV2_Save(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should save a change at the next revision and keep the environment's id when it is renamed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Dev", "dev", 1)}, nil))
+		body := templateV2Body([]map[string]any{{
+			"id": tpl.Environments.Items[0].ID, "name": "Development", "slug": "development", "position": 1,
+		}}, nil)
+		body["name"], body["revision"] = tpl.Name, tpl.Revision
+
+		// Action
+		res := updateTemplateV2(t, tn.Admin, tpl.ID, body)
+
+		// Assert
+		require.Equal(t, http.StatusOK, res.StatusCode())
+		saved := getTemplateV2(t, tn, tpl.ID)
+		require.Equal(t, tpl.Revision+1, saved.Revision)
+		require.Len(t, saved.Environments.Items, 1)
+		require.Equal(t, tpl.Environments.Items[0].ID, saved.Environments.Items[0].ID)
+		require.Equal(t, "development", saved.Environments.Items[0].Slug)
+	})
+
+	t.Run("should refuse an update based on an older revision and keep the newer save", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body(nil, nil))
+		first := templateV2Body([]map[string]any{env("First", "first", 1)}, nil)
+		first["name"], first["revision"] = tpl.Name, tpl.Revision
+		require.Equal(t, http.StatusOK, updateTemplateV2(t, tn.Admin, tpl.ID, first).StatusCode())
+		stale := templateV2Body([]map[string]any{env("Stale", "stale", 1)}, nil)
+		stale["name"], stale["revision"] = tpl.Name, tpl.Revision
+
+		// Action
+		res := updateTemplateV2(t, tn.Admin, tpl.ID, stale)
+
+		// Assert
+		require.Equal(t, http.StatusConflict, res.StatusCode())
+		saved := getTemplateV2(t, tn, tpl.ID)
+		require.Equal(t, "first", saved.Environments.Items[0].Slug)
+	})
+
+	t.Run("should refuse the name reserved for the built-in template and create nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		body := templateV2Body(nil, nil)
+		body["name"] = "default"
+
+		// Action
+		res := requestTemplateV2(t, tn.Admin, body)
+
+		// Assert
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode())
+		require.Equal(t, []string{"default"}, templateV2Names(t, tn.Admin))
+	})
+
+	t.Run("should refuse a strict section and create nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		body := templateV2Body(nil, nil)
+		body["environments"] = map[string]any{"strict": true, "items": []map[string]any{env("Dev", "dev", 1)}}
+
+		// Action
+		res := requestTemplateV2(t, tn.Admin, body)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, []string{"default"}, templateV2Names(t, tn.Admin))
+	})
+
+	t.Run("should answer another organization's template as not found", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		owner := h.NewTenant(t)
+		tpl := newTemplateV2(t, owner, templateV2Body(nil, nil))
+		other := h.NewTenant(t)
+
+		// Action
+		res, err := other.Admin.API.GetProjectTemplateV2WithResponse(t.Context(), tpl.ID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNotFound, res.StatusCode())
+		require.Equal(t, fmt.Sprintf("Could not find project template with ID %q", tpl.ID.String()), res.JSON404.Message)
+	})
+}
+
+func TestProjectTemplateV2_List(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should list the built-in default first, then v2 templates, then legacy templates", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		legacy := newTemplate(t, tn, templateBody(nil))
+		current := newTemplateV2(t, tn, templateV2Body(nil, nil))
+
+		// Action
+		res := listTemplatesV2(t, tn.Admin)
+
+		// Assert
+		type row struct {
+			Name      string
+			Version   float32
+			IsDefault bool
+		}
+		rows := []row{}
+		for _, tpl := range res.JSON200.ProjectTemplates {
+			rows = append(rows, row{tpl.Name, tpl.Version, tpl.IsDefault})
+		}
+		require.Equal(t, []row{{"default", 2, true}, {current.Name, 2, false}, {legacy.Name, 1, false}}, rows)
+	})
+
+	t.Run("should count only the projects still linked to a template", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Dev", "dev", 1)}, nil))
+		linkedProjectFromV2(t, tn.Admin, tpl.ID)
+		linkedProjectFromV2(t, tn.Admin, tpl.ID)
+
+		// Action
+		res := listTemplatesV2(t, tn.Admin)
+
+		// Assert
+		var linked float32 = -1
+		for _, row := range res.JSON200.ProjectTemplates {
+			if row.Id == tpl.ID {
+				linked = row.LinkedProjectCount
+			}
+		}
+		require.Equal(t, float32(2), linked)
+	})
+}
+
+func TestProjectTemplateV2_Default(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should open the built-in default read-only and refuse to change or delete it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		defaultID := defaultTemplateV2ID(t, tn.Admin)
+		body := templateV2Body(nil, nil)
+		body["name"], body["revision"] = "renamed", 1
+
+		// Action
+		updated := updateTemplateV2(t, tn.Admin, defaultID, body)
+		deleted, err := tn.Admin.API.DeleteProjectTemplateV2WithResponse(t.Context(), defaultID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusBadRequest, updated.StatusCode())
+		require.Equal(t, "Infisical's built-in default project template can't be changed.", updated.JSON400.Message)
+		require.Equal(t, http.StatusBadRequest, deleted.StatusCode())
+		require.Equal(t, "Infisical's built-in default project template can't be deleted.", deleted.JSON400.Message)
+		opened := getTemplateV2(t, tn, defaultID)
+		require.True(t, opened.IsDefault)
+		require.Equal(t, "default", opened.Name)
+	})
+}
