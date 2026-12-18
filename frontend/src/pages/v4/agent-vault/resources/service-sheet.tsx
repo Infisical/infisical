@@ -26,7 +26,7 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import axios from "axios";
 
-import { buildHookNarrowing } from "@app/components/agent-vault/hooks/hookSchema";
+import { buildHookNarrowing, listNames } from "@app/components/agent-vault/hooks/hookSchema";
 import {
   buildCreateServiceRequest,
   buildUpdateServiceRequest,
@@ -212,6 +212,10 @@ export const ServiceSheet = ({
     ProjectPermissionAgentVaultHookActions.Create,
     ProjectPermissionSub.AgentVaultHooks
   );
+  const canEditHooks = permission.can(
+    ProjectPermissionAgentVaultHookActions.Edit,
+    ProjectPermissionSub.AgentVaultHooks
+  );
   const [hookSearch, setHookSearch] = useState("");
   const [debouncedHookSearch] = useDebounce(hookSearch);
   const savedHooks = resources.useHooks(
@@ -219,6 +223,7 @@ export const ServiceSheet = ({
     { search: debouncedHookSearch.trim() || undefined, limit: HOOK_PICKER_LIMIT },
     { enabled: canReadHooks }
   );
+  const [isEditingHook, setIsEditingHook] = useState(false);
   const [creatingHook, setCreatingHook] = useState<{
     query: string;
     complete: (option: { value: string; label: string }) => void;
@@ -256,6 +261,12 @@ export const ServiceSheet = ({
   const [signingIn, setSigningIn] = useState(false);
   const [loadedTools, setLoadedTools] = useState<TLoadedMcpTools | null>(null);
   const completed = useRef(false);
+
+  const selectedHook = resources.useHook(projectId, canReadHooks ? (form.hook.hookId ?? "") : "");
+  const otherHookServices =
+    selectedHook.data?.id === form.hook.hookId
+      ? selectedHook.data.usedBy.filter((entry) => entry.id !== service?.id)
+      : [];
 
   const kind = serviceKindOf(form.serviceType);
   const isMcp = kind === "mcp";
@@ -297,8 +308,10 @@ export const ServiceSheet = ({
     [service, missing, oauthKeys]
   );
 
-  const dirty =
-    JSON.stringify(form) !== JSON.stringify(hasTemplateStep && picked ? pickedForm : initial);
+  // Renaming the hook from Edit hook changes the name the form holds, but not the service.
+  const comparable = (value: TServiceForm | null) =>
+    value && JSON.stringify({ ...value, hook: { ...value.hook, hookName: "" } });
+  const dirty = comparable(form) !== comparable(hasTemplateStep && picked ? pickedForm : initial);
 
   const set = useCallback(<K extends keyof TServiceForm>(key: K, value: TServiceForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -1042,9 +1055,20 @@ export const ServiceSheet = ({
   const hookContent = (
     <Field
       label="Hook"
+      actions={
+        form.hook.hookId && canEditHooks && selectedHook.data ? (
+          <Button variant="link" onClick={() => setIsEditingHook(true)}>
+            Edit hook
+          </Button>
+        ) : undefined
+      }
       description={
         isHooksOnPlan ? (
-          "Your server allows or refuses what agents send before the proxy adds the credential."
+          <>
+            Your server allows or refuses what agents send before the proxy adds the credential.
+            {otherHookServices.length > 0 &&
+              ` Also used by ${listNames(otherHookServices.map((entry) => entry.name))}, so edits to the hook apply there too.`}
+          </>
         ) : (
           <>
             Hooks aren&apos;t included in your plan, so this service&apos;s hook can&apos;t be set
@@ -1512,6 +1536,21 @@ export const ServiceSheet = ({
         }}
       />
       {upgradeGate}
+      {isEditingHook && selectedHook.data && (
+        <HookFormSheet
+          key={selectedHook.data.id}
+          projectId={projectId}
+          hook={selectedHook.data}
+          onSaved={(hook) => {
+            if (hook.id === form.hook.hookId && hook.name !== form.hook.hookName)
+              setForm((current) => ({
+                ...current,
+                hook: { ...current.hook, hookName: hook.name }
+              }));
+          }}
+          onOpenChange={setIsEditingHook}
+        />
+      )}
       {creatingHook && (
         <HookFormSheet
           projectId={projectId}

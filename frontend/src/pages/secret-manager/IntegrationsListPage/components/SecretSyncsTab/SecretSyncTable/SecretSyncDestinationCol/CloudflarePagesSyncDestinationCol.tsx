@@ -1,6 +1,6 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { TCloudflarePagesSync } from "@app/hooks/api/secretSyncs/types/cloudflare-pages-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell } from "../SecretSyncTableCell";
 
 type Props = {

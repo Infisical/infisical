@@ -10,8 +10,7 @@ import {
   Package,
   Server,
   Settings,
-  Shield,
-  Webhook
+  Shield
 } from "lucide-react";
 
 import { useAgentVaultIntro } from "@app/components/agent-vault/AgentVaultIntro";
@@ -28,7 +27,6 @@ import {
 } from "@app/components/v3";
 import {
   ProjectPermissionActions,
-  ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -42,8 +40,7 @@ import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSess
 import {
   useGetAgentVaultSessionLogHealth,
   useGetAgentVaultSessionLogSettings,
-  useListAgentVaultVariables,
-  useListGrantedAgentVaultServicesRequiringSetup
+  useListAgentVaultVariables
 } from "@app/hooks/api/agentVault";
 
 import { ProjectNavList } from "./ProjectNavLink";
@@ -76,10 +73,6 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
     canReadSessionLogSettings
   );
   const { subscription } = useSubscription();
-  // Services is where a member sets up their personal values. An admin can use any bundle, but the nav only nags about
-  // services in the ones granted to them.
-  const { data: grantedRequiringSetup } = useListGrantedAgentVaultServicesRequiringSetup(projectId);
-  const needsSetup = Boolean(grantedRequiringSetup?.totalCount);
   // Variables are being retired, so the page shows only for someone who still has variables to look after.
   const { data: visibleVariables } = useListAgentVaultVariables(projectId, { limit: 1 });
   const hasVariables = Boolean(visibleVariables?.totalCount);
@@ -88,27 +81,13 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
   const accessItems: NavItem[] = [
     { label: "Sessions", icon: IdCard, pathSuffix: "sessions" },
     { label: "Access Bundles", icon: Package, pathSuffix: "access-bundles" },
-    {
-      label: "Services",
-      icon: Plug,
-      pathSuffix: "services",
-      alertVariant: needsSetup ? "warning" : undefined
-    },
+    { label: "Services", icon: Plug, pathSuffix: "services" },
     { label: "Variables", icon: Braces, pathSuffix: "variables", hidden: !hasVariables },
     {
       label: "Skills",
       icon: BookOpenText,
       pathSuffix: "skills",
       hidden: !canManageAgentVaultSkills(permission)
-    },
-    {
-      label: "Hooks",
-      icon: Webhook,
-      pathSuffix: "hooks",
-      hidden: !permission.can(
-        ProjectPermissionAgentVaultHookActions.Read,
-        ProjectPermissionSub.AgentVaultHooks
-      )
     }
   ];
 

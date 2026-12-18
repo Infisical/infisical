@@ -45,13 +45,13 @@ import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
 import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
   useGetOrganizationById,
   useGetOrganizationsWithSubOrgs
 } from "@app/hooks/api/organization/queries";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 // The user picks one access level per product rather than individual scopes. A level is offered when the application
 // asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted.

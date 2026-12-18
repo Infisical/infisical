@@ -18,6 +18,7 @@ import {
   getSqlDatabaseCreatePayload,
   getSqlDatabaseEditDefaultValues,
   getSqlDatabaseEditPayload,
+  getSqlDatabaseVaultImportValues,
   normalizeSqlGatewayValueForMode,
   sqlDatabaseCreateFormSchema,
   sqlDatabaseEditFormSchema,
@@ -25,7 +26,9 @@ import {
 } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/providerDefinitions/sqlDatabaseContract";
 import type { TDynamicSecretProviderField } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/types";
 import { DynamicSecretProviders, SqlProviders } from "@app/hooks/api/dynamicSecret/types";
+import type { VaultDatabaseRole } from "@app/hooks/api/migration/types";
 
+import { toast } from "../../../../../../access/toast";
 import { GatewayPicker } from "../../../../../../networking/gateway-picker";
 import {
   fieldError,
@@ -37,6 +40,7 @@ import {
   usernameTemplateFieldDefinition
 } from "../fields";
 import { defineFlowProvider, type DynamicSecretRendererProps } from "../types";
+import { VaultRoleImport } from "../vault-role-import";
 
 const sqlConnectionFields = [
   { name: "inputs.host", type: "text", label: "Host", placeholder: "db.example.com" },
@@ -184,13 +188,63 @@ const SqlPasswordConfiguration = () => {
   );
 };
 
-const SqlDatabaseFields = ({ mode }: Pick<DynamicSecretRendererProps, "mode">) => {
+const SqlDatabaseFields = ({
+  mode,
+  context
+}: Pick<DynamicSecretRendererProps, "mode" | "context">) => {
   const { control, setValue, watch } = useFormContext<TSqlDatabaseFormValues>();
   const selectedClient = watch("inputs.client") ?? SqlProviders.Postgres;
   const gatewayPoolId = watch("inputs.gatewayPoolId");
 
+  const importRole = (role: VaultDatabaseRole) => {
+    const imported = getSqlDatabaseVaultImportValues(role);
+    setValue("name", imported.name, { shouldDirty: true });
+    setValue("inputs.client", imported.inputs.client, { shouldDirty: true });
+    if (imported.inputs.client) {
+      const resetValues = getSqlClientResetValues(imported.inputs.client);
+      setValue("inputs.creationStatement", resetValues.creationStatement, { shouldDirty: true });
+      setValue("inputs.renewStatement", resetValues.renewStatement, { shouldDirty: true });
+      setValue("inputs.revocationStatement", resetValues.revocationStatement, {
+        shouldDirty: true
+      });
+      setValue("inputs.port", resetValues.port, { shouldDirty: true });
+      setValue("inputs.passwordRequirements.length", resetValues.passwordLength, {
+        shouldDirty: true
+      });
+    }
+    (
+      [
+        "host",
+        "port",
+        "database",
+        "username",
+        "ca",
+        "creationStatement",
+        "revocationStatement",
+        "renewStatement"
+      ] as const
+    ).forEach((key) => {
+      const value = imported.inputs[key];
+      if (value !== undefined) setValue(`inputs.${key}`, value, { shouldDirty: true });
+    });
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL, { shouldDirty: true });
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL, { shouldDirty: true });
+    if (imported.connectionUrlParseFailed)
+      toast({
+        title: "Couldn't parse the connection URL",
+        description: "Fill in the host, port and database name yourself."
+      });
+  };
+
   return (
     <>
+      {mode === "create" && (
+        <VaultRoleImport
+          engine="sqlDatabase"
+          projectId={context.projectSlug}
+          onImport={importRole}
+        />
+      )}
       <ProviderGroup id="sql-database-connection">
         <Controller
           control={control}

@@ -102,7 +102,7 @@ export const formatSecretEnvFile = (
       if (!comment) return `${prev}${key}=${formattedValue}\n`;
 
       const commentLines = comment
-        .split("\n")
+        .split(/\r\n|\r|\n/)
         .map((line) => (line.trim() ? `# ${line}` : "#"))
         .join("\n");
 

@@ -11,12 +11,24 @@ import {
   FieldDescription,
   FieldLabel
 } from "@app/components/v3";
-import { useProject, useSubscription } from "@app/context";
+import {
+  ProjectPermissionAgentVaultHookActions,
+  ProjectPermissionSub,
+  useProject,
+  useProjectPermission,
+  useSubscription
+} from "@app/context";
 import { useDebounce } from "@app/hooks";
-import { AgentVaultServiceType, useListAgentVaultHooks } from "@app/hooks/api/agentVault";
+import {
+  AgentVaultServiceType,
+  useGetAgentVaultHook,
+  useListAgentVaultHooks
+} from "@app/hooks/api/agentVault";
 import { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
 
 import { HookNarrowingFields } from "../hooks/HookNarrowingFields";
+import { listNames } from "../hooks/hookSchema";
+import { HookSheet } from "../hooks/HookSheet";
 import { useHookCreation } from "../hooks/useHookCreation";
 import { serviceHookDraftOf, TServiceForm } from "./serviceSchema";
 
@@ -34,10 +46,22 @@ const selectedHookOption = (id: string, name: string): TAgentVaultHook => ({
   updatedAt: ""
 });
 
-export const HookField = () => {
+type Props = {
+  /** The service being edited, left out while one is being added. */
+  serviceId?: string;
+};
+
+export const HookField = ({ serviceId }: Props) => {
   const { projectId } = useProject();
   const { subscription } = useSubscription();
-  const { control, setValue, clearErrors } = useFormContext<TServiceForm>();
+  const { permission } = useProjectPermission();
+  const canEditHooks = permission.can(
+    ProjectPermissionAgentVaultHookActions.Edit,
+    ProjectPermissionSub.AgentVaultHooks
+  );
+  const [isEditingHook, setIsEditingHook] = useState(false);
+  const { control, setValue, clearErrors, register, resetField, formState } =
+    useFormContext<TServiceForm>();
   const [serviceType, hookId, hookName] = useWatch({
     control,
     name: ["serviceType", "hook.hookId", "hook.hookName"]
@@ -50,6 +74,15 @@ export const HookField = () => {
     search: debouncedSearch.trim() || undefined,
     limit: HOOK_PICKER_LIMIT
   });
+
+  // Only rendered for callers who can read hooks, so the selected hook's other services can be named.
+  const { data: selectedHook, isPending: isSelectedHookPending } = useGetAgentVaultHook(
+    projectId,
+    hookId
+  );
+  const otherServices = (selectedHook?.id === hookId ? selectedHook.usedBy : []).filter(
+    (service) => service.id !== serviceId
+  );
 
   const pickHook = (hook: Pick<TAgentVaultHook, "id" | "name">) => {
     setValue("hook.hookId", hook.id, { shouldDirty: true });
@@ -136,10 +169,47 @@ export const HookField = () => {
               </>
             )}
           </FieldDescription>
+          {hookId && otherServices.length > 0 && (
+            <FieldDescription>
+              Also used by {listNames(otherServices.map((service) => service.name))}, so edits to
+              the hook apply there too.
+            </FieldDescription>
+          )}
+          {hookId && canEditHooks && (
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              className="self-start"
+              onClick={() => setIsEditingHook(true)}
+            >
+              Edit Hook
+            </Button>
+          )}
         </FieldContent>
       </Field>
 
       {hookId && <HookNarrowingFields serviceType={serviceType} isDisabled={!isOnPlan} />}
+
+      {canEditHooks && hookId && (
+        <HookSheet
+          isOpen={isEditingHook}
+          onOpenChange={setIsEditingHook}
+          hook={selectedHook?.id === hookId ? selectedHook : null}
+          isLoading={isSelectedHookPending}
+          isReadOnly={!selectedHook}
+          onSaved={(saved) => {
+            if (saved.id !== hookId || saved.name === hookName) return;
+            // The service names its hook on save, so a rename must reach the form. If the service was saved with
+            // this hook, the new name replaces the saved one too, or the rename would count as an unsaved change.
+            if (formState.defaultValues?.hook?.hookId === saved.id) {
+              // resetField ignores unregistered fields, and no input registers the name.
+              register("hook.hookName");
+              resetField("hook.hookName", { defaultValue: saved.name });
+            } else setValue("hook.hookName", saved.name);
+          }}
+        />
+      )}
 
       {upgradeGate}
       {creationUpgradeGate}

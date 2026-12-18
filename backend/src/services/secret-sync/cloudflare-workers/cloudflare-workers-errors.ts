@@ -1,17 +1,11 @@
 import { AxiosError } from "axios";
 
+import { TCloudflareApiResponse } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 
 // The script secrets (10215) and settings (10214) endpoints clone the latest uploaded version, and refuse when
 // it isn't the deployed one.
 const CLOUDFLARE_PENDING_VERSION_ERROR_CODES = new Set([10214, 10215]);
-
-export type TCloudflareApiResponse = {
-  result?: unknown;
-  success?: boolean;
-  errors?: Array<{ code: number; message: string }>;
-  messages?: string[];
-};
 
 export class CloudflareWorkersPendingVersionError extends SecretSyncError {}
 

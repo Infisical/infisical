@@ -371,7 +371,7 @@ export const useGetProjectSecretsOverview = (
         totalUniqueProxiedServicesInPage: uniqueProxiedServices.length
       };
     }, []),
-    placeholderData: (previousData) => previousData
+    placeholderData: options?.placeholderData ?? ((previousData) => previousData)
   });
 };
 

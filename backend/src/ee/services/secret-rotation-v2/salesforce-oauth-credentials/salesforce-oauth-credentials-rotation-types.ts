@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TSalesforceConnection } from "@app/services/app-connection/salesforce";
+import { TSalesforceConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateSalesforceOauthCredentialsRotationSchema,

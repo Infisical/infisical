@@ -24,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@app/components/v3";
-import { useProject } from "@app/context";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
 import { GatewayCapability, TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
@@ -38,6 +37,7 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
+import { useInfraScope } from "../../components/useInfraScope";
 
 type TForm = Pick<TInfraSettings, "engine" | "engineVersion" | "customImage" | "customCommand"> & {
   gatewayId: string | null;
@@ -48,8 +48,9 @@ const canRunIac = (gateway: TGatewayV2) =>
   gateway.capabilities?.[GatewayCapability.IacRuns] === true;
 
 export const ExecutionSection = () => {
-  const { projectId } = useProject();
-  const { settings } = useInfraProject(projectId);
+  const scope = useInfraScope();
+  const { projectId, stackId } = scope;
+  const { settings } = useInfraProject(projectId, stackId);
   const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
   const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
 
@@ -83,13 +84,17 @@ export const ExecutionSection = () => {
         gateways?.find((gateway) => gateway.id === nextGatewayId)?.name ?? executorName;
     }
     const isSaved = await runInfraAction(
-      infraManagerActions.updateSettings(projectId, {
-        ...rest,
-        executor:
-          nextGatewayId || nextPoolId
-            ? { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, name: executorName }
-            : null
-      }),
+      infraManagerActions.updateSettings(
+        scope,
+        stackId
+          ? rest
+          : {
+              executor:
+                nextGatewayId || nextPoolId
+                  ? { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, name: executorName }
+                  : null
+            }
+      ),
       "Execution settings saved",
       "Couldn't save execution settings"
     );
@@ -106,103 +111,87 @@ export const ExecutionSection = () => {
     <form onSubmit={handleSubmit(onSubmit)}>
       <Card>
         <CardHeader>
-          <CardTitle>Execution</CardTitle>
+          <CardTitle>{stackId ? "Engine" : "Execution"}</CardTitle>
           <CardDescription>
-            Which engine plans and applies your configuration, and the gateway it runs on.
+            {stackId
+              ? "Which engine plans and applies this stack's configuration."
+              : "The gateway that runs every stack in this project."}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <FieldLabel>Gateway</FieldLabel>
-              <FieldContent>
-                {isSavedExecutorUnlisted && (
-                  <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                    <ServerIcon className="size-4 text-muted" />
-                    {settings.executor?.name}
-                    <span className="text-muted">(current)</span>
-                  </div>
-                )}
-                <GatewayPicker
-                  isRequired
-                  allowIndividualGateways
-                  filterGateway={canRunIac}
-                  placeholder={
-                    isSavedExecutorUnlisted ? "Switch to another gateway..." : "Select a gateway..."
-                  }
-                  value={{
-                    gatewayId: isSavedExecutorUnlisted ? null : gatewayId,
-                    gatewayPoolId
-                  }}
-                  onChange={(value) => {
-                    setValue("gatewayId", value.gatewayId, { shouldDirty: true });
-                    setValue("gatewayPoolId", value.gatewayPoolId, { shouldDirty: true });
-                  }}
-                />
-                <FieldDescription>
-                  Runs execute on this gateway inside your network, so your cloud accounts and
-                  private modules never need to be reachable from Infisical. Pick a gateway pool to
-                  spread runs across several gateways. Only gateways started with{" "}
-                  <code>--iac-runtime</code> are listed.
-                </FieldDescription>
-              </FieldContent>
-            </Field>
+            {!stackId && (
+              <Field>
+                <FieldLabel>Gateway</FieldLabel>
+                <FieldContent>
+                  {isSavedExecutorUnlisted && (
+                    <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                      <ServerIcon className="size-4 text-muted" />
+                      {settings.executor?.name}
+                      <span className="text-muted">(current)</span>
+                    </div>
+                  )}
+                  <GatewayPicker
+                    isRequired
+                    allowIndividualGateways
+                    filterGateway={canRunIac}
+                    placeholder={
+                      isSavedExecutorUnlisted
+                        ? "Switch to another gateway..."
+                        : "Select a gateway..."
+                    }
+                    value={{
+                      gatewayId: isSavedExecutorUnlisted ? null : gatewayId,
+                      gatewayPoolId
+                    }}
+                    onChange={(value) => {
+                      setValue("gatewayId", value.gatewayId, { shouldDirty: true });
+                      setValue("gatewayPoolId", value.gatewayPoolId, { shouldDirty: true });
+                    }}
+                  />
+                  <FieldDescription>
+                    Runs execute on this gateway inside your network, so your cloud accounts and
+                    private modules never need to be reachable from Infisical. Pick a gateway pool
+                    to spread runs across several gateways. Only gateways started with{" "}
+                    <code>--iac-runtime</code> are listed.
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Controller
-                control={control}
-                name="engine"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="infra-engine">Engine</FieldLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={(value) => {
-                        const next = value as InfraEngine;
-                        field.onChange(next);
-                        setValue("engineVersion", INFRA_ENGINE_DISPLAY[next].versions[0] ?? "", {
-                          shouldDirty: true
-                        });
-                      }}
-                    >
-                      <SelectTrigger id="infra-engine" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {Object.values(InfraEngine).map((value) => (
-                          <SelectItem
-                            key={value}
-                            value={value}
-                            disabled={
-                              INFRA_ENGINES_COMING_SOON.includes(value) && value !== field.value
-                            }
-                            description={INFRA_ENGINE_DISPLAY[value].description}
-                          >
-                            {INFRA_ENGINE_DISPLAY[value].label}
-                            {INFRA_ENGINES_COMING_SOON.includes(value) && " (coming soon)"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-              />
-              {engine !== InfraEngine.Custom && (
+            {stackId && (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Controller
                   control={control}
-                  name="engineVersion"
+                  name="engine"
                   render={({ field }) => (
                     <Field>
-                      <FieldLabel htmlFor="infra-engine-version">Version</FieldLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger id="infra-engine-version" className="w-full">
+                      <FieldLabel htmlFor="infra-engine">Engine</FieldLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={(value) => {
+                          const next = value as InfraEngine;
+                          field.onChange(next);
+                          setValue("engineVersion", INFRA_ENGINE_DISPLAY[next].versions[0] ?? "", {
+                            shouldDirty: true
+                          });
+                        }}
+                      >
+                        <SelectTrigger id="infra-engine" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent position="popper">
-                          {INFRA_ENGINE_DISPLAY[engine].versions.map((version, index) => (
-                            <SelectItem key={version} value={version}>
-                              {version}
-                              {index === 0 ? " (latest)" : ""}
+                          {Object.values(InfraEngine).map((value) => (
+                            <SelectItem
+                              key={value}
+                              value={value}
+                              disabled={
+                                INFRA_ENGINES_COMING_SOON.includes(value) && value !== field.value
+                              }
+                              description={INFRA_ENGINE_DISPLAY[value].description}
+                            >
+                              {INFRA_ENGINE_DISPLAY[value].label}
+                              {INFRA_ENGINES_COMING_SOON.includes(value) && " (coming soon)"}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -210,10 +199,34 @@ export const ExecutionSection = () => {
                     </Field>
                   )}
                 />
-              )}
-            </div>
+                {engine !== InfraEngine.Custom && (
+                  <Controller
+                    control={control}
+                    name="engineVersion"
+                    render={({ field }) => (
+                      <Field>
+                        <FieldLabel htmlFor="infra-engine-version">Version</FieldLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger id="infra-engine-version" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent position="popper">
+                            {INFRA_ENGINE_DISPLAY[engine].versions.map((version, index) => (
+                              <SelectItem key={version} value={version}>
+                                {version}
+                                {index === 0 ? " (latest)" : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    )}
+                  />
+                )}
+              </div>
+            )}
 
-            {engine === InfraEngine.Custom && (
+            {stackId && engine === InfraEngine.Custom && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Controller
                   control={control}

@@ -196,7 +196,11 @@ const useGetAgentVaultAccessBundle = (projectId: string, accessBundleId: string)
   });
 };
 
-const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksDTO = {}) => {
+const useListAgentVaultHooks = (
+  projectId: string,
+  params: TListAgentVaultHooksDTO = {},
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const orgId = useOrgId();
 
   return useQuery({
@@ -207,7 +211,8 @@ const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksD
         params: { ...params, projectId }
       });
       return data;
-    }
+    },
+    enabled
   });
 };
 
@@ -675,7 +680,7 @@ const useDeleteAgentVaultAccessBundle = (projectId: string) => {
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.skills(orgId, projectId)
       });
-      // The services it held list it, and the sidebar's setup count covers it.
+      // The services it held list it, in the Access column and on members' Services page.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(orgId, projectId)
       });

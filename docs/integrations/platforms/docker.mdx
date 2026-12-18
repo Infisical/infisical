@@ -5,6 +5,7 @@ icon: "/images/integrations/logos/docker.png"
 description: "Store secrets in Infisical and deliver them to a Dockerized application at runtime."
 ---
 
+import MachineIdentityRole from "/snippets/documentation/machine-identity-role.mdx";
 import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through injecting secrets from Infisical into a Dockerized application as environment variables. You can [fetch secrets when the container starts](#fetch-at-startup-recommended) or [export them from the host](#docker-run-interactive) when you run the container.
@@ -46,6 +47,8 @@ Choose how Docker should receive your application secrets:
       </Step>
       <Step>
         Enter a name (e.g., `orders-service-docker`), select a role that can read secrets, and select **Create**.
+
+        <MachineIdentityRole />
       </Step>
     </Steps>
 
@@ -77,7 +80,7 @@ Choose how Docker should receive your application secrets:
     <Note>
       Machine identity access tokens are short-lived. Token expiration doesn't affect an application after `infisical secrets-manager run` has fetched its secrets, but the container needs a valid token every time it starts.
       
-      In automated deployments, store the Client ID and Client Secret in your deployment platform's secret store and run `infisical login` immediately before each `docker run` or `docker compose up`.
+      In automated deployments, store the Client ID and Client Secret in your deployment platform's secret store and run `infisical login` immediately before each `docker run` or `docker compose up`. If Docker restarts the container on its own, such as with a `restart` policy, [log in when the container starts](#log-in-when-the-container-starts) instead, so each start gets a new token.
     </Note>
 
     ### Step 3: Copy your project ID
@@ -109,7 +112,11 @@ Choose how Docker should receive your application secrets:
       Pin the [Infisical CLI version](https://github.com/Infisical/cli/releases) in production images to keep builds reproducible.
     </Tip>
 
-    Next, wrap your application's start command with [`infisical secrets-manager run`](/cli/reference#secrets-manager-run). Replace `<project-id>` with the project ID you copied earlier:
+    <Warning>
+      If your Dockerfile copies the whole directory, such as with `COPY . .`, it also copies any `.env` files into the image. Add `.env` and `.env.*` to a `.dockerignore` file next to the Dockerfile, and delete the old `.env` files once the container gets its secrets from Infisical.
+    </Warning>
+
+    Next, wrap your application's start command with [`infisical secrets-manager run`](/cli/reference#secrets-manager-run). Replace `<project-id>` with the project ID you copied earlier. Keep `--projectId` (or set `INFISICAL_PROJECT_ID`): when the CLI runs as a machine identity, it doesn't read the project from `.infisical.yaml`, so without it the container gets no secrets.
 
     <CodeGroup>
       ```dockerfile Node.js
@@ -297,7 +304,7 @@ Choose how Docker should receive your application secrets:
 
 If you [fetch secrets at startup](#fetch-at-startup-recommended), you can use [Docker Compose](https://docs.docker.com/compose/) to build and run one or more configured service images.
 
-[Configure each image](/integrations/platforms/docker#step-4-update-your-dockerfile) to start through `infisical secrets-manager run`, then configure your Compose file for your Infisical deployment:
+[Configure each image](/integrations/platforms/docker#step-4-update-your-dockerfile) to start through `infisical secrets-manager run` and to leave `.env` files out, then configure your Compose file for your Infisical deployment:
 
 <CodeGroup>
   ```yaml Infisical Cloud US
@@ -352,6 +359,57 @@ Authenticate the machine identity in the same shell, then start the services usi
 
   Instead, set it to a `host.docker.internal` URL, [which points to the container's host domain](https://docs.docker.com/desktop/features/networking/networking-how-tos/#connect-a-container-to-a-service-on-the-host).
 </Note>
+
+### Log in when the container starts
+
+The commands in [Use with Docker Compose](#use-with-docker-compose) give each container an access token that expires. If Docker restarts a container after the token expires, for example because of a `restart` policy or a host reboot, [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) can't fetch secrets and the container fails to start.
+
+For a long-running container, pass it the machine identity's Client ID and Client Secret instead, and have the container log in each time it starts:
+
+<Steps>
+  <Step>
+    On the Docker host, save the credentials in a file outside the project directory that only root can read, so they can't end up in Git or in an image:
+
+    ```bash
+    sudo install -d -m 700 /etc/infisical
+    sudo tee /etc/infisical/orders-service.env > /dev/null <<'EOF'
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
+    EOF
+    sudo chmod 600 /etc/infisical/orders-service.env
+    ```
+
+    If you use EU Cloud or a self-hosted instance, add `INFISICAL_DOMAIN=<your-infisical-domain>` to the file as well.
+  </Step>
+  <Step>
+    In your Compose file, load the file with `env_file` and replace the image's start command with one that logs in, then runs your application:
+
+    ```yaml
+    services:
+      orders-service:
+        build: .
+        restart: unless-stopped
+        env_file: /etc/infisical/orders-service.env
+        entrypoint:
+          - sh
+          - -c
+          - |
+            set -e
+            INFISICAL_TOKEN="$$(infisical login --method=universal-auth --plain --silent)"
+            export INFISICAL_TOKEN
+            exec infisical sm run --projectId=<project-id> --env=prod -- npm start
+    ```
+
+    [`infisical login`](/cli/reference#login) reads the Client ID and Client Secret from `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`. Replace `<project-id>` with your project ID and `npm start` with your application's start command. Compose replaces `$$` with `$`. Keep the full start command in `entrypoint`: setting `entrypoint` in Compose also clears the image's `CMD`, so a wrapper that runs the image's command starts nothing.
+  </Step>
+  <Step>
+    Start the services with `sudo`, because Compose reads the file as the user who runs it:
+
+    ```bash
+    sudo docker compose up --build --detach
+    ```
+  </Step>
+</Steps>
 
 ### Use different permissions for each service
 

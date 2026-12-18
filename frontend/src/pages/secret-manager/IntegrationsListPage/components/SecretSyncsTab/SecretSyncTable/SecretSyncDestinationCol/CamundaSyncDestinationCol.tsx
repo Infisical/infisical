@@ -1,7 +1,7 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { useCamundaConnectionListClusters } from "@app/hooks/api/appConnections/camunda";
 import { TCamundaSync } from "@app/hooks/api/secretSyncs/types/camunda-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell } from "../SecretSyncTableCell";
 
 type Props = {

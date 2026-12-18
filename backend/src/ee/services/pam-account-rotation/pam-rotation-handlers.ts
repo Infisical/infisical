@@ -1,11 +1,11 @@
+import {
+  roleUsernameForHost,
+  SQL_CONNECTION_ALTER_LOGIN_STATEMENT,
+  sqlConnectionVerifyQuery
+} from "@app/domains/platform/app-connections/ce/module";
 import { WinRmRpcEndpoint } from "@app/domains/platform/gateway/ce/module";
 import { rotateSqlCredentialWithGateway, testConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  getRoleUsernameForHost,
-  getSqlConnectionVerifyQuery,
-  SQL_CONNECTION_ALTER_LOGIN_STATEMENT
-} from "@app/services/app-connection/shared/sql";
 
 import { ORACLE_MAX_PASSWORD_LENGTH, ORACLE_MIN_GATEWAY_VERSION } from "../pam-account/pam-account-connection-test";
 import { TWindowsAdConnectionDetails, TWindowsConnectionDetails } from "../pam-account/pam-account-schemas";
@@ -195,7 +195,7 @@ const sqlRotationHandler: TPamRotationHandler = {
     }
 
     // Strip the PlanetScale `<user>.<branch>` suffix so the ALTER targets the real role.
-    const roleUsername = getRoleUsernameForHost(targetUsername, connectionDetails.host);
+    const roleUsername = roleUsernameForHost(targetUsername, connectionDetails.host);
     const [statement, bindings] = SQL_CONNECTION_ALTER_LOGIN_STATEMENT[
       PAM_ROTATION_APP_MAP[accountType as TSqlRotatableType]
     ]({
@@ -236,7 +236,7 @@ const sqlRotationHandler: TPamRotationHandler = {
         deps,
         async (client) => {
           await client
-            .raw(getSqlConnectionVerifyQuery(PAM_ROTATION_APP_MAP[accountType as TSqlRotatableType]))
+            .raw(sqlConnectionVerifyQuery(PAM_ROTATION_APP_MAP[accountType as TSqlRotatableType]))
             .timeout(SQL_QUERY_TIMEOUT);
         }
       );

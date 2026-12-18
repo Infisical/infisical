@@ -265,6 +265,7 @@ const (
 	TriggerAdminCronJobParamsJobNameCaCrlRotation                                 TriggerAdminCronJobParamsJobName = "ca-crl-rotation"
 	TriggerAdminCronJobParamsJobNameCaDailyAutoRenewal                            TriggerAdminCronJobParamsJobName = "ca-daily-auto-renewal"
 	TriggerAdminCronJobParamsJobNameCertificateCleanup                            TriggerAdminCronJobParamsJobName = "certificate-cleanup"
+	TriggerAdminCronJobParamsJobNameCertificateRequestPartitionMaintenance        TriggerAdminCronJobParamsJobName = "certificate-request-partition-maintenance"
 	TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal                      TriggerAdminCronJobParamsJobName = "certificate-v3-auto-renewal"
 	TriggerAdminCronJobParamsJobNameDailyAlertProcessing                          TriggerAdminCronJobParamsJobName = "daily-alert-processing"
 	TriggerAdminCronJobParamsJobNameDailyAuditLogCleanup                          TriggerAdminCronJobParamsJobName = "daily-audit-log-cleanup"
@@ -370,6 +371,7 @@ const (
 
 // Defines values for CreateAlertJSONBodyChannelsRecipientsPrincipalType.
 const (
+	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeApprovers      CreateAlertJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeEmail          CreateAlertJSONBodyChannelsRecipientsPrincipalType = "email"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeGroup          CreateAlertJSONBodyChannelsRecipientsPrincipalType = "group"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  CreateAlertJSONBodyChannelsRecipientsPrincipalType = "project-admins"
@@ -397,6 +399,7 @@ const (
 
 // Defines values for TestAlertChannelJSONBodyRecipientsPrincipalType.
 const (
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeApprovers      TestAlertChannelJSONBodyRecipientsPrincipalType = "approvers"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeEmail          TestAlertChannelJSONBodyRecipientsPrincipalType = "email"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeGroup          TestAlertChannelJSONBodyRecipientsPrincipalType = "group"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeProjectAdmins  TestAlertChannelJSONBodyRecipientsPrincipalType = "project-admins"
@@ -424,6 +427,7 @@ const (
 
 // Defines values for UpdateAlertJSONBodyChannelsRecipientsPrincipalType.
 const (
+	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeApprovers      UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeEmail          UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "email"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeGroup          UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "group"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "project-admins"
@@ -14565,6 +14569,144 @@ const (
 	ClaimIacJob200JSONResponseBodyJobSpecTypePlan  ClaimIacJob200JSONResponseBodyJobSpecType = "plan"
 )
 
+// Defines values for ListIacStacks200JSONResponseBodyStacksEngine.
+const (
+	ListIacStacks200JSONResponseBodyStacksEngineCustom    ListIacStacks200JSONResponseBodyStacksEngine = "custom"
+	ListIacStacks200JSONResponseBodyStacksEngineOpentofu  ListIacStacks200JSONResponseBodyStacksEngine = "opentofu"
+	ListIacStacks200JSONResponseBodyStacksEngineTerraform ListIacStacks200JSONResponseBodyStacksEngine = "terraform"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunEngine.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineCustom    ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "custom"
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineOpentofu  ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "opentofu"
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineTerraform ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "terraform"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunKind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindDestroy      ListIacStacks200JSONResponseBodyStacksLatestRunKind = "destroy"
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindPlanAndApply ListIacStacks200JSONResponseBodyStacksLatestRunKind = "plan-and-apply"
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindSpeculative  ListIacStacks200JSONResponseBodyStacksLatestRunKind = "speculative"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunStatus.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusApplied            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "applied"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusApplying           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "applying"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusCanceled           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "canceled"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusDiscarded          ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "discarded"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusErrored            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "errored"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusNeedsConfirmation  ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "needs-confirmation"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPending            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "pending"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPlannedAndFinished ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "planned-and-finished"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPlanning           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "planning"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunTrigger.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerManual      ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "manual"
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerPullRequest ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "pull-request"
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerVcsPush     ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "vcs-push"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunVcsProviderGithub ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider = "github"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLock0Kind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLock0KindRun ListIacStacks200JSONResponseBodyStacksLock0Kind = "run"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLock1Kind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLock1KindUser ListIacStacks200JSONResponseBodyStacksLock1Kind = "user"
+)
+
+// Defines values for CreateIacStackJSONBodyEngine.
+const (
+	CreateIacStackJSONBodyEngineCustom    CreateIacStackJSONBodyEngine = "custom"
+	CreateIacStackJSONBodyEngineOpentofu  CreateIacStackJSONBodyEngine = "opentofu"
+	CreateIacStackJSONBodyEngineTerraform CreateIacStackJSONBodyEngine = "terraform"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackEngine.
+const (
+	CreateIacStack200JSONResponseBodyStackEngineCustom    CreateIacStack200JSONResponseBodyStackEngine = "custom"
+	CreateIacStack200JSONResponseBodyStackEngineOpentofu  CreateIacStack200JSONResponseBodyStackEngine = "opentofu"
+	CreateIacStack200JSONResponseBodyStackEngineTerraform CreateIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	CreateIacStack200JSONResponseBodyStackLock0KindRun CreateIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	CreateIacStack200JSONResponseBodyStackLock1KindUser CreateIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackEngine.
+const (
+	DeleteIacStack200JSONResponseBodyStackEngineCustom    DeleteIacStack200JSONResponseBodyStackEngine = "custom"
+	DeleteIacStack200JSONResponseBodyStackEngineOpentofu  DeleteIacStack200JSONResponseBodyStackEngine = "opentofu"
+	DeleteIacStack200JSONResponseBodyStackEngineTerraform DeleteIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	DeleteIacStack200JSONResponseBodyStackLock0KindRun DeleteIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	DeleteIacStack200JSONResponseBodyStackLock1KindUser DeleteIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackEngine.
+const (
+	GetIacStack200JSONResponseBodyStackEngineCustom    GetIacStack200JSONResponseBodyStackEngine = "custom"
+	GetIacStack200JSONResponseBodyStackEngineOpentofu  GetIacStack200JSONResponseBodyStackEngine = "opentofu"
+	GetIacStack200JSONResponseBodyStackEngineTerraform GetIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	GetIacStack200JSONResponseBodyStackLock0KindRun GetIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	GetIacStack200JSONResponseBodyStackLock1KindUser GetIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for UpdateIacStackJSONBodyEngine.
+const (
+	UpdateIacStackJSONBodyEngineCustom    UpdateIacStackJSONBodyEngine = "custom"
+	UpdateIacStackJSONBodyEngineOpentofu  UpdateIacStackJSONBodyEngine = "opentofu"
+	UpdateIacStackJSONBodyEngineTerraform UpdateIacStackJSONBodyEngine = "terraform"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackEngine.
+const (
+	UpdateIacStack200JSONResponseBodyStackEngineCustom    UpdateIacStack200JSONResponseBodyStackEngine = "custom"
+	UpdateIacStack200JSONResponseBodyStackEngineOpentofu  UpdateIacStack200JSONResponseBodyStackEngine = "opentofu"
+	UpdateIacStack200JSONResponseBodyStackEngineTerraform UpdateIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	UpdateIacStack200JSONResponseBodyStackLock0KindRun UpdateIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	UpdateIacStack200JSONResponseBodyStackLock1KindUser UpdateIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
 // Defines values for ListIacRunsParamsStatus.
 const (
 	ListIacRunsParamsStatusApplied            ListIacRunsParamsStatus = "applied"
@@ -14873,47 +15015,6 @@ const (
 	RetryIacRun200JSONResponseBodyRunVcsProviderGithub RetryIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
-// Defines values for GetIacSettings200JSONResponseBodySettingsEngine.
-const (
-	GetIacSettings200JSONResponseBodySettingsEngineCustom    GetIacSettings200JSONResponseBodySettingsEngine = "custom"
-	GetIacSettings200JSONResponseBodySettingsEngineOpentofu  GetIacSettings200JSONResponseBodySettingsEngine = "opentofu"
-	GetIacSettings200JSONResponseBodySettingsEngineTerraform GetIacSettings200JSONResponseBodySettingsEngine = "terraform"
-)
-
-// Defines values for GetIacSettings200JSONResponseBodySettingsLock0Kind.
-const (
-	GetIacSettings200JSONResponseBodySettingsLock0KindRun GetIacSettings200JSONResponseBodySettingsLock0Kind = "run"
-)
-
-// Defines values for GetIacSettings200JSONResponseBodySettingsLock1Kind.
-const (
-	GetIacSettings200JSONResponseBodySettingsLock1KindUser GetIacSettings200JSONResponseBodySettingsLock1Kind = "user"
-)
-
-// Defines values for UpdateIacSettingsJSONBodyEngine.
-const (
-	UpdateIacSettingsJSONBodyEngineCustom    UpdateIacSettingsJSONBodyEngine = "custom"
-	UpdateIacSettingsJSONBodyEngineOpentofu  UpdateIacSettingsJSONBodyEngine = "opentofu"
-	UpdateIacSettingsJSONBodyEngineTerraform UpdateIacSettingsJSONBodyEngine = "terraform"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsEngine.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsEngineCustom    UpdateIacSettings200JSONResponseBodySettingsEngine = "custom"
-	UpdateIacSettings200JSONResponseBodySettingsEngineOpentofu  UpdateIacSettings200JSONResponseBodySettingsEngine = "opentofu"
-	UpdateIacSettings200JSONResponseBodySettingsEngineTerraform UpdateIacSettings200JSONResponseBodySettingsEngine = "terraform"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock0Kind.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsLock0KindRun UpdateIacSettings200JSONResponseBodySettingsLock0Kind = "run"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock1Kind.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsLock1KindUser UpdateIacSettings200JSONResponseBodySettingsLock1Kind = "user"
-)
-
 // Defines values for LockIacState200JSONResponseBodyLock0Kind.
 const (
 	LockIacState200JSONResponseBodyLock0KindRun LockIacState200JSONResponseBodyLock0Kind = "run"
@@ -14932,6 +15033,42 @@ const (
 // Defines values for UnlockIacState200JSONResponseBodyLock1Kind.
 const (
 	UnlockIacState200JSONResponseBodyLock1KindUser UnlockIacState200JSONResponseBodyLock1Kind = "user"
+)
+
+// Defines values for ListIacStackVariables200JSONResponseBodyVariablesCategory.
+const (
+	ListIacStackVariables200JSONResponseBodyVariablesCategoryEnv       ListIacStackVariables200JSONResponseBodyVariablesCategory = "env"
+	ListIacStackVariables200JSONResponseBodyVariablesCategoryTerraform ListIacStackVariables200JSONResponseBodyVariablesCategory = "terraform"
+)
+
+// Defines values for CreateIacStackVariableJSONBodyCategory.
+const (
+	CreateIacStackVariableJSONBodyCategoryEnv       CreateIacStackVariableJSONBodyCategory = "env"
+	CreateIacStackVariableJSONBodyCategoryTerraform CreateIacStackVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for CreateIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	CreateIacStackVariable200JSONResponseBodyVariableCategoryEnv       CreateIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	CreateIacStackVariable200JSONResponseBodyVariableCategoryTerraform CreateIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for DeleteIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	DeleteIacStackVariable200JSONResponseBodyVariableCategoryEnv       DeleteIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	DeleteIacStackVariable200JSONResponseBodyVariableCategoryTerraform DeleteIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for UpdateIacStackVariableJSONBodyCategory.
+const (
+	UpdateIacStackVariableJSONBodyCategoryEnv       UpdateIacStackVariableJSONBodyCategory = "env"
+	UpdateIacStackVariableJSONBodyCategoryTerraform UpdateIacStackVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for UpdateIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	UpdateIacStackVariable200JSONResponseBodyVariableCategoryEnv       UpdateIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	UpdateIacStackVariable200JSONResponseBodyVariableCategoryTerraform UpdateIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
 )
 
 // Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
@@ -19442,6 +19579,7 @@ const (
 
 // Defines values for CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType.
 const (
+	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeApprovers      CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeEmail          CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "email"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeGroup          CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "group"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "project-admins"
@@ -22940,7 +23078,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token).
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token). On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false.
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`
@@ -52263,6 +52401,307 @@ type ClaimIacJob200JSONResponseBodyJobSpecEngine string
 // ClaimIacJob200JSONResponseBodyJobSpecType defines parameters for ClaimIacJob.
 type ClaimIacJob200JSONResponseBodyJobSpecType string
 
+// UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
+type UpdateIacSettingsJSONBody struct {
+	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksEngine defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksEngine string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunEngine defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunEngine string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunKind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunKind string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunStatus defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunStatus string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunTrigger defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunTrigger string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider string
+
+// ListIacStacks200JSONResponseBodyStacksLock0 defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind ListIacStacks200JSONResponseBodyStacksLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksLock0Kind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock0Kind string
+
+// ListIacStacks200JSONResponseBodyStacksLock1 defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind ListIacStacks200JSONResponseBodyStacksLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksLock1Kind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock1Kind string
+
+// ListIacStacks200JSONResponseBody_Stacks_Lock defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBody_Stacks_Lock struct {
+	union json.RawMessage
+}
+
+// CreateIacStackJSONBody defines parameters for CreateIacStack.
+type CreateIacStackJSONBody struct {
+	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+	AutoApply *bool `json:"autoApply,omitempty"`
+
+	// Branch The branch the stack tracks. Send null to track the branch of the project's repository connection.
+	Branch *string `json:"branch,omitempty"`
+
+	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
+	CustomCommand *string `json:"customCommand,omitempty"`
+
+	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
+	CustomImage *string `json:"customImage,omitempty"`
+
+	// Description A note on what the stack manages.
+	Description *string `json:"description,omitempty"`
+
+	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
+	Engine *CreateIacStackJSONBodyEngine `json:"engine,omitempty"`
+
+	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
+	EngineVersion *string `json:"engineVersion,omitempty"`
+
+	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+	Name string `json:"name"`
+
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
+
+	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
+	WorkingDirectory *string `json:"workingDirectory,omitempty"`
+}
+
+// CreateIacStackJSONBodyEngine defines parameters for CreateIacStack.
+type CreateIacStackJSONBodyEngine string
+
+// CreateIacStack200JSONResponseBodyStackEngine defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackEngine string
+
+// CreateIacStack200JSONResponseBodyStackLock0 defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind CreateIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// CreateIacStack200JSONResponseBodyStackLock0Kind defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock0Kind string
+
+// CreateIacStack200JSONResponseBodyStackLock1 defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind CreateIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// CreateIacStack200JSONResponseBodyStackLock1Kind defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock1Kind string
+
+// CreateIacStack200JSONResponseBody_Stack_Lock defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// DeleteIacStack200JSONResponseBodyStackEngine defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackEngine string
+
+// DeleteIacStack200JSONResponseBodyStackLock0 defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind DeleteIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// DeleteIacStack200JSONResponseBodyStackLock0Kind defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock0Kind string
+
+// DeleteIacStack200JSONResponseBodyStackLock1 defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind DeleteIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// DeleteIacStack200JSONResponseBodyStackLock1Kind defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock1Kind string
+
+// DeleteIacStack200JSONResponseBody_Stack_Lock defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// GetIacStack200JSONResponseBodyStackEngine defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackEngine string
+
+// GetIacStack200JSONResponseBodyStackLock0 defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind GetIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// GetIacStack200JSONResponseBodyStackLock0Kind defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock0Kind string
+
+// GetIacStack200JSONResponseBodyStackLock1 defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind GetIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// GetIacStack200JSONResponseBodyStackLock1Kind defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock1Kind string
+
+// GetIacStack200JSONResponseBody_Stack_Lock defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// UpdateIacStackJSONBody defines parameters for UpdateIacStack.
+type UpdateIacStackJSONBody struct {
+	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+	AutoApply *bool `json:"autoApply,omitempty"`
+
+	// Branch The branch the stack tracks. Send null to track the branch of the project's repository connection.
+	Branch *string `json:"branch,omitempty"`
+
+	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
+	CustomCommand *string `json:"customCommand,omitempty"`
+
+	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
+	CustomImage *string `json:"customImage,omitempty"`
+
+	// Description A note on what the stack manages.
+	Description *string `json:"description,omitempty"`
+
+	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
+	Engine *UpdateIacStackJSONBodyEngine `json:"engine,omitempty"`
+
+	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
+	EngineVersion *string `json:"engineVersion,omitempty"`
+
+	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+	Name *string `json:"name,omitempty"`
+
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
+
+	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
+	WorkingDirectory *string `json:"workingDirectory,omitempty"`
+}
+
+// UpdateIacStackJSONBodyEngine defines parameters for UpdateIacStack.
+type UpdateIacStackJSONBodyEngine string
+
+// UpdateIacStack200JSONResponseBodyStackEngine defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackEngine string
+
+// UpdateIacStack200JSONResponseBodyStackLock0 defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind UpdateIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// UpdateIacStack200JSONResponseBodyStackLock0Kind defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock0Kind string
+
+// UpdateIacStack200JSONResponseBodyStackLock1 defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind UpdateIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// UpdateIacStack200JSONResponseBodyStackLock1Kind defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock1Kind string
+
+// UpdateIacStack200JSONResponseBody_Stack_Lock defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
 // ListIacRunsParams defines parameters for ListIacRuns.
 type ListIacRunsParams struct {
 	// Offset How many items to skip.
@@ -52295,7 +52734,7 @@ type ListIacRuns200JSONResponseBodyRunsVcsProvider string
 
 // CreateIacRunJSONBody defines parameters for CreateIacRun.
 type CreateIacRunJSONBody struct {
-	// Branch The branch to run from. Defaults to the branch the project tracks.
+	// Branch The branch to run from. Defaults to the branch the stack tracks.
 	Branch *string `json:"branch,omitempty"`
 
 	// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.
@@ -52410,118 +52849,6 @@ type RetryIacRun200JSONResponseBodyRunTrigger string
 // RetryIacRun200JSONResponseBodyRunVcsProvider defines parameters for RetryIacRun.
 type RetryIacRun200JSONResponseBodyRunVcsProvider string
 
-// GetIacSettings200JSONResponseBodySettingsEngine defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsEngine string
-
-// GetIacSettings200JSONResponseBodySettingsLock0 defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind GetIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// RunId The ID of the run that holds the lock.
-	RunId string `json:"runId"`
-}
-
-// GetIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock0Kind string
-
-// GetIacSettings200JSONResponseBodySettingsLock1 defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind GetIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// Reason Why the user locked the project.
-	Reason string `json:"reason"`
-
-	// UserId The ID of the user who locked the project.
-	UserId string `json:"userId"`
-}
-
-// GetIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock1Kind string
-
-// GetIacSettings200JSONResponseBody_Settings_Lock defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBody_Settings_Lock struct {
-	union json.RawMessage
-}
-
-// UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
-type UpdateIacSettingsJSONBody struct {
-	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-	AutoApply *bool `json:"autoApply,omitempty"`
-
-	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
-	CustomCommand *string `json:"customCommand,omitempty"`
-
-	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
-	CustomImage *string `json:"customImage,omitempty"`
-
-	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
-	Engine *UpdateIacSettingsJSONBodyEngine `json:"engine,omitempty"`
-
-	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
-	EngineVersion *string `json:"engineVersion,omitempty"`
-
-	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
-	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
-
-	// GatewayPoolId The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
-	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-
-	// WorkingDirectory The directory, relative to the repository root, that holds the configuration.
-	WorkingDirectory *string `json:"workingDirectory,omitempty"`
-}
-
-// UpdateIacSettingsJSONBodyEngine defines parameters for UpdateIacSettings.
-type UpdateIacSettingsJSONBodyEngine string
-
-// UpdateIacSettings200JSONResponseBodySettingsEngine defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsEngine string
-
-// UpdateIacSettings200JSONResponseBodySettingsLock0 defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind UpdateIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// RunId The ID of the run that holds the lock.
-	RunId string `json:"runId"`
-}
-
-// UpdateIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock0Kind string
-
-// UpdateIacSettings200JSONResponseBodySettingsLock1 defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind UpdateIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// Reason Why the user locked the project.
-	Reason string `json:"reason"`
-
-	// UserId The ID of the user who locked the project.
-	UserId string `json:"userId"`
-}
-
-// UpdateIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock1Kind string
-
-// UpdateIacSettings200JSONResponseBody_Settings_Lock defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBody_Settings_Lock struct {
-	union json.RawMessage
-}
-
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
 	// Offset How many items to skip.
@@ -52536,13 +52863,13 @@ type ImportIacStateJSONBody = interface{}
 
 // LockIacStateJSONBody defines parameters for LockIacState.
 type LockIacStateJSONBody struct {
-	// Reason Why you are locking the project, shown to others while it stays locked.
+	// Reason Why you are locking the stack, shown to others while it stays locked.
 	Reason *string `json:"reason,omitempty"`
 }
 
 // LockIacState200JSONResponseBodyLock0 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind LockIacState200JSONResponseBodyLock0Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
@@ -52557,16 +52884,16 @@ type LockIacState200JSONResponseBodyLock0Kind string
 
 // LockIacState200JSONResponseBodyLock1 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind LockIacState200JSONResponseBodyLock1Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
 	LockedAt time.Time `json:"lockedAt"`
 
-	// Reason Why the user locked the project.
+	// Reason Why the user locked the stack.
 	Reason string `json:"reason"`
 
-	// UserId The ID of the user who locked the project.
+	// UserId The ID of the user who locked the stack.
 	UserId string `json:"userId"`
 }
 
@@ -52586,7 +52913,7 @@ type UnlockIacStateJSONBody struct {
 
 // UnlockIacState200JSONResponseBodyLock0 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind UnlockIacState200JSONResponseBodyLock0Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
@@ -52601,16 +52928,16 @@ type UnlockIacState200JSONResponseBodyLock0Kind string
 
 // UnlockIacState200JSONResponseBodyLock1 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind UnlockIacState200JSONResponseBodyLock1Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
 	LockedAt time.Time `json:"lockedAt"`
 
-	// Reason Why the user locked the project.
+	// Reason Why the user locked the stack.
 	Reason string `json:"reason"`
 
-	// UserId The ID of the user who locked the project.
+	// UserId The ID of the user who locked the stack.
 	UserId string `json:"userId"`
 }
 
@@ -52621,6 +52948,66 @@ type UnlockIacState200JSONResponseBodyLock1Kind string
 type UnlockIacState200JSONResponseBody_Lock struct {
 	union json.RawMessage
 }
+
+// ListIacStackVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacStackVariables.
+type ListIacStackVariables200JSONResponseBodyVariablesCategory string
+
+// CreateIacStackVariableJSONBody defines parameters for CreateIacStackVariable.
+type CreateIacStackVariableJSONBody struct {
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+	Category CreateIacStackVariableJSONBodyCategory `json:"category"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
+	Key string `json:"key"`
+
+	// Value The value runs receive.
+	Value string `json:"value"`
+}
+
+// CreateIacStackVariableJSONBodyCategory defines parameters for CreateIacStackVariable.
+type CreateIacStackVariableJSONBodyCategory string
+
+// CreateIacStackVariable200JSONResponseBodyVariableCategory defines parameters for CreateIacStackVariable.
+type CreateIacStackVariable200JSONResponseBodyVariableCategory string
+
+// DeleteIacStackVariable200JSONResponseBodyVariableCategory defines parameters for DeleteIacStackVariable.
+type DeleteIacStackVariable200JSONResponseBodyVariableCategory string
+
+// UpdateIacStackVariableJSONBody defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariableJSONBody struct {
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+	Category *UpdateIacStackVariableJSONBodyCategory `json:"category,omitempty"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
+	Key *string `json:"key,omitempty"`
+
+	// Value The value runs receive.
+	Value *string `json:"value,omitempty"`
+}
+
+// UpdateIacStackVariableJSONBodyCategory defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariableJSONBodyCategory string
+
+// UpdateIacStackVariable200JSONResponseBodyVariableCategory defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariable200JSONResponseBodyVariableCategory string
 
 // ListIacVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacVariables.
 type ListIacVariables200JSONResponseBodyVariablesCategory string
@@ -52639,7 +53026,7 @@ type CreateIacVariableJSONBody struct {
 	// IsSensitive Hides the value from API responses and masks it in run logs.
 	IsSensitive *bool `json:"isSensitive,omitempty"`
 
-	// Key The variable's name, unique within its category.
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
 	Key string `json:"key"`
 
 	// Value The value runs receive.
@@ -52669,7 +53056,7 @@ type UpdateIacVariableJSONBody struct {
 	// IsSensitive Hides the value from API responses and masks it in run logs.
 	IsSensitive *bool `json:"isSensitive,omitempty"`
 
-	// Key The variable's name, unique within its category.
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
 	Key *string `json:"key,omitempty"`
 
 	// Value The value runs receive.
@@ -52693,7 +53080,7 @@ type SaveIacVcsConnectionJSONBody struct {
 	// AppConnectionId The ID of the App Connection used to reach the repository.
 	AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-	// Branch The branch the project tracks. Pushes to it start runs.
+	// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 	Branch string `json:"branch"`
 
 	// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
@@ -52704,9 +53091,6 @@ type SaveIacVcsConnectionJSONBody struct {
 
 	// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 	SpeculativePlansEnabled *bool `json:"speculativePlansEnabled,omitempty"`
-
-	// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
 }
 
 // SaveIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for SaveIacVcsConnection.
@@ -68370,11 +68754,17 @@ type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
 // LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
 type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
 
-// CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
-type CreateIacRunJSONRequestBody CreateIacRunJSONBody
-
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
 type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+
+// CreateIacStackJSONRequestBody defines body for CreateIacStack for application/json ContentType.
+type CreateIacStackJSONRequestBody CreateIacStackJSONBody
+
+// UpdateIacStackJSONRequestBody defines body for UpdateIacStack for application/json ContentType.
+type UpdateIacStackJSONRequestBody UpdateIacStackJSONBody
+
+// CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
+type CreateIacRunJSONRequestBody CreateIacRunJSONBody
 
 // ImportIacStateJSONRequestBody defines body for ImportIacState for application/json ContentType.
 type ImportIacStateJSONRequestBody = ImportIacStateJSONBody
@@ -68384,6 +68774,12 @@ type LockIacStateJSONRequestBody LockIacStateJSONBody
 
 // UnlockIacStateJSONRequestBody defines body for UnlockIacState for application/json ContentType.
 type UnlockIacStateJSONRequestBody UnlockIacStateJSONBody
+
+// CreateIacStackVariableJSONRequestBody defines body for CreateIacStackVariable for application/json ContentType.
+type CreateIacStackVariableJSONRequestBody CreateIacStackVariableJSONBody
+
+// UpdateIacStackVariableJSONRequestBody defines body for UpdateIacStackVariable for application/json ContentType.
+type UpdateIacStackVariableJSONRequestBody UpdateIacStackVariableJSONBody
 
 // CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
 type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
@@ -95168,22 +95564,22 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Unma
 	return err
 }
 
-// AsGetIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock0
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock0() (GetIacSettings200JSONResponseBodySettingsLock0, error) {
-	var body GetIacSettings200JSONResponseBodySettingsLock0
+// AsListIacStacks200JSONResponseBodyStacksLock0 returns the union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as a ListIacStacks200JSONResponseBodyStacksLock0
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) AsListIacStacks200JSONResponseBodyStacksLock0() (ListIacStacks200JSONResponseBodyStacksLock0, error) {
+	var body ListIacStacks200JSONResponseBodyStacksLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock0
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
+// FromListIacStacks200JSONResponseBodyStacksLock0 overwrites any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as the provided ListIacStacks200JSONResponseBodyStacksLock0
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) FromListIacStacks200JSONResponseBodyStacksLock0(v ListIacStacks200JSONResponseBodyStacksLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock0
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
+// MergeListIacStacks200JSONResponseBodyStacksLock0 performs a merge with any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock, using the provided ListIacStacks200JSONResponseBodyStacksLock0
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) MergeListIacStacks200JSONResponseBodyStacksLock0(v ListIacStacks200JSONResponseBodyStacksLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95194,22 +95590,22 @@ func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200
 	return err
 }
 
-// AsGetIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock1
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock1() (GetIacSettings200JSONResponseBodySettingsLock1, error) {
-	var body GetIacSettings200JSONResponseBodySettingsLock1
+// AsListIacStacks200JSONResponseBodyStacksLock1 returns the union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as a ListIacStacks200JSONResponseBodyStacksLock1
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) AsListIacStacks200JSONResponseBodyStacksLock1() (ListIacStacks200JSONResponseBodyStacksLock1, error) {
+	var body ListIacStacks200JSONResponseBodyStacksLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock1
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
+// FromListIacStacks200JSONResponseBodyStacksLock1 overwrites any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as the provided ListIacStacks200JSONResponseBodyStacksLock1
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) FromListIacStacks200JSONResponseBodyStacksLock1(v ListIacStacks200JSONResponseBodyStacksLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock1
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
+// MergeListIacStacks200JSONResponseBodyStacksLock1 performs a merge with any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock, using the provided ListIacStacks200JSONResponseBodyStacksLock1
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) MergeListIacStacks200JSONResponseBodyStacksLock1(v ListIacStacks200JSONResponseBodyStacksLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95220,32 +95616,32 @@ func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200
 	return err
 }
 
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsUpdateIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock0() (UpdateIacSettings200JSONResponseBodySettingsLock0, error) {
-	var body UpdateIacSettings200JSONResponseBodySettingsLock0
+// AsCreateIacStack200JSONResponseBodyStackLock0 returns the union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as a CreateIacStack200JSONResponseBodyStackLock0
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) AsCreateIacStack200JSONResponseBodyStackLock0() (CreateIacStack200JSONResponseBodyStackLock0, error) {
+	var body CreateIacStack200JSONResponseBodyStackLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
+// FromCreateIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as the provided CreateIacStack200JSONResponseBodyStackLock0
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) FromCreateIacStack200JSONResponseBodyStackLock0(v CreateIacStack200JSONResponseBodyStackLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
+// MergeCreateIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock, using the provided CreateIacStack200JSONResponseBodyStackLock0
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) MergeCreateIacStack200JSONResponseBodyStackLock0(v CreateIacStack200JSONResponseBodyStackLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95256,22 +95652,22 @@ func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSetti
 	return err
 }
 
-// AsUpdateIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock1() (UpdateIacSettings200JSONResponseBodySettingsLock1, error) {
-	var body UpdateIacSettings200JSONResponseBodySettingsLock1
+// AsCreateIacStack200JSONResponseBodyStackLock1 returns the union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as a CreateIacStack200JSONResponseBodyStackLock1
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) AsCreateIacStack200JSONResponseBodyStackLock1() (CreateIacStack200JSONResponseBodyStackLock1, error) {
+	var body CreateIacStack200JSONResponseBodyStackLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
+// FromCreateIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as the provided CreateIacStack200JSONResponseBodyStackLock1
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) FromCreateIacStack200JSONResponseBodyStackLock1(v CreateIacStack200JSONResponseBodyStackLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
+// MergeCreateIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock, using the provided CreateIacStack200JSONResponseBodyStackLock1
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) MergeCreateIacStack200JSONResponseBodyStackLock1(v CreateIacStack200JSONResponseBodyStackLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -95282,12 +95678,198 @@ func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSetti
 	return err
 }
 
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteIacStack200JSONResponseBodyStackLock0 returns the union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as a DeleteIacStack200JSONResponseBodyStackLock0
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) AsDeleteIacStack200JSONResponseBodyStackLock0() (DeleteIacStack200JSONResponseBodyStackLock0, error) {
+	var body DeleteIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as the provided DeleteIacStack200JSONResponseBodyStackLock0
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) FromDeleteIacStack200JSONResponseBodyStackLock0(v DeleteIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock, using the provided DeleteIacStack200JSONResponseBodyStackLock0
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) MergeDeleteIacStack200JSONResponseBodyStackLock0(v DeleteIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteIacStack200JSONResponseBodyStackLock1 returns the union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as a DeleteIacStack200JSONResponseBodyStackLock1
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) AsDeleteIacStack200JSONResponseBodyStackLock1() (DeleteIacStack200JSONResponseBodyStackLock1, error) {
+	var body DeleteIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as the provided DeleteIacStack200JSONResponseBodyStackLock1
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) FromDeleteIacStack200JSONResponseBodyStackLock1(v DeleteIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock, using the provided DeleteIacStack200JSONResponseBodyStackLock1
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) MergeDeleteIacStack200JSONResponseBodyStackLock1(v DeleteIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIacStack200JSONResponseBodyStackLock0 returns the union data inside the GetIacStack200JSONResponseBody_Stack_Lock as a GetIacStack200JSONResponseBodyStackLock0
+func (t GetIacStack200JSONResponseBody_Stack_Lock) AsGetIacStack200JSONResponseBodyStackLock0() (GetIacStack200JSONResponseBodyStackLock0, error) {
+	var body GetIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the GetIacStack200JSONResponseBody_Stack_Lock as the provided GetIacStack200JSONResponseBodyStackLock0
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) FromGetIacStack200JSONResponseBodyStackLock0(v GetIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the GetIacStack200JSONResponseBody_Stack_Lock, using the provided GetIacStack200JSONResponseBodyStackLock0
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) MergeGetIacStack200JSONResponseBodyStackLock0(v GetIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIacStack200JSONResponseBodyStackLock1 returns the union data inside the GetIacStack200JSONResponseBody_Stack_Lock as a GetIacStack200JSONResponseBodyStackLock1
+func (t GetIacStack200JSONResponseBody_Stack_Lock) AsGetIacStack200JSONResponseBodyStackLock1() (GetIacStack200JSONResponseBodyStackLock1, error) {
+	var body GetIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the GetIacStack200JSONResponseBody_Stack_Lock as the provided GetIacStack200JSONResponseBodyStackLock1
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) FromGetIacStack200JSONResponseBodyStackLock1(v GetIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the GetIacStack200JSONResponseBody_Stack_Lock, using the provided GetIacStack200JSONResponseBodyStackLock1
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) MergeGetIacStack200JSONResponseBodyStackLock1(v GetIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateIacStack200JSONResponseBodyStackLock0 returns the union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as a UpdateIacStack200JSONResponseBodyStackLock0
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) AsUpdateIacStack200JSONResponseBodyStackLock0() (UpdateIacStack200JSONResponseBodyStackLock0, error) {
+	var body UpdateIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as the provided UpdateIacStack200JSONResponseBodyStackLock0
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) FromUpdateIacStack200JSONResponseBodyStackLock0(v UpdateIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock, using the provided UpdateIacStack200JSONResponseBodyStackLock0
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) MergeUpdateIacStack200JSONResponseBodyStackLock0(v UpdateIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateIacStack200JSONResponseBodyStackLock1 returns the union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as a UpdateIacStack200JSONResponseBodyStackLock1
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) AsUpdateIacStack200JSONResponseBodyStackLock1() (UpdateIacStack200JSONResponseBodyStackLock1, error) {
+	var body UpdateIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as the provided UpdateIacStack200JSONResponseBodyStackLock1
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) FromUpdateIacStack200JSONResponseBodyStackLock1(v UpdateIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock, using the provided UpdateIacStack200JSONResponseBodyStackLock1
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) MergeUpdateIacStack200JSONResponseBodyStackLock1(v UpdateIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -129348,6 +129930,9 @@ type ClaimIacJobResponse struct {
 				// RunId The ID of the run the job belongs to.
 				RunId string `json:"runId"`
 
+				// StackId The ID of the stack the job belongs to.
+				StackId string `json:"stackId"`
+
 				// Type Whether the job plans or applies.
 				Type ClaimIacJob200JSONResponseBodyJobSpecType `json:"type"`
 
@@ -129365,6 +129950,479 @@ type ClaimIacJobResponse struct {
 func (c *ClientWithResponses) ClaimIacJobWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ClaimIacJobResponse, error) {
 	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/jobs/claim")
 	res := new(ClaimIacJobResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacSettingsResponse is the answer to GetIacSettings.
+type GetIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings, which every stack in the project shares.
+		Settings struct {
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+		} `json:"settings"`
+	}
+}
+
+// GetIacSettingsWithResponse calls GET /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacSettingsResponse is the answer to UpdateIacSettings.
+type UpdateIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings, which every stack in the project shares.
+		Settings struct {
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+		} `json:"settings"`
+	}
+}
+
+// UpdateIacSettingsWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings with a typed body.
+func (c *ClientWithResponses) UpdateIacSettingsWithResponse(ctx context.Context, projectId string, body UpdateIacSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	return c.UpdateIacSettingsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacSettingsWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacStacksResponse is the answer to ListIacStacks.
+type ListIacStacksResponse struct {
+	Response
+	JSON200 *struct {
+		// Stacks The project's stacks, in name order.
+		Stacks []struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine ListIacStacks200JSONResponseBodyStacksEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// LatestRun The stack's most recently queued run, or null when it has none.
+			LatestRun *struct {
+				// AutoApply Whether the run applies its plan without waiting for confirmation.
+				AutoApply bool `json:"autoApply"`
+
+				// Branch The branch the run's commit was taken from.
+				Branch string `json:"branch"`
+
+				// CommitSha The SHA of the commit the run executes.
+				CommitSha string `json:"commitSha"`
+
+				// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+				ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+				// CreatedAt When the run was queued.
+				CreatedAt time.Time `json:"createdAt"`
+
+				// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+				CreatedByUserId *string `json:"createdByUserId"`
+
+				// Engine The engine the run uses.
+				Engine ListIacStacks200JSONResponseBodyStacksLatestRunEngine `json:"engine"`
+
+				// EngineVersion The engine version the run uses. Empty for the custom engine.
+				EngineVersion string `json:"engineVersion"`
+
+				// ErrorMessage Why the run failed, or null when it has not failed.
+				ErrorMessage *string `json:"errorMessage"`
+
+				// FinishedAt When the run ended, or null while it is in progress.
+				FinishedAt *time.Time `json:"finishedAt"`
+
+				// Id The ID of the run.
+				Id string `json:"id"`
+
+				// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+				Kind ListIacStacks200JSONResponseBodyStacksLatestRunKind `json:"kind"`
+
+				// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+				Links *struct {
+					// Branch A link to the run's branch, or null when it is unknown.
+					Branch *string `json:"branch"`
+
+					// Commit A link to the run's commit, or null when it is unknown.
+					Commit *string `json:"commit"`
+
+					// PullRequest A link to the pull request that started the run, or null when no pull request did.
+					PullRequest *string `json:"pullRequest"`
+				} `json:"links"`
+
+				// Message A note on the run, by default the first line of the commit message.
+				Message string `json:"message"`
+
+				// ProjectId The ID of the project the run belongs to.
+				ProjectId string `json:"projectId"`
+
+				// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+				PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+				// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+				Repository *string `json:"repository"`
+
+				// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+				ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+				// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+				ResourcesToChange *float32 `json:"resourcesToChange"`
+
+				// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+				ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+				// StackId The ID of the stack the run belongs to.
+				StackId string `json:"stackId"`
+
+				// StartedAt When the run started planning, or null before then.
+				StartedAt *time.Time `json:"startedAt"`
+
+				// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+				Status ListIacStacks200JSONResponseBodyStacksLatestRunStatus `json:"status"`
+
+				// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+				Trigger ListIacStacks200JSONResponseBodyStacksLatestRunTrigger `json:"trigger"`
+
+				// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+				VcsProvider *ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider `json:"vcsProvider"`
+
+				// WorkingDirectory The directory, relative to the repository root, the run executes in.
+				WorkingDirectory string `json:"workingDirectory"`
+			} `json:"latestRun"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *ListIacStacks200JSONResponseBody_Stacks_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stacks"`
+	}
+}
+
+// ListIacStacksWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks.
+func (c *ClientWithResponses) ListIacStacksWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*ListIacStacksResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks")
+	req.pathParam("projectId", projectId)
+	res := new(ListIacStacksResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacStackResponse is the answer to CreateIacStack.
+type CreateIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The created stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine CreateIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *CreateIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// CreateIacStackWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks with a typed body.
+func (c *ClientWithResponses) CreateIacStackWithResponse(ctx context.Context, projectId string, body CreateIacStackJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacStackResponse, error) {
+	return c.CreateIacStackWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacStackWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks.
+func (c *ClientWithResponses) CreateIacStackWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacStackResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacStackResponse is the answer to DeleteIacStack.
+type DeleteIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The deleted stack. Its state, runs and variables were deleted with it.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine DeleteIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *DeleteIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// DeleteIacStackWithResponse calls DELETE /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) DeleteIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacStackResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(DeleteIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacStackResponse is the answer to GetIacStack.
+type GetIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine GetIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *GetIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// GetIacStackWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) GetIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStackResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(GetIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacStackResponse is the answer to UpdateIacStack.
+type UpdateIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The updated stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine UpdateIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *UpdateIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// UpdateIacStackWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId} with a typed body.
+func (c *ClientWithResponses) UpdateIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body UpdateIacStackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacStackResponse, error) {
+	return c.UpdateIacStackWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacStackWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) UpdateIacStackWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacStackResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacStackResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -129443,6 +130501,9 @@ type ListIacRunsResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129464,10 +130525,11 @@ type ListIacRunsResponse struct {
 	}
 }
 
-// ListIacRunsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs.
-func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, projectId string, params *ListIacRunsParams, reqEditors ...RequestEditorFn) (*ListIacRunsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs")
+// ListIacRunsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs.
+func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, params *ListIacRunsParams, reqEditors ...RequestEditorFn) (*ListIacRunsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	if params != nil {
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
@@ -129552,6 +130614,9 @@ type CreateIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129570,15 +130635,16 @@ type CreateIacRunResponse struct {
 	}
 }
 
-// CreateIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs with a typed body.
-func (c *ClientWithResponses) CreateIacRunWithResponse(ctx context.Context, projectId string, body CreateIacRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
-	return c.CreateIacRunWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// CreateIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs with a typed body.
+func (c *ClientWithResponses) CreateIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body CreateIacRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	return c.CreateIacRunWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// CreateIacRunWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/runs.
-func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs")
+// CreateIacRunWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs.
+func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(CreateIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129692,6 +130758,9 @@ type GetIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129710,10 +130779,11 @@ type GetIacRunResponse struct {
 	}
 }
 
-// GetIacRunWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}.
-func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}")
+// GetIacRunWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}.
+func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(GetIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129794,6 +130864,9 @@ type CancelIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129812,10 +130885,11 @@ type CancelIacRunResponse struct {
 	}
 }
 
-// CancelIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/cancel.
-func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/cancel")
+// CancelIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/cancel.
+func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/cancel")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(CancelIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129896,6 +130970,9 @@ type ConfirmIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129914,10 +130991,11 @@ type ConfirmIacRunResponse struct {
 	}
 }
 
-// ConfirmIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/confirm.
-func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConfirmIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/confirm")
+// ConfirmIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/confirm.
+func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConfirmIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/confirm")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(ConfirmIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129998,6 +131076,9 @@ type DiscardIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -130016,10 +131097,11 @@ type DiscardIacRunResponse struct {
 	}
 }
 
-// DiscardIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/discard.
-func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DiscardIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/discard")
+// DiscardIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/discard.
+func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DiscardIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/discard")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(DiscardIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -130040,10 +131122,11 @@ type GetIacRunLogsResponse struct {
 	}
 }
 
-// GetIacRunLogsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/logs.
-func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, params *GetIacRunLogsParams, reqEditors ...RequestEditorFn) (*GetIacRunLogsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/logs")
+// GetIacRunLogsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/logs.
+func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, params *GetIacRunLogsParams, reqEditors ...RequestEditorFn) (*GetIacRunLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/logs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	if params != nil {
 		req.queryParam("cursor", params.Cursor)
@@ -130088,10 +131171,11 @@ type GetIacRunPlanResponse struct {
 	}
 }
 
-// GetIacRunPlanWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/plan.
-func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunPlanResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/plan")
+// GetIacRunPlanWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/plan.
+func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunPlanResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/plan")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(GetIacRunPlanResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -130172,6 +131256,9 @@ type RetryIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -130190,118 +131277,13 @@ type RetryIacRunResponse struct {
 	}
 }
 
-// RetryIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/retry.
-func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/retry")
+// RetryIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/retry.
+func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/retry")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(RetryIacRunResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GetIacSettingsResponse is the answer to GetIacSettings.
-type GetIacSettingsResponse struct {
-	Response
-	JSON200 *struct {
-		// Settings The project's Infrastructure Management settings.
-		Settings struct {
-			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-			AutoApply bool `json:"autoApply"`
-
-			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
-			CurrentStateVersionId *string `json:"currentStateVersionId"`
-
-			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
-			CustomCommand *string `json:"customCommand"`
-
-			// CustomImage The container image runs use with the custom engine. Null for other engines.
-			CustomImage *string `json:"customImage"`
-
-			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
-			Engine GetIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
-
-			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
-			EngineVersion string `json:"engineVersion"`
-
-			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
-			GatewayId *string `json:"gatewayId"`
-
-			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
-			GatewayPoolId *string `json:"gatewayPoolId"`
-
-			// Lock Who holds the project's state lock, or null when the project is unlocked.
-			Lock *GetIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-
-			// ProjectId The ID of the project the settings belong to.
-			ProjectId string `json:"projectId"`
-
-			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
-			WorkingDirectory string `json:"workingDirectory"`
-		} `json:"settings"`
-	}
-}
-
-// GetIacSettingsWithResponse calls GET /api/v1/iac/projects/{projectId}/settings.
-func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacSettingsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/settings")
-	req.pathParam("projectId", projectId)
-	res := new(GetIacSettingsResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// UpdateIacSettingsResponse is the answer to UpdateIacSettings.
-type UpdateIacSettingsResponse struct {
-	Response
-	JSON200 *struct {
-		// Settings The project's Infrastructure Management settings.
-		Settings struct {
-			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-			AutoApply bool `json:"autoApply"`
-
-			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
-			CurrentStateVersionId *string `json:"currentStateVersionId"`
-
-			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
-			CustomCommand *string `json:"customCommand"`
-
-			// CustomImage The container image runs use with the custom engine. Null for other engines.
-			CustomImage *string `json:"customImage"`
-
-			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
-			Engine UpdateIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
-
-			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
-			EngineVersion string `json:"engineVersion"`
-
-			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
-			GatewayId *string `json:"gatewayId"`
-
-			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
-			GatewayPoolId *string `json:"gatewayPoolId"`
-
-			// Lock Who holds the project's state lock, or null when the project is unlocked.
-			Lock *UpdateIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-
-			// ProjectId The ID of the project the settings belong to.
-			ProjectId string `json:"projectId"`
-
-			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
-			WorkingDirectory string `json:"workingDirectory"`
-		} `json:"settings"`
-	}
-}
-
-// UpdateIacSettingsWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings with a typed body.
-func (c *ClientWithResponses) UpdateIacSettingsWithResponse(ctx context.Context, projectId string, body UpdateIacSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
-	return c.UpdateIacSettingsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UpdateIacSettingsWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings.
-func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
-	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/settings")
-	req.pathParam("projectId", projectId)
-	req.setBody(contentType, body)
-	res := new(UpdateIacSettingsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -130309,7 +131291,7 @@ func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.
 type GetIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// State A summary of the project's current state, or null before the project has state.
+		// State A summary of the stack's current state, or null before the stack has state.
 		State *struct {
 			// Outputs The state's outputs.
 			Outputs []struct {
@@ -130376,17 +131358,21 @@ type GetIacStateResponse struct {
 				// SizeBytes The size of the state file in bytes.
 				SizeBytes float32 `json:"sizeBytes"`
 
-				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				// StackId The ID of the stack the state version belongs to.
+				StackId string `json:"stackId"`
+
+				// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
 }
 
-// GetIacStateWithResponse calls GET /api/v1/iac/projects/{projectId}/state.
-func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacStateResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state")
+// GetIacStateWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state.
+func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	res := new(GetIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
@@ -130395,13 +131381,13 @@ func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, proje
 type ListIacStateVersionsResponse struct {
 	Response
 	JSON200 *struct {
-		// CurrentStateVersionId The ID of the state version runs start from, or null before the project has state.
+		// CurrentStateVersionId The ID of the state version runs start from, or null before the stack has state.
 		CurrentStateVersionId *string `json:"currentStateVersionId"`
 
-		// TotalCount How many state versions the project has.
+		// TotalCount How many state versions the stack has.
 		TotalCount float32 `json:"totalCount"`
 
-		// Versions The project's state versions, newest first.
+		// Versions The stack's state versions, newest first.
 		Versions []struct {
 			// Checksum The SHA-256 checksum of the state file, in hex.
 			Checksum string `json:"checksum"`
@@ -130430,16 +131416,20 @@ type ListIacStateVersionsResponse struct {
 			// SizeBytes The size of the state file in bytes.
 			SizeBytes float32 `json:"sizeBytes"`
 
-			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			// StackId The ID of the stack the state version belongs to.
+			StackId string `json:"stackId"`
+
+			// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 			Version float32 `json:"version"`
 		} `json:"versions"`
 	}
 }
 
-// ListIacStateVersionsWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions.
-func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Context, projectId string, params *ListIacStateVersionsParams, reqEditors ...RequestEditorFn) (*ListIacStateVersionsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions")
+// ListIacStateVersionsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions.
+func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, params *ListIacStateVersionsParams, reqEditors ...RequestEditorFn) (*ListIacStateVersionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	if params != nil {
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
@@ -130481,21 +131471,25 @@ type ImportIacStateResponse struct {
 			// SizeBytes The size of the state file in bytes.
 			SizeBytes float32 `json:"sizeBytes"`
 
-			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			// StackId The ID of the stack the state version belongs to.
+			StackId string `json:"stackId"`
+
+			// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 			Version float32 `json:"version"`
 		} `json:"stateVersion"`
 	}
 }
 
-// ImportIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions with a typed body.
-func (c *ClientWithResponses) ImportIacStateWithResponse(ctx context.Context, projectId string, body ImportIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
-	return c.ImportIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// ImportIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions with a typed body.
+func (c *ClientWithResponses) ImportIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body ImportIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	return c.ImportIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// ImportIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions.
-func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state-versions")
+// ImportIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions.
+func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(ImportIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -130572,17 +131566,21 @@ type GetIacStateVersionResponse struct {
 				// SizeBytes The size of the state file in bytes.
 				SizeBytes float32 `json:"sizeBytes"`
 
-				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				// StackId The ID of the stack the state version belongs to.
+				StackId string `json:"stackId"`
+
+				// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
 }
 
-// GetIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}.
-func (c *ClientWithResponses) GetIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateVersionResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}")
+// GetIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}.
+func (c *ClientWithResponses) GetIacStateVersionWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("stateVersionId", stateVersionId)
 	res := new(GetIacStateVersionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -130593,10 +131591,11 @@ type DownloadIacStateVersionResponse struct {
 	Response
 }
 
-// DownloadIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw.
-func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadIacStateVersionResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw")
+// DownloadIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw.
+func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("stateVersionId", stateVersionId)
 	res := new(DownloadIacStateVersionResponse)
 	return send(ctx, req, reqEditors, res)
@@ -130606,20 +131605,21 @@ func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Co
 type LockIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// Lock Who holds the project's state lock, or null when the project is unlocked.
+		// Lock Who holds the stack's state lock, or null when the stack is unlocked.
 		Lock *LockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
 
-// LockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock with a typed body.
-func (c *ClientWithResponses) LockIacStateWithResponse(ctx context.Context, projectId string, body LockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
-	return c.LockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// LockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock with a typed body.
+func (c *ClientWithResponses) LockIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body LockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	return c.LockIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// LockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock.
-func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/lock")
+// LockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock.
+func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(LockIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -130629,22 +131629,229 @@ func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Conte
 type UnlockIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// Lock Who holds the project's state lock, or null when the project is unlocked.
+		// Lock Who holds the stack's state lock, or null when the stack is unlocked.
 		Lock *UnlockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
 
-// UnlockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock with a typed body.
-func (c *ClientWithResponses) UnlockIacStateWithResponse(ctx context.Context, projectId string, body UnlockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
-	return c.UnlockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// UnlockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock with a typed body.
+func (c *ClientWithResponses) UnlockIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body UnlockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	return c.UnlockIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// UnlockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock.
-func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/unlock")
+// UnlockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock.
+func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(UnlockIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacStackVariablesResponse is the answer to ListIacStackVariables.
+type ListIacStackVariablesResponse struct {
+	Response
+	JSON200 *struct {
+		// Variables The stack's own variables. A stack's runs also receive the project's variables, except those a stack variable with the same key and category replaces.
+		Variables []struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category ListIacStackVariables200JSONResponseBodyVariablesCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variables"`
+	}
+}
+
+// ListIacStackVariablesWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables.
+func (c *ClientWithResponses) ListIacStackVariablesWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListIacStackVariablesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(ListIacStackVariablesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacStackVariableResponse is the answer to CreateIacStackVariable.
+type CreateIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The created variable.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category CreateIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// CreateIacStackVariableWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables with a typed body.
+func (c *ClientWithResponses) CreateIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body CreateIacStackVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacStackVariableResponse, error) {
+	return c.CreateIacStackVariableWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacStackVariableWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables.
+func (c *ClientWithResponses) CreateIacStackVariableWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.setBody(contentType, body)
+	res := new(CreateIacStackVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacStackVariableResponse is the answer to DeleteIacStackVariable.
+type DeleteIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The deleted variable. Its value is always null.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category DeleteIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// DeleteIacStackVariableWithResponse calls DELETE /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}.
+func (c *ClientWithResponses) DeleteIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.pathParam("variableId", variableId)
+	res := new(DeleteIacStackVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacStackVariableResponse is the answer to UpdateIacStackVariable.
+type UpdateIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The updated variable.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category UpdateIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// UpdateIacStackVariableWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId} with a typed body.
+func (c *ClientWithResponses) UpdateIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, body UpdateIacStackVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacStackVariableResponse, error) {
+	return c.UpdateIacStackVariableWithBodyWithResponse(ctx, projectId, stackId, variableId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacStackVariableWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}.
+func (c *ClientWithResponses) UpdateIacStackVariableWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.pathParam("variableId", variableId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacStackVariableResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -130652,7 +131859,7 @@ func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Con
 type ListIacVariablesResponse struct {
 	Response
 	JSON200 *struct {
-		// Variables The project's variables.
+		// Variables The project's variables, which every stack in the project receives.
 		Variables []struct {
 			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
 			Category ListIacVariables200JSONResponseBodyVariablesCategory `json:"category"`
@@ -130669,11 +131876,14 @@ type ListIacVariablesResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -130713,11 +131923,14 @@ type CreateIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -130763,11 +131976,14 @@ type DeleteIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -130808,11 +132024,14 @@ type UpdateIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -130847,7 +132066,7 @@ type DeleteIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -130867,9 +132086,6 @@ type DeleteIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -130891,7 +132107,7 @@ type GetIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -130911,9 +132127,6 @@ type GetIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -130935,7 +132148,7 @@ type SaveIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -130955,9 +132168,6 @@ type SaveIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }

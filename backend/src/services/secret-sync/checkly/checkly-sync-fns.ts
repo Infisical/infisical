@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
-import { ChecklyPublicAPI } from "@app/services/app-connection/checkly/checkly-connection-public-client";
+import { ChecklyClient } from "@app/domains/platform/app-connections/ce/module";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 
 import { SecretSyncError } from "../secret-sync-errors";
@@ -24,13 +24,11 @@ export const ChecklySyncFns = {
 
     const config = secretSync.destinationConfig;
 
+    const client = new ChecklyClient(secretSync.connection);
+
     if (config.groupId) {
       // Handle group environment variables
-      const groupVars = await ChecklyPublicAPI.getCheckGroupEnvironmentVariables(
-        secretSync.connection,
-        config.accountId,
-        config.groupId
-      );
+      const groupVars = await client.getCheckGroupEnvironmentVariables(config.accountId, config.groupId);
 
       const checklyGroupSecrets = Object.fromEntries(groupVars.map((variable) => [variable.key, variable]));
 
@@ -71,8 +69,7 @@ export const ChecklySyncFns = {
 
       // Update all group environment variables at once
       try {
-        await ChecklyPublicAPI.updateCheckGroupEnvironmentVariables(
-          secretSync.connection,
+        await client.updateCheckGroupEnvironmentVariables(
           config.accountId,
           config.groupId,
           Object.values(updatedVariables)
@@ -87,7 +84,7 @@ export const ChecklySyncFns = {
       }
     } else {
       // Handle global variables (existing logic)
-      const variables = await ChecklyPublicAPI.getVariables(secretSync.connection, config.accountId);
+      const variables = await client.listVariables(config.accountId);
 
       const checklySecrets = Object.fromEntries(variables!.map((variable) => [variable.key, variable]));
 
@@ -99,14 +96,14 @@ export const ChecklySyncFns = {
           if (entry.value.trim() === "") {
             // Delete the secret from Checkly if its empty
             if (!disableSecretDeletion) {
-              await ChecklyPublicAPI.deleteVariable(secretSync.connection, config.accountId, {
+              await client.deleteVariable(config.accountId, {
                 key
               });
             }
             continue; // Skip empty values
           }
 
-          await ChecklyPublicAPI.upsertVariable(secretSync.connection, config.accountId, {
+          await client.upsertVariable(config.accountId, {
             key,
             value: entry.value,
             secret: true,
@@ -128,7 +125,7 @@ export const ChecklySyncFns = {
           if (!matchesSchema(key, environment?.slug || "", keySchema)) continue;
 
           if (!secretMap[key]) {
-            await ChecklyPublicAPI.deleteVariable(secretSync.connection, config.accountId, {
+            await client.deleteVariable(config.accountId, {
               key
             });
           }
@@ -145,14 +142,11 @@ export const ChecklySyncFns = {
   async removeSecrets(secretSync: TChecklySyncWithCredentials, payload: TSecretSyncPayload) {
     const secretMap = payload.flatten();
     const config = secretSync.destinationConfig;
+    const client = new ChecklyClient(secretSync.connection);
 
     if (config.groupId) {
       // Handle group environment variables
-      const groupVars = await ChecklyPublicAPI.getCheckGroupEnvironmentVariables(
-        secretSync.connection,
-        config.accountId,
-        config.groupId
-      );
+      const groupVars = await client.getCheckGroupEnvironmentVariables(config.accountId, config.groupId);
 
       const checklyGroupSecrets = Object.fromEntries(groupVars.map((variable) => [variable.key, variable]));
 
@@ -162,12 +156,7 @@ export const ChecklySyncFns = {
         .map((key) => checklyGroupSecrets[key]);
 
       try {
-        await ChecklyPublicAPI.updateCheckGroupEnvironmentVariables(
-          secretSync.connection,
-          config.accountId,
-          config.groupId,
-          remainingVariables
-        );
+        await client.updateCheckGroupEnvironmentVariables(config.accountId, config.groupId, remainingVariables);
       } catch (error) {
         throw new SecretSyncError({
           error,
@@ -176,14 +165,14 @@ export const ChecklySyncFns = {
       }
     } else {
       // Handle global variables (existing logic)
-      const variables = await ChecklyPublicAPI.getVariables(secretSync.connection, config.accountId);
+      const variables = await client.listVariables(config.accountId);
 
       const checklySecrets = Object.fromEntries(variables!.map((variable) => [variable.key, variable]));
 
       for await (const secret of Object.keys(checklySecrets)) {
         try {
           if (secret in secretMap) {
-            await ChecklyPublicAPI.deleteVariable(secretSync.connection, config.accountId, {
+            await client.deleteVariable(config.accountId, {
               key: secret
             });
           }

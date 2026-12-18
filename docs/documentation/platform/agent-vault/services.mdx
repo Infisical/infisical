@@ -7,10 +7,17 @@ A service is something your agent talks to during a [session](/documentation/pla
 
 Each service belongs to an [Agent Vault project](/documentation/platform/agent-vault/projects). You define a service once, then add it to any number of [access bundles](/documentation/platform/agent-vault/access-bundles), and a session can use the services in its access bundle. For example, the **code-review** and **on-call** access bundles can both hold the same Slack service. You can also [pick services for a session](/documentation/platform/agent-vault/create-a-session#create-a-session-in-the-dashboard) one by one, from your access bundles or from the services [granted to you directly](#direct-grants). An admin can send [inline services](/documentation/platform/agent-vault/inline-services) with a session.
 
-Every project member can open the **Services** page. A member sees the services that their access bundles and direct grants give them, and [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin sees every service in the project.
+Every project member can go to **My resources** > **Services** to see the services their access bundles and direct grants give them, and to [set up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin can also go to **All resources** > **Services** to see every service in the project. In the classic UI, the **Services** page shows a member the services granted to them, and an admin every service in the project.
+
+For each service, the **All resources** > **Services** page (the **Services** page in the classic UI) shows:
+
+- **Connection**: **Connected** when a credential the organization manages works, **Each member's own** when each member connects their own credential, or **Pass-through** when the service adds no credential. When the organization's OAuth sign-in has to be renewed, select **Connect** or **Reconnect** to sign in again.
+- **Access**: how many users, groups, and machine identities can use the service, through an access bundle or a [direct grant](#direct-grants). Each one counts once, even when it has both.
+
+In the new UI, select a service to see its details, such as its credential and scopes, and to edit it.
 
 <Frame>
-  <img src="/images/platform/agent-vault/services.png" alt="The Services page of the Engineering Agents project. The table lists each service with its type, target, and the access bundles that hold it, such as github in engineering, on-call, and release, with github and notion marked Requires Setup." />
+  <img src="/images/platform/agent-vault/services.png" alt="The All services page of the Engineering Agents project. The table lists each service with its connection and access, such as anthropic, which is connected and can be used by 3 users, 2 groups, and 2 machine identities, and github, whose credential each member connects." />
 </Frame>
 
 ## Prerequisites
@@ -37,7 +44,7 @@ You choose a service's type when you pick its template:
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Services** and select **Add Service**.
+    In your Agent Vault project, go to **All resources** > **Services** and select **Add service** (**Services** > **Add Service** in the classic UI).
   </Step>
   <Step>
     On the **Choose a template** panel, pick a template. The page for each [service type](#service-types) describes its steps and fields.
@@ -75,6 +82,8 @@ To add a service through the API, call the [Create service](/api-reference/endpo
 
 An access bundle can't hold two services that cover the same host with the same pattern (see [host conflicts](/documentation/platform/agent-vault/http-apis#host-conflicts)). If one of the services you picked would break that rule, Infisical adds none of them, and the error names the service.
 
+In the new UI, you can also go to **All resources** > **Services**, select the service, open the **Access bundles** tab, and select **Add** next to the access bundle.
+
 To add services through the API, call the [Add services to access bundle](/api-reference/endpoints/agent-vault-access-bundles/add-services) endpoint with up to 25 service IDs.
 
 ## Direct grants
@@ -92,7 +101,7 @@ You can grant and revoke a service directly only in the new UI. To switch, go to
     Make sure the user, group, or machine identity is a member of the Agent Vault project. If not, [add them to the project](/documentation/platform/agent-vault/access-control#adding-members).
   </Step>
   <Step>
-    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+    In your Agent Vault project, go to **All resources** > **Services**, select the service, and open the **Direct access** tab.
   </Step>
   <Step>
     Under **Not granted**, find the user, group, or machine identity, and select **Grant access** next to it. The change saves right away. A badge on a row shows when that member can already use the service through an access bundle, a group, or the **Admin** role.
@@ -108,7 +117,7 @@ Revoking a direct grant doesn't change access through an access bundle. If the d
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+    In your Agent Vault project, go to **All resources** > **Services**, select the service, and open the **Direct access** tab.
   </Step>
   <Step>
     Under **Granted**, open the actions menu next to the user, group, or machine identity, and select **Revoke access**.
@@ -128,8 +137,8 @@ To edit a service, go to **Services**, open the service's actions menu, and sele
 
 Open the service's actions menu and select one of these:
 
-- **Remove From Bundle**, on an access bundle's page, takes the service out of that access bundle only (the service stays in the project)
-- **Delete**, on the **Services** page, deletes the service from the project and from every access bundle that holds it, and revokes its direct grants
+- **Remove from bundle** (**Remove From Bundle** in the classic UI), on an access bundle's page, takes the service out of that access bundle only (the service stays in the project). In the new UI, you can also select the service in **All resources** > **Services**, open the **Access bundles** tab, and select **Remove from bundle** in the access bundle's actions menu.
+- **Delete service** (**Delete** in the classic UI), on the **All resources** > **Services** page (**Services** in the classic UI), deletes the service from the project and from every access bundle that holds it, and revokes its direct grants
 
 Sessions stop getting the service's credential within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval). If a member can no longer reach the service through an access bundle or a direct grant, Infisical also deletes their [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for it.
 

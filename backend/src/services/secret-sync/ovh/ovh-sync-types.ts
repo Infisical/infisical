@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOvhConnection } from "@app/services/app-connection/ovh";
+import { TOvhConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateOvhSyncSchema,

@@ -7,7 +7,6 @@ import { twMerge } from "tailwind-merge";
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
-import { getCertificateLabel } from "@app/components/utilities/certificateDisplayUtils";
 import {
   Badge,
   Button,
@@ -27,6 +26,8 @@ import {
   PageLoader
 } from "@app/components/v3";
 import { useOrganization, useProject, useUser } from "@app/context";
+import { getCertificateLabel } from "@app/helpers/certificateDisplay";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import { usePopUp } from "@app/hooks";
 import {
   APPLICATION_POLICY_TYPE_LABELS,
@@ -54,7 +55,6 @@ import {
   MONOSPACED_SCOPE_FIELDS
 } from "@app/hooks/api/signers";
 import { ApplicationTab } from "@app/pages/cert-manager/ApplicationDetailsByIDPage/application-tabs";
-import { getCertManagerLink } from "@app/pages/cert-manager/cert-manager-link";
 
 import {
   ApprovalStepsSection,

@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 /**
@@ -40,7 +40,7 @@ export const AWS_CERTIFICATE_MANAGER_CERTIFICATE_NAMING = {
  */
 export const AWS_CERTIFICATE_MANAGER_PKI_SYNC_LIST_OPTION = {
   name: "AWS Certificate Manager" as const,
-  connection: AppConnection.AWS,
+  connection: AppConnectionProvider.AWS,
   destination: PkiSync.AwsCertificateManager,
   canImportCertificates: false,
   canRemoveCertificates: true,

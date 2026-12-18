@@ -210,6 +210,7 @@ Notes:
 - `npm run seed-dev` — run database seeds
 
 - **Every foreign-key column must be covered by an index** (its own, or as the leftmost column of a composite index). Postgres does **not** auto-index FK columns. This holds regardless of cascade behavior: an unindexed FK forces a seq-scan of the child table on every parent `DELETE`/`UPDATE` (per-row RI trigger), and the FK column is almost always also a join/filter key. Watch helper-generated FKs — `createJunctionTable` (`src/db/utils.ts`) creates CASCADE FK columns with **no index** on either side.
+- **A read, update or delete on a partitioned table opens every partition unless it filters its partition key with a value known when the query is planned.** A bound taken from a column, a subquery or `now()` does not count, and neither does a lookup by `id` alone. Each connection then caches the metadata of every partition and its indexes (about 90 KB per partition of `certificate_requests`). For `certificate_requests`, go through `certificate-request-dal.ts`: new request ids are UUID v7 taken from `createdAt` (a `CHECK` refuses a mismatch), so by-id lookups add the `[createdAt, +1 ms)` window for them. Never add an upper `createdAt` bound to a check that must see every row (a guard before a connection or CA change, a poller), since a request written by a pod whose clock runs ahead would be missed. `CertificateRequestPartitionMaintenance` creates monthly UTC partitions up to 3 months ahead; never create partitions years ahead.
 
 ### Scaffolding
 
@@ -725,6 +726,8 @@ Products that notify only through Alerting, and what each must keep:
 - **Honey token triggers go only through Alerting.** `handleTrigger` emits `secret.honey-token.triggered` in the transaction where `tryMarkTriggered` wins the 24-hour cooldown; don't emit outside it, since event alerts are never deduped. The same win sends project admins an in-app notification (`HONEY_TOKEN_TRIGGERED`); keep it, because it is the only notice a token without an alert gets. Every path that marks a token revoked (`revokeHoneyToken`, `honey-token-cleanup-service.ts`) deletes its alerts in the same transaction, because a revoked token can never fire or be edited. Keep tokens whose environment is awaiting deletion (`includePendingDeletion` on path lookups), since deleting an environment doesn't revoke them; filter out projects awaiting deletion, whose key no longer resolves.
 - **Gateway outages go only through Alerting.** Emit `networking.gateway.offline` only inside the `claimOfflineAlerts` claim in `GatewayHealthService.notifyOfflineGateways`, since event alerts are never deduped. Alerts are org-wide only (no `resourceId`), so deleting a gateway has nothing to reap. Read `src/domains/platform/gateway/AGENTS.md` before changing when a gateway counts as offline or how reconnects re-arm the alert.
 
+**Secret access and change policies email their approvers only through their alerts**, using the `approvers` recipient; the in-app and chat notifications stay in the request flow. A policy created through the API has no alerts, so its approvers get no email until one is added, which is why both policy wizards add the requested and bypassed alerts to every new policy. The `secret.access-policy` and `secret.change-policy` providers (`ee/services/secret-approval-policy-alerts/`) hear events from `access-approval-request-events.ts` and `secret-change-request-events.ts`, emitted by `access-approval-request-service.ts` and `secret-change-request-service.ts` in the transaction that creates, advances, decides or bypasses a request (a delegated ServiceNow decision emits after commit, in `notifyDelegatedDecision`). Every event carries the request's `currentStep` as `stepNumber`: `findApprovers` sends a requested event to that step's approvers and any other event to every step's, so moving a request to its next step must emit the requested event again or that step's approvers are never emailed. A change request counts as approved on the review that meets its last unmet step, or when an auto-approval rule approves it. A new way to decide a request must emit the matching event. Deleting a policy (`deleteAccessApprovalPolicy`, `deleteSecretApprovalPolicy`) reaps its alerts in its delete transaction.
+
 Read [`src/domains/platform/alerting/AGENTS.md`](src/domains/platform/alerting/AGENTS.md) before changing the module itself.
 
 ### Event Outbox (transactional and generic; alerting is its first consumer)
@@ -1117,8 +1120,8 @@ A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
 (`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
 canonical zone id, and in `DNS_CNAME_RECORD_PROVIDERS` (`dns-providers/dns-cname-records.ts`, ZeroSSL CNAME
 validation), or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
-`configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
-`hasExternalCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
+`configuration` must be covered by the delete guard in `AppConnectionsService.deleteAppConnection` (as
+`ConnectionUsageStore.hasExternalCaValidatingThrough` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -1152,9 +1155,9 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   returned to a caller. Never let a caller choose the ID: a deleted connection's ID would
   regain whatever the provider still trusts. So the connection is created first, without a token exchange,
   and reconnecting verifies it once the customer has added the federated credential. Every Entra-backed Azure
-  connection has a `managed-identity` method built on `getAzureManagedIdentityAccessToken`
-  (`app-connection/shared/azure/`), which takes the resource's scope; callers cache the provider's access token
-  in the credentials like the secret-based methods do. A new one also adds its method to
+  connection has a `managed-identity` method built on `cachedManagedIdentityAccessToken`
+  (`domains/platform/app-connections/ce/clients/shared-azure/client.ts`), which takes the resource's scope and caches
+  the access token in the credentials like the secret-based methods do. A new one also adds its method to
   `addAppConnectionFederatedCredential`.
 - **A project connection's token also carries `project_id`**, taken from the connection row like the subject, so
   a provider can trust every connection in one project (GCP binds `principalSet://.../attribute.project_id/<id>`).
@@ -1190,7 +1193,7 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 Every row a tenant can create and every field a tenant can send needs an upper bound.
 
 - **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
-- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management and PAM only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a mapping entry in `feature-mapping.ts`, all named with the product prefix: `secrets` in `secretManagerMappings` (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`) or `pam` in `pamMappings` (`pamFoldersPerOrgLimit`). A per-org PAM cap counts rows in the PAM projects of the whole org tree (`pamProjectIdsInOrgTree`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap. Folders per environment (`secrets_folders_per_environment_limit`, `countByEnvId`) counts folders the user created. The root folder is created with the environment, and a reserved replication folder is hidden and already bounded by the imports-per-folder cap, so neither counts. A move within the same environment does not grow that count, so it is not checked.
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management, PAM and Certificate Manager only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a mapping entry in `feature-mapping.ts`, all named with the product prefix: `secrets` in `secretManagerMappings` (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`) or `pam` in `pamMappings` (`pamFoldersPerOrgLimit`) or `pki` in `certManagerMappings` (`pkiApplicationsPerOrgLimit`). A per-org PAM cap counts rows in the PAM projects of the whole org tree (`pamProjectIdsInOrgTree`), and a per-org PKI cap counts rows in the Certificate Manager projects of the whole org tree (`certManagerProjectIdsInOrgTree`, `assertCertManagerOrgResourceLimit`); see [`src/domains/certificates/cert-manager/AGENTS.md`](src/domains/certificates/cert-manager/AGENTS.md) for where each PKI cap is checked. Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap. Folders per environment (`secrets_folders_per_environment_limit`, `countByEnvId`) counts folders the user created. The root folder is created with the environment, and a reserved replication folder is hidden and already bounded by the imports-per-folder cap, so neither counts. A move within the same environment does not grow that count, so it is not checked.
 - **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
 - **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
 - **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
@@ -1260,14 +1263,14 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
 
 **An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
-`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
-(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
-`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
-different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
+`gateway-service-account` does. List such a method in `ConnectionMethod.authenticatesAsGateway`
+(`domains/platform/app-connections/ce/models/connection-method.ts`) instead of branching on the app in
+`AppConnectionsService`: that check is what validates the connection again when its gateway changes, because a
+different gateway is a different credential, and `requiresGateway` (same class) includes every method it lists, which
 is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
 needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
 If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
-in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+in the scan request), list it in `handsCredentialsToGateway` in the same class: an update that moves the
 connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
 attach a gateway they control could read credentials the API never returns.
 
@@ -1481,6 +1484,11 @@ The gate has to sit at the call site because **a `DROP` aggregation does not bou
 Knex config in `src/db/knexfile.ts`. Loads `.env.migration` then `.env`. Supports `DB_CONNECTION_URI` or individual host/port/user/name/password fields. Optional SSL via `DB_ROOT_CERT` (base64-encoded CA cert). Connection pool: min 2, max 10. Migrations table: `infisical_migrations`. Separate audit log DB supported via `auditlog-migration:*` scripts. ClickHouse for analytics (optional).
 
 Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schemas/`.
+
+A data migration that opens a project's key (`createCipherPairWithDataKey` and the like) must catch a failure on a
+project whose key is on an external KMS, log the project and skip it, and rethrow any other failure. A customer's KMS
+can refuse this instance (revoked access, a role that trusts another account), and a throw stops every API pod from
+booting. `20261216120000_add-secret-approval-policy-approver-alerts.ts` shows the pattern.
 
 ## Wiring a New Feature (Checklist)
 

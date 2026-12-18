@@ -60,6 +60,28 @@ export const IdentityUniversalAuthContent = ({
 
   return (
     <DetailGroup className="grid grid-cols-2 gap-x-6 gap-y-5">
+      <div className="col-span-2 mb-3 flex flex-col gap-2">
+        <div className="border-b border-border pb-2 text-foreground">Client ID</div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm">{data.clientId}</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <IconButton
+                variant="ghost"
+                size="xs"
+                aria-label="Copy Client ID"
+                onClick={async () => {
+                  if (!(await copyToClipboardOrNotify(data.clientId))) return;
+                  setCopyTextClientId("Copied");
+                }}
+              >
+                {isCopyingClientId ? <CheckIcon /> : <CopyIcon />}
+              </IconButton>
+            </TooltipTrigger>
+            <TooltipContent>{copyTextClientId}</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
       <IdentityAuthAccessTokenFields
         accessTokenPeriod={data.accessTokenPeriod}
         accessTokenTTL={data.accessTokenTTL}
@@ -82,28 +104,6 @@ export const IdentityUniversalAuthContent = ({
           data={data}
         />
       )}
-      <div className="col-span-2 my-3 flex flex-col gap-2">
-        <div className="border-b border-border pb-2 text-foreground">Client ID</div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm">{data.clientId}</span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <IconButton
-                variant="ghost"
-                size="xs"
-                aria-label="Copy Client ID"
-                onClick={async () => {
-                  if (!(await copyToClipboardOrNotify(data.clientId))) return;
-                  setCopyTextClientId("Copied");
-                }}
-              >
-                {isCopyingClientId ? <CheckIcon /> : <CopyIcon />}
-              </IconButton>
-            </TooltipTrigger>
-            <TooltipContent>{copyTextClientId}</TooltipContent>
-          </Tooltip>
-        </div>
-      </div>
       <IdentityUniversalAuthClientSecretsTable
         clientSecrets={clientSecrets}
         identityId={identityId}

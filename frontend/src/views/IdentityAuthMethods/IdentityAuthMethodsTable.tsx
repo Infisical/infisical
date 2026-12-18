@@ -1,7 +1,16 @@
 import { useState } from "react";
 import { subject } from "@casl/ability";
-import { EllipsisIcon, EyeIcon, LockIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  EllipsisIcon,
+  EyeIcon,
+  LockIcon,
+  PencilIcon,
+  Trash2Icon
+} from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { VariablePermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -26,13 +35,46 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context";
-import { usePopUp, useRouteProjectId } from "@app/hooks";
-import { IdentityAuthMethod, identityAuthToNameMap } from "@app/hooks/api";
+import { usePopUp, useRouteProjectId, useTimedReset } from "@app/hooks";
+import {
+  IdentityAuthMethod,
+  identityAuthToNameMap,
+  useGetIdentityUniversalAuth
+} from "@app/hooks/api";
 import { IdentityAuthMethodModal } from "@app/pages/organization/AccessManagementPage/components/OrgIdentityTab/components/IdentitySection/IdentityAuthMethodModal";
 import { identityAuthMethodOptions } from "@app/pages/organization/AccessManagementPage/components/OrgIdentityTab/components/IdentitySection/IdentityAuthMethodModalContent";
 
 import { IdentityAuthRevokeDialog } from "./helpers";
 import { IdentityAuthMethodSheet } from "./IdentityAuthMethodSheet";
+
+const UniversalAuthClientId = ({ identityId }: { identityId: string }) => {
+  const { data } = useGetIdentityUniversalAuth(identityId);
+  const [copyText, isCopying, setCopyText] = useTimedReset<string>({
+    initialState: "Copy client ID"
+  });
+  if (!data?.clientId) return null;
+  return (
+    <div className="flex items-center gap-1">
+      <span className="font-mono text-sm">{data.clientId}</span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <IconButton
+            variant="ghost"
+            size="xs"
+            aria-label="Copy client ID"
+            onClick={async () => {
+              if (!(await copyToClipboardOrNotify(data.clientId))) return;
+              setCopyText("Copied");
+            }}
+          >
+            {isCopying ? <CheckIcon /> : <CopyIcon />}
+          </IconButton>
+        </TooltipTrigger>
+        <TooltipContent>{copyText}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+};
 
 type Props = {
   identityId: string;
@@ -78,6 +120,7 @@ export const IdentityAuthMethodsTable = ({
         <TableHeader>
           <TableRow>
             <TableHead>Auth Method</TableHead>
+            <TableHead>Client ID</TableHead>
             <TableHead className="w-5" />
           </TableRow>
         </TableHeader>
@@ -109,6 +152,13 @@ export const IdentityAuthMethodsTable = ({
                       </Tooltip>
                     )}
                   </div>
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  {authMethod === IdentityAuthMethod.UNIVERSAL_AUTH ? (
+                    <UniversalAuthClientId identityId={identityId} />
+                  ) : (
+                    <span className="text-muted">-</span>
+                  )}
                 </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>

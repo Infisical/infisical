@@ -25,7 +25,7 @@ This guide walks you through fetching secrets from Infisical inside a GitHub Act
 
 ## Setup
 
-Choose how your workflow should authenticate with Infisical:
+Choose how your workflow should authenticate with Infisical. Use OIDC unless your runner can't request an identity token from GitHub:
 
 <Tabs>
   <Tab title="OIDC (Recommended)">
@@ -91,7 +91,7 @@ Choose how your workflow should authenticate with Infisical:
     | **OIDC Discovery URL** | `https://token.actions.githubusercontent.com` |
     | **Issuer** | `https://token.actions.githubusercontent.com` |
     | **Subject** | The exact GitHub workflow identity allowed to authenticate. The format depends on whether the repository uses legacy or immutable subject claims, as described below. |
-    | **Audiences** | The intended recipient of the token. Unless you set `oidc-audience` in your workflow, GitHub issues tokens for the repository owner's URL (e.g., `https://github.com/octo-org`) |
+    | **Audiences** | `https://github.com/<owner>`, where `<owner>` is the user or organization that owns the repository (e.g., `https://github.com/octo-org`). If you set `oidc-audience` in your workflow, use that value instead. |
     | **Claims** | Optional token claims that must match, entered as property and value pairs |
 
     <Note>
@@ -107,7 +107,7 @@ Choose how your workflow should authenticate with Infisical:
     - `repo:octocat/orders-service:*` allows any workflow in the repository
 
     <Warning>
-      - **Subject**, **Audiences**, and **Claims** are each optional, but they won't be checked at all if left blank. We recommend setting the subject and audience at minimum.
+      - Fill in **Subject** and **Audiences**. Infisical doesn't check a field you leave blank. If you leave both blank, any GitHub Actions workflow in any repository can authenticate as this identity. **Claims** is optional.
       - All three of these fields support glob patterns, but any workflow matching the pattern can authenticate to Infisical. For this reason, we recommend using exact values and scoping to a branch or environment rather than the whole repository.
     </Warning>
 
@@ -148,7 +148,7 @@ Choose how your workflow should authenticate with Infisical:
 
     <Steps>
       <Step>
-        At the top of the identity's page, select **Options** > **Copy Machine Identity ID**.
+        At the top of the identity's page, select **Options** > **Copy Machine ID**.
       </Step>
       <Step>
         In the **Projects** section, select the project you added. In the project sidebar, select **Settings** > **General**, then select **Copy Project Slug** in the **Project Overview** section.
