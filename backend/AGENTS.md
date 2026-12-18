@@ -1317,8 +1317,8 @@ product). Secrets Management stores that type per secret in `secret_classificati
 value that stops matching loses its type. Only the type ever leaves that call, never the value. `createManySecret` and
 `updateManySecret` don't record when given a `tx`: pass `deferredClassifications` and record it after the transaction
 commits, or a rollback leaves a type for a value that was never saved. The whole instance opts in or out with
-`SECRET_CLASSIFICATION_ENABLED` (`isSecretClassificationEnabled`; unset, on for Infisical Cloud and off for
-self-hosted): when off, `record` does nothing and the flush never runs. Write `secret_classifications` only through
+`SECRET_CLASSIFICATION_ENABLED` (`isSecretClassificationEnabled`; on unless set to `false`): when off, `record` does
+nothing and the flush never runs. Write `secret_classifications` only through
 `secretClassificationDAL.upsertTypes`, which skips secrets deleted while their type waited in the stream.
 
 ### Secret Read Limits
