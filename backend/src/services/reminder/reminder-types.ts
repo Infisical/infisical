@@ -32,6 +32,7 @@ export type TPrepareReminderDTO = TCreateReminderDTO;
 // transaction.
 export type TPreparedReminder = {
   secretId: string;
+  secretName: string;
   projectId: string;
   schedule: {
     message?: string | null;
@@ -58,7 +59,7 @@ export interface TReminderServiceFactory {
   // Refuses with a ConflictError, changing nothing, when the secret already has a reminder.
   createReminderIfAbsent: (
     dto: TActorInput & { reminder: TCreateReminderDTO["reminder"] & { secretId: string } }
-  ) => Promise<TReminder>;
+  ) => Promise<{ reminder: TReminder; secretName: string }>;
 
   getReminder: (dto: { secretId: string } & TActorInput) => Promise<(TReminder & { recipients: string[] }) | null>;
 

@@ -201,6 +201,7 @@ export const reminderServiceFactory = ({
 
     return {
       secretId: secret.id,
+      secretName: secret.key,
       projectId: secret.projectId,
       schedule: { message: reminder.message, repeatDays: reminder.repeatDays, nextReminderDate, fromDate },
       alert
@@ -252,7 +253,7 @@ export const reminderServiceFactory = ({
       return created;
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(prepared.projectId);
-    return reminder;
+    return { reminder, secretName: prepared.secretName };
   };
 
   const getReminder: TReminderServiceFactory["getReminder"] = async ({ secretId, actor }) => {

@@ -129,7 +129,7 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req, res) => {
-      const reminder = await server.services.reminder.createReminderIfAbsent({
+      const { reminder, secretName } = await server.services.reminder.createReminderIfAbsent({
         actor: req.actor,
         reminder: {
           secretId: req.body.secretId,
@@ -149,6 +149,7 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
           type: EventType.CREATE_SECRET_REMINDER,
           metadata: {
             secretId: req.body.secretId,
+            secretName,
             message: req.body.message,
             repeatDays: req.body.repeatDays,
             nextReminderDate: req.body.nextReminderDate,
