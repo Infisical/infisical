@@ -9,8 +9,10 @@ import type { TAgentVaultAccess } from "@app/hooks/api/agentVault/types";
 
 import { useV4Adapter } from "../../data/adapters";
 import type { ShellLocation } from "../../shell/location";
+import { BilledUsageMeter } from "../free-usage/billed-usage-meter";
 import { formatFreeUsageSummary } from "../free-usage/free-usage-format";
 import { FreeUsageMeter } from "../free-usage/free-usage-meter";
+import { useAgentVaultBilledUsage } from "../free-usage/use-billed-usage";
 import {
   AgentVaultSetupStep,
   type TAgentVaultSetupProgress,
@@ -173,6 +175,7 @@ export const useAgentVaultSetupSidebar = (
   const projectId = at.level === "agent-vault" ? at.projectId : undefined;
   const progress = useAgentVaultSetupProgress(orgId, projectId ?? "");
   const { data: access } = useV4Adapter("agentVaultSettings").useAccess(orgId, Boolean(projectId));
+  const billedUsage = useAgentVaultBilledUsage(orgId, Boolean(projectId));
   if (!projectId) return {};
 
   const freeUsage = access?.freeUsage;
@@ -189,11 +192,12 @@ export const useAgentVaultSetupSidebar = (
       }
     : {};
   const steps = !progress.canRestore && progress.isVisible ? setupSteps(progress) : null;
-  if (!steps && !freeUsage) return restore;
+  if (!steps && !freeUsage && !billedUsage) return restore;
 
-  const usageLabel = freeUsage
-    ? `Free Agent Vault requests: ${formatFreeUsageSummary(freeUsage)}`
-    : "";
+  let usageLabel = "";
+  if (freeUsage) usageLabel = `Free Agent Vault requests: ${formatFreeUsageSummary(freeUsage)}`;
+  else if (billedUsage)
+    usageLabel = `Agent Vault: ${billedUsage.requests.toLocaleString("en-US")} brokered requests this billing period`;
   return {
     ...restore,
     footer: (
@@ -202,6 +206,7 @@ export const useAgentVaultSetupSidebar = (
           <SetupChecklist orgId={orgId} projectId={projectId} progress={progress} steps={steps} />
         )}
         <FreeUsageMeter orgId={orgId} />
+        <BilledUsageMeter orgId={orgId} usage={billedUsage} />
       </div>
     ),
     footerIcon: steps ? "list-checks" : Gauge,
