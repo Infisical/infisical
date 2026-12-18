@@ -124,7 +124,8 @@ const emptyState: TAgentVaultSessionLogSettingsState = {
   defaultStorage: { configured: true }
 };
 
-const readableBuckets = createFixtureStore<string[]>([]);
+// Prototype: the demo bucket already allows reads, so no CORS warning shows while presenting.
+const readableBuckets = createFixtureStore<string[]>(["acme-agent-session-logs"]);
 
 const stateOf = (all: Record<string, TAgentVaultSessionLogSettingsState>, projectId: string) =>
   all[projectId] ?? emptyState;
