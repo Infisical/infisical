@@ -85,8 +85,6 @@ export const secretChangeRequestServiceFactory = ({
   approvalPolicyService,
   approvalLifecycleService,
   approvalRevisableReviewService,
-  approvalRequestDAL,
-  approvalPolicyDAL,
   secretChangeRequestDAL,
   membershipUserDAL,
   secretChangePolicyService,
@@ -1200,16 +1198,18 @@ export const secretChangeRequestServiceFactory = ({
           : []
       )
     );
-    const [stepsByRequestId, commits, bypassersByPolicyId, autoApprovalByPolicyId] = await Promise.all([
-      approvalRequestDAL.findStepsByRequestIds(rows.map((row) => row.id)),
+    const [approvalRequests, commits, approvalPolicies, autoApprovalByPolicyId] = await Promise.all([
+      approvalReads.listRequestsByIds(rows.map((row) => row.id)),
       secretChangeRequestDAL.findCommitsBySecretChangeIds(rows.map((row) => row.secretChangeId)),
-      approvalPolicyDAL.findBypassersByPolicyIds(
+      approvalReads.listPoliciesByIds(
         unique(rows.map((row) => row.policyId).filter((policyId): policyId is string => Boolean(policyId)))
       ),
       autoApprovalPolicyIds.length
         ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
         : new Map<string, TStoredAutoApproval>()
     ]);
+    const stepsByRequestId = Object.fromEntries(approvalRequests.map((request) => [request.id, request.steps]));
+    const bypassersByPolicyId = Object.fromEntries(approvalPolicies.map((policy) => [policy.id, policy.bypassers]));
     const steps = Object.values(stepsByRequestId).flat();
     const groupIds = unique(
       [...steps.flatMap((step) => step.approvers), ...Object.values(bypassersByPolicyId).flat()]

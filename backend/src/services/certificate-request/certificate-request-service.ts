@@ -75,8 +75,7 @@ type TCertificateRequestServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   digicertFns: Pick<TDigiCertCertificateAuthorityFns, "cancelPendingRequest">;
   zerosslFns: Pick<TZeroSslCertificateAuthorityFns, "cancelPendingRequest">;
-  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
-  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
+  approvalReads: TRecordCertificateRequestFailureDeps["approvalReads"];
   approvalLifecycleService: TRecordCertificateRequestFailureDeps["approvalLifecycleService"];
 };
 
@@ -211,8 +210,7 @@ export const certificateRequestServiceFactory = ({
   auditLogService,
   digicertFns,
   zerosslFns,
-  approvalRequestDAL,
-  approvalPolicyDAL,
+  approvalReads,
   approvalLifecycleService
 }: TCertificateRequestServiceFactoryDep) => {
   const upstreamCancelHandlers: Partial<
@@ -533,8 +531,7 @@ export const certificateRequestServiceFactory = ({
         certificateAuthorityDAL,
         certificateProfileDAL,
         pkiApplicationDAL,
-        approvalRequestDAL,
-        approvalPolicyDAL,
+        approvalReads,
         approvalLifecycleService
       },
       { certificateRequest, ...options }
@@ -586,8 +583,7 @@ export const certificateRequestServiceFactory = ({
     return attachIssuedCertificate(
       {
         auditLogService,
-        approvalRequestDAL,
-        approvalPolicyDAL,
+        approvalReads,
         certificateDAL,
         certificateProfileDAL,
         pkiApplicationDAL,
@@ -865,8 +861,7 @@ export const certificateRequestServiceFactory = ({
     recordApprovedRenewalIssued(
       {
         auditLogService,
-        approvalRequestDAL,
-        approvalPolicyDAL,
+        approvalReads,
         certificateDAL,
         certificateProfileDAL,
         pkiApplicationDAL

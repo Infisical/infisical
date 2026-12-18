@@ -15,6 +15,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   TApprovalLifecycleService,
   TApprovalPolicyService,
+  TApprovalReads,
   TApprovalRequestService,
   TApprovalRequestView
 } from "@app/domains/platform/approvals/ce/module";
@@ -46,7 +47,6 @@ import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import {
@@ -291,7 +291,7 @@ type TCertificateServiceFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
+  approvalReads: Pick<TApprovalReads, "findPolicy">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update" | "findByIdForUpdate">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
@@ -356,7 +356,7 @@ export const certificateServiceFactory = ({
   approvalPolicyService,
   approvalRequestService,
   approvalLifecycleService,
-  approvalPolicyDAL,
+  approvalReads,
   approvalRequestDAL,
   telemetryService
 }: TCertificateServiceFactoryDep) => {
@@ -2242,7 +2242,7 @@ export const certificateServiceFactory = ({
 
     // The policy only labels the events, so failing to read it mustn't lose them.
     const policy = approvalRequest.policyId
-      ? await approvalPolicyDAL.findById(approvalRequest.policyId).catch((error) => {
+      ? await approvalReads.findPolicy(approvalRequest.policyId).catch((error) => {
           logger.warn(
             error,
             `Failed to read the approval policy for an approved deletion's audit event ${recorder.logContext}`

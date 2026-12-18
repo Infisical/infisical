@@ -261,8 +261,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
-  approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
-  approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
+  approvalReads: TRecordCertificateRequestFailureDeps["approvalReads"];
   approvalLifecycleService: TRecordCertificateRequestFailureDeps["approvalLifecycleService"];
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
@@ -304,8 +303,7 @@ export const certificateAuthorityServiceFactory = ({
   pkiAlertV2Queue,
   certificateAlertEventEmitter,
   auditLogService,
-  approvalRequestDAL,
-  approvalPolicyDAL,
+  approvalReads,
   approvalLifecycleService,
   oidcIssuerService,
   pkiApplicationProfileDAL,
@@ -1755,8 +1753,7 @@ export const certificateAuthorityServiceFactory = ({
 
     const approvedRenewalAuditDeps = {
       auditLogService,
-      approvalRequestDAL,
-      approvalPolicyDAL,
+      approvalReads,
       certificateDAL,
       certificateProfileDAL,
       pkiApplicationDAL
@@ -1780,8 +1777,7 @@ export const certificateAuthorityServiceFactory = ({
               certificateAuthorityDAL,
               certificateProfileDAL,
               pkiApplicationDAL,
-              approvalRequestDAL,
-              approvalPolicyDAL,
+              approvalReads,
               approvalLifecycleService
             },
             {
@@ -1814,8 +1810,7 @@ export const certificateAuthorityServiceFactory = ({
         recordApprovedRenewalIssued(
           {
             auditLogService,
-            approvalRequestDAL,
-            approvalPolicyDAL,
+            approvalReads,
             certificateDAL,
             certificateProfileDAL,
             pkiApplicationDAL

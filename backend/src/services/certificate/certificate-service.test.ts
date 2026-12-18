@@ -741,8 +741,8 @@ describe("certificate deletion behind an approval policy", () => {
       }))
     };
     const signerDAL = { findOne: vi.fn().mockResolvedValue(undefined) };
-    const approvalPolicyDAL = {
-      findById: vi.fn().mockResolvedValue({ id: "policy-1", name: "certificate-deletions" })
+    const approvalReads = {
+      findPolicy: vi.fn().mockResolvedValue({ id: "policy-1", name: "certificate-deletions" })
     };
     const certificateProfileDAL = { findById: vi.fn().mockResolvedValue({ id: "profile-1", slug: "web-servers" }) };
     const pkiApplicationDAL = { findById: vi.fn().mockResolvedValue({ id: "app-1", name: "web" }) };
@@ -792,7 +792,7 @@ describe("certificate deletion behind an approval policy", () => {
       approvalPolicyService,
       approvalRequestService,
       approvalLifecycleService,
-      approvalPolicyDAL,
+      approvalReads,
       approvalRequestDAL,
       signerDAL,
       pkiApplicationDAL,
@@ -821,7 +821,7 @@ describe("certificate deletion behind an approval policy", () => {
       approvalPolicyService,
       approvalRequestService,
       approvalLifecycleService,
-      approvalPolicyDAL,
+      approvalReads,
       approvalRequestDAL,
       auditLogService,
       signerDAL,
@@ -1183,7 +1183,7 @@ describe("certificate deletion behind an approval policy", () => {
 
     it("still records the approved deletion when its policy can't be read", async () => {
       const ctx = buildDeletionService();
-      ctx.approvalPolicyDAL.findById.mockRejectedValue(new Error("connection terminated"));
+      ctx.approvalReads.findPolicy.mockRejectedValue(new Error("connection terminated"));
 
       await ctx.service.deleteApprovedCertificate(approvedDeletion);
 

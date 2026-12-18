@@ -30,8 +30,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -335,12 +333,10 @@ export type TSecretChangeRequestMethods = {
 };
 
 export type TSecretChangeRequestServiceFactoryDep = {
-  approvalReads: Pick<TApprovalReads, "findRequest">;
+  approvalReads: Pick<TApprovalReads, "findRequest" | "listRequestsByIds" | "listPoliciesByIds">;
   approvalPolicyService: Pick<TApprovalPolicyService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   approvalRevisableReviewService: TApprovalRevisableReviewService;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findStepsByRequestIds">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findBypassersByPolicyIds">;
   secretChangeRequestDAL: Pick<
     TSecretChangeRequestDALFactory,
     | "transaction"

@@ -90,8 +90,7 @@ describe("CertificateRequestService", () => {
   const mockDigicertFns = { cancelPendingRequest: vi.fn() };
   const mockZerosslFns = { cancelPendingRequest: vi.fn() };
   const mockPkiApplicationDAL = { findById: vi.fn() };
-  const mockApprovalRequestDAL = { findById: vi.fn() };
-  const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
+  const mockApprovalReads = { findRequest: vi.fn(), findPolicy: vi.fn() };
   const mockApprovalLifecycleService = { notifyApprovedActionFailed: vi.fn() };
 
   beforeEach(() => {
@@ -99,7 +98,6 @@ describe("CertificateRequestService", () => {
     mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     mockQueueService.cancelActiveJob.mockReturnValue(true);
     (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
-    mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");
     mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     service = certificateRequestServiceFactory({
       certificateRequestDAL: mockCertificateRequestDAL as TCertificateRequestDALFactory,
@@ -117,8 +115,7 @@ describe("CertificateRequestService", () => {
       auditLogService: mockAuditLogService,
       digicertFns: mockDigicertFns,
       zerosslFns: mockZerosslFns,
-      approvalRequestDAL: mockApprovalRequestDAL as never,
-      approvalPolicyDAL: mockApprovalPolicyDAL as never,
+      approvalReads: mockApprovalReads as never,
       approvalLifecycleService: mockApprovalLifecycleService
     });
   });
@@ -941,8 +938,8 @@ describe("CertificateRequestService", () => {
           name: "digicert-ca",
           externalCa: { type: CaType.DIGICERT }
         });
-        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
-        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+        mockApprovalReads.findRequest.mockResolvedValue(approvalRequest);
+        mockApprovalReads.findPolicy.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
       });
 
       it("names the approval request's policy and requester in the failure event", async () => {
@@ -982,8 +979,8 @@ describe("CertificateRequestService", () => {
       });
 
       it("tells the requester and approvers while a replica still shows the approval request pending", async () => {
-        mockApprovalRequestDAL.findById.mockImplementation(async (_id: string, tx?: unknown) =>
-          tx === "primary" ? approvalRequest : { ...approvalRequest, status: "pending" }
+        mockApprovalReads.findRequest.mockImplementation(async (_id: string, options?: { readFrom?: string }) =>
+          options?.readFrom === "primary" ? approvalRequest : { ...approvalRequest, status: "pending" }
         );
 
         await service.updateCertificateRequestStatus({
@@ -1025,7 +1022,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("still notifies, without the policy name, when the policy can't be read", async () => {
-        mockApprovalPolicyDAL.findById.mockRejectedValue(new Error("connection reset"));
+        mockApprovalReads.findPolicy.mockRejectedValue(new Error("connection reset"));
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1044,7 +1041,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("keeps the approval request ID in the failure event when the approval request can't be read", async () => {
-        mockApprovalRequestDAL.findById.mockRejectedValue(new Error("connection reset"));
+        mockApprovalReads.findRequest.mockRejectedValue(new Error("connection reset"));
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1060,7 +1057,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("words the notice for an approved issuance", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({
+        mockApprovalReads.findRequest.mockResolvedValue({
           ...approvalRequest,
           requestData: { requestData: { certificateRequestId: "req-1" } }
         });
@@ -1090,7 +1087,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("sends no notice while the approval request isn't approved", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({ ...approvalRequest, status: "pending" });
+        mockApprovalReads.findRequest.mockResolvedValue({ ...approvalRequest, status: "pending" });
 
         await service.updateCertificateRequestStatus({
           certificateRequestId: failedRequest.id,
@@ -1151,7 +1148,7 @@ describe("CertificateRequestService", () => {
         errorMessage: failedRequest.errorMessage
       });
 
-      expect(mockApprovalRequestDAL.findById).not.toHaveBeenCalled();
+      expect(mockApprovalReads.findRequest).not.toHaveBeenCalled();
       expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
   });
@@ -1252,8 +1249,8 @@ describe("CertificateRequestService", () => {
           status: CertificateRequestStatus.ISSUED,
           certificateId: "cert-new"
         });
-        mockApprovalRequestDAL.findById.mockResolvedValue(approvalRequest);
-        mockApprovalPolicyDAL.findById.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
+        mockApprovalReads.findRequest.mockResolvedValue(approvalRequest);
+        mockApprovalReads.findPolicy.mockResolvedValue({ id: "policy-1", name: "prod renewals" });
         mockCertificateProfileDAL.findById.mockResolvedValue({ id: "profile-1", slug: "public-web" });
       });
 
@@ -1369,7 +1366,7 @@ describe("CertificateRequestService", () => {
       });
 
       it("records nothing for an approved issuance", async () => {
-        mockApprovalRequestDAL.findById.mockResolvedValue({
+        mockApprovalReads.findRequest.mockResolvedValue({
           ...approvalRequest,
           requestData: { requestData: { certificateRequestId: "req-2" } }
         });

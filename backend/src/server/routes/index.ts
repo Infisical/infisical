@@ -244,7 +244,6 @@ import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { announcementServiceFactory } from "@app/services/announcement/announcement-service";
-import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
 import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
@@ -693,7 +692,6 @@ export const registerRoutes = async (
   const additionalPrivilegeDAL = additionalPrivilegeDALFactory(db);
   const folderPermissionDAL = folderPermissionDALFactory(db);
   const membershipRoleDAL = membershipRoleDALFactory(db);
-  const approvalPolicyDAL = approvalPolicyDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
   const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
@@ -1410,8 +1408,7 @@ export const registerRoutes = async (
     pkiApplicationProfileDAL,
     membershipDAL,
     membershipRoleDAL,
-    approvalPolicyDAL,
-    approvalRequestDAL,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
     pkiSyncDAL,
     alertLifecycleService
   });
@@ -2143,9 +2140,7 @@ export const registerRoutes = async (
     approvalPolicyService: domains.approvals.approvalPolicyService,
     approvalLifecycleService: domains.approvals.approvalLifecycleService,
     approvalRevisableReviewService: domains.approvals.approvalRevisableReviewService,
-    approvalRequestDAL,
     membershipUserDAL,
-    approvalPolicyDAL,
     secretChangeRequestDAL,
     secretChangePolicyService,
     autoApprovalService: domains.approvals.autoApprovalService,
@@ -3206,8 +3201,7 @@ export const registerRoutes = async (
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     auditLogService,
-    approvalRequestDAL,
-    approvalPolicyDAL,
+    approvalReads: domains.approvals.reads,
     approvalLifecycleService,
     gatewayConnectionService,
     gatewayRoutingService,
@@ -3343,7 +3337,7 @@ export const registerRoutes = async (
     approvalPolicyService,
     approvalRequestService,
     approvalLifecycleService,
-    approvalPolicyDAL,
+    approvalReads: domains.approvals.reads,
     approvalRequestDAL,
     telemetryService
   });
@@ -3392,8 +3386,7 @@ export const registerRoutes = async (
     auditLogService,
     digicertFns: digicertCaFns,
     zerosslFns: zerosslCaFns,
-    approvalRequestDAL,
-    approvalPolicyDAL,
+    approvalReads: domains.approvals.reads,
     approvalLifecycleService
   });
 
@@ -3839,8 +3832,7 @@ export const registerRoutes = async (
     certificateRequestService,
     approvedRenewalAuditDeps: {
       auditLogService,
-      approvalRequestDAL,
-      approvalPolicyDAL,
+      approvalReads: domains.approvals.reads,
       certificateDAL,
       certificateProfileDAL,
       pkiApplicationDAL

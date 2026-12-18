@@ -16,6 +16,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -26,9 +27,7 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
-import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
@@ -71,8 +70,7 @@ type TPkiApplicationServiceFactoryDep = {
   >;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "create" | "delete" | "findResourceMembershipsForActor">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "delete">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "delete">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
@@ -86,8 +84,7 @@ export const pkiApplicationServiceFactory = ({
   pkiApplicationProfileDAL,
   membershipDAL,
   membershipRoleDAL,
-  approvalPolicyDAL,
-  approvalRequestDAL,
+  approvalLifecycleService,
   pkiSyncDAL,
   projectPermissionService,
   applicationPermissionService,
@@ -336,8 +333,9 @@ export const pkiApplicationServiceFactory = ({
         await membershipRoleDAL.delete({ $in: { membershipId: ids } }, tx);
         await membershipDAL.delete({ $in: { id: ids } }, tx);
       }
-      await approvalRequestDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
-      await approvalPolicyDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
+      await approvalLifecycleService
+        .within(sealKnexTransaction(tx))
+        .purgeScopeOfAllTypes(ApprovalPolicyScope.PkiApplication, applicationId);
       const alertLifecycle = alertLifecycleService.within(sealKnexTransaction(tx));
       await alertLifecycle.deleteAlertsForDeletedResource({
         resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE,

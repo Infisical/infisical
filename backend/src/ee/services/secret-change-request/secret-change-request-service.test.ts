@@ -348,7 +348,11 @@ const buildService = ({
   const deps = {
     requests,
     groupMembers,
-    approvalReads: { findRequest: vi.fn(async (id: string) => withSteps(id, await requests.find(id))) },
+    approvalReads: {
+      findRequest: vi.fn(async (id: string) => withSteps(id, await requests.find(id))),
+      listRequestsByIds: vi.fn().mockResolvedValue([{ id: "request-1", steps: requestSteps }]),
+      listPoliciesByIds: vi.fn().mockResolvedValue([])
+    },
     approvalLifecycleService: { within: vi.fn(() => lifecycle) },
     lifecycle,
     approvalPolicyService: { within: vi.fn(() => policyLocks) },
@@ -393,12 +397,6 @@ const buildService = ({
       isAutoApprovalRecordUsed: vi.fn().mockResolvedValue(false)
     },
     revisable,
-    approvalRequestDAL: {
-      findStepsByRequestIds: vi.fn().mockResolvedValue({ "request-1": requestSteps })
-    },
-    approvalPolicyDAL: {
-      findBypassersByPolicyIds: vi.fn().mockResolvedValue({})
-    },
     secretChangeRequestDAL: {
       transaction: vi.fn((cb: (tx: Knex) => Promise<unknown>) => cb(OWN_TX)),
       create: vi.fn((row: Record<string, unknown>) =>
@@ -2190,9 +2188,9 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
     deps.secretChangeRequestDAL.findCommitsBySecretChangeIds.mockResolvedValue([
       { id: "commit-1", op: "create", secretId: null, secretChangeId: "change-1" }
     ]);
-    deps.approvalPolicyDAL.findBypassersByPolicyIds.mockResolvedValue({
-      "policy-1": [{ type: ApproverType.Group, id: "group-2" }]
-    });
+    deps.approvalReads.listPoliciesByIds.mockResolvedValue([
+      { id: "policy-1", bypassers: [{ type: ApproverType.Group, id: "group-2" }] }
+    ]);
     deps.userGroupMembershipDAL.find.mockResolvedValue([
       { groupId: "group-1", userId: "member-1" },
       { groupId: "group-1", userId: "approver-1" },
@@ -2205,9 +2203,9 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
 
     expect(deps.secretChangeRequestDAL.findByProjectId).toHaveBeenCalledWith(filter);
     expect(deps.folderDAL.findSecretPathByFolderIds).toHaveBeenCalledWith("project-1", ["folder-1"]);
-    expect(deps.approvalRequestDAL.findStepsByRequestIds).toHaveBeenCalledWith(["request-1"]);
+    expect(deps.approvalReads.listRequestsByIds).toHaveBeenCalledWith(["request-1"]);
     expect(deps.secretChangeRequestDAL.findCommitsBySecretChangeIds).toHaveBeenCalledWith(["change-1"]);
-    expect(deps.approvalPolicyDAL.findBypassersByPolicyIds).toHaveBeenCalledWith(["policy-1"]);
+    expect(deps.approvalReads.listPoliciesByIds).toHaveBeenCalledWith(["policy-1"]);
     expect(deps.userGroupMembershipDAL.find).toHaveBeenCalledWith({
       $in: { groupId: expect.arrayContaining(["group-1", "group-2"]) as string[] }
     });
@@ -2326,13 +2324,13 @@ describe("secretChangeRequest getSecretApprovals and requestCount", () => {
     });
 
     const result = await service.getSecretApprovals(listDto);
-    expect(deps.approvalPolicyDAL.findBypassersByPolicyIds).toHaveBeenCalledWith([]);
+    expect(deps.approvalReads.listPoliciesByIds).toHaveBeenCalledWith([]);
     expect(result.approvals[0].policyId).toBeNull();
     expect(result.approvals[0].policy).toMatchObject({ id: "", approvals: 1, deletedAt: expect.any(Date) as Date });
 
-    deps.approvalRequestDAL.findStepsByRequestIds.mockClear();
+    deps.approvalReads.listRequestsByIds.mockClear();
     await expect(service.getSecretApprovals(listDto)).resolves.toEqual({ approvals: [], totalCount: 0 });
-    expect(deps.approvalRequestDAL.findStepsByRequestIds).not.toHaveBeenCalled();
+    expect(deps.approvalReads.listRequestsByIds).not.toHaveBeenCalled();
   });
 
   test("counts through the DAL with the caller's access filter", async () => {
