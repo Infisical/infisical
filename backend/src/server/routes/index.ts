@@ -700,6 +700,7 @@ export const registerRoutes = async (
   const approvalPolicySecretEnvironmentDAL = approvalPolicySecretEnvironmentDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
+  const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
   const roleDAL = roleDALFactory(db);
   const pkiAlertHistoryDAL = pkiAlertHistoryDALFactory(db);
   const pkiAlertChannelDAL = pkiAlertChannelDALFactory(db);
@@ -734,7 +735,7 @@ export const registerRoutes = async (
 
   const applicationMembershipCleanupService = applicationMembershipCleanupServiceFactory({
     membershipService: domains.accessControl.membershipService,
-    approvalPolicyDAL,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
     agentVaultPersonalValueDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL
@@ -758,8 +759,9 @@ export const registerRoutes = async (
     eventBusService,
     secretsPermissionService,
     membershipGroupDAL,
-    approvalPolicyDAL,
-    approvalRequestDAL,
+    approvalPolicyService: domains.approvals.approvalPolicyService,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
+    secretChangeRequestDAL,
     orgDAL,
     groupDAL,
     usageMeteringService,
@@ -1306,8 +1308,8 @@ export const registerRoutes = async (
     usageMeteringService,
     inAppNotificationService,
     membershipUserDAL,
-    approvalPolicyDAL,
-    approvalRequestDAL,
+    approvalPolicyService: domains.approvals.approvalPolicyService,
+    secretChangeRequestDAL,
     applicationMembershipCleanupService,
     keyStore,
     alertRecipientService
@@ -1388,8 +1390,6 @@ export const registerRoutes = async (
 
   const kmipServerDAL = kmipServerDALFactory(db);
 
-  const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
-
   const certificateTemplateService = certificateTemplateServiceFactory({
     projectPermissionService,
     certificateTemplateDAL,
@@ -1431,7 +1431,7 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    approvalPolicyDAL
+    approvalLifecycleService: domains.approvals.approvalLifecycleService
   });
 
   const signerMembershipService = signerMembershipServiceFactory({
@@ -1445,7 +1445,7 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    approvalPolicyDAL
+    approvalLifecycleService: domains.approvals.approvalLifecycleService
   });
 
   const agentVaultMemberDAL = agentVaultMemberDALFactory(db);
@@ -1869,7 +1869,7 @@ export const registerRoutes = async (
     pamPermissionService,
     membershipDAL,
     membershipRoleDAL,
-    approvalPolicyDAL,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
     projectAccessRequestDAL,
     pamFolderDAL,
     pamAccountDAL,

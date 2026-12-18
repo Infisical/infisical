@@ -7,6 +7,8 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionMemberActions } from "@app/domains/platform/projects/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
@@ -16,7 +18,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -44,10 +45,7 @@ type TPkiApplicationMembershipServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findPoliciesWhereSubjectIsApprover" | "deleteStepApproversBySubject"
-  >;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
 };
 
 export type TPkiApplicationMembershipServiceFactory = ReturnType<typeof pkiApplicationMembershipServiceFactory>;
@@ -72,7 +70,7 @@ export const pkiApplicationMembershipServiceFactory = ({
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
-  approvalPolicyDAL,
+  approvalLifecycleService,
   orgDAL
 }: TPkiApplicationMembershipServiceFactoryDep) => {
   const $projectGroupIds = async (projectId: string, tx?: Knex): Promise<string[]> => {
@@ -459,16 +457,13 @@ export const pkiApplicationMembershipServiceFactory = ({
       const r = updatedRoles[0];
 
       if (role === ResourceMembershipRole.Auditor && kind !== ApplicationMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PkiApplication,
-            scopeId: applicationId,
-            userId: kind === ApplicationMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
-            groupId: kind === ApplicationMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
-          },
-          tx
-        );
+        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+          projectId,
+          scopeType: ApprovalPolicyScope.PkiApplication,
+          scopeId: applicationId,
+          userId: kind === ApplicationMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
+          groupId: kind === ApplicationMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
+        });
       }
 
       return {
@@ -514,16 +509,13 @@ export const pkiApplicationMembershipServiceFactory = ({
 
     await membershipDAL.transaction(async (tx) => {
       if (kind !== ApplicationMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PkiApplication,
-            scopeId: applicationId,
-            userId: kind === ApplicationMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
-            groupId: kind === ApplicationMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
-          },
-          tx
-        );
+        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+          projectId,
+          scopeType: ApprovalPolicyScope.PkiApplication,
+          scopeId: applicationId,
+          userId: kind === ApplicationMemberKind.User ? (membership.actorUserId ?? undefined) : undefined,
+          groupId: kind === ApplicationMemberKind.Group ? (membership.actorGroupId ?? undefined) : undefined
+        });
       }
       await membershipRoleDAL.delete({ membershipId: membership.id }, tx);
       await membershipDAL.deleteById(membership.id, tx);
