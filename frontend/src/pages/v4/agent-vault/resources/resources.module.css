@@ -142,7 +142,6 @@
   background: none;
   color: inherit;
   font: inherit;
-  cursor: pointer;
   text-decoration: underline dotted;
   text-decoration-color: var(--cipher-muted);
   text-underline-offset: var(--cipher-space-3);
