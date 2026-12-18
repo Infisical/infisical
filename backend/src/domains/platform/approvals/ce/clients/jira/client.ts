@@ -50,83 +50,7 @@ const MAX_SIBLING_PROJECTS = 5;
 
 const TICKET_FORMAT_MESSAGE = "Enter a Jira ticket key like PAY-123, or a link to the ticket";
 
-const matchesSearch = (search: string | undefined, ...values: string[]) =>
-  !search || values.some((value) => value.toLowerCase().includes(search.toLowerCase()));
-
-const toNameOptions = (names: { name: string }[], search?: string): TAutoApprovalOption[] =>
-  names
-    .filter(({ name }) => matchesSearch(search, name))
-    .slice(0, MAX_OPTIONS)
-    .map(({ name }) => ({ value: name, label: name }));
-
 const withOptionsError = createOptionsErrorWrapper("Jira", jiraErrorMessage);
-
-export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "credentials">) => {
-  const trimmed = userInput.trim();
-  if (!trimmed || trimmed.length > MAX_TICKET_INPUT_LENGTH) {
-    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
-  }
-
-  if (JIRA_ISSUE_KEY_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
-
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
-  }
-
-  if (!["http:", "https:"].includes(url.protocol)) {
-    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
-  }
-
-  const site = new URL(conn.credentials.instanceUrl);
-  if (url.host.toLowerCase() !== site.host.toLowerCase()) {
-    throw new RuleViolationError({
-      message: `That link is for ${url.host}, but this Jira connection is for ${site.host}. Link a ticket on ${site.host}.`
-    });
-  }
-
-  const segments = url.pathname
-    .split("/")
-    .reverse()
-    .map((segment) => {
-      try {
-        return decodeURIComponent(segment);
-      } catch {
-        return segment;
-      }
-    });
-
-  const key = [url.searchParams.get("selectedIssue"), ...segments]
-    .map((candidate) => candidate?.toUpperCase())
-    .find((candidate): candidate is string => Boolean(candidate && JIRA_ISSUE_KEY_REGEX.test(candidate)));
-
-  if (!key) {
-    throw new RuleViolationError({ message: `That link doesn't point to a Jira ticket. ${TICKET_FORMAT_MESSAGE}.` });
-  }
-
-  return key;
-};
-
-const matchAssigneeToRequester = (
-  issue: TJiraIssue,
-  ctx: TAutoApprovalContext
-): NonNullable<TJiraTicketFacts["assignee"]> => {
-  const assignee = issue.fields?.assignee;
-  if (!assignee) return { matchesRequester: false, reason: `${issue.key} isn't assigned to anyone` };
-
-  // A hidden email can't be confirmed to be the requester's, so only an exact, visible email matches
-  const assigneeEmail = assignee.emailAddress?.trim().toLowerCase();
-  if (!assigneeEmail) {
-    return { matchesRequester: false, reason: `Jira doesn't share the email address of ${issue.key}'s assignee` };
-  }
-
-  const email = ctx.requester.email?.trim().toLowerCase();
-  return email && assigneeEmail === email
-    ? { matchesRequester: true, reason: null }
-    : { matchesRequester: false, reason: `${issue.key} isn't assigned to the requester` };
-};
 
 const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TJiraTicketFacts>({
   appName: "Jira",
@@ -143,7 +67,7 @@ export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnec
       input: {
         label: "Jira ticket",
         placeholder: "PAY-123 or a link to the ticket",
-        parse: parseJiraTicket,
+        parse: (userInput, conn) => JiraAutoApprovalClient.parseTicket(userInput, conn),
         getUrl: (id, conn) => `${removeTrailingSlash(conn.credentials.instanceUrl)}/browse/${encodeURIComponent(id)}`
       },
       resolve: (conn, id, ctx, valuesByConstraint, deps) => this.readTicket(conn, id, ctx, valuesByConstraint, deps),
@@ -173,7 +97,7 @@ export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnec
             const statuses = await withOptionsError("statuses", () =>
               new JiraClient(conn, deps).listStatuses({ projectKeys })
             );
-            return toNameOptions(statuses, search);
+            return JiraAutoApprovalClient.toNameOptions(statuses, search);
           },
           test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.status, values, "status")
         },
@@ -196,7 +120,7 @@ export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnec
             const issueTypes = await withOptionsError("issue types", () =>
               new JiraClient(conn, deps).listIssueTypes({ projectKeys })
             );
-            return toNameOptions(issueTypes, search);
+            return JiraAutoApprovalClient.toNameOptions(issueTypes, search);
           },
           test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.issueType, values, "type")
         },
@@ -244,7 +168,7 @@ export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnec
     const key = issue.key || id;
     const [assignee, approval] = await Promise.all([
       Object.hasOwn(valuesByConstraint, JiraTicketConstraint.AssignedToRequester)
-        ? matchAssigneeToRequester({ ...issue, key }, ctx)
+        ? JiraAutoApprovalClient.matchAssigneeToRequester({ ...issue, key }, ctx)
         : null,
       Object.hasOwn(valuesByConstraint, JiraTicketConstraint.Approved) ? this.readLatestApproval(conn, key, deps) : null
     ]);
@@ -289,5 +213,83 @@ export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnec
       logger.warn({ err: error }, `Couldn't read Jira approvals [issueKey=${key}]`);
       return { approved: false, reason: `Couldn't read Jira approvals on ${key}` };
     }
+  }
+
+  private static matchesSearch(search: string | undefined, ...values: string[]) {
+    return !search || values.some((value) => value.toLowerCase().includes(search.toLowerCase()));
+  }
+
+  private static toNameOptions(names: { name: string }[], search?: string): TAutoApprovalOption[] {
+    return names
+      .filter(({ name }) => JiraAutoApprovalClient.matchesSearch(search, name))
+      .slice(0, MAX_OPTIONS)
+      .map(({ name }) => ({ value: name, label: name }));
+  }
+
+  static parseTicket(userInput: string, conn: Pick<TJiraConnection, "credentials">) {
+    const trimmed = userInput.trim();
+    if (!trimmed || trimmed.length > MAX_TICKET_INPUT_LENGTH) {
+      throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
+    }
+
+    if (JIRA_ISSUE_KEY_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
+
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
+    }
+
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
+    }
+
+    const site = new URL(conn.credentials.instanceUrl);
+    if (url.host.toLowerCase() !== site.host.toLowerCase()) {
+      throw new RuleViolationError({
+        message: `That link is for ${url.host}, but this Jira connection is for ${site.host}. Link a ticket on ${site.host}.`
+      });
+    }
+
+    const segments = url.pathname
+      .split("/")
+      .reverse()
+      .map((segment) => {
+        try {
+          return decodeURIComponent(segment);
+        } catch {
+          return segment;
+        }
+      });
+
+    const key = [url.searchParams.get("selectedIssue"), ...segments]
+      .map((candidate) => candidate?.toUpperCase())
+      .find((candidate): candidate is string => Boolean(candidate && JIRA_ISSUE_KEY_REGEX.test(candidate)));
+
+    if (!key) {
+      throw new RuleViolationError({ message: `That link doesn't point to a Jira ticket. ${TICKET_FORMAT_MESSAGE}.` });
+    }
+
+    return key;
+  }
+
+  private static matchAssigneeToRequester(
+    issue: TJiraIssue,
+    ctx: TAutoApprovalContext
+  ): NonNullable<TJiraTicketFacts["assignee"]> {
+    const assignee = issue.fields?.assignee;
+    if (!assignee) return { matchesRequester: false, reason: `${issue.key} isn't assigned to anyone` };
+
+    // A hidden email can't be confirmed to be the requester's, so only an exact, visible email matches
+    const assigneeEmail = assignee.emailAddress?.trim().toLowerCase();
+    if (!assigneeEmail) {
+      return { matchesRequester: false, reason: `Jira doesn't share the email address of ${issue.key}'s assignee` };
+    }
+
+    const email = ctx.requester.email?.trim().toLowerCase();
+    return email && assigneeEmail === email
+      ? { matchesRequester: true, reason: null }
+      : { matchesRequester: false, reason: `${issue.key} isn't assigned to the requester` };
   }
 }

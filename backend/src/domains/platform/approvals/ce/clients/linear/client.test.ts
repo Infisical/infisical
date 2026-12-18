@@ -9,7 +9,7 @@ import {
 
 import { TAutoApprovalContext } from "../../models/auto-approval-types";
 import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "../../models/linear-auto-approval-constants";
-import { LinearAutoApprovalClient, parseLinearIssue, TLinearIssueFacts } from "./client";
+import { LinearAutoApprovalClient, TLinearIssueFacts } from "./client";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -18,7 +18,7 @@ const getIssueHistory = vi.spyOn(LinearClient.prototype, "getIssueHistory");
 const listStatuses = vi.spyOn(LinearClient.prototype, "listStatuses");
 
 const conn = { credentials: { apiKey: "lin_api_x", workspaceUrlKey: "acme" } } as Parameters<
-  typeof parseLinearIssue
+  typeof LinearAutoApprovalClient.parseIssue
 >[1];
 
 const ctx: TAutoApprovalContext = { requester: { email: "dev@acme.com" } };
@@ -43,31 +43,39 @@ const { constraints } = subject;
 const check = (constraint: LinearIssueConstraint, issue: TLinearIssueFacts, values: string[] = []) =>
   constraints[constraint].test(issue, values, ctx);
 
-describe("parseLinearIssue", () => {
+describe("LinearAutoApprovalClient.parseIssue", () => {
   test("accepts an issue ID in any case", () => {
-    expect(parseLinearIssue("ENG-123", conn)).toBe("ENG-123");
-    expect(parseLinearIssue("  eng-123 ", conn)).toBe("ENG-123");
-    expect(parseLinearIssue("OPS2-9", conn)).toBe("OPS2-9");
+    expect(LinearAutoApprovalClient.parseIssue("ENG-123", conn)).toBe("ENG-123");
+    expect(LinearAutoApprovalClient.parseIssue("  eng-123 ", conn)).toBe("ENG-123");
+    expect(LinearAutoApprovalClient.parseIssue("OPS2-9", conn)).toBe("OPS2-9");
   });
 
   test("reads the ID from links to the issue in the connection's workspace", () => {
-    expect(parseLinearIssue("https://linear.app/acme/issue/ENG-123/rotate-the-db-key", conn)).toBe("ENG-123");
-    expect(parseLinearIssue("https://linear.app/ACME/issue/eng-7", conn)).toBe("ENG-7");
-    expect(parseLinearIssue("linear.app/acme/issue/ENG-8/title", conn)).toBe("ENG-8");
+    expect(LinearAutoApprovalClient.parseIssue("https://linear.app/acme/issue/ENG-123/rotate-the-db-key", conn)).toBe(
+      "ENG-123"
+    );
+    expect(LinearAutoApprovalClient.parseIssue("https://linear.app/ACME/issue/eng-7", conn)).toBe("ENG-7");
+    expect(LinearAutoApprovalClient.parseIssue("linear.app/acme/issue/ENG-8/title", conn)).toBe("ENG-8");
   });
 
   test("skips the workspace check for connections that didn't store one", () => {
-    expect(parseLinearIssue("https://linear.app/other/issue/ENG-1", { credentials: { apiKey: "x" } } as never)).toBe(
-      "ENG-1"
-    );
+    expect(
+      LinearAutoApprovalClient.parseIssue("https://linear.app/other/issue/ENG-1", {
+        credentials: { apiKey: "x" }
+      } as never)
+    ).toBe("ENG-1");
   });
 
   test("rejects links to another workspace or site", () => {
-    expect(() => parseLinearIssue("https://linear.app/evil/issue/ENG-123", conn)).toThrow(
+    expect(() => LinearAutoApprovalClient.parseIssue("https://linear.app/evil/issue/ENG-123", conn)).toThrow(
       /Linear workspace evil, but this Linear connection is for acme/
     );
-    expect(() => parseLinearIssue("https://evil.app/acme/issue/ENG-123", conn)).toThrow(/isn't on linear\.app/);
-    expect(() => parseLinearIssue("http://linear.app/acme/issue/ENG-123", conn)).toThrow(/isn't on linear\.app/);
+    expect(() => LinearAutoApprovalClient.parseIssue("https://evil.app/acme/issue/ENG-123", conn)).toThrow(
+      /isn't on linear\.app/
+    );
+    expect(() => LinearAutoApprovalClient.parseIssue("http://linear.app/acme/issue/ENG-123", conn)).toThrow(
+      /isn't on linear\.app/
+    );
   });
 
   test("rejects values that are not an issue", () => {
@@ -79,7 +87,7 @@ describe("parseLinearIssue", () => {
       "https://linear.app/acme/project/ENG-123",
       "https://linear.app/acme/issue/",
       "https://linear.app/acme"
-    ].forEach((value) => expect(() => parseLinearIssue(value, conn)).toThrow(RuleViolationError));
+    ].forEach((value) => expect(() => LinearAutoApprovalClient.parseIssue(value, conn)).toThrow(RuleViolationError));
   });
 
   test("builds the issue link from the connection's workspace", () => {

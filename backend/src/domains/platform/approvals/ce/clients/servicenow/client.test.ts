@@ -9,11 +9,7 @@ import { logger } from "@app/lib/logger";
 import { DelegatedApprovalDecision } from "../../models/delegated-enums";
 import { ApprovalPolicyType } from "../../models/enums";
 import { TDelegatedApprovalDispatchInput } from "../../services/dependencies";
-import {
-  buildServiceNowAccessRequestPayload,
-  parseServiceNowAccessRequestResponse,
-  parseServiceNowDecision
-} from "./client";
+import { ServiceNowApprovalClient } from "./client";
 import { ServiceNowRequestOperation, ServiceNowRequestType } from "./enums";
 import { toServiceNowRequestError } from "./errors";
 
@@ -54,9 +50,9 @@ const makeAxiosError = (status?: number, data?: unknown, code?: string) =>
     status ? { status, statusText: "", headers: {}, config: { headers: new AxiosHeaders() }, data } : undefined
   );
 
-describe("buildServiceNowAccessRequestPayload", () => {
+describe("ServiceNowApprovalClient.buildAccessRequestPayload", () => {
   test("maps a temporary secret access request onto the ServiceNow contract", () => {
-    expect(buildServiceNowAccessRequestPayload(makeInput())).toEqual({
+    expect(ServiceNowApprovalClient.buildAccessRequestPayload(makeInput())).toEqual({
       request_id: "request-1",
       callback_url: "https://app.infisical.com/api/v1/delegated-approvals/callback",
       callback_token: CALLBACK_TOKEN,
@@ -77,7 +73,7 @@ describe("buildServiceNowAccessRequestPayload", () => {
   });
 
   test("marks a permanent request and omits the empty optional fields", () => {
-    const payload = buildServiceNowAccessRequestPayload(
+    const payload = ServiceNowApprovalClient.buildAccessRequestPayload(
       makeInput({
         requester: { name: "", email: "ada@example.com" },
         justification: null,
@@ -99,12 +95,14 @@ describe("buildServiceNowAccessRequestPayload", () => {
   });
 
   test("refuses a request without a project, which ServiceNow requires", () => {
-    expect(() => buildServiceNowAccessRequestPayload(makeInput({ project: undefined }))).toThrow(/project_id/);
+    expect(() => ServiceNowApprovalClient.buildAccessRequestPayload(makeInput({ project: undefined }))).toThrow(
+      /project_id/
+    );
   });
 
   test("refuses a callback URL that is not https", () => {
     expect(() =>
-      buildServiceNowAccessRequestPayload(
+      ServiceNowApprovalClient.buildAccessRequestPayload(
         makeInput({
           callback: { url: "http://localhost:8080/api/v1/delegated-approvals/callback", token: CALLBACK_TOKEN }
         })
@@ -114,7 +112,7 @@ describe("buildServiceNowAccessRequestPayload", () => {
 
   test("refuses a permission list longer than the ServiceNow column stores", () => {
     expect(() =>
-      buildServiceNowAccessRequestPayload(
+      ServiceNowApprovalClient.buildAccessRequestPayload(
         makeInput({
           details: {
             policyType: ApprovalPolicyType.SecretAccess,
@@ -131,7 +129,7 @@ describe("buildServiceNowAccessRequestPayload", () => {
 
   test("refuses a permission list that fills the ServiceNow column, which read-back treats as cut short", () => {
     expect(() =>
-      buildServiceNowAccessRequestPayload(
+      ServiceNowApprovalClient.buildAccessRequestPayload(
         makeInput({
           details: {
             policyType: ApprovalPolicyType.SecretAccess,
@@ -148,7 +146,7 @@ describe("buildServiceNowAccessRequestPayload", () => {
 
   test("refuses a temporary range longer than ServiceNow stores", () => {
     expect(() =>
-      buildServiceNowAccessRequestPayload(
+      ServiceNowApprovalClient.buildAccessRequestPayload(
         makeInput({
           details: {
             policyType: ApprovalPolicyType.SecretAccess,
@@ -164,16 +162,22 @@ describe("buildServiceNowAccessRequestPayload", () => {
   });
 });
 
-describe("parseServiceNowAccessRequestResponse", () => {
+describe("ServiceNowApprovalClient.parseAccessRequestResponse", () => {
   test("reads the record ID and number from a bare or enveloped 201", () => {
     expect(
-      parseServiceNowAccessRequestResponse(201, { success: true, request_number: "INFAR0001", sys_id: "abc" })
+      ServiceNowApprovalClient.parseAccessRequestResponse(201, {
+        success: true,
+        request_number: "INFAR0001",
+        sys_id: "abc"
+      })
     ).toEqual({
       sysId: "abc",
       recordNumber: "INFAR0001",
       duplicate: false
     });
-    expect(parseServiceNowAccessRequestResponse(201, { result: { success: true, sys_id: "abc" } })).toEqual({
+    expect(
+      ServiceNowApprovalClient.parseAccessRequestResponse(201, { result: { success: true, sys_id: "abc" } })
+    ).toEqual({
       sysId: "abc",
       recordNumber: null,
       duplicate: false
@@ -182,7 +186,7 @@ describe("parseServiceNowAccessRequestResponse", () => {
 
   test("treats a 409 as the record ServiceNow already holds", () => {
     expect(
-      parseServiceNowAccessRequestResponse(409, {
+      ServiceNowApprovalClient.parseAccessRequestResponse(409, {
         success: false,
         error: "duplicate",
         request_number: "INFAR0001",
@@ -193,7 +197,9 @@ describe("parseServiceNowAccessRequestResponse", () => {
       recordNumber: "INFAR0001",
       duplicate: true
     });
-    expect(parseServiceNowAccessRequestResponse(409, { result: { success: false, sys_id: "abc" } })).toEqual({
+    expect(
+      ServiceNowApprovalClient.parseAccessRequestResponse(409, { result: { success: false, sys_id: "abc" } })
+    ).toEqual({
       sysId: "abc",
       recordNumber: null,
       duplicate: true
@@ -201,15 +207,23 @@ describe("parseServiceNowAccessRequestResponse", () => {
   });
 
   test("never lets a bad record number hide the record ID", () => {
-    expect(parseServiceNowAccessRequestResponse(201, { success: true, request_number: "  ", sys_id: "abc" })).toEqual({
+    expect(
+      ServiceNowApprovalClient.parseAccessRequestResponse(201, { success: true, request_number: "  ", sys_id: "abc" })
+    ).toEqual({
       sysId: "abc",
       recordNumber: null,
       duplicate: false
     });
     expect(
-      parseServiceNowAccessRequestResponse(201, { success: true, request_number: "X".repeat(65), sys_id: "abc" })
+      ServiceNowApprovalClient.parseAccessRequestResponse(201, {
+        success: true,
+        request_number: "X".repeat(65),
+        sys_id: "abc"
+      })
     ).toEqual({ sysId: "abc", recordNumber: null, duplicate: false });
-    expect(parseServiceNowAccessRequestResponse(409, { success: false, request_number: 42, sys_id: "abc" })).toEqual({
+    expect(
+      ServiceNowApprovalClient.parseAccessRequestResponse(409, { success: false, request_number: 42, sys_id: "abc" })
+    ).toEqual({
       sysId: "abc",
       recordNumber: null,
       duplicate: true
@@ -217,9 +231,13 @@ describe("parseServiceNowAccessRequestResponse", () => {
   });
 
   test("retries an accepted response without a record ID and gives up on a 409 without one", () => {
-    expect(() => parseServiceNowAccessRequestResponse(201, { success: true })).toThrow(ExternalSystemError);
-    expect(() => parseServiceNowAccessRequestResponse(201, "<html>")).toThrow(ExternalSystemError);
-    expect(() => parseServiceNowAccessRequestResponse(409, { success: false })).toThrow(UnrecoverableError);
+    expect(() => ServiceNowApprovalClient.parseAccessRequestResponse(201, { success: true })).toThrow(
+      ExternalSystemError
+    );
+    expect(() => ServiceNowApprovalClient.parseAccessRequestResponse(201, "<html>")).toThrow(ExternalSystemError);
+    expect(() => ServiceNowApprovalClient.parseAccessRequestResponse(409, { success: false })).toThrow(
+      UnrecoverableError
+    );
   });
 });
 
@@ -283,7 +301,7 @@ describe("toServiceNowRequestError", () => {
   });
 });
 
-describe("parseServiceNowDecision", () => {
+describe("ServiceNowApprovalClient.parseDecision", () => {
   const record = (overrides: Record<string, unknown> = {}) => ({
     sys_id: "abc",
     request_id: "request-1",
@@ -307,13 +325,13 @@ describe("parseServiceNowDecision", () => {
       notes: null
     };
 
-    expect(parseServiceNowDecision({ success: true, data: record() })).toEqual(expected);
-    expect(parseServiceNowDecision({ result: { success: true, data: record() } })).toEqual(expected);
+    expect(ServiceNowApprovalClient.parseDecision({ success: true, data: record() })).toEqual(expected);
+    expect(ServiceNowApprovalClient.parseDecision({ result: { success: true, data: record() } })).toEqual(expected);
   });
 
   test("reads a rejected record with its notes, whatever the state says", () => {
     expect(
-      parseServiceNowDecision({
+      ServiceNowApprovalClient.parseDecision({
         result: { success: true, data: record({ decision: " Rejected ", state: "completed", decision_notes: "No." }) }
       })
     ).toMatchObject({ status: "decided", decision: DelegatedApprovalDecision.Rejected, notes: "No." });
@@ -321,7 +339,9 @@ describe("parseServiceNowDecision", () => {
 
   test.each([null, "", "   "])("is pending while decision is %j, naming the state", (decision) => {
     expect(
-      parseServiceNowDecision({ result: { success: true, data: record({ decision, state: "completed" }) } })
+      ServiceNowApprovalClient.parseDecision({
+        result: { success: true, data: record({ decision, state: "completed" }) }
+      })
     ).toEqual({
       status: "pending",
       reason: "ServiceNow has not recorded a decision for this request yet (state: completed)."
@@ -330,7 +350,7 @@ describe("parseServiceNowDecision", () => {
 
   test("reads every approver, keeping a comma inside a name", () => {
     expect(
-      parseServiceNowDecision({
+      ServiceNowApprovalClient.parseDecision({
         result: { success: true, data: record({ approvals: ["Abel Tuter", " Hopper, Grace ", ""] }) }
       })
     ).toMatchObject({ status: "decided", approvedBy: ["Abel Tuter", "Hopper, Grace"] });
@@ -339,7 +359,9 @@ describe("parseServiceNowDecision", () => {
   test.each([null, undefined, 42, "Abel Tuter, Beth Anglin", { name: "Abel Tuter" }])(
     "still reads the decision when approvals is %j",
     (approvals) => {
-      expect(parseServiceNowDecision({ result: { success: true, data: record({ approvals }) } })).toMatchObject({
+      expect(
+        ServiceNowApprovalClient.parseDecision({ result: { success: true, data: record({ approvals }) } })
+      ).toMatchObject({
         status: "decided",
         decision: DelegatedApprovalDecision.Approved,
         approvedBy: []
@@ -348,19 +370,23 @@ describe("parseServiceNowDecision", () => {
   );
 
   test("gives up on a decision it does not recognise", () => {
-    expect(() => parseServiceNowDecision({ result: { success: true, data: record({ decision: "maybe" }) } })).toThrow(
-      UnrecoverableError
-    );
+    expect(() =>
+      ServiceNowApprovalClient.parseDecision({ result: { success: true, data: record({ decision: "maybe" }) } })
+    ).toThrow(UnrecoverableError);
   });
 
   test("gives up when the stored permission list was cut short", () => {
     expect(() =>
-      parseServiceNowDecision({ result: { success: true, data: record({ permissions: "x".repeat(4000) }) } })
+      ServiceNowApprovalClient.parseDecision({
+        result: { success: true, data: record({ permissions: "x".repeat(4000) }) }
+      })
     ).toThrow(/cut short/);
   });
 
   test("retries a response it cannot read", () => {
-    expect(() => parseServiceNowDecision("<html>")).toThrow(ExternalSystemError);
-    expect(() => parseServiceNowDecision({ result: { success: false, error: "nope" } })).toThrow(ExternalSystemError);
+    expect(() => ServiceNowApprovalClient.parseDecision("<html>")).toThrow(ExternalSystemError);
+    expect(() => ServiceNowApprovalClient.parseDecision({ result: { success: false, error: "nope" } })).toThrow(
+      ExternalSystemError
+    );
   });
 });

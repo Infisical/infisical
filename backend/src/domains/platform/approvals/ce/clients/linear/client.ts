@@ -52,95 +52,11 @@ const ISSUE_FORMAT_MESSAGE = "Enter a Linear issue ID like ENG-123, or a link to
 
 const withOptionsError = createOptionsErrorWrapper("Linear", linearErrorMessage);
 
-const decodeSegment = (segment: string) => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-};
-
-export const parseLinearIssue = (userInput: string, conn: Pick<TLinearConnection, "credentials">) => {
-  let trimmed = userInput.trim();
-  if (!trimmed || trimmed.length > MAX_ISSUE_INPUT_LENGTH) {
-    throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
-  }
-
-  if (LINEAR_ISSUE_IDENTIFIER_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
-  if (trimmed.toLowerCase().startsWith(`${LINEAR_SITE_HOST}/`)) trimmed = `https://${trimmed}`;
-
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
-  }
-
-  if (url.protocol !== "https:" || url.host.toLowerCase() !== LINEAR_SITE_HOST) {
-    throw new RuleViolationError({ message: `That link isn't on ${LINEAR_SITE_HOST}. ${ISSUE_FORMAT_MESSAGE}.` });
-  }
-
-  // Issue links look like https://linear.app/<workspace>/issue/ENG-123/<title>
-  const [workspace, kind, identifier] = url.pathname.split("/").filter(Boolean).map(decodeSegment);
-  const candidate = identifier?.toUpperCase();
-  if (kind !== "issue" || !candidate || !LINEAR_ISSUE_IDENTIFIER_REGEX.test(candidate)) {
-    throw new RuleViolationError({ message: `That link doesn't point to a Linear issue. ${ISSUE_FORMAT_MESSAGE}.` });
-  }
-
-  const { workspaceUrlKey } = conn.credentials;
-  if (workspaceUrlKey && workspace.toLowerCase() !== workspaceUrlKey.toLowerCase()) {
-    throw new RuleViolationError({
-      message: `That link is for the Linear workspace ${workspace}, but this Linear connection is for ${workspaceUrlKey}. Link an issue in ${workspaceUrlKey}, or enter just its ID. If the workspace's URL changed, an admin can update the connection's API key to refresh it.`
-    });
-  }
-
-  return candidate;
-};
-
-const matchAssigneeToRequester = (
-  issue: TLinearIssue,
-  ctx: TAutoApprovalContext
-): NonNullable<TLinearIssueFacts["assignee"]> => {
-  const { assignee } = issue;
-  if (!assignee) return { matchesRequester: false, reason: `${issue.identifier} isn't assigned to anyone` };
-
-  const assigneeEmail = assignee.email?.trim().toLowerCase();
-  if (!assigneeEmail) {
-    return {
-      matchesRequester: false,
-      reason: `Linear doesn't share the email address of ${issue.identifier}'s assignee`
-    };
-  }
-
-  const email = ctx.requester.email?.trim().toLowerCase();
-  return email && assigneeEmail === email
-    ? { matchesRequester: true, reason: null }
-    : { matchesRequester: false, reason: `${issue.identifier} isn't assigned to the requester` };
-};
-
-const isAssigneeChange = (entry: TLinearHistoryEntry) =>
-  (entry.fromAssigneeId ?? null) !== (entry.toAssigneeId ?? null);
-
-const listContentChanges = (entry: TLinearHistoryEntry) =>
-  [
-    entry.toTitle != null && entry.toTitle !== entry.fromTitle ? "title" : null,
-    entry.updatedDescription ? "description" : null,
-    entry.addedLabelIds?.length || entry.removedLabelIds?.length ? "labels" : null,
-    entry.toTeamId != null && entry.toTeamId !== entry.fromTeamId ? "team" : null
-  ].filter((field): field is string => field !== null);
-
-const describeStatus = ({ name, team }: TLinearWorkflowState) => (team?.key ? `${name} (${team.key})` : name);
-
-const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
-  values.map((value) => facts.statusNames?.[value] ?? value);
-
 const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinearIssueFacts>({
   appName: "Linear",
   noun: "issue",
   getRecord: ({ identifier, createdAt }) => ({ id: identifier, createdAt })
 });
-
-const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
 export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearConnection> {
   readonly app = AppConnectionProvider.Linear;
@@ -151,7 +67,7 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
       input: {
         label: "Linear issue",
         placeholder: "ENG-123 or a link to the issue",
-        parse: parseLinearIssue,
+        parse: (userInput, conn) => LinearAutoApprovalClient.parseIssue(userInput, conn),
         getUrl: (id, conn) =>
           conn.credentials.workspaceUrlKey
             ? `https://${LINEAR_SITE_HOST}/${encodeURIComponent(conn.credentials.workspaceUrlKey)}/issue/${encodeURIComponent(id)}`
@@ -184,13 +100,17 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
             const byId = new Map([...picked, ...states].map((state) => [state.id, state]));
             return [...byId.values()]
               .slice(0, MAX_OPTIONS)
-              .map((state) => ({ value: state.id, label: describeStatus(state) }));
+              .map((state) => ({ value: state.id, label: LinearAutoApprovalClient.describeStatus(state) }));
           },
           test: (facts: TLinearIssueFacts, values) =>
             facts.statusId && values.includes(facts.statusId)
               ? { pass: true }
-              : { pass: false, reason: `status isn't ${anyOf(describeStatusValues(facts, values))}` },
-          describeValues: describeStatusValues
+              : {
+                  pass: false,
+                  reason: `status isn't ${anyOf(LinearAutoApprovalClient.describeStatusValues(facts, values))}`
+                },
+          describeValues: (facts: TLinearIssueFacts, values) =>
+            LinearAutoApprovalClient.describeStatusValues(facts, values)
         },
         [LinearIssueConstraint.Team]: {
           label: "is in team",
@@ -218,7 +138,7 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
             const labels = await withOptionsError("labels", () =>
               new LinearClient(conn).listLabels({ search }, deps.signal)
             );
-            return toNameOptions(labels);
+            return LinearAutoApprovalClient.toNameOptions(labels);
           },
           test: (facts: TLinearIssueFacts, values) => {
             if (facts.labels.some((label) => includesIgnoreCase(values, label))) return { pass: true };
@@ -305,7 +225,7 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
       labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
       createdAt: issue.createdAt ?? null,
       assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
-        ? matchAssigneeToRequester({ ...issue, identifier }, ctx)
+        ? LinearAutoApprovalClient.matchAssigneeToRequester({ ...issue, identifier }, ctx)
         : null,
       statusSetter: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.StatusSetBy)
         ? await this.readStatusSetter(conn, { ...issue, identifier }, ctx, deps)
@@ -357,7 +277,8 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
       return fail(`${identifier}'s status was set by the requester`);
     }
     const later = entries.slice(0, index);
-    if (later.some(isAssigneeChange)) return fail(`${identifier} was reassigned after its status was set`);
+    if (later.some((entry) => LinearAutoApprovalClient.isAssigneeChange(entry)))
+      return fail(`${identifier} was reassigned after its status was set`);
 
     const isSetter = (id?: string | null) => Boolean(setter.id) && id === setter.id;
     // Linear can group description edits by several people into one entry credited to one of them
@@ -367,7 +288,7 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
       ...new Set([
         ...(describedByOthers(entries[index]) ? ["description"] : []),
         ...later.flatMap((entry) => {
-          if (!isSetter(entry.actor?.id)) return listContentChanges(entry);
+          if (!isSetter(entry.actor?.id)) return LinearAutoApprovalClient.listContentChanges(entry);
           return describedByOthers(entry) ? ["description"] : [];
         })
       ])
@@ -390,10 +311,104 @@ export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearCo
     if (!ids.length) return {};
     try {
       const states = await new LinearClient(conn).listStatuses({ ids }, deps.signal);
-      return Object.fromEntries(states.map((state) => [state.id, describeStatus(state)]));
+      return Object.fromEntries(states.map((state) => [state.id, LinearAutoApprovalClient.describeStatus(state)]));
     } catch (error) {
       logger.warn({ err: error }, "Couldn't read the names of Linear statuses");
       return {};
     }
+  }
+
+  private static decodeSegment(segment: string) {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  }
+
+  static parseIssue(userInput: string, conn: Pick<TLinearConnection, "credentials">) {
+    let trimmed = userInput.trim();
+    if (!trimmed || trimmed.length > MAX_ISSUE_INPUT_LENGTH) {
+      throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
+    }
+
+    if (LINEAR_ISSUE_IDENTIFIER_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
+    if (trimmed.toLowerCase().startsWith(`${LINEAR_SITE_HOST}/`)) trimmed = `https://${trimmed}`;
+
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
+    }
+
+    if (url.protocol !== "https:" || url.host.toLowerCase() !== LINEAR_SITE_HOST) {
+      throw new RuleViolationError({ message: `That link isn't on ${LINEAR_SITE_HOST}. ${ISSUE_FORMAT_MESSAGE}.` });
+    }
+
+    // Issue links look like https://linear.app/<workspace>/issue/ENG-123/<title>
+    const [workspace, kind, identifier] = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => LinearAutoApprovalClient.decodeSegment(segment));
+    const candidate = identifier?.toUpperCase();
+    if (kind !== "issue" || !candidate || !LINEAR_ISSUE_IDENTIFIER_REGEX.test(candidate)) {
+      throw new RuleViolationError({ message: `That link doesn't point to a Linear issue. ${ISSUE_FORMAT_MESSAGE}.` });
+    }
+
+    const { workspaceUrlKey } = conn.credentials;
+    if (workspaceUrlKey && workspace.toLowerCase() !== workspaceUrlKey.toLowerCase()) {
+      throw new RuleViolationError({
+        message: `That link is for the Linear workspace ${workspace}, but this Linear connection is for ${workspaceUrlKey}. Link an issue in ${workspaceUrlKey}, or enter just its ID. If the workspace's URL changed, an admin can update the connection's API key to refresh it.`
+      });
+    }
+
+    return candidate;
+  }
+
+  private static matchAssigneeToRequester(
+    issue: TLinearIssue,
+    ctx: TAutoApprovalContext
+  ): NonNullable<TLinearIssueFacts["assignee"]> {
+    const { assignee } = issue;
+    if (!assignee) return { matchesRequester: false, reason: `${issue.identifier} isn't assigned to anyone` };
+
+    const assigneeEmail = assignee.email?.trim().toLowerCase();
+    if (!assigneeEmail) {
+      return {
+        matchesRequester: false,
+        reason: `Linear doesn't share the email address of ${issue.identifier}'s assignee`
+      };
+    }
+
+    const email = ctx.requester.email?.trim().toLowerCase();
+    return email && assigneeEmail === email
+      ? { matchesRequester: true, reason: null }
+      : { matchesRequester: false, reason: `${issue.identifier} isn't assigned to the requester` };
+  }
+
+  private static isAssigneeChange(entry: TLinearHistoryEntry) {
+    return (entry.fromAssigneeId ?? null) !== (entry.toAssigneeId ?? null);
+  }
+
+  private static listContentChanges(entry: TLinearHistoryEntry) {
+    return [
+      entry.toTitle != null && entry.toTitle !== entry.fromTitle ? "title" : null,
+      entry.updatedDescription ? "description" : null,
+      entry.addedLabelIds?.length || entry.removedLabelIds?.length ? "labels" : null,
+      entry.toTeamId != null && entry.toTeamId !== entry.fromTeamId ? "team" : null
+    ].filter((field): field is string => field !== null);
+  }
+
+  private static describeStatus({ name, team }: TLinearWorkflowState) {
+    return team?.key ? `${name} (${team.key})` : name;
+  }
+
+  private static describeStatusValues(facts: TLinearIssueFacts, values: string[]) {
+    return values.map((value) => facts.statusNames?.[value] ?? value);
+  }
+
+  private static toNameOptions(names: string[]) {
+    return names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
   }
 }

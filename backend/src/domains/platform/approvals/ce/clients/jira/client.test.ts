@@ -5,14 +5,16 @@ import { JiraClient, TJiraApproval, TJiraIssue, TJiraUser } from "@app/domains/p
 
 import { TAutoApprovalContext } from "../../models/auto-approval-types";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "../../models/jira-auto-approval-constants";
-import { JiraAutoApprovalClient, parseJiraTicket, TJiraTicketFacts } from "./client";
+import { JiraAutoApprovalClient, TJiraTicketFacts } from "./client";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const getIssue = vi.spyOn(JiraClient.prototype, "getIssue");
 const listIssueApprovals = vi.spyOn(JiraClient.prototype, "listIssueApprovals");
 
-const conn = { credentials: { instanceUrl: "https://acme.atlassian.net" } } as Parameters<typeof parseJiraTicket>[1];
+const conn = { credentials: { instanceUrl: "https://acme.atlassian.net" } } as Parameters<
+  typeof JiraAutoApprovalClient.parseTicket
+>[1];
 
 const ctx: TAutoApprovalContext = {
   requester: { email: "dev@acme.com" }
@@ -36,24 +38,33 @@ const { constraints } = provider.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
 const check = (constraint: JiraTicketConstraint, ticket: TJiraTicketFacts, values: string[] = []) =>
   constraints[constraint].test(ticket, values, ctx);
 
-describe("parseJiraTicket", () => {
+describe("JiraAutoApprovalClient.parseTicket", () => {
   test("accepts a ticket key in any case", () => {
-    expect(parseJiraTicket("PAY-123", conn)).toBe("PAY-123");
-    expect(parseJiraTicket("  pay-123 ", conn)).toBe("PAY-123");
-    expect(parseJiraTicket("OPS_2-9", conn)).toBe("OPS_2-9");
+    expect(JiraAutoApprovalClient.parseTicket("PAY-123", conn)).toBe("PAY-123");
+    expect(JiraAutoApprovalClient.parseTicket("  pay-123 ", conn)).toBe("PAY-123");
+    expect(JiraAutoApprovalClient.parseTicket("OPS_2-9", conn)).toBe("OPS_2-9");
   });
 
   test("reads the key from links to the ticket on the connection's site", () => {
-    expect(parseJiraTicket("https://acme.atlassian.net/browse/PAY-123", conn)).toBe("PAY-123");
+    expect(JiraAutoApprovalClient.parseTicket("https://acme.atlassian.net/browse/PAY-123", conn)).toBe("PAY-123");
     expect(
-      parseJiraTicket("https://acme.atlassian.net/jira/software/projects/PAY/boards/1?selectedIssue=PAY-7", conn)
+      JiraAutoApprovalClient.parseTicket(
+        "https://acme.atlassian.net/jira/software/projects/PAY/boards/1?selectedIssue=PAY-7",
+        conn
+      )
     ).toBe("PAY-7");
-    expect(parseJiraTicket("https://acme.atlassian.net/servicedesk/customer/portal/2/PAY-55", conn)).toBe("PAY-55");
+    expect(
+      JiraAutoApprovalClient.parseTicket("https://acme.atlassian.net/servicedesk/customer/portal/2/PAY-55", conn)
+    ).toBe("PAY-55");
   });
 
   test("rejects links to another Jira site", () => {
-    expect(() => parseJiraTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(RuleViolationError);
-    expect(() => parseJiraTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(/acme\.atlassian\.net/);
+    expect(() => JiraAutoApprovalClient.parseTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(
+      RuleViolationError
+    );
+    expect(() => JiraAutoApprovalClient.parseTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(
+      /acme\.atlassian\.net/
+    );
   });
 
   test("rejects values that are not a ticket", () => {
@@ -65,7 +76,7 @@ describe("parseJiraTicket", () => {
       "P-1",
       "https://acme.atlassian.net/browse/",
       "ftp://acme.atlassian.net/browse/PAY-1"
-    ].forEach((value) => expect(() => parseJiraTicket(value, conn)).toThrow(RuleViolationError));
+    ].forEach((value) => expect(() => JiraAutoApprovalClient.parseTicket(value, conn)).toThrow(RuleViolationError));
   });
 });
 

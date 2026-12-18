@@ -29,32 +29,6 @@ export type TIncidentIoRequesterFacts = {
 const MAX_CHECKED_SCHEDULES = 20;
 const SCHEDULE_ID_REGEX = new RE2("^[0-9A-Z]{26}$");
 
-const countByName = (schedules: TIncidentIoSchedule[]) => {
-  const counts = new Map<string, number>();
-  schedules.forEach(({ name }) => {
-    const key = name.toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  });
-  return counts;
-};
-
-// An ID-shaped value only names the schedule with that ID, even once it's deleted, so no schedule can be named after it
-const isScheduleId = (value: string) => SCHEDULE_ID_REGEX.test(value);
-
-// A name only counts while no other schedule has it
-const getNamedSchedules = <T extends { id: string; name: string }>(
-  schedules: T[],
-  values: string[],
-  ambiguousNames: string[]
-) =>
-  schedules.filter((schedule) =>
-    values.some((value) =>
-      isScheduleId(value)
-        ? schedule.id === value
-        : schedule.name.toLowerCase() === value.toLowerCase() && !ambiguousNames.includes(value.toLowerCase())
-    )
-  );
-
 export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TIncidentIoConnection> {
   readonly app = AppConnectionProvider.IncidentIo;
 
@@ -70,7 +44,7 @@ export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TInci
           maxValues: MAX_CHECKED_SCHEDULES,
           listOptions: async (conn, { search, selected }, deps) => {
             const schedules = await this.readSchedules(conn, deps.signal);
-            const counts = countByName(schedules);
+            const counts = IncidentIoAutoApprovalClient.countByName(schedules);
             const picked = new Set(selected);
             return schedules
               .filter(({ id, name }) => picked.has(id) || !search || name.toLowerCase().includes(search.toLowerCase()))
@@ -84,7 +58,7 @@ export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TInci
           describeValues: (facts: TIncidentIoRequesterFacts, values) =>
             values.map((value) => facts.schedules.find((schedule) => schedule.id === value)?.name ?? value),
           test: (facts: TIncidentIoRequesterFacts, values) => {
-            const named = getNamedSchedules(facts.schedules, values, facts.ambiguousNames);
+            const named = IncidentIoAutoApprovalClient.getNamedSchedules(facts.schedules, values, facts.ambiguousNames);
             if (named.some((schedule) => schedule.onCall)) return { pass: true };
 
             const failed = named.find((schedule) => schedule.error);
@@ -121,16 +95,16 @@ export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TInci
     if (!email) throw new RuleViolationError({ message: "The requester has no email address to find in incident.io" });
 
     const all = await this.readSchedules(conn, deps.signal);
-    const counts = countByName(all);
+    const counts = IncidentIoAutoApprovalClient.countByName(all);
     const ambiguousNames = [
       ...new Set(
         values
-          .filter((value) => !isScheduleId(value))
+          .filter((value) => !IncidentIoAutoApprovalClient.isScheduleId(value))
           .map((value) => value.toLowerCase())
           .filter((name) => (counts.get(name) ?? 0) > 1)
       )
     ];
-    const named = getNamedSchedules(all, values, ambiguousNames);
+    const named = IncidentIoAutoApprovalClient.getNamedSchedules(all, values, ambiguousNames);
     const now = new Date();
     const schedules = await Promise.all(
       named.map(async ({ id, name }) => {
@@ -161,5 +135,34 @@ export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TInci
         message: `Couldn't read schedules from incident.io: ${incidentIoErrorMessage(error)}`
       });
     }
+  }
+
+  private static countByName(schedules: TIncidentIoSchedule[]) {
+    const counts = new Map<string, number>();
+    schedules.forEach(({ name }) => {
+      const key = name.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    return counts;
+  }
+
+  // An ID-shaped value only names the schedule with that ID, even once it's deleted, so no schedule can be named after it
+  private static isScheduleId(value: string) {
+    return SCHEDULE_ID_REGEX.test(value);
+  }
+
+  // A name only counts while no other schedule has it
+  private static getNamedSchedules<T extends { id: string; name: string }>(
+    schedules: T[],
+    values: string[],
+    ambiguousNames: string[]
+  ) {
+    return schedules.filter((schedule) =>
+      values.some((value) =>
+        IncidentIoAutoApprovalClient.isScheduleId(value)
+          ? schedule.id === value
+          : schedule.name.toLowerCase() === value.toLowerCase() && !ambiguousNames.includes(value.toLowerCase())
+      )
+    );
   }
 }
