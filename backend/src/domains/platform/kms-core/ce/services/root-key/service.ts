@@ -5,7 +5,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 
 import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
-import { RootKey } from "../../models/root-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
 import { RootKeyRing } from "../../models/root-key-ring";
 import { TKmsCoreStores } from "../dependencies";
@@ -79,21 +79,21 @@ export class KmsRootKeyService implements TKmsRootKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LoadedRootKeys,
     private readonly env: TKmsCoreEnv,
     private readonly rootKeyWrappings: RootKeyWrappings
   ) {}
 
   encryptWithRootKey() {
-    return (plainText: Buffer) => this.rootKey.encrypt(plainText);
+    return (plainText: Buffer) => this.rootKeys.encrypt(plainText);
   }
 
   decryptWithRootKey() {
-    return (cipherText: Buffer) => this.rootKey.decrypt(cipherText);
+    return (cipherText: Buffer) => this.rootKeys.decrypt(cipherText);
   }
 
   getCookieSigningKey() {
-    return this.rootKey.cookieSigningKey();
+    return this.rootKeys.cookieSigningKey();
   }
 
   async listEncryptionStrategies() {
@@ -180,10 +180,13 @@ export class KmsRootKeyService implements TKmsRootKeyService {
 
       const key = crypto.randomBytes(32).toString("base64");
       const kek = InstanceEncryptionKey.fromRotationValue(key);
+      const { writeVersion } = this.rootKeys;
       const row = RootKeyConfig.stage({
-        encryptedRootKey: kek.wrapRootKey(this.rootKey),
+        encryptedRootKey: kek.wrapRootKey(this.rootKeys.writeKey),
         kekLabel: kek.label,
-        kekName: normalizedName
+        kekName: normalizedName,
+        internalRootKeyVersion: writeVersion,
+        internalRootKeyActivatedAt: ring.resolutionOrderFor(writeVersion)[0]?.internalRootKeyActivatedAt ?? null
       });
       await stores.rootKeyConfigStore.insert(row);
       return { row, retained: ring.retained, key, label: kek.label };

@@ -6,6 +6,7 @@ import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey, KmsKeyUsage } from "../../models/kms-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
 import { TExternalKmsHook } from "../dependencies";
@@ -14,7 +15,7 @@ import { KmsKeyService } from "./service";
 
 const setup = (options: { withHook?: boolean } = {}) => {
   const memory = new InMemoryKmsCoreStores();
-  const rootKey = RootKey.generate();
+  const rootKeys = LoadedRootKeys.single(RootKey.generate());
   const orgDataKey = DataKey.generate();
 
   const encrypt = vi.fn(async (_ref: unknown, _cipher: TCipherPair, plainText: Buffer) =>
@@ -26,17 +27,17 @@ const setup = (options: { withHook?: boolean } = {}) => {
   const service = new KmsKeyService(
     memory.transactionRunner,
     memory.stores,
-    rootKey,
-    new KeyCipher(memory.stores, rootKey, options.withHook === false ? undefined : hook)
+    rootKeys,
+    new KeyCipher(memory.stores, rootKeys, options.withHook === false ? undefined : hook)
   );
 
   const seedOrgKey = async (orgId: string) => {
-    const wrapper = KmsKey.createReserved({ orgId, rootKey });
+    const wrapper = KmsKey.createReserved({ orgId, rootKeys });
     await memory.kmsKeyStore.insert(wrapper);
     memory.platformRows.orgs.set(orgId, {
       id: orgId,
       kmsDefaultKeyId: wrapper.id,
-      kmsEncryptedDataKey: wrapper.sealDataKey(rootKey, orgDataKey) as Buffer
+      kmsEncryptedDataKey: wrapper.sealDataKey(rootKeys, orgDataKey) as Buffer
     });
   };
 

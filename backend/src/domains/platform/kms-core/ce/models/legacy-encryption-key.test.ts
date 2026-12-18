@@ -1,27 +1,31 @@
 import { KMS_LEGACY_ENCRYPTION_KEY_UUID, LegacyEncryptionKey } from "./legacy-encryption-key";
+import { LoadedRootKeys } from "./loaded-root-keys";
 import { RootKey } from "./root-key";
 
 describe("LegacyEncryptionKey.create and open", () => {
   test("should open to the snapshot it was created with, under the same root key", () => {
     // Setup
-    const rootKey = RootKey.generate();
+    const rootKeys = LoadedRootKeys.single(RootKey.generate());
     const material = { current: { ENCRYPTION_KEY: "a" }, original: { ROOT_ENCRYPTION_KEY: "b" } };
 
     // Action
-    const key = LegacyEncryptionKey.create(material, rootKey);
+    const key = LegacyEncryptionKey.create(material, rootKeys);
 
     // Assert
     expect(key.id).toBe(KMS_LEGACY_ENCRYPTION_KEY_UUID);
-    expect(key.open(rootKey)).toEqual(material);
+    expect(key.open(rootKeys)).toEqual(material);
     expect(key.encryptedKeySnapshot.toString("utf8")).not.toContain("ENCRYPTION_KEY");
   });
 
   test("should not open under another root key", () => {
     // Setup
-    const key = LegacyEncryptionKey.create({ current: { ENCRYPTION_KEY: "a" } }, RootKey.generate());
+    const key = LegacyEncryptionKey.create(
+      { current: { ENCRYPTION_KEY: "a" } },
+      LoadedRootKeys.single(RootKey.generate())
+    );
 
     // Action
-    const result = () => key.open(RootKey.generate());
+    const result = () => key.open(LoadedRootKeys.single(RootKey.generate()));
 
     // Assert
     expect(result).toThrow();

@@ -2,6 +2,7 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { KmsKey } from "../../models/kms-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { OrganizationKey } from "../../models/organization-key";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
@@ -27,7 +28,7 @@ const laggingKeyStore = (mem: InMemoryKmsCoreStores, lagging: string) => {
 };
 
 const newKey = async (mem: InMemoryKmsCoreStores) => {
-  const key = KmsKey.createReserved({ orgId: "org-1", rootKey: RootKey.generate() });
+  const key = KmsKey.createReserved({ orgId: "org-1", rootKeys: LoadedRootKeys.single(RootKey.generate()) });
   await mem.kmsKeyStore.insert(key);
   return key;
 };
@@ -97,13 +98,13 @@ const fakeExternalKms = (): TExternalKmsHook => ({
 const cipherOnLaggingOrgReplica = async ({ orgHasDataKey = true, isLagging = true } = {}) => {
   const mem = new InMemoryKmsCoreStores();
   mem.platformRows.addProject("project-1", "org-1");
-  const rootKey = RootKey.generate();
+  const rootKeys = LoadedRootKeys.single(RootKey.generate());
   if (orgHasDataKey) {
     const service = new KmsDataKeyService(
       mem.transactionRunner,
       mem.stores,
-      rootKey,
-      new KeyCipher(mem.stores, rootKey, fakeExternalKms())
+      rootKeys,
+      new KeyCipher(mem.stores, rootKeys, fakeExternalKms())
     );
     await service.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId: "org-1" });
   }
@@ -125,7 +126,7 @@ const cipherOnLaggingOrgReplica = async ({ orgHasDataKey = true, isLagging = tru
       : mem.stores.organizationKeyStore.find(orgId, options);
   };
   const replica: TKmsCoreStores = { ...mem.stores, organizationKeyStore };
-  return { cipher: new KeyCipher(replica, rootKey, fakeExternalKms()), external, reads };
+  return { cipher: new KeyCipher(replica, rootKeys, fakeExternalKms()), external, reads };
 };
 
 describe("KeyCipher with an external key", () => {

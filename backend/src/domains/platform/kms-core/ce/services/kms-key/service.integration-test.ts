@@ -4,6 +4,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsKeyService } from "./service";
@@ -17,8 +18,8 @@ describe("KmsKeyService on Postgres", () => {
 
   const newService = () => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
-    const rootKey = RootKey.generate();
-    return new KmsKeyService(transactionRunner, stores, rootKey, new KeyCipher(stores, rootKey, undefined));
+    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    return new KmsKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
   };
 
   // Save writes back every attribute it read, so an edit that read before a concurrent one committed would undo that

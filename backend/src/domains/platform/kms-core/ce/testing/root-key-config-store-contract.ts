@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { DatabaseError } from "@app/lib/errors";
 
-import { RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
+import { InternalRootKeyStatus, RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
 import { TRootKeyConfigStore } from "../services/dependencies";
 
 type TSetup = () => Promise<{ store: TRootKeyConfigStore }>;
@@ -14,7 +14,13 @@ const activeConfig = () =>
     withRotationState: true
   });
 
-const stagedConfig = () => RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "staged-label" });
+const stagedConfig = () =>
+  RootKeyConfig.stage({
+    internalRootKeyVersion: 1,
+    encryptedRootKey: randomBytes(60),
+    kekLabel: "staged-label",
+    internalRootKeyActivatedAt: null
+  });
 
 export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) => {
   describe(`${name} root key config contract`, () => {
@@ -33,6 +39,50 @@ export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) 
       expect(found?.isStaged).toBe(true);
       expect(found?.strategy).toBe(RootKeyEncryptionStrategy.Software);
       expect(found?.kekLabel).toBe("staged-label");
+    });
+
+    test("should store a new row as root key 1, active", async () => {
+      // Setup
+      const { store } = await setup();
+      const active = activeConfig();
+
+      // Action
+      await store.insert(active);
+      const found = await store.findById(active.id);
+
+      // Assert
+      expect([found?.internalRootKeyVersion, found?.internalRootKeyStatus, found?.retiredAt]).toEqual([
+        1,
+        InternalRootKeyStatus.Active,
+        null
+      ]);
+    });
+
+    test("should return a row's root key version, status, activation and retirement time", async () => {
+      // Setup
+      const { store } = await setup();
+      const rootKeyActivatedAt = new Date("2029-01-01T00:00:00.000Z");
+      const retiredAt = new Date("2030-01-02T03:04:05.000Z");
+      const retired = RootKeyConfig.restore({
+        ...stagedConfig().toJSON(),
+        activatedAt: rootKeyActivatedAt,
+        internalRootKeyVersion: 2,
+        internalRootKeyStatus: InternalRootKeyStatus.Retired,
+        internalRootKeyActivatedAt: rootKeyActivatedAt,
+        retiredAt
+      });
+
+      // Action
+      await store.insert(retired);
+      const found = await store.findById(retired.id);
+
+      // Assert
+      expect([
+        found?.internalRootKeyVersion,
+        found?.internalRootKeyStatus,
+        found?.internalRootKeyActivatedAt,
+        found?.retiredAt
+      ]).toEqual([2, InternalRootKeyStatus.Retired, rootKeyActivatedAt, retiredAt]);
     });
 
     test("should return null for a row that does not exist", async () => {

@@ -7,15 +7,15 @@ product built on it.
 
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
+| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LoadedRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
 | `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
 | `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
-`KmsCoreModule.create` loads the root key (from the env key or the HSM, bootstrapping it on a new instance) before any
-service exists and passes the same `RootKey` to each, so a service never runs without it. The module exposes
-`kmsDataKeyService`, `kmsKeyService` and `kmsRootKeyService`, and consumers take the one they call under the same
-name. The `kms` prefix keeps a deps list readable next to DALs and other services.
+`KmsCoreModule.create` loads the root keys (from the env key or the HSM, bootstrapping one on a new instance) before any
+service exists and passes the same `LoadedRootKeys` to each, so a service never runs without them. The module
+exposes `kmsDataKeyService`, `kmsKeyService` and `kmsRootKeyService`, and consumers take the one they call under the
+same name. The `kms` prefix keeps a deps list readable next to DALs and other services.
 
 ## Transactions
 
@@ -62,6 +62,28 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **An entry that does not open** (a key deleted since, an eviction that failed) is read again from the primary once
   and replaced.
 
+## Root key rows
+
+- **`internalRootKeyVersion` says which root key a `kms_root_config` row holds.** Rows with the same version are KEK
+  copies of one root key (active, staged, retained), so never number root keys by `createdAt` or row order.
+  `internalRootKeyStatus` (`InternalRootKeyStatus`) and `internalRootKeyActivatedAt` belong to the root key, so every
+  copy of one key carries the same values. `activatedAt` is when that row's KEK wrapping took effect, and every KEK
+  promotion rewrites it, so never show it as the root key's activation date.
+- **The fixed-id row (`KMS_ROOT_CONFIG_UUID`) holds root key 1 for good**; which key encrypts comes from the status,
+  never from the id. A pod of the previous release reads that row and writes values with no version, which every pod
+  reads as root key 1, so a KEK promotion refuses a staged copy of another root key (`RootKeyConfig.promote`).
+- **A row read or inserted before the columns exist is root key 1, `active`**: `RootKeyConfig.restore` defaults them
+  and `RootKeyConfigStore.insert` leaves the defaults to the database, because migrations bootstrap the root key
+  before the columns are added.
+- **Encrypt and decrypt with the root key only through `LoadedRootKeys`**, never a bare `RootKey`: it writes
+  the active version's trailer and reads every live version. `RootKey` is for generating, wrapping and unwrapping a
+  key. Don't confuse it with `RootKeyRing`, the KEK-wrapped rows in the table: `LoadedRootKeys` is the unwrapped
+  keys a pod holds.
+- **A pod loads the `active` and `retiring` root keys only** (`RootKeyRing.liveVersions`, one unwrap per version, an
+  HSM round trip each): a `staged` key has encrypted nothing yet and a `retired` one decrypts nothing. It refuses to
+  boot when the configured KEK opens the active one but not the retiring one, since values that key wrote may still
+  be stored. Exactly one version is `active` (`RootKeyRing.writeVersion`); none or two fails boot.
+
 ## Formats
 
 - **The wire format is frozen**: AES-GCM `iv(12)||ct||tag(16)`; internal key blobs end in `v01`, or
@@ -70,6 +92,12 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   `[iv16][CBC-PAD ct][HMAC32]`. `ce/testing/fixtures/kms-wire-format.json` holds what the previous service wrote;
   `models/wire-format.test.ts`, `services/wire-format.test.ts` and `services/wire-format.integration-test.ts` must keep
   decrypting it.
+- **Values encrypted with the root key are frozen too** (`RootKeyCiphertext`): root key 1 writes raw AES-GCM with no
+  trailer, byte-identical to everything stored before root key rotation, and root key 2 and later append
+  `[u32BE version]r02`. A root key 1 value can end in those bytes by chance, so a trailer is only a hint: decryption
+  tries the marked version, then the whole value as root key 1 (`RootKeyCiphertext.readings`). Never decide a value's
+  version from the trailer alone. `testing/fixtures/root-key-ciphertext-wire-format.json` holds frozen values, including
+  a root key 1 value that ends in a trailer by chance, and `models/root-key-ciphertext.test.ts` must keep reading them.
 - **The env key has two formats, told apart by `isBase64EncryptionKey` (`lib/crypto/encryption-key-format.ts`)**:
   a padded base64 256-bit value (44 chars, what rotation issues and the docs tell users to generate) or a legacy
   32-byte UTF-8 `ENCRYPTION_KEY`, still accepted for existing instances. `relabelEncryptionKeyEnv` moves a base64

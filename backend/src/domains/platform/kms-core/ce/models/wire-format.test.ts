@@ -6,6 +6,7 @@ import { DataKey } from "./data-key";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKey } from "./kms-key";
 import { KmsKeyVersion } from "./kms-key-version";
+import { LoadedRootKeys } from "./loaded-root-keys";
 import { RootKey } from "./root-key";
 import { WrappedKeyPayload } from "./wrapped-key";
 
@@ -17,8 +18,10 @@ const loadFixture = () => {
   const fixture = kmsWireFormatFixture();
   const kek = Buffer.from(fixture.encryptionKey, "utf8");
   const [config] = fixture.rows.kmsRootConfig;
-  const rootKey = RootKey.fromBytes(
-    symmetricCipherService(SymmetricKeyAlgorithm.AES_GCM_256).decrypt(config.encryptedRootKey as Buffer, kek)
+  const rootKeys = LoadedRootKeys.single(
+    RootKey.fromBytes(
+      symmetricCipherService(SymmetricKeyAlgorithm.AES_GCM_256).decrypt(config.encryptedRootKey as Buffer, kek)
+    )
   );
 
   const keyById = (id: string) =>
@@ -32,19 +35,19 @@ const loadFixture = () => {
   };
 
   const dataKeyOf = (kmsKeyId: string, encryptedDataKey: Buffer | null) =>
-    keyById(kmsKeyId).openDataKey(rootKey, encryptedDataKey as Buffer, archivedOf(kmsKeyId));
+    keyById(kmsKeyId).openDataKey(rootKeys, encryptedDataKey as Buffer, archivedOf(kmsKeyId));
 
-  return { fixture, rootKey, keyById, archivedOf, dataKeyOf };
+  return { fixture, rootKeys, keyById, archivedOf, dataKeyOf };
 };
 
 describe("KMS wire format (frozen fixtures)", () => {
   test("should open the root key and decrypt the root key vector", () => {
     // Setup
-    const { fixture, rootKey } = loadFixture();
+    const { fixture, rootKeys } = loadFixture();
     const { rootKey: vector } = fixture.vectors;
 
     // Action
-    const plain = rootKey.decrypt(b64(vector.cipherTextBlob));
+    const plain = rootKeys.decrypt(b64(vector.cipherTextBlob));
 
     // Assert
     expect(plain).toEqual(b64(vector.plainText));
@@ -75,9 +78,9 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should decrypt a v01 blob from before a rotation and a v02 blob after it", async () => {
     // Setup
-    const { fixture, rootKey, keyById, archivedOf } = loadFixture();
+    const { fixture, rootKeys, keyById, archivedOf } = loadFixture();
     const { cmek } = fixture.vectors;
-    const decrypt = keyById(cmek.kmsId).decryptor(rootKey, () => Promise.resolve(archivedOf(cmek.kmsId)));
+    const decrypt = keyById(cmek.kmsId).decryptor(rootKeys, () => Promise.resolve(archivedOf(cmek.kmsId)));
 
     // Action
     const v01 = await decrypt({ cipherTextBlob: b64(cmek.v01.cipherTextBlob) });
@@ -90,10 +93,10 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should write blobs the previous layout expects: v02 with the version for a rotated key", () => {
     // Setup
-    const { fixture, rootKey, keyById } = loadFixture();
+    const { fixture, rootKeys, keyById } = loadFixture();
 
     // Action
-    const { cipherTextBlob } = keyById(fixture.vectors.cmek.kmsId).encryptor(rootKey)({ plainText: Buffer.from("x") });
+    const { cipherTextBlob } = keyById(fixture.vectors.cmek.kmsId).encryptor(rootKeys)({ plainText: Buffer.from("x") });
 
     // Assert
     expect(cipherTextBlob.subarray(-3).toString()).toBe("v02");
@@ -102,11 +105,11 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should write v01 blobs for a key that was never rotated", () => {
     // Setup
-    const { fixture, rootKey, keyById } = loadFixture();
+    const { fixture, rootKeys, keyById } = loadFixture();
     const neverRotated = fixture.rows.kmsKeys.find((row) => row.id !== fixture.vectors.cmek.kmsId) as TRow;
 
     // Action
-    const { cipherTextBlob } = keyById(neverRotated.id as string).encryptor(rootKey)({ plainText: Buffer.from("x") });
+    const { cipherTextBlob } = keyById(neverRotated.id as string).encryptor(rootKeys)({ plainText: Buffer.from("x") });
 
     // Assert
     expect(cipherTextBlob.subarray(-3).toString()).toBe("v01");
@@ -143,10 +146,10 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should derive the same cookie signing key from the same root key", () => {
     // Setup
-    const { fixture, rootKey } = loadFixture();
+    const { fixture, rootKeys } = loadFixture();
 
     // Action
-    const cookieKey = rootKey.cookieSigningKey();
+    const cookieKey = rootKeys.cookieSigningKey();
 
     // Assert
     expect(cookieKey).toBe(fixture.vectors.cookieSigningKey);
@@ -154,9 +157,9 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should throw KmsCiphertextUndecryptableError for garbage under an internal key", async () => {
     // Setup
-    const { fixture, rootKey, keyById, archivedOf } = loadFixture();
+    const { fixture, rootKeys, keyById, archivedOf } = loadFixture();
     const { kmsId } = fixture.vectors.cmek;
-    const decrypt = keyById(kmsId).decryptor(rootKey, () => Promise.resolve(archivedOf(kmsId)));
+    const decrypt = keyById(kmsId).decryptor(rootKeys, () => Promise.resolve(archivedOf(kmsId)));
 
     // Action
     const result = decrypt({ cipherTextBlob: Buffer.alloc(64, 7) });
@@ -167,17 +170,17 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should re-seal a data key so the previous layout can open it again", () => {
     // Setup
-    const { fixture, rootKey, keyById, dataKeyOf } = loadFixture();
+    const { fixture, rootKeys, keyById, dataKeyOf } = loadFixture();
     const { organization } = fixture.rows;
     const orgKey = keyById(organization.kmsDefaultKeyId as string);
     const dataKey = dataKeyOf(organization.kmsDefaultKeyId as string, organization.kmsEncryptedDataKey);
 
     // Action
-    const resealed = orgKey.sealDataKey(rootKey, dataKey);
+    const resealed = orgKey.sealDataKey(rootKeys, dataKey);
 
     // Assert
     expect(resealed.subarray(-3).toString()).toBe("v01");
-    const reopened = orgKey.openDataKey(rootKey, resealed).toCipherPair();
+    const reopened = orgKey.openDataKey(rootKeys, resealed).toCipherPair();
     expect(reopened.decryptor({ cipherTextBlob: b64(fixture.vectors.orgDataKey.cipherTextBlob) })).toEqual(
       b64(fixture.vectors.orgDataKey.plainText)
     );
@@ -185,12 +188,12 @@ describe("KMS wire format (frozen fixtures)", () => {
 
   test("should open the data key inside the previous layout's backup string", () => {
     // Setup
-    const { fixture, rootKey, keyById, archivedOf } = loadFixture();
+    const { fixture, rootKeys, keyById, archivedOf } = loadFixture();
     const { backup, projectDataKey } = fixture.vectors;
     const [version, projectId, scope, kmsKeyId, encryptedDataKey] = backup.secretManager.split(".");
 
     // Action
-    const dataKey = keyById(kmsKeyId).openDataKey(rootKey, b64(encryptedDataKey), archivedOf(kmsKeyId));
+    const dataKey = keyById(kmsKeyId).openDataKey(rootKeys, b64(encryptedDataKey), archivedOf(kmsKeyId));
 
     // Assert
     expect([version, projectId, scope]).toEqual(["v1", backup.projectId, "secretManager"]);

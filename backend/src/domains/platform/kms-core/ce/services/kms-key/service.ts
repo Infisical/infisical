@@ -8,7 +8,7 @@ import { OrderByDirection } from "@app/lib/types";
 
 import { KeyMaterial } from "../../models/key-material";
 import { KmsKey, KmsKeyUsage, TKmsKeyDetails } from "../../models/kms-key";
-import { RootKey } from "../../models/root-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { TKmsCoreStores, TKmsKeyFilter } from "../dependencies";
 import { KeyCipher, notFoundKey, requireKey, TAsyncDecryptor, TAsyncEncryptor } from "../helpers/key-cipher";
 
@@ -134,14 +134,14 @@ export class KmsKeyService implements TKmsKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LoadedRootKeys,
     private readonly keyCipher: KeyCipher
   ) {}
 
   within(tx: TTransaction): TKmsKeyTransaction {
     const runner = this.transactionRunner.within(tx);
     const joined = <T>(work: (service: KmsKeyService) => Promise<T>) =>
-      runner.run(({ stores }) => work(new KmsKeyService(runner, stores, this.rootKey, this.keyCipher.joined(stores))));
+      runner.run(({ stores }) => work(new KmsKeyService(runner, stores, this.rootKeys, this.keyCipher.joined(stores))));
     return {
       encryptWithKmsKey: (input) => joined((service) => service.encryptWithKmsKey(input)),
       decryptWithKmsKey: (input) => joined((service) => service.decryptWithKmsKey(input)),
@@ -168,7 +168,7 @@ export class KmsKeyService implements TKmsKeyService {
       name,
       description,
       material,
-      rootKey: this.rootKey,
+      rootKeys: this.rootKeys,
       isReserved,
       isExportable,
       hasDeleteProtection,
@@ -195,7 +195,7 @@ export class KmsKeyService implements TKmsKeyService {
       projectId,
       name,
       material,
-      rootKey: this.rootKey,
+      rootKeys: this.rootKeys,
       isReserved,
       isExportable,
       hasDeleteProtection,
@@ -209,7 +209,7 @@ export class KmsKeyService implements TKmsKeyService {
     return this.transactionRunner.run(async ({ stores }) => {
       const key = await stores.kmsKeyStore.findForUpdate(kmsId);
       if (!key) throw notFoundKey(kmsId);
-      const { archived, version } = key.rotate(this.rootKey);
+      const { archived, version } = key.rotate(this.rootKeys);
       await stores.kmsKeyVersionStore.insert(archived);
       await stores.kmsKeyStore.save(key);
       return { id: key.id, version };
@@ -286,7 +286,7 @@ export class KmsKeyService implements TKmsKeyService {
 
   async getKeyMaterial({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return Buffer.from(key.exportMaterial(this.rootKey));
+    return Buffer.from(key.exportMaterial(this.rootKeys));
   }
 
   async getBulkKeyMaterial({ kmsIds }: { kmsIds: string[] }) {
@@ -294,7 +294,7 @@ export class KmsKeyService implements TKmsKeyService {
     return keys.map((key) => ({
       kmsId: key.id,
       name: key.name,
-      keyMaterial: Buffer.from(key.exportMaterial(this.rootKey, ` [kmsId=${key.id}]`))
+      keyMaterial: Buffer.from(key.exportMaterial(this.rootKeys, ` [kmsId=${key.id}]`))
     }));
   }
 
@@ -310,29 +310,29 @@ export class KmsKeyService implements TKmsKeyService {
 
   async getPublicKey({ kmsId }: { kmsId: string }, options?: TReadOptions) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, options);
-    return key.publicKey(this.rootKey);
+    return key.publicKey(this.rootKeys);
   }
 
   async signWithKmsKey({ kmsId }: Pick<TSignWithKmsDTO, "kmsId">, options?: TReadOptions) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId, options);
     return ({ data, signingAlgorithm, isDigest }: Pick<TSignWithKmsDTO, "data" | "signingAlgorithm" | "isDigest">) =>
-      key.sign(this.rootKey, { data, signingAlgorithm, isDigest });
+      key.sign(this.rootKeys, { data, signingAlgorithm, isDigest });
   }
 
   async verifyWithKmsKey({ kmsId, signingAlgorithm }: Pick<TVerifyWithKmsDTO, "kmsId" | "signingAlgorithm">) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
     return ({ data, signature, isDigest }: Pick<TVerifyWithKmsDTO, "data" | "signature" | "isDigest">) =>
-      key.verify(this.rootKey, { data, signature, signingAlgorithm, isDigest });
+      key.verify(this.rootKeys, { data, signature, signingAlgorithm, isDigest });
   }
 
   async generateMac({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return ({ data }: { data: Buffer }) => key.generateMac(this.rootKey, data);
+    return ({ data }: { data: Buffer }) => key.generateMac(this.rootKeys, data);
   }
 
   async verifyMac({ kmsId }: { kmsId: string }) {
     const key = await requireKey(this.stores.kmsKeyStore, kmsId);
-    return ({ data, mac }: { data: Buffer; mac: Buffer }) => key.verifyMac(this.rootKey, data, mac);
+    return ({ data, mac }: { data: Buffer; mac: Buffer }) => key.verifyMac(this.rootKeys, data, mac);
   }
 
   // Key row and material commit together. A duplicate name in a project hits the unique index: callers turn that
