@@ -6,6 +6,7 @@ import { PERMISSION_BOUNDARY_ERROR_NAME } from "@app/domains/lib/errors";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
+import { IDENTITY_DISABLED_SCOPE } from "../../models/revocation-marker";
 import {
   buildActor,
   buildIdentityServices,
@@ -183,6 +184,7 @@ describe("ProjectIdentityService.createProjectIdentity", () => {
         projectId: PROJECT_ID,
         name: "deployer",
         hasDeleteProtection: false,
+        isDisabled: false,
         roles: [
           {
             role: ProjectMembershipRole.Admin,
@@ -205,6 +207,7 @@ describe("ProjectIdentityService.createProjectIdentity", () => {
       projectId: PROJECT_ID,
       name: "deployer",
       hasDeleteProtection: false,
+      isDisabled: false,
       roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }]
     });
 
@@ -224,6 +227,7 @@ describe("ProjectIdentityService.createProjectIdentity", () => {
         projectId: PROJECT_ID,
         name: "deployer",
         hasDeleteProtection: false,
+        isDisabled: false,
         roles: [{ role: "release-manager", isTemporary: false }]
       })
     ).rejects.toThrow("plan RBAC restriction");
@@ -248,6 +252,7 @@ describe("ProjectIdentityService.listProjectIdentities", () => {
       projectId: PROJECT_ID,
       authMethod: null,
       hasDeleteProtection: false,
+      isDisabled: false,
       createdAt: new Date(),
       updatedAt: new Date(),
       version: "1",
@@ -262,5 +267,63 @@ describe("ProjectIdentityService.listProjectIdentities", () => {
 
     expect(docs.map((identity) => identity.id)).toEqual(["visible"]);
     expect(count).toBe(2);
+  });
+});
+
+describe("ProjectIdentityService.updateProjectIdentity", () => {
+  const projectEditor = [
+    {
+      action: [ProjectPermissionIdentityActions.Read, ProjectPermissionIdentityActions.Edit],
+      subject: ProjectPermissionSub.Identity
+    }
+  ];
+
+  test("disables a project identity with a marker that refuses its tokens, and enables it again", async () => {
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ projectId: PROJECT_ID });
+
+    const disabled = await services.projectIdentityService.setProjectIdentityDisabled({
+      actor: buildActor(),
+      projectId: PROJECT_ID,
+      identityId: identity.id,
+      isDisabled: true
+    });
+    const markersWhileDisabled = services.revocationsFor(identity.id);
+    const enabled = await services.projectIdentityService.setProjectIdentityDisabled({
+      actor: buildActor(),
+      projectId: PROJECT_ID,
+      identityId: identity.id,
+      isDisabled: false
+    });
+
+    expect([disabled.isDisabled, enabled.isDisabled]).toEqual([true, false]);
+    expect(markersWhileDisabled).toMatchObject([{ scope: IDENTITY_DISABLED_SCOPE }]);
+    expect(services.revocationsFor(identity.id)).toEqual([]);
+    expect(services.bumpRevocationVersion.mock.calls).toEqual([[identity.id], [identity.id]]);
+  });
+
+  test("disabling is bounded by the identity's project roles on the legacy system only", async () => {
+    const legacy = buildIdentityServices({ actorRules: projectEditor });
+    const admin = await legacy.seedIdentity({ projectId: PROJECT_ID, projectRole: ProjectMembershipRole.Admin });
+    await expect(
+      legacy.projectIdentityService.setProjectIdentityDisabled({
+        actor: buildActor({ shouldUseNewPrivilegeSystem: false }),
+        projectId: PROJECT_ID,
+        identityId: admin.id,
+        isDisabled: true
+      })
+    ).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
+    expect((await legacy.identityStore.findById(admin.id))?.isDisabled).toBe(false);
+
+    const current = buildIdentityServices({ actorRules: projectEditor });
+    const otherAdmin = await current.seedIdentity({ projectId: PROJECT_ID });
+    await expect(
+      current.projectIdentityService.setProjectIdentityDisabled({
+        actor: buildActor(),
+        projectId: PROJECT_ID,
+        identityId: otherAdmin.id,
+        isDisabled: true
+      })
+    ).resolves.toMatchObject({ isDisabled: true });
   });
 });

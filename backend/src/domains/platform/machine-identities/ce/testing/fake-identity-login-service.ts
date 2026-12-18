@@ -54,6 +54,7 @@ export class FakeIdentityLoginService implements TIdentityLoginService {
 
     const verified = await verify({ identity, org });
     const scope = this.resolveLoginScope(identity, org, organizationSlug);
+    identity.assertNotDisabled();
     if (verified.onAuthorized) await verified.onAuthorized();
     await this.recordLogin({ identity, authMethod });
 

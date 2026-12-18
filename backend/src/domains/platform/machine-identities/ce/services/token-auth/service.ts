@@ -165,6 +165,12 @@ export class TokenAuthService implements TTokenAuthService {
     if (!tokenAuth) throw new RuleViolationError({ message: "The identity does not have Token Auth" });
 
     const { identity } = managed;
+    // A 400, not the 401 a disabled login gets: the caller here is the signed-in admin creating the token.
+    if (identity.isDisabled) {
+      throw new RuleViolationError({
+        message: `Machine identity '${identity.name}' is disabled. Enable it before creating a token.`
+      });
+    }
     const scope = await identityLoginService.resolveScope({ identity, organizationSlug });
     const { accessToken, identityAccessToken } = await authMethodAdminService.runChange<TIssuedAccessToken>(
       {

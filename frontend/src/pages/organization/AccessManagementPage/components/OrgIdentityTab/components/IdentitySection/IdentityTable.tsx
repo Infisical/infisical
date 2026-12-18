@@ -388,7 +388,7 @@ const IdentityRow = ({ membership, onDelete, onManageAuth, onAddAuthMethod }: Id
   const {
     scope,
     project,
-    identity: { id, name, orgId, authMethods, activeLockoutAuthMethods },
+    identity: { id, name, orgId, authMethods, activeLockoutAuthMethods, isDisabled },
     roles: membershipRoles,
     lastLoginAuthMethod,
     lastLoginTime
@@ -412,7 +412,10 @@ const IdentityRow = ({ membership, onDelete, onManageAuth, onAddAuthMethod }: Id
   return (
     <TableRow linked>
       <TableCell isTruncatable>
-        <RowLink {...identityLink}>{name}</RowLink>
+        <div className="flex gap-x-1.5">
+          <RowLink {...identityLink}>{name}</RowLink>
+          {isDisabled && <Badge variant="danger">Disabled</Badge>}
+        </div>
       </TableCell>
       <TableCell>
         <IdentityRoleBadges roles={membershipRoles ?? []} />

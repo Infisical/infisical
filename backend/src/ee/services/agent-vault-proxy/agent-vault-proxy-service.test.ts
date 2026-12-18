@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -116,6 +117,7 @@ const setup = (
     licenseService = new FakeLicenseService(),
     metadata = {},
     freeLimitReached = false,
+    isOwnerIdentityDisabled = false,
     findBlock = () => null,
     verifyResourceAccessToken = vi.fn(async () => {
       throw new UnauthorizedError({ message: "no tokens in this test" });
@@ -133,6 +135,7 @@ const setup = (
     // The project's global OAuth variables.
     oauthVariables?: { id: string; key: string; encryptedValue: Buffer | null; oauthConfig: unknown }[];
     isOwnerAdmin?: boolean;
+    isOwnerIdentityDisabled?: boolean;
     // Services granted to the owner directly, when the owner isn't an admin.
     ownerServiceGrants?: string[];
     revokedAt?: Date | null;
@@ -186,6 +189,9 @@ const setup = (
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
   );
   const findSessionMetadata = vi.fn(async () => metadata);
+  const findOwnerIdentity = vi.fn<(identityId: string, options?: { readFrom?: ReadFrom }) => Promise<never>>(
+    async () => ({ name: "support-agent", isDisabled: isOwnerIdentityDisabled }) as never
+  );
   const sessionRow = {
     id: "session-1",
     projectId: PROJECT_ID,
@@ -249,7 +255,7 @@ const setup = (
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
-    machineIdentityService: { findById: async () => undefined as never },
+    machineIdentityService: { findById: findOwnerIdentity },
     projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
@@ -306,6 +312,7 @@ const setup = (
     findReachableBundles,
     findHooks,
     findSessionMetadata,
+    findOwnerIdentity,
     createCipherPairWithDataKey,
     findCaFingerprintsByProjectId,
     agentVaultAccessService,
@@ -406,6 +413,70 @@ describe("an org past its free Agent Vault requests", () => {
     });
     await expect(result).rejects.toThrow(NotFoundError);
     expect(agentVaultAccessService.assertCanBroker).not.toHaveBeenCalled();
+  });
+});
+
+describe("a session whose owner is a disabled machine identity", () => {
+  const noRefresh = async () => {
+    throw new Error("a refused session never refreshes a token");
+  };
+  const identitySession = { userId: null, identityId: "identity-1" };
+  const resolve = (service: ReturnType<typeof setup>["service"]) =>
+    service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false });
+
+  test("resolve is a 401 that reads the flag from the primary, and no credential is decrypted", async () => {
+    const { service, findOwnerIdentity, createCipherPairWithDataKey } = setup(noRefresh, [serviceRow()], [], {
+      session: identitySession,
+      isOwnerIdentityDisabled: true
+    });
+
+    const result = resolve(service);
+
+    await expect(result).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(result).rejects.toMatchObject({
+      message: "The machine identity this session belongs to is disabled. Ask an admin to enable it."
+    });
+    expect(findOwnerIdentity).toHaveBeenCalledWith("identity-1", { readFrom: ReadFrom.Primary });
+    expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
+  });
+
+  test("the services list and the skills fetch are refused too", async () => {
+    const { service } = setup(noRefresh, [serviceRow()], [], {
+      session: identitySession,
+      isOwnerIdentityDisabled: true
+    });
+
+    await expect(service.getSessionServices({ sessionToken: "token" })).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(service.getSessionSkills({ sessionToken: "token" })).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  test("the same session resolves again once the identity is enabled", async () => {
+    const { service } = setup(async () => refreshed, [serviceRow()], [], {
+      session: identitySession
+    });
+
+    await expect(resolve(service)).resolves.toMatchObject({ session: { source: "token" } });
+  });
+
+  test("the identity is read once per call, from the primary", async () => {
+    const { service, findOwnerIdentity } = setup(async () => refreshed, [serviceRow()], [], {
+      session: identitySession
+    });
+
+    await resolve(service);
+
+    expect(findOwnerIdentity).toHaveBeenCalledTimes(1);
+    expect(findOwnerIdentity).toHaveBeenCalledWith("identity-1", { readFrom: ReadFrom.Primary });
+  });
+
+  test("a user's session never reads a machine identity", async () => {
+    const { service, findOwnerIdentity } = setup(async () => refreshed, [serviceRow()], [], {
+      isOwnerIdentityDisabled: true
+    });
+
+    await resolve(service);
+
+    expect(findOwnerIdentity).not.toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
   });
 });
 

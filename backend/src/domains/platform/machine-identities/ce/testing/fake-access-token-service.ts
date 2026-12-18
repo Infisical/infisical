@@ -41,6 +41,8 @@ export class FakeAccessTokenService implements TAccessTokenService {
 
   readonly revokedAuthMethods: { identityId: string; authMethod: IdentityAuthMethod }[] = [];
 
+  readonly disabledIdentityMarkers = new Set<string>();
+
   readonly pruneRuns: ("tokens" | "revocations")[] = [];
 
   readonly orgMembershipMarkers = new Set<string>();
@@ -143,6 +145,12 @@ export class FakeAccessTokenService implements TAccessTokenService {
       },
       insertAuthMethodRevocation: async (input) => {
         this.revokedAuthMethods.push(input);
+      },
+      insertIdentityDisabledRevocation: async (identityId) => {
+        this.disabledIdentityMarkers.add(identityId);
+      },
+      removeIdentityDisabledRevocations: async (identityId) => {
+        this.disabledIdentityMarkers.delete(identityId);
       }
     };
   }

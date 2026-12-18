@@ -1,7 +1,7 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { RevocationMarker } from "../../models/revocation-marker";
+import { IDENTITY_DISABLED_SCOPE, RevocationMarker } from "../../models/revocation-marker";
 import {
   TAccessTokenSigner,
   TAccessTokenTransaction,
@@ -53,6 +53,20 @@ export class AccessTokenTransaction implements TAccessTokenTransaction {
     authMethod: IdentityAuthMethod;
   }): Promise<void> {
     await this.insertScoped(identityId, authMethod);
+  }
+
+  async insertIdentityDisabledRevocation(identityId: string): Promise<void> {
+    await this.transactionRunner.run(({ stores }) =>
+      stores.revocationStore.insert(
+        RevocationMarker.forDisabledIdentity({ identityId, maxTokenAgeSeconds: this.maxTokenAgeSeconds })
+      )
+    );
+  }
+
+  async removeIdentityDisabledRevocations(identityId: string): Promise<void> {
+    await this.transactionRunner.run(({ stores }) =>
+      stores.revocationStore.deleteByScope({ identityId, scope: IDENTITY_DISABLED_SCOPE })
+    );
   }
 
   private async insertScoped(identityId: string, scope: string): Promise<void> {

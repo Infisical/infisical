@@ -24,3 +24,5 @@ export const assertIdentitySeatAvailable = async (
   }
   return plan;
 };
+
+export const DISABLE_MORE_PRIVILEGED = "Failed to disable or enable a more privileged identity";

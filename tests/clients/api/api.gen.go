@@ -53103,7 +53103,10 @@ type ReceiveIacGitHubWebhookJSONBody = interface{}
 type CreateMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
-	Metadata            *[]struct {
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
+	Metadata   *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"metadata,omitempty"`
@@ -61068,6 +61071,9 @@ type AddGroupToProjectJSONBody_Roles_Item struct {
 type CreateProjectMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 
 	// Metadata An optional array of key-value pairs to attach to the identity.
 	Metadata *[]struct {
@@ -118165,10 +118171,11 @@ type ListCertManagerIdentitiesResponse struct {
 			CreatedAt time.Time `json:"createdAt"`
 			Id        string    `json:"id"`
 			Identity  struct {
-				Id        openapi_types.UUID `json:"id"`
-				Name      string             `json:"name"`
-				OrgId     openapi_types.UUID `json:"orgId"`
-				ProjectId *string            `json:"projectId,omitempty"`
+				Id         openapi_types.UUID `json:"id"`
+				IsDisabled *bool              `json:"isDisabled,omitempty"`
+				Name       string             `json:"name"`
+				OrgId      openapi_types.UUID `json:"orgId"`
+				ProjectId  *string            `json:"projectId,omitempty"`
 			} `json:"identity"`
 			IdentityId string `json:"identityId"`
 			Roles      []struct {
@@ -118234,6 +118241,7 @@ type GetCertManagerIdentityResponse struct {
 				AuthMethods         []string           `json:"authMethods"`
 				HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                  openapi_types.UUID `json:"id"`
+				IsDisabled          *bool              `json:"isDisabled,omitempty"`
 				Metadata            *[]struct {
 					Id    string `json:"id"`
 					Key   string `json:"key"`
@@ -132226,6 +132234,7 @@ type CreateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -132282,6 +132291,7 @@ type DeleteMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Name                string             `json:"name"`
 			OrgId               openapi_types.UUID `json:"orgId"`
 			ProjectId           *string            `json:"projectId,omitempty"`
@@ -132317,6 +132327,7 @@ type GetMachineIdentityByIdResponse struct {
 				AuthMethods              []string           `json:"authMethods"`
 				HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 			} `json:"identity"`
@@ -132353,6 +132364,7 @@ type UpdateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -134378,6 +134390,7 @@ type DeleteOrganizationMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            *[]struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
@@ -142569,6 +142582,7 @@ type CreateProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142606,6 +142620,7 @@ type DeleteProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142638,6 +142653,7 @@ type GetProjectMachineIdentityByIdResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142906,6 +142922,7 @@ type ListProjectIdentityMembershipsResponse struct {
 				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
 				AuthMethods              []string           `json:"authMethods"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 				ProjectId                *string            `json:"projectId,omitempty"`

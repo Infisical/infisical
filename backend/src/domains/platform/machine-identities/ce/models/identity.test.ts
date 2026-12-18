@@ -41,6 +41,7 @@ describe("Identity.rename", () => {
       orgId: randomUUID(),
       projectId: null,
       hasDeleteProtection: false,
+      isDisabled: false,
       authMethod: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -158,5 +159,55 @@ describe("Identity.isOwnedBy", () => {
 
     // Assert
     expect(results).toEqual([true, false]);
+  });
+});
+
+describe("Identity.disable", () => {
+  test("should disable and enable, leaving an edit of other fields alone", () => {
+    // Setup
+    const identity = Identity.create({ name: "ci", orgId: randomUUID() });
+
+    // Action
+    identity.applyEdits({ name: "ci-2" });
+    const untouched = identity.isDisabled;
+    identity.disable();
+    const disabled = identity.isDisabled;
+    identity.enable();
+
+    // Assert
+    expect([untouched, disabled, identity.isDisabled]).toEqual([false, true, false]);
+  });
+});
+
+describe("Identity.assertNotDisabled", () => {
+  test("should refuse a disabled identity with the details the failed login audit reads", () => {
+    // Setup
+    const orgId = randomUUID();
+    const identity = Identity.create({ name: "ci", orgId, isDisabled: true });
+
+    // Action
+    let refusal: unknown;
+    try {
+      identity.assertNotDisabled();
+    } catch (error) {
+      refusal = error;
+    }
+
+    // Assert
+    expect(refusal).toMatchObject({
+      message: "Failed to authenticate: this machine identity is disabled. Ask an admin to enable it.",
+      details: { reasonCode: "identity_disabled", identityId: identity.id, orgId, identityName: "ci" }
+    });
+  });
+
+  test("should let an enabled identity through", () => {
+    // Setup
+    const identity = Identity.create({ name: "ci", orgId: randomUUID() });
+
+    // Action
+    const assert = () => identity.assertNotDisabled();
+
+    // Assert
+    expect(assert).not.toThrow();
   });
 });

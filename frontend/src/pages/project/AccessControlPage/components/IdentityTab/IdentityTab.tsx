@@ -377,30 +377,34 @@ export const IdentityTab = withProjectPermission(
                               projectId: identityProjectId,
                               orgId: identityOrgId,
                               authMethods,
-                              activeLockoutAuthMethods
+                              activeLockoutAuthMethods,
+                              isDisabled
                             },
                             roles
                           } = identityMember;
                           return (
                             <TableRow linked key={`st-v3-${id}`}>
                               <TableCell isTruncatable>
-                                <RowLink
-                                  {...(getInstancePinningLink(
-                                    currentOrg.id,
-                                    currentProject,
-                                    `identities/${id}`
-                                  ) ??
-                                    ({
-                                      to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
-                                      params: {
-                                        orgId: currentOrg.id,
-                                        projectId: currentProject.id,
-                                        identityId: id
-                                      }
-                                    } as const))}
-                                >
-                                  {name}
-                                </RowLink>
+                                <div className="flex gap-x-1.5">
+                                  <RowLink
+                                    {...(getInstancePinningLink(
+                                      currentOrg.id,
+                                      currentProject,
+                                      `identities/${id}`
+                                    ) ??
+                                      ({
+                                        to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
+                                        params: {
+                                          orgId: currentOrg.id,
+                                          projectId: currentProject.id,
+                                          identityId: id
+                                        }
+                                      } as const))}
+                                  >
+                                    {name}
+                                  </RowLink>
+                                  {isDisabled && <Badge variant="danger">Disabled</Badge>}
+                                </div>
                               </TableCell>
                               <TableCell>
                                 <IdentityRoleBadges roles={roles} />
