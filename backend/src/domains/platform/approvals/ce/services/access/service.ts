@@ -4,6 +4,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TApprovalGrantRecord } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
+import { ApproverIdentity } from "../../models/approver-identity";
 import { toAutoApprovalOutcome } from "../../models/auto-approval-rules";
 import { TAutoApprovalOutcome } from "../../models/auto-approval-types";
 import {
@@ -387,6 +388,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
     if (!isApprover) return null;
 
     const now = this.context.now();
+    const identity = ApproverIdentity.of(actor.id, userGroupIds);
     const requests = await this.stores.approvalRequestStore.list({
       type: policyType,
       projectId,
@@ -395,11 +397,9 @@ export class ApprovalAccessService implements TApprovalAccessService {
     const candidates = requests
       .filter((request) => {
         if (scopeId && request.scopeId !== scopeId) return false;
-        const record = request.toJSON();
-        if (ApprovalContext.isRequester(record, actor)) return false;
+        if (request.isRequestedBy(actor)) return false;
         if (request.isExpired(now)) return false;
-        const currentStep = request.currentStep();
-        return Boolean(currentStep && ApprovalContext.namesApprover(currentStep.approvers, actor.id, userGroupIds));
+        return Boolean(request.currentStep()?.namesApprover(identity));
       })
       .map((request) => request.toJSON());
 

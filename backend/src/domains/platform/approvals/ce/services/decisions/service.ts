@@ -1,5 +1,5 @@
 import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ApprovalGrant } from "../../models/approval-grant";
@@ -157,8 +157,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     }
 
     await this.reviewChecks.assertCanReviewStep({
-      request: request.toJSON(),
-      stepApprovers: currentStep.approvers,
+      request,
+      step: currentStep,
       actor,
       userGroupIds,
       decision: ApprovalRequestApprovalDecision.Approved
@@ -177,14 +177,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertPending();
-      const lockedStep = locked.stepInProgress();
 
-      const lockedGroupIds = await this.reviewChecks.assertCanReviewLockedStep(tx, {
-        stepApprovers: lockedStep.approvers,
-        actor
-      });
-
-      const reviewOutcome = locked.approve(ApproverIdentity.of(actor.id, lockedGroupIds), comment, this.context.now());
+      const reviewOutcome = locked.approve(await this.identityWithin(tx, actor), comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
 
       const saved = await stores.approvalRequestStore.save(locked);
@@ -240,8 +234,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     if (!isSelfRejection) {
       const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
       await this.reviewChecks.assertCanReviewStep({
-        request: request.toJSON(),
-        stepApprovers: currentStep.approvers,
+        request,
+        step: currentStep,
         actor,
         userGroupIds,
         decision: ApprovalRequestApprovalDecision.Rejected
@@ -256,11 +250,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
       } else {
-        const lockedGroupIds = await this.reviewChecks.assertCanReviewLockedStep(tx, {
-          stepApprovers: locked.stepInProgress().approvers,
-          actor
-        });
-        locked.reject(ApproverIdentity.of(actor.id, lockedGroupIds), comment, this.context.now());
+        locked.reject(await this.identityWithin(tx, actor), comment, this.context.now());
       }
       const saved = await stores.approvalRequestStore.save(locked);
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Rejected, [saved]);
@@ -278,6 +268,14 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     });
 
     return { request: await this.decorator.decorate(rejectedRecord, actor) };
+  }
+
+  // The check before the transaction only refuses early. A concurrent approval can advance the step, and a group
+  // removal can land, between it and the lock, so the locked request decides again whether its step names the actor,
+  // with group memberships read through the transaction. A type's own check reads outside it, so it isn't repeated
+  // there: that would take a second connection while this transaction holds one.
+  private async identityWithin(tx: TTransaction, actor: TApprovalActor): Promise<ApproverIdentity> {
+    return ApproverIdentity.of(actor.id, await this.context.userGroupIdsWithin(tx, actor));
   }
 
   private async loadForDecision(

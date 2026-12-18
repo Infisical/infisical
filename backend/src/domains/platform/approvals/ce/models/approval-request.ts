@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Approver, TApproverRecord } from "./approver";
 import { ApproverIdentity } from "./approver-identity";
@@ -256,8 +257,13 @@ export class ApprovalRequest {
     return Boolean(this.expiresAt && this.expiresAt < now);
   }
 
-  isRequestedBy(actor: { id: string; orgId: string; isMachineIdentity: boolean }): boolean {
-    return this.organizationId === actor.orgId && this.requester.is(actor);
+  // A request attributes its requester to exactly one column. Actor ids are unique across orgs but an actor can hold
+  // tokens for several, and a requester match skips the permission check, so the token's org has to match too.
+  isRequestedBy(actor: { id: string; orgId: string; type: ActorType }): boolean {
+    return (
+      this.organizationId === actor.orgId &&
+      this.requester.is({ id: actor.id, isMachineIdentity: actor.type === ActorType.IDENTITY })
+    );
   }
 
   isOfType(type: string): boolean {

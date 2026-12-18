@@ -134,26 +134,6 @@ export class ApprovalContext {
     return this.deps.registry.find(type);
   }
 
-  // A request attributes its requester to exactly one column. Actor ids are unique across orgs but an actor can hold
-  // tokens for several, and a requester match skips the permission check, so the token's org has to match too.
-  static isRequester(
-    request: { organizationId: string; requesterId?: string | null; machineIdentityId?: string | null },
-    actor: { id: string; type: ActorType; orgId: string }
-  ): boolean {
-    if (request.organizationId !== actor.orgId) return false;
-    return actor.type === ActorType.IDENTITY
-      ? request.machineIdentityId === actor.id
-      : request.requesterId === actor.id;
-  }
-
-  static namesApprover(approvers: TApprovalApprover[], actorId: string, userGroupIds: Set<string>): boolean {
-    return approvers.some(
-      (approver) =>
-        (approver.type === ApproverType.User && approver.id === actorId) ||
-        (approver.type === ApproverType.Group && userGroupIds.has(approver.id))
-    );
-  }
-
   static assertNotScopeNarrowed(actor: TApprovalActor): void {
     if (delegatedOauthScopesOf(actor.principal) !== undefined) {
       throw new PermissionDeniedError({

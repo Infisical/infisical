@@ -10,6 +10,7 @@ import { isBadRequestError, isForbiddenError } from "@app/lib/errors/guards";
 import { ApprovalGrant } from "../../models/approval-grant";
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../../models/approval-request";
+import { ApproverIdentity } from "../../models/approver-identity";
 import { AutoApprovalConfig } from "../../models/auto-approval-config";
 import { getClaimedAutoApprovalRecords, getClosestFailedRule } from "../../models/auto-approval-rules";
 import { TAutoApprovalEvidence, TAutoApprovalInputValue } from "../../models/auto-approval-types";
@@ -523,13 +524,11 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     const record = request.toJSON();
     const type = this.context.findType(record.type);
-    const isRequester = ApprovalContext.isRequester(record, actor);
+    const isRequester = request.isRequestedBy(actor);
 
     // Read from the primary, as approve and reject do, so canReview never hides a decision they would accept.
     const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
-    const isSnapshotApprover = record.steps.some((step) =>
-      ApprovalContext.namesApprover(step.approvers, actor.id, userGroupIds)
-    );
+    const isSnapshotApprover = request.namesApprover(ApproverIdentity.of(actor.id, userGroupIds));
     const isApprover =
       isSnapshotApprover &&
       (!type?.isLiveApprover ||
@@ -562,8 +561,8 @@ export class ApprovalRequestService implements TApprovalRequestService {
     if (record.status === ApprovalRequestStatus.Pending && !request.isExpired(this.context.now()) && currentStep) {
       try {
         await this.reviewChecks.assertCanReviewStep({
-          request: record,
-          stepApprovers: currentStep.approvers,
+          request,
+          step: currentStep,
           actor,
           userGroupIds,
           decision: ApprovalRequestApprovalDecision.Rejected
@@ -599,13 +598,11 @@ export class ApprovalRequestService implements TApprovalRequestService {
       actor
     );
 
-    const requests = (
-      await this.stores.approvalRequestStore.list(
-        scope === ApprovalPolicyScope.Project
-          ? { type: policyType, projectId }
-          : { type: policyType, projectId, scopeType: resolved.scopeType, scopeId: resolved.scopeId }
-      )
-    ).map((request) => request.toJSON());
+    const requests = await this.stores.approvalRequestStore.list(
+      scope === ApprovalPolicyScope.Project
+        ? { type: policyType, projectId }
+        : { type: policyType, projectId, scopeType: resolved.scopeType, scopeId: resolved.scopeId }
+    );
 
     // Opening a request checks Read on its own registered scope (an Application), so a Project-scope list of a type
     // whose policies live on one does too: project-wide read doesn't reach into an Application the actor isn't a
@@ -631,22 +628,19 @@ export class ApprovalRequestService implements TApprovalRequestService {
         }
       })
     );
-    const canRead = (request: TApprovalRequestRecord) =>
+    const canRead = (request: ApprovalRequest) =>
       readsPerScope && request.scopeType === type?.scopeType
         ? Boolean(request.scopeId && readableScopeIds.has(request.scopeId))
         : hasReadPermission;
 
     const ctx = this.decorator.buildContext(actor);
-    const visible = await (async () => {
+    const readable = await (async () => {
       const unreadable = requests.filter((request) => !canRead(request));
       if (unreadable.length === 0) return requests;
 
       const userGroupIds = await ctx.getUserGroupIds();
-      const named = unreadable.filter(
-        (request) =>
-          !ApprovalContext.isRequester(request, actor) &&
-          request.steps.some((step) => ApprovalContext.namesApprover(step.approvers, actor.id, userGroupIds))
-      );
+      const identity = ApproverIdentity.of(actor.id, userGroupIds);
+      const named = unreadable.filter((request) => !request.isRequestedBy(actor) && request.namesApprover(identity));
 
       // A Project-scope list spans Applications, so each request's own scope decides whether its saved approver
       // still counts.
@@ -660,16 +654,14 @@ export class ApprovalRequestService implements TApprovalRequestService {
           if (liveness[index]) liveScopeIds.add(id);
         });
       }
-      const isLive = (request: TApprovalRequestRecord) =>
+      const isLive = (request: ApprovalRequest) =>
         !type?.isLiveApprover || !request.scopeId || liveScopeIds.has(request.scopeId);
 
       return requests.filter(
-        (request) =>
-          canRead(request) ||
-          ApprovalContext.isRequester(request, actor) ||
-          (named.includes(request) && isLive(request))
+        (request) => canRead(request) || request.isRequestedBy(actor) || (named.includes(request) && isLive(request))
       );
     })();
+    const visible = readable.map((request) => request.toJSON());
 
     const pageCtx = {
       ...(await this.decorator.buildPageContext(actor, visible)),
@@ -695,7 +687,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     if (request.status !== ApprovalRequestStatus.Pending) {
       throw new RuleViolationError({ message: "Request is not pending" });
     }
-    if (!ApprovalContext.isRequester(request.toJSON(), actor)) {
+    if (!request.isRequestedBy(actor)) {
       throw new PermissionDeniedError({ message: "You are not the requester of this request" });
     }
     const type = this.context.findType(request.type);

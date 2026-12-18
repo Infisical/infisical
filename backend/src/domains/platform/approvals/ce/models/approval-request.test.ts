@@ -1,4 +1,5 @@
 import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ApprovalRequest, TOpenApprovalRequestInput } from "./approval-request";
 import { ApproverIdentity } from "./approver-identity";
@@ -265,9 +266,9 @@ describe("ApprovalRequest", () => {
     test("should match the requester only within the request's org", () => {
       const request = ApprovalRequest.open(openInput(), NOW);
 
-      expect(request.isRequestedBy({ id: "requester", orgId: "org-1", isMachineIdentity: false })).toBe(true);
-      expect(request.isRequestedBy({ id: "requester", orgId: "org-2", isMachineIdentity: false })).toBe(false);
-      expect(request.isRequestedBy({ id: "requester", orgId: "org-1", isMachineIdentity: true })).toBe(false);
+      expect(request.isRequestedBy({ id: "requester", orgId: "org-1", type: ActorType.USER })).toBe(true);
+      expect(request.isRequestedBy({ id: "requester", orgId: "org-2", type: ActorType.USER })).toBe(false);
+      expect(request.isRequestedBy({ id: "requester", orgId: "org-1", type: ActorType.IDENTITY })).toBe(false);
     });
 
     test("should match a machine identity requester by its own column", () => {
@@ -276,7 +277,7 @@ describe("ApprovalRequest", () => {
         NOW
       );
 
-      expect(request.isRequestedBy({ id: "mi-1", orgId: "org-1", isMachineIdentity: true })).toBe(true);
+      expect(request.isRequestedBy({ id: "mi-1", orgId: "org-1", type: ActorType.IDENTITY })).toBe(true);
       expect(request.toJSON()).toMatchObject({ requesterId: null, machineIdentityId: "mi-1" });
     });
   });
