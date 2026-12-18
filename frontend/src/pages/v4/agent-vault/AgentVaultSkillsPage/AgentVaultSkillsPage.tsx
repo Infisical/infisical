@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -12,13 +11,13 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -51,41 +50,7 @@ import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/skills");
-const detailRoute = v4Path(
-  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-);
 const TABLE = "agentVaultSkillsTable";
-const BUNDLES_SHOWN = 2;
-
-const Bundles = ({ skill }: { skill: TAgentVaultSkill }) => {
-  const { orgId, projectId } = useParams({ from: route });
-  const { accessBundles: bundles } = skill;
-  // Not "unused": a skill in no bundle can still be granted to members directly.
-  if (!bundles.length) return <Meta>None</Meta>;
-  const hidden = bundles.slice(BUNDLES_SHOWN);
-  return (
-    <Inline gap={4} align="center" wrap={false}>
-      {bundles.slice(0, BUNDLES_SHOWN).map((bundle) => (
-        <Badge key={bundle.id} tone="outline" asChild>
-          <Link
-            to={detailRoute}
-            params={{ orgId, projectId, accessBundleId: bundle.id }}
-            search={allResourcesSearch}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {bundle.name}
-          </Link>
-        </Badge>
-      ))}
-      {hidden.length > 0 && (
-        <Tooltip content={hidden.map((bundle) => bundle.name).join(", ")}>
-          <Meta tabIndex={0}>+{hidden.length}</Meta>
-        </Tooltip>
-      )}
-    </Inline>
-  );
-};
-
 const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => {
   const resources = useV4Adapter("agentVaultResources");
   const { permission } = useProjectPermission(projectId);
@@ -148,16 +113,6 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         />
       )
     },
-    ...(isAll
-      ? [
-          {
-            id: "accessBundles",
-            header: "Access bundles",
-            width: 224,
-            render: (skill: TAgentVaultSkill) => <Bundles skill={skill} />
-          }
-        ]
-      : []),
     {
       id: "version",
       header: "Version",

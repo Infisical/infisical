@@ -14,7 +14,6 @@ import { AccessBundlesHint } from "@app/components/agent-vault/AccessBundlesHint
 import { CreateSkillSheet } from "@app/components/agent-vault/skills/CreateSkillSheet";
 import { DeleteSkillDialog } from "@app/components/agent-vault/skills/DeleteSkillDialog";
 import { downloadSkillVersion } from "@app/components/agent-vault/skills/downloadSkillVersion";
-import { SkillBundleBadges } from "@app/components/agent-vault/skills/SkillBundleBadges";
 import { SkillSheet } from "@app/components/agent-vault/skills/SkillSheet";
 import { createNotification } from "@app/components/notifications";
 import {
@@ -207,7 +206,6 @@ export const SkillsCard = () => {
               <TableHead isTruncatable className="w-2/5">
                 Description
               </TableHead>
-              {!isOwnSkills && <TableHead className="w-1/4">Access Bundles</TableHead>}
               <TableHead variant="action" />
             </TableRow>
           </TableHeader>
@@ -216,7 +214,7 @@ export const SkillsCard = () => {
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`skill-skeleton-${index}`}>
-                  {Array.from({ length: isOwnSkills ? 2 : 3 }).map((__, cell) => (
+                  {Array.from({ length: 2 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`skill-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -254,11 +252,6 @@ export const SkillsCard = () => {
                     )}
                   </TableCell>
                   <TableCell isTruncatable>{skill.description}</TableCell>
-                  {!isOwnSkills && (
-                    <TableCell>
-                      <SkillBundleBadges accessBundles={skill.accessBundles} />
-                    </TableCell>
-                  )}
                   <TableCell variant="action">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
