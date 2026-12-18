@@ -1485,6 +1485,11 @@ Knex config in `src/db/knexfile.ts`. Loads `.env.migration` then `.env`. Support
 
 Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schemas/`.
 
+A data migration that opens a project's key (`createCipherPairWithDataKey` and the like) must catch a failure on a
+project whose key is on an external KMS, log the project and skip it, and rethrow any other failure. A customer's KMS
+can refuse this instance (revoked access, a role that trusts another account), and a throw stops every API pod from
+booting. `20261216120000_add-secret-approval-policy-approver-alerts.ts` shows the pattern.
+
 ## Wiring a New Feature (Checklist)
 
 1. Create service module in `src/services/<name>/` (or `src/ee/services/<name>/` for EE) with DAL, service, and types files. New capabilities can be a domain in `src/domains/` instead (see [`src/domains/AGENTS.md`](src/domains/AGENTS.md))
