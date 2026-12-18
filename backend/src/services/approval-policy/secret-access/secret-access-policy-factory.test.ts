@@ -219,7 +219,11 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   test("should write a permanent privilege for a permanent request", async () => {
     const { resource, createPrivilege, lockActiveGrant } = buildResource();
 
-    await resource.afterGrantIssued({ request: permanentRequest, grant: { ...issuedGrant, expiresAt: null }, lockActiveGrant });
+    await resource.afterGrantIssued({
+      request: permanentRequest,
+      grant: { ...issuedGrant, expiresAt: null },
+      lockActiveGrant
+    });
 
     expect(createPrivilege).toHaveBeenCalledTimes(1);
     const [privilege] = createPrivilege.mock.calls[0] as [Record<string, unknown>];
@@ -236,7 +240,9 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   test("writes nothing for a requester who is no longer a member of the project", async () => {
     const { resource, createPrivilege, lockActiveGrant } = buildResource({ isRequesterProjectMember: false });
 
-    await expect(resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })).resolves.toBeUndefined();
+    await expect(
+      resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })
+    ).resolves.toBeUndefined();
 
     expect(createPrivilege).not.toHaveBeenCalled();
   });

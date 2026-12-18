@@ -96,7 +96,7 @@ describe("ServiceNowApprovalClient.buildAccessRequestPayload", () => {
 
   test("refuses a request without a project, which ServiceNow requires", () => {
     expect(() => ServiceNowApprovalClient.buildAccessRequestPayload(makeInput({ project: undefined }))).toThrow(
-      /project_id/
+      "project_id"
     );
   });
 
