@@ -139,8 +139,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
       try {
         if (!requesterId) {
           logger.warn(
-            { requestId: request.id, grantId: grant.id },
-            "Secret access grant issued for a deleted requester; no privilege written"
+            `Secret access grant issued for a deleted requester; no privilege written [requestId=${request.id}] [grantId=${grant.id}]`
           );
           return;
         }
@@ -152,8 +151,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
             !(await membershipDAL.lockUserProjectMemberships({ projectId: request.projectId, userId: requesterId }, tx))
           ) {
             logger.warn(
-              { requestId: request.id, grantId: grant.id, projectId: request.projectId, userId: requesterId },
-              "Secret access requester is no longer a project member; no privilege written for the grant"
+              `Secret access requester is no longer a project member; no privilege written for the grant [requestId=${request.id}] [grantId=${grant.id}] [projectId=${request.projectId}] [userId=${requesterId}]`
             );
             return;
           }
@@ -162,8 +160,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
           // comes later deletes this privilege.
           if (!(await lockActiveGrant(sealKnexTransaction(tx), grant.id))) {
             logger.warn(
-              { requestId: request.id, grantId: grant.id },
-              "Secret access grant was revoked before its privilege was written; no privilege written"
+              `Secret access grant was revoked before its privilege was written; no privilege written [requestId=${request.id}] [grantId=${grant.id}]`
             );
             return;
           }

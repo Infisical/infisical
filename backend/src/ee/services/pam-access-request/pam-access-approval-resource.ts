@@ -538,7 +538,9 @@ export const pamAccessApprovalResourceFactory = ({
 
     const account = await pamAccountDAL.findByIdWithDetails(accountId, pamAccountDAL.primaryNode());
     if (!account || account.projectId !== projectId) return false;
-    if ((account.folderId ?? null) !== (folderId ?? null)) return false;
+    // A request always names its folder. The approver roster and checkPolicyMatch may not, and only ask whether the
+    // rules apply.
+    if (folderId !== undefined && (account.folderId ?? null) !== folderId) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;
   };

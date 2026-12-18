@@ -177,6 +177,15 @@ describe("pam access resource: allowsAutoApproval", () => {
     expect(allowed).toBe(false);
   });
 
+  test("allows a read that names no folder, as the approver roster sends", async () => {
+    const { allowed } = await allows(
+      { projectId: "project", folderId: FOLDER_ID, templatePolicies: ALLOWED },
+      { accountId: ACCOUNT_ID, accessType: "session" }
+    );
+
+    expect(allowed).toBe(true);
+  });
+
   test("refuses once the template turned auto-approval off", async () => {
     const { allowed } = await allows(
       { projectId: "project", folderId: FOLDER_ID, templatePolicies: { [PamPolicyType.RequiresApproval]: true } },
