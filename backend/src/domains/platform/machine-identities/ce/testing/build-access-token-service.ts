@@ -12,7 +12,6 @@ import { AccessTokenService, TAccessTokenServiceConfig } from "../services/acces
 import {
   TAccessTokenStore,
   TAuthMethodTrustedIps,
-  TIdentityStore,
   TMachineIdentitiesStores,
   TRevocationStore
 } from "../services/dependencies";
@@ -22,7 +21,6 @@ import { InMemoryAuthMethodTrustedIps } from "./in-memory-auth-method-trusted-ip
 export const buildAccessTokenService = ({
   accessTokenStore,
   revocationStore,
-  identityStore = { isDisabled: async () => false },
   transactionRunner,
   authMethodTrustedIps = new InMemoryAuthMethodTrustedIps(),
   keyStore = new InMemoryKeyStore(),
@@ -33,7 +31,6 @@ export const buildAccessTokenService = ({
 }: {
   accessTokenStore: TAccessTokenStore;
   revocationStore: TRevocationStore;
-  identityStore?: Pick<TIdentityStore, "isDisabled">;
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
   authMethodTrustedIps?: TAuthMethodTrustedIps;
   keyStore?: TDomainKeyStore;
@@ -45,7 +42,6 @@ export const buildAccessTokenService = ({
   new AccessTokenService(
     accessTokenStore,
     revocationStore,
-    identityStore,
     authMethodTrustedIps,
     transactionRunner,
     new RevocationCache(keyStore),

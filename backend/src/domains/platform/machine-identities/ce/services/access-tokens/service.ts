@@ -11,6 +11,7 @@ import { recordTokenRenewalMetric } from "@app/lib/telemetry/metrics";
 import { AccessTokenClaims, TCoreTokenClaims, TIdentityAccessTokenJwtPayload } from "../../models/access-token-claims";
 import { AccessTokenPolicy } from "../../models/access-token-policy";
 import {
+  IDENTITY_DISABLED_SCOPE,
   RevocationDenyReason,
   RevocationMarker,
   TRevocationCheckedToken,
@@ -22,7 +23,6 @@ import {
   TAccessTokenStore,
   TAccessTokenTransaction,
   TAuthMethodTrustedIps,
-  TIdentityStore,
   TIssueAccessTokenInput,
   TIssuedAccessToken,
   TMachineIdentitiesStores,
@@ -86,7 +86,6 @@ export class AccessTokenService implements TAccessTokenService {
   constructor(
     private readonly accessTokenStore: TAccessTokenStore,
     private readonly revocationStore: TRevocationStore,
-    private readonly identityStore: Pick<TIdentityStore, "isDisabled">,
     private readonly authMethodTrustedIps: TAuthMethodTrustedIps,
     private readonly transactionRunner: TTransactionRunner<TMachineIdentitiesStores>,
     private readonly revocationCache: TRevocationCache,
@@ -413,7 +412,8 @@ export class AccessTokenService implements TAccessTokenService {
   // A cached allow holds only while the identity's revocation version still matches, so one bump on revoke makes every
   // allow stale without storing the markers. A cached deny from a marker stands for its whole TTL, since a marker
   // outlives every token it blocks. Membership and disabled-identity denies can be undone, so they are stamped and
-  // versioned like allows.
+  // versioned like allows. A disabled identity is found through its marker, in the same read as the others, so the
+  // check never loads the identity.
   // Redis failures fall back to Postgres and skip the cache write.
   private async assertNotRevoked(token: TRevocationCheckedToken, prefix: TRevocationDenyMessagePrefix): Promise<void> {
     const { identityId } = token;
@@ -447,15 +447,11 @@ export class AccessTokenService implements TAccessTokenService {
       }
     }
 
-    const scopes = [token.clientSecretId, token.authMethod, token.orgId].filter((scope): scope is string =>
-      Boolean(scope)
+    const scopes = [IDENTITY_DISABLED_SCOPE, token.clientSecretId, token.authMethod, token.orgId].filter(
+      (scope): scope is string => Boolean(scope)
     );
     const markers = await this.revocationStore.findActiveForToken({ tokenId: token.tokenId, identityId, scopes });
     let denyReason = RevocationMarker.firstDenyReason(markers, token);
-
-    if (!denyReason && (await this.identityStore.isDisabled(identityId))) {
-      denyReason = RevocationDenyReason.IdentityDisabled;
-    }
 
     // Only on a miss: after a version bump every live token rechecks its membership once.
     if (!denyReason && token.orgId) {

@@ -138,12 +138,11 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found?.updatedAt.getTime()).toBeGreaterThan(at("2026-01-01T00:00:00Z").getTime());
     });
 
-    test("should save the disabled flag and answer it for the token check", async () => {
+    test("should save the disabled flag", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();
       const created = Identity.create({ name: "pausable", orgId: await newOrgId() });
       await identityStore.insert(created);
-      const before = await identityStore.isDisabled(created.id);
       const identity = (await identityStore.findById(created.id)) as Identity;
       identity.disable();
 
@@ -153,21 +152,6 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       // Assert
       const found = await identityStore.findById(created.id);
       expect(found?.isDisabled).toBe(true);
-      expect([before, await identityStore.isDisabled(created.id)]).toEqual([false, true]);
-    });
-
-    test("should answer an unknown identity as not disabled", async () => {
-      // Setup
-      const { identityStore } = await setup();
-
-      // Action
-      const results = await Promise.all([
-        identityStore.isDisabled(randomUUID()),
-        identityStore.isDisabled("not-a-uuid")
-      ]);
-
-      // Assert
-      expect(results).toEqual([false, false]);
     });
 
     test("should refuse a save over a version another save moved past, and keep that save", async () => {

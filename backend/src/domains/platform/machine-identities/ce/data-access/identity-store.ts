@@ -1,5 +1,5 @@
 import { TableName, TIdentities } from "@app/db/schemas";
-import { inList, ReadFrom, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
@@ -49,19 +49,6 @@ export class IdentityStore implements TIdentityStore {
       return rows.map((row) => Identity.restore(toRecord(row)));
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentitiesByIds" });
-    }
-  }
-
-  async isDisabled(identityId: string): Promise<boolean> {
-    if (!isUuidV4(identityId)) return false;
-    try {
-      const row = (await this.connection
-        .reader({ readFrom: ReadFrom.Primary })(TableName.Identity)
-        .where({ id: identityId })
-        .first("isDisabled")) as Pick<TIdentities, "isDisabled"> | undefined;
-      return Boolean(row?.isDisabled);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "IsIdentityDisabled" });
     }
   }
 

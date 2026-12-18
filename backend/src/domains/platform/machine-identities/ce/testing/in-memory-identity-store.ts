@@ -18,10 +18,6 @@ export class InMemoryIdentityStore implements TIdentityStore {
     });
   }
 
-  async isDisabled(identityId: string): Promise<boolean> {
-    return Boolean(this.rows.get(identityId)?.isDisabled);
-  }
-
   async searchByName({
     searchTerm,
     limit,

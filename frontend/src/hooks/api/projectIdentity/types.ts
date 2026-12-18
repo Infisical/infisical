@@ -22,8 +22,13 @@ export type TUpdateProjectIdentityDTO = {
   identityId: string;
   name?: string;
   hasDeleteProtection?: boolean;
-  isDisabled?: boolean;
   metadata?: TMetadata[];
+};
+
+export type TSetProjectIdentityDisabledDTO = {
+  projectId: string;
+  identityId: string;
+  isDisabled: boolean;
 };
 
 export type TGetProjectIdentityByIdDTO = {

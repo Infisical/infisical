@@ -126,6 +126,9 @@ const legacyTokenRow = (overrides: Partial<TAccessTokenRecord> = {}): TAccessTok
   ...overrides
 });
 
+const disabledMarker = () =>
+  RevocationMarker.forDisabledIdentity({ identityId: IDENTITY_ID, maxTokenAgeSeconds: MAX_AGE });
+
 const marker = (record: Partial<TRevocationMarkerRecord> & { id: string }) =>
   RevocationMarker.restore({
     identityId: IDENTITY_ID,
@@ -141,14 +144,12 @@ const arrange = async ({
   trustedIps = [],
   membership = { isActive: true },
   tokenRow = null,
-  markers = [],
-  isDisabled = false
+  markers = []
 }: {
   trustedIps?: TTrustedIp[] | null;
   membership?: { isActive: boolean } | null;
   tokenRow?: TAccessTokenRecord | null;
   markers?: RevocationMarker[];
-  isDisabled?: boolean;
 } = {}) => {
   const stores = buildMachineIdentitiesStores();
   const keyStore = new InMemoryKeyStore();
@@ -164,7 +165,7 @@ const arrange = async ({
       orgId: ORG_ID,
       projectId: null,
       hasDeleteProtection: false,
-      isDisabled,
+      isDisabled: false,
       authMethod: null,
       createdAt: at(NOW_SECONDS),
       updatedAt: at(NOW_SECONDS),
@@ -179,7 +180,6 @@ const arrange = async ({
   const service = new AccessTokenService(
     stores.accessTokenStore,
     stores.revocationStore,
-    stores.identityStore,
     authMethodTrustedIps,
     stores.transactionRunner,
     new RevocationCache(keyStore),
@@ -564,7 +564,9 @@ describe("AccessTokenService.validate", () => {
 
   test("should refuse a token of a disabled identity and cache the deny stamped with the live version", async () => {
     // Setup
-    const { service, keyStore, membershipService, stubRevocationCache } = await arrange({ isDisabled: true });
+    const { service, keyStore, membershipService, stubRevocationCache } = await arrange({
+      markers: [disabledMarker()]
+    });
     stubRevocationCache({ version: "7" });
     const write = vi.spyOn(keyStore, "setItemWithExpiry");
 
@@ -585,7 +587,7 @@ describe("AccessTokenService.validate", () => {
 
   test("should refuse renewing a token of a disabled identity", async () => {
     // Setup
-    const { service } = await arrange({ isDisabled: true });
+    const { service } = await arrange({ markers: [disabledMarker()] });
 
     // Action
     const result = service.renew({ accessToken: signToken({ ttlSeconds: MAX_AGE, accessTokenMaxTTL: 0 }) });
@@ -613,18 +615,36 @@ describe("AccessTokenService.validate", () => {
     );
   });
 
-  test("should deny from a disabled deny stamped with the current version without reading the identity", async () => {
+  test("should deny from a disabled deny stamped with the current version without reading the markers", async () => {
     // Setup
-    const { service, identityStore, stubRevocationCache } = await arrange();
+    const { service, revocationStore, stubRevocationCache } = await arrange();
     stubRevocationCache({ version: "5", verdict: { deny: "identity-disabled", v: 5 } });
-    const isDisabled = vi.spyOn(identityStore, "isDisabled");
+    const findMarkers = vi.spyOn(revocationStore, "findActiveForToken");
 
     // Action
     const result = service.validate({ token: createTokenClaims(), ipAddress: "10.0.0.1" });
 
     // Assert
     await expect(result).rejects.toThrow("this machine identity is disabled");
-    expect(isDisabled).not.toHaveBeenCalled();
+    expect(findMarkers).not.toHaveBeenCalled();
+  });
+
+  test("should find a disabled identity through its marker without reading the identity", async () => {
+    // Setup
+    const { service, identityStore, stubRevocationCache } = await arrange({ markers: [disabledMarker()] });
+    stubRevocationCache({ version: "7" });
+    const findIdentity = vi.spyOn(identityStore, "findById");
+
+    // Action
+    // Issued after the marker, as a login racing the disable would be.
+    const result = service.validate({
+      token: createTokenClaims({ iat: NOW_SECONDS + 60 }),
+      ipAddress: "10.0.0.1"
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("this machine identity is disabled");
+    expect(findIdentity).not.toHaveBeenCalled();
   });
 
   test("should serve a cached allow without reading markers or the membership", async () => {

@@ -39,7 +39,7 @@ import {
 import {
   useDeleteOrgIdentity,
   useGetOrgIdentityMembershipById,
-  useUpdateOrgIdentity
+  useSetOrgIdentityDisabled
 } from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { OrgAccessControlTabSections } from "@app/types/org";
@@ -63,7 +63,7 @@ const Page = () => {
   const orgId = currentOrg?.id || "";
   const { data } = useGetOrgIdentityMembershipById(identityId);
   const { mutateAsync: deleteIdentity } = useDeleteOrgIdentity();
-  const { mutateAsync: updateIdentity } = useUpdateOrgIdentity();
+  const { mutateAsync: setIdentityDisabled } = useSetOrgIdentityDisabled();
   const isAuthHidden = orgId !== data?.identity?.orgId;
 
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
@@ -76,7 +76,7 @@ const Page = () => {
   ] as const);
 
   const onSetIdentityDisabledSubmit = async (isDisabled: boolean) => {
-    await updateIdentity({ identityId, organizationId: orgId, isDisabled });
+    await setIdentityDisabled({ identityId, organizationId: orgId, isDisabled });
 
     createNotification({
       text: `Successfully ${isDisabled ? "disabled" : "enabled"} machine identity`,

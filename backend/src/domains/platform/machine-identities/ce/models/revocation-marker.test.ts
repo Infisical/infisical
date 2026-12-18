@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { RevocationDenyReason, RevocationMarker } from "./revocation-marker";
+import { IDENTITY_DISABLED_SCOPE, RevocationDenyReason, RevocationMarker } from "./revocation-marker";
 
 const now = new Date("2026-01-01T00:00:00Z");
 const before = now.getTime() - 1000;
@@ -55,6 +55,19 @@ describe("RevocationMarker.denyReasonFor", () => {
       RevocationDenyReason.OrgMembership,
       null
     ]);
+  });
+
+  test("should refuse every token of a disabled identity, whenever it was issued", () => {
+    // Setup
+    const identityId = randomUUID();
+    const marker = RevocationMarker.forDisabledIdentity({ identityId, maxTokenAgeSeconds: 60 }, now);
+
+    // Action
+    const reasons = [before, after].map((issuedAtMs) => marker.denyReasonFor({ tokenId: "t", identityId, issuedAtMs }));
+
+    // Assert
+    expect(reasons).toEqual([RevocationDenyReason.IdentityDisabled, RevocationDenyReason.IdentityDisabled]);
+    expect(marker.scope).toBe(IDENTITY_DISABLED_SCOPE);
   });
 });
 

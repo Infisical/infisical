@@ -340,7 +340,6 @@ export class MachineIdentitiesModule {
     this.accessTokenService = new AccessTokenService(
       this.stores.accessTokenStore,
       this.stores.revocationStore,
-      this.stores.identityStore,
       new AuthMethodTrustedIps(trustedIpsReaders(this.stores)),
       this.transactionRunner,
       this.revocationCache,

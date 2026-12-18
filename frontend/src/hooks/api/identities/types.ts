@@ -138,9 +138,14 @@ export type UpdateIdentityDTO = {
   name?: string;
   role?: string;
   hasDeleteProtection?: boolean;
-  isDisabled?: boolean;
   organizationId: string;
   metadata?: { key: string; value: string }[];
+};
+
+export type SetIdentityDisabledDTO = {
+  identityId: string;
+  organizationId: string;
+  isDisabled: boolean;
 };
 
 export type DeleteIdentityDTO = {

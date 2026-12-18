@@ -75,7 +75,7 @@ import { useRemovePamProductIdentityMember } from "@app/hooks/api/pam";
 import {
   projectIdentityQuery,
   useDeleteProjectIdentity,
-  useUpdateProjectIdentity
+  useSetProjectIdentityDisabled
 } from "@app/hooks/api/projectIdentity";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { AdditionalPrivilegesRemovedSection } from "@app/pages/project/components/AdditionalPrivilegesRemovedSection";
@@ -155,7 +155,7 @@ const Page = () => {
   });
 
   const { mutateAsync: deleteIdentity } = useDeleteProjectIdentity();
-  const { mutateAsync: updateIdentity } = useUpdateProjectIdentity();
+  const { mutateAsync: setIdentityDisabled } = useSetProjectIdentityDisabled();
 
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
     "removeIdentity",
@@ -203,7 +203,11 @@ const Page = () => {
   const onSetIdentityDisabledSubmit = async (isDisabled: boolean) => {
     if (!identity?.projectId) return;
 
-    await updateIdentity({ identityId: identity.id, projectId: identity.projectId, isDisabled });
+    await setIdentityDisabled({
+      identityId: identity.id,
+      projectId: identity.projectId,
+      isDisabled
+    });
 
     createNotification({
       text: `Successfully ${isDisabled ? "disabled" : "enabled"} machine identity`,

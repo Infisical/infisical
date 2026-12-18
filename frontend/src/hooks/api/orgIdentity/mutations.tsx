@@ -2,7 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { identitiesKeys } from "@app/hooks/api";
-import { CreateIdentityDTO, Identity, UpdateIdentityDTO } from "@app/hooks/api/identities/types";
+import {
+  CreateIdentityDTO,
+  Identity,
+  SetIdentityDisabledDTO,
+  UpdateIdentityDTO
+} from "@app/hooks/api/identities/types";
 import { organizationKeys } from "@app/hooks/api/organization/queries";
 import { subscriptionQueryKeys } from "@app/hooks/api/subscriptions/queries";
 
@@ -35,16 +40,35 @@ export const useCreateOrgIdentity = () => {
 export const useUpdateOrgIdentity = () => {
   const queryClient = useQueryClient();
   return useMutation<Identity, object, UpdateIdentityDTO>({
-    mutationFn: async ({ identityId, name, role, hasDeleteProtection, isDisabled, metadata }) => {
+    mutationFn: async ({ identityId, name, role, hasDeleteProtection, metadata }) => {
       const {
         data: { identity }
       } = await apiRequest.patch(`/api/v1/identities/${identityId}`, {
         name,
         role,
         hasDeleteProtection,
-        isDisabled,
         metadata
       });
+
+      return identity;
+    },
+    onSuccess: (_, { organizationId, identityId }) => {
+      queryClient.invalidateQueries({
+        queryKey: organizationKeys.getOrgIdentityMemberships(organizationId)
+      });
+      queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
+      queryClient.invalidateQueries({ queryKey: identitiesKeys.searchIdentitiesRoot });
+    }
+  });
+};
+
+export const useSetOrgIdentityDisabled = () => {
+  const queryClient = useQueryClient();
+  return useMutation<Identity, object, SetIdentityDisabledDTO>({
+    mutationFn: async ({ identityId, isDisabled }) => {
+      const {
+        data: { identity }
+      } = await apiRequest.patch(`/api/v1/identities/${identityId}/status`, { isDisabled });
 
       return identity;
     },

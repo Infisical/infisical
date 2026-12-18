@@ -13,7 +13,6 @@ export type TUpdateOrgIdentityDTO = {
   identityId: string;
   name?: string;
   hasDeleteProtection?: boolean;
-  isDisabled?: boolean;
   metadata?: TMetadata;
 };
 

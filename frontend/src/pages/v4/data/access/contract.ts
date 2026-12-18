@@ -120,11 +120,15 @@ import type { TAvailableOrganizationGroups } from "@app/hooks/api/orgGroupMember
 import type {
   useCreateOrgIdentity,
   useDeleteOrgIdentity,
+  useSetOrgIdentityDisabled,
   useUpdateOrgIdentity
 } from "@app/hooks/api/orgIdentity/mutations";
 import type { useCreateOrgIdentityMembership } from "@app/hooks/api/orgIdentityMembership/mutation";
 import type { TAvailableOrganizationIdentities } from "@app/hooks/api/orgIdentityMembership/types";
-import type { useUpdateProjectIdentity } from "@app/hooks/api/projectIdentity";
+import type {
+  useSetProjectIdentityDisabled,
+  useUpdateProjectIdentity
+} from "@app/hooks/api/projectIdentity";
 import type {
   useCreateProjectIdentity,
   useDeleteProjectIdentity
@@ -251,6 +255,7 @@ export type AccessAdapter = {
   useIdentityProjectMemberships: QueryOf<typeof useGetIdentityProjectMemberships>;
   useCreateOrgIdentity: MutationOf<typeof useCreateOrgIdentity>;
   useUpdateOrgIdentity: MutationOf<typeof useUpdateOrgIdentity>;
+  useSetOrgIdentityDisabled: MutationOf<typeof useSetOrgIdentityDisabled>;
   useDeleteOrgIdentity: MutationOf<typeof useDeleteOrgIdentity>;
   useAvailableOrgIdentities: (options?: {
     enabled?: boolean;
@@ -387,6 +392,7 @@ export type AccessAdapter = {
   useCreateProjectManagedIdentity: MutationOf<typeof useCreateProjectIdentity>;
   useDeleteProjectManagedIdentity: MutationOf<typeof useDeleteProjectIdentity>;
   useUpdateProjectManagedIdentity: MutationOf<typeof useUpdateProjectIdentity>;
+  useSetProjectManagedIdentityDisabled: MutationOf<typeof useSetProjectIdentityDisabled>;
 
   useProjectGroups: QueryOf<typeof useListWorkspaceGroups>;
   useProjectGroup: QueryOf<typeof useGetWorkspaceGroupMembershipDetails>;

@@ -434,7 +434,7 @@ export const ProjectIdentityDetail = () => {
     identityId,
     scope.projectType
   );
-  const updateIdentity = access.useUpdateProjectManagedIdentity();
+  const setIdentityDisabled = access.useSetProjectManagedIdentityDisabled();
   const [settingDisabled, setSettingDisabled] = useState(false);
   const [editing, setEditing] = useState(false);
   const [assuming, setAssuming] = useState(false);
@@ -584,7 +584,7 @@ export const ProjectIdentityDetail = () => {
         identity={settingDisabled ? identity : undefined}
         onClose={() => setSettingDisabled(false)}
         onConfirm={(isDisabled) =>
-          updateIdentity.mutateAsync({ identityId: identity.id, projectId, isDisabled })
+          setIdentityDisabled.mutateAsync({ identityId: identity.id, projectId, isDisabled })
         }
       />
       <IdentityRemovalDialog

@@ -1274,7 +1274,6 @@ export const accessDemo: AccessAdapter = {
       ...current,
       name: dto.name ?? current.name,
       hasDeleteProtection: dto.hasDeleteProtection ?? current.hasDeleteProtection,
-      isDisabled: dto.isDisabled ?? current.isDisabled,
       metadata: dto.metadata
         ? dto.metadata.map((item) => ({ ...item, id: newId() }))
         : current.metadata,
@@ -1290,6 +1289,20 @@ export const accessDemo: AccessAdapter = {
             ? { ...entry, role: ref.role, roleId: ref.role === "custom" ? ref.roleId : undefined }
             : entry
         )
+      },
+      next
+    );
+  }),
+  useSetOrgIdentityDisabled: demoMutation((dto, state) => {
+    const next = {
+      ...identityOf(state, dto.identityId)!,
+      isDisabled: dto.isDisabled,
+      updatedAt: stamp()
+    };
+    return done(
+      {
+        ...state,
+        identities: state.identities.map((entry) => (entry.id === next.id ? next : entry))
       },
       next
     );
@@ -2319,13 +2332,26 @@ export const accessDemo: AccessAdapter = {
       ...current,
       name: dto.name ?? current.name,
       hasDeleteProtection: dto.hasDeleteProtection ?? current.hasDeleteProtection,
-      isDisabled: dto.isDisabled ?? current.isDisabled,
       metadata: dto.metadata
         ? dto.metadata.map((item) => ({ ...item, id: newId() }))
         : current.metadata,
       updatedAt: stamp()
     };
     notifyProjectIdentityChange({ identityId: next.id, name: next.name });
+    return done(
+      {
+        ...state,
+        identities: state.identities.map((entry) => (entry.id === next.id ? next : entry))
+      },
+      toTIdentity(next)
+    );
+  }),
+  useSetProjectManagedIdentityDisabled: demoMutation((dto, state) => {
+    const next = {
+      ...identityOf(state, dto.identityId)!,
+      isDisabled: dto.isDisabled,
+      updatedAt: stamp()
+    };
     return done(
       {
         ...state,

@@ -197,7 +197,6 @@ export class IdentityService implements TIdentityService {
     name,
     role,
     hasDeleteProtection,
-    isDisabled,
     metadata
   }: {
     actor: TActorContext;
@@ -205,7 +204,6 @@ export class IdentityService implements TIdentityService {
     name?: string;
     role?: string;
     hasDeleteProtection?: boolean;
-    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
     const { membership, permission } = await this.requireOrgMembership(
@@ -213,19 +211,6 @@ export class IdentityService implements TIdentityService {
       identityId,
       OrgPermissionIdentityActions.Edit
     );
-
-    // Read at most once: a role change and a disable both check the actor against what the identity holds.
-    let heldByIdentity: ReturnType<TIdentityServiceDeps["orgPermissionService"]["getOrgPermissionByRoles"]> | undefined;
-    const getHeldByIdentity = () => {
-      heldByIdentity ??= this.deps.membershipService.getMemberById(membership.id).then((current) =>
-        this.deps.orgPermissionService.getOrgPermissionByRoles({
-          orgId: actor.org.id,
-          roles: current ? current.boundedRoleSlugs() : [],
-          ignoreUnresolvedRoles: true
-        })
-      );
-      return heldByIdentity;
-    };
 
     let customRoleId: string | undefined;
     if (role) {
@@ -237,10 +222,16 @@ export class IdentityService implements TIdentityService {
         const plan = await this.deps.licenseService.getPlan(actor.org.id);
         if (!plan.has(PlanFeature.Rbac)) throw new RuleViolationError({ message: CUSTOM_ROLE_NEEDS_RBAC });
       }
+      const current = await this.deps.membershipService.getMemberById(membership.id);
+      const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
+        orgId: actor.org.id,
+        roles: current ? current.boundedRoleSlugs() : [],
+        ignoreUnresolvedRoles: true
+      });
       permission.assertOutranks({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
-        held: await getHeldByIdentity(),
+        held,
         message: "Failed to change the roles of a more privileged identity"
       });
       permission.assertBounds({
@@ -263,28 +254,12 @@ export class IdentityService implements TIdentityService {
     // A parent org's identity is renamed and protected only from its own org; here it only gets a role. The truthiness
     // check is the v1 API's: `hasDeleteProtection: false` alone changes nothing.
     const owned = identity.isOwnedBy(actor.org.id);
-    // An identity a sub-org reaches from its parent org is disabled only from the org that owns it.
-    if (isDisabled !== undefined && !owned) {
-      throw new RuleViolationError({
-        message: `Machine identity '${identity.name}' belongs to another organization. Only the organization that owns it can disable or enable it.`
-      });
-    }
-    const disabledChanged = identity.wouldChangeDisabled(isDisabled);
-    if (disabledChanged) {
-      permission.assertOutranks({
-        actions: OrgPermissionIdentityActions.Edit,
-        subject: OrgPermissionSubjects.Identity,
-        held: await getHeldByIdentity(),
-        message: DISABLE_MORE_PRIVILEGED
-      });
-    }
-    const changed = owned && (Boolean(name || hasDeleteProtection) || isDisabled !== undefined);
-    if (changed) identity.applyEdits({ name, hasDeleteProtection, isDisabled });
+    const changed = owned && Boolean(name || hasDeleteProtection);
+    if (changed) identity.applyEdits({ name, hasDeleteProtection });
 
     const saved = await this.deps.lifecycle.update({
       identity,
       changed,
-      disabledChanged,
       metadata: owned ? metadata : undefined,
       alsoWrite: role
         ? async (memberships) => {
@@ -303,6 +278,47 @@ export class IdentityService implements TIdentityService {
       metadata: saved.metadata,
       orgId: actor.org.id
     };
+  }
+
+  async setOrgIdentityDisabled({
+    actor,
+    identityId,
+    isDisabled
+  }: {
+    actor: TActorContext;
+    identityId: string;
+    isDisabled: boolean;
+  }): Promise<TIdentityRecord> {
+    const { membership, permission } = await this.requireOrgMembership(
+      actor,
+      identityId,
+      OrgPermissionIdentityActions.Edit
+    );
+    await this.deps.lifecycle.assertMayModify(actor, identityId);
+    const identity = await this.requireIdentity(identityId, { readFrom: ReadFrom.Primary });
+    identity.assertNotProjectManaged();
+    // An identity a sub-org reaches from its parent org is disabled only from the org that owns it.
+    if (!identity.isOwnedBy(actor.org.id)) {
+      throw new RuleViolationError({
+        message: `Machine identity '${identity.name}' belongs to another organization. Only the organization that owns it can disable or enable it.`
+      });
+    }
+
+    const current = await this.deps.membershipService.getMemberById(membership.id);
+    const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: current ? current.boundedRoleSlugs() : [],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertOutranks({
+      actions: OrgPermissionIdentityActions.Edit,
+      subject: OrgPermissionSubjects.Identity,
+      held,
+      message: DISABLE_MORE_PRIVILEGED
+    });
+
+    const saved = await this.deps.lifecycle.setDisabled({ identity, isDisabled });
+    return saved.toJSON();
   }
 
   async deleteOwnedOrgIdentity({
@@ -407,14 +423,12 @@ export class IdentityService implements TIdentityService {
     identityId,
     name,
     hasDeleteProtection,
-    isDisabled,
     metadata
   }: {
     actor: TActorContext;
     identityId: string;
     name?: string;
     hasDeleteProtection?: boolean;
-    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
     const permission = await this.deps.orgPermissionService.getOrgPermission({
@@ -426,26 +440,7 @@ export class IdentityService implements TIdentityService {
     });
 
     const identity = await this.requireOrgOwnedIdentity(actor, identityId, { readFrom: ReadFrom.Primary });
-
-    if (identity.wouldChangeDisabled(isDisabled)) {
-      const current = await this.deps.membershipService.getMember(
-        { scope: AccessScope.Organization, orgId: actor.org.id },
-        Actor.identity(identityId)
-      );
-      const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: current ? current.boundedRoleSlugs() : [],
-        ignoreUnresolvedRoles: true
-      });
-      permission.assertOutranks({
-        actions: OrgPermissionIdentityActions.Edit,
-        subject: OrgPermissionSubjects.Identity,
-        held,
-        message: DISABLE_MORE_PRIVILEGED
-      });
-    }
-
-    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, isDisabled, metadata });
+    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
 

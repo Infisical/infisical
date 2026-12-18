@@ -6,6 +6,7 @@ import { PERMISSION_BOUNDARY_ERROR_NAME } from "@app/domains/lib/errors";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
+import { IDENTITY_DISABLED_SCOPE } from "../../models/revocation-marker";
 import {
   buildActor,
   buildIdentityServices,
@@ -277,17 +278,18 @@ describe("ProjectIdentityService.updateProjectIdentity", () => {
     }
   ];
 
-  test("disables and enables a project identity, rechecking its tokens after each change", async () => {
+  test("disables a project identity with a marker that refuses its tokens, and enables it again", async () => {
     const services = buildIdentityServices();
     const identity = await services.seedIdentity({ projectId: PROJECT_ID });
 
-    const disabled = await services.projectIdentityService.updateProjectIdentity({
+    const disabled = await services.projectIdentityService.setProjectIdentityDisabled({
       actor: buildActor(),
       projectId: PROJECT_ID,
       identityId: identity.id,
       isDisabled: true
     });
-    const enabled = await services.projectIdentityService.updateProjectIdentity({
+    const markersWhileDisabled = services.revocationsFor(identity.id);
+    const enabled = await services.projectIdentityService.setProjectIdentityDisabled({
       actor: buildActor(),
       projectId: PROJECT_ID,
       identityId: identity.id,
@@ -295,6 +297,8 @@ describe("ProjectIdentityService.updateProjectIdentity", () => {
     });
 
     expect([disabled.isDisabled, enabled.isDisabled]).toEqual([true, false]);
+    expect(markersWhileDisabled).toMatchObject([{ scope: IDENTITY_DISABLED_SCOPE }]);
+    expect(services.revocationsFor(identity.id)).toEqual([]);
     expect(services.bumpRevocationVersion.mock.calls).toEqual([[identity.id], [identity.id]]);
   });
 
@@ -302,7 +306,7 @@ describe("ProjectIdentityService.updateProjectIdentity", () => {
     const legacy = buildIdentityServices({ actorRules: projectEditor });
     const admin = await legacy.seedIdentity({ projectId: PROJECT_ID, projectRole: ProjectMembershipRole.Admin });
     await expect(
-      legacy.projectIdentityService.updateProjectIdentity({
+      legacy.projectIdentityService.setProjectIdentityDisabled({
         actor: buildActor({ shouldUseNewPrivilegeSystem: false }),
         projectId: PROJECT_ID,
         identityId: admin.id,
@@ -314,7 +318,7 @@ describe("ProjectIdentityService.updateProjectIdentity", () => {
     const current = buildIdentityServices({ actorRules: projectEditor });
     const otherAdmin = await current.seedIdentity({ projectId: PROJECT_ID });
     await expect(
-      current.projectIdentityService.updateProjectIdentity({
+      current.projectIdentityService.setProjectIdentityDisabled({
         actor: buildActor(),
         projectId: PROJECT_ID,
         identityId: otherAdmin.id,

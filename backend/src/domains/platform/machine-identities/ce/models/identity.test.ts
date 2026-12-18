@@ -162,37 +162,20 @@ describe("Identity.isOwnedBy", () => {
   });
 });
 
-describe("Identity.applyEdits", () => {
-  test("should disable and enable only when the flag is sent", () => {
+describe("Identity.disable", () => {
+  test("should disable and enable, leaving an edit of other fields alone", () => {
     // Setup
     const identity = Identity.create({ name: "ci", orgId: randomUUID() });
 
     // Action
     identity.applyEdits({ name: "ci-2" });
     const untouched = identity.isDisabled;
-    identity.applyEdits({ isDisabled: true });
+    identity.disable();
     const disabled = identity.isDisabled;
-    identity.applyEdits({ isDisabled: false });
+    identity.enable();
 
     // Assert
     expect([untouched, disabled, identity.isDisabled]).toEqual([false, true, false]);
-  });
-});
-
-describe("Identity.wouldChangeDisabled", () => {
-  test("should report a change only for a value that differs from the stored flag", () => {
-    // Setup
-    const identity = Identity.create({ name: "ci", orgId: randomUUID(), isDisabled: true });
-
-    // Action
-    const results = [
-      identity.wouldChangeDisabled(undefined),
-      identity.wouldChangeDisabled(true),
-      identity.wouldChangeDisabled(false)
-    ];
-
-    // Assert
-    expect(results).toEqual([false, false, true]);
   });
 });
 

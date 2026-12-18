@@ -27,6 +27,9 @@ export enum RevocationDenyReason {
   IdentityDisabled = "identity-disabled"
 }
 
+// The scope of the marker a disabled identity holds. Never an auth method name, a client secret id or an org id.
+export const IDENTITY_DISABLED_SCOPE = "identity-disabled";
+
 export type TRevocationDenyMessagePrefix = "Failed to authorize" | "Cannot renew";
 
 export type TRevocationCheckedToken = {
@@ -101,6 +104,15 @@ export class RevocationMarker {
     );
   }
 
+  // Refuses every token of the identity, whenever it was issued, until enabling the identity removes the marker. A
+  // disabled identity is issued no tokens, so the usual expiry still outlives every token the marker has to block.
+  static forDisabledIdentity(
+    { identityId, maxTokenAgeSeconds }: { identityId: string; maxTokenAgeSeconds: number },
+    now = new Date()
+  ) {
+    return RevocationMarker.forScope({ identityId, scope: IDENTITY_DISABLED_SCOPE, maxTokenAgeSeconds }, now);
+  }
+
   static restore(record: TRevocationMarkerRecord): RevocationMarker {
     return new RevocationMarker(
       record.id,
@@ -169,6 +181,8 @@ export class RevocationMarker {
       if (this.markerId === identityId && issuedBeforeRevocation) return RevocationDenyReason.Identity;
       return null;
     }
+    // Not compared with the issue time: a login racing the disable can sign its token just after the marker.
+    if (this.markerScope === IDENTITY_DISABLED_SCOPE) return RevocationDenyReason.IdentityDisabled;
     if (!issuedBeforeRevocation) return null;
     if (clientSecretId && this.markerScope === clientSecretId) return RevocationDenyReason.ClientSecret;
     if (authMethod && this.markerScope === authMethod) return RevocationDenyReason.AuthMethod;

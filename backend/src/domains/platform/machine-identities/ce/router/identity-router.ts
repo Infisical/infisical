@@ -105,7 +105,6 @@ export const registerIdentityRouter = async (
         name: z.string().trim().max(255).optional().describe(IDENTITIES.UPDATE.name),
         role: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.role),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        isDisabled: z.boolean().optional().describe(IDENTITIES.UPDATE.isDisabled),
         metadata: identityMetadataInputSchema.array().optional()
       }),
       response: {
@@ -129,7 +128,6 @@ export const registerIdentityRouter = async (
           metadata: {
             name: identity.name,
             hasDeleteProtection: identity.hasDeleteProtection,
-            isDisabled: identity.isDisabled,
             identityId: identity.id
           }
         }
@@ -142,6 +140,53 @@ export const registerIdentityRouter = async (
           orgId: identity.orgId,
           name: identity.name,
           hasDeleteProtection: identity.hasDeleteProtection
+        }
+      });
+
+      return { identity };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/:identityId/status",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    schema: {
+      hide: false,
+      operationId: "updateMachineIdentityStatus",
+      tags: [ApiDocsTags.Identities],
+      description: "Disable or enable a machine identity",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        identityId: z.string().trim().describe(IDENTITIES.UPDATE_STATUS.identityId)
+      }),
+      body: z.object({
+        isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
+      }),
+      response: {
+        200: z.object({
+          identity: IdentitiesSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const identity = await identityService.setOrgIdentityDisabled({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        isDisabled: req.body.isDisabled
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_IDENTITY,
+          metadata: {
+            identityId: identity.id,
+            name: identity.name,
+            isDisabled: identity.isDisabled
+          }
         }
       });
 

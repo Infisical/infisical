@@ -172,19 +172,12 @@ export class Identity {
 
   // Applies a partial edit: an undefined field is left alone, so `hasDeleteProtection: false` turns protection off.
   applyEdits(
-    { name, hasDeleteProtection, isDisabled }: { name?: string; hasDeleteProtection?: boolean; isDisabled?: boolean },
+    { name, hasDeleteProtection }: { name?: string; hasDeleteProtection?: boolean },
     now: Date = new Date()
   ): void {
     if (name !== undefined) this.rename(name, now);
     if (hasDeleteProtection === true) this.enableDeleteProtection(now);
     if (hasDeleteProtection === false) this.disableDeleteProtection(now);
-    if (isDisabled === true) this.disable(now);
-    if (isDisabled === false) this.enable(now);
-  }
-
-  // Whether an edit sending this value would flip the flag; undefined leaves it alone.
-  wouldChangeDisabled(isDisabled?: boolean): boolean {
-    return isDisabled !== undefined && isDisabled !== this.disabled;
   }
 
   assertNotDisabled(): void {

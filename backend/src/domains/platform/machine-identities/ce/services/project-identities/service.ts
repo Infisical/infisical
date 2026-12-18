@@ -116,7 +116,6 @@ export class ProjectIdentityService implements TProjectIdentityService {
     identityId,
     name,
     hasDeleteProtection,
-    isDisabled,
     metadata
   }: {
     actor: TActorContext;
@@ -124,7 +123,6 @@ export class ProjectIdentityService implements TProjectIdentityService {
     identityId: string;
     name?: string;
     hasDeleteProtection?: boolean;
-    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
     const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
@@ -138,28 +136,53 @@ export class ProjectIdentityService implements TProjectIdentityService {
     });
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
-
-    if (identity.wouldChangeDisabled(isDisabled)) {
-      const target = await this.deps.membershipService.getMember(
-        { scope: AccessScope.Project, orgId: actor.org.id, projectId },
-        Actor.identity(identityId)
-      );
-      const held = await this.deps.projectPermissionService.getProjectPermissionByRoles({
-        projectId,
-        roles: target ? target.boundedRoleSlugs() : [],
-        ignoreUnresolvedRoles: true
-      });
-      permission.assertOutranks({
-        actions: ProjectPermissionIdentityActions.Edit,
-        subject: ProjectPermissionSub.Identity,
-        fields: { identityId },
-        held,
-        message: DISABLE_MORE_PRIVILEGED
-      });
-    }
-
-    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, isDisabled, metadata });
+    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
+  }
+
+  async setProjectIdentityDisabled({
+    actor,
+    projectId,
+    identityId,
+    isDisabled
+  }: {
+    actor: TActorContext;
+    projectId: string;
+    identityId: string;
+    isDisabled: boolean;
+  }): Promise<TIdentityRecord> {
+    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
+      actor,
+      projectId
+    });
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Edit,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId }
+    });
+
+    const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
+    await this.deps.lifecycle.assertMayModify(actor, identityId);
+
+    const target = await this.deps.membershipService.getMember(
+      { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+      Actor.identity(identityId)
+    );
+    const held = await this.deps.projectPermissionService.getProjectPermissionByRoles({
+      projectId,
+      roles: target ? target.boundedRoleSlugs() : [],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertOutranks({
+      actions: ProjectPermissionIdentityActions.Edit,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId },
+      held,
+      message: DISABLE_MORE_PRIVILEGED
+    });
+
+    const saved = await this.deps.lifecycle.setDisabled({ identity, isDisabled });
+    return saved.toJSON();
   }
 
   async deleteProjectIdentity({

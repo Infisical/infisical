@@ -272,7 +272,7 @@ export const OrgIdentityDetail = () => {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [settingDisabled, setSettingDisabled] = useState(false);
-  const updateIdentity = access.useUpdateOrgIdentity();
+  const setIdentityDisabled = access.useSetOrgIdentityDisabled();
   const [authForm, setAuthForm] = useState<{ method?: IdentityAuthMethod }>();
   const [authView, setAuthView] = useState<IdentityAuthMethod>();
   const [removingAuth, setRemovingAuth] = useState<IdentityAuthMethod>();
@@ -565,7 +565,7 @@ export const OrgIdentityDetail = () => {
         identity={settingDisabled ? identity : undefined}
         onClose={() => setSettingDisabled(false)}
         onConfirm={(isDisabled) =>
-          updateIdentity.mutateAsync({
+          setIdentityDisabled.mutateAsync({
             identityId: identity.id,
             organizationId: orgId,
             isDisabled

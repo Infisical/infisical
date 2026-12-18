@@ -79,49 +79,40 @@ export class IdentityLifecycle {
     });
   }
 
-  // The v2 edit: renames, sets delete protection, disables or enables and replaces the metadata. Compared against
-  // undefined, so `hasDeleteProtection: false` is a real change.
+  // The v2 edit: renames, sets delete protection and replaces the metadata. Compared against undefined, so
+  // `hasDeleteProtection: false` is a real change.
   async edit({
     actor,
     identity,
     name,
     hasDeleteProtection,
-    isDisabled,
     metadata
   }: {
     actor: TActorContext;
     identity: Identity;
     name?: string;
     hasDeleteProtection?: boolean;
-    isDisabled?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<{ identity: Identity; metadata: TIdentityMetadata[] }> {
     await this.assertMayModify(actor, identity.id);
     if (name !== undefined) identity.assertCanBeRenamedTo(name);
-    const changed = name !== undefined || hasDeleteProtection !== undefined || isDisabled !== undefined;
-    const disabledChanged = identity.wouldChangeDisabled(isDisabled);
-    identity.applyEdits({ name, hasDeleteProtection, isDisabled });
-    return this.update({ identity, changed, disabledChanged, metadata });
+    const changed = name !== undefined || hasDeleteProtection !== undefined;
+    identity.applyEdits({ name, hasDeleteProtection });
+    return this.update({ identity, changed, metadata });
   }
 
-  // Saves the name, delete protection and disabled flag when `changed` says they moved, then replaces the metadata when
-  // given. The caller's extra writes (a role change) run in the same transaction. Returns the saved identity and the new
-  // metadata. `disabledChanged` bumps the revocation version after the commit, so tokens recheck against the saved
-  // flag: cached allows stop at once when disabling, cached denies when enabling.
   async update({
     identity,
     changed,
-    disabledChanged = false,
     metadata,
     alsoWrite
   }: {
     identity: Identity;
     changed: boolean;
-    disabledChanged?: boolean;
     metadata?: TIdentityMetadataInput;
     alsoWrite?: (memberships: TMembershipsTransaction) => Promise<void>;
   }): Promise<{ identity: Identity; metadata: TIdentityMetadata[] }> {
-    const result = await this.deps.transactionRunner.run(async ({ stores, tx }) => {
+    return this.deps.transactionRunner.run(async ({ stores, tx }) => {
       const memberships = this.deps.membershipService.within(tx);
       let saved = identity;
       if (changed) {
@@ -136,8 +127,25 @@ export class IdentityLifecycle {
       const written = metadata ? await IdentityLifecycle.replaceMetadata(memberships, saved, metadata) : [];
       return { identity: saved, metadata: written };
     });
-    if (disabledChanged) await this.deps.accessTokenService.bumpRevocationVersion(identity.id);
-    return result;
+  }
+
+  // The flag and the marker that refuses the identity's tokens commit together, so the token check never has to read
+  // the identity. The version bump after the commit makes every cached verdict recheck.
+  async setDisabled({ identity, isDisabled }: { identity: Identity; isDisabled: boolean }): Promise<Identity> {
+    if (identity.isDisabled === isDisabled) return identity;
+    if (isDisabled) identity.disable();
+    else identity.enable();
+    const saved = await this.deps.transactionRunner.run(async ({ stores, tx }) => {
+      await stores.identityStore.update(identity);
+      const tokens = this.deps.accessTokenService.within(tx);
+      if (isDisabled) await tokens.insertIdentityDisabledRevocation(identity.id);
+      else await tokens.removeIdentityDisabledRevocations(identity.id);
+      const stored = await stores.identityStore.findById(identity.id);
+      if (!stored) throw goneSaveError("The identity");
+      return stored;
+    });
+    await this.deps.accessTokenService.bumpRevocationVersion(identity.id);
+    return saved;
   }
 
   // Refuses every token the identity holds and drops its alerts in the delete's transaction, so a rollback keeps all

@@ -52741,10 +52741,7 @@ type CreateMachineIdentityJSONBody struct {
 type UpdateMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
-
-	// IsDisabled Whether the machine identity is disabled. A disabled identity cannot log in with any auth method, and its existing access tokens are refused until it is enabled again.
-	IsDisabled *bool `json:"isDisabled,omitempty"`
-	Metadata   *[]struct {
+	Metadata            *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"metadata,omitempty"`
