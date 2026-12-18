@@ -621,12 +621,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
       { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
       {
-        id: "access-bundles",
-        label: "Access bundles",
-        icon: "package",
-        path: `${base}/access-bundles`
-      },
-      {
         id: "personal-variables",
         label: "Personal variables",
         icon: "braces",

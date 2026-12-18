@@ -58,6 +58,7 @@ import {
   TAgentVaultMintedSession
 } from "@app/hooks/api/agentVault/types";
 
+import { AccessBundleContents } from "./AccessBundleContents";
 import { DashboardSessionForm, TDashboardSessionInput } from "./DashboardSessionForm";
 import { CodeLanguage, highlight } from "./highlightCode";
 import {
@@ -334,6 +335,7 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
             ? "Optional when you pick services or skills below."
             : "The services an agent can reach with this session."}
         </FieldDescription>
+        {accessBundle && <AccessBundleContents accessBundle={accessBundle} />}
       </FieldContent>
     </Field>
   );

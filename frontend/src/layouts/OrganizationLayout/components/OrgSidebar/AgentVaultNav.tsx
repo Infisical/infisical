@@ -29,6 +29,7 @@ import {
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultHookActions,
+  ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -37,7 +38,10 @@ import {
   useSubscription,
   useProject
 } from "@app/context";
-import { canManageAgentVaultSkills } from "@app/helpers/agentVaultPermissions";
+import {
+  canManageAgentVaultAccessBundles,
+  canManageAgentVaultSkills
+} from "@app/helpers/agentVaultPermissions";
 import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSessionLogs";
 import {
   useGetAgentVaultSessionLogHealth,
@@ -82,14 +86,24 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
 
   const accessItems: NavItem[] = [
     { label: "Sessions", icon: IdCard, pathSuffix: "sessions" },
-    { label: "Access Bundles", icon: Package, pathSuffix: "access-bundles" },
+    {
+      label: "Access Bundles",
+      icon: Package,
+      pathSuffix: "access-bundles",
+      hidden: !canManageAgentVaultAccessBundles(permission)
+    },
     { label: "Services", icon: Plug, pathSuffix: "services" },
     { label: "Variables", icon: Braces, pathSuffix: "variables", hidden: !hasVariables },
     {
       label: "Skills",
       icon: BookOpenText,
       pathSuffix: "skills",
-      hidden: !canManageAgentVaultSkills(permission)
+      hidden:
+        !canManageAgentVaultSkills(permission) &&
+        !permission.can(
+          ProjectPermissionAgentVaultSkillActions.Read,
+          ProjectPermissionSub.AgentVaultSkills
+        )
     },
     {
       label: "Hooks",

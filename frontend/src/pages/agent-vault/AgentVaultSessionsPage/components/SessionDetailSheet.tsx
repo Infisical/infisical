@@ -34,7 +34,10 @@ import {
 } from "@app/components/v3";
 import { useOrganization, useProject, useProjectPermission, useUser } from "@app/context";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
-import { canActOnAgentVaultSession } from "@app/helpers/agentVaultPermissions";
+import {
+  canActOnAgentVaultSession,
+  canManageAgentVaultAccessBundles
+} from "@app/helpers/agentVaultPermissions";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault";
 import { TAgentVaultSession, TAgentVaultSessionSkill } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
@@ -369,7 +372,7 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                     )}
                     {session.accessBundle && (
                       <DetailRow label="Access Bundle">
-                        {session.accessBundle.id ? (
+                        {session.accessBundle.id && canManageAgentVaultAccessBundles(permission) ? (
                           <Link
                             to="/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
                             params={{
@@ -385,9 +388,22 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                             </span>
                           </Link>
                         ) : (
-                          <span className="flex min-w-0 items-center gap-2 text-muted">
-                            <PackageIcon className="size-4 shrink-0" />
-                            <span className="truncate">{session.accessBundle.name} (deleted)</span>
+                          <span
+                            className={twMerge(
+                              "flex min-w-0 items-center gap-2",
+                              !session.accessBundle.id && "text-muted"
+                            )}
+                          >
+                            <PackageIcon
+                              className={twMerge(
+                                "size-4 shrink-0",
+                                session.accessBundle.id && "text-muted"
+                              )}
+                            />
+                            <span className="truncate">
+                              {session.accessBundle.name}
+                              {!session.accessBundle.id && " (deleted)"}
+                            </span>
                           </span>
                         )}
                       </DetailRow>

@@ -14,7 +14,7 @@ import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
 import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
@@ -130,6 +130,49 @@ export const ServiceNameCell = ({
   // The button holds the host too, so its expand glyph follows the host rather than sitting between it and the name.
   return <RowButton onClick={onOpen}>{line}</RowButton>;
 };
+
+export const AccessBundlesHint = ({
+  bundles
+}: {
+  bundles?: readonly { id: string; name: string }[];
+}) => {
+  if (!bundles?.length) return null;
+  const content = `${bundles.length === 1 ? "Access bundle" : "Access bundles"}: ${bundles
+    .map((bundle) => bundle.name)
+    .join(", ")}`;
+  return (
+    // Above a row's click cover, so a row that opens a sheet still shows the names on hover.
+    <TooltipText content={content} className={css.bundlesHint} data-row-interactive>
+      <Icon name="package" size="var(--cipher-size-icon-caption)" label={content} />
+    </TooltipText>
+  );
+};
+
+// A skill's description follows its name on the same line, as a service's host does, so every row stays one line tall.
+export const SkillNameCell = ({
+  skill,
+  bundles,
+  onOpen
+}: {
+  skill: { name: string; description?: string | null };
+  bundles?: readonly { id: string; name: string }[];
+  onOpen: () => void;
+}) => (
+  <RowButton onClick={onOpen}>
+    <Inline gap={8} align="center" wrap={false}>
+      <span title={skill.name} className={css.name}>
+        {skill.name}
+      </span>
+      {skill.description && (
+        <Meta mono={false} truncate title={skill.description} className={css.inlineTarget}>
+          {skill.description}
+        </Meta>
+      )}
+      {/* Inside the button so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the button. */}
+      <AccessBundlesHint bundles={bundles} />
+    </Inline>
+  </RowButton>
+);
 
 export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
   const reason = mcpAppUnavailableReason(service);

@@ -19,6 +19,7 @@ import {
 import { PageTitle } from "@app/components/PageTitle";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
+import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -26,7 +27,8 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import {
   CreateSessionButton,
-  CreateSessionSheet
+  CreateSessionSheet,
+  useCanStartSession
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
@@ -64,6 +66,9 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
   const [debouncedSearch] = useDebounce(search);
   const { connect, signIn, settingUp, setSettingUp } = useConnectService(projectId);
   const [isStartingSession, setIsStartingSession] = useState(false);
+  const canStartSession = useCanStartSession(orgId, projectId);
+  // In My Services a create link starts a session, as All Services' adds a service.
+  useAgentVaultCreateIntent(() => setIsStartingSession(true), canStartSession);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
   const setStatusFilter = (next: boolean | undefined) =>

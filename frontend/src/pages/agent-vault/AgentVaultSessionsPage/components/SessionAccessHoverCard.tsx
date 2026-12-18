@@ -17,7 +17,7 @@ import {
 
 import { inlineServiceHookText, inlineServiceTarget } from "./sessionAccess";
 
-const ServiceListFrame = ({
+export const ServiceListFrame = ({
   caption,
   label,
   children

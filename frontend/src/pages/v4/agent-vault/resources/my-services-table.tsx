@@ -26,7 +26,7 @@ import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { toast } from "../../access/toast";
 import { usePersonalOAuthSignIn } from "./service-oauth";
 import type { TListedService } from "./services-table";
-import { AppAvailabilityBadge, ServiceNameCell, serviceMedia } from "./shared";
+import { AccessBundlesHint, AppAvailabilityBadge, ServiceNameCell, serviceMedia } from "./shared";
 
 // The sign-in the page has open and the connection it is saving, each shown in its own service's row.
 export type TActiveSignIn = {
@@ -159,6 +159,13 @@ const ConnectionCell = ({
   );
 };
 
+const serviceBadges = (marksAppAvailability: boolean) => (service: TListedService) => (
+  <>
+    <AccessBundlesHint bundles={service.accessBundles} />
+    {marksAppAvailability && <AppAvailabilityBadge service={service} />}
+  </>
+);
+
 // The services granted to the caller, with whether their sessions can use each one yet.
 export const MyServicesTable = ({
   services,
@@ -195,9 +202,7 @@ export const MyServicesTable = ({
       text: (service) => service.name,
       media: serviceMedia,
       render: (service) => <ServiceNameCell service={service} />,
-      badges: marksAppAvailability
-        ? (service) => <AppAvailabilityBadge service={service} />
-        : undefined
+      badges: serviceBadges(marksAppAvailability)
     },
     {
       id: "status",

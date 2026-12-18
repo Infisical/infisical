@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
 import {
   DownloadIcon,
+  EyeIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -10,6 +10,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
+import { AccessBundlesHint } from "@app/components/agent-vault/AccessBundlesHint";
 import { CreateSkillSheet } from "@app/components/agent-vault/skills/CreateSkillSheet";
 import { DeleteSkillDialog } from "@app/components/agent-vault/skills/DeleteSkillDialog";
 import { downloadSkillVersion } from "@app/components/agent-vault/skills/downloadSkillVersion";
@@ -46,10 +47,7 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  TableRow
 } from "@app/components/v3";
 import {
   ProjectPermissionAgentVaultSkillActions,
@@ -58,6 +56,7 @@ import {
   useProjectPermission,
   useProject
 } from "@app/context";
+import { canManageAgentVaultSkills } from "@app/helpers/agentVaultPermissions";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -92,6 +91,8 @@ export const SkillsCard = () => {
     ProjectPermissionAgentVaultSkillActions.Delete,
     ProjectPermissionSub.AgentVaultSkills
   );
+  // Someone who can only read skills sees the ones they can use, with the bundles behind each one on hover.
+  const isOwnSkills = !canManageAgentVaultSkills(permission);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -112,6 +113,7 @@ export const SkillsCard = () => {
   }
   const { data, isPending } = useListAgentVaultSkills(projectId, {
     search: searchTerm || undefined,
+    granted: isOwnSkills || undefined,
     limit: perPage,
     offset: (page - 1) * perPage
   });
@@ -148,8 +150,9 @@ export const SkillsCard = () => {
           <DocumentationLinkBadge href={AgentVaultDocsUrls.skills} />
         </CardTitle>
         <CardDescription>
-          A skill is a folder of instructions agents load when a task calls for it, delivered
-          through the access bundles you add it to.
+          {isOwnSkills
+            ? "A skill is a folder of instructions agents load when a task calls for it."
+            : "A skill is a folder of instructions agents load when a task calls for it, delivered through the access bundles you add it to."}
         </CardDescription>
         {canCreate && (
           <CardAction>
@@ -180,11 +183,16 @@ export const SkillsCard = () => {
         <CardContent>
           <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>{hasSkills ? "No skills match your search" : "No skills yet"}</EmptyTitle>
+              <EmptyTitle>
+                {hasSkills && "No skills match your search"}
+                {!hasSkills && (isOwnSkills ? "No skills granted to you" : "No skills yet")}
+              </EmptyTitle>
               <EmptyDescription>
-                {hasSkills
-                  ? "Try a different search term."
-                  : "Create or upload a skill, or push one with the Infisical CLI."}
+                {hasSkills && "Try a different search term."}
+                {!hasSkills &&
+                  (isOwnSkills
+                    ? "Ask an admin to grant you the skills you need, directly or through an access bundle."
+                    : "Create or upload a skill, or push one with the Infisical CLI.")}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -199,8 +207,7 @@ export const SkillsCard = () => {
               <TableHead isTruncatable className="w-2/5">
                 Description
               </TableHead>
-              <TableHead className="w-1/4">Access Bundles</TableHead>
-              <TableHead>Updated</TableHead>
+              {!isOwnSkills && <TableHead className="w-1/4">Access Bundles</TableHead>}
               <TableHead variant="action" />
             </TableRow>
           </TableHeader>
@@ -209,7 +216,7 @@ export const SkillsCard = () => {
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`skill-skeleton-${index}`}>
-                  {Array.from({ length: 4 }).map((__, cell) => (
+                  {Array.from({ length: isOwnSkills ? 2 : 3 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`skill-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -222,31 +229,36 @@ export const SkillsCard = () => {
               displayed.map((skill) => (
                 <TableRow key={skill.id} linked>
                   <TableCell isTruncatable>
-                    <RowLink
-                      to="/organizations/$orgId/projects/agent-vault/$projectId/skills"
-                      params={{ orgId: currentOrg.id, projectId }}
-                      search={{ skillId: skill.id }}
-                      title={skill.description}
-                    >
-                      {skill.name}
-                    </RowLink>
+                    {isOwnSkills ? (
+                      <div className="flex min-w-0 items-center gap-2">
+                        <RowLink
+                          to="/organizations/$orgId/projects/agent-vault/$projectId/skills"
+                          params={{ orgId: currentOrg.id, projectId }}
+                          search={{ skillId: skill.id }}
+                          title={skill.description}
+                          className="min-w-0"
+                        >
+                          {skill.name}
+                        </RowLink>
+                        <AccessBundlesHint bundles={skill.accessBundles} />
+                      </div>
+                    ) : (
+                      <RowLink
+                        to="/organizations/$orgId/projects/agent-vault/$projectId/skills"
+                        params={{ orgId: currentOrg.id, projectId }}
+                        search={{ skillId: skill.id }}
+                        title={skill.description}
+                      >
+                        {skill.name}
+                      </RowLink>
+                    )}
                   </TableCell>
                   <TableCell isTruncatable>{skill.description}</TableCell>
-                  <TableCell>
-                    <SkillBundleBadges accessBundles={skill.accessBundles} />
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="text-sm">
-                          {format(new Date(skill.updatedAt), "MMM d, yyyy")}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {format(new Date(skill.updatedAt), "MMM d, yyyy h:mm a")}
-                      </TooltipContent>
-                    </Tooltip>
-                  </TableCell>
+                  {!isOwnSkills && (
+                    <TableCell>
+                      <SkillBundleBadges accessBundles={skill.accessBundles} />
+                    </TableCell>
+                  )}
                   <TableCell variant="action">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -264,12 +276,10 @@ export const SkillsCard = () => {
                         align="end"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        {canEdit && (
-                          <DropdownMenuItem onClick={() => openSkill(skill)}>
-                            <PencilIcon />
-                            Edit
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMenuItem onClick={() => openSkill(skill)}>
+                          {canEdit ? <PencilIcon /> : <EyeIcon />}
+                          {canEdit ? "Edit" : "View Skill"}
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => downloadSkill(skill)}>
                           <DownloadIcon />
                           Download

@@ -27,7 +27,8 @@ import {
   SelectTrigger,
   SelectValue
 } from "@app/components/v3";
-import { useOrganization, useProject } from "@app/context";
+import { useOrganization, useProject, useProjectPermission } from "@app/context";
+import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import { useDebounce } from "@app/hooks";
 import {
   useGetAgentVaultAccessBundle,
@@ -139,6 +140,8 @@ type Props = {
 export const DashboardSessionForm = ({ formId, accessBundle, onSubmit }: Props) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
+  const { permission } = useProjectPermission();
+  const canManageBundles = canManageAgentVaultAccessBundles(permission);
 
   const formMethods = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -210,8 +213,9 @@ export const DashboardSessionForm = ({ formId, accessBundle, onSubmit }: Props) 
       pickedIds.has(service.id) && !bundleNeedsSetup.some((other) => other.id === service.id)
   );
   const needsSetup = [...bundleNeedsSetup, ...pickedNeedsSetup];
-  // Past four, three are listed and the rest link to where every one is: the bundle's table, or with picked services
-  // among them, the Services page filtered to the ones that need setting up.
+  // Past four, three are listed and the rest link to where every one is: for someone who manages access bundles, the
+  // bundle's table, otherwise or with picked services among them, the Services page filtered to the ones that need
+  // setting up.
   const shownNeedsSetup = needsSetup.length > 4 ? needsSetup.slice(0, 3) : needsSetup;
   const hiddenNeedsSetupCount = needsSetup.length - shownNeedsSetup.length;
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
@@ -460,7 +464,7 @@ export const DashboardSessionForm = ({ formId, accessBundle, onSubmit }: Props) 
               ))}
               {hiddenNeedsSetupCount > 0 && (
                 <li className="px-2.5 py-1.5 text-xs">
-                  {accessBundle && !pickedNeedsSetup.length ? (
+                  {accessBundle && !pickedNeedsSetup.length && canManageBundles ? (
                     <Link
                       to="/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
                       params={{

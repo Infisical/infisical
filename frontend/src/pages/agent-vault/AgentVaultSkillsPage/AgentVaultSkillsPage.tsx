@@ -14,6 +14,11 @@ import { SkillsCard } from "./components/SkillsCard";
 
 export const AgentVaultSkillsPage = () => {
   const { permission } = useProjectPermission();
+  const canManage = canManageAgentVaultSkills(permission);
+  const canRead = permission.can(
+    ProjectPermissionAgentVaultSkillActions.Read,
+    ProjectPermissionSub.AgentVaultSkills
+  );
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -23,15 +28,19 @@ export const AgentVaultSkillsPage = () => {
         scope={ProjectType.AgentVault}
         icon={BookOpenTextIcon}
         title="Skills"
-        description="Keep the instructions agents follow and deliver them through access bundles."
+        description={
+          canManage
+            ? "Keep the instructions agents follow and deliver them through access bundles."
+            : "The instructions your agents get, granted to you directly or through access bundles."
+        }
       />
-      {canManageAgentVaultSkills(permission) ? (
+      {canManage || canRead ? (
         <SkillsCard />
       ) : (
         <AccessRestrictedDialog
           missing={[
             {
-              action: ProjectPermissionAgentVaultSkillActions.Edit,
+              action: ProjectPermissionAgentVaultSkillActions.Read,
               subject: ProjectPermissionSub.AgentVaultSkills,
               scope: "project"
             }

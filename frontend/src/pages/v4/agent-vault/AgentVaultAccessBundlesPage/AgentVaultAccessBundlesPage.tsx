@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
-import { Alert } from "@infisical/cipher/ui/alert";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -20,7 +18,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -28,7 +26,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
-import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultAccessBundleListItem } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
@@ -40,20 +38,14 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
-import {
-  CreateSessionButton,
-  CreateSessionSheet,
-  type TSessionAccessBundle
-} from "../AgentVaultSessionsPage/create-session-sheet";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
-import { AgentVaultDocs, nameList, plural } from "../resources/agent-vault-utils";
+import { AgentVaultDocs, plural } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
 import { DateCell, descriptionLine, ServiceGlyphList } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/");
-const listRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles");
 const detailRoute = v4Path(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 );
@@ -66,30 +58,18 @@ const DEFAULT_SORT = {
   direction: "desc" as const
 };
 
-const AccessBundles = ({
-  orgId,
-  projectId,
-  isAll
-}: {
-  orgId: string;
-  projectId: string;
-  isAll: boolean;
-}) => {
+const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate();
   const { permission } = useProjectPermission(projectId);
-  const canManageBundles = canManageAgentVaultAccessBundles(permission);
-  const detailSearch = isAll ? allResourcesSearch : undefined;
   const canBundles = (action: ProjectPermissionAgentVaultAccessBundleActions) =>
     permission.can(action, ProjectPermissionSub.AgentVaultAccessBundles);
-  // Changing a bundle belongs to the All view. The caller's own view is for using the bundles granted to them.
-  const canCreateBundles =
-    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Create);
-  const canEditBundles = isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Edit);
-  const canDeleteBundles =
-    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Delete);
-  const canManageBundleMembers =
-    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.ManageMembers);
+  const canCreateBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Create);
+  const canEditBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Edit);
+  const canDeleteBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Delete);
+  const canManageBundleMembers = canBundles(
+    ProjectPermissionAgentVaultAccessBundleActions.ManageMembers
+  );
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [sort, setSort] = useState<{
@@ -102,26 +82,17 @@ const AccessBundles = ({
   const [editing, setEditing] = useState<TAgentVaultAccessBundleListItem>();
   const [deleting, setDeleting] = useState<TAgentVaultAccessBundleListItem>();
   const [managing, setManaging] = useState<TAgentVaultAccessBundleListItem>();
-  const [startingSession, setStartingSession] = useState<{ accessBundle?: TSessionAccessBundle }>();
   useAgentVaultCreateIntent(() => setCreating(true), canCreateBundles);
 
   const { data, isPending } = resources.useAccessBundles(projectId, {
     search: debouncedSearch.trim() || undefined,
-    granted: isAll ? undefined : true,
     orderBy: sort.columnId,
     orderDirection: sort.direction,
     limit: perPage,
     offset: (page - 1) * perPage
   });
-  const { data: requiringSetup } = resources.useAccessBundles(
-    projectId,
-    { requiresSetup: true, granted: true, limit: 100 },
-    { enabled: !isAll }
-  );
   const bundles = data?.accessBundles ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const needingSetup = requiringSetup?.accessBundles ?? [];
-  const needingSetupCount = requiringSetup?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
 
   const isFiltered = Boolean(debouncedSearch.trim());
@@ -129,7 +100,7 @@ const AccessBundles = ({
     navigate({
       to: detailRoute,
       params: { orgId, projectId, accessBundleId: bundle.id },
-      search: detailSearch
+      search: allResourcesSearch
     });
 
   const columns: DataTableColumn<TAgentVaultAccessBundleListItem>[] = [
@@ -147,7 +118,7 @@ const AccessBundles = ({
             link={{
               to: detailRoute,
               params: { orgId, projectId, accessBundleId: bundle.id },
-              search: detailSearch
+              search: allResourcesSearch
             }}
           >
             {bundle.name}
@@ -205,46 +176,17 @@ const AccessBundles = ({
       sortable: true,
       width: 128,
       render: (bundle) => <DateCell value={bundle.createdAt} />
-    },
-    // The caller's own setup, so only their own view shows it.
-    ...(isAll
-      ? []
-      : [
-          {
-            id: "setup",
-            header: "Setup",
-            hideHeader: true,
-            width: 144,
-            render: (bundle: TAgentVaultAccessBundleListItem) =>
-              bundle.servicesRequiringSetup.length > 0 ? (
-                <Badge
-                  reason={`Your personal values are missing for ${nameList(bundle.servicesRequiringSetup.map((service) => service.name))}.`}
-                  tone="warn"
-                  icon="alert"
-                >
-                  Requires setup
-                </Badge>
-              ) : (
-                false
-              )
-          }
-        ])
+    }
   ];
 
   const hasMenu = canManageBundleMembers || canDeleteBundles;
-  const startSessionAction: DataTableRowAction<TAgentVaultAccessBundleListItem> = {
-    label: "Create session",
-    icon: "id-card",
-    onSelect: (bundle) => setStartingSession({ accessBundle: bundle })
-  };
   const editAction: DataTableRowAction<TAgentVaultAccessBundleListItem> = {
     label: "Edit access bundle",
     icon: "pencil",
     onSelect: setEditing
   };
-  let inlineActions: DataTableRowActions<TAgentVaultAccessBundleListItem>["inline"];
-  if (!isAll) inlineActions = [startSessionAction];
-  else if (canEditBundles) inlineActions = [editAction];
+  const inlineActions: DataTableRowActions<TAgentVaultAccessBundleListItem>["inline"] =
+    canEditBundles ? [editAction] : undefined;
   const rowActions: DataTableRowActions<TAgentVaultAccessBundleListItem> | undefined =
     inlineActions || hasMenu
       ? {
@@ -277,103 +219,37 @@ const AccessBundles = ({
       size="sm"
       media="bare"
       icon="package"
-      title="No access bundles granted to you"
-      description="Ask an admin to grant you an access bundle."
-    />
-  );
-  if (isFiltered) empty = <NoResultsState onClear={() => setSearch("")} />;
-  else if (canManageBundles && !isAll)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="package"
-        title="No access bundles granted to you"
-        description="Access bundles granted to you, directly or through a group, show up here."
-        actions={
-          <Button
-            variant="outline"
-            onClick={() =>
-              navigate({ to: listRoute, params: { orgId, projectId }, search: allResourcesSearch })
-            }
-          >
-            View all access bundles
-          </Button>
-        }
-      />
-    );
-  else if (isAll && canCreateBundles)
-    empty = (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="package"
-        title="No access bundles yet"
-        description="A bundle groups the services an agent can reach in one session."
-        actions={
+      title="No access bundles yet"
+      description="A bundle groups the services an agent can reach in one session."
+      actions={
+        canCreateBundles && (
           <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
             Create access bundle
           </Button>
-        }
-      />
-    );
+        )
+      }
+    />
+  );
+  if (isFiltered) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <TooltipProvider>
-      <PageTitle title={isAll ? "All Access Bundles" : "Access Bundles"} />
+      <PageTitle title="All Access Bundles" />
       <Stack gap={24}>
         <PageHeader
-          title={isAll ? "All access bundles" : "Access bundles"}
-          description={
-            isAll
-              ? "Group the services and skills an agent needs, then grant the bundle to the people and identities who use it."
-              : "The access bundles granted to you. Start a session from one to give an agent its services."
-          }
+          title="All access bundles"
+          description="Group the services and skills an agent needs, then grant the bundle to the people and identities who use it."
           badges={
             <DocumentationLink href={AgentVaultDocs.accessBundles} subject="access bundles" />
           }
           actions={
-            isAll ? (
-              canCreateBundles && (
-                <Button variant="accent" icon="plus" onClick={() => setCreating(true)}>
-                  Create access bundle
-                </Button>
-              )
-            ) : (
-              <CreateSessionButton
-                orgId={orgId}
-                projectId={projectId}
-                onClick={() => setStartingSession({})}
-              />
+            canCreateBundles && (
+              <Button variant="accent" icon="plus" onClick={() => setCreating(true)}>
+                Create access bundle
+              </Button>
             )
           }
         />
-        {!isAll && needingSetup.length > 0 && (
-          <Alert
-            tone="warn"
-            actions={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  navigate({
-                    to: servicesRoute,
-                    params: { orgId, projectId },
-                    search: { requiresSetup: true }
-                  })
-                }
-              >
-                Set up on services
-              </Button>
-            }
-          >
-            {`${
-              needingSetupCount === 1
-                ? `${needingSetup[0].name} has services that require your personal values.`
-                : `${needingSetupCount} access bundles have services that require your personal values.`
-            } Sessions can't reach those services until you set them up.`}
-          </Alert>
-        )}
         <FilterBar
           label="Access bundle filters"
           searchValue={search}
@@ -463,24 +339,14 @@ const AccessBundles = ({
         }
         onOpenChange={(open) => !open && setManaging(undefined)}
       />
-      {!isAll && (
-        <CreateSessionSheet
-          orgId={orgId}
-          projectId={projectId}
-          open={Boolean(startingSession)}
-          accessBundle={startingSession?.accessBundle}
-          onOpenChange={(open) => !open && setStartingSession(undefined)}
-        />
-      )}
     </TooltipProvider>
   );
 };
 
-// Which view a link opens depends on the caller's permissions, so the page waits for them rather than showing one view
-// and then the other. Each view starts with its own search, sort and page.
+// Access bundles are managed under All resources only. A member reaches the services and skills a bundle gives them
+// from their own Services and Skills pages, so an old link to this page takes them there.
 export const AgentVaultAccessBundlesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
   if (isPending)
     return (
@@ -489,13 +355,7 @@ export const AgentVaultAccessBundlesPage = () => {
         <PageLoader label="Loading access bundles" />
       </>
     );
-  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
-  return (
-    <AccessBundles
-      key={`${projectId}:${isAll}`}
-      orgId={orgId}
-      projectId={projectId}
-      isAll={isAll}
-    />
-  );
+  if (!canManageAgentVaultAccessBundles(permission))
+    return <Navigate replace to={servicesRoute} params={{ orgId, projectId }} />;
+  return <AccessBundles key={projectId} orgId={orgId} projectId={projectId} />;
 };

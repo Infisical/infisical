@@ -1,7 +1,6 @@
 import { ReactNode, useMemo, useState } from "react";
 import { linkOptions, useNavigate } from "@tanstack/react-router";
 import {
-  BotIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -13,9 +12,7 @@ import {
   SearchIcon,
   TrashIcon,
   TriangleAlertIcon,
-  UnlinkIcon,
-  UserIcon,
-  UsersIcon
+  UnlinkIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -145,30 +142,30 @@ const AccessCell = ({
     );
   }
   const { users, groups, machineIdentities } = service.accessCounts;
-  const counts = [
-    { key: "users", Icon: UserIcon, label: countLabel(users, "User", "Users"), count: users },
-    { key: "groups", Icon: UsersIcon, label: countLabel(groups, "Group", "Groups"), count: groups },
+  const total = users + groups + machineIdentities;
+  if (!total) return <EmptyCell />;
+  const breakdown = [
+    { key: "users", count: users, label: countLabel(users, "user", "users") },
+    { key: "groups", count: groups, label: countLabel(groups, "group", "groups") },
     {
       key: "identities",
-      Icon: BotIcon,
-      label: countLabel(machineIdentities, "Machine Identity", "Machine Identities"),
-      count: machineIdentities
+      count: machineIdentities,
+      label: countLabel(machineIdentities, "machine identity", "machine identities")
     }
   ].filter(({ count }) => count > 0);
-  if (!counts.length) return <EmptyCell />;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex items-center gap-1.5">
-          {counts.map(({ key, Icon, label }) => (
-            <Badge key={key} variant="neutral">
-              <Icon />
-              {label}
-            </Badge>
-          ))}
-        </div>
+        <span className="text-sm">{countLabel(total, "member", "members")}</span>
       </TooltipTrigger>
-      <TooltipContent>Directly or through an access bundle</TooltipContent>
+      <TooltipContent>
+        <div className="flex flex-col gap-0.5">
+          {breakdown.map(({ key, label }) => (
+            <span key={key}>{label}</span>
+          ))}
+          <span className="text-muted">Directly or through an access bundle</span>
+        </div>
+      </TooltipContent>
     </Tooltip>
   );
 };

@@ -15,6 +15,7 @@ import {
 import { twMerge } from "tailwind-merge";
 
 import { AccessBundleFormDialog } from "@app/components/agent-vault/AccessBundleFormDialog";
+import { AgentVaultServicesRedirect } from "@app/components/agent-vault/AgentVaultServicesRedirect";
 import { ManageAccessSheet } from "@app/components/agent-vault/ManageAccessSheet";
 import { ServiceIconStack } from "@app/components/agent-vault/ServiceIconStack";
 import { PageTitle } from "@app/components/PageTitle";
@@ -64,6 +65,7 @@ import {
   useProjectPermission,
   useProject
 } from "@app/context";
+import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import { nameList } from "@app/helpers/string";
 import {
   getUserTablePreference,
@@ -88,7 +90,7 @@ enum SortColumn {
   Created = "createdAt"
 }
 
-export const AgentVaultAccessBundlesPage = () => {
+const AccessBundlesList = () => {
   const { projectId } = useProject();
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
@@ -505,4 +507,10 @@ export const AgentVaultAccessBundlesPage = () => {
       />
     </div>
   );
+};
+
+export const AgentVaultAccessBundlesPage = () => {
+  const { permission } = useProjectPermission();
+  if (!canManageAgentVaultAccessBundles(permission)) return <AgentVaultServicesRedirect />;
+  return <AccessBundlesList />;
 };

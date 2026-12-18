@@ -56,7 +56,6 @@ import type {
   TAgentVaultSessionService,
   TAgentVaultSessionSkill
 } from "@app/hooks/api/agentVault/types";
-import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -69,11 +68,7 @@ import { AgentVaultIntro } from "../intro";
 import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
 import { AppSessionAccess, AppSessionExpiry } from "./app-session";
-import {
-  CreateSessionButton,
-  CreateSessionSheet,
-  useCanStartSession
-} from "./create-session-sheet";
+import { useCanStartSession } from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
@@ -472,7 +467,17 @@ const SessionsEmpty = ({
         media="bare"
         icon="id-card"
         title="No sessions yet"
-        description="Create a session to get a token an agent can run with."
+        description="Create one from My Services to get a token an agent can run with."
+        actions={
+          <Button variant="outline" asChild>
+            <Link
+              to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
+              params={{ orgId, projectId }}
+            >
+              Go to My Services
+            </Link>
+          </Button>
+        }
       />
     );
   if (!canManageServices)
@@ -597,7 +602,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const { sessionId } = useSearch({ from: route });
   const [focusLabel, setFocusLabel] = useState(false);
   const [sessionToRevoke, setSessionToRevoke] = useState<TAgentVaultSession | null>(null);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const setSessionId = (next: string | undefined, labelIntent = false) => {
     setFocusLabel(labelIntent);
     navigate({
@@ -658,7 +662,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
 
   const isFiltered =
     Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
-  useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 
   const columns = sessionColumns({ orgId, projectId, onOpen: (id) => setSessionId(id) });
 
@@ -681,15 +684,8 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       <Stack gap={24}>
         <PageHeader
           title="Sessions"
-          description="Create sessions that let your agents reach the services they need."
+          description="See the sessions your agents run with, and revoke the ones they no longer need."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
-          actions={
-            <CreateSessionButton
-              orgId={orgId}
-              projectId={projectId}
-              onClick={() => setIsCreateOpen(true)}
-            />
-          }
         />
         <AgentVaultIntro />
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
@@ -789,18 +785,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           session={sessionToRevoke}
           onClose={() => setSessionToRevoke(null)}
         />
-        <CreateSessionSheet
-          orgId={orgId}
-          projectId={projectId}
-          open={isCreateOpen}
-          onOpenChange={setIsCreateOpen}
-        />
       </Stack>
     </TooltipProvider>
   );
 };
 
-// Sessions are an admin page: members start theirs from My services and My access bundles.
+// Sessions are an admin page: everyone starts their own sessions from My Services.
 export const AgentVaultSessionsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);

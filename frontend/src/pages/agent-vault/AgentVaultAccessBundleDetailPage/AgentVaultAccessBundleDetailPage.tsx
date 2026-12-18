@@ -12,13 +12,10 @@ import {
 } from "lucide-react";
 
 import { AccessBundleFormDialog } from "@app/components/agent-vault/AccessBundleFormDialog";
+import { AgentVaultServicesRedirect } from "@app/components/agent-vault/AgentVaultServicesRedirect";
 import { ManageAccessSheet } from "@app/components/agent-vault/ManageAccessSheet";
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
 import { ServiceSheet } from "@app/components/agent-vault/service-sheet";
-import {
-  compareServiceNames,
-  serviceTargetText
-} from "@app/components/agent-vault/serviceConnection";
 import { ServicesCard } from "@app/components/agent-vault/ServicesCard";
 import { usePersonalOAuthSignIn } from "@app/components/agent-vault/usePersonalOAuthSignIn";
 import { PageTitle } from "@app/components/PageTitle";
@@ -47,7 +44,7 @@ import {
   useProjectPermission,
   useProject
 } from "@app/context";
-import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import {
   AgentVaultCredentialType,
   AgentVaultSessionScope,
@@ -59,12 +56,11 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { DeleteAccessBundleDialog } from "@app/pages/agent-vault/AgentVaultAccessBundlesPage/components/DeleteAccessBundleDialog";
 import { useAgentVaultMcpEndpoints } from "@app/pages/agent-vault/AgentVaultServicesPage/components/ConnectAppButton";
-import { MyServicesCard } from "@app/pages/agent-vault/AgentVaultServicesPage/components/MyServicesCard";
 
 import { AddBundleServiceDialog } from "./components/AddBundleServiceDialog";
 import { SkillsCard } from "./components/SkillsCard";
 
-export const AgentVaultAccessBundleDetailPage = () => {
+const AccessBundleDetail = () => {
   const { projectId } = useProject();
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
@@ -99,7 +95,6 @@ export const AgentVaultAccessBundleDetailPage = () => {
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
   const oauthSignIn = usePersonalOAuthSignIn(projectId);
   const mcpEndpoints = useAgentVaultMcpEndpoints();
-  const [serviceSearch, setServiceSearch] = useState("");
   // A member's own OAuth sign-in needs nothing typed, so it skips the dialog and opens the provider's window.
   const connect = (service: TAgentVaultService) => {
     if (service.credential.type === AgentVaultCredentialType.OAuth) oauthSignIn.signIn(service);
@@ -162,15 +157,6 @@ export const AgentVaultAccessBundleDetailPage = () => {
       </>
     );
   }
-
-  const searchTerm = serviceSearch.trim().toLowerCase();
-  const matchingServices = accessBundle.services
-    .filter((service) =>
-      [service.name, service.description ?? "", serviceTargetText(service)].some((text) =>
-        text.toLowerCase().includes(searchTerm)
-      )
-    )
-    .sort(compareServiceNames);
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -263,41 +249,19 @@ export const AgentVaultAccessBundleDetailPage = () => {
       )}
 
       <div className="flex flex-col gap-6">
-        {/* The same table the Services page shows this caller, so a bundle's services read the way they do there. */}
-        {canManageAgentVaultServices(permission) ? (
-          <ServicesCard
-            accessBundleId={accessBundle.id}
-            onSetUp={setServiceToSetUp}
-            services={accessBundle.services}
-            canManage
-            marksAppAvailability={mcpEndpoints.endpoints.length > 0}
-            onAdd={() => setIsAddServiceOpen(true)}
-            onEdit={(service) => {
-              setServiceToEdit(service);
-              setIsServiceSheetOpen(true);
-            }}
-          />
-        ) : (
-          <MyServicesCard
-            services={matchingServices}
-            search={serviceSearch}
-            onSearchChange={setServiceSearch}
-            isFiltered={Boolean(serviceSearch.trim())}
-            isPending={false}
-            signIn={{
-              waitingServiceId: oauthSignIn.waitingServiceId,
-              savingServiceId: oauthSignIn.savingServiceId,
-              onCancel: oauthSignIn.cancel
-            }}
-            onConnect={connect}
-            onManageConnection={setServiceToSetUp}
-            marksAppAvailability={mcpEndpoints.endpoints.length > 0}
-            emptyText={{
-              title: "No services yet",
-              description: "This bundle doesn't give access to any services yet."
-            }}
-          />
-        )}
+        {/* The same table the Services page shows an admin, so a bundle's services read the way they do there. */}
+        <ServicesCard
+          accessBundleId={accessBundle.id}
+          onSetUp={setServiceToSetUp}
+          services={accessBundle.services}
+          canManage
+          marksAppAvailability={mcpEndpoints.endpoints.length > 0}
+          onAdd={() => setIsAddServiceOpen(true)}
+          onEdit={(service) => {
+            setServiceToEdit(service);
+            setIsServiceSheetOpen(true);
+          }}
+        />
         {canReadSkills && (
           <SkillsCard
             accessBundleId={accessBundle.id}
@@ -355,4 +319,10 @@ export const AgentVaultAccessBundleDetailPage = () => {
       />
     </div>
   );
+};
+
+export const AgentVaultAccessBundleDetailPage = () => {
+  const { permission } = useProjectPermission();
+  if (!canManageAgentVaultAccessBundles(permission)) return <AgentVaultServicesRedirect />;
+  return <AccessBundleDetail />;
 };

@@ -81,6 +81,7 @@ import {
 } from "@app/context";
 import {
   canActOnAgentVaultSession,
+  canManageAgentVaultAccessBundles,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { isAgentVaultSessionLogBlockedByPlan } from "@app/helpers/agentVaultSessionLogs";
@@ -186,6 +187,7 @@ export const AgentVaultSessionsPage = () => {
   const { currentOrg } = useOrganization();
   const { permission } = useProjectPermission();
   const { user } = useUser();
+  const canManageBundles = canManageAgentVaultAccessBundles(permission);
   const canReadAnySession = permission.can(
     ProjectPermissionAgentVaultSessionActions.ReadAny,
     ProjectPermissionSub.AgentVaultSessions
@@ -608,7 +610,7 @@ export const AgentVaultSessionsPage = () => {
                               getHoverCard={accessItemHoverCard}
                               getTooltip={accessItemTooltip}
                               getLinkProps={(item) =>
-                                item.kind === "bundle" && item.bundle.id
+                                item.kind === "bundle" && item.bundle.id && canManageBundles
                                   ? linkOptions({
                                       to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
                                       params: {

@@ -150,7 +150,7 @@ export const agentVaultSetupStepLink = (
     } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
-      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions"),
+      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services"),
       params: { orgId, projectId }
     } as const;
   return {

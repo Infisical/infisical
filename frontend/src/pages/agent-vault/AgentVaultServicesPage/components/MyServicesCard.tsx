@@ -10,6 +10,7 @@ import {
   XIcon
 } from "lucide-react";
 
+import { AccessBundlesHint } from "@app/components/agent-vault/AccessBundlesHint";
 import {
   MCP_APP_UNAVAILABLE_LABEL,
   mcpAppUnavailableReason
@@ -58,7 +59,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProjectService, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 // The sign-in the page has open and the connection it is saving, each shown in its own service's row.
@@ -158,7 +159,7 @@ const ConnectionCell = ({
 };
 
 type Props = {
-  services: TAgentVaultService[];
+  services: TAgentVaultProjectService[];
   // Left out when the page can't give exact counts.
   counts?: { connected: number; total: number };
   search: string;
@@ -179,8 +180,6 @@ type Props = {
   onManageConnection: (service: TAgentVaultService) => void;
   // Set once an MCP gateway has connected, so the MCP services apps can't use through it say so.
   marksAppAvailability?: boolean;
-  // What an empty, unfiltered list says, when it isn't the caller's whole grant.
-  emptyText?: { title: string; description: string };
 };
 
 // The services granted to the caller, with whether their sessions can use each one yet.
@@ -197,12 +196,7 @@ export const MyServicesCard = ({
   signIn,
   onConnect,
   onManageConnection,
-  marksAppAvailability = false,
-  emptyText = {
-    title: "No services granted to you",
-    description:
-      "Ask an admin to grant you the services you need, directly or through an access bundle."
-  }
+  marksAppAvailability = false
 }: Props) => {
   const columnCount = 3;
   const needsCaller = services.some((service) =>
@@ -261,10 +255,12 @@ export const MyServicesCard = ({
           <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>
-                {isFiltered ? "No services match your search" : emptyText.title}
+                {isFiltered ? "No services match your search" : "No services granted to you"}
               </EmptyTitle>
               <EmptyDescription>
-                {isFiltered ? "Try a different search term or filter." : emptyText.description}
+                {isFiltered
+                  ? "Try a different search term or filter."
+                  : "Ask an admin to grant you the services you need, directly or through an access bundle."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -307,6 +303,7 @@ export const MyServicesCard = ({
                       <span className="truncate" title={service.description ?? service.name}>
                         {service.name}
                       </span>
+                      <AccessBundlesHint bundles={service.accessBundles} />
                       {marksAppAvailability && mcpAppUnavailableReason(service) && (
                         <Tooltip>
                           <TooltipTrigger asChild>

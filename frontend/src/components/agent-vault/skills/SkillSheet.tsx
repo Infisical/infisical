@@ -34,7 +34,10 @@ import {
   SheetHeader,
   SheetTitle,
   Skeleton,
-  Spinner
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import {
   ProjectPermissionAgentVaultSkillActions,
@@ -372,6 +375,16 @@ const SkillSheetBody = ({
               <SheetDescription className="line-clamp-2" title={skill.description}>
                 {skill.description}
               </SheetDescription>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="w-fit text-xs text-muted">
+                    Updated {format(new Date(skill.updatedAt), "MMM d, yyyy")}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {format(new Date(skill.updatedAt), "MMM d, yyyy h:mm a")}
+                </TooltipContent>
+              </Tooltip>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <DropdownMenu>

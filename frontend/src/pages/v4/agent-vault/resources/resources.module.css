@@ -24,6 +24,10 @@
 .mutedText {
   color: var(--cipher-muted);
 }
+.bundlesHint {
+  display: inline-flex;
+  color: var(--cipher-muted);
+}
 /* Holds an action at the bottom of a sheet's details pane, however few details sit above it. */
 .asideBottom {
   margin-top: auto;

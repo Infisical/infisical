@@ -18,7 +18,7 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
@@ -70,26 +70,32 @@ const AccessCell = ({ service }: { service: TListedService }) => {
     );
   }
   const { users, groups, machineIdentities } = service.accessCounts;
-  const counts = [
-    { key: "users", icon: "user", label: countLabel(users, "user", "users"), count: users },
-    { key: "groups", icon: "users", label: countLabel(groups, "group", "groups"), count: groups },
+  const total = users + groups + machineIdentities;
+  if (!total) return <EmptyCell />;
+  const breakdown = [
+    { key: "users", count: users, label: countLabel(users, "user", "users") },
+    { key: "groups", count: groups, label: countLabel(groups, "group", "groups") },
     {
       key: "identities",
-      icon: "machine",
-      label: countLabel(machineIdentities, "machine identity", "machine identities"),
-      count: machineIdentities
+      count: machineIdentities,
+      label: countLabel(machineIdentities, "machine identity", "machine identities")
     }
-  ] as const;
-  const shown = counts.filter(({ count }) => count > 0);
-  if (!shown.length) return <EmptyCell />;
+  ].filter(({ count }) => count > 0);
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {shown.map(({ key, icon, label }) => (
-        <Badge key={key} tone="soft" icon={icon} reason="Directly or through an access bundle">
-          {label}
-        </Badge>
-      ))}
-    </Inline>
+    // Above the row's click cover, so the breakdown still shows on hover in a row that opens a sheet.
+    <TooltipText
+      data-row-interactive
+      content={
+        <Stack gap={2}>
+          {breakdown.map(({ key, label }) => (
+            <span key={key}>{label}</span>
+          ))}
+          <span className={css.mutedText}>Directly or through an access bundle</span>
+        </Stack>
+      }
+    >
+      {countLabel(total, "member", "members")}
+    </TooltipText>
   );
 };
 
@@ -251,7 +257,7 @@ export const ServicesTable = ({
     {
       id: "access",
       header: "Access",
-      width: 376,
+      width: 200,
       render: (service) => <AccessCell service={service} />
     }
   ];

@@ -16,9 +16,8 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -47,7 +46,7 @@ import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
-import { DateCell, descriptionLine } from "../resources/shared";
+import { SkillNameCell } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
 
@@ -58,29 +57,20 @@ const detailRoute = v4Path(
 const TABLE = "agentVaultSkillsTable";
 const BUNDLES_SHOWN = 2;
 
-const Bundles = ({ skill, fromAllView }: { skill: TAgentVaultSkill; fromAllView: boolean }) => {
+const Bundles = ({ skill }: { skill: TAgentVaultSkill }) => {
   const { orgId, projectId } = useParams({ from: route });
   const { accessBundles: bundles } = skill;
-  // The all-resources view describes the skill, not the viewer, so it leaves out the viewer's own grant.
-  const isGranted = skill.isGranted && !fromAllView;
   // Not "unused": a skill in no bundle can still be granted to members directly.
-  if (!bundles.length && !isGranted) return <Meta>None</Meta>;
-  // The caller's own grant on the skill comes first and takes one of the shown places.
-  const bundlesShown = isGranted ? BUNDLES_SHOWN - 1 : BUNDLES_SHOWN;
-  const hidden = bundles.slice(bundlesShown);
+  if (!bundles.length) return <Meta>None</Meta>;
+  const hidden = bundles.slice(BUNDLES_SHOWN);
   return (
     <Inline gap={4} align="center" wrap={false}>
-      {isGranted && (
-        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
-          <Badge tone="soft">Direct grant</Badge>
-        </TooltipText>
-      )}
-      {bundles.slice(0, bundlesShown).map((bundle) => (
+      {bundles.slice(0, BUNDLES_SHOWN).map((bundle) => (
         <Badge key={bundle.id} tone="outline" asChild>
           <Link
             to={detailRoute}
             params={{ orgId, projectId, accessBundleId: bundle.id }}
-            search={fromAllView ? allResourcesSearch : undefined}
+            search={allResourcesSearch}
             onClick={(event) => event.stopPropagation()}
           >
             {bundle.name}
@@ -151,43 +141,39 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       minWidth: 240,
       text: (skill) => skill.name,
       render: (skill) => (
-        <RowButton title={skill.name} onClick={() => openSheet(skill.id)}>
-          {skill.name}
-        </RowButton>
-      ),
-      secondary: (skill) => descriptionLine(skill.description)
+        <SkillNameCell
+          skill={skill}
+          bundles={isAll ? undefined : skill.accessBundles}
+          onOpen={() => openSheet(skill.id)}
+        />
+      )
     },
-    {
-      id: "accessBundles",
-      header: isAll ? "Access bundles" : "Access",
-      width: 224,
-      render: (skill) => <Bundles skill={skill} fromAllView={isAll} />
-    },
+    ...(isAll
+      ? [
+          {
+            id: "accessBundles",
+            header: "Access bundles",
+            width: 224,
+            render: (skill: TAgentVaultSkill) => <Bundles skill={skill} />
+          }
+        ]
+      : []),
     {
       id: "version",
       header: "Version",
       width: 88,
       render: (skill) => <Meta>v{skill.latestVersion}</Meta>
-    },
-    {
-      id: "updated",
-      header: "Updated",
-      width: 128,
-      render: (skill) => <DateCell value={skill.updatedAt} />
     }
   ];
 
   const rowActions: DataTableRowActions<TAgentVaultSkill> = {
     menuLabel: "Skill options",
-    inline: [
-      {
-        label: "View skill",
-        icon: "eye",
-        onSelect: (skill) => openSheet(skill.id)
-      }
-    ],
     renderMenu: (skill) => (
       <>
+        <DropdownMenuItem onSelect={() => openSheet(skill.id)}>
+          <Icon name="eye" />
+          View skill
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => downloadSkill(skill)}>
           <Icon name="download" />
           Download
