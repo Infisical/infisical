@@ -125,7 +125,7 @@ In the following steps, we explore how to create and use identities to access th
             - infisical secrets-manager run --projectId=<project-id> --env=dev -- npm run build
         ```
 
-        Replace `<machine-identity-id>` with the identity's ID (on the identity's page, select **Options** > **Copy Machine Identity ID**) and `<project-id>` with the ID of the project you added the identity to.
+        Replace `<machine-identity-id>` with the identity's ID (on the identity's page, select **Options** > **Copy Machine ID**) and `<project-id>` with the ID of the project you added the identity to.
 
         - `id_tokens` makes GitLab put an ID token in the `INFISICAL_ID_TOKEN` variable, with `aud` set to a value in the identity's **Audiences** field
         - `--silent --plain` makes `infisical login` print only the access token, which the job stores in `INFISICAL_TOKEN`
