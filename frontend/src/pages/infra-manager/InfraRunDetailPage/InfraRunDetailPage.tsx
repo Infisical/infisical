@@ -337,7 +337,7 @@ export const InfraRunDetailPage = () => {
                     View {wait.blockingRun ? `"${wait.blockingRun.message}"` : "That Run"}
                   </Link>
                 </Button>
-                {wait.blockingRun?.status === InfraRunStatus.NeedsConfirmation && (
+                {wait.startsOnDiscard && (
                   <Button
                     variant="outline"
                     size="xs"

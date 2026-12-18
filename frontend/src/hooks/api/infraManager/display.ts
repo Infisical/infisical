@@ -159,12 +159,14 @@ export type TInfraRunWait = {
   // The run to finish, confirm or discard first. Absent when a member locked the stack, or the run is not loaded.
   blockingRun?: TInfraRun;
   blockingRunId?: string;
+  // Discarding the blocking run starts this one: nothing else stands between it and the gateway.
+  startsOnDiscard?: boolean;
 };
 
 // Why a queued run has not started, when it is the stack's lock rather than the gateway that it waits for. Pull
 // request plans ignore the lock.
 export const getInfraRunWait = (
-  run: Pick<TInfraRun, "id" | "status" | "kind">,
+  run: Pick<TInfraRun, "id" | "status" | "kind" | "createdAt">,
   lock: TInfraSettings["lock"],
   runs: TInfraRun[]
 ): TInfraRunWait | null => {
@@ -188,7 +190,17 @@ export const getInfraRunWait = (
         ? "An earlier run finished its plan and is waiting for confirmation. This run starts once that one is applied or discarded."
         : "An earlier run on this stack is still in progress. This run starts once that one finishes.",
     blockingRun,
-    blockingRunId: lock.runId
+    blockingRunId: lock.runId,
+    // Gateways pick up queued runs oldest first, so a discard starts whichever run has waited longest.
+    startsOnDiscard:
+      blockingRun?.status === InfraRunStatus.NeedsConfirmation &&
+      !runs.some(
+        (candidate) =>
+          candidate.id !== run.id &&
+          candidate.status === InfraRunStatus.Pending &&
+          candidate.kind !== InfraRunKind.Speculative &&
+          candidate.createdAt < run.createdAt
+      )
   };
 };
 
