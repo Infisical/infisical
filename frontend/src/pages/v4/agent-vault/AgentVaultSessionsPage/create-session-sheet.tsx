@@ -1032,7 +1032,8 @@ const AccessBundleContents = ({
                 media: (
                   <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
                 ),
-                detail: service.description
+                detail: service.description,
+                tooltip: service.name
               }))}
             />
           </DetailValue>
@@ -1051,7 +1052,8 @@ const AccessBundleContents = ({
                 id: skill.id,
                 name: skill.name,
                 media: <Icon name="book" />,
-                detail: skill.description
+                detail: skill.description,
+                tooltip: skill.name
               }))}
             />
           </DetailValue>

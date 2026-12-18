@@ -156,7 +156,10 @@ const AccessCell = ({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="text-sm">{countLabel(total, "member", "members")}</span>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <span tabIndex={0} className="text-sm">
+          {countLabel(total, "member", "members")}
+        </span>
       </TooltipTrigger>
       <TooltipContent>
         <div className="flex flex-col gap-0.5">
