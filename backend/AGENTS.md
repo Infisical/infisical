@@ -245,7 +245,7 @@ site that receives a plain `Buffer`.
 
 ### Domain Modules (new structure)
 
-New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
+New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/ai/AGENTS.md` before changing the org AI model, the AI judge or structured output calls. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
 
 ### Service Factory + Manual DI
 
