@@ -155,19 +155,20 @@ Each entry in the `certificates` list accepts the following parameters:
 | --------- | -------- | ----------- |
 | `application-name` | Yes | The name of the [Application](/documentation/platform/pki/applications/overview) to request a certificate from |
 | `profile-name` | Yes | The slug of the [certificate profile](/documentation/platform/pki/settings/profiles) to request a certificate against. The profile must be attached to the Application |
-| `certificate-id` | Conditional | The ID of an existing certificate to fetch and track instead of issuing a new one. Can't be combined with the parameters above, `csr`/`csr-path`, or `attributes`. See [Tracking an existing certificate](#tracking-an-existing-certificate) and [Following renewals](#following-renewals) |
+| `certificate-id` | Conditional | The ID of an existing certificate to fetch and track instead of issuing a new one. Can't be combined with the parameters above, `csr`/`csr-path`, `attributes`, or `private-key-source`. See [Tracking an existing certificate](#tracking-an-existing-certificate) and [Following renewals](#following-renewals) |
 | `attributes.common-name` | Optional | The common name for the certificate (e.g. `www.example.com`) |
-| `attributes.alt-names` | Optional | The list of DNS subject alternative names for the certificate (e.g. `["www.example.com", "api.example.com"]`) |
+| `attributes.alt-names` | Optional | The list of DNS subject alternative names for the certificate (e.g. `["www.example.com", "api.example.com"]`). With `private-key-source: local`, write an internationalized name in its ASCII form (`xn--...`) |
 | `attributes.ttl` | Optional (uses profile default if not specified) | The time-to-live duration for the certificate (e.g. `72h`, `90d`). Can't be combined with `not-before`/`not-after` |
 | `attributes.not-before` / `attributes.not-after` | Optional | Explicit validity bounds for the certificate, as ISO 8601 timestamps (e.g. `2026-09-01T00:00:00.000Z`). Can't be combined with `ttl` |
-| `attributes.key-algorithm` | Optional | The algorithm for the certificate key pair. One of: `RSA_2048`, `RSA_3072`, `RSA_4096`, `EC_prime256v1`, `EC_secp384r1`, `EC_secp521r1` |
-| `attributes.signature-algorithm` | Optional | The algorithm used to sign the certificate. One of: `RSA-SHA256`, `RSA-SHA384`, `RSA-SHA512`, `ECDSA-SHA256`, `ECDSA-SHA384`, `ECDSA-SHA512` |
+| `attributes.key-algorithm` | Optional | The algorithm for the certificate key pair. One of: `RSA_2048`, `RSA_3072`, `RSA_4096`, `EC_prime256v1`, `EC_secp384r1`, `EC_secp521r1`. With `private-key-source: local`, defaults to `RSA_2048` |
+| `attributes.signature-algorithm` | Optional | The algorithm used to sign the certificate. One of: `RSA-SHA256`, `RSA-SHA384`, `RSA-SHA512`, `ECDSA-SHA256`, `ECDSA-SHA384`, `ECDSA-SHA512`. With `private-key-source: local`, the agent signs the CSR with this algorithm instead, so it must fit the key algorithm, such as `RSA-SHA256` for an RSA key or `ECDSA-SHA256` for an EC key. The certificate authority signs the certificate with its own key and can choose another algorithm |
 | `attributes.key-usages` | Optional | The list of key usage values. One or more of: `digital_signature`, `key_encipherment`, `non_repudiation`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, `decipher_only` |
 | `attributes.extended-key-usages` | Optional | The list of extended key usage values. One or more of: `server_auth`, `client_auth`, `code_signing`, `email_protection`, `timestamping`, `ocsp_signing`, `smart_card_logon` |
-| `csr-path` | Conditional | The path to a pre-generated certificate signing request (CSR) file (e.g. `/etc/ssl/csr.pem`). See [Using a pre-generated CSR](#one-time-issuance-from-a-pre-generated-csr) |
+| `private-key-source` | Optional (omit to use `infisical`) | The system that makes the certificate's key pair: `infisical` or `local`. An empty value stops the agent at start. With `infisical`, Infisical makes the key and returns it with the certificate. With `local`, the agent makes the key on the machine and sends Infisical only a CSR, and the entry needs `attributes.common-name` or `attributes.alt-names` and `file-output.private-key.path`. Can't be combined with `csr`/`csr-path`. See [Keys made on the machine](#keys-made-on-the-machine) |
+| `csr-path` | Conditional | The path to a pre-generated certificate signing request (CSR) file (e.g. `/etc/ssl/csr.pem`). The file must be a regular file of at most 128 KiB that holds only a valid PEM CSR, or the agent refuses to start. The agent reads the file again at each issuance and renewal, so keep it in place. See [Renewal from a pre-generated CSR](#renewal-from-a-pre-generated-csr) |
 | `csr` | Conditional | The CSR content inline, as an alternative to `csr-path` |
-| `file-output.private-key.path` | Required unless using `csr-path`/`csr` | The path to store the private key |
-| `file-output.private-key.permission` | Optional (defaults to `0600`) | The octal file permissions for the private key file |
+| `file-output.private-key.path` | Required unless using `csr-path`/`csr` | The path to store the private key. With `private-key-source: local`, the agent writes the key it makes there as a PEM file in PKCS#8 format, and the agent refuses to start when another output path, of this entry or of another entry, is the same file |
+| `file-output.private-key.permission` | Optional (defaults to `0600`) | The octal file permissions for the private key file. With `private-key-source: local`, the agent also sets them on a key file that already exists, when it writes a new key and when it keeps the key on disk after a restart. If it can't set them on a key it keeps, for example because another user owns the file, it logs a warning. With `private-key-source: local`, a value that isn't an octal mode from `0000` to `0777` stops the agent at start |
 | `file-output.certificate.path` | Yes | The path to store the issued certificate |
 | `file-output.certificate.permission` | Optional (defaults to `0600`) | The octal file permissions for the certificate file (e.g. `0644`) |
 | `file-output.chain.path` | Optional | The path to store the certificate chain |
@@ -243,9 +244,14 @@ The agent waits `failure-retry-interval` between these attempts. After `max-fail
 
 | Failure | Agent behavior |
 | ------- | -------------- |
-| Infisical rejects a renewal because the certificate expired or was already renewed outside the agent | The next attempt issues a new certificate |
+| Infisical rejects a renewal because the certificate expired or was already renewed outside the agent | Runs the `on-failure` hook. The next attempt issues a new certificate |
 | The certificate expired before the agent renewed it, for example because the machine was asleep during the renewal window | Runs the `on-failure` hook, then issues a new certificate. If `renew-before-expiry` isn't set, the agent runs the hook and doesn't issue a new certificate |
 | The certificate is revoked | Runs the `on-failure` hook and stops managing the certificate |
+| While the agent runs, it can't prepare an issuance or renewal request, can't reach Infisical to send it, or Infisical refuses it. The agent can't prepare a request when it has no access token, can't make a key on the machine, or can't read a valid CSR from `csr-path` | Runs the `on-failure` hook after each failed attempt. The certificate and key already on disk stay in place |
+| The renewal the agent sends at start, for a certificate on disk within its renewal window, fails for one of the reasons in the previous row | Issues a new certificate at once, without running the `on-failure` hook. Runs the hook only if that issuance fails too |
+| The agent can't reach Infisical while a request waits for approval or an external CA | Logs the error and checks the request again later. The agent doesn't run the `on-failure` hook |
+| An approver rejects an issuance or renewal that waits for approval | Runs the `on-failure` hook. The next attempt sends a new request |
+| The agent restarts while an issuance or renewal of a certificate with a [key made on the machine](#keys-made-on-the-machine) waits for approval or an external CA | The agent no longer has the key for that request, so it sends a new request with a new key. In Infisical, [reject](/documentation/platform/pki/applications/approvals#reject-a-request) a request that was waiting for approval before the restart: if someone approves it, Infisical issues a certificate for a key that no longer exists. If an approval policy covers the new request, it waits for approval too, so approve that one. An external CA can still finish a request it already had, with a certificate for the lost key: leave that certificate unused, since the agent writes only a certificate for a key it holds |
 | An issuance request reaches Infisical, but the agent doesn't receive the response | The agent can't tell that Infisical issued a certificate, so the next attempt issues another one. The first certificate stays in Infisical |
 
 ## Example configurations
@@ -279,39 +285,6 @@ certificates:
       private-key:
         path: "/etc/ssl/private/api.example.com.key"
         permission: "0600"
-      certificate:
-        path: "/etc/ssl/certs/api.example.com.crt"
-        permission: "0644"
-      chain:
-        path: "/etc/ssl/certs/api.example.com.chain.crt"
-        permission: "0644"
-        omit-root: true
-```
-
-### One-time issuance from a pre-generated CSR
-
-Submits a pre-generated CSR to Infisical for signing. When `csr-path` is specified:
-
-- The `private-key` output is omitted because the key pair is generated and managed externally; only the CSR is submitted to Infisical for signing.
-- The agent can't auto-renew the certificate, since it doesn't hold the private key required to generate a new CSR.
-
-```yaml
-version: v2
-
-infisical:
-  address: "https://app.infisical.com"
-
-auth:
-  type: "universal-auth"
-  config:
-    client-id: "/etc/infisical/client-id" # Path to a file containing the client ID
-    client-secret: "/etc/infisical/client-secret" # Path to a file containing the client secret
-
-certificates:
-  - application-name: "web-services"
-    profile-name: "web-server"
-    csr-path: "/etc/ssl/requests/api.csr"
-    file-output:
       certificate:
         path: "/etc/ssl/certs/api.example.com.crt"
         permission: "0644"
@@ -368,6 +341,110 @@ certificates:
         timeout: 30
 ```
 
+### Keys made on the machine
+
+With `private-key-source: local`, the private key never leaves the machine. At each renewal, the agent makes a new key pair and renews the certificate from a CSR for the new key. It writes the new key and the new certificate only after Infisical returns the certificate.
+
+<Note>
+  This example and [Renewal from a pre-generated CSR](#renewal-from-a-pre-generated-csr) send Infisical a CSR. Both need the following:
+
+  - A certificate profile whose issuer can issue and renew from a CSR (see [Availability by issuer](/documentation/platform/pki/applications/certificate-renewal#availability-by-issuer))
+  - A `key-algorithm` and `ttl` that both the profile's [certificate policy](/documentation/platform/pki/settings/policies) and its issuer accept, since some issuers, such as [GoDaddy](/documentation/platform/pki/ca/godaddy) and [ZeroSSL](/documentation/platform/pki/ca/zerossl), accept only some of them
+  - Permission to edit the certificate, because Infisical counts a renewal from a CSR as an edit (the Admin and Operator [Application roles](/documentation/platform/pki/applications/overview#application-roles) include it)
+  - [Auto-renewal](/documentation/platform/pki/applications/enrollment-methods/api) turned off for these certificates, because the agent renews them
+
+  If your configuration uses `version: v1`, the machine identity's project role needs the **Edit** permission on certificates, or Infisical refuses the renewal. A renewal from a CSR can also wait for approval: [Renewals](/documentation/platform/pki/applications/approvals#renewals) explains which approval policy applies and when machine identities bypass it.
+</Note>
+
+Add `private-key-source: "local"` to an entry in the `certificates` list of your [configuration file](#configuration-file):
+
+```yaml
+certificates:
+  - application-name: "web-services"
+    profile-name: "web-server"
+    private-key-source: "local"
+    attributes:
+      common-name: "api.example.com"
+      key-algorithm: "EC_prime256v1"
+      ttl: "30d"
+    lifecycle:
+      renew-before-expiry: "14d"
+    file-output:
+      private-key:
+        path: "/etc/ssl/private/api.example.com.key"
+      certificate:
+        path: "/etc/ssl/certs/api.example.com.crt"
+```
+
+- The CSR carries `common-name`, `alt-names`, `key-usages` and `extended-key-usages`
+- Set a `key-algorithm` that the profile's [certificate policy](/documentation/platform/pki/settings/policies) allows (without one, the agent makes an `RSA_2048` key, not the profile's default)
+
+To move an entry whose key Infisical makes to keys made on the machine:
+
+<Steps>
+  <Step>
+    If a service reads the key through its group, set `file-output.private-key.permission`, such as `"0640"`, because the agent gives the key file `0600` by default.
+  </Step>
+  <Step>
+    Plan how each service that uses the key reloads. Either set an `on-issuance` [hook](#post-event-hooks) that reloads it, because the agent runs `on-issuance` for the new certificate, not `on-renewal`, or reload it by hand after the agent writes the new certificate and key, which can be well after the restart when the request waits for approval or an external CA.
+  </Step>
+  <Step>
+    Add `private-key-source: local` to the entry and restart the agent, which then requests a new certificate with a new key.
+  </Step>
+  <Step>
+    Check that each service presents the new certificate, then [retire the previous certificate](/documentation/platform/pki/concepts/certificate-lifecycle#retirement).
+  </Step>
+</Steps>
+
+Switching doesn't delete the previous certificate or the private key Infisical made for it. Infisical keeps them until you delete the certificate, or until [certificate cleanup](/documentation/platform/pki/settings/certificate-cleanup) deletes it after it expires.
+
+### Renewal from a pre-generated CSR
+
+If you make the key pair and CSR yourself, set `csr-path` and leave out `file-output.private-key`. The agent sends the CSR to Infisical, and this example writes only the certificate. To write the chain too, add `file-output.chain.path` or use a [full-chain certificate file](#full-chain-certificate-file). The key stays wherever you made it. It needs the same [issuer and permission](#keys-made-on-the-machine) as keys made on the machine.
+
+```yaml
+certificates:
+  - application-name: "web-services"
+    profile-name: "web-server"
+    csr-path: "/etc/ssl/requests/api.csr"
+    attributes:
+      ttl: "30d"
+    lifecycle:
+      renew-before-expiry: "14d"
+    file-output:
+      certificate:
+        path: "/etc/ssl/certs/api.example.com.crt"
+```
+
+- The agent renews the certificate for the key in the CSR file at the time it sends the renewal
+- Without `lifecycle.renew-before-expiry`, the agent doesn't renew the certificate (on restart, it keeps the certificate only under the conditions in [`cert-manager agent`](/cli/reference#cert-manager-agent), which include an unchanged CSR)
+- If the CSR file is missing or invalid when a renewal is due, the agent [retries the renewal and runs `on-failure` after each failed attempt](#recovery-by-failure-type), and keeps the certificate already on disk, until you put a valid CSR file back
+
+To move to a new key:
+
+<Steps>
+  <Step>
+    Make a new key pair and CSR, and keep the new key where the service doesn't read it yet.
+  </Step>
+  <Step>
+    Set both the `on-issuance` and `on-renewal` [hooks](#post-event-hooks) to put in place the key that matches the certificate the agent wrote, then reload the service.
+  </Step>
+  <Step>
+    Load the new hooks and the new CSR, because the agent reads its config only at start. Pick when the agent switches to the new key:
+
+    <Tabs>
+      <Tab title="At the next renewal">
+        Restart the agent before the renewal window opens. Once it is running, replace the file at `csr-path` with the new CSR. The agent sends it at the next renewal. If the agent restarts before then, such as after a reboot, it issues a new certificate for the new key at once and runs `on-issuance`, not `on-renewal`.
+      </Tab>
+      <Tab title="Now">
+        Use this when you want the new key now, or when the renewal window is already open. Stop the agent, replace the file at `csr-path`, then start the agent. It issues a new certificate for the new key and runs `on-issuance`, not `on-renewal`.
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+If you restart the agent inside the renewal window before you replace the file, it can renew at once with the previous CSR, and the new key waits for the next renewal. A renewal that was already waiting for approval or an external CA when you replaced the file still returns a certificate for the previous key, so the hooks have to check which key the certificate is for.
+
 ### Full-chain certificate file
 
 Some web servers and proxies, such as NGINX, expect the certificate and its intermediate chain in one file. With `combine-certificate-chain: true`, the agent writes the certificate followed by the chain to `certificate.path` on issuance and on every renewal. No concatenation script is needed.
@@ -416,7 +493,7 @@ Use this when the certificate's lifecycle is managed in Infisical (for example, 
 
 This is also how several machines share one certificate. Ten web servers terminating TLS for `*.example.com` can point at the same `certificate-id` and serve the same wildcard certificate, instead of each issuing its own. Nothing reaches the certificate authority, and your inventory doesn't grow with the fleet.
 
-`certificate-id` replaces the fields that describe a new certificate. Combining it with `application-name`, `profile-name`, `attributes`, `csr` or `csr-path` is rejected when the agent starts, rather than silently ignored.
+`certificate-id` replaces the fields that describe a new certificate. Combining it with `application-name`, `profile-name`, `attributes`, `csr`, `csr-path`, or `private-key-source` is rejected when the agent starts, rather than silently ignored.
 
 <Note>
   The machine identity the agent authenticates as needs permission to read the certificate you point it at. Without it, the agent reports the authorization failure and leaves any files it has already written untouched.
