@@ -6,6 +6,7 @@ import { dynamicSecretProviderRegistry } from "@app/components/dynamic-secrets";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  AccessRestrictedNotice,
   Alert,
   AlertAction,
   AlertDescription,
@@ -45,7 +46,11 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/context";
+import {
+  ProjectPermissionDynamicSecretActions,
+  ProjectPermissionSub,
+  useProjectPermission
+} from "@app/context";
 import { usePopUp } from "@app/hooks";
 import { useGetDynamicSecretLeases, useRevokeDynamicSecretLease } from "@app/hooks/api";
 import { TDynamicSecret } from "@app/hooks/api/dynamicSecret/types";
@@ -78,6 +83,14 @@ export const DynamicSecretLease = ({
     "deleteSecret",
     "renewSecret"
   ] as const);
+  const { permission } = useProjectPermission();
+  const permissionSubject = subject(ProjectPermissionSub.DynamicSecrets, {
+    environment,
+    secretPath,
+    metadata: dynamicSecret.metadata
+  });
+  // someone who only manages user credentials can open this to see an OAuth 2.0 dynamic secret's users
+  const canLease = permission.can(ProjectPermissionDynamicSecretActions.Lease, permissionSubject);
   const { isAuthorizationCode, isResolving: isResolvingGrantType } = useIsOAuth2AuthorizationCode({
     dynamicSecret,
     projectSlug,
@@ -94,7 +107,7 @@ export const DynamicSecretLease = ({
     environmentSlug: environment,
     path: secretPath,
     dynamicSecretName,
-    enabled: !isResolvingGrantType && !isAuthorizationCode
+    enabled: canLease && !isResolvingGrantType && !isAuthorizationCode
   });
 
   const deleteDynamicSecretLease = useRevokeDynamicSecretLease();
@@ -131,12 +144,6 @@ export const DynamicSecretLease = ({
     handleDynamicSecretDeleteLease().catch(() => undefined);
   };
 
-  const permissionSubject = subject(ProjectPermissionSub.DynamicSecrets, {
-    environment,
-    secretPath,
-    metadata: dynamicSecret.metadata
-  });
-
   if (isAuthorizationCode) {
     return (
       <DynamicSecretOAuthConnections
@@ -147,6 +154,14 @@ export const DynamicSecretLease = ({
         onClickNewLease={onClickNewLease}
         onClose={onClose}
       />
+    );
+  }
+
+  if (!canLease && !isResolvingGrantType) {
+    return (
+      <DialogBody>
+        <AccessRestrictedNotice description="Your role doesn't include permission to lease this dynamic secret." />
+      </DialogBody>
     );
   }
 

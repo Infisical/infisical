@@ -225,7 +225,7 @@ export function DynamicSecretActions({
         entry={leaseTarget}
         provider={leaseProvider}
         leases={leases}
-        loading={isResolvingGrantType || leaseQuery.isPending}
+        loading={isResolvingGrantType || (!leaseBlock && leaseQuery.isPending)}
         onClose={onClose}
         onProvision={provision}
         onRenew={(leaseId, ttl) => {

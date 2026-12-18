@@ -1,6 +1,7 @@
 import { Controller, useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
+import { DYNAMIC_SECRET_OAUTH_CALLBACK_PATH } from "@app/components/dynamic-secrets/oauthConnection";
 import { Button, Field, FieldError, FieldLabel, IconButton, Input } from "@app/components/v3";
 import {
   DynamicSecretProviders,
@@ -47,7 +48,7 @@ const getConnectionFields = (
       type: "select",
       label: "Grant Type",
       description: isAuthorizationCode
-        ? "Each user connects their own account once and gets tokens that act as them."
+        ? `Each user connects their own account once and gets tokens that act as them. In the OAuth app, register ${window.location.origin}${DYNAMIC_SECRET_OAUTH_CALLBACK_PATH} as a redirect URI and allow it to issue refresh tokens (some providers call this offline access).`
         : "Each lease requests a new access token for the client itself.",
       options: [
         { label: "Client Credentials", value: OAuth2GrantType.ClientCredentials },

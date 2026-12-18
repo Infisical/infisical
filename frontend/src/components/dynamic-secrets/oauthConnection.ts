@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// keep in sync with DYNAMIC_SECRET_OAUTH_CALLBACK_PATH in the backend, which sends it to providers as the redirect URI
+export const DYNAMIC_SECRET_OAUTH_CALLBACK_PATH = "/dynamic-secrets/oauth/callback";
+
 // Provider text is cut to what the API accepts rather than dropped, so the provider's explanation still shows.
 const providerText = (max: number) =>
   z
