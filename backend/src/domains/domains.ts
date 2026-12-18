@@ -161,20 +161,24 @@ const buildKmsCore = async ({
 
 // KMS Core for migrations and seed scripts. Every query runs on `db` (in a migration, its own transaction) and only
 // the root key loads, since historical migrations predate rotation state. HSM counts as entitled: the license isn't
-// read yet.
+// read yet. A script that decrypts legacy rows (project bots, server-held private keys) against a current database
+// passes withRotationState, which loads rotation state as a server boot does, so those rows open with the key
+// snapshot the server uses instead of whatever ENCRYPTION_KEY the script was given.
 export const startStandaloneKmsCore = async ({
   db,
-  envConfig
+  envConfig,
+  withRotationState = false
 }: {
   db: Knex;
   envConfig: TKmsCoreEnvConfig;
+  withRotationState?: boolean;
 }): Promise<KmsCoreModule> => {
   const { kmsCore } = await buildKmsCore({
     db,
     readKnex: () => db,
     envConfig,
     isHsmEntitled: () => true,
-    skipRotationState: true
+    skipRotationState: !withRotationState
   });
   return kmsCore;
 };

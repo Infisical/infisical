@@ -432,6 +432,11 @@ const envSchema = z
       .describe(
         "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
       ),
+    LEGACY_PROJECT_MIGRATION_ENABLED: zodStrBool
+      .default("false")
+      .describe(
+        "Upgrades legacy end-to-end encrypted (V1 and V2) Secrets Management projects that the server can decrypt to the current architecture, checking for them every six hours"
+      ),
     SECRET_SIZE_LIMIT_MODE: z
       .enum(["off", "observe", "enforce"])
       .default("off")
