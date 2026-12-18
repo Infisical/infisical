@@ -18,28 +18,18 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
-import {
-  displayHostPattern,
-  SERVICE_TYPE_LABELS
-} from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   ORG_CONNECTION_LABELS,
   OrgConnection,
   orgConnectionOf,
   orgConnectionReasonOf
 } from "@app/components/agent-vault/serviceConnection";
-import {
-  AgentVaultCredentialType,
-  AgentVaultOauthStatus,
-  AgentVaultServiceType,
-  AgentVaultVariableScope
-} from "@app/hooks/api/agentVault/enums";
+import { AgentVaultCredentialType, AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultBundleRef,
   TAgentVaultDirectGrantCounts,
@@ -49,17 +39,7 @@ import type {
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { targetOf } from "./agent-vault-utils";
-import { OAuthStatusBadge } from "./service-oauth";
-import {
-  AppAvailabilityBadge,
-  BadgeList,
-  DateCell,
-  descriptionLine,
-  ServiceNameCell,
-  serviceMedia,
-  useFittingCount
-} from "./shared";
+import { AppAvailabilityBadge, BadgeList, ServiceNameCell, serviceMedia } from "./shared";
 
 import css from "./resources.module.css";
 
@@ -110,103 +90,6 @@ const AccessCell = ({ service }: { service: TListedService }) => {
         </Badge>
       ))}
     </Inline>
-  );
-};
-
-// Hosts that would be cut off move into "+N"; the first always shows, truncated only when it alone is too long.
-const HostList = ({ hosts }: { hosts: string[] }) => {
-  const { rowRef, measureRef, count } = useFittingCount(false, hosts.length, hosts);
-  const shown = hosts.slice(0, count).join(", ");
-  const hidden = hosts.slice(count);
-  return (
-    <Inline ref={rowRef} gap={8} align="center" wrap={false} className={css.fitRow}>
-      <Meta mono truncate title={hosts.join(", ")}>
-        {shown}
-      </Meta>
-      {hidden.length > 0 && (
-        <InlineItem shrink={false}>
-          <Tooltip content={hidden.join(", ")}>
-            <Meta tabIndex={0}>+{hidden.length}</Meta>
-          </Tooltip>
-        </InlineItem>
-      )}
-      <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
-        {hosts.map((host, index) => (
-          <Meta key={host} mono>
-            {index < hosts.length - 1 ? `${host},` : host}
-          </Meta>
-        ))}
-        <Meta>+{hosts.length}</Meta>
-      </div>
-    </Inline>
-  );
-};
-
-const Target = ({ service }: { service: TAgentVaultService }) => {
-  if (service.type === AgentVaultServiceType.Http) {
-    return <HostList hosts={displayHostPattern(service.hostPattern).split(", ")} />;
-  }
-  const target =
-    service.type === AgentVaultServiceType.Mcp
-      ? service.serverUrl.replace(/^https:\/\//i, "")
-      : targetOf(service);
-  return (
-    <Meta mono title={targetOf(service)}>
-      {target}
-    </Meta>
-  );
-};
-
-const SetupBadge = ({
-  service,
-  onSetUp
-}: {
-  service: TAgentVaultService;
-  onSetUp: (service: TAgentVaultService) => void;
-}) => {
-  const { personalValues } = service;
-  if (!personalValues) return null;
-  const isMissingScopes = personalValues.fields.some(
-    (field) => field.oauth?.status === AgentVaultOauthStatus.NeedsAdditionalScopes
-  );
-  const needsAttention = !personalValues.isConfigured || isMissingScopes;
-  let label = "Configured";
-  if (!personalValues.isConfigured) label = "Requires setup";
-  else if (isMissingScopes) label = "Missing scopes";
-  return (
-    <Badge
-      tone={needsAttention ? "warn" : "soft"}
-      icon={needsAttention ? "alert" : "check-c"}
-      asChild
-    >
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          onSetUp(service);
-        }}
-      >
-        {label}
-      </button>
-    </Badge>
-  );
-};
-
-const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
-  const { credential } = service;
-  if (
-    credential.type !== AgentVaultCredentialType.OAuth ||
-    !credential.status ||
-    credential.status === AgentVaultOauthStatus.Connected
-  )
-    return null;
-  if (!credential.variable) return <OAuthStatusBadge status={credential.status} />;
-  return (
-    <TooltipText
-      content={`Uses the ${credential.variable.key} variable. Authorize it on the Variables page.`}
-    >
-      <OAuthStatusBadge status={credential.status} />
-    </TooltipText>
   );
 };
 
@@ -307,8 +190,6 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp,
-  showsSetupBadge = false,
   marksAppAvailability = false,
   onManageAccess,
   onOpen
@@ -323,14 +204,9 @@ export const ServicesTable = ({
   empty: ReactNode;
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
-  // Lets the caller set up their own values for a service from its row menu.
-  onSetUp?: (service: TAgentVaultService) => void;
-  // Also shows the caller's own setup on each row. The all-services view leaves it off, so an admin's setup doesn't
-  // read as a problem with the service; their own Services page shows it.
-  showsSetupBadge?: boolean;
   /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
-  // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
+  // Set for whoever can grant a service on its own.
   onManageAccess?: (service: TListedService) => void;
   // Opens a service's details and access when its row is clicked. Without it, rows don't open.
   onOpen?: (service: TListedService) => void;
@@ -339,61 +215,10 @@ export const ServicesTable = ({
   const deleteService = resources.useDeleteService(projectId);
   const removeService = resources.useRemoveAccessBundleService(projectId);
   const [removing, setRemoving] = useState<TListedService>();
+  // On a bundle's page a row leaves the bundle rather than deleting the service.
   const isBundle = Boolean(accessBundleId);
-  const manageAccess = isBundle ? undefined : onManageAccess;
 
-  const renderNameBadges = (service: TListedService) => (
-    <>
-      <OAuthAttention service={service} />
-      {onSetUp && showsSetupBadge && <SetupBadge service={service} onSetUp={onSetUp} />}
-      {marksAppAvailability && <AppAvailabilityBadge service={service} />}
-    </>
-  );
-
-  const bundleColumns: DataTableColumn<TListedService>[] = [
-    {
-      id: "name",
-      header: "Name",
-      primary: true,
-      sortable: true,
-      grow: true,
-      minWidth: 240,
-      text: (service) => service.name,
-      media: serviceMedia,
-      render: (service) => (
-        <span title={service.name} className={css.name}>
-          {service.name}
-        </span>
-      ),
-      secondary: (service) => descriptionLine(service.description),
-      badges: renderNameBadges
-    },
-    {
-      id: "type",
-      header: "Type",
-      sortable: true,
-      width: 112,
-      dropFirst: true,
-      render: (service) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
-    },
-    {
-      id: "target",
-      header: "Target",
-      sortable: true,
-      width: 240,
-      render: (service) => <Target service={service} />
-    },
-    {
-      id: "createdAt",
-      header: "Created",
-      sortable: true,
-      width: 128,
-      dropFirst: true,
-      render: (service) => <DateCell value={service.createdAt} />
-    }
-  ];
-
-  const allColumns: DataTableColumn<TListedService>[] = [
+  const columns: DataTableColumn<TListedService>[] = [
     {
       id: "name",
       header: "Service",
@@ -431,42 +256,21 @@ export const ServicesTable = ({
     }
   ];
 
-  const columns = isBundle ? bundleColumns : allColumns;
-
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
-    inline: canManage
-      ? [
-          {
-            label: "Edit service",
-            icon: "pencil",
-            onSelect: onEdit
-          }
-        ]
-      : undefined,
-    menuDisabledReason: (service) =>
-      canManage || (onSetUp && service.personalValues) || manageAccess
-        ? undefined
-        : "Only admins can change services",
+    menuDisabledReason: () =>
+      canManage || onManageAccess ? undefined : "Only admins can change services",
     renderMenu: (service) => (
       <>
-        {onSetUp && service.personalValues && (
-          <DropdownMenuItem onSelect={() => onSetUp(service)}>
-            <Icon name="key" />
-            {service.personalValues.isConfigured
-              ? "Update my personal values"
-              : "Set up my personal values"}
-          </DropdownMenuItem>
-        )}
-        {manageAccess && (
-          <DropdownMenuItem onSelect={() => manageAccess(service)}>
+        {onManageAccess && (
+          <DropdownMenuItem onSelect={() => onManageAccess(service)}>
             <Icon name="users" />
             Manage access
           </DropdownMenuItem>
         )}
         {canManage && (
           <>
-            {(service.personalValues || manageAccess) && <DropdownMenuSeparator />}
+            {onManageAccess && <DropdownMenuSeparator />}
             <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(service)}>
               {isBundle ? <Icon icon={UnlinkIcon} /> : <Icon name="trash" />}
               {isBundle ? "Remove from bundle" : "Delete service"}

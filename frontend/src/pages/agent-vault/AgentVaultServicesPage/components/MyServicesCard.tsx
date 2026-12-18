@@ -1,4 +1,4 @@
-import { Fragment, ReactNode } from "react";
+import { ReactNode } from "react";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -22,7 +22,6 @@ import {
   ServiceConnection,
   serviceConnectionOf,
   serviceTargetText,
-  signedInAsOf,
   UNAVAILABLE_REASON
 } from "@app/components/agent-vault/serviceConnection";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
@@ -158,14 +157,10 @@ const ConnectionCell = ({
   );
 };
 
-type TGroup = { id: string; label: string; services: TAgentVaultService[]; count?: number };
-
 type Props = {
-  // A count is left out when the page can't give an exact one.
-  connected: { services: TAgentVaultService[]; count?: number };
-  notConnected: { services: TAgentVaultService[]; count?: number };
-  // Off when a filter leaves one group, whose header would only repeat the filter.
-  grouped: boolean;
+  services: TAgentVaultService[];
+  // Left out when the page can't give exact counts.
+  counts?: { connected: number; total: number };
   search: string;
   onSearchChange: (search: string) => void;
   // Filters the page owns, shown beside the search.
@@ -175,7 +170,7 @@ type Props = {
   isPending: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty list.
   onRetryLoad?: () => void;
-  // Shown under the rows, such as a note that a group was cut off.
+  // Shown under the rows, such as a note that the list was cut off.
   footnote?: ReactNode;
   signIn?: TActiveSignIn;
   // Connect, Reconnect and Missing Scopes: an OAuth service can go straight to its sign-in.
@@ -184,13 +179,14 @@ type Props = {
   onManageConnection: (service: TAgentVaultService) => void;
   // Set once an MCP gateway has connected, so the MCP services apps can't use through it say so.
   marksAppAvailability?: boolean;
+  // What an empty, unfiltered list says, when it isn't the caller's whole grant.
+  emptyText?: { title: string; description: string };
 };
 
-// The services granted to the caller, grouped by whether their sessions can use them yet.
+// The services granted to the caller, with whether their sessions can use each one yet.
 export const MyServicesCard = ({
-  connected,
-  notConnected,
-  grouped,
+  services,
+  counts,
   search,
   onSearchChange,
   filters,
@@ -201,23 +197,22 @@ export const MyServicesCard = ({
   signIn,
   onConnect,
   onManageConnection,
-  marksAppAvailability = false
+  marksAppAvailability = false,
+  emptyText = {
+    title: "No services granted to you",
+    description:
+      "Ask an admin to grant you the services you need, directly or through an access bundle."
+  }
 }: Props) => {
-  const groups: TGroup[] = [
-    { id: "connected", label: "Connected", ...connected },
-    { id: "not-connected", label: "Not Connected", ...notConnected }
-  ].filter((group) => group.services.length > 0);
-  const columnCount = 4;
-  const needsCaller = notConnected.services.some(
-    (service) => serviceConnectionOf(service) !== ServiceConnection.Unavailable
+  const columnCount = 3;
+  const needsCaller = services.some((service) =>
+    [ServiceConnection.NotConnected, ServiceConnection.NeedsReconnect].includes(
+      serviceConnectionOf(service)
+    )
   );
   let description = "Connect each service to let your sessions use it.";
-  const total =
-    connected.count === undefined || notConnected.count === undefined
-      ? undefined
-      : connected.count + notConnected.count;
-  if (!isPending && !onRetryLoad && total)
-    description = `${connected.count} of ${total} connected.${
+  if (!isPending && !onRetryLoad && counts?.total)
+    description = `${counts.connected} of ${counts.total} connected.${
       needsCaller ? " Connect the rest to let your sessions use them." : ""
     }`;
 
@@ -231,7 +226,7 @@ export const MyServicesCard = ({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
 
-      {(connected.services.length + notConnected.services.length > 0 || isFiltered) && (
+      {(services.length > 0 || isFiltered) && (
         <CardContent className="flex gap-2">
           <InputGroup>
             <InputGroupAddon>
@@ -261,23 +256,21 @@ export const MyServicesCard = ({
           </Empty>
         </CardContent>
       )}
-      {!onRetryLoad && !isPending && groups.length === 0 && (
+      {!onRetryLoad && !isPending && services.length === 0 && (
         <CardContent>
           <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>
-                {isFiltered ? "No services match your search" : "No services granted to you"}
+                {isFiltered ? "No services match your search" : emptyText.title}
               </EmptyTitle>
               <EmptyDescription>
-                {isFiltered
-                  ? "Try a different search term or filter."
-                  : "Ask an admin to grant you the services you need, directly or through an access bundle."}
+                {isFiltered ? "Try a different search term or filter." : emptyText.description}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         </CardContent>
       )}
-      {!onRetryLoad && (isPending || groups.length > 0) && (
+      {!onRetryLoad && (isPending || services.length > 0) && (
         <Table>
           <TableHeader>
             <TableRow>
@@ -285,7 +278,6 @@ export const MyServicesCard = ({
                 Service
               </TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Credential</TableHead>
               <TableHead variant="action" />
             </TableRow>
           </TableHeader>
@@ -304,94 +296,59 @@ export const MyServicesCard = ({
                 </TableRow>
               ))}
             {!isPending &&
-              groups.map((group) => (
-                <Fragment key={group.id}>
-                  {grouped && (
-                    <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={columnCount} className="bg-container-hover">
-                        <span className="text-sm font-medium">{group.label}</span>
-                        {group.count !== undefined && (
-                          <span className="ml-2 text-sm text-muted">{group.count}</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {group.services.map((service) => {
-                    const signedInAs = signedInAsOf(service);
-                    return (
-                      <TableRow key={service.id}>
-                        <TableCell isTruncatable className="min-w-64">
-                          <div className="flex items-center gap-2">
-                            <ServiceIcon
-                              hostPattern={hostPatternOf(service)}
-                              serviceType={service.type}
-                            />
-                            <span className="truncate" title={service.description ?? service.name}>
-                              {service.name}
+              services.map((service) => (
+                <TableRow key={service.id}>
+                  <TableCell isTruncatable className="min-w-64">
+                    <div className="flex items-center gap-2">
+                      <ServiceIcon
+                        hostPattern={hostPatternOf(service)}
+                        serviceType={service.type}
+                      />
+                      <span className="truncate" title={service.description ?? service.name}>
+                        {service.name}
+                      </span>
+                      {marksAppAvailability && mcpAppUnavailableReason(service) && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="shrink-0">
+                              <Badge variant="neutral">{MCP_APP_UNAVAILABLE_LABEL}</Badge>
                             </span>
-                            {marksAppAvailability && mcpAppUnavailableReason(service) && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="shrink-0">
-                                    <Badge variant="neutral">{MCP_APP_UNAVAILABLE_LABEL}</Badge>
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent className="max-w-xs">
-                                  {mcpAppUnavailableReason(service)} Apps connected through an MCP
-                                  gateway can&apos;t use it yet.
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-                            <span
-                              className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
-                              title={serviceTargetText(service)}
-                            >
-                              {serviceTargetText(service)}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <ConnectionCell service={service} signIn={signIn} onConnect={onConnect} />
-                        </TableCell>
-                        <TableCell>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span
-                                className={signedInAs.shared ? "text-sm text-muted" : "text-sm"}
-                              >
-                                {signedInAs.label}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-xs">
-                              {signedInAs.reason}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TableCell>
-                        <TableCell variant="action">
-                          {hasOwnConnection(service) && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <IconButton
-                                  variant="ghost"
-                                  size="xs"
-                                  aria-label="Open service actions"
-                                >
-                                  <MoreHorizontalIcon />
-                                </IconButton>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent sideOffset={2} align="end">
-                                <DropdownMenuItem onClick={() => onManageConnection(service)}>
-                                  <KeyIcon />
-                                  Manage My Connection
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </Fragment>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                            {mcpAppUnavailableReason(service)} Apps connected through an MCP gateway
+                            can&apos;t use it yet.
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <span
+                        className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
+                        title={serviceTargetText(service)}
+                      >
+                        {serviceTargetText(service)}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <ConnectionCell service={service} signIn={signIn} onConnect={onConnect} />
+                  </TableCell>
+                  <TableCell variant="action">
+                    {hasOwnConnection(service) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton variant="ghost" size="xs" aria-label="Open service actions">
+                            <MoreHorizontalIcon />
+                          </IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent sideOffset={2} align="end">
+                          <DropdownMenuItem onClick={() => onManageConnection(service)}>
+                            <KeyIcon />
+                            Manage My Connection
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </TableCell>
+                </TableRow>
               ))}
           </TableBody>
         </Table>

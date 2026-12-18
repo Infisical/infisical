@@ -46,7 +46,10 @@ import {
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
+import {
+  canManageAgentVaultAccessBundles,
+  canManageAgentVaultServices
+} from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultGrantTargetType, AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
@@ -61,8 +64,11 @@ import { CreateSessionSheet } from "../AgentVaultSessionsPage/create-session-she
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AddBundleServicesDialog, AddBundleSkillsDialog } from "../resources/add-to-bundle-dialogs";
 import { targetOf, AgentVaultDocs } from "../resources/agent-vault-utils";
+import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
+import { MyServicesTable, useConnectService } from "../resources/my-services-table";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
+import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
 import { descriptionLine } from "../resources/shared";
@@ -75,14 +81,8 @@ const route = v4Path(
 );
 const listRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles");
 
-type TSort = { columnId: string; direction: "asc" | "desc" };
-
-const COMPARE: Record<string, (a: TAgentVaultService, b: TAgentVaultService) => number> = {
-  name: (a, b) => a.name.localeCompare(b.name),
-  type: (a, b) => a.type.localeCompare(b.type),
-  target: (a, b) => targetOf(a).localeCompare(targetOf(b)),
-  createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-};
+// The Services page's tables sort by name, so this one does too.
+const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 
 const ReadyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { data } = useV4Adapter("agentVault").useSessions(
@@ -272,40 +272,54 @@ const AccessBundleDetail = ({
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate({ from: route });
   const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
+  const { selectedTab } = useSearch({ from: route });
+  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
   const canReadSkills = permission.can(
     ProjectPermissionAgentVaultSkillActions.Read,
     ProjectPermissionSub.AgentVaultSkills
   );
-  const canCreateSkills = permission.can(
-    ProjectPermissionAgentVaultSkillActions.Create,
-    ProjectPermissionSub.AgentVaultSkills
-  );
-  const canEditSkills = permission.can(
-    ProjectPermissionAgentVaultSkillActions.Edit,
-    ProjectPermissionSub.AgentVaultSkills
-  );
-  const canDeleteSkills = permission.can(
-    ProjectPermissionAgentVaultSkillActions.Delete,
-    ProjectPermissionSub.AgentVaultSkills
-  );
-  const canEditBundle = permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Edit,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  );
-  const canDeleteBundle = permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.Delete,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  );
-  const canManageBundleMembers = permission.can(
-    ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-    ProjectPermissionSub.AgentVaultAccessBundles
-  );
+  // Changing the bundle and its skills belongs to the All view. The caller's own view is for using the bundle: starting
+  // a session and setting up their own values.
+  const canCreateSkills =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultSkillActions.Create,
+      ProjectPermissionSub.AgentVaultSkills
+    );
+  const canEditSkills =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultSkillActions.Edit,
+      ProjectPermissionSub.AgentVaultSkills
+    );
+  const canDeleteSkills =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultSkillActions.Delete,
+      ProjectPermissionSub.AgentVaultSkills
+    );
+  const canEditBundle =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      ProjectPermissionSub.AgentVaultAccessBundles
+    );
+  const canDeleteBundle =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultAccessBundleActions.Delete,
+      ProjectPermissionSub.AgentVaultAccessBundles
+    );
+  const canManageBundleMembers =
+    isAll &&
+    permission.can(
+      ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      ProjectPermissionSub.AgentVaultAccessBundles
+    );
   const canReadAnySession = permission.can(
     ProjectPermissionAgentVaultSessionActions.ReadAny,
     ProjectPermissionSub.AgentVaultSessions
   );
-  const { selectedTab } = useSearch({ from: route });
-  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
   const listLink = {
     to: listRoute,
     params: { orgId, projectId },
@@ -314,16 +328,15 @@ const AccessBundleDetail = ({
   const { id: skillId, openSheet, closeSheet } = useAgentVaultSheetState("skillId");
   const { data: accessBundle, isPending } = resources.useAccessBundle(projectId, accessBundleId);
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<TSort>({
-    columnId: "createdAt",
-    direction: "desc"
-  });
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [managing, setManaging] = useState(false);
   const [addingService, setAddingService] = useState(false);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
+  const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
+  const { connect, signIn, settingUp, setSettingUp } = useConnectService(projectId);
+  const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
   const [isStartingSession, setIsStartingSession] = useState(false);
   useAgentVaultCreateIntent(() => setSheet({}), canEditBundle && Boolean(accessBundle));
 
@@ -340,7 +353,7 @@ const AccessBundleDetail = ({
         SERVICE_TYPE_LABELS[service.type]
       ].some((text) => text.toLowerCase().includes(term))
     );
-    const ordered = [...filtered].sort(COMPARE[sort.columnId] ?? COMPARE.createdAt);
+    const ordered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
     return sort.direction === "asc" ? ordered : ordered.reverse();
   }, [accessBundle, search, sort]);
 
@@ -371,6 +384,25 @@ const AccessBundleDetail = ({
       </>
     );
 
+  const servicesEmpty =
+    accessBundle.services.length > 0 ? (
+      <NoResultsState onClear={() => setSearch("")} />
+    ) : (
+      <EmptyState
+        size="sm"
+        media="bare"
+        icon="proxy"
+        title="No services yet"
+        description="Add services to give this bundle access to external hosts."
+        actions={
+          canEditBundle ? (
+            <Button variant="outline" size="sm" icon="plus" onClick={() => setAddingService(true)}>
+              Add services
+            </Button>
+          ) : undefined
+        }
+      />
+    );
   const needsSetup = accessBundle.services.filter(
     (service) => service.personalValues && !service.personalValues.isConfigured
   );
@@ -393,9 +425,11 @@ const AccessBundleDetail = ({
             actions={
               <Inline gap={8} wrap={false}>
                 {/* Only a bundle the caller reaches opens here, so they can always start a session from it. */}
-                <Button variant="outline" icon="plus" onClick={() => setIsStartingSession(true)}>
-                  Create session
-                </Button>
+                {!isAll && (
+                  <Button variant="outline" icon="plus" onClick={() => setIsStartingSession(true)}>
+                    Create session
+                  </Button>
+                )}
                 {(canManageBundleMembers || canEditBundle || canDeleteBundle) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -432,11 +466,11 @@ const AccessBundleDetail = ({
             }
           />
           <DetailLayout>
-            {needsSetup.length > 0 && (
+            {!isAll && needsSetup.length > 0 && (
               <Alert
                 tone="warn"
                 actions={
-                  <Button variant="outline" size="sm" onClick={() => setSettingUp(needsSetup[0])}>
+                  <Button variant="outline" size="sm" onClick={() => connect(needsSetup[0])}>
                     {`Set up ${needsSetup[0].name}`}
                   </Button>
                 }
@@ -444,7 +478,7 @@ const AccessBundleDetail = ({
                 {`${one ? `${needsSetup[0].name} requires` : `${needsSetup.length} services require`} your personal values. Sessions from this bundle can't reach ${one ? "it" : "them"} until you set ${one ? "it" : "them"} up.`}
               </Alert>
             )}
-            {canReadAnySession && accessBundle.services.length > 0 && (
+            {!isAll && canReadAnySession && accessBundle.services.length > 0 && (
               <ReadyAlert orgId={orgId} projectId={projectId} />
             )}
             <Card
@@ -469,43 +503,38 @@ const AccessBundleDetail = ({
                 </Inline>
               }
             >
-              <ServicesTable
-                projectId={projectId}
-                accessBundleId={accessBundle.id}
-                services={services}
-                canManage={canEditBundle}
-                loading={false}
-                sort={sort}
-                onSortChange={setSort}
-                empty={
-                  accessBundle.services.length > 0 ? (
-                    <NoResultsState onClear={() => setSearch("")} />
-                  ) : (
-                    <EmptyState
-                      size="sm"
-                      media="bare"
-                      icon="proxy"
-                      title="No services yet"
-                      description="Add services to give this bundle access to external hosts."
-                      actions={
-                        canEditBundle ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon="plus"
-                            onClick={() => setAddingService(true)}
-                          >
-                            Add services
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  )
-                }
-                onEdit={(service) => setSheet({ service })}
-                onSetUp={setSettingUp}
-                showsSetupBadge
-              />
+              {isAll ? (
+                <ServicesTable
+                  projectId={projectId}
+                  accessBundleId={accessBundle.id}
+                  services={services}
+                  canManage={canEditBundle}
+                  marksAppAvailability={mcpEndpoints.endpoints.length > 0}
+                  loading={false}
+                  sort={sort}
+                  onSortChange={(next) => setSort(next.columnId === "name" ? next : DEFAULT_SORT)}
+                  empty={servicesEmpty}
+                  onEdit={(service) => setSheet({ service })}
+                  onOpen={(service) => setOpened({ id: service.id })}
+                  onManageAccess={
+                    canManageBundleMembers
+                      ? (service) =>
+                          setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
+                      : undefined
+                  }
+                />
+              ) : (
+                <MyServicesTable
+                  services={services}
+                  canManage={canManageAgentVaultServices(permission)}
+                  marksAppAvailability={mcpEndpoints.endpoints.length > 0}
+                  loading={false}
+                  empty={servicesEmpty}
+                  signIn={signIn}
+                  onConnect={connect}
+                  onManageConnection={setSettingUp}
+                />
+              )}
             </Card>
             {canReadSkills && (
               <BundleSkills
@@ -536,6 +565,23 @@ const AccessBundleDetail = ({
           accessBundleId={accessBundle.id}
           service={sheet.service}
           onOpenChange={(open) => !open && setSheet(undefined)}
+        />
+      )}
+      {isAll && (
+        <ServiceDetailsSheet
+          key={opened ? `${opened.id}:${opened.tab ?? ""}` : "closed"}
+          orgId={orgId}
+          projectId={projectId}
+          service={opened && accessBundle.services.find(({ id }) => id === opened.id)}
+          tab={opened?.tab}
+          canEdit={canEditBundle}
+          canManageGrants={canManageBundleMembers}
+          canEditBundles={canEditBundle}
+          onEdit={(service) => {
+            setOpened(undefined);
+            setSheet({ service });
+          }}
+          onOpenChange={(open) => !open && setOpened(undefined)}
         />
       )}
       <PersonalValuesDialog

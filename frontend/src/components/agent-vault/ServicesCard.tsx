@@ -1,6 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
 import { linkOptions, useNavigate } from "@tanstack/react-router";
-import { format } from "date-fns";
 import {
   BotIcon,
   ChevronDownIcon,
@@ -25,9 +24,7 @@ import {
   mcpAppUnavailableReason
 } from "@app/components/agent-vault/mcpAppAvailability";
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
-import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import {
-  displayHostPattern,
   hostPatternOf,
   isNativeService,
   SERVICE_TYPE_LABELS
@@ -93,10 +90,7 @@ import {
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 export enum ServiceSortColumn {
-  Name = "name",
-  Type = "type",
-  Target = "target",
-  Created = "created"
+  Name = "name"
 }
 
 const targetOf = (service: TAgentVaultService) => {
@@ -104,19 +98,11 @@ const targetOf = (service: TAgentVaultService) => {
   return service.type === AgentVaultServiceType.Mcp ? service.serverUrl : service.hostPattern;
 };
 
-// The host, not the shown URL, so MCP servers sort among the HTTP hosts instead of together under "https".
-const sortTargetOf = (service: TAgentVaultService) =>
-  isNativeService(service) ? service.host : service.hostPattern;
-
 const SORT_COMPARATORS: Record<
   ServiceSortColumn,
   (a: TAgentVaultService, b: TAgentVaultService) => number
 > = {
-  [ServiceSortColumn.Name]: (a, b) => a.name.localeCompare(b.name),
-  [ServiceSortColumn.Type]: (a, b) => a.type.localeCompare(b.type),
-  [ServiceSortColumn.Target]: (a, b) => sortTargetOf(a).localeCompare(sortTargetOf(b)),
-  [ServiceSortColumn.Created]: (a, b) =>
-    new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  [ServiceSortColumn.Name]: (a, b) => a.name.localeCompare(b.name)
 };
 
 type TListedService = TAgentVaultService & {
@@ -221,46 +207,6 @@ type Props = {
   onRetryLoad?: () => void;
   // Set once an MCP gateway has connected, so the MCP services apps can't use through it say so.
   marksAppAvailability?: boolean;
-};
-
-// Two hosts is what the column fits comfortably; the rest go behind the count so the table keeps its
-// width no matter how many a service covers.
-const HOSTS_SHOWN = 2;
-
-const HostsCell = ({ hostPattern }: { hostPattern: string }) => {
-  const hosts = displayHostPattern(hostPattern).split(", ");
-  const hidden = hosts.slice(HOSTS_SHOWN);
-
-  return (
-    <div className="flex max-w-72 items-center gap-1.5 text-sm">
-      <span className="truncate">{hosts.slice(0, HOSTS_SHOWN).join(", ")}</span>
-      {hidden.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger className="shrink-0 text-muted">+{hidden.length}</TooltipTrigger>
-          <TooltipContent>{hidden.join(", ")}</TooltipContent>
-        </Tooltip>
-      )}
-    </div>
-  );
-};
-
-const TargetCell = ({ service }: { service: TAgentVaultService }) => {
-  if (service.type === AgentVaultServiceType.Mcp) {
-    return (
-      <span className="block max-w-72 truncate text-sm" title={service.serverUrl}>
-        {service.serverUrl.replace(/^https:\/\//i, "")}
-      </span>
-    );
-  }
-  if (service.type === AgentVaultServiceType.Http) {
-    return <HostsCell hostPattern={service.hostPattern} />;
-  }
-  const target = nativeTargetText(service);
-  return (
-    <span className="block max-w-72 truncate text-sm" title={target}>
-      {target}
-    </span>
-  );
 };
 
 const ORG_CONNECTION_BADGES = {
@@ -423,8 +369,8 @@ export const ServicesCard = ({
   const removeService = useRemoveAgentVaultAccessBundleService(projectId);
   const isBundle = Boolean(accessBundleId);
 
-  const [localSortColumn, setSortColumn] = useState(ServiceSortColumn.Created);
-  const [localSortDirection, setSortDirection] = useState<"ascending" | "descending">("descending");
+  const [localSortColumn, setSortColumn] = useState(ServiceSortColumn.Name);
+  const [localSortDirection, setSortDirection] = useState<"ascending" | "descending">("ascending");
   const sortColumn = serverPaging?.sortColumn ?? localSortColumn;
   const sortDirection = serverPaging?.sortDirection ?? localSortDirection;
 
@@ -456,8 +402,8 @@ export const ServicesCard = ({
       return;
     }
     if (direction === "none") {
-      setSortColumn(ServiceSortColumn.Created);
-      setSortDirection("descending");
+      setSortColumn(ServiceSortColumn.Name);
+      setSortDirection("ascending");
       return;
     }
     setSortColumn(column);
@@ -587,41 +533,11 @@ export const ServicesCard = ({
                 sortDirection={sortColumn === ServiceSortColumn.Name ? sortDirection : "none"}
                 onSortChange={(direction) => handleSort(ServiceSortColumn.Name, direction)}
               >
-                {isBundle ? "Name" : "Service"}
+                Service
                 <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Name)} />
               </TableHead>
-              {isBundle && (
-                <TableHead
-                  sortDirection={sortColumn === ServiceSortColumn.Type ? sortDirection : "none"}
-                  onSortChange={(direction) => handleSort(ServiceSortColumn.Type, direction)}
-                >
-                  Type
-                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
-                </TableHead>
-              )}
-              {isBundle && (
-                <TableHead
-                  sortDirection={sortColumn === ServiceSortColumn.Target ? sortDirection : "none"}
-                  onSortChange={(direction) => handleSort(ServiceSortColumn.Target, direction)}
-                >
-                  Target
-                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Target)} />
-                </TableHead>
-              )}
-              {isBundle ? (
-                <TableHead
-                  sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
-                  onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
-                >
-                  Created
-                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Created)} />
-                </TableHead>
-              ) : (
-                <>
-                  <TableHead>Connection</TableHead>
-                  <TableHead>Access</TableHead>
-                </>
-              )}
+              <TableHead>Connection</TableHead>
+              <TableHead>Access</TableHead>
               <TableHead className="w-0" />
               <TableHead variant="action" />
             </TableRow>
@@ -631,7 +547,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: isBundle ? 5 : 4 }).map((__, cell) => (
+                  {Array.from({ length: 4 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -649,39 +565,15 @@ export const ServicesCard = ({
                         hostPattern={hostPatternOf(service)}
                         serviceType={service.type}
                       />
-                      <span
-                        className="truncate"
-                        title={isBundle ? service.name : (service.description ?? service.name)}
-                      >
+                      <span className="truncate" title={service.description ?? service.name}>
                         {service.name}
                       </span>
-                      {!isBundle && (
-                        <span
-                          className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
-                          title={serviceTargetText(service)}
-                        >
-                          {serviceTargetText(service)}
-                        </span>
-                      )}
-                      {isBundle &&
-                        service.credential.type === AgentVaultCredentialType.OAuth &&
-                        service.credential.status &&
-                        service.credential.status !== AgentVaultOauthStatus.Connected &&
-                        (service.credential.variable ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span>
-                                <OAuthStatusBadge status={service.credential.status} />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-xs">
-                              Uses the {service.credential.variable.key} variable. Authorize it on
-                              the Variables page.
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          <OAuthStatusBadge status={service.credential.status} />
-                        ))}
+                      <span
+                        className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
+                        title={serviceTargetText(service)}
+                      >
+                        {serviceTargetText(service)}
+                      </span>
                       {marksAppAvailability && mcpAppUnavailableReason(service) && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -695,55 +587,20 @@ export const ServicesCard = ({
                           </TooltipContent>
                         </Tooltip>
                       )}
-                      {isBundle && service.description && (
-                        <span
-                          className="min-w-0 flex-1 truncate text-sm text-muted"
-                          title={service.description}
-                        >
-                          {service.description}
-                        </span>
-                      )}
                     </div>
                   </TableCell>
-                  {isBundle && (
-                    <TableCell>
-                      <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
-                    </TableCell>
-                  )}
-                  {isBundle && (
-                    <TableCell>
-                      <TargetCell service={service} />
-                    </TableCell>
-                  )}
-                  {isBundle ? (
-                    <TableCell>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="text-sm">
-                            {format(new Date(service.createdAt), "MMM d, yyyy")}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {format(new Date(service.createdAt), "MMM d, yyyy h:mm a")}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TableCell>
-                  ) : (
-                    <>
-                      <TableCell>
-                        <OrgConnectionCell
-                          service={service}
-                          orgId={currentOrg.id}
-                          projectId={projectId}
-                          canManage={canManage}
-                          onEdit={onEdit}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
-                      </TableCell>
-                    </>
-                  )}
+                  <TableCell>
+                    <OrgConnectionCell
+                      service={service}
+                      orgId={currentOrg.id}
+                      projectId={projectId}
+                      canManage={canManage}
+                      onEdit={onEdit}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                  </TableCell>
                   <TableCell>
                     <div className="flex justify-center">
                       {service.personalValues && (

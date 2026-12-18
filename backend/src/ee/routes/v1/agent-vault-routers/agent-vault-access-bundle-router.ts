@@ -30,7 +30,9 @@ import {
   AgentVaultProjectIdSchema,
   agentVaultServiceResponseSchema,
   AgentVaultProjectServiceSchema,
-  AgentVaultSkippedBundleItemSchema
+  AgentVaultSkippedBundleItemSchema,
+  projectServiceAccessBundlesSchema,
+  projectServiceAccessSchema
 } from "./agent-vault-schemas";
 
 const AccessBundleDescriptionSchema = AgentVaultDescriptionSchema.describe(AGENT_VAULT.ACCESS_BUNDLE.description);
@@ -199,7 +201,9 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
               {
                 // Python SDK v1.4.0 and older require it on every service. Keep until 2027-01-04.
                 accessBundleId: z.string().uuid().describe(openApiHidden()),
-                personalValues: AgentVaultPersonalValuesSchema.nullable()
+                personalValues: AgentVaultPersonalValuesSchema.nullable(),
+                accessBundles: projectServiceAccessBundlesSchema,
+                accessCounts: projectServiceAccessSchema
               },
               { optionalVariableReferences: true }
             ).array()

@@ -82,12 +82,14 @@ const AccessBundles = ({
   const detailSearch = isAll ? allResourcesSearch : undefined;
   const canBundles = (action: ProjectPermissionAgentVaultAccessBundleActions) =>
     permission.can(action, ProjectPermissionSub.AgentVaultAccessBundles);
-  const canCreateBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Create);
-  const canEditBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Edit);
-  const canDeleteBundles = canBundles(ProjectPermissionAgentVaultAccessBundleActions.Delete);
-  const canManageBundleMembers = canBundles(
-    ProjectPermissionAgentVaultAccessBundleActions.ManageMembers
-  );
+  // Changing a bundle belongs to the All view. The caller's own view is for using the bundles granted to them.
+  const canCreateBundles =
+    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Create);
+  const canEditBundles = isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Edit);
+  const canDeleteBundles =
+    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.Delete);
+  const canManageBundleMembers =
+    isAll && canBundles(ProjectPermissionAgentVaultAccessBundleActions.ManageMembers);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [sort, setSort] = useState<{
@@ -204,24 +206,29 @@ const AccessBundles = ({
       width: 128,
       render: (bundle) => <DateCell value={bundle.createdAt} />
     },
-    {
-      id: "setup",
-      header: "Setup",
-      hideHeader: true,
-      width: 144,
-      render: (bundle) =>
-        bundle.servicesRequiringSetup.length > 0 ? (
-          <Badge
-            reason={`Your personal values are missing for ${nameList(bundle.servicesRequiringSetup.map((service) => service.name))}.`}
-            tone="warn"
-            icon="alert"
-          >
-            Requires setup
-          </Badge>
-        ) : (
-          false
-        )
-    }
+    // The caller's own setup, so only their own view shows it.
+    ...(isAll
+      ? []
+      : [
+          {
+            id: "setup",
+            header: "Setup",
+            hideHeader: true,
+            width: 144,
+            render: (bundle: TAgentVaultAccessBundleListItem) =>
+              bundle.servicesRequiringSetup.length > 0 ? (
+                <Badge
+                  reason={`Your personal values are missing for ${nameList(bundle.servicesRequiringSetup.map((service) => service.name))}.`}
+                  tone="warn"
+                  icon="alert"
+                >
+                  Requires setup
+                </Badge>
+              ) : (
+                false
+              )
+          }
+        ])
   ];
 
   const hasMenu = canManageBundleMembers || canDeleteBundles;
@@ -236,8 +243,7 @@ const AccessBundles = ({
     onSelect: setEditing
   };
   let inlineActions: DataTableRowActions<TAgentVaultAccessBundleListItem>["inline"];
-  if (!isAll)
-    inlineActions = canEditBundles ? [startSessionAction, editAction] : [startSessionAction];
+  if (!isAll) inlineActions = [startSessionAction];
   else if (canEditBundles) inlineActions = [editAction];
   const rowActions: DataTableRowActions<TAgentVaultAccessBundleListItem> | undefined =
     inlineActions || hasMenu

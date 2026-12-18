@@ -36,7 +36,8 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./components/ConnectAppButton";
 import { MyServicesCard } from "./components/MyServicesCard";
 
-// The most the list endpoint returns at once. Each group loads up to this many, and a search finds the rest.
+// The most the list endpoint returns at once. Connected and not connected services each load up to this many, and a
+// search finds the rest.
 const GROUP_LIMIT = 100;
 
 // In the URL, so the Access Bundles banner can open the page filtered and a reload keeps the filter.
@@ -52,7 +53,7 @@ const useRequiresSetupSearch = () => {
   return { requiresSetup, setRequiresSetup };
 };
 
-// The services granted to a member, grouped by whether their sessions can use them yet.
+// The services granted to a member, with whether their sessions can use each one yet.
 const MyServices = () => {
   const { projectId } = useProject();
   const [search, setSearch] = useState("");
@@ -87,9 +88,11 @@ const MyServices = () => {
   const connected = readyServices.filter(
     (service) => serviceConnectionOf(service) !== ServiceConnection.Unavailable
   );
-  const notConnected = [...(pending.data?.services ?? []), ...unavailable].sort(
-    compareServiceNames
-  );
+  const notConnected = [...(pending.data?.services ?? []), ...unavailable];
+  const services = [
+    ...(statusFilter === true ? [] : connected),
+    ...(statusFilter === false ? [] : notConnected)
+  ].sort(compareServiceNames);
   const readyCount = ready.data?.totalCount ?? 0;
   const pendingCount = pending.data?.totalCount ?? 0;
   // Unavailable services are found only among the loaded rows, so past the cap the split is a guess.
@@ -107,21 +110,18 @@ const MyServices = () => {
         scope={ProjectType.AgentVault}
         icon={PlugIcon}
         title="Services"
-        description="The services your agents can use, and whose credential each one signs in with."
+        description="The services your agents can use."
       >
         <ConnectAppButton {...mcpEndpoints} />
       </PageHeader>
 
       <MyServicesCard
-        connected={{
-          services: statusFilter === true ? [] : connected,
-          count: isReadyTruncated ? undefined : readyCount - unavailable.length
-        }}
-        notConnected={{
-          services: statusFilter === false ? [] : notConnected,
-          count: isReadyTruncated ? undefined : pendingCount + unavailable.length
-        }}
-        grouped={statusFilter === undefined}
+        services={services}
+        counts={
+          isReadyTruncated
+            ? undefined
+            : { connected: readyCount - unavailable.length, total: readyCount + pendingCount }
+        }
         search={search}
         onSearchChange={setSearch}
         filters={
@@ -167,11 +167,7 @@ const MyServices = () => {
               }
             : undefined
         }
-        footnote={
-          isTruncated
-            ? `Showing the first ${GROUP_LIMIT} services in each group. Search to find the rest.`
-            : undefined
-        }
+        footnote={isTruncated ? "Not every service is shown. Search to find the rest." : undefined}
         signIn={{
           waitingServiceId: oauthSignIn.waitingServiceId,
           savingServiceId: oauthSignIn.savingServiceId,

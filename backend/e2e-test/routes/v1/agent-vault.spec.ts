@@ -1761,8 +1761,9 @@ describe("Agent Vault V1 Router", async () => {
           const res = await inject("PATCH", `/api/v1/agent-vault/services/${id}`, fields);
           expect(res.statusCode).toBe(200);
           const { service } = res.json() as { service: TReadService };
-          // Only the bundle read carries the caller's own personal values, so the update doesn't echo them.
-          const { personalValues, ...written } = fields;
+          // Only the bundle read carries the caller's own personal values and who can reach the service, so the
+          // update doesn't echo them.
+          const { personalValues, accessCounts, ...written } = fields;
           expect(service).toMatchObject(written);
         })
       );

@@ -101,10 +101,12 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
   const { permission } = useProjectPermission(projectId);
   const can = (action: ProjectPermissionAgentVaultSkillActions) =>
     permission.can(action, ProjectPermissionSub.AgentVaultSkills);
-  const canCreate = can(ProjectPermissionAgentVaultSkillActions.Create);
-  const canEdit = can(ProjectPermissionAgentVaultSkillActions.Edit);
-  const canDelete = can(ProjectPermissionAgentVaultSkillActions.Delete);
-  const canManageGrants = canManageAgentVaultGrants(permission);
+  // Changing a skill and who has it belongs to the All view. The caller's own view is for reading the skills granted to
+  // them.
+  const canCreate = isAll && can(ProjectPermissionAgentVaultSkillActions.Create);
+  const canEdit = isAll && can(ProjectPermissionAgentVaultSkillActions.Edit);
+  const canDelete = isAll && can(ProjectPermissionAgentVaultSkillActions.Delete);
+  const canManageGrants = isAll && canManageAgentVaultGrants(permission);
   const { id: skillId, openSheet, closeSheet } = useAgentVaultSheetState("skillId");
   const navigate = useNavigate({ from: route });
   const [search, setSearch] = useState("");

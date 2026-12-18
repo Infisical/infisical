@@ -61,29 +61,6 @@ export const missingScopesReasonOf = (service: TAgentVaultService) => {
   return `${asked} It still works for everything else. Reconnect to approve ${missing.length === 1 ? "it" : "them"}.`;
 };
 
-// Whose credential the proxy adds: the caller's own, the one an admin set for everyone, or none at all.
-// shared is true when an admin decides how the service signs in, so the caller has nothing to do for it.
-export const signedInAsOf = (service: TAgentVaultService) => {
-  if (service.personalValues)
-    return {
-      label: "Your own",
-      reason: "Your sessions use your own credential for this service.",
-      shared: false
-    };
-  if (service.credential.type === AgentVaultCredentialType.Passthrough)
-    return {
-      label: "None",
-      reason: "Requests go out as your agent made them, with no credential added.",
-      shared: true
-    };
-  return {
-    label: "Admin-managed",
-    reason:
-      "An admin set one credential that every session shares. Ask an admin if it stops working.",
-    shared: true
-  };
-};
-
 // The credential an admin manages for everyone, by whether it works. A service whose credential each member
 // connects, or that adds none, has nothing for an admin to keep connected.
 export enum OrgConnection {

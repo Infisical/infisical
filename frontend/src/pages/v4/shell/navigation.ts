@@ -25,6 +25,8 @@ export type ShellNavItem = {
   count?: number;
   drillIn?: boolean;
   children?: readonly ShellNavItem[];
+  // A group otherwise starts open only while it holds the current page.
+  defaultOpen?: boolean;
 };
 
 export type ShellNavSection = {
@@ -654,6 +656,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         icon: "layers",
         path: `${base}/services`,
         search: allResourcesSearch,
+        defaultOpen: true,
         children: [
           {
             id: "all-services",
@@ -683,6 +686,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         label: "Infrastructure",
         icon: "network",
         path: `${base}/proxies`,
+        defaultOpen: true,
         children: [
           {
             id: "proxies",

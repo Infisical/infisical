@@ -535,6 +535,33 @@ describe("a service's hook", () => {
   });
 });
 
+describe("getAccessBundleById, the bundle's services", () => {
+  const readBundle = (built: ReturnType<typeof buildService>) => {
+    built.agentVaultServiceDAL.findByAccessBundleId.mockResolvedValue([plainService()]);
+    built.agentVaultServiceDAL.countAccessForServices.mockResolvedValue(
+      new Map([[SERVICE_ID, { users: 3, groups: 1, machineIdentities: 2 }]])
+    );
+    return built.service.getAccessBundleById({ projectId: PROJECT_ID, ctx, accessBundleId: BUNDLE_ID });
+  };
+
+  test("carry the bundles they're in and, for whoever can manage members, the access counts the list gives", async () => {
+    const admin = buildService({ firstRead: plainService(), locked: plainService() });
+    const [service] = (await readBundle(admin)).services;
+
+    expect(service.accessBundles).toEqual([{ id: BUNDLE_ID, name: "infra" }]);
+    expect(service.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 2 });
+  });
+
+  test("leave the access counts out for a reader who can't manage members", async () => {
+    const member = buildService({ firstRead: plainService(), locked: plainService(), member: true });
+    const [service] = (await readBundle(member)).services;
+
+    expect(service.accessBundles).toEqual([{ id: BUNDLE_ID, name: "infra" }]);
+    expect(service).not.toHaveProperty("accessCounts");
+    expect(member.agentVaultServiceDAL.countAccessForServices).not.toHaveBeenCalled();
+  });
+});
+
 describe("global variable references", () => {
   const bundleEditor = [
     {

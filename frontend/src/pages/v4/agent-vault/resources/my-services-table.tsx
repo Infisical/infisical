@@ -1,17 +1,16 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
-  type DataTableGroup,
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { StatusText } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import {
   hasOwnConnection,
@@ -19,21 +18,45 @@ import {
   reconnectReasonOf,
   ServiceConnection,
   serviceConnectionOf,
-  signedInAsOf,
   unavailableReasonOf
 } from "@app/components/agent-vault/serviceConnection";
+import { AgentVaultCredentialType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
+import { toast } from "../../access/toast";
+import { usePersonalOAuthSignIn } from "./service-oauth";
 import type { TListedService } from "./services-table";
 import { AppAvailabilityBadge, ServiceNameCell, serviceMedia } from "./shared";
-
-import css from "./resources.module.css";
 
 // The sign-in the page has open and the connection it is saving, each shown in its own service's row.
 export type TActiveSignIn = {
   waitingServiceId: string | null;
   savingServiceId: string | null;
   onCancel: () => void;
+};
+
+// Connect, Reconnect and Missing scopes on the caller's own rows. A sign-in of their own needs nothing typed, so an OAuth
+// service skips the personal values dialog and opens the provider's window.
+export const useConnectService = (projectId: string) => {
+  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
+  const oauthSignIn = usePersonalOAuthSignIn(projectId, {
+    onFailed: (message, service) =>
+      toast({
+        tone: "bad",
+        title: `Couldn't connect your account for ${service.name}`,
+        description: message
+      })
+  });
+  const connect = (service: TAgentVaultService) => {
+    if (service.credential.type === AgentVaultCredentialType.OAuth) oauthSignIn.signIn(service);
+    else setSettingUp(service);
+  };
+  const signIn: TActiveSignIn = {
+    waitingServiceId: oauthSignIn.waitingServiceId,
+    savingServiceId: oauthSignIn.savingServiceId,
+    onCancel: oauthSignIn.cancel
+  };
+  return { connect, signIn, settingUp, setSettingUp };
 };
 
 const ConnectionCell = ({
@@ -136,38 +159,29 @@ const ConnectionCell = ({
   );
 };
 
-// The services granted to the caller, grouped by whether their sessions can use them yet.
+// The services granted to the caller, with whether their sessions can use each one yet.
 export const MyServicesTable = ({
-  connected,
-  notConnected,
-  grouped,
+  services,
   canManage,
   loading,
   empty,
   persistentStatus,
   signIn,
-  onEdit,
   onConnect,
   onManageConnection,
-  onManageAccess,
   marksAppAvailability = false
 }: {
-  // A count is left out when the page can't give an exact one.
-  connected: { rows: readonly TListedService[]; count?: number };
-  notConnected: { rows: readonly TListedService[]; count?: number };
-  // Off when a filter leaves one group, whose header would only repeat the filter.
-  grouped: boolean;
+  services: readonly TListedService[];
+  // Words the Unavailable reason for an admin, who can fix it from All services.
   canManage: boolean;
   loading: boolean;
   empty: ReactNode;
   persistentStatus?: ReactNode;
   signIn?: TActiveSignIn;
-  onEdit: (service: TAgentVaultService) => void;
   // Connect, Reconnect and Missing scopes: an OAuth service can go straight to its sign-in.
   onConnect: (service: TAgentVaultService) => void;
   // The caller's saved connection, to see or remove it.
   onManageConnection: (service: TAgentVaultService) => void;
-  onManageAccess?: (service: TListedService) => void;
   /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
 }) => {
@@ -197,73 +211,29 @@ export const MyServicesTable = ({
           onConnect={onConnect}
         />
       )
-    },
-    {
-      id: "signedInAs",
-      header: "Credential",
-      width: 168,
-      render: (service) => {
-        const { label, reason, shared } = signedInAsOf(service);
-        return (
-          <TooltipText content={reason}>
-            <span className={shared ? css.mutedText : undefined}>{label}</span>
-          </TooltipText>
-        );
-      }
-    }
-  ];
-
-  const groups: DataTableGroup<TListedService>[] = [
-    {
-      id: "connected",
-      label: "Connected",
-      rows: connected.rows,
-      meta: connected.count
-    },
-    {
-      id: "not-connected",
-      label: "Not connected",
-      rows: notConnected.rows,
-      meta: notConnected.count
     }
   ];
 
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
     menuDisabledReason: (service) => {
-      if (canManage || hasOwnConnection(service) || onManageAccess) return undefined;
+      if (hasOwnConnection(service)) return undefined;
       return service.personalValues
         ? "Connect the service first"
         : "An admin manages this service's credential";
     },
     renderMenu: (service) => (
-      <>
-        {hasOwnConnection(service) && (
-          <DropdownMenuItem onSelect={() => onManageConnection(service)}>
-            <Icon name="key" />
-            Manage my connection
-          </DropdownMenuItem>
-        )}
-        {canManage && (
-          <DropdownMenuItem onSelect={() => onEdit(service)}>
-            <Icon name="pencil" />
-            Edit service
-          </DropdownMenuItem>
-        )}
-        {onManageAccess && (
-          <DropdownMenuItem onSelect={() => onManageAccess(service)}>
-            <Icon name="users" />
-            Manage access
-          </DropdownMenuItem>
-        )}
-      </>
+      <DropdownMenuItem onSelect={() => onManageConnection(service)}>
+        <Icon name="key" />
+        Manage my connection
+      </DropdownMenuItem>
     )
   };
 
   return (
     <DataTable
       label="Services"
-      {...(grouped ? { groups } : { rows: [...connected.rows, ...notConnected.rows] })}
+      rows={services}
       columns={columns}
       loading={loading}
       getRowId={(service) => service.id}
