@@ -32,6 +32,7 @@ src/domains/
 │   ├── app-connections/
 │   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
+│   ├── approvals/              # approval policies, requests, grants and break-glass for every product
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
 │   ├── project-management/     # admin plane above products; no domain imports it
 │   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
@@ -49,7 +50,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
-[app-connections](platform/app-connections/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
+[app-connections](platform/app-connections/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md), [approvals](platform/approvals/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from

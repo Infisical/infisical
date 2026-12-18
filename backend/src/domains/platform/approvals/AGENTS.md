@@ -119,8 +119,21 @@ exception to "a domain never takes legacy services". `start()` refuses to run wi
 module as `unknown`; the generic router casts them to the Audit Log catalog's `TAuditLogEvent`, and
 `services/approval-policy/approvals-legacy-shapes.ts` names them again for the legacy routes that log them. Don't widen the ports: new behavior goes into the domain.
 
+## Declared exceptions
+
+- **`projects` (id, orgId).** `ApprovalPolicyStore.removeUserStepApproversInOrgs` and `removeUserBypassersInOrgs`
+  select an org's projects to find the policies a departing member is taken off, in the caller's transaction.
+
 ## Still outside the module
 
-The legacy approval DALs in `services/approval-policy/` remain for code not yet moved: secret change policies' own
-environment rows (`approvalPolicySecretEnvironmentDAL`), the secret change request list (steps and bypassers read in batches), secret access's own step engine and membership
-reaping (`privilege-store.ts` revokes grants directly). Oxlint refuses new imports of them.
+Only this module may name an approval table (`TableName.Approval*`, `TableName.DelegatedApproval*`):
+`eslint/no-restricted-properties` in `.oxlintrc.json` refuses it everywhere else in `src/`, except migrations,
+`db/schemas`, `@types/knex.d.ts` and an allowlist with a reason per file. The allowlist only shrinks. Its files are
+product read models that join approval rows to their own tables (secret access and secret change policies and
+requests, PAM, certificates, signers, telemetry), the grant revocation in `additional-privilege-dal.ts`, and Access
+Control's `privilege-store.ts`. The follow-up that stores each product's `subjectId` on approval requests moves
+their lookups onto reads of this module; until then, add a lookup a product needs here rather than to its DAL.
+
+`services/approval-policy/approval-request-dal.ts` is left only for `certificateService` replacing a stuck pending
+request: it closes that request without a closure event, and `closePendingRequest` would emit one. Moving it is a
+behavior change, decided separately. Oxlint refuses any other import of it.
