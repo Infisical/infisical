@@ -42,6 +42,14 @@ export const WebSocketServerMessageSchema = z.discriminatedUnion("type", [
 export type TWebSocketServerMessage = z.input<typeof WebSocketServerMessageSchema>;
 
 export const DEFAULT_WEB_SESSION_DURATION_MS = 60 * 60 * 1000;
+export enum AiGenerationLimit {
+  User = "user",
+  Org = "org"
+}
+
+export const MAX_AI_GENERATIONS_PER_USER_PER_MINUTE = 20;
+export const MAX_AI_GENERATIONS_PER_ORG_PER_MINUTE = 100;
+
 export const MAX_WEB_SESSIONS_PER_USER = 5;
 export const WS_PING_INTERVAL_MS = 30000;
 export const WS_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -61,6 +69,8 @@ export type TSessionContext = {
   earlyMessages: TEarlyBufferedMsg[];
   releaseEarlyBuffer: () => void;
   getAiAccess: () => Promise<OrgAiAccess>;
+  // Resolves to the limit that refused the generation, or null when it may run
+  reserveAiGeneration: () => Promise<AiGenerationLimit | null>;
   generateStructuredOutput: <T extends z.AnyZodObject>(args: {
     system: string;
     prompt: string;

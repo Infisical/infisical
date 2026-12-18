@@ -30,6 +30,7 @@ import {
 } from "./pam-data-explorer-ws-types";
 import { parseClientMessage } from "./pam-web-access-fns";
 import {
+  AiGenerationLimit,
   SessionEndReason,
   TerminalServerMessageType,
   TSessionContext,
@@ -37,7 +38,6 @@ import {
 } from "./pam-web-access-types";
 
 const MAX_CONNECTIONS_PER_WS = 20;
-const MAX_SQL_GENERATIONS_PER_MINUTE = 20;
 const TABLE_LIST_CACHE_MS = 60_000;
 // Ends before the browser's 75-second wait, which holds no cancel of its own
 const SQL_GENERATION_DEADLINE_MS = 70_000;
@@ -113,6 +113,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       onCleanup,
       maxRowsReturned,
       getAiAccess,
+      reserveAiGeneration,
       generateStructuredOutput
     } = ctx;
     const connectionDetails = params.connectionDetails as { host: string; port: number; database?: string };
@@ -234,7 +235,6 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
     };
 
     const sqlGenerations = new Map<string, AbortController>();
-    const sqlGenerationTimes: number[] = [];
     const tableListCache = new Map<string, { fetchedAt: number; tables: Promise<TTableRef[]> }>();
 
     const getTableList = (schema: string) => {
@@ -263,12 +263,6 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       sendResponse({ type: DataExplorerServerMessageType.Error, id, error });
 
     const generateSql = async (request: TGenerateSqlRequest) => {
-      const now = Date.now();
-      while (sqlGenerationTimes.length && now - sqlGenerationTimes[0] > 60_000) sqlGenerationTimes.shift();
-      if (sqlGenerationTimes.length >= MAX_SQL_GENERATIONS_PER_MINUTE) {
-        sendGenerationError(request.id, "Too many AI requests in the last minute. Wait a moment and try again.");
-        return;
-      }
       if (request.mode === DataExplorerSqlGenerationMode.Generate && !request.prompt) {
         sendGenerationError(request.id, "Describe the query you want.");
         return;
@@ -277,10 +271,21 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
         sendGenerationError(request.id, "There's no query error to fix.");
         return;
       }
-      sqlGenerationTimes.push(now);
-
       const controller = new AbortController();
       sqlGenerations.set(request.id, controller);
+      const refusedBy = await reserveAiGeneration();
+      if (refusedBy) {
+        sqlGenerations.delete(request.id);
+        if (!controller.signal.aborted) {
+          sendGenerationError(
+            request.id,
+            refusedBy === AiGenerationLimit.Org
+              ? "Your organization has made too many AI requests in the last minute. Wait a moment and try again."
+              : "Too many AI requests in the last minute. Wait a moment and try again."
+          );
+        }
+        return;
+      }
       let isPastDeadline = false;
       const deadline = setTimeout(() => {
         isPastDeadline = true;
