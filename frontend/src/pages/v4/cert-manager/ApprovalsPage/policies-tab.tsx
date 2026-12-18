@@ -10,13 +10,13 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Text } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
@@ -108,9 +108,7 @@ export const PoliciesTab = ({ projectId }: { projectId: string }) => {
       text: (policy) => policy.name,
       render: (policy) => (
         <Inline gap={8} align="center" wrap={false}>
-          <Button variant="link" underline="hover" onClick={() => setEditing(policy)}>
-            {policy.name}
-          </Button>
+          <RowButton onClick={() => setEditing(policy)}>{policy.name}</RowButton>
           {policy.scopeType !== ApprovalPolicyScope.PkiApplication && (
             <Badge size="sm" tone="soft">
               Legacy
@@ -151,7 +149,6 @@ export const PoliciesTab = ({ projectId }: { projectId: string }) => {
         columns={columns}
         getRowId={(policy) => policy.id}
         rowLabel={(policy) => policy.name}
-        onRowActivate={setEditing}
         rowActions={{
           renderMenu: (policy) => (
             <>

@@ -34,8 +34,8 @@ const buildService = () => {
     pkiApplicationProfileDAL: { find: vi.fn(async () => []) },
     pkiSubscriberDAL: {},
     pkiApplicationDAL: { findById: vi.fn(async () => ({ id: APPLICATION_ID, name: "web" })) },
-    appConnectionService: {
-      validateAppConnectionUsageById: vi.fn(async () => ({ id: CONNECTION_ID, orgId: "org", app: "chef" }))
+    connectionAccessService: {
+      connectForProject: vi.fn(async () => ({ id: CONNECTION_ID, orgId: "org", app: "chef" }))
     },
     projectPermissionService: {},
     applicationPermissionService: {
@@ -60,6 +60,11 @@ const buildService = () => {
   const service = pkiSyncServiceFactory(deps as unknown as Parameters<typeof pkiSyncServiceFactory>[0]);
   return { service, events };
 };
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
 
 describe("createPkiSync", () => {
   test("links the sync's certificates under its filter lock, so the matching-certificates job cannot insert the same row", async () => {

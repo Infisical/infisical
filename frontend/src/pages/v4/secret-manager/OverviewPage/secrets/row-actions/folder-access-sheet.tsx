@@ -47,13 +47,13 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { ShieldIcon } from "lucide-react";
 
-import { SecretFolderRole } from "@app/hooks/api/folderAccess/types";
-import { ms } from "@app/lib/fn/time";
 import {
   formatExpirationTime,
   formatExpiryFull,
   isValidTemporaryRange
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
+} from "@app/helpers/folderAccess";
+import { SecretFolderRole } from "@app/hooks/api/folderAccess/types";
+import { ms } from "@app/lib/fn/time";
 
 import { NoExpiry } from "../../../../components/no-expiry";
 import { Gate } from "../flows/shared";

@@ -4,7 +4,8 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapLoginConfig } from "@app/domains/domains";
+import type { TBlocklistService } from "@app/domains/domains";
+import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -20,10 +21,13 @@ import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/acce
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
 import { TAgentVaultAccessBundleServiceFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
+import { TAgentVaultAllowedAppsServiceFactory } from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-apps-service";
 import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
+import { TAgentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { TAgentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { TAgentVaultPersonalValueServiceFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-service";
@@ -50,7 +54,7 @@ import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/extern
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
-import { TIdentityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template";
+import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { TKmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
 import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
@@ -101,13 +105,8 @@ import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TAlertChannelTestServiceFactory } from "@app/services/alert/alert-channel-test-service";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TApprovalSlackInteractionService } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { TCertManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
@@ -135,31 +134,12 @@ import { TFolderPermissionServiceFactory } from "@app/services/folder-permission
 import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
-import { TIdentityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
-import { TIdentityAwsAuthServiceFactory } from "@app/services/identity-aws-auth/identity-aws-auth-service";
-import { TIdentityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
-import { TIdentityGcpAuthServiceFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-service";
-import { TIdentityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
-import { TIdentityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
-import { TIdentityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
-import { TAllowedFields } from "@app/services/identity-ldap-auth/identity-ldap-auth-types";
-import { TIdentityOciAuthServiceFactory } from "@app/services/identity-oci-auth/identity-oci-auth-service";
-import { TIdentityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
-import { TIdentityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { TIdentitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
-import { TIdentityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-types";
-import { TIdentityTokenAuthServiceFactory } from "@app/services/identity-token-auth/identity-token-auth-service";
-import { TIdentityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
-import { TScopedIdentityV2ServiceFactory } from "@app/services/identity-v2/identity-service";
-import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
 import { TMemberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { TMembershipUserServiceFactory } from "@app/services/membership-user/membership-user-service";
-import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgProductStatsServiceFactory } from "@app/services/org-product-stats/org-product-stats-service";
@@ -195,13 +175,11 @@ import { TServiceTokenServiceFactory } from "@app/services/service-token/service
 import { TSignerMembershipServiceFactory } from "@app/services/signer-membership";
 import { TSignerPolicyServiceFactory } from "@app/services/signer/signer-policy-service";
 import { TSignerServiceFactory } from "@app/services/signer/signer-service";
-import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
-import { TWorkflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
@@ -309,9 +287,6 @@ declare module "fastify" {
     internalCertManagerProjectId: string;
     internalPamProjectId: string;
     internalSecretScanningProjectId: string;
-    ldapConfig: TLdapLoginConfig & {
-      allowedFields?: TAllowedFields[];
-    };
   }
 
   interface FastifyInstance {
@@ -357,29 +332,14 @@ declare module "fastify" {
     integrationAuth: TIntegrationAuthServiceFactory;
     webhook: TWebhookServiceFactory;
     serviceToken: TServiceTokenServiceFactory;
-    identityV1: TIdentityServiceFactory;
-    identityV2: TScopedIdentityV2ServiceFactory;
-    identityAccessToken: TIdentityAccessTokenServiceFactory;
-    identityProject: TIdentityProjectServiceFactory;
-    identityTokenAuth: TIdentityTokenAuthServiceFactory;
-    identityUa: TIdentityUaServiceFactory;
-    identityKubernetesAuth: TIdentityKubernetesAuthServiceFactory;
-    identityGcpAuth: TIdentityGcpAuthServiceFactory;
-    identityAliCloudAuth: TIdentityAliCloudAuthServiceFactory;
-    identityTlsCertAuth: TIdentityTlsCertAuthServiceFactory;
-    identityAwsAuth: TIdentityAwsAuthServiceFactory;
-    identityAzureAuth: TIdentityAzureAuthServiceFactory;
-    identityOciAuth: TIdentityOciAuthServiceFactory;
-    identityOidcAuth: TIdentityOidcAuthServiceFactory;
-    identityJwtAuth: TIdentityJwtAuthServiceFactory;
-    identitySpiffeAuth: TIdentitySpiffeAuthServiceFactory;
-    identityLdapAuth: TIdentityLdapAuthServiceFactory;
     secretAccessApprovalPolicy: TSecretAccessApprovalPolicyServiceFactory;
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;
     secretChangePolicy: TSecretChangePolicyServiceFactory;
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    // Legacy routers only. App Connections routers get their services passed in.
+    appConnectionProviders: TProviderLookups;
     auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
@@ -408,6 +368,9 @@ declare module "fastify" {
     agentVaultVariable: TAgentVaultVariableServiceFactory;
     agentVaultPersonalValue: TAgentVaultPersonalValueServiceFactory;
     agentVaultProxy: TAgentVaultProxyServiceFactory;
+    agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
+    agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
+    agentVaultAllowedApps: TAgentVaultAllowedAppsServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;
@@ -451,12 +414,9 @@ declare module "fastify" {
     secretSharing: TSecretSharingServiceFactory;
     externalKms: TExternalKmsServiceFactory;
     projectAccessNotifier: TProjectAccessNotifier;
-    slack: TSlackServiceFactory;
-    approvalSlackInteraction: TApprovalSlackInteractionService;
-    workflowIntegration: TWorkflowIntegrationServiceFactory;
+    iacIntegrations: TIacIntegrationsService;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
-    appConnection: TAppConnectionServiceFactory;
     hsmConnector: THsmConnectorServiceFactory;
     secretSync: TSecretSyncServiceFactory;
     kmip: TKmipServiceFactory;
@@ -464,7 +424,6 @@ declare module "fastify" {
     kmipServer: TKmipServerServiceFactory;
     kmipServerAuth: TKmipServerAuthServiceFactory;
     secretRotationV2: TSecretRotationV2ServiceFactory;
-    microsoftTeams: TMicrosoftTeamsServiceFactory;
     assumePrivileges: TAssumePrivilegeServiceFactory;
     insights: TInsightsServiceFactory;
     secretReadActivity: TSecretReadActivityServiceFactory;
@@ -485,9 +444,6 @@ declare module "fastify" {
     eventBus: TInternalEventBusService;
     projectEvents: TProjectEventsService;
     projectEventsSSE: TProjectEventsSSEService;
-    identityAuthTemplate: TIdentityAuthTemplateServiceFactory;
-    alert: TAlertServiceFactory;
-    alertChannelTest: TAlertChannelTestServiceFactory;
     announcement: TAnnouncementServiceFactory;
     offlineUsageReport: TOfflineUsageReportServiceFactory;
     orgProductStats: TOrgProductStatsServiceFactory;
@@ -515,7 +471,6 @@ declare module "fastify" {
     ai: TAiServiceFactory;
     delegatedApproval: TDelegatedApprovalServiceFactory;
     delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;
-    appConnectionCredentialRotation: TAppConnectionCredentialRotationServiceFactory;
     caSigningConfig: TCaSigningConfigServiceFactory;
     caAutoRenewalQueue: TCaAutoRenewalQueueFactory;
   }

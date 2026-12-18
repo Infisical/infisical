@@ -4,22 +4,20 @@ description: "Sign in to an OAuth provider once and use the sign-in as the crede
 ---
 
 <Warning>
-  Agent Vault is [retiring variables](/documentation/platform/agent-vault/moving-off-variables). You can still create OAuth variables for now. If a service is an MCP server, it can [sign in to the provider](/documentation/platform/agent-vault/mcp-servers#oauth) without an OAuth variable.
+  Agent Vault is [retiring variables](/documentation/platform/agent-vault/moving-off-variables). You can create OAuth variables only in a project that already has one. An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider without an OAuth variable.
 </Warning>
 
 An OAuth variable is a [global variable](/documentation/platform/agent-vault/variables) that holds an OAuth sign-in instead of a value. You sign in once to a provider, such as Google or the provider behind an MCP server, and any [HTTP API](/documentation/platform/agent-vault/http-apis) or [MCP server](/documentation/platform/agent-vault/mcp-servers) service in the project can use the sign-in as its credential.
 
 Infisical stores the tokens the provider returns and renews the access token before it expires. The [proxy](/documentation/platform/agent-vault/proxies) sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
 
-Use an OAuth variable when several services need the same sign-in, or when an HTTP API needs OAuth. You can create OAuth variables in the Infisical dashboard or [through the API](#manage-oauth-variables-through-the-api).
+Use an OAuth variable when several services need the same sign-in. You can create OAuth variables in the Infisical dashboard or [through the API](#manage-oauth-variables-through-the-api).
 
 <Info>
   Only [admins of the project](/documentation/platform/agent-vault/access-control#product-membership) can view and update OAuth variables.
 </Info>
 
 ## Create an OAuth variable
-
-If you can't see any variables in your project, **Variables** doesn't appear in the project's sidebar. In that case, create the variable from a [service's **Credential** step](#use-an-oauth-variable-in-a-service).
 
 <Steps>
   <Step>
@@ -69,19 +67,19 @@ To make a service send the variable's access token:
     [Add a service](/documentation/platform/agent-vault/services), or open an existing service's actions menu and select **Edit**. Then go to the **Credential** step.
   </Step>
   <Step>
-    Under **Credential Type**, select **OAuth**. For an MCP server, also select **Use an OAuth Variable**.
+    Under **Credential Type**, select **OAuth**. Then under **Sign-in**, select **Use an OAuth Variable**.
   </Step>
   <Step>
     Pick the variable from the list. To create one without leaving the service, select **Create OAuth Variable** at the end of the list.
 
     <Frame>
-      <img src="/images/platform/agent-vault/oauth-variable-picker.png" alt="The Credential step of a github service with the OAuth Variable list open, showing GDRIVE_TEAM, GITHUB_TEAM and LINEAR (the last two marked Not Connected), and Create OAuth Variable at the end" />
+      <img src="/images/platform/agent-vault/oauth-variable-picker.png" alt="The Credential step of a github service with Use an OAuth Variable selected under Sign-in and the OAuth Variable list open, showing GDRIVE_TEAM, GITHUB_TEAM and LINEAR (the last two marked Not Connected), and Create OAuth Variable at the end" />
     </Frame>
 
     If the variable isn't authorized yet, the step says that agents can't use the service until you authorize the variable on the **Variables** page.
 
     <Frame>
-      <img src="/images/platform/agent-vault/oauth-variable-service.png" alt="The Credential step of a github service with GITHUB_TEAM as the OAuth Variable, the note that agents can't use the service until GITHUB_TEAM is authorized on the Variables page, and the Sends preview showing Authorization: Bearer with the GITHUB_TEAM access token" />
+      <img src="/images/platform/agent-vault/oauth-variable-service.png" alt="The Credential step of a github service with Use an OAuth Variable selected under Sign-in, GITHUB_TEAM as the OAuth Variable, the note that agents can't use the service until GITHUB_TEAM is authorized on the Variables page, and the Sends preview showing Authorization: Bearer with the GITHUB_TEAM access token" />
     </Frame>
 
     **Create OAuth Variable** opens the same form as the **Variables** page, on top of the service. When you create the variable and close the form, the service selects the variable.

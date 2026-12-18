@@ -13,9 +13,11 @@ import type {
 import type { V4Mutation, V4QueryResult } from "../contract";
 import type { CertManagerAlertsAdapter } from "./contract-alerts";
 import type { CertManagerHsmAdapter } from "./contract-hsm";
+import type { CertManagerLegacyAlertsAdapter } from "./contract-legacy";
 
 export type CertManagerSettingsAdapter = CertManagerHsmAdapter &
-  CertManagerAlertsAdapter & {
+  CertManagerAlertsAdapter &
+  CertManagerLegacyAlertsAdapter & {
     useConnections: (projectId: string) => V4QueryResult<TAppConnection[]>;
     useCreateConnection: V4Mutation<TCreateAppConnectionDTO, TAppConnection>;
     useUpdateConnection: V4Mutation<TUpdateAppConnectionDTO, TAppConnection>;

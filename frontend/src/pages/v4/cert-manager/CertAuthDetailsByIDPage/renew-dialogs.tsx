@@ -141,15 +141,15 @@ export const RenewCaDialog = ({
           )}
         </form>
         <DialogFooter>
-          <Button variant="accent" type="submit" form={formId} loading={pending}>
-            {provider ? `Renew via ${provider}` : "Renew"}
-          </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? "Wait for the renewal to finish" : undefined}
             onClick={close}
           >
             Cancel
+          </Button>
+          <Button variant="accent" type="submit" form={formId} loading={pending}>
+            {provider ? `Renew via ${provider}` : "Renew"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -246,17 +246,17 @@ export const GenerateRootCertificateDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="accent" type="submit" form={formId} loading={generate.isPending}>
-            Generate certificate
-          </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={
               generate.isPending ? "Wait for the certificate to be generated" : undefined
             }
             onClick={close}
           >
             Cancel
+          </Button>
+          <Button variant="accent" type="submit" form={formId} loading={generate.isPending}>
+            Generate certificate
           </Button>
         </DialogFooter>
       </DialogContent>

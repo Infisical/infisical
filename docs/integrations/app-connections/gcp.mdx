@@ -4,7 +4,7 @@ sidebarTitle: "GCP"
 description: "Learn how to configure a GCP Connection for Infisical."
 ---
 
-A GCP connection gives Infisical access to your Google Cloud projects, so Infisical can sync secrets and certificates to them, validate ACME DNS challenges in Cloud DNS, and rotate service account keys. You can authenticate the connection with one of two methods:
+A GCP connection gives Infisical access to your Google Cloud projects, so Infisical can sync secrets and certificates to them, issue certificates from Google Cloud CA Service, validate ACME DNS challenges in Cloud DNS, and rotate service account keys. You can authenticate the connection with one of two methods:
 
 - **Workload Identity Federation** (recommended): GCP accepts short-lived tokens that Infisical signs for the connection, so you don't need a service account key or a grant to Infisical's service account
 - **Service Account Impersonation**: Infisical's own service account [impersonates](https://cloud.google.com/iam/docs/service-account-impersonation) a service account in your project
@@ -212,9 +212,10 @@ In GCP, create the workload identity pool and a provider that trusts Infisical's
                 | [Secret syncs](/integrations/secret-syncs/gcp-secret-manager) | `roles/secretmanager.admin`, `roles/serviceusage.serviceUsageViewer` |
                 | [Certificate syncs](/documentation/platform/pki/applications/certificate-syncs/gcp-certificate-manager) | `roles/certificatemanager.editor`, `roles/serviceusage.serviceUsageViewer`, `roles/browser` |
                 | [ACME DNS validation](/documentation/platform/pki/ca/acme-ca) | `roles/dns.admin`, `roles/serviceusage.serviceUsageViewer` |
+                | [Google Cloud CA Service](/documentation/platform/pki/ca/gcp-cas) | `roles/privateca.certificateManager`, and a custom role with `privateca.certificates.update` to revoke certificates |
                 | [Service account key rotation](/documentation/platform/secret-rotation/gcp-service-account-key) | `roles/iam.serviceAccountKeyAdmin` |
 
-                If a certificate sync removes certificates or uses a certificate map, also grant `roles/certificatemanager.owner`. To limit key rotation to specific service accounts, grant `roles/iam.serviceAccountKeyAdmin` on [each of those service accounts](/documentation/platform/secret-rotation/gcp-service-account-key#step-1-configure-the-service-account-for-infisical) instead of the project. Certificate syncs and ACME DNS validation also need some GCP APIs enabled, which [Configure service account for Infisical](#configure-service-account-for-infisical) lists for each integration.
+                If a certificate sync removes certificates or uses a certificate map, also grant `roles/certificatemanager.owner`. To limit key rotation to specific service accounts, grant `roles/iam.serviceAccountKeyAdmin` on [each of those service accounts](/documentation/platform/secret-rotation/gcp-service-account-key#step-1-configure-the-service-account-for-infisical) instead of the project. To limit Google Cloud CA Service access to one CA pool, grant its roles on [that pool](/documentation/platform/pki/ca/gcp-cas#permissions) instead of the project. Certificate syncs, ACME DNS validation, and Google Cloud CA Service also need some GCP APIs enabled, which [Configure service account for Infisical](#configure-service-account-for-infisical) lists for each integration.
 
                 <Note>
                     Without a service account, each GCP operation that Infisical runs gets a token that's valid for at least 5 minutes, which is enough for a typical sync. If an operation can take longer, use a service account.
@@ -369,6 +370,17 @@ With service account impersonation, Infisical's own service account impersonates
                     cloudresourcemanager.googleapis.com \
                     serviceusage.googleapis.com \
                     --project=PROJECT_ID
+                ```
+            </Tab>
+            <Tab title="Google Cloud CA Service">
+                Add the permissions for a [Google Cloud CA Service CA](/documentation/platform/pki/ca/gcp-cas).
+
+                Grant the **CA Service Certificate Manager** (`roles/privateca.certificateManager`) role on the project that holds the CA pool. To revoke certificates from an Enterprise tier pool, grant a custom role that has `privateca.certificates.update` as well. To limit the service account to one CA pool, skip the roles here and grant them on [that pool](/documentation/platform/pki/ca/gcp-cas#permissions) instead.
+
+                Then enable the Certificate Authority Service API on that same project:
+
+                ```bash
+                gcloud services enable privateca.googleapis.com --project=PROJECT_ID
                 ```
             </Tab>
             <Tab title="Secret Rotation">

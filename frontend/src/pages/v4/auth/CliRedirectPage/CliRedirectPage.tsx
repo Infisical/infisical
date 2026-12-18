@@ -8,14 +8,13 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { copyText } from "../../clipboard";
 import { orgHref } from "../../links";
 import { canPreviewV4States } from "../../mode";
-import { resolveV4Href } from "../../resolveV4Href";
 import { AuthPage } from "../components/AuthPage";
 import { clearCliToken, readCliToken } from "./cli-token";
 
 const PREVIEW_TOKEN = "preview-cli-token-".repeat(12);
 
 export const CliRedirectPage = () => {
-  const { org_id: orgId, preview } = useSearch({ from: "/v4/cli-redirect" });
+  const { org_id: orgId, preview } = useSearch({ from: "/cli-redirect" });
   const isPreview = Boolean(preview) && canPreviewV4States();
   const [cliToken, setCliToken] = useState(() => {
     if (isPreview) return preview === "token" ? PREVIEW_TOKEN : undefined;
@@ -68,9 +67,7 @@ export const CliRedirectPage = () => {
       >
         {orgId && (
           <Button asChild variant="outline" size="lg" className="w-full">
-            <Link to={resolveV4Href(orgHref(orgId, "/projects"), "live") as never}>
-              Open Infisical dashboard
-            </Link>
+            <Link to={orgHref(orgId, "/projects") as never}>Open Infisical dashboard</Link>
           </Button>
         )}
       </AuthPage>

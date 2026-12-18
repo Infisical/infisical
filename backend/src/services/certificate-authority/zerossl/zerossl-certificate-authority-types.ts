@@ -1,10 +1,9 @@
 import { z } from "zod";
 
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
@@ -34,9 +33,14 @@ export type TUpdateZeroSslCertificateAuthorityDTO = z.infer<typeof UpdateZeroSsl
 
 export type TZeroSslCertificateRequestMetadata = z.infer<typeof ZeroSslCertificateRequestMetadataSchema>;
 
-export type TZeroSslCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnectionDAL" | "kmsDataKeyService"> & {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "findExistingIdsForKeyShare" | "update">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+export type TZeroSslCertificateAuthorityFnsDeps = Omit<
+  TDnsZoneLookupDeps,
+  "connectionAccessService" | "kmsDataKeyService"
+> & {
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "within" | "saveRefreshedCredentials" | "connectForProject" | "reveal"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"

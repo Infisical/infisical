@@ -1,20 +1,18 @@
-import { auditLogStreamOutboxTuning } from "e2e-test/fakes/audit-log-stream-outbox-constants";
-import { eventOutbox } from "e2e-test/fakes/events-module";
-import { createFakeWebhookServer, TFakeWebhookServer } from "e2e-test/fakes/webhook-destination";
-import { TTestSmtpService } from "e2e-test/mocks/smtp";
-import { createAlert } from "e2e-test/testUtils/alerts";
-import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
-import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
-import { pollUntil } from "e2e-test/testUtils/poll";
-import { createSecretV2 } from "e2e-test/testUtils/secrets";
-import { addUserMembership, createUser, deleteUsers } from "e2e-test/testUtils/users";
-
 import { OrgMembershipRole } from "@app/db/schemas";
 import {
   AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
   AUDIT_LOG_STREAM_RESOURCE_TYPE
 } from "@app/ee/services/audit-log-stream/audit-log-stream-events";
-import { ALERT_EVENT_CONSUMER } from "@app/services/alert/alert-event-consumer";
+
+import { auditLogStreamOutboxTuning } from "e2e-test/fakes/audit-log-stream-outbox-constants";
+import { createFakeWebhookServer, TFakeWebhookServer } from "e2e-test/fakes/webhook-destination";
+import { TTestSmtpService } from "e2e-test/mocks/smtp";
+import { createAlert, drainAlertEvents } from "e2e-test/testUtils/alerts";
+import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
+import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
+import { pollUntil } from "e2e-test/testUtils/poll";
+import { createSecretV2 } from "e2e-test/testUtils/secrets";
+import { addUserMembership, createUser, deleteUsers } from "e2e-test/testUtils/users";
 
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
 
@@ -99,7 +97,7 @@ describe("Audit log stream failure alert", () => {
     const [email] = await pollUntil({
       describe: "the delivery-failed alert email",
       read: async () => {
-        await eventOutbox.drain(ALERT_EVENT_CONSUMER);
+        await drainAlertEvents();
         return smtp()
           .getEmails()
           .filter((mail) => JSON.stringify(mail.substitutions).includes(streamId));

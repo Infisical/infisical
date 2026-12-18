@@ -15,6 +15,7 @@ import { OnaConnectionMethod } from "@app/hooks/api/appConnections/types/ona-con
 import { OpenAIConnectionMethod } from "@app/hooks/api/appConnections/types/open-ai-connection";
 import { OpenRouterConnectionMethod } from "@app/hooks/api/appConnections/types/open-router-connection";
 import { RundeckConnectionMethod } from "@app/hooks/api/appConnections/types/rundeck-connection";
+import { SentinelOneConnectionMethod } from "@app/hooks/api/appConnections/types/sentinelone-connection";
 import { TriggerDevConnectionMethod } from "@app/hooks/api/appConnections/types/trigger-dev-connection";
 import { WindmillConnectionMethod } from "@app/hooks/api/appConnections/types/windmill-connection";
 import {
@@ -33,6 +34,7 @@ import {
   openAIConnectionFormSchema,
   openRouterConnectionFormSchema,
   rundeckConnectionFormSchema,
+  sentinelOneConnectionFormSchema,
   triggerDevConnectionFormSchema,
   windmillConnectionFormSchema
 } from "@app/lib/schemas/app-connections";
@@ -374,6 +376,34 @@ export const SERVICE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>
         fields: [
           { name: "credentials.accountId", label: "Account ID", mono: true },
           { name: "credentials.apiKey", label: "API key", kind: "secret" }
+        ]
+      }
+    ]
+  },
+  [AppConnection.SentinelOne]: {
+    app: AppConnection.SentinelOne,
+    name: APP_CONNECTION_MAP[AppConnection.SentinelOne].name,
+    schema: sentinelOneConnectionFormSchema,
+    methods: [
+      {
+        value: SentinelOneConnectionMethod.ApiToken,
+        label: methodLabel(SentinelOneConnectionMethod.ApiToken),
+        credentials: { instanceUrl: "", apiToken: "" },
+        fields: [
+          {
+            name: "credentials.instanceUrl",
+            label: "Console URL",
+            mono: true,
+            placeholder: "https://usea1-acme.sentinelone.net",
+            description: "The address you open the SentinelOne management console at."
+          },
+          {
+            name: "credentials.apiToken",
+            label: "API token",
+            kind: "secret",
+            description:
+              "The API token of a SentinelOne service user whose role can view endpoints, such as a custom role with only Endpoints > View at Account scope."
+          }
         ]
       }
     ]

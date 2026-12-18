@@ -208,6 +208,37 @@ func TestPamAccount_Create(t *testing.T) {
 		pam.RequireRefused(t, http.StatusForbidden, "You are not a member of this pam-folder.", res)
 		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
 	})
+
+	t.Run("should refuse and create nothing when the port is out of range", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := offlineEnv(t)
+
+		// Action
+		res := createAccount(t, e.tn.Admin, withConnection(e.body(accountName(), "r", "p"), "port", 70000))
+
+		// Assert
+		pam.RequireStatus(t, http.StatusUnprocessableEntity, res)
+		require.Contains(t, string(res.Body), `"path":["connectionDetails","port"]`)
+		require.Empty(t, accountNames(t, e.tn.Admin, e.folder))
+	})
+
+	t.Run("should answer not found and create nothing when the folder belongs to another organization", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		e := offlineEnv(t)
+		other := h.NewTenant(t)
+		foreign := pam.NewFolder(t, other)
+
+		// Action
+		res := createAccount(t, e.tn.Admin, pam.AccountBody(e.target, foreign, e.tmpl, accountName(), "r", "p"))
+
+		// Assert
+		pam.RequireRefused(t, http.StatusNotFound, fmt.Sprintf("Folder with ID '%s' not found", foreign.ID), res)
+		require.Empty(t, accountNames(t, other.Admin, foreign))
+	})
 }
 
 func mysqlTemplate(t *testing.T, e *pamEnv) pam.Template {

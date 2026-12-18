@@ -29,6 +29,7 @@ import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { useParams } from "@tanstack/react-router";
 
@@ -49,6 +50,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { UniversalAuthClientId } from "../identity-auth/credentials";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -222,11 +224,11 @@ const IdentityHeaderActions = ({
         <DropdownMenuItem
           onSelect={async () => {
             if (await copyText(identity.id))
-              toast({ tone: "neutral", title: "Machine identity ID copied to clipboard" });
+              toast({ tone: "neutral", title: "Machine ID copied to clipboard" });
           }}
         >
           <Icon name="copy" />
-          Copy machine identity ID
+          Copy machine ID
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -247,7 +249,7 @@ const IdentityHeaderActions = ({
 
 export const OrgIdentityDetail = () => {
   const scope = useOrgPageScope();
-  const { identityId } = useParams({ from: "/v4/organizations/$orgId/identities/$identityId" });
+  const { identityId } = useParams({ from: "/organizations/$orgId/identities/$identityId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();
@@ -316,13 +318,25 @@ export const OrgIdentityDetail = () => {
     {
       id: "method",
       header: "Auth method",
-      grow: true,
       render: (method) => (
         <Inline gap={8} wrap={false}>
-          <ProviderLabel kind="identity-auth" value={method} />
+          <RowButton onClick={() => setAuthView(method)}>
+            <ProviderLabel kind="identity-auth" value={method} />
+          </RowButton>
           {locked.includes(method) && <LockBadge label="Auth method has active lockouts" />}
         </Inline>
       )
+    },
+    {
+      id: "clientId",
+      header: "Client ID",
+      grow: true,
+      render: (method) =>
+        method === IdentityAuthMethod.UNIVERSAL_AUTH ? (
+          <UniversalAuthClientId identityId={identity.id} />
+        ) : (
+          <Dash />
+        )
     },
     {
       id: "lastUsed",
@@ -404,11 +418,11 @@ export const OrgIdentityDetail = () => {
                 items={[
                   ["Name", identity.name],
                   [
-                    "ID",
+                    "Machine ID",
                     <TruncatedValue
                       key="id"
                       value={identity.id}
-                      copyLabel="Copy machine identity ID to clipboard"
+                      copyLabel="Copy machine ID to clipboard"
                     />
                   ],
                   [
@@ -465,7 +479,6 @@ export const OrgIdentityDetail = () => {
                   rowActions={authActions}
                   getRowId={(method) => method}
                   rowLabel={(method) => authMethodName(method)}
-                  onRowActivate={setAuthView}
                 />
               )}
               {isOwnIdentity && !methods.length && (

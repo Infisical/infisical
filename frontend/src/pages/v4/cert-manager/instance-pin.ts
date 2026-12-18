@@ -1,17 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
-import { redirect } from "@tanstack/react-router";
+import { redirect, StaticDataRouteOption } from "@tanstack/react-router";
 
 import {
   resolveCertManagerProjectId,
   setCertManagerActiveProjectCookie,
   setTabCertManagerProjectId
 } from "@app/helpers/certManagerActiveProject";
-import { projectKeys } from "@app/hooks/api";
-import {
-  certManagerInstanceKeys,
-  fetchCertManagerInstanceState
-} from "@app/hooks/api/certManagerInstance";
-import { fetchUserWorkspaces } from "@app/hooks/api/projects/queries";
+import { fetchCertManagerInstanceAndMemberships } from "@app/hooks/api/certManagerInstance";
 
 import { orgHref } from "../links";
 
@@ -19,39 +14,41 @@ import { orgHref } from "../links";
 // one page load would show the previous instance's cached data. A full load starts from a clean cache.
 const resolvedProjectIdByOrg = new Map<string, string>();
 
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    // The route redirects to the instance it picks, so pinning the remembered one first would only
+    // reload the page through an instance it never shows.
+    picksCertManagerInstance?: true;
+  }
+}
+
 export const pinCertManagerInstance = async ({
   queryClient,
   orgId,
   pathname,
-  href
+  href,
+  matches
 }: {
   queryClient: QueryClient;
   orgId: string;
   pathname: string;
   href: string;
+  matches: readonly { staticData?: StaticDataRouteOption }[];
 }) => {
   const base = orgHref(orgId, "/cert-manager");
   if (pathname !== base && !pathname.startsWith(`${base}/`)) {
     setTabCertManagerProjectId(null);
     return;
   }
-  const [instance, memberProjects] = await Promise.all([
-    queryClient.ensureQueryData({
-      queryKey: certManagerInstanceKeys.state(orgId),
-      queryFn: fetchCertManagerInstanceState
-    }),
-    // fetchQuery rather than ensureQueryData: joining a project invalidates this list, and a stale
-    // copy would ignore the instance the user just joined.
-    queryClient.fetchQuery({
-      queryKey: projectKeys.getAllUserProjects(),
-      queryFn: () => fetchUserWorkspaces(),
-      staleTime: 60_000
-    })
-  ]);
+  if (matches.some((match) => match.staticData?.picksCertManagerInstance)) return;
+  const { instance, memberProjectIds } = await fetchCertManagerInstanceAndMemberships(
+    queryClient,
+    orgId
+  );
   const projectId = resolveCertManagerProjectId({
     orgId,
     activeProjectId: instance.activeProjectId,
-    memberProjectIds: memberProjects.map((project) => project.id)
+    memberProjectIds
   });
   if (!projectId) {
     setTabCertManagerProjectId(null);

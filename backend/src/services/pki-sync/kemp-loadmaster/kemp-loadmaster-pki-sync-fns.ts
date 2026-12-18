@@ -5,17 +5,17 @@ import forge from "node-forge";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import {
+  getKempAuthHeaders,
+  getKempBaseUrl,
+  KempLoadMasterClient,
+  parseKempResponse,
+  TKempRequestFn,
+  TKempLoadMasterConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { logger } from "@app/lib/logger";
-import {
-  executeKempLoadMasterOperationWithGateway,
-  getKempAuthHeaders,
-  getKempBaseUrl,
-  parseKempResponse,
-  TKempRequestFn
-} from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-fns";
-import { TKempLoadMasterConnection } from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -756,9 +756,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const existingCertNames = await listCertificateIdentifiers(makeRequest, baseUrl, headers);
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
@@ -862,9 +860,7 @@ export const kempLoadMasterPkiSyncFactory = ({
     const headers = getKempAuthHeaders(credentials);
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeKempLoadMasterOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    await new KempLoadMasterClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         if (virtualServiceId) {
           try {

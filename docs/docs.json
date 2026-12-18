@@ -519,6 +519,7 @@
                       "documentation/platform/pki/ca/azure-adcs",
                       "documentation/platform/pki/ca/aws-pca",
                       "documentation/platform/pki/ca/aws-acm-public-ca",
+                      "documentation/platform/pki/ca/gcp-cas",
                       "documentation/platform/pki/ca/venafi",
                       "documentation/platform/pki/ca/venafi-tpp"
                     ]
@@ -626,6 +627,7 @@
                       "documentation/platform/pki/applications/alerting/slack-alerts",
                       "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
+                      "documentation/platform/pki/applications/alerting/incident-io-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
                   },
@@ -784,6 +786,7 @@
                 "group": "Guides",
                 "pages": [
                   "documentation/platform/agent-vault/guides/overview",
+                  "documentation/platform/agent-vault/guides/apps",
                   {
                     "group": "Agents",
                     "icon": "/images/agent-vault-agents/stack-agents.svg",
@@ -860,6 +863,9 @@
                         "pages": [
                           "documentation/platform/agent-vault/postgresql",
                           "documentation/platform/agent-vault/mysql",
+                          "documentation/platform/agent-vault/cockroachdb",
+                          "documentation/platform/agent-vault/clickhouse",
+                          "documentation/platform/agent-vault/redis",
                           "documentation/platform/agent-vault/ssh"
                         ]
                       }
@@ -899,6 +905,7 @@
                       "documentation/platform/agent-vault/socks5"
                     ]
                   },
+                  "documentation/platform/agent-vault/mcp-gateways",
                   "documentation/platform/agent-vault/hooks",
                   "documentation/platform/agent-vault/service-discovery"
                 ]
@@ -1245,6 +1252,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",
@@ -1633,6 +1641,16 @@
                           "api-reference/endpoints/deprecated/identities/search"
                         ]
                       }
+                    ]
+                  },
+                  {
+                    "group": "Organization identity memberships",
+                    "pages": [
+                      "api-reference/endpoints/organization-identity-memberships/create",
+                      "api-reference/endpoints/organization-identity-memberships/get-by-id",
+                      "api-reference/endpoints/organization-identity-memberships/list",
+                      "api-reference/endpoints/organization-identity-memberships/update",
+                      "api-reference/endpoints/organization-identity-memberships/delete"
                     ]
                   },
                   {
@@ -4914,6 +4932,16 @@
                             ]
                           },
                           {
+                            "group": "Google Cloud CA Service",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/list",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/create",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/read",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/update",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
+                            ]
+                          },
+                          {
                             "group": "ZeroSSL",
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/zerossl/list",
@@ -5040,6 +5068,8 @@
                       "api-reference/endpoints/agent-vault-services/create",
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
+                      "api-reference/endpoints/agent-vault-services/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-services/complete-oauth-sign-in",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
                       "api-reference/endpoints/agent-vault-services/delete-personal-values",
                       "api-reference/endpoints/agent-vault-services/list-members",
@@ -5133,6 +5163,17 @@
                     ]
                   },
                   {
+                    "group": "MCP gateways",
+                    "pages": [
+                      "api-reference/endpoints/agent-vault-mcp-gateways/list",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/create",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/update",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/delete",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/rotate-token",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/revoke"
+                    ]
+                  },
+                  {
                     "group": "Sessions",
                     "pages": [
                       "api-reference/endpoints/agent-vault-sessions/list",
@@ -5150,7 +5191,9 @@
                     "group": "Settings",
                     "pages": [
                       "api-reference/endpoints/agent-vault-settings/get-session-log-settings",
-                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings"
+                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings",
+                      "api-reference/endpoints/agent-vault-settings/get-allowed-apps",
+                      "api-reference/endpoints/agent-vault-settings/update-allowed-apps"
                     ]
                   }
                 ]
@@ -6061,6 +6104,42 @@
   },
   "redirects": [
     {
+      "source": "/documentation/platform/dynamic-secrets/postgres",
+      "destination": "/documentation/platform/dynamic-secrets/postgresql"
+    },
+    {
+      "source": "/documentation/platform/identities/uni-auth",
+      "destination": "/documentation/platform/identities/universal-auth"
+    },
+    {
+      "source": "/integrations/platforms/terraform",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/integrations/terraform/overview",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker",
+      "destination": "/self-hosting/overview"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker-standalone",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/standalone-docker",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/native/linux-package",
+      "destination": "/self-hosting/deployment-options/native/linux-package/installation"
+    },
+    {
+      "source": "/sdks/languages/node/overview",
+      "destination": "/sdks/languages/node"
+    },
+    {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"
     },
@@ -6102,6 +6181,10 @@
     },
     {
       "source": "/cli/commands/commands",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/cli/reference-agents",
       "destination": "/cli/reference"
     },
     {

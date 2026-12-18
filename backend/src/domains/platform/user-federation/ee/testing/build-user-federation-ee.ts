@@ -129,8 +129,7 @@ export const buildUserFederationEe = () => {
   const organizationsService = new FakeOrganizationsService();
   const unverifiedOrgs = new Set<string>();
   const verifiedEmailDomains = { hasVerifiedDomain: async (orgId: string) => !unverifiedOrgs.has(orgId) };
-  // Its verify answers isConnected.
-  const smtpHealth = new FakeMailer();
+  const { smtpHealth, instanceEnv } = federation;
   const mailer = new FakeMailer();
   const urlPolicy = new FakeUrlPolicy();
   const metrics: { provider: string; action: SsoConfigChange; orgId: string }[] = [];
@@ -250,7 +249,6 @@ export const buildUserFederationEe = () => {
     kmsCore,
     organizationsService,
     unverifiedOrgs,
-    smtpHealth,
     mailer,
     urlPolicy,
     metrics,
@@ -270,7 +268,8 @@ export const buildUserFederationEe = () => {
       kmsCore.kmsDataKeyService,
       urlPolicy,
       smtpHealth,
-      subjectTokenClient
+      subjectTokenClient,
+      instanceEnv
     ),
     ldapService: new LdapService(
       ldapConfigStore,

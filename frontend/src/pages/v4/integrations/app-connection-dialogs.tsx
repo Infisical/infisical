@@ -35,7 +35,7 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
@@ -83,6 +83,7 @@ import {
   storedFormCredentials
 } from "@app/pages/v4/components/app-connection-form";
 import { OptionSelect } from "@app/pages/v4/components/option-select";
+import { PickerBackTitle } from "@app/pages/v4/components/picker-back-title";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
 import { errorMessage, failed, saved } from "../access/toast";
@@ -298,15 +299,15 @@ const VerifyConnectionStep = ({
         </Stack>
       </SheetBody>
       <SheetFooter>
-        <Button variant="primary" loading={pending} onClick={verify}>
-          {failure ? "Retry verification" : "Verify connection"}
-        </Button>
         <Button
           variant="outline"
           onClick={onClose}
           disabledReason={pending ? "Wait for the verification to finish" : undefined}
         >
           Close
+        </Button>
+        <Button variant="primary" loading={pending} onClick={verify}>
+          {failure ? "Retry verification" : "Verify connection"}
         </Button>
       </SheetFooter>
     </>
@@ -624,7 +625,17 @@ export const AddConnectionSheet = ({
       <Sheet open={open} onOpenChange={(next) => (next ? onOpenChange(true) : request(close))}>
         <SheetContent size={!created && !preset ? "lg" : "md"} pending={pending}>
           <SheetHeader>
-            <SheetTitle>{addSheetTitle(selected, created, preset)}</SheetTitle>
+            {showForm && !app ? (
+              <PickerBackTitle
+                label="Choose another app"
+                disabledReason={pending ? "Wait for the connection to be created" : undefined}
+                onBack={() => request(() => pick(undefined))}
+              >
+                <SheetTitle>{addSheetTitle(selected, created, preset)}</SheetTitle>
+              </PickerBackTitle>
+            ) : (
+              <SheetTitle>{addSheetTitle(selected, created, preset)}</SheetTitle>
+            )}
           </SheetHeader>
           {created && (
             <VerifyConnectionStep
@@ -650,59 +661,42 @@ export const AddConnectionSheet = ({
           {showForm && (
             <>
               <SheetBody>
-                <Stack gap={16}>
-                  {!app && (
-                    <Inline>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        icon="chev-left"
-                        disabledReason={
-                          pending ? "Wait for the connection to be created" : undefined
-                        }
-                        onClick={() => request(() => pick(undefined))}
-                      >
-                        Choose another app
-                      </Button>
-                    </Inline>
-                  )}
-                  <PresetStep
-                    key={preset.app}
-                    preset={preset}
-                    formId={formId}
-                    returnTo={returnTo}
-                    beforeRedirect={beforeRedirect}
-                    canCreateGitHubApp={!onCreated}
-                    projectId={projectId}
-                    option={option as Record<string, unknown> | undefined}
-                    resumeApp={app}
-                    pending={pending}
-                    onDirtyChange={setDirty}
-                    onExtrasChange={setExtrasDirty}
-                    onPendingChange={setPending}
-                    onSubmitLabelChange={setSubmitLabel}
-                    onCreated={(connection) => {
-                      setDirty(false);
-                      setPending(false);
-                      setCreated(connection);
-                    }}
-                    onDone={(connection) => {
-                      onCreated?.(connection);
-                      close();
-                    }}
-                  />
-                </Stack>
+                <PresetStep
+                  key={preset.app}
+                  preset={preset}
+                  formId={formId}
+                  returnTo={returnTo}
+                  beforeRedirect={beforeRedirect}
+                  canCreateGitHubApp={!onCreated}
+                  projectId={projectId}
+                  option={option as Record<string, unknown> | undefined}
+                  resumeApp={app}
+                  pending={pending}
+                  onDirtyChange={setDirty}
+                  onExtrasChange={setExtrasDirty}
+                  onPendingChange={setPending}
+                  onSubmitLabelChange={setSubmitLabel}
+                  onCreated={(connection) => {
+                    setDirty(false);
+                    setPending(false);
+                    setCreated(connection);
+                  }}
+                  onDone={(connection) => {
+                    onCreated?.(connection);
+                    close();
+                  }}
+                />
               </SheetBody>
               <SheetFooter>
-                <Button variant="primary" type="submit" form={formId} loading={pending}>
-                  {submitLabel}
-                </Button>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => request(close)}
                   disabledReason={pending ? "Wait for the connection to be created" : undefined}
                 >
                   Cancel
+                </Button>
+                <Button variant="primary" type="submit" form={formId} loading={pending}>
+                  {submitLabel}
                 </Button>
               </SheetFooter>
             </>
@@ -802,7 +796,7 @@ export const EditConnectionDetailsDialog = ({
           </form>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
             <Button
               type="submit"
@@ -1203,15 +1197,15 @@ const CredentialsForm = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="primary" type="submit" form={formId} loading={pending}>
-              {submitLabel({ redirect, federated, failed: Boolean(failure) })}
-            </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the credentials to update" : undefined}
             >
               Cancel
+            </Button>
+            <Button variant="primary" type="submit" form={formId} loading={pending}>
+              {submitLabel({ redirect, federated, failed: Boolean(failure) })}
             </Button>
           </SheetFooter>
         </SheetContent>

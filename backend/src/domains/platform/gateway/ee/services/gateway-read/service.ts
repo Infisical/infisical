@@ -1,4 +1,4 @@
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import {
@@ -44,6 +44,21 @@ export class GatewayReadService implements TGatewayReadService {
         ? await this.gatewayPoolStore.findById(poolId)
         : await this.gatewayPoolStore.findInOrg({ id: poolId, orgId });
     return pool ? pool.toJSON() : null;
+  }
+
+  async findGatewayByIdentity({
+    identityId,
+    orgId
+  }: {
+    identityId: string;
+    orgId: string;
+  }): Promise<TGatewayRecord | null> {
+    const gateway = await this.gatewayStore.findByIdentity({ identityId, orgId });
+    return gateway ? gateway.toJSON() : null;
+  }
+
+  async listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]> {
+    return this.gatewayPoolStore.listPoolIdsForGateway(gatewayId, options);
   }
 
   async listGatewayNamesForAlert({

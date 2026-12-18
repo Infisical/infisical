@@ -7,7 +7,7 @@ import { SignUpPage } from "../SignUpPage/SignUpPage";
 
 export const SignUpInvitePage = () => {
   const { inviteEmail, inviteOrganizationName, error } = useRouteContext({
-    from: "/v4/_v4-auth/signupinvite"
+    from: "/_v4-auth/signupinvite"
   }) as { inviteEmail?: string; inviteOrganizationName?: string; error?: string };
 
   if (error) {

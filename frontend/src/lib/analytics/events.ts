@@ -17,7 +17,6 @@ export const AnalyticsEvent = {
   SecretsAddResourceMenuOpened: "Secrets Add Resource Menu Opened",
   SecretsAddResourceActionSelected: "Secrets Add Resource Action Selected",
   ThemePreferenceChanged: "Theme Preference Changed",
-  SignupFlowCompleted: "Signup Flow Completed",
   BillingCancellationReasonSubmitted: "Billing Cancellation Reason Submitted",
   OnboardingResourceClicked: "Onboarding Resource Clicked",
   OnboardingDocumentationClicked: "Onboarding Documentation Clicked",
@@ -142,7 +141,8 @@ export type SecretsActivationProperties = {
     | "kms"
     | "secret-scanning"
     | "pam"
-    | "agent-vault";
+    | "agent-vault"
+    | "infra-management";
   presentation: "modal" | "card";
   experiment_variant: "control" | "card" | null;
   "$feature/secrets-activation-presentation": "control" | "card" | null;
@@ -309,13 +309,7 @@ export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
 
 export type UiVersion = "v4";
 
-export type V4SwitchSource =
-  | "settings-card"
-  | "account-menu"
-  | "top-bar"
-  | "shout"
-  | "legacy-notice"
-  | "other";
+export type V4SwitchSource = "settings-card" | "account-menu" | "top-bar" | "shout" | "other";
 
 export type V4SwitchedProperties = {
   source: V4SwitchSource;
@@ -327,9 +321,4 @@ export type ThemePreferenceChangedProperties = {
   source: "command-menu" | "navbar-toggle" | "profile-menu";
   theme: "dark" | "light" | "system";
   resolvedTheme: "dark" | "light";
-};
-
-export type SignupFlowCompletedProperties = {
-  signupMethod: "email" | "sso";
-  signupFlowVariant: "control" | "test" | "unassigned";
 };

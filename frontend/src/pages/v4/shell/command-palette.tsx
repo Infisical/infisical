@@ -18,11 +18,11 @@ import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
 import { V4_DEMO_ORG_ID } from "../mode";
-import { useResolveV4Href } from "../resolveV4Href";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { withoutNavItems } from "./location";
 import {
   agentVaultSections,
+  infraSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -37,7 +37,7 @@ import {
   scanningSections,
   type ShellNavSection
 } from "./navigation";
-import { useBlockedProducts } from "./product-access";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 
 export const CommandPalette = ({
   orgId,
@@ -57,7 +57,6 @@ export const CommandPalette = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const session = useV4Session();
   const access = useV4Adapter("access");
   const { setTheme } = useV4ThemeChoice("command-menu");
@@ -74,14 +73,16 @@ export const CommandPalette = ({
   const { data: organizationTree } = useV4Adapter("org").useOrganizationsWithSubOrgs();
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hiddenProducts = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hiddenProducts]);
   const valueSearch = useValueSearch();
   const showValueSearch = valueSearch.canSearch && !blocked.has(ProjectType.SecretManager);
   const openValueSearch = valueSearch.open;
 
   const groups = useMemo(() => {
     const go = (path: string, search?: Record<string, string>) =>
-      navigate({ to: resolve(`${base}${path}`) as never, search: search as never });
+      navigate({ to: `${base}${path}` as never, search: search as never });
     const pageItems = (
       prefix: string,
       sections: readonly ShellNavSection[],
@@ -109,6 +110,7 @@ export const CommandPalette = ({
     const projectSectionsOf = (type: ProjectType, id: string) => {
       const projectPath = projectBase(type, id);
       if (type === ProjectType.AgentVault) return agentVaultSections(projectPath);
+      if (type === ProjectType.InfraManager) return infraSections(projectPath);
       return type === ProjectType.KMS ? kmsSections(projectPath) : projectSections(projectPath);
     };
     const productPages = (product: (typeof products)[number]) => {
@@ -119,7 +121,8 @@ export const CommandPalette = ({
       if (
         product.type === ProjectType.SecretManager ||
         product.type === ProjectType.KMS ||
-        product.type === ProjectType.AgentVault
+        product.type === ProjectType.AgentVault ||
+        product.type === ProjectType.InfraManager
       )
         return productSections(product);
       return [];
@@ -129,7 +132,8 @@ export const CommandPalette = ({
       project &&
       (project.type === ProjectType.SecretManager ||
         project.type === ProjectType.KMS ||
-        project.type === ProjectType.AgentVault)
+        project.type === ProjectType.AgentVault ||
+        project.type === ProjectType.InfraManager)
     ) {
       result.push({
         label: project.name,
@@ -174,7 +178,8 @@ export const CommandPalette = ({
           (entry) =>
             entry.type === ProjectType.SecretManager ||
             entry.type === ProjectType.KMS ||
-            entry.type === ProjectType.AgentVault
+            entry.type === ProjectType.AgentVault ||
+            entry.type === ProjectType.InfraManager
         )
         .map((entry) => ({
           id: `project-entity:${entry.id}`,
@@ -215,7 +220,7 @@ export const CommandPalette = ({
             kind: "organization" as const,
             description: entry.parent && `${entry.parent} / Sub-organization`,
             keywords: [entry.slug, ...(entry.parent ? [entry.parent, "sub-organization"] : [])],
-            onSelect: () => navigate({ to: resolve(orgHref(entry.id, "/projects")) as never })
+            onSelect: () => navigate({ to: orgHref(entry.id, "/projects") as never })
           })),
         searchOnly: true,
         limit: 8
@@ -268,7 +273,6 @@ export const CommandPalette = ({
     session,
     orgId,
     navigate,
-    resolve,
     setTheme,
     showValueSearch,
     openValueSearch

@@ -1,14 +1,18 @@
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
+import {
+  GCP_CLOUD_DNS_ZONE_RESOURCE_PATTERN,
+  isGcpServiceDisabledError,
+  TGoogleApiError,
+  GcpClient,
+  TGcpConnection,
+  TGcpClientDeps
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { GCP_CLOUD_DNS_ZONE_RESOURCE_PATTERN } from "@app/services/app-connection/gcp/gcp-connection-constants";
-import { isGcpServiceDisabledError, TGoogleApiError } from "@app/services/app-connection/gcp/gcp-connection-errors";
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";
@@ -102,14 +106,14 @@ const submitChange = async (zoneUrl: string, accessToken: string, change: TRecor
 
 const submitWithRetry = async (
   connection: TGcpConnection,
-  authDeps: TGcpConnectionAuthDeps,
+  authDeps: TGcpClientDeps,
   hostedZoneId: string,
   zoneUrl: string,
   fqdn: string,
   type: TGcpRecordType,
   buildChange: TBuildChange
 ) => {
-  const accessToken = await getGcpConnectionAuthToken(connection, authDeps);
+  const accessToken = await new GcpClient(connection, authDeps).getAccessToken();
 
   for (let attempt = 1; attempt <= MAX_CHANGE_ATTEMPTS; attempt += 1) {
     let changeHadDeletions = false;
@@ -135,7 +139,7 @@ const submitWithRetry = async (
 
 export const applyGcpRecordChange = async (
   connection: TGcpConnection,
-  authDeps: TGcpConnectionAuthDeps,
+  authDeps: TGcpClientDeps,
   hostedZoneId: string,
   recordName: string,
   recordType: TGcpRecordType,
@@ -163,7 +167,7 @@ export const applyGcpRecordChange = async (
 
 const applyTxtRecordChange = (
   connection: TGcpConnection,
-  authDeps: TGcpConnectionAuthDeps,
+  authDeps: TGcpClientDeps,
   hostedZoneId: string,
   recordName: string,
   buildChange: TBuildChange,
@@ -173,7 +177,7 @@ const applyTxtRecordChange = (
 
 export const gcpCloudDnsInsertTxtRecord = async (
   connection: TGcpConnection,
-  authDeps: TGcpConnectionAuthDeps,
+  authDeps: TGcpClientDeps,
   hostedZoneId: string,
   recordName: string,
   value: string,
@@ -206,7 +210,7 @@ export const gcpCloudDnsInsertTxtRecord = async (
 
 export const gcpCloudDnsDeleteTxtRecord = async (
   connection: TGcpConnection,
-  authDeps: TGcpConnectionAuthDeps,
+  authDeps: TGcpClientDeps,
   hostedZoneId: string,
   recordName: string,
   value: string,

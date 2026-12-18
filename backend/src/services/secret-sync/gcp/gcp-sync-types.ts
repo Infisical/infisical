@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TGcpConnection } from "@app/services/app-connection/gcp";
+import { TGcpConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateGcpSyncSchema, GcpSyncListItemSchema, GcpSyncSchema } from "./gcp-sync-schemas";
 

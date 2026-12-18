@@ -1,15 +1,17 @@
 import {
+  AppConnectionProvider,
+  LdapClient,
+  LdapTargetConfigurationError,
+  toLdapConnectionConfig,
+  TWinRMConnection,
+  TWinRMCredentials
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  LdapTargetConfigurationError,
-  resolveLdapBackedHostCredentials
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
-import { TWinRMConnection, TWinRMCredentials } from "@app/services/app-connection/winrm";
 
 import { PkiSyncError } from "./pki-sync-errors";
 import { THealthCheckTarget } from "./pki-sync-types";
@@ -49,19 +51,17 @@ const buildLdapBackedWinRMTarget = async (
   const { host, port, sslEnabled, sslRejectUnauthorized, sslCertificate } =
     pkiSync.destinationConfig as TWinRMDestinationConfig;
 
-  const credentials = await resolveLdapBackedHostCredentials(
-    { connection, host },
-    {
-      gatewayConnectionService: gatewayServices.gatewayConnectionService,
-      gatewayRoutingService: gatewayServices.gatewayRoutingService,
-      keyStore: gatewayServices.keyStore
-    }
-  ).catch((err: unknown) => {
-    if (err instanceof LdapTargetConfigurationError) {
-      throw new PkiSyncError({ shouldRetry: false, message: err.message });
-    }
-    throw err;
-  });
+  const credentials = await new LdapClient(toLdapConnectionConfig(connection), {
+    gatewayConnectionService: gatewayServices.gatewayConnectionService,
+    gatewayRoutingService: gatewayServices.gatewayRoutingService
+  })
+    .resolveHostCredentials({ host, connectionName: connection.name }, gatewayServices.keyStore)
+    .catch((err: unknown) => {
+      if (err instanceof LdapTargetConfigurationError) {
+        throw new PkiSyncError({ shouldRetry: false, message: err.message });
+      }
+      throw err;
+    });
 
   return {
     credentials: {
@@ -82,9 +82,9 @@ export const buildWinRMTarget = async (
 ): Promise<TWinRMSyncTarget> => {
   const { connection } = pkiSync;
 
-  if (connection.app === AppConnection.LDAP) return buildLdapBackedWinRMTarget(pkiSync, gatewayServices);
+  if (connection.app === AppConnectionProvider.LDAP) return buildLdapBackedWinRMTarget(pkiSync, gatewayServices);
 
-  if (connection.app !== AppConnection.WinRM) {
+  if (connection.app !== AppConnectionProvider.WinRM) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: `A ${connection.app} connection cannot deliver to a Windows Server sync.`

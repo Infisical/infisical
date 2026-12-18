@@ -264,7 +264,7 @@ export const ServiceTokenCreateSheet = ({
             ) : (
               <>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   disabledReason={pending ? "Wait for the token to be created" : undefined}
                   onClick={close}
                 >

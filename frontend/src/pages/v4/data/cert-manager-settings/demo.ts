@@ -14,6 +14,7 @@ import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import type { CertManagerSettingsAdapter } from "./contract";
 import { alertsDemo } from "./demo-alerts";
 import { hsmDemo } from "./demo-hsm";
+import { legacyDemo } from "./demo-legacy";
 
 const PROJECT_ID = "internal-pki";
 const project = {
@@ -125,6 +126,7 @@ const byId = (connectionId: string) =>
 export const certManagerSettingsDemo: CertManagerSettingsAdapter = {
   ...hsmDemo,
   ...alertsDemo,
+  ...legacyDemo,
   useConnections: (projectId) => ({
     data: connections.use().filter((entry) => entry.projectId === projectId),
     isPending: false,

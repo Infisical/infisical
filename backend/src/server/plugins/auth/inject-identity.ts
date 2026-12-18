@@ -6,6 +6,12 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 import { TServiceTokens, TUsers } from "@app/db/schemas";
 import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
+import {
+  readClientCertificateHeader,
+  type TAccessTokenService,
+  type TClientCertificateHeaderKeys,
+  type TIdentityAccessTokenJwtPayload
+} from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
@@ -24,8 +30,6 @@ import {
   TKmipServerAccessTokenJwtPayload,
   TRelayAccessTokenJwtPayload
 } from "@app/services/auth/auth-type";
-import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
-import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { invalidSignatureMessage } from "./invalid-signature-message";
 
@@ -183,6 +187,12 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
         });
       }
 
+      if (decodedToken?.oauthResourceKind) {
+        throw new UnauthorizedError({
+          message: "This token was issued for another server and can't be used with the Infisical API."
+        });
+      }
+
       if (decodedToken?.oauthClientId) {
         return {
           authMode: AuthMode.OAUTH,
@@ -249,6 +259,8 @@ export const injectIdentity = fp(
       shouldForwardWritesToPrimaryInstance?: boolean;
       sessionService: TSessionService;
       scimService: Pick<TScimService, "checkToken">;
+      accessTokenService: Pick<TAccessTokenService, "validate">;
+      clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
     }
   ) => {
     server.decorateRequest("auth");
@@ -420,11 +432,11 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.IDENTITY_ACCESS_TOKEN: {
-          const identity = await server.services.identityAccessToken.fnValidateIdentityAccessTokenFast(
+          const identity = await opt.accessTokenService.validate({
             token,
-            req.realIp,
-            readClientCertificateHeader(req.headers)
-          );
+            ipAddress: req.realIp,
+            clientCertificate: readClientCertificateHeader(req.headers, opt.clientCertificateHeaderKeys)
+          });
           const isInstanceAdmin = await server.services.instanceConfigService.isInstanceAdminIdentity(
             identity.identityId
           );
@@ -598,7 +610,7 @@ export const injectIdentity = fp(
           if (!proxy || proxy.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({
               name: "ProxyTokenRejected",
-              message: "Agent Vault proxy token has been revoked"
+              message: "This Agent Vault token has been revoked"
             });
           }
 

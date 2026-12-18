@@ -7,7 +7,6 @@ import {
   useDeleteApprovalPolicy,
   useUpdateApprovalPolicy
 } from "@app/hooks/api/approvalPolicies";
-import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import {
   approvalRequestQuery,
   useApproveApprovalRequest,
@@ -79,10 +78,8 @@ export const approvalRequestsLive: ApprovalRequestsAdapter = {
   useApplication: (applicationId) => useGetPkiApplicationById(applicationId),
   useProfile: (profileId) => useGetCertificateProfileById({ profileId }),
   useCertificateRequest: useGetCertificateRequest,
-  usePendingRevocations: (applicationId) =>
-    usePendingCertificateActions(ApprovalPolicyType.CertRevocation, applicationId),
-  useRevocationPolicyProfileNames: (applicationId) =>
-    useCertificateActionPolicyProfileNames(ApprovalPolicyType.CertRevocation, applicationId),
+  usePendingCertificateActions,
+  useCertificateActionPolicyProfileNames,
   useApprove: useApproveApprovalRequest,
   useReject: useRejectApprovalRequest,
   useCancel: useCancelApprovalRequest,

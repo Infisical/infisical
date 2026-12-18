@@ -382,139 +382,22 @@ div:has(> .nav-dropdown-item) {
   margin-bottom: 0;
 }
 
-.ifx-steps__panels {
-  display: flex;
-  gap: 1.25rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid #ebebeb;
-}
-
-.ifx-steps__panel {
-  padding: 0 0 0.5rem;
-  border: 0;
+.ifx-prompt-cta {
+  gap: 0.625rem;
   background: none;
-  font-size: 0.8125rem;
-  color: #6f6f6f;
   cursor: pointer;
-  border-bottom: 1px solid transparent;
-  margin-bottom: -1px;
-  transition: color 0.2s, border-color 0.2s;
 }
 
-.ifx-steps__panel:hover {
-  color: #171718;
-}
-
-.ifx-steps__panel--active {
-  color: #171718;
-  border-bottom-color: #171718;
-}
-
-.dark .ifx-steps__panels {
-  border-bottom-color: rgba(255, 255, 255, 0.1);
-}
-
-.dark .ifx-steps__panel:hover,
-.dark .ifx-steps__panel--active {
-  color: #f4f4f4;
-}
-
-.dark .ifx-steps__panel--active {
-  border-bottom-color: #f4f4f4;
-}
-
-.ifx-steps__prose {
-  display: flex;
-  flex-direction: column;
-  height: 11rem;
-  font-size: 0.9375rem;
-  color: #171718;
-  line-height: 1.55;
-}
-
-.ifx-prompt {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  background-color: var(--ifx-surface);
-  border: 1px solid var(--ifx-line);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-prompt__body {
-  flex: 1;
-  min-height: 0;
-  padding: 0.75rem 3rem 0.75rem 0.875rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  --ifx-prompt-fade-top: 0px;
-  --ifx-prompt-fade-bottom: 0px;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--ifx-prompt-fade-top),
-    black calc(100% - var(--ifx-prompt-fade-bottom)),
-    transparent
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black var(--ifx-prompt-fade-top),
-    black calc(100% - var(--ifx-prompt-fade-bottom)),
-    transparent
-  );
-}
-
-.ifx-prompt__p {
-  margin: 0 0 0.5rem;
-}
-
-.ifx-prompt__p:last-child {
-  margin-bottom: 0;
-}
-
-.ifx-prompt__code {
-  padding: 0.05rem 0.3rem;
-  background-color: var(--ifx-control-line);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.72rem;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-prompt__copy {
-  position: absolute;
-  top: 0.375rem;
-  right: 0.5rem;
+.ifx-prompt-cta__agents {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  background-color: transparent;
-  color: var(--ifx-muted);
-  cursor: pointer;
-  transition: color 0.2s, background-color 0.2s;
+  gap: 0.375rem;
 }
 
-.ifx-prompt__copy:hover {
-  color: var(--ifx-control-text-hover);
-  background-color: var(--ifx-hover-fill);
-}
-
-.ifx-steps__prose p {
-  margin: 0 0 0.625rem;
-}
-
-.dark .ifx-steps__prose {
-  color: #dfdfdf;
+.ifx-prompt-cta__logo {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
 }
 
 .ifx-steps__list {
@@ -692,7 +575,6 @@ a.ifx-steps__label:hover {
 .dark .ifx-steps__num {
   background-color: rgba(255, 255, 255, 0.1);
 }
-
 
 .dark .ifx-steps__code {
   color: #adaeb0;
@@ -1276,7 +1158,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   outline-offset: 4px;
 }
 
-
 .dark .qs-index__section--identity,
 .dark .qs-index__section--networking,
 .dark .qs-index__section--self-hosting,
@@ -1776,7 +1657,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: var(--ifx-muted);
   font-size: 0.8125rem;
 }
-
 
 .ifx-avqs__reset {
   padding: 0;
@@ -2987,10 +2867,12 @@ html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
 }
 
-/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons are a row of logos, so they keep their width. */
+/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons, and the apps guide's, are a row of logos, so
+   they keep their width. */
 img[src*="/stack-agents."],
 img[src*="/stack-compute."],
-img[src*="/stack-use-cases."] {
+img[src*="/stack-use-cases."],
+img[src*="/stack-apps."] {
   width: auto !important;
   height: 1.125rem !important;
 }
@@ -2998,7 +2880,8 @@ img[src*="/stack-use-cases."] {
 /* The row of logos goes after the page title, so the titles line up with the rest of the sidebar. */
 div:has(> img[src*="/stack-agents."]),
 div:has(> img[src*="/stack-compute."]),
-div:has(> img[src*="/stack-use-cases."]) {
+div:has(> img[src*="/stack-use-cases."]),
+div:has(> img[src*="/stack-apps."]) {
   order: 1;
 }
 
@@ -3006,6 +2889,21 @@ button:has(> div > img[src*="/stack-agents."]) > div:last-child,
 button:has(> div > img[src*="/stack-compute."]) > div:last-child,
 button:has(> div > img[src*="/stack-use-cases."]) > div:last-child {
   order: 2;
+}
+
+/* The apps guide is a page, so it has no chevron after its logos: leave the chevron's space so they line up with the groups'. */
+a > div:has(> img[src*="/stack-apps."]) {
+  margin-right: 1.125rem;
+}
+
+/* As a Card icon (the Quickstart's app guide card), the row is as tall as the other cards' single logos. */
+div.size-6:has(> img[src*="/stack-apps."]) {
+  width: auto;
+  margin-right: 0;
+}
+
+img.size-6[src*="/stack-apps."] {
+  height: 1.5rem !important;
 }
 
 /* An expanded group already lists its pages with their own logos. */

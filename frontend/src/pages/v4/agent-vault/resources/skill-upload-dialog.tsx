@@ -259,7 +259,7 @@ export const SkillUploadDialog = ({
           </Stack>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={pending ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >

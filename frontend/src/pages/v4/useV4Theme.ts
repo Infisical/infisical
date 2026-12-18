@@ -3,10 +3,7 @@ import { defaultTheme, toTheme, themeScheme } from "@infisical/cipher/lib/theme-
 import type { Scheme } from "@infisical/cipher/lib/themes";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 
-import {
-  type ThemeChangeSource,
-  useTheme
-} from "@app/components/v3/platform/ThemeProvider/ThemeProvider";
+import { type ThemeChangeSource, useTheme } from "@app/context/ThemeContext";
 
 import { V4_DEMO_ORG_ID } from "./mode";
 

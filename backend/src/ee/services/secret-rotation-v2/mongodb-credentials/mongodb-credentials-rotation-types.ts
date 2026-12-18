@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TMongoDBConnection } from "@app/services/app-connection/mongodb";
+import { TMongoDBConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateMongoDBCredentialsRotationSchema,

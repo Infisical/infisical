@@ -7,6 +7,7 @@ import { Stack } from "@infisical/cipher/ui/layout";
 type Props = {
   label: string;
   length?: number;
+  alphanumeric?: boolean;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void | Promise<void>;
@@ -19,6 +20,7 @@ type Props = {
 export const CodeForm = ({
   label,
   length = 6,
+  alphanumeric,
   value,
   onChange,
   onSubmit,
@@ -65,7 +67,10 @@ export const CodeForm = ({
       <Stack gap={16}>
         <Field label={label} error={hasChangedSinceError ? undefined : error}>
           <InputOTP
+            size="xl"
+            width="full"
             maxLength={length}
+            inputMode={alphanumeric ? "text" : "numeric"}
             value={value}
             autoFocus
             disabled={isDisabled}
@@ -89,7 +94,8 @@ export const CodeForm = ({
           className="w-full"
           loading={isPending}
           disabledReason={
-            (!isComplete && `Enter the ${length}-digit code first`) ||
+            (!isComplete &&
+              `Enter the ${length}-${alphanumeric ? "character" : "digit"} code first`) ||
             (isDisabled && "Too many failed attempts") ||
             undefined
           }

@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { SettingsPage } from "./SettingsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/settings")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/settings")({
   component: SettingsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("") })),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

@@ -13,6 +13,7 @@ import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/li
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
+import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { Group, TGroupRecord } from "../models/group";
 import { Membership, TMembershipScope } from "../models/membership";
@@ -26,8 +27,14 @@ import {
   TGroupMembershipRoleView,
   TGroupMembershipScope,
   TGroupMembershipView,
+  TIdentityMembershipDetail,
+  TIdentityMembershipScopeQuery,
+  TIdentityOrgLogin,
   TMembershipStore,
   TOrgActors,
+  TOwnOrgMembershipState,
+  TPrincipalReach,
+  TPrincipalScope,
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -162,6 +169,22 @@ const scopeFilter = (knex: Knex, scope: TMembershipScope) => {
   }
   return query;
 };
+
+type TIdentityMembershipAssignmentRow = {
+  id: string;
+  membershipId: string;
+  role: string;
+  customRoleId: string | null;
+  isTemporary: boolean;
+  temporaryMode: string | null;
+  temporaryRange: string | null;
+  temporaryAccessStartTime: Date | null;
+  temporaryAccessEndTime: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type TCustomRoleRow = { id: string; slug: string; name: string; description: string | null; permissions: unknown };
 
 const toRoleRow = (membershipId: string, role: TRoleAssignmentRecord) => ({
   id: role.id,
@@ -456,6 +479,138 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>> {
+    try {
+      const knex = this.connection.reader(options);
+      const orgRows = () =>
+        knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.scopeOrgId`, orgId);
+      const [direct, viaGroup] = await Promise.all([
+        orgRows()
+          .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+          .select(
+            knex.ref("actorIdentityId").withSchema(TableName.Membership).as("actorId"),
+            knex.ref("isActive").withSchema(TableName.Membership)
+          ) as Promise<{ actorId: string; isActive: boolean }[]>,
+        orgRows()
+          .join(
+            TableName.IdentityGroupMembership,
+            `${TableName.IdentityGroupMembership}.groupId`,
+            `${TableName.Membership}.actorGroupId`
+          )
+          .where(`${TableName.Membership}.isActive`, true)
+          .distinct(knex.ref("identityId").withSchema(TableName.IdentityGroupMembership).as("actorId")) as Promise<
+          { actorId: string }[]
+        >
+      ]);
+      return Membership.activeAccess(
+        direct.map((row): [string, boolean] => [row.actorId, row.isActive]),
+        viaGroup.map((row) => row.actorId)
+      );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List identities with active org access" });
+    }
+  }
+
+  async listDirectIdentityIds(
+    scope: TMembershipScope,
+    { identityIds }: { identityIds?: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (identityIds && !identityIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const query = scopeFilter(knex, scope)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .distinct(`${TableName.Membership}.actorIdentityId`);
+      if (identityIds) void query.where(inList(knex, `${TableName.Membership}.actorIdentityId`, identityIds, "uuid"));
+      const rows = (await query) as { actorIdentityId: string }[];
+      return new Set(rows.map((row) => row.actorIdentityId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List direct identity ids" });
+    }
+  }
+
+  async countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number> {
+    if (!projectIds.length) return 0;
+    try {
+      const knex = this.connection.reader(options);
+      const identityId = knex.raw(`coalesce(??, ??)`, [
+        `${TableName.Membership}.actorIdentityId`,
+        `${TableName.IdentityGroupMembership}.identityId`
+      ]);
+      const [row] = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+        .leftJoin(
+          TableName.IdentityGroupMembership,
+          `${TableName.IdentityGroupMembership}.groupId`,
+          `${TableName.Membership}.actorGroupId`
+        )
+        .whereRaw(`? is not null`, [identityId])
+        .select(knex.raw(`count(distinct ?) as count`, [identityId]))) as { count?: string | number }[];
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count identities in projects" });
+    }
+  }
+
+  async listScopeIdentityMemberships(
+    { orgId, includeOrgScope, projectIds = [], identityId }: TIdentityMembershipScopeQuery,
+    options?: TReadOptions
+  ): Promise<TIdentityMembershipDetail[]> {
+    if (!includeOrgScope && projectIds !== "all" && !projectIds.length) return [];
+    if (identityId !== undefined && !isUuidV4(identityId)) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const base = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .where((qb) => {
+          if (includeOrgScope) void qb.orWhere(`${TableName.Membership}.scope`, AccessScope.Organization);
+          if (projectIds === "all") {
+            void qb.orWhere(`${TableName.Membership}.scope`, AccessScope.Project);
+          } else if (projectIds.length) {
+            void qb.orWhere(
+              (project) =>
+                void project
+                  .where(`${TableName.Membership}.scope`, AccessScope.Project)
+                  .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+            );
+          }
+        });
+      if (identityId) void base.where(`${TableName.Membership}.actorIdentityId`, identityId);
+      return await MembershipStore.identityMembershipDetails(knex, base);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List scope identity memberships" });
+    }
+  }
+
+  async listIdentityOrgLogins(
+    { orgIds, identityIds }: { orgIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<TIdentityOrgLogin[]> {
+    if (!orgIds.length || !identityIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(inList(knex, `${TableName.Membership}.scopeOrgId`, orgIds, "uuid"))
+        .where(inList(knex, `${TableName.Membership}.actorIdentityId`, identityIds, "uuid"))
+        .whereNotNull(`${TableName.Membership}.lastLoginTime`)
+        .select(
+          knex.ref("actorIdentityId").withSchema(TableName.Membership).as("identityId"),
+          knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+          knex.ref("lastLoginTime").withSchema(TableName.Membership),
+          knex.ref("lastLoginAuthMethod").withSchema(TableName.Membership)
+        )) as TIdentityOrgLogin[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List identity org logins" });
+    }
+  }
+
   async findUsersWithActiveOrgMembership(
     { orgId, userIds }: { orgId: string; userIds: string[] },
     options?: TReadOptions
@@ -542,6 +697,8 @@ export class MembershipStore implements TMembershipStore {
     { actor, orgId, anyStatus = false }: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
     options?: TReadOptions
   ): Promise<TEffectiveOrgMembership | null> {
+    // A malformed id from a path parameter would fail the uuid cast; no membership can match it.
+    if (!isUuidV4(actor.id) || !isUuidV4(orgId)) return null;
     try {
       const knex = this.connection.reader(options);
       const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
@@ -826,6 +983,122 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]> {
+    const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
+    const orgIds = unique(scopes.map((scope) => scope.orgId));
+    const projectIds = unique(scopes.map((scope) => scope.projectId));
+    const userIds = unique(scopes.flatMap((scope) => scope.userIds));
+    const groupIds = unique(scopes.flatMap((scope) => scope.groupIds));
+    const key = (...parts: string[]) => parts.join(":");
+    try {
+      const knex = this.connection.reader(options);
+      const usersInOrgs = new Set<string>();
+      const usersInProjects = new Set<string>();
+      const groupsInProjects = new Set<string>();
+      const groupOrgs = new Map<string, string>();
+
+      if (userIds.length) {
+        const orgRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.isActive`, true)
+          .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+          .where(inList(knex, `${TableName.Membership}.scopeOrgId`, orgIds, "uuid"))
+          .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+          .distinct("scopeOrgId", "actorUserId")) as { scopeOrgId: string; actorUserId: string }[];
+        orgRows.forEach((row) => usersInOrgs.add(key(row.scopeOrgId, row.actorUserId)));
+      }
+
+      if (userIds.length && projectIds.length) {
+        const directRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+          .distinct(
+            knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+            knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+            knex.ref("actorUserId").withSchema(TableName.Membership).as("userId")
+          )) as { orgId: string; projectId: string; userId: string }[];
+        // isPending is not read: it isn't cleared when the user finishes signup, and grants ignore it too.
+        const viaGroupRows = (await knex(TableName.UserGroupMembership)
+          .join(
+            TableName.Membership,
+            `${TableName.Membership}.actorGroupId`,
+            `${TableName.UserGroupMembership}.groupId`
+          )
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.UserGroupMembership}.userId`, userIds, "uuid"))
+          .distinct(
+            knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+            knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+            knex.ref("userId").withSchema(TableName.UserGroupMembership).as("userId")
+          )) as { orgId: string; projectId: string; userId: string }[];
+        [...directRows, ...viaGroupRows].forEach((row) =>
+          usersInProjects.add(key(row.orgId, row.projectId, row.userId))
+        );
+      }
+
+      if (groupIds.length) {
+        const groups = (await knex(TableName.Groups)
+          .where(inList(knex, "id", groupIds, "uuid"))
+          .select("id", "orgId")) as { id: string; orgId: string }[];
+        groups.forEach((group) => groupOrgs.set(group.id, group.orgId));
+      }
+
+      if (groupIds.length && projectIds.length) {
+        const projectRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.Membership}.actorGroupId`, groupIds, "uuid"))
+          .distinct("scopeOrgId", "scopeProjectId", "actorGroupId")) as {
+          scopeOrgId: string;
+          scopeProjectId: string;
+          actorGroupId: string;
+        }[];
+        projectRows.forEach((row) => groupsInProjects.add(key(row.scopeOrgId, row.scopeProjectId, row.actorGroupId)));
+      }
+
+      return scopes.map(({ orgId, projectId, userIds: scopeUserIds, groupIds: scopeGroupIds }) => ({
+        orgId,
+        projectId,
+        userIds: new Set(
+          scopeUserIds.filter(
+            (userId) =>
+              usersInOrgs.has(key(orgId, userId)) && (!projectId || usersInProjects.has(key(orgId, projectId, userId)))
+          )
+        ),
+        groupIds: new Set(
+          scopeGroupIds.filter((groupId) =>
+            projectId ? groupsInProjects.has(key(orgId, projectId, groupId)) : groupOrgs.get(groupId) === orgId
+          )
+        )
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find principals in scopes" });
+    }
+  }
+
+  async findOwnUserOrgMemberships(
+    { orgId, userIds }: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, TOwnOrgMembershipState>> {
+    if (!userIds.length) return new Map();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
+        .where(inList(knex, "actorUserId", userIds, "uuid"))
+        .select(knex.ref("actorUserId").as("userId"), "isActive", "status")) as {
+        userId: string;
+        isActive: boolean;
+        status: string | null;
+      }[];
+      return new Map(rows.map(({ userId, isActive, status }) => [userId, { isActive, status }]));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find own user org memberships" });
+    }
+  }
+
   async filterDirectProjectMemberships(
     { orgId, actor, projectIds }: { orgId: string; actor: Actor; projectIds: string[] },
     options?: TReadOptions
@@ -904,6 +1177,33 @@ export class MembershipStore implements TMembershipStore {
         .update({ lastLoginAuthMethod: authMethod, lastLoginTime: at });
     } catch (error) {
       throw new DatabaseError({ error, name: "Record user login" });
+    }
+  }
+
+  async recordIdentityLogin({
+    identityId,
+    orgId,
+    projectId,
+    authMethod,
+    at
+  }: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where(
+          projectId
+            ? { scope: AccessScope.Project, scopeOrgId: orgId, scopeProjectId: projectId, actorIdentityId: identityId }
+            : { scope: AccessScope.Organization, scopeOrgId: orgId, actorIdentityId: identityId }
+        )
+        .update({ lastLoginAuthMethod: authMethod, lastLoginTime: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Record identity login" });
     }
   }
 
@@ -1139,6 +1439,68 @@ export class MembershipStore implements TMembershipStore {
       .whereNotNull("actorUserId");
   }
 
+  // Every role of each membership, in the order they were assigned. Memberships, their role assignments and the custom
+  // roles are read apart: a role's permissions are large, and the same few roles repeat across a whole org.
+  private static async identityMembershipDetails(
+    knex: Knex,
+    base: Knex.QueryBuilder
+  ): Promise<TIdentityMembershipDetail[]> {
+    const [memberships, assignments] = await Promise.all([
+      base.clone().select(`${TableName.Membership}.*`) as Promise<TMemberships[]>,
+      knex(TableName.MembershipRole)
+        .whereIn(`${TableName.MembershipRole}.membershipId`, base.clone().select(`${TableName.Membership}.id`))
+        .select(
+          "id",
+          "membershipId",
+          "role",
+          "customRoleId",
+          "isTemporary",
+          "temporaryMode",
+          "temporaryRange",
+          "temporaryAccessStartTime",
+          "temporaryAccessEndTime",
+          "createdAt",
+          "updatedAt"
+        )
+        .orderBy("createdAt", "asc")
+        .orderBy("id", "asc") as Promise<TIdentityMembershipAssignmentRow[]>
+    ]);
+    const customRoleIds = [...new Set(assignments.flatMap(({ customRoleId }) => (customRoleId ? [customRoleId] : [])))];
+    const customRoles = new Map(
+      (customRoleIds.length
+        ? ((await knex(TableName.Role)
+            .where(inList(knex, `${TableName.Role}.id`, customRoleIds, "uuid"))
+            .select("id", "slug", "name", "description", "permissions")) as TCustomRoleRow[])
+        : []
+      ).map((role) => [role.id, role])
+    );
+
+    const rolesByMembership = new Map<string, TIdentityMembershipDetail["roles"]>();
+    assignments.forEach((assignment) => {
+      const customRole = assignment.customRoleId ? customRoles.get(assignment.customRoleId) : undefined;
+      const role = {
+        id: assignment.id,
+        role: assignment.role,
+        customRoleId: assignment.customRoleId ?? null,
+        customRoleSlug: customRole?.slug ?? null,
+        customRoleName: customRole?.name ?? null,
+        customRoleDescription: customRole?.description ?? null,
+        customRolePermissions: customRole?.permissions ?? null,
+        isTemporary: Boolean(assignment.isTemporary),
+        temporaryMode: assignment.temporaryMode ?? null,
+        temporaryRange: assignment.temporaryRange ?? null,
+        temporaryAccessStartTime: assignment.temporaryAccessStartTime ?? null,
+        temporaryAccessEndTime: assignment.temporaryAccessEndTime ?? null,
+        createdAt: assignment.createdAt,
+        updatedAt: assignment.updatedAt
+      };
+      const roles = rolesByMembership.get(assignment.membershipId);
+      if (roles) roles.push(role);
+      else rolesByMembership.set(assignment.membershipId, [role]);
+    });
+    return memberships.map((membership) => ({ ...membership, roles: rolesByMembership.get(membership.id) ?? [] }));
+  }
+
   private static async withRoles(knex: Knex, rows: TMemberships[]): Promise<Membership[]> {
     if (!rows.length) return [];
     const roleRows = (await knex(TableName.MembershipRole)
@@ -1151,7 +1513,11 @@ export class MembershipStore implements TMembershipStore {
           "uuid"
         )
       )
-      .orderBy(`${TableName.MembershipRole}.id`)
+      // Roles saved together share createdAt, so the slug breaks the tie: membership_roles.id is a random UUID, and
+      // ordering by it would change which role a membership lists first every time its roles are saved.
+      .orderBy(`${TableName.MembershipRole}.createdAt`, "asc")
+      .orderByRaw("coalesce(??, ??) asc", [`${TableName.Role}.slug`, `${TableName.MembershipRole}.role`])
+      .orderBy(`${TableName.MembershipRole}.id`, "asc")
       .select(
         `${TableName.MembershipRole}.*`,
         knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),

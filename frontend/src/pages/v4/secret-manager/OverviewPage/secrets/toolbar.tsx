@@ -24,6 +24,7 @@ import type { LinkOptions } from "@tanstack/react-router";
 import { ClipboardPasteIcon, ListPlusIcon } from "lucide-react";
 
 import { parsePastedEnv } from "@app/components/utilities/parseSecrets";
+import type { SecretsAddResourceAction } from "@app/lib/analytics";
 
 import { copyText } from "../../../clipboard";
 import { ProviderIcon } from "../../../components/provider-icon";
@@ -37,6 +38,7 @@ import {
   type ExternalImportSource,
   externalImportSources
 } from "./external-import/external-import";
+import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import { CommentForm, MetadataForm, TagForm } from "./row-actions/annotations";
 import { ReferenceEditor } from "./secret-references";
 import { AnnotateMenu, Annotations } from "./secret-row";
@@ -217,15 +219,23 @@ export function EnvironmentMenuItem({
 
 const secretCount = (count: number) => `${count} ${count === 1 ? "secret" : "secrets"}`;
 
+export type ExportCount = { status: "loading" | "loaded" | "failed"; count: number };
+
+export const exportBlockOf = ({ status, count }: ExportCount) => {
+  if (status === "loading") return "Checking for secrets";
+  if (status === "loaded" && !count) return "No secrets in this folder";
+  return undefined;
+};
+
 export function ExportMenu({
   disabledReason,
   environments,
-  secretCountOf,
+  countOf,
   onExport
 }: {
   disabledReason?: string;
   environments: HeaderEnvironment[];
-  secretCountOf: (environment: string) => number;
+  countOf: (environment: string) => ExportCount;
   onExport: (environment: string, action: "clipboard" | "download") => void;
 }) {
   const exportItems = (environment: string) => (
@@ -240,13 +250,20 @@ export function ExportMenu({
       </DropdownMenuItem>
     </>
   );
-  const counted = environments.map((environment) => ({
-    ...environment,
-    count: secretCountOf(environment.value)
-  }));
-  const reason =
-    disabledReason ??
-    (counted.every((environment) => !environment.count) ? "No secrets in this folder" : undefined);
+  const counted = environments.map((environment) => {
+    const result = countOf(environment.value);
+    return { ...environment, ...result, block: exportBlockOf(result) };
+  });
+  const blocks = counted.map((environment) => environment.block);
+  let reason = disabledReason;
+  if (!reason && blocks.every(Boolean))
+    reason = blocks.includes("Checking for secrets")
+      ? "Checking for secrets"
+      : "No secrets in this folder";
+  const countLabel = (environment: (typeof counted)[number]) =>
+    environment.status === "loaded" ? (
+      <DropdownMenuLabel>{secretCount(environment.count)}</DropdownMenuLabel>
+    ) : null;
   return (
     <DropdownMenu>
       {reason ? (
@@ -273,28 +290,25 @@ export function ExportMenu({
       <DropdownMenuContent align="end">
         {counted.length === 1 ? (
           <>
-            <DropdownMenuLabel>{secretCount(counted[0].count)}</DropdownMenuLabel>
+            {countLabel(counted[0])}
             {exportItems(counted[0].value)}
           </>
         ) : (
           <>
             <DropdownMenuLabel>Environment</DropdownMenuLabel>
             {counted.map((environment) =>
-              environment.count ? (
+              environment.block ? (
+                <DropdownMenuItem key={environment.value} disabledReason={environment.block}>
+                  {environment.label}
+                </DropdownMenuItem>
+              ) : (
                 <DropdownMenuSub key={environment.value}>
                   <DropdownMenuSubTrigger>{environment.label}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
-                    <DropdownMenuLabel>{secretCount(environment.count)}</DropdownMenuLabel>
+                    {countLabel(environment)}
                     {exportItems(environment.value)}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-              ) : (
-                <DropdownMenuItem
-                  key={environment.value}
-                  disabledReason="No secrets in this folder"
-                >
-                  {environment.label}
-                </DropdownMenuItem>
               )
             )}
           </>
@@ -305,6 +319,14 @@ export function ExportMenu({
 }
 
 export type AddNewBlocks = Partial<Record<ResourceKind | "upload" | "copy" | "sync", string>>;
+
+const addResourceActions = {
+  secret: "secret",
+  folder: "folder",
+  dynamic: "dynamic-secret",
+  rotation: "secret-rotation",
+  honey: "honey-token"
+} satisfies Partial<Record<ResourceKind, SecretsAddResourceAction>>;
 
 export function AddNewMenu({
   writeBlock,
@@ -335,17 +357,35 @@ export function AddNewMenu({
   importSources?: ExternalImportSource[];
   onImportFrom?: (source: ExternalImportSource, environment: HeaderEnvironment) => void;
 }) {
-  const item = (kind: ResourceKind, label: string, icon: ReactNode) => {
+  const overviewAnalytics = useOverviewAnalytics();
+  const menuSource = trigger ? "object-type" : "toolbar";
+  const selected = (action: SecretsAddResourceAction) =>
+    overviewAnalytics.addResourceActionSelected(menuSource, action);
+  const item = (
+    kind: Extract<ResourceKind, keyof typeof addResourceActions>,
+    label: string,
+    icon: ReactNode
+  ) => {
     const reason = writeBlock ?? accessBlocks[kind];
     return (
-      <DropdownMenuItem disabledReason={reason} onSelect={() => onAdd(kind)}>
+      <DropdownMenuItem
+        disabledReason={reason}
+        onSelect={() => {
+          selected(addResourceActions[kind]);
+          onAdd(kind);
+        }}
+      >
         {icon}
         {label}
       </DropdownMenuItem>
     );
   };
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) overviewAnalytics.addResourceMenuOpened(menuSource, "root");
+      }}
+    >
       <DropdownMenuTrigger asChild>
         {trigger ?? (
           <Button layout="trigger" variant="accent">
@@ -359,8 +399,10 @@ export function AddNewMenu({
         {item("folder", "New folder", <ResourceKindIcon kind="folder" />)}
         <DropdownMenuItem
           disabledReason={writeBlock ?? accessBlocks.upload}
-
-          onSelect={onUpload}
+          onSelect={() => {
+            selected("upload-secrets");
+            onUpload();
+          }}
         >
           <Icon name="upload" />
           Upload secrets
@@ -372,18 +414,30 @@ export function AddNewMenu({
           environments={environments}
           disabledReason={writeBlock ?? accessBlocks.import}
           blockOf={(environment) => environmentBlockOf("import", environment)}
-          onSelect={(environment) => onAdd("import", environment.value)}
+          onSelect={(environment) => {
+            selected("secret-import");
+            onAdd("import", environment.value);
+          }}
         />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         {item("dynamic", "Add dynamic secret", <ResourceKindIcon kind="dynamic" />)}
         {item("rotation", "Add secret rotation", <ResourceKindIcon kind="rotation" />)}
-        <DropdownMenuItem onSelect={onAddProxiedService}>
+        <DropdownMenuItem
+          onSelect={() => {
+            selected("proxied-service");
+            onAddProxiedService();
+          }}
+        >
           <ResourceKindIcon kind="proxy" />
           Add proxied service
         </DropdownMenuItem>
         {item("honey", "Add honey token", <ResourceKindIcon kind="honey" />)}
-        <DropdownMenuSub>
+        <DropdownMenuSub
+          onOpenChange={(open) => {
+            if (open) overviewAnalytics.addResourceMenuOpened(menuSource, "more");
+          }}
+        >
           <DropdownMenuSubTrigger>
             <Icon icon={ListPlusIcon} />
             More
@@ -391,16 +445,20 @@ export function AddNewMenu({
           <DropdownMenuSubContent>
             <DropdownMenuItem
               disabledReason={accessBlocks.copy ?? copyBlock}
-
-              onSelect={onCopySecrets}
+              onSelect={() => {
+                selected("copy-secrets");
+                onCopySecrets();
+              }}
             >
               <Icon icon={ClipboardPasteIcon} />
               Copy secrets
             </DropdownMenuItem>
             <DropdownMenuItem
               disabledReason={writeBlock ?? accessBlocks.sync}
-
-              onSelect={onAddSync}
+              onSelect={() => {
+                selected("secret-sync");
+                onAddSync();
+              }}
             >
               <Icon name="sync" />
               New secret sync
@@ -417,7 +475,10 @@ export function AddNewMenu({
                   environments={environments}
                   disabledReason={writeBlock ?? accessBlocks.secret}
                   blockOf={(environment) => environmentBlockOf("secret", environment)}
-                  onSelect={(environment) => onImportFrom?.(source, environment)}
+                  onSelect={(environment) => {
+                    selected(source === "vault" ? "import-from-vault" : "import-from-doppler");
+                    onImportFrom?.(source, environment);
+                  }}
                 />
               );
             })}
@@ -449,6 +510,7 @@ export function FolderBreadcrumbBar({
   onManageAccess: (environment: string) => void;
   report: (message: string, tone: "ok" | "bad") => void;
 }) {
+  const overviewAnalytics = useOverviewAnalytics();
   const segments = path.split("/").filter(Boolean);
   const folderLink = (secretPath: string): LinkOptions => ({
     from: OVERVIEW_ROUTE,
@@ -482,7 +544,18 @@ export function FolderBreadcrumbBar({
     </>
   );
   return (
-    <div className={styles.pathBar} data-nested={segments.length > 0 || undefined}>
+    <div
+      className={styles.pathBar}
+      data-nested={segments.length > 0 || undefined}
+      onClickCapture={(event) => {
+        if ((event.target as Element).closest("a[href]"))
+          overviewAnalytics.interaction({
+            action: "folder-navigation",
+            source: "breadcrumb",
+            resourceType: "folder"
+          });
+      }}
+    >
       <Breadcrumb
         aria-label="Folder path"
         className={styles.crumbs}
@@ -724,12 +797,48 @@ export function QuickAddRow({
       }
     }
   );
+  const overviewAnalytics = useOverviewAnalytics();
+  const annotationSession = useRef<{ type: QuickAddAnnotation; initial: string }>(undefined);
+  const annotationValue = (type: QuickAddAnnotation, from: QuickAddAnnotations) =>
+    JSON.stringify(from[type]);
+  const isEmptyAnnotation = (type: QuickAddAnnotation, from: QuickAddAnnotations) =>
+    type === "comment" ? !from.comment : !from[type].length;
+  const closeAnnotation = (saved?: QuickAddAnnotations) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    const change =
+      saved && annotationValue(session.type, saved) !== session.initial
+        ? annotationChange(
+            isEmptyAnnotation(session.type, annotations),
+            isEmptyAnnotation(session.type, saved)
+          )
+        : undefined;
+    overviewAnalytics.annotation({
+      annotationType: session.type,
+      entryPoint: "quick-add",
+      phase: change ? "staged" : "canceled",
+      change
+    });
+  };
+  const openAnnotation = (type: QuickAddAnnotation) => {
+    if (annotationSession.current?.type === type) return;
+    closeAnnotation();
+    annotationSession.current = { type, initial: annotationValue(type, annotations) };
+    overviewAnalytics.annotation({
+      annotationType: type,
+      entryPoint: "quick-add",
+      phase: "opened"
+    });
+  };
   const finishAnnotating = () => {
+    closeAnnotation();
     setOverlay(undefined);
     (resume.current ?? valueRef.current)?.focus();
     annotating.current = false;
   };
   const annotate = (patch: Partial<QuickAddAnnotations>) => {
+    closeAnnotation({ ...annotations, ...patch });
     setAnnotations((current) => ({ ...current, ...patch }));
     finishAnnotating();
   };
@@ -834,6 +943,7 @@ export function QuickAddRow({
             onOpen={(next) => {
               annotating.current = true;
               resume.current = keyRef.current;
+              openAnnotation(next);
               setOverlay(next);
             }}
           />
@@ -860,8 +970,10 @@ export function QuickAddRow({
                         : keyRef.current;
                   }}
                   onChoose={(kind) => {
-                    if (kind && kind !== "reminder") setOverlay(kind);
-                    else finishAnnotating();
+                    if (kind && kind !== "reminder") {
+                      openAnnotation(kind);
+                      setOverlay(kind);
+                    } else finishAnnotating();
                   }}
                 />
               </PopoverAnchor>

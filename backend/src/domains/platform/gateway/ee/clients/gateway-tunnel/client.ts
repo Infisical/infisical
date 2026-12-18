@@ -15,6 +15,7 @@ import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@
 
 import {
   GATEWAY_IDENTITY_URI_PREFIX,
+  GATEWAY_PROXY_HOST,
   GatewayProxyProtocol,
   TGatewayProxyOptions,
   TGatewayProxyServer
@@ -459,7 +460,7 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
       });
 
       // bind to loopback only so the ephemeral relay port is not reachable from other hosts/interfaces
-      server.listen(0, "127.0.0.1", () => {
+      server.listen(0, GATEWAY_PROXY_HOST, () => {
         const address = server.address();
         if (!address || typeof address === "string") {
           server.close();
@@ -573,7 +574,7 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
         throw new GatewayTransportError({ message: errorMessage, gatewayId });
       }
 
-      throw new BadRequestError({ message: errorMessage });
+      throw new BadRequestError({ message: errorMessage, error: err });
     } finally {
       // Ensure cleanup happens regardless of success or failure
       await cleanup();

@@ -22,11 +22,11 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { ProjectTypePermissionSubjects } from "@app/helpers/projectRolePermissions";
 import { isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
-import { ProjectTypePermissionSubjects } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalog";

@@ -21,6 +21,10 @@ export type TGitHubRadarConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GitHubRadar;
   appClientSlug?: string;
 };
+export type TGitHubIacConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.GitHubIac;
+  appClientSlug?: string;
+};
 
 export type TGcpConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GCP;
@@ -443,6 +447,7 @@ export type TAppConnectionOption =
   | TAwsConnectionOption
   | TGitHubConnectionOption
   | TGitHubRadarConnectionOption
+  | TGitHubIacConnectionOption
   | TGcpConnectionOption
   | TAzureAppConfigurationConnectionOption
   | TAzureKeyVaultConnectionOption
@@ -551,6 +556,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
   [AppConnection.GitHub]: TGitHubConnectionOption;
   [AppConnection.GitHubRadar]: TGitHubRadarConnectionOption;
+  [AppConnection.GitHubIac]: TGitHubIacConnectionOption;
   [AppConnection.GCP]: TGcpConnectionOption;
   [AppConnection.AzureKeyVault]: TAzureKeyVaultConnectionOption;
   [AppConnection.AzureAppConfiguration]: TAzureAppConfigurationConnectionOption;

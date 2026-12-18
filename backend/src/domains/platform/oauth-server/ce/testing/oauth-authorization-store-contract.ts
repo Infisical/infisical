@@ -197,6 +197,42 @@ export const describeOauthAuthorizationStoreContract = (
       expect(await oauthAuthorizationStore.listRecordedSessionIds([])).toEqual([]);
     });
 
+    test("should find a session's grant whatever its org or resource, and hide it from the MCP connections", async () => {
+      // Setup
+      const { oauthAuthorizationStore, newOrg, newUser, newSession, deleteSession } = await setup();
+      const orgId = await newOrg();
+      const userId = await newUser();
+      const [sessionId, goneSessionId, unrecordedSessionId] = await Promise.all(
+        [1, 2, 3].map(() => newSession(userId))
+      );
+      const productAuthorization = (id: string) =>
+        OauthAuthorization.create({
+          sessionId: id,
+          orgId,
+          clientName: "Claude",
+          scopes: [],
+          resource: OauthAuthorizationResource.AgentVaultMcp
+        });
+      await oauthAuthorizationStore.insert(productAuthorization(sessionId));
+      await oauthAuthorizationStore.insert(productAuthorization(goneSessionId));
+      await deleteSession(goneSessionId);
+
+      // Action
+      const found = await oauthAuthorizationStore.findBySessionId(sessionId);
+
+      // Assert
+      expect(found?.toJSON()).toEqual({
+        sessionId,
+        orgId,
+        clientName: "Claude",
+        scopes: [],
+        resource: OauthAuthorizationResource.AgentVaultMcp
+      });
+      expect(await oauthAuthorizationStore.findBySessionId(goneSessionId)).toBeNull();
+      expect(await oauthAuthorizationStore.findBySessionId(unrecordedSessionId)).toBeNull();
+      expect((await oauthAuthorizationStore.findByOrg({ orgId, ...page })).totalCount).toBe(0);
+    });
+
     test("should drop a grant with its session", async () => {
       // Setup
       const { oauthAuthorizationStore, newOrg, newUser, newSession, deleteSession } = await setup();

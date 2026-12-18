@@ -1,9 +1,8 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AppConnectionProvider, VenafiTppClient } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { authenticateVenafiTpp } from "@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns";
 import { ExternalCaPendingError, RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
@@ -14,20 +13,6 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
   crypto: { isFipsModeEnabled: () => false, nativeCrypto: await import("node:crypto") }
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({
-    tppUrl: "https://tpp.example.com",
-    clientId: "client-1",
-    username: "svc-pki",
-    password: "example-password"
-  })
-}));
-vi.mock("@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns", () => ({
-  authenticateVenafiTpp: vi.fn(),
-  getVenafiTppHeaders: vi.fn(),
-  requestWithVenafiTppGateway: vi.fn(),
-  revokeVenafiTppToken: vi.fn()
-}));
 
 const buildFns = () =>
   VenafiTppCertificateAuthorityFns({
@@ -35,12 +20,17 @@ const buildFns = () =>
     kmsKeyService: {
       encryptWithKmsKey: vi.fn().mockResolvedValue(async () => ({ cipherTextBlob: Buffer.from("encrypted") }))
     },
-    appConnectionDAL: {
-      findById: vi.fn().mockResolvedValue({
+    connectionAccessService: {
+      reveal: vi.fn().mockResolvedValue({
         id: "connection-1",
-        app: AppConnection.VenafiTpp,
+        app: AppConnectionProvider.VenafiTpp,
         orgId: "org-1",
-        encryptedCredentials: Buffer.from("encrypted")
+        credentials: {
+          tppUrl: "https://tpp.example.com",
+          clientId: "client-1",
+          username: "svc-pki",
+          password: "example-password"
+        }
       })
     },
     gatewayRoutingService: { resolveEffectiveGatewayId: vi.fn().mockResolvedValue(undefined) },
@@ -73,12 +63,16 @@ const order = (resume?: { certificateDN: string; privateKey: string }) =>
   } as Parameters<ReturnType<typeof VenafiTppCertificateAuthorityFns>["orderCertificate"]>[0]);
 
 describe("Venafi TPP sign-in failures", () => {
+  const authenticate = vi.spyOn(VenafiTppClient.prototype, "authenticate");
+  vi.spyOn(VenafiTppClient.prototype, "request").mockImplementation(vi.fn());
+  vi.spyOn(VenafiTppClient.prototype, "revokeToken").mockImplementation(vi.fn());
+
   beforeEach(() => {
-    vi.mocked(authenticateVenafiTpp).mockReset();
+    authenticate.mockReset();
   });
 
   it("fails with a TLS trust error instead of retrying when TPP's certificate can't be verified", async () => {
-    vi.mocked(authenticateVenafiTpp).mockRejectedValue(new AxiosError("certificate has expired", "CERT_HAS_EXPIRED"));
+    authenticate.mockRejectedValue(new AxiosError("certificate has expired", "CERT_HAS_EXPIRED"));
 
     const error = await order().catch((caught: unknown) => caught);
 
@@ -90,7 +84,7 @@ describe("Venafi TPP sign-in failures", () => {
   });
 
   it("doesn't keep waiting on a submitted order when TPP's certificate can't be verified", async () => {
-    vi.mocked(authenticateVenafiTpp).mockRejectedValue(new AxiosError("certificate has expired", "CERT_HAS_EXPIRED"));
+    authenticate.mockRejectedValue(new AxiosError("certificate has expired", "CERT_HAS_EXPIRED"));
 
     const error = await order({ certificateDN: CERTIFICATE_DN, privateKey: "unused" }).catch(
       (caught: unknown) => caught
@@ -103,7 +97,7 @@ describe("Venafi TPP sign-in failures", () => {
   });
 
   it("keeps waiting on a submitted order when TPP rate-limits the sign-in", async () => {
-    vi.mocked(authenticateVenafiTpp).mockRejectedValue(
+    authenticate.mockRejectedValue(
       new AxiosError("Too Many Requests", "ERR_BAD_REQUEST", undefined, undefined, {
         status: 429,
         statusText: "Too Many Requests",
@@ -121,7 +115,7 @@ describe("Venafi TPP sign-in failures", () => {
   });
 
   it("still retries a sign-in that never reached TPP", async () => {
-    vi.mocked(authenticateVenafiTpp).mockRejectedValue(new AxiosError("connect ECONNREFUSED", "ECONNREFUSED"));
+    authenticate.mockRejectedValue(new AxiosError("connect ECONNREFUSED", "ECONNREFUSED"));
 
     await expect(order()).rejects.toBeInstanceOf(RetryableCaError);
   });

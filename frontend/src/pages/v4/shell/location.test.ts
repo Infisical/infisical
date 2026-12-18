@@ -7,18 +7,19 @@ const base = "/projects/agent-vault/av-1";
 const ADMIN_ROWS = [
   "sessions",
   "all-resources",
-  "all-access-bundles",
   "all-services",
   "all-skills",
+  "all-access-bundles",
+  "infrastructure",
   "global-variables",
-  "hooks",
   "proxies",
+  "mcp-gateways",
   "access",
   "audit",
   "settings"
 ];
 
-const rowsOf = (sections: ReturnType<typeof withoutNavItems>) =>
+const rowsOf = (sections: Parameters<typeof withoutNavItems>[0]) =>
   sections.map((section) => ({
     label: section.label,
     items: section.items.map((item) => item.id)
@@ -29,17 +30,37 @@ describe("Agent Vault sidebar", () => {
     expect(rowsOf(withoutNavItems(agentVaultSections(base), ADMIN_ROWS))).toEqual([
       {
         label: "My resources",
-        items: ["services", "skills", "access-bundles", "personal-variables"]
+        items: ["services", "skills", "access-bundles", "personal-variables", "my-connected-apps"]
       }
     ]);
   });
 
+  test("an admin finds Proxies and MCP gateways under Infrastructure, right after All resources", () => {
+    const administration = agentVaultSections(base).find(
+      (section) => section.label === "Administration"
+    );
+    const ids = administration?.items.map((item) => item.id) ?? [];
+    expect(ids.indexOf("infrastructure")).toBe(ids.indexOf("all-resources") + 1);
+    expect(
+      administration?.items
+        .find((item) => item.id === "infrastructure")
+        ?.children?.map((child) => child.id)
+    ).toEqual(["proxies", "mcp-gateways"]);
+  });
+
+  test("an open Proxies or MCP gateways page highlights its row under Infrastructure", () => {
+    expect(resolveShellLocation(`${base}/mcp-gateways`, undefined, false)).toMatchObject({
+      current: { id: "mcp-gateways" },
+      group: { id: "infrastructure" }
+    });
+  });
+
   test("All resources with one page left links to that page", () => {
-    const [, administration] = withoutNavItems(agentVaultSections(base), [
+    const administration = withoutNavItems(agentVaultSections(base), [
       "all-access-bundles",
       "all-skills"
-    ]);
-    expect(administration.items.find((item) => item.id === "all-resources")).toMatchObject({
+    ]).find((section) => section.label === "Administration");
+    expect(administration?.items.find((item) => item.id === "all-resources")).toMatchObject({
       path: `${base}/services`,
       search: { selectedTab: "all" },
       children: undefined
@@ -58,6 +79,14 @@ describe("Agent Vault sidebar", () => {
     expect(at("/access-bundles/bundle-1").current?.id).toBe("access-bundles");
     expect(at("/variables").current?.id).toBe("personal-variables");
     expect(at("/variables", "global").current?.id).toBe("global-variables");
+    expect(at("/connected-apps").current?.id).toBe("my-connected-apps");
+  });
+
+  test("Connected apps for admins is a Settings tab", () => {
+    expect(resolveShellLocation(`${base}/settings`, "tab-connected-apps", false)).toMatchObject({
+      current: { id: "connected-apps-settings" },
+      group: { id: "settings" }
+    });
   });
 
   const asMember = (path: string, selectedTab?: string) =>
@@ -92,5 +121,22 @@ describe("Agent Vault sidebar", () => {
       resolveShellLocation(`${base}/skills`, "all", false)
     );
     expect(location).toMatchObject({ current: { id: "all-resources" }, group: undefined });
+  });
+});
+
+describe("Infrastructure Management stacks", () => {
+  const project = "/projects/infra-management/project-1";
+
+  test("a stack's pages get their own level, with the project's kept above it", () => {
+    const at = resolveShellLocation(`${project}/stacks/stack-1/runs/run-1`, undefined, false);
+    expect(at).toMatchObject({ level: "infra-stack", stackId: "stack-1", current: { id: "runs" } });
+    expect(at.projectSections?.[0].items[0].id).toBe("stacks");
+  });
+
+  test("the stack list stays on the project's level", () => {
+    expect(resolveShellLocation(`${project}/stacks`, undefined, false)).toMatchObject({
+      level: "infra",
+      current: { id: "stacks" }
+    });
   });
 });
