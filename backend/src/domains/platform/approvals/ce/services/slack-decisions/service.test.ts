@@ -156,8 +156,29 @@ describe("ApprovalSlackDecisionService.handle", () => {
     ]);
   });
 
+  it.each([SlackApprovalAction.Approve, SlackApprovalAction.Deny])(
+    "should tell a Slack user the DM was not sent to that they can't act on it when they click %s",
+    async (action) => {
+      // Setup
+      const { service, click, statusOf, chatDelivery } = await arrange();
+
+      // Action
+      await service.handle(click(action, { slackUserId: "U2" }));
+
+      // Assert
+      expect(await statusOf()).toBe(ApprovalRequestStatus.Pending);
+      expect(chatDelivery.modals).toEqual([]);
+      expect(chatDelivery.ephemerals).toEqual([
+        expect.objectContaining({
+          channelId: "D1",
+          slackUserId: "U2",
+          text: "This approval request was sent to another approver, so you can't approve or deny it from this message."
+        })
+      ]);
+    }
+  );
+
   it.each([
-    ["a Slack user the DM was not sent to", { slackUserId: "U2" }],
     ["another Slack workspace", { teamId: "T-other" }],
     ["a value that is not a DM id", { value: "not-a-uuid" }]
   ])("should ignore a click from %s", async (_, overrides) => {

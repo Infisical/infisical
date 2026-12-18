@@ -172,7 +172,7 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
   }: Pick<TDecision, "messageId" | "slackUserId" | "slackTeamId">): Promise<TDecisionContext | null> {
     if (!z.string().uuid().safeParse(messageId).success) return null;
     const message = await this.stores.approvalSlackMessageStore.findById(messageId);
-    if (!message || !message.isSentTo(slackUserId)) return null;
+    if (!message) return null;
 
     const slackIntegration = await this.workflowIntegrationService.findInOrg({
       orgId: message.orgId,
@@ -182,12 +182,12 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
     if (!slackIntegration) return null;
     if (slackTeamId && slackIntegration.slackInstallation().teamId !== slackTeamId) return null;
 
-    const tellApprover = async (text: string) => {
+    const tell = (recipientSlackUserId: string) => async (text: string) => {
       const result = await this.chatDeliveryService.postSlackEphemeral({
         orgId: message.orgId,
         integrationId: message.workflowIntegrationId,
         channelId: message.slackChannelId,
-        slackUserId: message.slackUserId,
+        slackUserId: recipientSlackUserId,
         text
       });
       if (!result.integrationMissing && result.refusal) {
@@ -197,7 +197,14 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
       }
     };
 
-    return { message, tellApprover };
+    if (!message.isSentTo(slackUserId)) {
+      await tell(slackUserId)(
+        "This approval request was sent to another approver, so you can't approve or deny it from this message."
+      );
+      return null;
+    }
+
+    return { message, tellApprover: tell(message.slackUserId) };
   }
 
   private async isBlocked({ userId, orgId }: { userId: string; orgId: string }): Promise<boolean> {
