@@ -175,12 +175,13 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     {
       sourceFolderId,
       secretIds,
-      excludeImportIds = []
-    }: { sourceFolderId: string; secretIds: string[]; excludeImportIds?: string[] },
+      secretImportIds
+    }: { sourceFolderId: string; secretIds: string[]; secretImportIds: string[] },
     tx: Knex
   ) => {
+    if (!secretImportIds.length) return [];
     try {
-      const secretImportIds = new Set<string>();
+      const movedImportIds = new Set<string>();
       for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
         const { rows: movedPins } = await tx.raw<{ rows: { secretImportId: string }[] }>(
@@ -189,43 +190,42 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           SET "secretVersionId" = latest."id"
           FROM (?) AS latest
           WHERE pin."secretId" = latest."secretId"
-            ${excludeImportIds.length ? `AND pin."secretImportId" NOT IN (${excludeImportIds.map(() => "?").join(", ")})` : ""}
+            AND pin."secretImportId" IN (${secretImportIds.map(() => "?").join(", ")})
             AND latest."version" > (SELECT "version" FROM ?? WHERE "id" = pin."secretVersionId")
           RETURNING pin."secretImportId"
           `,
           [
             TableName.SecretImportVersion,
             latestSharedVersions(tx, sourceFolderId, secretIdChunk),
-            ...excludeImportIds,
+            ...secretImportIds,
             TableName.SecretVersionV2
           ]
         );
-        movedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
+        movedPins.forEach(({ secretImportId }) => movedImportIds.add(secretImportId));
       }
-      return Array.from(secretImportIds);
+      return Array.from(movedImportIds);
     } catch (error) {
       throw new DatabaseError({ error, name: "Move newer pins by secret ids" });
     }
   };
 
   const deletePinsBySecretIds = async (
-    { secretIds, excludeImportIds = [] }: { secretIds: string[]; excludeImportIds?: string[] },
+    { secretIds, secretImportIds }: { secretIds: string[]; secretImportIds: string[] },
     tx: Knex
   ) => {
+    if (!secretImportIds.length) return [];
     try {
-      const secretImportIds = new Set<string>();
+      const changedImportIds = new Set<string>();
       for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
         const deletedPins = await tx(TableName.SecretImportVersion)
           .whereIn("secretId", secretIdChunk)
-          .where((qb) => {
-            if (excludeImportIds.length) void qb.whereNotIn("secretImportId", excludeImportIds);
-          })
+          .whereIn("secretImportId", secretImportIds)
           .delete()
           .returning("secretImportId");
-        deletedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
+        deletedPins.forEach(({ secretImportId }) => changedImportIds.add(secretImportId));
       }
-      return Array.from(secretImportIds);
+      return Array.from(changedImportIds);
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete pins by secret ids" });
     }

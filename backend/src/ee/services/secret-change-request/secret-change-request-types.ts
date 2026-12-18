@@ -464,7 +464,10 @@ export type TSecretChangeRequestServiceFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg" | "find">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate">;
+  folderDAL: Pick<
+    TSecretFolderDALFactory,
+    "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate" | "lockFoldersForNoKeyUpdate"
+  >;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectWithOrg">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
   kmsDataKeyService: TKmsDataKeyService;

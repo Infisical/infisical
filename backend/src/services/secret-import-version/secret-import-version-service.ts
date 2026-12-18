@@ -45,7 +45,6 @@ import {
   TDeletePinnedSecretImportDTO,
   TGetSecretsFromPinnedImportsDTO,
   THoldImportPinsForApprovalDTO,
-  TLockDestinationsOfPinnedImportsDTO,
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
   TPinnedImportSecrets,
@@ -98,7 +97,9 @@ type TSecretImportVersionServiceFactoryDep = {
     | "findByManySecretPath"
     | "findSecretPathByFolderIds"
     | "lockFoldersForUpdate"
-    | "lockFoldersForShare"
+    | "lockFoldersForNoKeyUpdate"
+    | "tryLockFoldersForNoKeyUpdate"
+    | "tryLockFoldersForShare"
   >;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus">;
@@ -635,7 +636,7 @@ export const secretImportVersionServiceFactory = ({
     }: THoldImportPinsForApprovalDTO,
     tx: Knex
   ) => {
-    await folderDAL.lockFoldersForUpdate([destinationFolder.id], tx);
+    await folderDAL.lockFoldersForNoKeyUpdate([destinationFolder.id], tx);
     const secretImport = await secretImportDAL.findOne({ id: secretImportId, folderId: destinationFolder.id }, tx);
     if (!secretImport?.isPinned) return null;
 
@@ -680,6 +681,15 @@ export const secretImportVersionServiceFactory = ({
     return result;
   };
 
+  const $tryLockImportsForSecretWrite = async <T extends { folderId: string }>(secretImports: T[], tx: Knex) => {
+    const lockedFolders = await folderDAL.tryLockFoldersForShare(
+      unique(secretImports.map(({ folderId }) => folderId)),
+      tx
+    );
+    const lockedFolderIds = new Set(lockedFolders.map(({ id }) => id));
+    return secretImports.filter(({ folderId }) => lockedFolderIds.has(folderId));
+  };
+
   const pinCreatedSecrets = async ({ sourceFolder, secretIds, ...policyScope }: TPinCreatedSecretsDTO, tx: Knex) => {
     if (!secretIds.length) return [];
     const directImports = await secretImportDAL.find(
@@ -692,37 +702,28 @@ export const secretImportVersionServiceFactory = ({
     const freeImports = directImports.filter(({ id }) => !heldImports.has(id));
     if (!freeImports.length) return [];
 
-    await folderDAL.lockFoldersForShare(unique(freeImports.map(({ folderId }) => folderId)), tx);
+    const lockedImports = await $tryLockImportsForSecretWrite(freeImports, tx);
+    if (!lockedImports.length) return [];
     return secretImportVersionDAL.pinLatestVersionsToDirectImports(
       {
         sourceFolderId: sourceFolder.id,
         importEnv: sourceFolder.envId,
         importPath: sourceFolder.path,
-        secretImportIds: freeImports.map(({ id }) => id),
+        secretImportIds: lockedImports.map(({ id }) => id),
         secretIds
       },
       tx
     );
   };
 
-  const lockDestinationsOfPinnedImports = async (sourceFolders: TLockDestinationsOfPinnedImportsDTO, tx: Knex) => {
-    const destinationFolderIds: string[] = [];
-    for (const { envId, path } of sourceFolders) {
-      // eslint-disable-next-line no-await-in-loop
-      const directImports = await secretImportDAL.find({ importEnv: envId, importPath: path, isPinned: true }, tx);
-      destinationFolderIds.push(...directImports.map(({ folderId }) => folderId));
-    }
-    await folderDAL.lockFoldersForShare(unique(destinationFolderIds), tx);
-  };
-
-  const $findImportIdsBlockedByChangePolicy = async (secretIds: string[], policyScope: TPinPolicyScope, tx: Knex) => {
+  const $findWritableImportIdsPinningSecrets = async (secretIds: string[], policyScope: TPinPolicyScope, tx: Knex) => {
     const pinningImports = await secretImportVersionDAL.findImportsPinningSecretIds(secretIds, tx);
+    if (!pinningImports.length) return [];
     const heldImports = await $resolveHeldImports(pinningImports, policyScope, tx);
-    if (!heldImports.size) return [];
 
     const blockedImportIds = new Set(heldImports.keys());
     const unblockedImports = pinningImports.filter(({ id }) => !blockedImportIds.has(id));
-    if (unblockedImports.length) {
+    if (heldImports.size && unblockedImports.length) {
       const sourceFolders = await folderDAL.findByManySecretPath(
         unblockedImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
         tx
@@ -745,7 +746,11 @@ export const secretImportVersionServiceFactory = ({
         });
       }
     }
-    return Array.from(blockedImportIds);
+    const lockedImports = await $tryLockImportsForSecretWrite(
+      pinningImports.filter(({ id }) => !blockedImportIds.has(id)),
+      tx
+    );
+    return lockedImports.map(({ id }) => id);
   };
 
   const movePinsOfUpdatedSecrets = async (
@@ -753,8 +758,9 @@ export const secretImportVersionServiceFactory = ({
     tx: Knex
   ) => {
     if (!secretIds.length) return [];
-    const excludeImportIds = await $findImportIdsBlockedByChangePolicy(secretIds, policyScope, tx);
-    return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds, excludeImportIds }, tx);
+    const secretImportIds = await $findWritableImportIdsPinningSecrets(secretIds, policyScope, tx);
+    if (!secretImportIds.length) return [];
+    return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds, secretImportIds }, tx);
   };
 
   const removePinsOfDeletedSecrets = async (
@@ -762,16 +768,17 @@ export const secretImportVersionServiceFactory = ({
     tx: Knex
   ) => {
     if (!secretIds.length) return [];
-    const excludeImportIds = await $findImportIdsBlockedByChangePolicy(secretIds, policyScope, tx);
-    return secretImportVersionDAL.deletePinsBySecretIds({ secretIds, excludeImportIds }, tx);
+    const secretImportIds = await $findWritableImportIdsPinningSecrets(secretIds, policyScope, tx);
+    if (!secretImportIds.length) return [];
+    return secretImportVersionDAL.deletePinsBySecretIds({ secretIds, secretImportIds }, tx);
   };
 
-  const $queueReconcileOfHeldImports = async (
-    heldImports: { importEnv: string; importPath: string }[],
+  const $queueReconcileOfImportsLeftToWorker = async (
+    secretImports: { importEnv: string; importPath: string }[],
     { projectId, actor, actorId, actorOrgId }: TPinWriteActor
   ) => {
     try {
-      const sourcePaths = unique(heldImports, ({ importEnv, importPath }) => `${importEnv}:${importPath}`);
+      const sourcePaths = unique(secretImports, ({ importEnv, importPath }) => `${importEnv}:${importPath}`);
       for (const { importEnv, importPath } of sourcePaths) {
         // eslint-disable-next-line no-await-in-loop
         const sourceEnv = await projectEnvDAL.findById(importEnv);
@@ -791,7 +798,7 @@ export const secretImportVersionServiceFactory = ({
     } catch (error) {
       logger.error(
         error,
-        `Failed to queue the pin reconcile of imports held by a secret change policy [projectId=${projectId}]`
+        `Failed to queue the pin reconcile of imports a folder change left to the worker [projectId=${projectId}]`
       );
     }
   };
@@ -803,16 +810,22 @@ export const secretImportVersionServiceFactory = ({
     const pinnedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
     if (!pinnedImports.length) return [];
 
-    await folderDAL.lockFoldersForUpdate(unique(pinnedImports.map(({ folderId }) => folderId)), tx);
-    const lockedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+    const lockedFolders = await folderDAL.tryLockFoldersForNoKeyUpdate(
+      unique(pinnedImports.map(({ folderId }) => folderId)),
+      tx
+    );
+    const lockedFolderIds = new Set(lockedFolders.map(({ id }) => id));
+    const currentImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+    const lockedImports = currentImports.filter(({ folderId }) => lockedFolderIds.has(folderId));
+    const busyImports = currentImports.filter(({ folderId }) => !lockedFolderIds.has(folderId));
 
     const heldImports = await $resolveHeldImports(lockedImports, pinWriteActor, tx);
-    if (heldImports.size) {
-      const queueReconcile = () =>
-        $queueReconcileOfHeldImports(
-          Array.from(heldImports.values(), ({ secretImport }) => secretImport),
-          pinWriteActor
-        );
+    const importsLeftToWorker = [
+      ...busyImports,
+      ...Array.from(heldImports.values(), ({ secretImport }) => secretImport)
+    ];
+    if (importsLeftToWorker.length) {
+      const queueReconcile = () => $queueReconcileOfImportsLeftToWorker(importsLeftToWorker, pinWriteActor);
       const commit = (tx as unknown as Partial<Knex.Transaction>).executionPromise;
       if (commit) {
         void commit.then(queueReconcile, () => undefined);
@@ -911,7 +924,6 @@ export const secretImportVersionServiceFactory = ({
     holdImportPinsForApproval,
     findImportsHeldByChangePolicy: $resolveHeldImports,
     pinCreatedSecrets,
-    lockDestinationsOfPinnedImports,
     movePinsOfUpdatedSecrets,
     removePinsOfDeletedSecrets,
     reconcilePinsOfSourcePaths,

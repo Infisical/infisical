@@ -219,6 +219,62 @@ describe("one import per source in a folder", () => {
   });
 });
 
+describe("positions of the imports in a folder", () => {
+  test("reordering a direct import takes the folder lock first and reads its position inside the transaction", async () => {
+    // Setup
+    const { service, secretImportDAL, folderDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" },
+      { id: "import-2", importEnv: "env-staging", importPath: "/other" }
+    ]);
+
+    // Action
+    await service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-2",
+      data: { position: 1 }
+    });
+
+    // Assert
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith([destination.id], TX);
+    expect(secretImportDAL.findOne).toHaveBeenCalledWith({ folderId: destination.id, id: "import-2" }, TX);
+    expect(secretImportDAL.updateAllPosition).toHaveBeenCalledTimes(1);
+    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportDAL.updateAllPosition.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("deleting a direct import takes the folder lock before the row goes and the positions shift", async () => {
+    // Setup
+    const { service, secretImportDAL, folderDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" }
+    ]);
+    secretImportDAL.delete.mockResolvedValueOnce([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", position: 1, isReplication: false }
+    ]);
+
+    // Action
+    await service.deleteImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-1"
+    });
+
+    // Assert
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith([destination.id], TX);
+    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportDAL.delete.mock.invocationCallOrder[0]
+    );
+    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportDAL.updateAllPosition.mock.invocationCallOrder[0]
+    );
+  });
+});
+
 describe("pinned and direct imports", () => {
   test("hands a replicated import to the pinned import service without writing a row itself", async () => {
     // Setup
@@ -418,7 +474,13 @@ describe("deleting an import", () => {
   test("hands a pinned import to the pinned import service, read inside the transaction, not a stale first read", async () => {
     // Setup
     const { service, secretImportDAL, secretImportVersionService } = createService([]);
-    const pinned = { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true, isPinned: true };
+    const pinned = {
+      id: "import-1",
+      importEnv: "env-staging",
+      importPath: "/shared",
+      isReplication: true,
+      isPinned: true
+    };
     secretImportDAL.findOne.mockImplementation(async (_filter: object, tx?: unknown) => (tx ? pinned : undefined));
 
     // Action

@@ -180,7 +180,6 @@ type TSecretV2BridgeServiceFactoryDep = {
     | "getSecretsFromPinnedImports"
     | "findUnpinnedImportsInPinnedChains"
     | "pinCreatedSecrets"
-    | "lockDestinationsOfPinnedImports"
     | "movePinsOfUpdatedSecrets"
     | "removePinsOfDeletedSecrets"
     | "syncPinnedImportDestinations"
@@ -2602,13 +2601,6 @@ export const secretV2BridgeServiceFactory = ({
           }[];
         }
       > = [];
-
-      if (updateMode === SecretUpdateMode.Upsert && (!providedTx || deferredPinnedImportSyncs)) {
-        await secretImportVersionService.lockDestinationsOfPinnedImports(
-          folders.flatMap((folder) => (folder ? [{ envId: folder.envId, path: folder.path }] : [])),
-          tx
-        );
-      }
 
       for await (const [folderIdx, folder] of folders.entries()) {
         if (!folder) {

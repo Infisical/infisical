@@ -391,7 +391,8 @@ const buildService = ({
       findSecretPathByFolderIds: vi
         .fn()
         .mockResolvedValue([{ environmentSlug: "dev", environmentName: "Development", path: "/app" }]),
-      lockFoldersForUpdate: vi.fn().mockResolvedValue([])
+      lockFoldersForUpdate: vi.fn().mockResolvedValue([]),
+      lockFoldersForNoKeyUpdate: vi.fn().mockResolvedValue([])
     },
     secretChangePolicyService: {
       findSecretChangePolicyById: vi.fn().mockResolvedValue(policy),
@@ -2867,10 +2868,11 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
 
     const result = await merge(service);
 
-    expect(deps.folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith(["folder-1"], OWN_TX);
-    expect(deps.folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(deps.folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-1"], OWN_TX);
+    expect(deps.folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       deps.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]
     );
+    expect(deps.folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
     expect(deps.secretImportDAL.findOne).toHaveBeenCalledWith({ id: "import-1", folderId: "folder-1" }, OWN_TX);
     expect(deps.secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
       [{ secretImportId: "import-1", secretVersionId: "version-a-3", secretId: "secret-a" }],

@@ -581,7 +581,7 @@ export const secretChangeRequestServiceFactory = ({
 
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const merged = await approvalRequestDAL.transaction(async (tx) => {
-      if (secretImportId) await folderDAL.lockFoldersForUpdate([folder.id], tx);
+      if (secretImportId) await folderDAL.lockFoldersForNoKeyUpdate([folder.id], tx);
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only merge open approval requests" });

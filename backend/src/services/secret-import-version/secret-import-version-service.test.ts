@@ -859,6 +859,7 @@ const createWriteService = ({
   sourceFolderIdByPath = {},
   sourceVersions = [],
   currentPins = [],
+  busyFolderIds = [],
   syncResult = { outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: "request-1" }
 }: {
   directImports?: TWriteImport[];
@@ -869,6 +870,7 @@ const createWriteService = ({
   sourceFolderIdByPath?: Record<string, string>;
   sourceVersions?: { id: string; secretId: string; version: number }[];
   currentPins?: { id: string; secretId: string; secretVersionId: string; version: number }[];
+  busyFolderIds?: string[];
   syncResult?: { outcome: ImportPinChangeRequestOutcome; approvalRequestId?: string; reason?: string };
 } = {}) => {
   const calls: string[] = [];
@@ -901,9 +903,18 @@ const createWriteService = ({
     delete: vi.fn(async () => [])
   };
   const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => sourceVersions) };
+  const lockFree = (folderIds: string[]) => folderIds.filter((id) => !busyFolderIds.includes(id)).map((id) => ({ id }));
   const folderDAL = {
-    lockFoldersForShare: vi.fn(async () => {
-      calls.push("lock");
+    tryLockFoldersForShare: vi.fn(async (folderIds: string[]) => {
+      calls.push("try-lock-for-share");
+      return lockFree(folderIds);
+    }),
+    tryLockFoldersForNoKeyUpdate: vi.fn(async (folderIds: string[]) => {
+      calls.push("try-lock-for-no-key-update");
+      return lockFree(folderIds);
+    }),
+    lockFoldersForNoKeyUpdate: vi.fn(async () => {
+      calls.push("lock-for-no-key-update");
       return [];
     }),
     lockFoldersForUpdate: vi.fn(async () => {
@@ -964,7 +975,7 @@ const createWriteService = ({
 const SOURCE_FOLDER = { id: "folder-prod-shared", envId: "env-prod", path: "/shared" };
 
 describe("pinning a secret created in a folder that pinned imports read", () => {
-  test("pins it in the imports reading the folder directly, after taking a shared lock on their folders", async () => {
+  test("pins it in the imports reading the folder directly, after a shared lock on their folders that never waits", async () => {
     // Setup
     const { service, calls, secretImportDAL, secretImportVersionDAL, folderDAL } = createWriteService({
       directImports: [
@@ -987,8 +998,9 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
       { importEnv: "env-prod", importPath: "/shared", isPinned: true },
       TX
     );
-    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledWith(["folder-staging", "folder-dev"], TX);
+    expect(folderDAL.tryLockFoldersForShare).toHaveBeenCalledWith(["folder-staging", "folder-dev"], TX);
     expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
+    expect(folderDAL.lockFoldersForNoKeyUpdate).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).toHaveBeenCalledWith(
       {
         sourceFolderId: "folder-prod-shared",
@@ -999,7 +1011,51 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
       },
       TX
     );
-    expect(calls).toEqual(["lock", "pin"]);
+    expect(calls).toEqual(["try-lock-for-share", "pin"]);
+  });
+
+  test("leaves an import whose folder is busy to the reconcile job and pins the others", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createWriteService({
+      directImports: [
+        { id: "import-staging", folderId: "folder-staging" },
+        { id: "import-dev", folderId: "folder-dev" },
+        { id: "import-dev-2", folderId: "folder-dev" }
+      ],
+      busyFolderIds: ["folder-staging"],
+      changedImportIds: ["import-dev", "import-dev-2"]
+    });
+
+    // Action
+    const result = await service.pinCreatedSecrets(
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual(["import-dev", "import-dev-2"]);
+    expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).toHaveBeenCalledWith(
+      expect.objectContaining({ secretImportIds: ["import-dev", "import-dev-2"] }),
+      TX
+    );
+  });
+
+  test("writes no pin when every folder an import sits in is busy", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createWriteService({
+      directImports: [{ id: "import-staging", folderId: "folder-staging" }],
+      busyFolderIds: ["folder-staging"]
+    });
+
+    // Action
+    const result = await service.pinCreatedSecrets(
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual([]);
+    expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).not.toHaveBeenCalled();
   });
 
   test("takes no lock and writes no pin when no pinned import reads the folder", async () => {
@@ -1014,7 +1070,7 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
 
     // Assert
     expect(result).toEqual([]);
-    expect(folderDAL.lockFoldersForShare).not.toHaveBeenCalled();
+    expect(folderDAL.tryLockFoldersForShare).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).not.toHaveBeenCalled();
   });
 
@@ -1034,44 +1090,16 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
   });
 });
 
-describe("locking the destinations an upsert can pin new secrets to", () => {
-  test("takes one shared lock on the folders of the pinned imports reading any of the written folders", async () => {
-    // Setup
-    const { service, secretImportDAL, folderDAL } = createWriteService({
-      directImports: [
-        { id: "import-staging", folderId: "folder-staging" },
-        { id: "import-dev", folderId: "folder-dev" }
-      ]
-    });
-
-    // Action
-    await service.lockDestinationsOfPinnedImports(
-      [
-        { envId: "env-prod", path: "/shared" },
-        { envId: "env-prod", path: "/billing" }
-      ],
-      TX as never
-    );
-
-    // Assert
-    expect(secretImportDAL.find).toHaveBeenCalledWith(
-      { importEnv: "env-prod", importPath: "/shared", isPinned: true },
-      TX
-    );
-    expect(secretImportDAL.find).toHaveBeenCalledWith(
-      { importEnv: "env-prod", importPath: "/billing", isPinned: true },
-      TX
-    );
-    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledTimes(1);
-    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledWith(["folder-staging", "folder-dev"], TX);
-    expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
-  });
-});
-
 describe("moving and removing pins when a secret is updated or deleted", () => {
-  test("moves every pin of the updated secrets in the write's transaction, with no folder lock", async () => {
+  const pinningImports = [
+    { id: "import-staging", folderId: "folder-staging" },
+    { id: "import-dev", folderId: "folder-dev" }
+  ];
+
+  test("moves the pins of the updated secrets in the imports whose folders it locked, without waiting", async () => {
     // Setup
-    const { service, secretImportVersionDAL, folderDAL } = createWriteService({
+    const { service, calls, secretImportVersionDAL, folderDAL } = createWriteService({
+      pinningImports,
       changedImportIds: ["import-staging", "import-dev"]
     });
 
@@ -1083,17 +1111,49 @@ describe("moving and removing pins when a secret is updated or deleted", () => {
 
     // Assert
     expect(result).toEqual(["import-staging", "import-dev"]);
+    expect(folderDAL.tryLockFoldersForShare).toHaveBeenCalledWith(["folder-staging", "folder-dev"], TX);
     expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
-      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], excludeImportIds: [] },
+      {
+        sourceFolderId: "folder-prod-shared",
+        secretIds: ["secret-a"],
+        secretImportIds: ["import-staging", "import-dev"]
+      },
       TX
     );
-    expect(folderDAL.lockFoldersForShare).not.toHaveBeenCalled();
     expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
+    expect(folderDAL.lockFoldersForNoKeyUpdate).not.toHaveBeenCalled();
+    expect(calls).toEqual(["try-lock-for-share", "move"]);
   });
 
-  test("removes every pin of the deleted secrets in the write's transaction", async () => {
+  test("an updated secret leaves the pins of an import whose folder is busy to the reconcile job", async () => {
     // Setup
-    const { service, secretImportVersionDAL } = createWriteService({ changedImportIds: ["import-staging"] });
+    const { service, secretImportVersionDAL } = createWriteService({
+      pinningImports,
+      busyFolderIds: ["folder-staging"],
+      changedImportIds: ["import-dev"]
+    });
+
+    // Action
+    const result = await service.movePinsOfUpdatedSecrets(
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual(["import-dev"]);
+    expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
+      expect.objectContaining({ secretImportIds: ["import-dev"] }),
+      TX
+    );
+  });
+
+  test("removes the pins of the deleted secrets in the imports whose folders it locked", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createWriteService({
+      pinningImports,
+      busyFolderIds: ["folder-dev"],
+      changedImportIds: ["import-staging"]
+    });
 
     // Action
     const result = await service.removePinsOfDeletedSecrets(
@@ -1104,9 +1164,46 @@ describe("moving and removing pins when a secret is updated or deleted", () => {
     // Assert
     expect(result).toEqual(["import-staging"]);
     expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(
-      { secretIds: ["secret-a", "secret-b"], excludeImportIds: [] },
+      { secretIds: ["secret-a", "secret-b"], secretImportIds: ["import-staging"] },
       TX
     );
+  });
+
+  test("runs no statement when every import pinning the secrets sits in a busy folder", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createWriteService({
+      pinningImports,
+      busyFolderIds: ["folder-staging", "folder-dev"]
+    });
+
+    // Action
+    const moved = await service.movePinsOfUpdatedSecrets(
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
+      TX as never
+    );
+    const removed = await service.removePinsOfDeletedSecrets({ secretIds: ["secret-a"], ...POLICY_SCOPE }, TX as never);
+
+    // Assert
+    expect(moved).toEqual([]);
+    expect(removed).toEqual([]);
+    expect(secretImportVersionDAL.moveNewerPinsBySecretIds).not.toHaveBeenCalled();
+    expect(secretImportVersionDAL.deletePinsBySecretIds).not.toHaveBeenCalled();
+  });
+
+  test("takes no lock and runs no statement when no import pins the secrets", async () => {
+    // Setup
+    const { service, secretImportVersionDAL, folderDAL } = createWriteService();
+
+    // Action
+    const moved = await service.movePinsOfUpdatedSecrets(
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(moved).toEqual([]);
+    expect(folderDAL.tryLockFoldersForShare).not.toHaveBeenCalled();
+    expect(secretImportVersionDAL.moveNewerPinsBySecretIds).not.toHaveBeenCalled();
   });
 
   test("runs no statement when no shared secret changed", async () => {
@@ -1161,7 +1258,7 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(result).toEqual(["import-dev"]);
-    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledWith(["folder-dev"], TX);
+    expect(folderDAL.tryLockFoldersForShare).toHaveBeenCalledWith(["folder-dev"], TX);
     expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).toHaveBeenCalledWith(
       expect.objectContaining({ secretImportIds: ["import-dev"] }),
       TX
@@ -1186,7 +1283,7 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(result).toEqual([]);
-    expect(folderDAL.lockFoldersForShare).not.toHaveBeenCalled();
+    expect(folderDAL.tryLockFoldersForShare).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).not.toHaveBeenCalled();
   });
 
@@ -1219,7 +1316,7 @@ describe("imports whose destination a secret change policy covers", () => {
       {
         sourceFolderId: "folder-prod-shared",
         secretIds: ["secret-a"],
-        excludeImportIds: ["import-staging", "import-qa"]
+        secretImportIds: ["import-dev"]
       },
       TX
     );
@@ -1238,10 +1335,7 @@ describe("imports whose destination a secret change policy covers", () => {
     await service.removePinsOfDeletedSecrets({ secretIds: ["secret-a"], ...POLICY_SCOPE }, TX as never);
 
     // Assert
-    expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(
-      { secretIds: ["secret-a"], excludeImportIds: ["import-staging"] },
-      TX
-    );
+    expect(secretImportVersionDAL.deletePinsBySecretIds).not.toHaveBeenCalled();
     expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
   });
 
@@ -1286,6 +1380,69 @@ describe("imports whose destination a secret change policy covers", () => {
     expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(1);
   });
 
+  test("a folder change reconciles only the imports whose folder it locked and queues the busy ones after commit", async () => {
+    // Setup
+    const { service, calls, secretImportVersionDAL, secretQueueService, folderDAL } = createWriteService({
+      directImports: [
+        { ...stagingImport, ignoreChangePolicy: true },
+        { ...devImport, ignoreChangePolicy: true }
+      ],
+      busyFolderIds: ["folder-staging"]
+    });
+    let commit: () => void = () => undefined;
+    const tx = {
+      executionPromise: new Promise<void>((resolve) => {
+        commit = resolve;
+      })
+    };
+
+    // Action
+    await service.reconcilePinsOfSourcePaths(
+      { sourcePaths: [{ envId: "env-prod", secretPath: "/shared" }], ...PIN_WRITE_ACTOR },
+      tx as never
+    );
+
+    // Assert
+    expect(folderDAL.tryLockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging", "folder-dev"], tx);
+    expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
+    expect(calls).toEqual(["try-lock-for-no-key-update"]);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-dev" }, tx);
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
+    commit();
+    await vi.waitFor(() =>
+      expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledWith(
+        expect.objectContaining({ secretPath: "/shared", environmentSlug: "prod" })
+      )
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(1);
+  });
+
+  test("a folder change writes nothing for an import that appeared after it took its locks", async () => {
+    // Setup
+    const freeStagingImport = { ...stagingImport, ignoreChangePolicy: true };
+    const lateImport = { ...devImport, ignoreChangePolicy: true, importPath: "/shared/late" };
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService, folderDAL } = createWriteService({
+      directImports: [freeStagingImport, lateImport]
+    });
+    secretImportDAL.findPinnedReadingPaths.mockResolvedValueOnce([freeStagingImport]);
+
+    // Action
+    await service.reconcilePinsOfSourcePaths(
+      { sourcePaths: [{ envId: "env-prod", secretPath: "/shared" }], ...PIN_WRITE_ACTOR },
+      TX as never
+    );
+
+    // Assert
+    expect(folderDAL.tryLockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-staging" }, TX);
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledWith(
+      expect.objectContaining({ secretPath: "/shared/late" })
+    );
+  });
+
   test.each([
     { name: "an import that ignores change policies", secretImport: { ...stagingImport, ignoreChangePolicy: true } },
     { name: "a machine identity the policy lets through", policyScope: { actor: ActorType.IDENTITY } },
@@ -1306,7 +1463,7 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
-      expect.objectContaining({ excludeImportIds: [] }),
+      expect.objectContaining({ secretImportIds: ["import-staging"] }),
       TX
     );
   });
@@ -1338,7 +1495,8 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(result).toEqual({ outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: "request-1" });
-    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
     expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledWith(
       {
         policyId: "policy-staging",
@@ -1367,7 +1525,7 @@ describe("imports whose destination a secret change policy covers", () => {
       },
       TX
     );
-    expect(calls).toEqual(["lock-for-update", "sync-request"]);
+    expect(calls).toEqual(["lock-for-no-key-update", "sync-request"]);
   });
 
   test("proposes removing every pin when the source folder no longer exists", async () => {

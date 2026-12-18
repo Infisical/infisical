@@ -565,17 +565,47 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     }
   };
 
-  const lockFoldersForShare = async (folderIds: string[], tx: Knex) => {
+  const lockFoldersForNoKeyUpdate = async (folderIds: string[], tx: Knex) => {
+    if (!folderIds.length) return [];
+    try {
+      const folders = await tx(TableName.SecretFolder)
+        .whereIn("id", folderIds)
+        .orderBy("id")
+        .forNoKeyUpdate()
+        .select(selectAllTableCols(TableName.SecretFolder));
+      return folders;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "lockFoldersForNoKeyUpdate" });
+    }
+  };
+
+  const tryLockFoldersForNoKeyUpdate = async (folderIds: string[], tx: Knex) => {
+    if (!folderIds.length) return [];
+    try {
+      const folders = await tx(TableName.SecretFolder)
+        .whereIn("id", folderIds)
+        .orderBy("id")
+        .forNoKeyUpdate()
+        .skipLocked()
+        .select(selectAllTableCols(TableName.SecretFolder));
+      return folders;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "tryLockFoldersForNoKeyUpdate" });
+    }
+  };
+
+  const tryLockFoldersForShare = async (folderIds: string[], tx: Knex) => {
     if (!folderIds.length) return [];
     try {
       const folders = await tx(TableName.SecretFolder)
         .whereIn("id", folderIds)
         .orderBy("id")
         .forShare()
+        .skipLocked()
         .select(selectAllTableCols(TableName.SecretFolder));
       return folders;
     } catch (error) {
-      throw new DatabaseError({ error, name: "lockFoldersForShare" });
+      throw new DatabaseError({ error, name: "tryLockFoldersForShare" });
     }
   };
 
@@ -635,7 +665,9 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     findByEnvId,
     findFoldersByRootAndIds,
     lockFoldersForUpdate,
-    lockFoldersForShare,
+    lockFoldersForNoKeyUpdate,
+    tryLockFoldersForNoKeyUpdate,
+    tryLockFoldersForShare,
     countByEnvId,
     countByProject
   };

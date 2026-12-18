@@ -15,7 +15,10 @@ import { TSecretImportVersionServiceFactory } from "./secret-import-version-serv
 
 type TSecretImportVersionQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "start" | "listen">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate">;
+  folderDAL: Pick<
+    TSecretFolderDALFactory,
+    "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForNoKeyUpdate"
+  >;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs">;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findOne" | "updateById" | "transaction">;
   secretImportVersionDAL: Pick<
@@ -71,8 +74,9 @@ export const secretImportVersionQueueFactory = ({
     const sourceEnvId = sourceFolder?.envId ?? (await projectEnvDAL.findBySlugs(projectId, [environmentSlug]))[0]?.id;
     if (!sourceEnvId) return;
 
+    const sourcePath = sourceFolder?.path ?? secretPath;
     const pinnedImports = await secretImportDAL.find({
-      importPath: sourceFolder?.path ?? secretPath,
+      importPath: sourcePath,
       importEnv: sourceEnvId,
       isPinned: true
     });
@@ -98,7 +102,6 @@ export const secretImportVersionQueueFactory = ({
         );
         return PinReconcileOutcome.Skipped;
       }
-      if (!sourceFolder) return PinReconcileOutcome.Skipped;
 
       const pinChanges = await secretImportDAL.transaction(async (tx) => {
         // The lock is on the destination folder, not on secret_versions_v2, because it guards the import's set of
@@ -107,17 +110,17 @@ export const secretImportVersionQueueFactory = ({
         // a pin needs: a delete has no version to compare, so a slower job could otherwise re-insert a pin another
         // job just removed. Locking version rows would cover neither case, since a secret write inserts a new
         // version row instead of touching existing ones, and an emptied source folder has no rows to lock.
-        await folderDAL.lockFoldersForUpdate([destinationFolder.id], tx);
+        await folderDAL.lockFoldersForNoKeyUpdate([destinationFolder.id], tx);
         const current = await secretImportDAL.findOne({ id: secretImport.id, folderId: destinationFolder.id }, tx);
-        if (
-          !current?.isPinned ||
-          current.importEnv !== sourceFolder.envId ||
-          current.importPath !== sourceFolder.path
-        ) {
+        if (!current?.isPinned || current.importEnv !== sourceEnvId || current.importPath !== sourcePath) {
           return null;
         }
         const currentSourceFolder = await folderDAL.findBySecretPath(projectId, environmentSlug, secretPath, tx);
-        if (currentSourceFolder?.id !== sourceFolder.id) return null;
+        if (currentSourceFolder?.id !== sourceFolder?.id) return null;
+        if (!sourceFolder) {
+          const removedPins = await secretImportVersionDAL.delete({ secretImportId: current.id }, tx);
+          return { upsertedCount: 0, deletedCount: removedPins.length };
+        }
         return reconcileImportPins(
           {
             secretVersionV2BridgeDAL,

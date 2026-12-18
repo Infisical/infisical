@@ -14,26 +14,43 @@ folder.
 - **The replication worker skips pinned imports** (`secret-replication-service.ts` drops `isPinned` destinations).
   Without that, the first write at the source builds a reserved folder and copies secrets for a pinned import.
   `resyncSecretImportReplication` refuses them for the same reason.
-- **Pins are written in five places.** The create and repoint transactions (`pinSourceVersions`), the
-  `QueueName.SecretImportPinReconcile` worker (`secret-import-version-queue.ts`, `reconcileImportPins`) and the merge
-  of a change request (`applyImportPinLines`, called by `mergeSecretApprovalRequest`) hold
-  `folderDAL.lockFoldersForUpdate` on the destination folder. The fifth is the secret write itself (next bullet). A
-  new writer that inserts or removes an import's whole set of pins must take the `FOR UPDATE` lock, or a repoint and a
-  reconcile can interleave and leave pins from the old source.
+- **The destination folder row is the lock for the pins of every import in that folder.** Every pin writer takes it:
+
+  | Writer | Lock on the destination folder (`folderDAL`) |
+  |---|---|
+  | Import create, repoint, reorder and delete, pinned or direct | `lockFoldersForUpdate`, first statement |
+  | Reopen of an import pin change request | `lockFoldersForUpdate`, first statement |
+  | Reconcile worker (`reconcileImportPins`, `holdImportPinsForApproval`) and merge of a request (`applyImportPinLines`) | `lockFoldersForNoKeyUpdate`, first statement |
+  | Folder change (`reconcilePinsOfSourcePaths`) | `tryLockFoldersForNoKeyUpdate` |
+  | Secret write (`pinCreatedSecrets`, `movePinsOfUpdatedSecrets`, `removePinsOfDeletedSecrets`) | `tryLockFoldersForShare` |
+
+  - A writer that waits for the lock takes it as the first statement of its transaction, on one folder, then the
+    policy, then request rows, so it never waits for the lock while holding another one. Merging or reopening an
+    import request therefore locks the folder before the request row, unlike ordinary change requests: the worker
+    holds the folder while it closes the request it replaces.
+  - A secret write or a folder change already holds locks when it reaches the pins, so it takes a try-lock
+    (`SKIP LOCKED`) and writes only the imports whose folder came back. A **busy** import is left to the worker,
+    like a held one. Give a new inline writer a try-lock: a blocking lock taken after the write's own insert crosses
+    a rename of a common ancestor, which locks the subtree in id order.
+  - Whoever rewrites an import's whole set of pins takes the exclusive lock, or a repoint and a reconcile interleave
+    and leave pins from the old source. `FOR NO KEY UPDATE` is enough for that and lets secrets be inserted into the
+    destination folder meanwhile.
+  - A position change is a key update on `secret_imports` (the unique `folderId`, `position` constraint), which
+    blocks the foreign key check of a pin insert. Every reorder and delete of an import, direct ones included, holds
+    `lockFoldersForUpdate` on its folder so it never meets one. Reopen takes that mode too, because the ordinary
+    reopen path locks the same row with it later.
 - **A secret write moves the pins in its own transaction**, from `secretV2BridgeService` (`createSecret`,
   `updateSecret`, `deleteSecret` and the three bulk variants) through `pinCreatedSecrets`, `movePinsOfUpdatedSecrets`
   and `removePinsOfDeletedSecrets`, shared secrets only. A create pins the new secret in the imports that read the
-  folder directly and holds `folderDAL.lockFoldersForShare` on their folders: that excludes a repoint, an import delete
-  and a reconcile without blocking secret writes into those folders, which a `FOR UPDATE` lock would. An update or a
-  delete changes every pin of the secret id, chained imports included, and takes no folder lock, because neither
-  inserts a pin and `moveNewerPinsBySecretIds` only moves one forward. A bulk call that was handed a transaction (`providedTx`) moves pins only when the caller also passes
+  folder directly. An update or a delete changes the pins of the secret id in every import it locked, chained imports
+  included. A bulk call that was handed a transaction (`providedTx`) moves pins only when the caller also passes
   `deferredPinnedImportSyncs`, which collects the changed import ids for the caller to pass to
   `syncPinnedImportDestinations` after its own commit; `pitService.processNewCommitRaw` does. Without it the call skips
   the pins, since nothing would sync the destinations.
 - **After commit the write syncs each destination it changed** (`syncPinnedImportDestinations`), because the
   reconcile worker finds those pins already right and syncs nothing for them. The worker still runs from the write's
-  own `syncSecrets`: it removes a pin a racing reconcile re-inserted for a deleted secret, and it is the only thing
-  that moves pins for writers that are not hooked (change request merge, rotation, honey tokens, moves, reference
+  own `syncSecrets`: it finishes the imports the write left alone (the pins of a busy one, the change request of a held
+  one), and it is the only thing that moves pins for writers that are not hooked (change request merge, rotation, honey tokens, moves, reference
   rewrites, point-in-time rollback, and a new secret reaching a chained import).
 - **API reads serve pins through `fnSecretsV2FromImports`**, which calls `getSecretsFromPinnedImports` when it is given
   `secretImportVersionService` and the `folderIds` being read. The import queries keep filtering
@@ -71,19 +88,20 @@ folder.
   `ignoreChangePolicy` or `shouldApplyPolicy` lets the writer through (the platform, or an identity the policy
   bypasses). Only the reconcile worker opens that request (`holdImportPinsForApproval`). Every inline writer asks
   `$resolveHeldImports` and leaves a held import alone: the three secret write hooks and
-  `reconcilePinsOfSourcePaths` (folder create, rename, delete and move). A new writer must do the same, or it moves
+  `reconcilePinsOfSourcePaths` (folder rename, delete and move). A new writer must do the same, or it moves
   pins nobody approved. Don't open requests inline: the worker reruns after every write, so one opener keeps the
   diff, the locking and the notifications out of the secret write transaction. Import create and repoint are the
   exception and pin at once.
-- **A held import is excluded from the set-based statements, and so is everything downstream of it.** An update or a
-  delete matches pins by secret id across every import, so `$findImportIdsBlockedByChangePolicy` passes the held
-  imports, plus the imports whose source is the folder of a blocked one, as `excludeImportIds`. Their pins stay,
-  nothing is synced for them, and the chain stops at the held import until its request is merged.
+- **The set-based statements name the imports they write.** An update or a delete matches pins by secret id, so
+  `$findWritableImportIdsPinningSecrets` passes `secretImportIds`: the imports pinning those secrets, without the held
+  ones, the imports whose source is the folder of a blocked one, and the busy ones. The pins of the rest stay, nothing
+  is synced for them, and the chain stops at a held import until its request is merged. Pass the list of imports to
+  write, never a list to exclude, or an import that starts pinning the secret meanwhile is written without its lock.
 - **`moveNewerPinsBySecretIds` is raw SQL on purpose.** Knex's `update().updateFrom(subquery)` emits the bindings of
   the outer `where` before the subquery's, while the placeholders come in the other order, so adding a value to that
-  `where` (the excluded import ids) shifts every binding. Keep the statement raw, or keep values out of its `where`.
-- **One open request per import, carrying the whole difference.** `holdImportPinsForApproval` takes
-  `lockFoldersForUpdate` on the destination, like every other whole-set writer, computes `computeImportPinDiff`
+  `where` (the import ids) shifts every binding. Keep the statement raw, or keep values out of its `where`.
+- **One open request per import, carrying the whole difference.** Under the destination folder lock,
+  `holdImportPinsForApproval` computes `computeImportPinDiff`
   (add, update and delete lines against the current pins) and calls
   `secretChangeRequestService.syncImportPinChangeRequest`, which leaves an open request with the same lines alone,
   closes it when the difference is empty, and otherwise closes it and opens a new one. The worker runs after every
@@ -92,14 +110,12 @@ folder.
   `PINS_AWAITING_APPROVAL_STATUS` while one is open. A line's `op` is an `ImportPinLineOp` (`add`, `update`,
   `delete`), not a `SecretOperations`: the API maps `add` to `create` through `toCommitOperation` when it lists the
   lines as commits.
-- **Lock order for these requests: destination folder, policy, request rows.** Merging or reopening one of these
-  requests takes the folder `FOR UPDATE` before the request row, unlike ordinary change requests, because the worker
-  holds the folder while it closes the request it replaces.
-- **The worker also runs for a source path whose folder is gone.** A renamed or deleted source folder leaves a held
-  import with pins to remove, and the worker is the only opener, so `reconcilePinsOfSourcePaths` queues
-  `reconcileSecretImportPins` for the old path after its transaction commits, and the worker handles the held imports
-  reading a path with no folder (every pin becomes a `delete` line). It skips the other imports there: the folder
-  change already reconciled them inline.
+- **The worker also runs for a source path whose folder is gone.** A renamed or deleted source folder leaves imports
+  with pins to remove. `reconcilePinsOfSourcePaths` removes them inline for the imports it locked, and for the held and
+  busy ones it queues `reconcileSecretImportPins` for the old path after its transaction commits. For a path with no
+  folder the worker opens the request of a held import (every pin becomes a `delete` line) and removes the pins of any
+  other import under the folder lock, once it has checked there that the import still reads the path and the path
+  still has no folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes: `secret_change_requests.secretImportId` cascades, which would leave the
   `approval_requests` row open with nothing under it.

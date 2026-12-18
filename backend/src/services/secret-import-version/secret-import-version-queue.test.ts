@@ -51,6 +51,7 @@ const createQueue = ({
   pins = [],
   heldImportIds = [],
   hasSourceFolder = true,
+  hasSourceFolderAfterLock = hasSourceFolder,
   upsertedCount = 0
 }: {
   imports?: TStoredImport[];
@@ -60,15 +61,18 @@ const createQueue = ({
   pins?: TPin[];
   heldImportIds?: string[];
   hasSourceFolder?: boolean;
+  hasSourceFolderAfterLock?: boolean;
   upsertedCount?: number;
 } = {}) => {
   const queueService = { start: vi.fn(), listen: vi.fn() };
   const folderDAL = {
-    findBySecretPath: vi.fn(async () => (hasSourceFolder ? source : undefined)),
+    findBySecretPath: vi.fn(async (...args: unknown[]) =>
+      (args[3] ? hasSourceFolderAfterLock : hasSourceFolder) ? source : undefined
+    ),
     findSecretPathByFolderIds: vi.fn(async (_projectId: string, folderIds: string[]) =>
       folderIds.map((id) => destinations[id])
     ),
-    lockFoldersForUpdate: vi.fn()
+    lockFoldersForNoKeyUpdate: vi.fn()
   };
   const projectEnvDAL = { findBySlugs: vi.fn(async () => [{ id: source.envId, slug: "dev" }]) };
   const secretImportDAL = {
@@ -83,7 +87,9 @@ const createQueue = ({
     find: vi.fn(async ({ secretImportId }: { secretImportId: string }) =>
       pins.filter((pin) => pin.secretImportId === secretImportId)
     ),
-    delete: vi.fn()
+    delete: vi.fn(async (filter: { secretImportId?: string }) =>
+      filter.secretImportId ? pins.filter((pin) => pin.secretImportId === filter.secretImportId) : []
+    )
   };
   const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => latestVersions) };
   const secretImportVersionService = {
@@ -213,7 +219,7 @@ describe("reconciling the pins of the imports that read a folder", () => {
     await run({ _depth: 1, _deDupeReplicationQueue: deDupeReplicationQueue, _deDupeQueue: deDupeQueue });
 
     // Assert
-    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
     expect(secretImportDAL.findOne).toHaveBeenCalledWith({ id: "import-staging", folderId: "folder-staging" }, TX);
     expect(secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId).toHaveBeenCalledWith(source.id, TX);
     expect(secretImportVersionDAL.findPinsByImportFolderId).toHaveBeenCalledWith(source.id, TX);
@@ -337,6 +343,70 @@ describe("reconciling the pins of the imports that read a folder", () => {
   });
 });
 
+describe("a source path whose folder was renamed or deleted", () => {
+  const removedImport = { ...stagingImport, importPath: "/removed" };
+  const pins = [
+    { id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" },
+    { id: "pin-b", secretImportId: "import-staging", secretId: "secret-b", secretVersionId: "version-b-1" }
+  ];
+
+  test("removes every pin of an import still reading it, under the destination folder lock, and syncs the destination", async () => {
+    // Setup
+    const { run, folderDAL, secretImportVersionDAL, secretQueueService } = createQueue({
+      imports: [removedImport],
+      pins,
+      hasSourceFolder: false
+    });
+
+    // Action
+    await run({ secretPath: "/removed" });
+
+    // Assert
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionDAL.delete.mock.invocationCallOrder[0]
+    );
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-staging" }, TX);
+    expect(secretImportVersionDAL.upsertNewerPins).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(
+      expect.objectContaining({ environmentSlug: "staging" })
+    );
+  });
+
+  test("leaves the pins alone when a folder exists at the path again by the time the lock is held", async () => {
+    // Setup
+    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
+      imports: [removedImport],
+      pins,
+      hasSourceFolder: false,
+      hasSourceFolderAfterLock: true
+    });
+
+    // Action
+    await run({ secretPath: "/removed" });
+
+    // Assert
+    expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+  });
+
+  test("leaves the pins alone when the import was repointed while the job waited", async () => {
+    // Setup
+    const { run, secretImportVersionDAL } = createQueue({
+      imports: [removedImport],
+      current: [{ ...removedImport, importPath: "/elsewhere" }],
+      pins,
+      hasSourceFolder: false
+    });
+
+    // Action
+    await run({ secretPath: "/removed" });
+
+    // Assert
+    expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
+  });
+});
+
 describe("destinations covered by a secret change policy", () => {
   const latestVersions = [{ id: "version-a-2", secretId: "secret-a", version: 2 }];
 
@@ -393,10 +463,10 @@ describe("destinations covered by a secret change policy", () => {
     expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(expect.objectContaining({ environmentSlug: "prod" }));
   });
 
-  test("still opens the request of a held import whose source folder was renamed or deleted, and touches no other import", async () => {
+  test("still opens the request of a held import whose source folder was renamed or deleted", async () => {
     // Setup
     const { run, secretImportDAL, secretImportVersionDAL, secretImportVersionService, secretQueueService } =
-      createQueue({ imports: [stagingImport, prodImport], heldImportIds: ["import-staging"], hasSourceFolder: false });
+      createQueue({ imports: [stagingImport], heldImportIds: ["import-staging"], hasSourceFolder: false });
 
     // Action
     await run({ secretPath: "/removed" });

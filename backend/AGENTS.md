@@ -1300,7 +1300,7 @@ only at some later merge, so read with `FINAL` when an exact count matters.
 
 ### Secret Imports
 
-Read `src/services/secret-import-version/AGENTS.md` before touching secret import create, update, delete, the replication worker, or a read that resolves imports (`fnSecretsV2FromImports` and its callers). New replicated imports are pinned imports (`secret_imports.isPinned`) with no reserved row, so `isReplication` alone no longer means an import replicates through a reserved folder; check `isPinned` to tell the two apart.
+Read `src/services/secret-import-version/AGENTS.md` before touching secret import create, update, delete or reorder, anything that writes `secret_import_versions` or locks a folder for it, the replication worker, or a read that resolves imports (`fnSecretsV2FromImports` and its callers). New replicated imports are pinned imports (`secret_imports.isPinned`) with no reserved row, so `isReplication` alone no longer means an import replicates through a reserved folder; check `isPinned` to tell the two apart.
 
 ### Secret Read Activity
 

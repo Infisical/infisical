@@ -429,10 +429,10 @@ export const secretImportServiceFactory = ({
     }
 
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
+      await folderDAL.lockFoldersForUpdate([folder.id], tx);
       if (data.environment || data.path) {
         // The row read before the transaction can come from a lagging replica, and the write below keeps whichever of
         // environment and path the request leaves out, so the source it will save is read here, after the lock.
-        await folderDAL.lockFoldersForUpdate([folder.id], tx);
         const current = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
         if (!current) throw ERR_SEC_IMP_NOT_FOUND;
         const nextEnvId = data.environment ? importedEnv.id : current.importEnv;
@@ -456,7 +456,7 @@ export const secretImportServiceFactory = ({
       if (isSourceChanging && !secImpDoc.isReplication && importedEnv.projectId === projectId) {
         await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
       }
-      const secImp = await secretImportDAL.findOne({ folderId: folder.id, id });
+      const secImp = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
       if (!secImp) throw ERR_SEC_IMP_NOT_FOUND;
 
       let finalPosition = data.position;
@@ -567,6 +567,7 @@ export const secretImportServiceFactory = ({
       });
 
     const secImport = await secretImportDAL.transaction(async (tx) => {
+      await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const target = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
       if (target?.isPinned) return null;
 
