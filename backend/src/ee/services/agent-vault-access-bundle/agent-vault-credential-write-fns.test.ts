@@ -14,6 +14,7 @@ import {
 import { TAgentVaultCredentialUpdate } from "./agent-vault-access-bundle-types";
 import {
   assertNativeBasicHasUsername,
+  assertRedisUserHasPassword,
   isStoredSecretReplaced,
   memberFieldsOf,
   memberOauthChangeOf,
@@ -387,6 +388,59 @@ describe("a database or SSH service's basic credential", () => {
       assertNativeBasicHasUsername(
         splitCredential(credential({ type: BASIC, password: "p", memberProvidedFields: [USERNAME] }))
       )
+    ).not.toThrow();
+  });
+});
+
+describe("a Redis service's basic credential", () => {
+  const NEEDS_PASSWORD = 'A Redis user other than "default" needs a password.';
+  const check = (value: Record<string, unknown>) => () =>
+    assertRedisUserHasPassword(splitCredential(credential(value)));
+
+  test("refuses a named user without a password", () => {
+    expect(check({ type: BASIC, username: "reader" })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, username: "reader", password: "" })).toThrow(NEEDS_PASSWORD);
+  });
+
+  test("takes the default user without a password, and a named user with one", () => {
+    expect(check({ type: BASIC, username: "default" })).not.toThrow();
+    expect(check({ type: BASIC, username: " default " })).not.toThrow();
+    expect(check({ type: BASIC, username: "reader", password: "p" })).not.toThrow();
+  });
+
+  test("refuses a username from a variable without a password, since it may name any user", () => {
+    expect(check({ type: BASIC, username: "{{REDIS_USER}}" })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, username: "{{REDIS_USER}}", password: "p" })).not.toThrow();
+  });
+
+  test("refuses a username left to members without a password, since each member may name any user", () => {
+    expect(check({ type: BASIC, memberProvidedFields: [USERNAME] })).toThrow(NEEDS_PASSWORD);
+    expect(check({ type: BASIC, password: "p", memberProvidedFields: [USERNAME] })).not.toThrow();
+  });
+
+  test("skips the check when the password is left to members, since a member's value is never empty", () => {
+    expect(check({ type: BASIC, username: "reader", memberProvidedFields: [VALUE] })).not.toThrow();
+    expect(check({ type: BASIC, memberProvidedFields: [USERNAME, VALUE] })).not.toThrow();
+  });
+
+  test("an update checks the credential merged with what is stored", () => {
+    const stored = storedService({ type: BASIC });
+    const update = (value: Record<string, unknown>, storedSecret: Record<string, string>) => () =>
+      assertRedisUserHasPassword(mergeCredential(credential(value), stored, storedSecret));
+    expect(update({ type: BASIC, username: "reader" }, { username: "default", password: "" })).toThrow(NEEDS_PASSWORD);
+    expect(update({ type: BASIC, username: "reader" }, { username: "default", password: "p" })).not.toThrow();
+    expect(update({ type: BASIC, password: "" }, { username: "reader", password: "p" })).toThrow(NEEDS_PASSWORD);
+    expect(update({ type: BASIC, memberProvidedFields: [USERNAME] }, { username: "default", password: "" })).toThrow(
+      NEEDS_PASSWORD
+    );
+    expect(
+      update({ type: BASIC, memberProvidedFields: [USERNAME] }, { username: "default", password: "p" })
+    ).not.toThrow();
+  });
+
+  test("an update that leaves the credential alone is not checked", () => {
+    expect(() =>
+      assertRedisUserHasPassword({ config: { type: BASIC }, secret: undefined, memberProvidedFields: null })
     ).not.toThrow();
   });
 });
