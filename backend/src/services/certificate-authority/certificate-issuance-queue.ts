@@ -9,14 +9,20 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
+import {
+  assertCertificatesPerApplicationLimit,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
@@ -261,6 +267,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertificateIssuanceQueueFactory = ReturnType<typeof certificateIssuanceQueueFactory>;
@@ -294,7 +301,8 @@ export const certificateIssuanceQueueFactory = ({
   gatewayReadService,
   keyStore,
   telemetryService,
-  oidcIssuerService
+  oidcIssuerService,
+  licenseService
 }: TCertificateIssuanceQueueFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
     connectionAccessService,
@@ -629,9 +637,15 @@ export const certificateIssuanceQueueFactory = ({
         isRenewal && originalCertificateId
           ? certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode())
           : undefined;
+      let admittedApplicationId: string | null | undefined;
+      let replacesCountedCertificate = false;
       if (!resumesSubmittedOrder && !isAcmValidationRetry) {
         const originalCertificate = await findOriginalCertificate();
         if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
+        admittedApplicationId = data.applicationId ?? originalCertificate?.applicationId;
+        replacesCountedCertificate = Boolean(
+          originalCertificate && (await replacesLiveCertificate(certificateDAL, originalCertificate.id))
+        );
       }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
@@ -665,6 +679,24 @@ export const certificateIssuanceQueueFactory = ({
           `ZeroSSL order already transitioned to pending validation, skipping duplicate submission [certificateRequestId=${certificateRequestId}]`
         );
         return;
+      }
+
+      if (
+        !replacesCountedCertificate &&
+        !resumesSubmittedOrder &&
+        !isAcmValidationRetry &&
+        (admittedApplicationId || profileId) &&
+        requestAtStart?.status !== CertificateRequestStatus.PENDING_VALIDATION
+      ) {
+        const project = await projectDAL.findById(ca.projectId, certificateDAL.primaryNode());
+        if (!project) throw new NotFoundError({ message: "The project for this certificate authority was deleted" });
+        await assertCertificatesPerApplicationLimit({
+          resourceLimits: await getResourceLimits(licenseService, project.orgId),
+          certificateDAL,
+          projectId: ca.projectId,
+          applicationId: admittedApplicationId,
+          profileId
+        });
       }
 
       // A SAN stored before names were written in punycode can't go into the CSR Infisical generates.
@@ -1025,6 +1057,7 @@ export const certificateIssuanceQueueFactory = ({
           isCancelled,
           onRenewalAccepted: markAcmOrderAccepted,
           renewalAccepted: isAcmValidationRetry,
+          onOrderAccepted: markAcmOrderAccepted,
           canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
             if (submitsRenewal && (await isCancelled())) throw new CertificateRequestCancelledError();
             const originalCertificate = await findOriginalCertificate();

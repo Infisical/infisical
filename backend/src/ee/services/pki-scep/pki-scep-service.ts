@@ -24,6 +24,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -49,6 +50,10 @@ import {
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
@@ -119,16 +124,22 @@ type TPkiScepServiceFactoryDep = {
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "findOne"
+    | "findById"
     | "findOneLiveFirst"
     | "findByIdForUpdate"
     | "transaction"
     | "primaryNode"
     | "hasRenewalAwaitingApproval"
     | "findCertificateRequestIdsOfRenewalsAwaitingApproval"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
-  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findById" | "find" | "updateById" | "transaction">;
+  certificateRequestDAL: Pick<
+    TCertificateRequestDALFactory,
+    "findById" | "find" | "updateById" | "transaction" | "countPendingInOrgTree"
+  >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne">;
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -1069,7 +1080,11 @@ export const pkiScepServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+      quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
+      applicationId,
+      profileId: profile.id,
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     const createScepCertificateRequest = (
@@ -1103,6 +1118,8 @@ export const pkiScepServiceFactory = ({
         ...(recordedRequest.basicConstraints && { basicConstraints: recordedRequest.basicConstraints }),
         tx
       });
+
+    const resourceLimits = await getResourceLimits(licenseService, project.orgId);
 
     if (approvalPolicy) {
       const { certificateRequestId, notifyApprovers } = await certificateRequestDAL.transaction(async (tx) => {
@@ -1151,6 +1168,7 @@ export const pkiScepServiceFactory = ({
             },
             justification: `SCEP certificate request for ${certRequestWithDefaults.commonName || profile.slug}`,
             requester: { actor: ActorType.SCEP_ACCOUNT, actorId: profile.id, name: "SCEP Client", email: "" },
+            resourceLimits,
             tx
           }
         );
@@ -1162,6 +1180,7 @@ export const pkiScepServiceFactory = ({
       return { status: ScepIssuanceStatus.Pending };
     }
 
+    await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: project.orgId });
     const newCertRequest = await createScepCertificateRequest(CertificateRequestStatus.PENDING, certRequest);
 
     await certificateIssuanceQueue.queueCertificateIssuance({
