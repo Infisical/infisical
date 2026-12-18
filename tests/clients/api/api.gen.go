@@ -65460,6 +65460,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
 		MaxRowsReturned                   *bool     `json:"maxRowsReturned,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
+		PamWebAccess                      *bool     `json:"pamWebAccess,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
 		Pkcs11MlDsaContext                *bool     `json:"pkcs11MlDsaContext,omitempty"`
