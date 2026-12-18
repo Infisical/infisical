@@ -2,8 +2,8 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import { TApprovingPeople } from "./application-approver-checks";
-import { approverKey, TApproverEntry } from "./pki-approver-fns";
 
 export type TCertificateActionPolicyType = ApprovalPolicyType.CertRevocation | ApprovalPolicyType.CertDeletion;
 

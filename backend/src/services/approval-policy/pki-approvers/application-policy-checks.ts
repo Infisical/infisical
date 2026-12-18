@@ -17,6 +17,7 @@ import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import {
   findLiveApproverEntries,
   holdsApprovingMembership,
@@ -31,7 +32,6 @@ import {
   isCertificateActionRequestUndecidable,
   TCertificateActionPolicyType
 } from "./certificate-action-policy-fns";
-import { approverKey, TApproverEntry } from "./pki-approver-fns";
 
 export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps & {
   orgDAL: Pick<TOrgDALFactory, "primaryNode">;

@@ -9,7 +9,7 @@ import { TMembershipRoleDALFactory } from "@app/services/membership/membership-r
 import { findUsersWithOrgAccess, TOrgAccessDALs } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { approverKey, TApproverEntry } from "./pki-approver-fns";
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 
 // The users who can approve through each approver entry, keyed by approverKey.
 export type TApprovingPeople = Map<string, Set<string>>;
