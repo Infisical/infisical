@@ -2,14 +2,21 @@ import { useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -18,6 +25,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   canManageAgentVaultGrants,
+  canManageAgentVaultHooks,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
@@ -33,6 +41,7 @@ import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
+import { ManageHooksDialog } from "../resources/hooks";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -46,9 +55,12 @@ const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 // Every service in the project, for whoever manages services. Each member's own list is MyServices.
 const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
+  const navigate = useNavigate();
+  const { manageHooks } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageGrants = canManageAgentVaultGrants(permission);
+  const canManageHooks = canManageAgentVaultHooks(permission);
   const canEditBundles = permission.can(
     ProjectPermissionAgentVaultAccessBundleActions.Edit,
     ProjectPermissionSub.AgentVaultAccessBundles
@@ -62,6 +74,14 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
+
+  const setManagingHooks = (next: boolean) =>
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, manageHooks: next || undefined }),
+      replace: true
+    });
 
   const {
     data,
@@ -122,9 +142,26 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           description="Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it or grant it to members directly."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
-            <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
-              Add service
-            </Button>
+            <Inline gap={8} wrap={false}>
+              <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
+                Add service
+              </Button>
+              {canManageHooks && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" iconRight="more">
+                      Options
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => setManagingHooks(true)}>
+                      <Icon name="webhook" />
+                      Manage hooks
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </Inline>
           }
         />
         <FilterBar
@@ -202,6 +239,14 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         }}
         onOpenChange={(open) => !open && setOpened(undefined)}
       />
+      {canManageHooks && (
+        <ManageHooksDialog
+          orgId={orgId}
+          projectId={projectId}
+          open={Boolean(manageHooks)}
+          onOpenChange={setManagingHooks}
+        />
+      )}
     </TooltipProvider>
   );
 };

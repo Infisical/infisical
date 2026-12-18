@@ -116,13 +116,13 @@ export const ProjectIdentityDetailsSection = ({
               <DetailValue>{identity.name}</DetailValue>
             </Detail>
             <Detail>
-              <DetailLabel>ID</DetailLabel>
+              <DetailLabel>Machine ID</DetailLabel>
               <DetailValue className="flex items-center gap-x-1">
                 {identity.id}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <IconButton
-                      aria-label="Copy machine identity ID"
+                      aria-label="Copy machine ID"
                       onClick={async () => {
                         if (!(await copyToClipboardOrNotify(identity.id))) return;
                         setCopyTextId("Copied");
@@ -134,7 +134,7 @@ export const ProjectIdentityDetailsSection = ({
                     </IconButton>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {isCopyingId ? "Machine identity ID copied" : "Copy machine identity ID"}
+                    {isCopyingId ? "Machine ID copied" : "Copy machine ID"}
                   </TooltipContent>
                 </Tooltip>
               </DetailValue>

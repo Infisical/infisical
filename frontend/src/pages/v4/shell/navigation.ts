@@ -703,7 +703,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         path: `${base}/variables`,
         search: { selectedTab: AgentVaultVariableScope.Global }
       },
-      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
       access(base),
       audit(base),
       settings(base, (tab) => [

@@ -199,7 +199,11 @@ const useGetAgentVaultAccessBundle = (projectId: string, accessBundleId: string)
   });
 };
 
-const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksDTO = {}) => {
+const useListAgentVaultHooks = (
+  projectId: string,
+  params: TListAgentVaultHooksDTO = {},
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const orgId = useOrgId();
 
   return useQuery({
@@ -210,7 +214,8 @@ const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksD
         params: { ...params, projectId }
       });
       return data;
-    }
+    },
+    enabled
   });
 };
 

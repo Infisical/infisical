@@ -49,7 +49,7 @@ const hookStep = (kind: THookStepKind): StepMeta => ({
   rightLabel: "HOOK",
   rightDescription: HOOK_STEP_RIGHT[kind],
   rightTip:
-    "A service has at most one hook, and one hook can check many services. Change a hook's URL or secret on the Hooks page.",
+    "A service has at most one hook, and one hook can check many services. Pick a hook, then select Edit Hook to change its URL or secret.",
   docsUrl: AgentVaultDocsUrls.hooks
 });
 
@@ -148,7 +148,14 @@ export const MCP_SERVICE_STEPS: StepMeta[] = [
 
 const NATIVE_STEP_COPY: Record<
   TAgentVaultNativeServiceType,
-  { details: string; detailsRight: string; credential: string; credentialRight: string }
+  {
+    details: string;
+    detailsRight: string;
+    credential: string;
+    // Added to `credential` on create only, when the form starts with the prefilled username.
+    credentialCreateHint?: string;
+    credentialRight: string;
+  }
 > = {
   [AgentVaultServiceType.Postgres]: {
     details: "What this service is called and the PostgreSQL database it connects to.",
@@ -166,6 +173,31 @@ const NATIVE_STEP_COPY: Record<
     credentialRight:
       "The proxy logs in to the server for the agent, so the agent never holds the password. What the agent can read or change is up to that account's grants."
   },
+  [AgentVaultServiceType.Cockroachdb]: {
+    details: "What this service is called and the CockroachDB cluster it connects to.",
+    detailsRight:
+      "The agent connects to this service by its name, and the proxy opens the connection to the cluster. The user's privileges decide which databases the agent can use.",
+    credential: "The CockroachDB user the proxy logs in as.",
+    credentialRight:
+      "The proxy logs in to the cluster for the agent, so the agent never holds the password. What the agent can read or change is up to that user's privileges."
+  },
+  [AgentVaultServiceType.Clickhouse]: {
+    details: "What this service is called and the ClickHouse server it connects to.",
+    detailsRight:
+      "The agent connects to this service by its name, and the proxy opens the connection to the server. The user's grants decide which databases the agent can use.",
+    credential: "The ClickHouse user the proxy logs in as.",
+    credentialRight:
+      "The proxy logs in to the server for the agent, so the agent never holds the password. What the agent can read or change is up to that user's grants."
+  },
+  [AgentVaultServiceType.Redis]: {
+    details: "What this service is called and the Redis server it connects to.",
+    detailsRight:
+      "The agent connects to this service by its name, and the proxy opens the connection to the server.",
+    credential: "The Redis user the proxy logs in as.",
+    credentialCreateHint: 'Keep "default" to use the default user.',
+    credentialRight:
+      "The proxy logs in to the server for the agent, so the agent never holds the password. What the agent can run is up to that user's ACL."
+  },
   [AgentVaultServiceType.Ssh]: {
     details: "What this service is called and the server it connects to.",
     detailsRight:
@@ -176,7 +208,10 @@ const NATIVE_STEP_COPY: Record<
   }
 };
 
-export const nativeServiceSteps = (serviceType: TAgentVaultNativeServiceType): StepMeta[] => {
+export const nativeServiceSteps = (
+  serviceType: TAgentVaultNativeServiceType,
+  { isUpdate }: { isUpdate: boolean }
+): StepMeta[] => {
   const copy = NATIVE_STEP_COPY[serviceType];
   return [
     TEMPLATE_STEP,
@@ -194,7 +229,10 @@ export const nativeServiceSteps = (serviceType: TAgentVaultNativeServiceType): S
       name: "Credential",
       shortDescription: "How to log in",
       title: "Credential",
-      subtitle: copy.credential,
+      subtitle:
+        copy.credentialCreateHint && !isUpdate
+          ? `${copy.credential} ${copy.credentialCreateHint}`
+          : copy.credential,
       rightLabel: "CREDENTIAL",
       rightDescription: copy.credentialRight
     },

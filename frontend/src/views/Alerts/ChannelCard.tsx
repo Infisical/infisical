@@ -18,6 +18,7 @@ import {
 import { useScopeVariant } from "@app/hooks";
 import {
   ALERT_CHANNEL_TYPE_LABELS,
+  ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS,
   ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES,
   ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS,
   AlertChannelType,
@@ -210,6 +211,9 @@ export const ChannelCard = ({
                     projectId={projectId}
                     allowEmailAddresses={allowEmailAddresses}
                     allowProjectRecipients={ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS.includes(
+                      resourceType
+                    )}
+                    allowApproverRecipients={ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS.includes(
                       resourceType
                     )}
                     value={field.value ?? []}

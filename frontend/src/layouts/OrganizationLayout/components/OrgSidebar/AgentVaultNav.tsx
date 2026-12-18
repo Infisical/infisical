@@ -10,8 +10,7 @@ import {
   Package,
   Server,
   Settings,
-  Shield,
-  Webhook
+  Shield
 } from "lucide-react";
 
 import { useAgentVaultIntro } from "@app/components/agent-vault/AgentVaultIntro";
@@ -28,7 +27,6 @@ import {
 } from "@app/components/v3";
 import {
   ProjectPermissionActions,
-  ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionIdentityActions,
@@ -104,15 +102,6 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
           ProjectPermissionAgentVaultSkillActions.Read,
           ProjectPermissionSub.AgentVaultSkills
         )
-    },
-    {
-      label: "Hooks",
-      icon: Webhook,
-      pathSuffix: "hooks",
-      hidden: !permission.can(
-        ProjectPermissionAgentVaultHookActions.Read,
-        ProjectPermissionSub.AgentVaultHooks
-      )
     }
   ];
 

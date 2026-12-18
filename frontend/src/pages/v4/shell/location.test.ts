@@ -12,7 +12,6 @@ const ADMIN_ROWS = [
   "all-access-bundles",
   "infrastructure",
   "global-variables",
-  "hooks",
   "proxies",
   "mcp-gateways",
   "access",
