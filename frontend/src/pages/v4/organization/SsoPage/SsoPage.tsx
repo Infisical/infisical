@@ -20,8 +20,8 @@ const tabs = [
 
 const SsoPageContent = () => {
   const scope = useOrgPageScope();
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/sso" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/sso" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/sso" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/sso" });
   const navigate = useNavigate();
   const { organization } = useV4Session();
   const activeTab = tabs.some((tab) => tab.value === selectedTab) ? selectedTab : "sso";

@@ -53,7 +53,7 @@ const VersionControlSettingsForm = () => {
   const { settings } = useInfraProject(projectId, null);
   const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
   const created = useSearch({
-    from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+    from: "/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
   // Returning from the GitHub authorization flow selects the connection it just created.
   const [draft, setDraft] = useState(

@@ -31,7 +31,7 @@ const sumBy = <T,>(items: T[], valueOf: (item: T) => number) =>
   items.reduce((sum, item) => sum + valueOf(item), 0);
 
 export const CodeSigningSection = ({ projectId }: { projectId: string }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const go = useGo();
   const adapter = useV4Adapter("certificates");
   const { data: signersData } = adapter.useSigners({ projectId, limit: 100 });

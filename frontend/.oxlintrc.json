@@ -395,11 +395,9 @@
           {
             "group": [
               "@infisical/cipher",
-              "@infisical/cipher/**",
-              "@app/pages/v4",
-              "@app/pages/v4/**"
+              "@infisical/cipher/**"
             ],
-            "message": "v4 is incubating. Only src/pages/v4 may import it or Cipher."
+            "message": "Only src/pages/v4 may import Cipher."
           }
         ]
       }

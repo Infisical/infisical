@@ -15,7 +15,7 @@ const SharedVariablesSettings = () => <InfraVariablesPage embedded />;
 
 export const InfraSettingsPage = () => {
   const { selectedTab, connectionId } = useSearch({
-    from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+    from: "/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
   return (

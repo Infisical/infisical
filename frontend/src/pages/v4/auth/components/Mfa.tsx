@@ -3,7 +3,6 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { AnimatedCollapse } from "@infisical/cipher/ui/animated-collapse";
 import { Button } from "@infisical/cipher/ui/button";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Separator } from "@infisical/cipher/ui/separator";
 import { toast } from "@infisical/cipher/ui/sonner";
 import { Text } from "@infisical/cipher/ui/text";
 import { startAuthentication } from "@simplewebauthn/browser";
@@ -397,82 +396,79 @@ export const Mfa = ({
   const hasMoreOptions =
     otherMethods.length > 0 && !showRecoveryCodeInput && !isRecoveringFromSetup;
 
-  const moreOptions = hasMoreOptions && (
-    <Stack gap={8}>
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full"
-        aria-controls="mfa-more-options"
-        aria-expanded={showMoreOptions}
-        iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
-        onClick={() => setShowMoreOptions(!showMoreOptions)}
-      >
-        More options
-      </Button>
-      <AnimatedCollapse id="mfa-more-options" open={showMoreOptions}>
-        <Stack gap={8}>
-          <Separator />
-          {otherMethods.map((otherMethod) => (
-            <Button
-              key={otherMethod}
-              type="button"
-              variant="outline"
-              size="lg"
-              className="w-full"
-              icon={MFA_METHOD_ICONS[otherMethod]}
-              onClick={() => switchMethod(otherMethod)}
-            >
-              {MFA_METHOD_LABELS[otherMethod]}
-            </Button>
-          ))}
-        </Stack>
-      </AnimatedCollapse>
-    </Stack>
-  );
-
   const showRecoveryToggle = showRecoveryCodeInput || isRecoveringFromSetup || hasRecoveryCodes;
-  const hasRecoveryActions = activeMethod === MfaMethod.EMAIL || showRecoveryToggle;
+  const showResend = !showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL;
+  const hasRecoveryActions = showResend || showRecoveryToggle || hasMoreOptions;
   const recoveryActions = hasRecoveryActions && (
     <Stack gap={8}>
       <Inline justify="between">
-        {!showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL ? (
-          <Button
-            type="button"
-            variant="link"
-            disabledReason={
-              (isLoadingResend && "Wait for the code to send") ||
-              (remainingResendSeconds > 0 && "Wait before requesting another code") ||
-              undefined
-            }
-            onClick={handleResendMfaCode}
-          >
-            {resendLabel}
-          </Button>
-        ) : (
-          <span />
-        )}
-        {showRecoveryToggle && (
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => {
-              setMfaCode("");
-              if (isRecoveringFromSetup) {
-                SecurityClient.setMfaToken("");
-                setShowRecoveryCodeInput(false);
-                setIsRecoveringFromSetup(false);
-                setShowEnrollment(true);
-                return;
+        <Inline gap={16}>
+          {showResend && (
+            <Button
+              type="button"
+              variant="link"
+              disabledReason={
+                (isLoadingResend && "Wait for the code to send") ||
+                (remainingResendSeconds > 0 && "Wait before requesting another code") ||
+                undefined
               }
-              setShowRecoveryCodeInput(!showRecoveryCodeInput);
-            }}
+              onClick={handleResendMfaCode}
+            >
+              {resendLabel}
+            </Button>
+          )}
+          {showRecoveryToggle && (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => {
+                setMfaCode("");
+                if (isRecoveringFromSetup) {
+                  SecurityClient.setMfaToken("");
+                  setShowRecoveryCodeInput(false);
+                  setIsRecoveringFromSetup(false);
+                  setShowEnrollment(true);
+                  return;
+                }
+                setShowRecoveryCodeInput(!showRecoveryCodeInput);
+              }}
+            >
+              {recoveryToggleLabel}
+            </Button>
+          )}
+        </Inline>
+        {hasMoreOptions && (
+          <Button
+            type="button"
+            variant="link"
+            aria-controls="mfa-more-options"
+            aria-expanded={showMoreOptions}
+            iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
+            onClick={() => setShowMoreOptions(!showMoreOptions)}
           >
-            {recoveryToggleLabel}
+            More options
           </Button>
         )}
       </Inline>
+      {hasMoreOptions && (
+        <AnimatedCollapse id="mfa-more-options" open={showMoreOptions}>
+          <Stack gap={8}>
+            {otherMethods.map((otherMethod) => (
+              <Button
+                key={otherMethod}
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                icon={MFA_METHOD_ICONS[otherMethod]}
+                onClick={() => switchMethod(otherMethod)}
+              >
+                {MFA_METHOD_LABELS[otherMethod]}
+              </Button>
+            ))}
+          </Stack>
+        </AnimatedCollapse>
+      )}
       {showRecoveryCodeInput && (
         <Text muted>
           {isInfisicalCloud()
@@ -521,13 +517,13 @@ export const Mfa = ({
             Authenticate with passkey
           </Button>
           {recoveryActions}
-          {moreOptions}
         </Stack>
       ) : (
         <CodeForm
           key={showRecoveryCodeInput ? "recovery" : activeMethod}
           label={showRecoveryCodeInput ? "Recovery code" : "Verification code"}
           length={expectedCodeLength}
+          alphanumeric={showRecoveryCodeInput}
           value={mfaCode}
           onChange={setMfaCode}
           onSubmit={verifyMfa}
@@ -540,7 +536,6 @@ export const Mfa = ({
           }
         >
           {recoveryActions}
-          {moreOptions}
         </CodeForm>
       )}
     </AuthPage>

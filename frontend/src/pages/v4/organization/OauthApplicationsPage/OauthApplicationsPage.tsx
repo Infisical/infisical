@@ -283,7 +283,7 @@ const OauthClientsList = ({
 
 const OauthApplicationsPageContent = () => {
   const scope = useOrgPageScope();
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/oauth-applications" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/oauth-applications" });
   const { organization } = useV4Session();
   const { permission, isPending: isPermissionPending } = useOrgPermission();
   const [sheet, setSheet] = useState<{ open: boolean; client?: TOauthClient }>({ open: false });

@@ -726,6 +726,8 @@ Products that notify only through Alerting, and what each must keep:
 - **Honey token triggers go only through Alerting.** `handleTrigger` emits `secret.honey-token.triggered` in the transaction where `tryMarkTriggered` wins the 24-hour cooldown; don't emit outside it, since event alerts are never deduped. The same win sends project admins an in-app notification (`HONEY_TOKEN_TRIGGERED`); keep it, because it is the only notice a token without an alert gets. Every path that marks a token revoked (`revokeHoneyToken`, `honey-token-cleanup-service.ts`) deletes its alerts in the same transaction, because a revoked token can never fire or be edited. Keep tokens whose environment is awaiting deletion (`includePendingDeletion` on path lookups), since deleting an environment doesn't revoke them; filter out projects awaiting deletion, whose key no longer resolves.
 - **Gateway outages go only through Alerting.** Emit `networking.gateway.offline` only inside the `claimOfflineAlerts` claim in `GatewayHealthService.notifyOfflineGateways`, since event alerts are never deduped. Alerts are org-wide only (no `resourceId`), so deleting a gateway has nothing to reap. Read `src/domains/platform/gateway/AGENTS.md` before changing when a gateway counts as offline or how reconnects re-arm the alert.
 
+**Secret access and change policies email their approvers only through their alerts**, using the `approvers` recipient; the in-app and chat notifications stay in the request flow. A policy created through the API has no alerts, so its approvers get no email until one is added, which is why both policy wizards add the requested and bypassed alerts to every new policy. The `secret.access-policy` and `secret.change-policy` providers (`ee/services/secret-approval-policy-alerts/`) hear events from `access-approval-request-events.ts` and `secret-change-request-events.ts`, emitted by `access-approval-request-service.ts` and `secret-change-request-service.ts` in the transaction that creates, advances, decides or bypasses a request (a delegated ServiceNow decision emits after commit, in `notifyDelegatedDecision`). Every event carries the request's `currentStep` as `stepNumber`: `findApprovers` sends a requested event to that step's approvers and any other event to every step's, so moving a request to its next step must emit the requested event again or that step's approvers are never emailed. A change request counts as approved on the review that meets its last unmet step, or when an auto-approval rule approves it. A new way to decide a request must emit the matching event. Deleting a policy (`deleteAccessApprovalPolicy`, `deleteSecretApprovalPolicy`) reaps its alerts in its delete transaction.
+
 Read [`src/domains/platform/alerting/AGENTS.md`](src/domains/platform/alerting/AGENTS.md) before changing the module itself.
 
 ### Event Outbox (transactional and generic; alerting is its first consumer)
@@ -1482,6 +1484,11 @@ The gate has to sit at the call site because **a `DROP` aggregation does not bou
 Knex config in `src/db/knexfile.ts`. Loads `.env.migration` then `.env`. Supports `DB_CONNECTION_URI` or individual host/port/user/name/password fields. Optional SSL via `DB_ROOT_CERT` (base64-encoded CA cert). Connection pool: min 2, max 10. Migrations table: `infisical_migrations`. Separate audit log DB supported via `auditlog-migration:*` scripts. ClickHouse for analytics (optional).
 
 Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schemas/`.
+
+A data migration that opens a project's key (`createCipherPairWithDataKey` and the like) must catch a failure on a
+project whose key is on an external KMS, log the project and skip it, and rethrow any other failure. A customer's KMS
+can refuse this instance (revoked access, a role that trusts another account), and a throw stops every API pod from
+booting. `20261216120000_add-secret-approval-policy-approver-alerts.ts` shows the pattern.
 
 ## Wiring a New Feature (Checklist)
 

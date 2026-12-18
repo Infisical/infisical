@@ -17,7 +17,7 @@ declare module "@tanstack/react-router" {
 }
 
 const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const context = useRouteContext({ from: "/v4/organizations/$orgId" });
+  const context = useRouteContext({ from: "/organizations/$orgId" });
   const demoSession = useDemoSession();
   if (context.v4Mode === "demo") {
     return <V4SessionContext value={demoSession}>{children}</V4SessionContext>;
@@ -28,8 +28,8 @@ const SessionProvider = ({ children }: { children: ReactNode }) => {
 };
 
 export const V4OrganizationLayout = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/organizations/$orgId" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { v4Mode } = useRouteContext({ from: "/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const fullScreen = useMatches({ select: (matches) => matches.at(-1)?.staticData.fullScreen });
   useLayoutEffect(() => {
     if (v4Mode !== "live") return undefined;
