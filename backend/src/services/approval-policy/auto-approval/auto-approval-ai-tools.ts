@@ -1,14 +1,16 @@
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { toAiToolInputSchema } from "@app/services/ai/ai-structured-output-fns";
-import { TAiTool, TAiToolDeps, TAppConnectionAiTool } from "@app/services/ai/ai-types";
+import { TAiTool, toAiToolInputSchema } from "@app/domains/platform/ai/ce/module";
+import {
+  APP_CONNECTION_NAME_MAP,
+  AppConnectionProvider,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { AppConnectionProvider } from "../models/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
-import { TAppConnection } from "../models/app-connection-types";
-import { JIRA_AI_TOOLS } from "./jira/ai-tools";
-import { LINEAR_AI_TOOLS } from "./linear/ai-tools";
+import { TAiToolDeps, TAppConnectionAiTool } from "./auto-approval-ai-tool-types";
+import { JIRA_AI_TOOLS } from "./providers/jira-auto-approval-ai-tools";
+import { LINEAR_AI_TOOLS } from "./providers/linear-auto-approval-ai-tools";
 
 // Apps listed here can be added as context to any AI feature
 const APP_CONNECTION_AI_TOOLS: Partial<

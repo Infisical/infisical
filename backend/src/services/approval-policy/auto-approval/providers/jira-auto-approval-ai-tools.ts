@@ -2,11 +2,17 @@ import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
-import { defineAiTool } from "@app/services/ai/ai-types";
+import {
+  isJiraNotFoundError,
+  JIRA_ISSUE_KEY_REGEX,
+  JiraClient,
+  TJiraConnection,
+  TJiraIssue,
+  TJiraUser,
+  toJiraToolError
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { TJiraConnection, TJiraIssue, TJiraUser } from "../../models/providers/jira/jira-connection-types";
-import { JIRA_ISSUE_KEY_REGEX, JiraClient } from "./client";
-import { isJiraNotFoundError, toJiraToolError } from "./errors";
+import { defineAiTool } from "../auto-approval-ai-tool-types";
 
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_SEARCH_RESULTS = 10;
