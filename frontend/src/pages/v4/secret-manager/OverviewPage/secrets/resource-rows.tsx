@@ -194,7 +194,11 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
       const item = entry as Of<"dynamic">;
       const run = (action: "leases" | "edit" | "delete" | "force-delete") => () =>
         ctx.onAction({ kind: "dynamic", action, entry: item });
-      const scope = { environment: item.environment, secretPath: item.path };
+      const scope = {
+        environment: item.environment,
+        secretPath: item.path,
+        metadata: item.metadata
+      };
       const dynamicGate = (action: ProjectPermissionDynamicSecretActions, verb: string) =>
         gate(ctx, ProjectPermissionSub.DynamicSecrets, action, scope, verb) ??
         (item.status === "deleting" ? "Dynamic secret is being revoked" : undefined);

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, type Mock, test, vi } from "vitest";
 
 import { TDynamicSecretOauthConnections } from "@app/db/schemas";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -224,10 +224,10 @@ const issue = (
   });
 
 describe("dynamicSecretOAuthConnectionService.issueAccessToken", () => {
-  let refresh: ReturnType<typeof vi.fn>;
+  let refresh: Mock<(refreshToken: string) => Promise<TUserTokenRefreshResult>>;
 
   beforeEach(() => {
-    refresh = vi.fn();
+    refresh = vi.fn<(refreshToken: string) => Promise<TUserTokenRefreshResult>>();
   });
 
   test("returns the caller's stored access token while it outlives the lease", async () => {
