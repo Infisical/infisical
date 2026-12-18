@@ -14,7 +14,7 @@ import { approvalIdentity, approvalUser } from "../../testing/approval-actor-fix
 import { step, userApprover } from "../../testing/approvals-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
 import { FakeApprovalType } from "../../testing/fake-approval-type";
-import { approvingEvidence } from "../../testing/fake-auto-approval-engine";
+import { approvingEvidence } from "../../testing/fake-auto-approval-service";
 import { TCreateRequestInput } from "./service";
 
 const requestInput = (policy: ApprovalPolicy, overrides: Partial<TCreateRequestInput> = {}): TCreateRequestInput => ({

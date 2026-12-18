@@ -12,12 +12,14 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import type { TSlackPayload } from "@app/lib/slack/slack-webhook";
+import type { TAiJudgeResult, TAiRequestContext, TAiTool } from "@app/services/ai/ai-types";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
 import { ApprovalSlackMessage } from "../models/approval-slack-message";
-import { AutoApprovalConfig, TAutoApprovalConfigRecord } from "../models/auto-approval-config";
+import { AutoApprovalConfig } from "../models/auto-approval-config";
+import { TAutoApprovalDeviceCheck, TDevicePostureJudge } from "../models/auto-approval-types";
 import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
 import { DelegatedApprovalPolicy } from "../models/delegated-approval-policy";
 import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
@@ -311,12 +313,7 @@ export type TApprovalSlackDirectMessage = {
 // What issuing a grant needs from the type, read before the approval transaction opens.
 export type TApprovalGrantSpec = { attributes: unknown; expiresAt: Date | null };
 
-export type TAutoApprovalDevice = {
-  verificationId: string;
-  serialNumber: string;
-  facts: unknown;
-  policy: unknown;
-} | null;
+export type TAutoApprovalDevice = TAutoApprovalDeviceCheck | null;
 
 // The one extension point. A product implements it next to the code that owns the resource and registers it with
 // approvals.registerType before approvals.start(). Only type, matchPolicy and validateConstraints are required;
@@ -495,84 +492,18 @@ export type TApprovalScope = {
   verifyApprovers(args: { projectId: string; scopeId: string; approvers: TApprovalApprover[] }): Promise<void>;
 };
 
-// The part of an auto-approval outcome Approvals reads. The engine owns the rest of the shape.
-export type TAutoApprovalEvidence = {
-  approvedByRuleId: string | null;
-  inputs: { connectionId: string; subject: string; stableId: string; id: string; label: string }[];
-  rules: {
-    id: string;
-    name: string;
-    passed: boolean;
-    conditions: { connectionId: string | null; subject: string; constraint: string; reason: string | null }[];
-  }[];
-};
-
-export type TAutoApprovalRequestContext = {
-  device: TAutoApprovalDevice;
-  requester: { email: string | null };
-  request: {
-    policyType: string;
-    policyName: string;
-    requester: { name: string | null; email: string | null };
-    justification: string | null;
-    duration: string | null;
-    details: unknown;
-  };
-};
-
-// Declared exception until the auto-approval engine moves into this domain: its evaluation, catalog and config
-// validation stay in legacy code and come in through registerLegacyPorts. Approvals owns the stored config.
-export type TAutoApprovalEngine = {
-  validateConfig(args: {
-    projectId: string;
-    config: unknown;
-    actor: TApprovalActor;
-    policyType: ApprovalPolicyType;
-  }): Promise<TAutoApprovalConfigInput>;
-  toPolicyResponse(config?: TAutoApprovalConfigRecord): unknown;
-  getInputDetails(config: TAutoApprovalConfigRecord): Promise<unknown[]>;
-  parseInputValues(args: {
-    stored: TAutoApprovalConfigRecord;
-    values: unknown[];
+// Declared exception until AI features move into a domain: the organization's model and the judge that runs it stay
+// in services/ai and come in through registerLegacyPorts, together with the judge's prompts and tool contract.
+export type TAutoApprovalAiJudge = {
+  getOrgAiModel(orgId: string): Promise<{ model: string } | null>;
+  // Never throws: a failure comes back as a result that doesn't approve.
+  runJudge(input: {
     orgId: string;
-    projectId: string;
-  }): Promise<unknown>;
-  evaluate(args: {
-    stored: TAutoApprovalConfigRecord;
-    parsedInputs: unknown;
-    isRecordUsed: (record: {
-      connectionId: string;
-      subject: string;
-      stableId: string;
-      recordId: string;
-    }) => Promise<boolean>;
-    orgId: string;
-    projectId: string;
-    requesterId: string;
-    ctx: TAutoApprovalRequestContext;
-  }): Promise<TAutoApprovalEvidence>;
-  getCatalog(args: { projectId: string; actor: TApprovalActor; policyType: ApprovalPolicyType }): Promise<object>;
-  listOptions(args: {
-    projectId: string;
-    actor: TApprovalActor;
-    policyType: ApprovalPolicyType;
-    connectionId: string;
-    subject: string;
-    constraint: string;
-    search?: string;
-    siblings: Record<string, string[]>;
-    selected: string[];
-  }): Promise<unknown>;
-  // The outcome a response carries: which rules passed, without the fetched evidence.
-  toOutcome(
-    request: { autoApprovedAt: Date | null; autoApprovalEvidence: unknown },
-    options?: { hideAi?: boolean }
-  ): unknown;
-  closestFailedRule(evidence: TAutoApprovalEvidence): { ruleName: string; reason: string | null } | null;
-  // The linked records an approval by this evidence claims, which no other approved request on the policy may reuse.
-  claimedRecords(
-    evidence: TAutoApprovalEvidence
-  ): { connectionId: string; subject: string; stableId: string; id: string; label: string }[];
+    instructions: string;
+    request: TAiRequestContext;
+    tools: TAiTool[];
+    deadline?: number;
+  }): Promise<TAiJudgeResult>;
 };
 
 // Declared exception until approval notifications move into this domain: delivery (in-app, email, chat, Slack DMs)
@@ -697,7 +628,9 @@ export type TApprovalSlackDecisionLegacyPorts = {
 };
 
 export type TApprovalsLegacyPorts = {
-  autoApprovalEngine: TAutoApprovalEngine;
+  aiJudge: TAutoApprovalAiJudge;
+  // Declared exception until PAM device posture moves into a domain: PAM owns the rules a device is judged by.
+  devicePostureJudge: TDevicePostureJudge;
   notifier: TApprovalNotifier;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;

@@ -1,3 +1,4 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
   isJiraNotFoundError,
@@ -7,7 +8,6 @@ import {
   TJiraConnection,
   TJiraIssue
 } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -19,15 +19,15 @@ import {
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
-} from "../auto-approval-fns";
+} from "../../models/auto-approval-rules";
 import {
   AutoApprovalConstraintValue,
   TAutoApprovalContext,
   TAutoApprovalOption,
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
-} from "../auto-approval-types";
-import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+} from "../../models/auto-approval-types";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "../../models/jira-auto-approval-constants";
 
 export type TJiraTicketFacts = {
   // Stays the same when the ticket moves to another project and gets a new key
@@ -64,7 +64,7 @@ const withOptionsError = createOptionsErrorWrapper("Jira", jiraErrorMessage);
 export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "credentials">) => {
   const trimmed = userInput.trim();
   if (!trimmed || trimmed.length > MAX_TICKET_INPUT_LENGTH) {
-    throw new BadRequestError({ message: TICKET_FORMAT_MESSAGE });
+    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
   }
 
   if (JIRA_ISSUE_KEY_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
@@ -73,16 +73,16 @@ export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "
   try {
     url = new URL(trimmed);
   } catch {
-    throw new BadRequestError({ message: TICKET_FORMAT_MESSAGE });
+    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
   }
 
   if (!["http:", "https:"].includes(url.protocol)) {
-    throw new BadRequestError({ message: TICKET_FORMAT_MESSAGE });
+    throw new RuleViolationError({ message: TICKET_FORMAT_MESSAGE });
   }
 
   const site = new URL(conn.credentials.instanceUrl);
   if (url.host.toLowerCase() !== site.host.toLowerCase()) {
-    throw new BadRequestError({
+    throw new RuleViolationError({
       message: `That link is for ${url.host}, but this Jira connection is for ${site.host}. Link a ticket on ${site.host}.`
     });
   }
@@ -103,7 +103,7 @@ export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "
     .find((candidate): candidate is string => Boolean(candidate && JIRA_ISSUE_KEY_REGEX.test(candidate)));
 
   if (!key) {
-    throw new BadRequestError({ message: `That link doesn't point to a Jira ticket. ${TICKET_FORMAT_MESSAGE}.` });
+    throw new RuleViolationError({ message: `That link doesn't point to a Jira ticket. ${TICKET_FORMAT_MESSAGE}.` });
   }
 
   return key;
@@ -172,20 +172,20 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
         getUrl: (id, conn) => `${removeTrailingSlash(conn.credentials.instanceUrl)}/browse/${encodeURIComponent(id)}`
       },
       resolve: async (conn, id, ctx, valuesByConstraint, deps): Promise<TJiraTicketFacts> => {
-        if (!id) throw new BadRequestError({ message: "No Jira ticket was provided" });
+        if (!id) throw new RuleViolationError({ message: "No Jira ticket was provided" });
 
         let issue: TJiraIssue;
         try {
           issue = await new JiraClient(conn, deps).getIssue(id, JIRA_TICKET_FIELDS);
         } catch (error) {
           if (isJiraNotFoundError(error)) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Jira ticket ${id} doesn't exist, or the Jira connection can't see it`
             });
           }
           if (isBadRequestError(error)) throw error;
           logger.warn({ err: error }, `Couldn't read Jira ticket [issueKey=${id}]`);
-          throw new BadRequestError({ message: `Couldn't read Jira ticket ${id}` });
+          throw new RuleViolationError({ message: `Couldn't read Jira ticket ${id}` });
         }
 
         const key = issue.key || id;

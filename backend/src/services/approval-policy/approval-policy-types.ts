@@ -3,7 +3,16 @@ import { Knex } from "knex";
 import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ApprovalAccessStatus, TApprovalSlackDirectMessage } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalAccessStatus,
+  TApprovalSlackDirectMessage,
+  TAutoApprovalConfig,
+  TAutoApprovalContext,
+  TAutoApprovalEvidence,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TAutoApprovalPolicyResponse
+} from "@app/domains/platform/approvals/ce/module";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
@@ -22,14 +31,6 @@ import {
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
-import {
-  TAutoApprovalConfig,
-  TAutoApprovalContext,
-  TAutoApprovalEvidence,
-  TAutoApprovalInputValue,
-  TAutoApprovalOutcome,
-  TAutoApprovalPolicyResponse
-} from "./auto-approval/auto-approval-types";
 import { TCertDeletionRequest, TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   TCertRequestPolicy,

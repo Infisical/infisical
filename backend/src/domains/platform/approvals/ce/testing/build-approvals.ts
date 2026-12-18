@@ -1,5 +1,7 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
+import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
@@ -15,7 +17,7 @@ import { FakeApprovalNotifier } from "./fake-approval-notifier";
 import { FakeApprovalSlackDecisionPorts } from "./fake-approval-slack-decision-ports";
 import { FakeApprovalType } from "./fake-approval-type";
 import { FakeApproverDirectory } from "./fake-approver-directory";
-import { FakeAutoApprovalEngine } from "./fake-auto-approval-engine";
+import { FakeAutoApprovalService } from "./fake-auto-approval-service";
 import { FakeDelegatedApprovalLegacyPorts } from "./fake-delegated-approval-legacy-ports";
 import { FakeDelegatedApprovalProvider } from "./fake-delegated-approval-provider";
 import { FakeDelegatedConnections } from "./fake-delegated-connections";
@@ -35,7 +37,7 @@ export const buildApprovals = ({
   const directory = new FakeApproverDirectory();
   const events = new FakeEventEmitterService();
   const notifier = new FakeApprovalNotifier();
-  const engine = new FakeAutoApprovalEngine();
+  const engine = new FakeAutoApprovalService();
   const serviceNow = new FakeDelegatedApprovalProvider();
   const connections = new FakeDelegatedConnections();
   const delegatedPorts = new FakeDelegatedApprovalLegacyPorts();
@@ -79,6 +81,8 @@ export const buildApprovals = ({
     userService: directory.userService,
     projectsService: projects,
     connectionAccessService: connections,
+    gatewayConnectionService: new FakeGatewayConnectionService(),
+    gatewayRoutingService: new FakeGatewayRoutingService(),
     kmsDataKeyService: kms.kmsDataKeyService,
     organizationsService: organizations,
     workflowIntegrationService: workflowIntegrations,
@@ -90,10 +94,17 @@ export const buildApprovals = ({
     blocklist,
     siteUrl,
     delegatedApprovalProviders: { [DelegatedApprovalPolicyType.ServiceNow]: serviceNow },
+    autoApprovalService: engine,
     now
   });
   module.registerLegacyPorts({
-    autoApprovalEngine: engine,
+    aiJudge: {
+      getOrgAiModel: async () => null,
+      runJudge: async () => {
+        throw new Error("buildApprovals has no AI judge");
+      }
+    },
+    devicePostureJudge: () => ({ checks: [], error: "buildApprovals has no device posture judge" }),
     notifier,
     delegatedApproval: delegatedPorts,
     slackDecisions: slackDecisionPorts

@@ -250,8 +250,6 @@ import {
 } from "@app/services/approval-policy/approval-policy-dal";
 import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
-import { approvalPolicyAutoApprovalDALFactory } from "@app/services/approval-policy/auto-approval/auto-approval-dal";
-import { autoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
 import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
@@ -699,7 +697,6 @@ export const registerRoutes = async (
   const folderPermissionDAL = folderPermissionDALFactory(db);
   const membershipRoleDAL = membershipRoleDALFactory(db);
   const approvalPolicyDAL = approvalPolicyDALFactory(db);
-  const approvalPolicyAutoApprovalDAL = approvalPolicyAutoApprovalDALFactory(db);
   const approvalPolicySecretEnvironmentDAL = approvalPolicySecretEnvironmentDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
@@ -1834,18 +1831,6 @@ export const registerRoutes = async (
     connectionAccessService
   });
 
-  const autoApprovalService = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL,
-    connectionAccessService,
-    aiService,
-    membershipDAL,
-    userDAL,
-    groupDAL,
-    userGroupMembershipDAL,
-    gatewayConnectionService,
-    gatewayRoutingService
-  });
-
   const secretChangePolicyService = secretChangePolicyServiceFactory({
     secretsPermissionService,
     approvalPolicyService: domains.approvals.approvalPolicyService,
@@ -1858,7 +1843,7 @@ export const registerRoutes = async (
     secretImportDAL,
     folderDAL,
     licenseService,
-    autoApprovalService
+    autoApprovalService: domains.approvals.autoApprovalService
   });
 
   const pamAccountTemplateService = pamAccountTemplateServiceFactory({
@@ -2168,7 +2153,7 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     secretChangeRequestDAL,
     secretChangePolicyService,
-    autoApprovalService,
+    autoApprovalService: domains.approvals.autoApprovalService,
     licenseService,
     userGroupMembershipDAL,
     folderDAL,
@@ -3173,7 +3158,7 @@ export const registerRoutes = async (
 
   domains.approvals.registerLegacyPorts(
     buildApprovalsLegacyPorts({
-      autoApprovalService,
+      aiService,
       notificationDeps: {
         userGroupMembershipDAL,
         userDAL,

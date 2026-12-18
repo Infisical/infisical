@@ -1,6 +1,11 @@
 import z from "zod";
 
 import { ApprovalRequestsSchema } from "@app/db/schemas";
+import {
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { MaxAccessDurationSecondsResponseSchema } from "@app/ee/services/pam/pam-policies";
@@ -15,11 +20,6 @@ import {
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
 import { asAuditEvent } from "@app/services/approval-policy/approvals-legacy-shapes";
-import {
-  AutoApprovalInputDetailsSchema,
-  AutoApprovalInputValuesSchema,
-  AutoApprovalOutcomeSchema
-} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 

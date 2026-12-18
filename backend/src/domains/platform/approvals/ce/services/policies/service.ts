@@ -5,6 +5,11 @@ import { DatabaseError } from "@app/lib/errors";
 import { ApprovalPolicy, TCreateApprovalPolicyInput, TStepCheckOptions } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
 import {
+  TAutoApprovalConfig,
+  TAutoApprovalOption,
+  TAutoApprovalPolicyResponse
+} from "../../models/auto-approval-types";
+import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestClosure,
@@ -14,6 +19,7 @@ import {
   PolicyManagementAction
 } from "../../models/enums";
 import { TPolicyStepRecord } from "../../models/policy-step";
+import { TAutoApprovalCatalog } from "../auto-approval/service";
 import {
   TApprovalActor,
   TApprovalApprover,
@@ -43,7 +49,7 @@ export type TCreatePolicyInput = {
   bypassForMachineIdentities?: boolean;
   enforcementLevel?: EnforcementLevel;
   bypassers?: TApprovalApprover[];
-  autoApproval?: { inputs: unknown[]; rules: { conditions: { subject: string }[] }[] };
+  autoApproval?: TAutoApprovalConfig;
 };
 
 export type TUpdatePolicyInput = Partial<Omit<TCreatePolicyInput, "scope" | "scopeId">>;
@@ -51,7 +57,7 @@ export type TUpdatePolicyInput = Partial<Omit<TCreatePolicyInput, "scope" | "sco
 export type TScopeConfiguration = {
   steps: { requiredApprovals: number; approvers: TApprovalApprover[] }[];
   bypassers: TApprovalApprover[];
-  autoApproval: unknown;
+  autoApproval: TAutoApprovalPolicyResponse;
 };
 
 export type TApprovalPolicyTransaction = {
@@ -140,7 +146,7 @@ export type TApprovalPolicyService = {
     scope: ApprovalPolicyScope,
     scopeId: string,
     actor: TApprovalActor
-  ): Promise<object & { projectId: string }>;
+  ): Promise<TAutoApprovalCatalog & { projectId: string }>;
   listAutoApprovalOptions(
     policyType: ApprovalPolicyType,
     input: {
@@ -154,7 +160,7 @@ export type TApprovalPolicyService = {
       selected: string[];
     },
     actor: TApprovalActor
-  ): Promise<unknown>;
+  ): Promise<{ options: TAutoApprovalOption[] }>;
   // For a product that owns one policy per resource and edits it inside its own transaction (a code signing
   // signer). The caller has authorized the actor and checked the approvers.
   within(tx: TTransaction): TApprovalPolicyTransaction;
@@ -207,7 +213,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       throw new RuleViolationError({ message: `Device posture checks aren't available for ${policyType} policies` });
     }
     if (!autoApproval) return undefined;
-    return this.context.ports.autoApprovalEngine.validateConfig({ projectId, config: autoApproval, actor, policyType });
+    return this.context.autoApproval.validateConfig({ projectId, config: autoApproval, actor, policyType });
   }
 
   private async loadForManagement(
@@ -552,7 +558,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   ) {
     const resolved = await this.context.resolveScope(scope, inputScopeId, policyType);
     await this.context.assertCanManagePolicy(resolved, actor, PolicyManagementAction.Read, policyType);
-    const catalog = await this.context.ports.autoApprovalEngine.getCatalog({
+    const catalog = await this.context.autoApproval.getCatalog({
       projectId: resolved.projectId,
       actor,
       policyType
@@ -568,7 +574,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const { scope, scopeId, ...options } = input;
     const resolved = await this.context.resolveScope(scope, scopeId, policyType);
     await this.context.assertCanManagePolicy(resolved, actor, PolicyManagementAction.Edit, policyType);
-    return this.context.ports.autoApprovalEngine.listOptions({
+    return this.context.autoApproval.listOptions({
       projectId: resolved.projectId,
       actor,
       policyType,

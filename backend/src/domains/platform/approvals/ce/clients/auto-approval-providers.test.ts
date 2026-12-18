@@ -1,5 +1,8 @@
+import {
+  AUTO_APPROVAL_UNUSED_CONSTRAINT,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+} from "../models/auto-approval-types";
 import { AUTO_APPROVAL_PROVIDER_REGISTRY } from "./auto-approval-providers";
-import { AUTO_APPROVAL_UNUSED_CONSTRAINT, SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY } from "./auto-approval-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 

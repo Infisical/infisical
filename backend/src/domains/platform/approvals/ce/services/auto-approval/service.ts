@@ -1,57 +1,47 @@
-import { Knex } from "knex";
-
-import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import type {
+  TGroupMemberService,
+  TGroupService,
+  TMembershipService
+} from "@app/domains/platform/access-control/ce/module";
 import {
   AI_CONTEXT_APPS,
+  APP_CONNECTION_NAME_MAP,
+  AppConnectionProvider,
   buildAppConnectionAiTools,
   listAppConnectionAiTools,
-  TConnectionAccessService,
-  AppConnectionProvider,
-  APP_CONNECTION_NAME_MAP,
-  TAppConnection
+  TAppConnection,
+  TConnectionAccessService
 } from "@app/domains/platform/app-connections/ce/module";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { BadRequestError } from "@app/lib/errors";
+import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TUserDALFactory } from "@app/services/user/user-dal";
+import type { TAiJudgeResult } from "@app/services/ai/ai-types";
 
-import { TApprovalPolicyAutoApprovalDALFactory } from "./auto-approval-dal";
-import {
-  evaluateAutoApprovalRules,
-  getAutoApprovalSubjectKey,
-  getAvailableAutoApprovalConstraints,
-  isAiCondition,
-  filterAvailableAutoApprovalApps,
-  isAutoApprovalAiAvailable,
-  isAutoApprovalConstraintAvailable,
-  isDevicePostureCondition,
-  TAiConditionResult,
-  TResolvedAutoApprovalSubject
-} from "./auto-approval-fns";
-import {
-  AUTO_APPROVAL_APPS,
-  AUTO_APPROVAL_FIELD_APPS,
-  AUTO_APPROVAL_REQUESTER_APPS,
-  getAutoApprovalProvider
-} from "./auto-approval-providers";
+import { AutoApprovalConfig } from "../../models/auto-approval-config";
 import {
   isRequesterCheck,
   parseRequesterCheckValue,
   REQUESTER_CHECKS,
   toRequesterCheckValue,
   TRequesterCheckFacts
-} from "./auto-approval-requester-checks";
+} from "../../models/auto-approval-requester-checks";
+import {
+  evaluateAutoApprovalRules,
+  filterAvailableAutoApprovalApps,
+  getAutoApprovalSubjectKey,
+  getAvailableAutoApprovalConstraints,
+  isAiCondition,
+  isAutoApprovalAiAvailable,
+  isAutoApprovalConstraintAvailable,
+  isDevicePostureCondition,
+  TAiConditionResult,
+  TResolvedAutoApprovalSubject
+} from "../../models/auto-approval-rules";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_CONSTRAINT_LABEL,
@@ -69,11 +59,15 @@ import {
   TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
+  TAutoApprovalOption,
   TAutoApprovalPolicyResponse,
   TAutoApprovalProviderDeps,
+  TAutoApprovalProviderRegistry,
   TParsedAutoApprovalInput,
   TStoredAutoApproval
-} from "./auto-approval-types";
+} from "../../models/auto-approval-types";
+import { ApprovalPolicyType, ApproverType } from "../../models/enums";
+import { TApprovalsLegacyPorts, TApprovalsStores, TAutoApprovalConfigStore } from "../dependencies";
 
 const RESOLVE_TIMEOUT_MS = 20_000;
 // Leaves room for the record lookups so the request stays under common 60s proxy timeouts
@@ -106,11 +100,12 @@ const getConstraintDefinition = (
 
 // The subjects and checks a connection offers in the catalog, leaving out what the availability doesn't allow
 const getCatalogSubjects = (
+  registry: TAutoApprovalProviderRegistry,
   app: AppConnectionProvider,
   policyType: ApprovalPolicyType,
   availability?: TAutoApprovalAvailability
 ) => {
-  const provider = getAutoApprovalProvider(app);
+  const provider = registry[app];
   if (!provider) return [];
 
   return Object.entries(provider.subjects).flatMap(([subjectId, subject]) => {
@@ -141,23 +136,6 @@ const getCatalogSubjects = (
   });
 };
 
-type TAutoApprovalServiceFactoryDep = {
-  approvalPolicyAutoApprovalDAL: TApprovalPolicyAutoApprovalDALFactory;
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "findByIds" | "connectForProject" | "listAvailable" | "within" | "reveal"
-  >;
-  aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
-  gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
-  membershipDAL: Pick<TMembershipDALFactory, "find">;
-  userDAL: Pick<TUserDALFactory, "find">;
-  groupDAL: Pick<TGroupDALFactory, "find">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "findUserGroupMembershipsInProjectByUserIds">;
-};
-
-export type TAutoApprovalServiceFactory = ReturnType<typeof autoApprovalServiceFactory>;
-
 // Aborts the work on timeout, so a slow service isn't still being called after the result stopped mattering
 const withTimeout = async <T>(
   run: (signal: AbortSignal) => Promise<T>,
@@ -171,7 +149,7 @@ const withTimeout = async <T>(
       run(controller.signal),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reject(new BadRequestError({ message }));
+          reject(new RuleViolationError({ message }));
           controller.abort();
         }, timeoutMs);
       })
@@ -183,70 +161,197 @@ const withTimeout = async <T>(
 
 const getAppName = (app: string) => APP_CONNECTION_NAME_MAP[app as keyof typeof APP_CONNECTION_NAME_MAP] ?? app;
 
-export const autoApprovalServiceFactory = ({
-  approvalPolicyAutoApprovalDAL,
-  connectionAccessService,
-  aiService,
-  gatewayConnectionService,
-  gatewayRoutingService,
-  membershipDAL,
-  userDAL,
-  groupDAL,
-  userGroupMembershipDAL
-}: TAutoApprovalServiceFactoryDep) => {
-  const providerDeps: TAutoApprovalProviderDeps = { gatewayConnectionService, gatewayRoutingService };
+export type TAutoApprovalInputDetails = {
+  connectionId: string;
+  connectionName: string;
+  subject: string;
+  label: string;
+  placeholder: string;
+};
 
-  const $loadConnection = async ({
+export type TAutoApprovalCatalogConstraint = {
+  id: string;
+  label: string;
+  value: AutoApprovalConstraintValue;
+  hasOptions: boolean;
+  requires: { constraint: string; name: string; reason: string }[];
+};
+
+export type TAutoApprovalCatalog = {
+  apps: AppConnectionProvider[];
+  fieldApps: AppConnectionProvider[];
+  requesterApps: AppConnectionProvider[];
+  ai: {
+    model: string | null;
+    contextApps: AppConnectionProvider[];
+    contextConnections: {
+      id: string;
+      name: string;
+      app: AppConnectionProvider;
+      tools: { name: string; description: string }[];
+    }[];
+  };
+  connections: {
+    id: string;
+    name: string;
+    app: AppConnectionProvider;
+    subjects: {
+      id: string;
+      label: string;
+      input: { label: string; placeholder: string } | null;
+      constraints: TAutoApprovalCatalogConstraint[];
+    }[];
+  }[];
+};
+
+// A policy's auto-approval rules read and written in the caller's transaction.
+export type TAutoApprovalTransaction = {
+  findByPolicyIds(policyIds: string[]): Promise<Map<string, TStoredAutoApproval>>;
+  // Replaces the policy's request form fields and rules. Pass a config validateConfig returned.
+  replaceConfig(policyId: string, config: TAutoApprovalConfig): Promise<void>;
+};
+
+// The auto-approval engine: a policy's rules, the request form fields they read, and their evaluation against the
+// services those fields link to.
+export type TAutoApprovalService = {
+  // Leaving availability out allows every provider and condition in the registry.
+  validateConfig(input: {
+    projectId: string;
+    config: TAutoApprovalConfig;
+    actor: TActorContext;
+    policyType: ApprovalPolicyType;
+    availability?: TAutoApprovalAvailability;
+  }): Promise<TAutoApprovalConfig>;
+  // Reads the replica. Only policies with stored inputs or rules are in the map.
+  findByPolicyIds(policyIds: string[]): Promise<Map<string, TStoredAutoApproval>>;
+  within(tx: TTransaction): TAutoApprovalTransaction;
+  toPolicyResponse(stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse;
+  hasRuleWithoutInputs(stored?: TStoredAutoApproval): boolean;
+  areInputsRequiredTogether(stored?: TStoredAutoApproval): boolean;
+  getInputDetails(stored: TStoredAutoApproval | undefined): Promise<TAutoApprovalInputDetails[]>;
+  parseInputValues(input: {
+    stored: TStoredAutoApproval | undefined;
+    values: TAutoApprovalInputValue[];
+    orgId: string;
+    projectId: string;
+  }): Promise<TParsedAutoApprovalInput[]>;
+  // Calls the linked services and the AI judge, so callers must not hold a transaction open around it.
+  evaluate(input: {
+    stored: TStoredAutoApproval;
+    parsedInputs: TParsedAutoApprovalInput[];
+    isRecordUsed: (record: {
+      connectionId: string;
+      subject: string;
+      stableId: string;
+      recordId: string;
+    }) => Promise<boolean>;
+    orgId: string;
+    projectId: string;
+    requesterId: string;
+    ctx: TAutoApprovalContext;
+    readFrom?: ReadFrom;
+  }): Promise<TAutoApprovalEvidence>;
+  getCatalog(input: {
+    projectId: string;
+    actor: TActorContext;
+    policyType: ApprovalPolicyType;
+    availability?: TAutoApprovalAvailability;
+  }): Promise<TAutoApprovalCatalog>;
+  listOptions(input: {
+    projectId: string;
+    actor: TActorContext;
+    policyType: ApprovalPolicyType;
+    connectionId: string;
+    subject: string;
+    constraint: string;
+    search?: string;
+    siblings: Record<string, string[]>;
+    selected: string[];
+    availability?: TAutoApprovalAvailability;
+  }): Promise<{ options: TAutoApprovalOption[] }>;
+};
+
+const toStored = (configs: Map<string, AutoApprovalConfig>) =>
+  new Map(
+    [...configs].map(([policyId, config]): [string, TStoredAutoApproval] => {
+      const { inputs, rules } = config.toJSON();
+      return [policyId, { inputs, rules }];
+    })
+  );
+
+export class AutoApprovalService implements TAutoApprovalService {
+  private readonly providerDeps: TAutoApprovalProviderDeps;
+
+  private readonly apps: AppConnectionProvider[];
+
+  // Apps that add a request form field, and apps whose rules check the requester
+  private readonly fieldApps: AppConnectionProvider[];
+
+  private readonly requesterApps: AppConnectionProvider[];
+
+  constructor(
+    private readonly transactionRunner: TTransactionRunner<TApprovalsStores>,
+    private readonly stores: { autoApprovalConfigStore: TAutoApprovalConfigStore },
+    private readonly connectionAccessService: Pick<
+      TConnectionAccessService,
+      "findById" | "findByIds" | "connectForProject" | "listAvailable" | "reveal"
+    >,
+    private readonly groupService: Pick<TGroupService, "findGroupsByIds">,
+    private readonly groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">,
+    private readonly membershipService: Pick<TMembershipService, "findProjectMemberIds">,
+    private readonly userService: Pick<TUserService, "findUser">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">,
+    private readonly registry: TAutoApprovalProviderRegistry,
+    // The AI judge and the device posture judge, registered after construction
+    private readonly legacyPorts: { get(): Pick<TApprovalsLegacyPorts, "aiJudge" | "devicePostureJudge"> }
+  ) {
+    this.providerDeps = { gatewayConnectionService, gatewayRoutingService };
+    this.apps = Object.keys(registry) as AppConnectionProvider[];
+    const offersSubject = (app: AppConnectionProvider, isField: boolean) =>
+      Object.values(registry[app]?.subjects ?? {}).some((subject) => Boolean(subject.input) === isField);
+    this.fieldApps = this.apps.filter((app) => offersSubject(app, true));
+    this.requesterApps = this.apps.filter((app) => offersSubject(app, false));
+  }
+
+  private provider(app: string) {
+    return this.registry[app as AppConnectionProvider];
+  }
+
+  private aiJudge() {
+    return this.legacyPorts.get().aiJudge;
+  }
+
+  private async loadConnection({
     connectionId,
     orgId,
     projectId,
-    tx
+    readFrom
   }: {
     connectionId: string;
     orgId: string;
     projectId: string;
-    tx?: Knex;
-  }): Promise<TAppConnection | null> => {
-    // Callers pass either a transaction or the pool itself (to read the primary), and only a transaction can be joined.
-    const readOptions = tx ? { readFrom: ReadFrom.Primary } : undefined;
-    const access = tx?.isTransaction ? connectionAccessService.within(sealKnexTransaction(tx)) : null;
-    const summary = access
-      ? await access.findById(connectionId)
-      : await connectionAccessService.findById(connectionId, readOptions);
+    readFrom?: ReadFrom;
+  }): Promise<TAppConnection | null> {
+    const readOptions = readFrom ? { readFrom } : undefined;
+    const summary = await this.connectionAccessService.findById(connectionId, readOptions);
     if (!summary || summary.orgId !== orgId || (summary.projectId && summary.projectId !== projectId)) {
       return null;
     }
-    return access ? access.reveal(connectionId) : connectionAccessService.reveal(connectionId, readOptions);
-  };
+    return this.connectionAccessService.reveal(connectionId, readOptions);
+  }
 
-  const $findGroupIdsInProject = async (projectId: string, groupIds: string[], tx?: Knex) => {
-    const memberships = await membershipDAL.find(
-      { scope: AccessScope.Project, scopeProjectId: projectId, $in: { actorGroupId: groupIds } },
-      { tx }
-    );
-    return new Set(memberships.flatMap(({ actorGroupId }) => (actorGroupId ? [actorGroupId] : [])));
-  };
-
-  // A user belongs to the project directly or through one of its groups
-  const $findUserIdsInProject = async (projectId: string, userIds: string[]) => {
-    const [direct, viaGroup] = await Promise.all([
-      membershipDAL.find({ scope: AccessScope.Project, scopeProjectId: projectId, $in: { actorUserId: userIds } }),
-      userGroupMembershipDAL.findUserGroupMembershipsInProjectByUserIds(userIds, projectId)
-    ]);
-    return new Set([...direct.flatMap(({ actorUserId }) => (actorUserId ? [actorUserId] : [])), ...viaGroup]);
-  };
-
-  const $resolveRequesterChecks = async ({
+  private async resolveRequesterChecks({
     projectId,
     requesterId,
     conditions,
-    tx
+    readFrom
   }: {
     projectId: string;
     requesterId: string;
     conditions: { values: string[] }[];
-    tx?: Knex;
-  }): Promise<{ facts: TRequesterCheckFacts | null; error: string | null }> => {
+    readFrom?: ReadFrom;
+  }): Promise<{ facts: TRequesterCheckFacts | null; error: string | null }> {
     const named = conditions.flatMap((condition) =>
       condition.values.flatMap((value) => parseRequesterCheckValue(value) ?? [])
     );
@@ -255,25 +360,38 @@ export const autoApprovalServiceFactory = ({
     ];
     const userIds = idsOf(ApproverType.User);
     const groupIds = idsOf(ApproverType.Group);
+    const options = readFrom ? { readFrom } : undefined;
 
     try {
-      const [users, groups, groupMemberships, groupIdsInProject] = await Promise.all([
-        userIds.length ? userDAL.find({ $in: { id: userIds } }, { tx }) : [],
-        groupIds.length ? groupDAL.find({ $in: { id: groupIds } }, { tx }) : [],
-        groupIds.length ? userGroupMembershipDAL.find({ userId: requesterId, $in: { groupId: groupIds } }, { tx }) : [],
-        groupIds.length ? $findGroupIdsInProject(projectId, groupIds, tx) : new Set<string>()
+      const [users, groups, groupUserIds, inProject] = await Promise.all([
+        Promise.all(userIds.map((userId) => this.userService.findUser(userId, options))),
+        groupIds.length ? this.groupService.findGroupsByIds({ ids: groupIds }, options) : [],
+        groupIds.length
+          ? this.groupMemberService.listUserIdsByGroupIds(groupIds, options)
+          : new Map<string, string[]>(),
+        groupIds.length
+          ? this.membershipService.findProjectMemberIds({ projectId, userIds: [], groupIds }, options)
+          : null
       ]);
 
       return {
         facts: {
           userId: requesterId,
           // A named group counts only while it's a member of the project
-          groupIds: groupMemberships.map(({ groupId }) => groupId).filter((groupId) => groupIdsInProject.has(groupId)),
+          groupIds: groupIds.filter(
+            (groupId) => groupUserIds.get(groupId)?.includes(requesterId) && inProject?.groupIds.has(groupId)
+          ),
           names: Object.fromEntries([
-            ...users.map((user): [string, string] => [
-              toRequesterCheckValue(ApproverType.User, user.id),
-              [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.username
-            ]),
+            ...users.flatMap((user): [string, string][] =>
+              user
+                ? [
+                    [
+                      toRequesterCheckValue(ApproverType.User, user.id),
+                      [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.username
+                    ]
+                  ]
+                : []
+            ),
             ...groups.map((group): [string, string] => [
               toRequesterCheckValue(ApproverType.Group, group.id),
               group.name
@@ -289,9 +407,9 @@ export const autoApprovalServiceFactory = ({
       );
       return { facts: null, error: "Couldn't look up the requester's groups in Infisical" };
     }
-  };
+  }
 
-  const validateConfig = async ({
+  async validateConfig({
     projectId,
     config,
     actor,
@@ -304,7 +422,7 @@ export const autoApprovalServiceFactory = ({
     policyType: ApprovalPolicyType;
     // Leaving it out allows every provider and condition in the registry
     availability?: TAutoApprovalAvailability;
-  }): Promise<TAutoApprovalConfig> => {
+  }): Promise<TAutoApprovalConfig> {
     const connectionIds = [
       ...new Set([
         ...config.inputs.map((input) => input.connectionId),
@@ -331,7 +449,7 @@ export const autoApprovalServiceFactory = ({
           (condition) => isAiCondition(condition) && !availability.ai.includes(condition.constraint)
         );
         if (aiCondition) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${rule.name.trim()}' has an AI check, which can't be used for auto-approval on this type of policy. Remove the AI check.`
           });
         }
@@ -340,22 +458,22 @@ export const autoApprovalServiceFactory = ({
 
     if (
       config.rules.some((rule) => rule.conditions.some(isAiCondition)) &&
-      !(await aiService.getOrgAiModel(actor.org.id))
+      !(await this.aiJudge().getOrgAiModel(actor.org.id))
     ) {
-      throw new BadRequestError({
+      throw new RuleViolationError({
         message:
           "AI is turned off for this organization, so rules with an AI check can't be saved. Remove the AI checks, or ask an organization admin to set up AI features under Organization Settings > General."
       });
     }
 
     for await (const connectionId of contextConnectionIds) {
-      await connectionAccessService.connectForProject(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
+      await this.connectionAccessService.connectForProject(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
     }
 
     const appByConnectionId = new Map<string, { app: string; name: string }>();
     for await (const connectionId of connectionIds) {
-      const connection = await connectionAccessService.connectForProject(
-        AUTO_APPROVAL_APPS,
+      const connection = await this.connectionAccessService.connectForProject(
+        this.apps,
         { connectionId, projectId },
         actor
       );
@@ -364,7 +482,7 @@ export const autoApprovalServiceFactory = ({
 
     const getSubject = (connectionId: string, subjectId: string) => {
       const connection = appByConnectionId.get(connectionId);
-      const subject = connection ? getAutoApprovalProvider(connection.app)?.subjects[subjectId] : undefined;
+      const subject = connection ? this.provider(connection.app)?.subjects[subjectId] : undefined;
       return { connection, subject };
     };
 
@@ -374,17 +492,17 @@ export const autoApprovalServiceFactory = ({
       const { connection, subject } = getSubject(input.connectionId, input.subject);
 
       if (!subject?.input) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' has no '${input.subject}' to ask requesters for`
         });
       }
       if (availability && !getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", input.subject)) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `The ${subject.input.label} field from ${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' can't be used for auto-approval on this type of policy`
         });
       }
       if (inputKeys.has(key)) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `The ${subject.input.label} field from '${connection?.name}' is added more than once`
         });
       }
@@ -401,11 +519,11 @@ export const autoApprovalServiceFactory = ({
       const connectionIdByKind = new Map<string, string>();
 
       if (rule.conditions.filter(isDevicePostureCondition).length > 1) {
-        throw new BadRequestError({ message: `Rule '${name}' has more than one device posture check` });
+        throw new RuleViolationError({ message: `Rule '${name}' has more than one device posture check` });
       }
 
       if (rule.conditions.filter(isAiCondition).length > 1) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `Rule '${name}' has more than one AI check. Combine their instructions into one.`
         });
       }
@@ -414,21 +532,21 @@ export const autoApprovalServiceFactory = ({
         if (isAiCondition(condition)) {
           const check = `AI ${AUTO_APPROVAL_AI_CONSTRAINT_LABEL}`;
           if (condition.connectionId) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}': '${check}' doesn't take a connection. Add connections it can read from as context instead.`
             });
           }
           if (condition.constraint !== AUTO_APPROVAL_AI_CONSTRAINT) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}' uses '${condition.constraint}', which is not a check on AI. Use: ${AUTO_APPROVAL_AI_CONSTRAINT}`
             });
           }
           if (condition.values.length) {
-            throw new BadRequestError({ message: `Rule '${name}': '${check}' takes no values` });
+            throw new RuleViolationError({ message: `Rule '${name}': '${check}' takes no values` });
           }
           const prompt = condition.prompt?.trim();
           if (!prompt) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}': write the instructions the AI checks requests against`
             });
           }
@@ -442,7 +560,7 @@ export const autoApprovalServiceFactory = ({
         }
 
         if (condition.prompt || condition.contextConnectionIds?.length) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}': only AI checks take instructions and context connections`
           });
         }
@@ -451,17 +569,17 @@ export const autoApprovalServiceFactory = ({
           const check = `${AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL} ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL}`;
           // An availability list has no device entry, so a product that passes one can never supply ctx.device
           if (availability) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
             });
           }
           if (condition.connectionId || condition.values.length) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}': '${check}' takes no connection or values. It uses the account template's device posture checks.`
             });
           }
           if (condition.constraint !== AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}' uses '${condition.constraint}', which is not a device check. Use: ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT}`
             });
           }
@@ -473,7 +591,7 @@ export const autoApprovalServiceFactory = ({
             ? REQUESTER_CHECKS.constraints[condition.constraint]
             : undefined;
           if (!constraint) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}' uses '${condition.constraint}', which is not a check on the requester's Infisical user or groups. Use one of: ${Object.keys(
                 REQUESTER_CHECKS.constraints
               ).join(", ")}`
@@ -483,18 +601,18 @@ export const autoApprovalServiceFactory = ({
           const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
           const check = `${REQUESTER_CHECKS.label} ${constraint.label}`;
           if (availability && !availability.requesterCheck.includes(condition.constraint)) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
             });
           }
           if (!values.length) {
-            throw new BadRequestError({ message: `Rule '${name}': '${check}' needs at least one value` });
+            throw new RuleViolationError({ message: `Rule '${name}': '${check}' needs at least one value` });
           }
 
           values.forEach((value) => {
             const named = parseRequesterCheckValue(value);
             if (!named) {
-              throw new BadRequestError({
+              throw new RuleViolationError({
                 message: `Rule '${name}': '${check}' takes users as 'user:<id>' and groups as 'group:<id>', and '${value}' is neither`
               });
             }
@@ -505,7 +623,7 @@ export const autoApprovalServiceFactory = ({
         }
 
         if (!condition.connectionId) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}' checks '${condition.subject}' without saying which connection to read it from`
           });
         }
@@ -515,12 +633,12 @@ export const autoApprovalServiceFactory = ({
         const connectionName = connection?.name ?? condition.connectionId;
 
         if (!subject || (isRequester ? subject.input !== null : subject.input === null)) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}' checks '${condition.subject}', which ${getAppName(connection?.app ?? "")} connection '${connectionName}' does not offer`
           });
         }
         if (!isRequester && !inputKeys.has(`${condition.connectionId}:${condition.subject}`)) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}' checks the ${subject.label} from '${connectionName}'. Add it to the request form fields first.`
           });
         }
@@ -528,7 +646,7 @@ export const autoApprovalServiceFactory = ({
         const kind = `${connection?.app}:${condition.subject}`;
         const otherConnectionId = connectionIdByKind.get(kind);
         if (otherConnectionId && otherConnectionId !== condition.connectionId) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}' checks the ${subject.label} from both '${appByConnectionId.get(otherConnectionId)?.name ?? otherConnectionId}' and '${connectionName}'. A rule can only check the ${subject.label} from one connection.`
           });
         }
@@ -536,7 +654,7 @@ export const autoApprovalServiceFactory = ({
 
         const constraint = getConstraintDefinition(subject, condition.constraint);
         if (!constraint) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}' uses '${condition.constraint}', which is not a check on the ${subject.label}. Use one of: ${Object.keys(
               subject.constraints
             ).join(", ")}`
@@ -547,7 +665,7 @@ export const autoApprovalServiceFactory = ({
         const check = `${subject.label} ${constraint.label}`;
 
         if (!isOfferedToPolicyType(constraint, policyType)) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}': '${check}' from ${getAppName(connection?.app ?? "")} can't be used for auto-approval on this type of policy`
           });
         }
@@ -557,7 +675,7 @@ export const autoApprovalServiceFactory = ({
             getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", condition.subject) ?? [];
           if (!available.includes(condition.constraint)) {
             const appName = getAppName(connection?.app ?? "");
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: available.length
                 ? `Rule '${name}': '${check}' from ${appName} can't be used for auto-approval on this type of policy. Use one of: ${available
                     .map((constraintId) => getConstraintDefinition(subject, constraintId)?.label ?? constraintId)
@@ -578,21 +696,21 @@ export const autoApprovalServiceFactory = ({
         );
         if (missing) {
           const requiredLabel = getConstraintDefinition(subject, missing.constraint)?.label ?? missing.constraint;
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}': '${check}' also needs '${subject.label} ${requiredLabel}' in the same rule. Without it, the check ${missing.reason}.`
           });
         }
 
         if (constraint.value === AutoApprovalConstraintValue.None && values.length) {
-          throw new BadRequestError({ message: `Rule '${name}': '${check}' takes no values` });
+          throw new RuleViolationError({ message: `Rule '${name}': '${check}' takes no values` });
         }
         if (constraint.value === AutoApprovalConstraintValue.One && values.length !== 1) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}': '${check}' takes exactly one value`
           });
         }
         if (constraint.value === AutoApprovalConstraintValue.Many && values.length === 0) {
-          throw new BadRequestError({
+          throw new RuleViolationError({
             message: `Rule '${name}': '${check}' needs at least one value`
           });
         }
@@ -601,7 +719,7 @@ export const autoApprovalServiceFactory = ({
           const checkKey = `${condition.connectionId}:${condition.subject}:${condition.constraint}`;
           const checkValues = new Set([...(valuesByCheck.get(checkKey) ?? []), ...values]);
           if (checkValues.size > constraint.maxValues) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `The rules give '${check}' from '${connectionName}' ${checkValues.size} different values. A policy can give it at most ${constraint.maxValues} across all of its rules.`
             });
           }
@@ -614,62 +732,77 @@ export const autoApprovalServiceFactory = ({
       return { name, conditions };
     });
 
-    if (ruleByUserId.size) {
-      const userIds = await $findUserIdsInProject(projectId, [...ruleByUserId.keys()]);
-      const missing = [...ruleByUserId].find(([userId]) => !userIds.has(userId));
-      if (missing) {
-        throw new BadRequestError({
-          message: `Rule '${missing[1]}' checks for user '${missing[0]}', who isn't a member of the policy's project`
+    if (ruleByUserId.size || ruleByGroupId.size) {
+      const members = await this.membershipService.findProjectMemberIds({
+        projectId,
+        userIds: [...ruleByUserId.keys()],
+        groupIds: [...ruleByGroupId.keys()]
+      });
+      const missingUser = [...ruleByUserId].find(([userId]) => !members.userIds.has(userId));
+      if (missingUser) {
+        throw new RuleViolationError({
+          message: `Rule '${missingUser[1]}' checks for user '${missingUser[0]}', who isn't a member of the policy's project`
         });
       }
-    }
-    if (ruleByGroupId.size) {
-      const groupIds = await $findGroupIdsInProject(projectId, [...ruleByGroupId.keys()]);
-      const missing = [...ruleByGroupId].find(([groupId]) => !groupIds.has(groupId));
-      if (missing) {
-        throw new BadRequestError({
-          message: `Rule '${missing[1]}' checks for group '${missing[0]}', which isn't a member of the policy's project`
+      const missingGroup = [...ruleByGroupId].find(([groupId]) => !members.groupIds.has(groupId));
+      if (missingGroup) {
+        throw new RuleViolationError({
+          message: `Rule '${missingGroup[1]}' checks for group '${missingGroup[0]}', which isn't a member of the policy's project`
         });
       }
     }
 
     return { inputs: config.inputs, rules };
-  };
+  }
 
-  const replaceConfig = (policyId: string, config: TAutoApprovalConfig, tx: Knex) =>
-    approvalPolicyAutoApprovalDAL.replaceForPolicy(policyId, config, tx);
+  async findByPolicyIds(policyIds: string[]): Promise<Map<string, TStoredAutoApproval>> {
+    return toStored(await this.stores.autoApprovalConfigStore.findByPolicyIds(policyIds));
+  }
 
-  const findByPolicyIds = (policyIds: string[], tx?: Knex) =>
-    approvalPolicyAutoApprovalDAL.findByPolicyIds(policyIds, tx);
+  within(tx: TTransaction): TAutoApprovalTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      findByPolicyIds: (policyIds) =>
+        runner.run(async ({ stores }) => toStored(await stores.autoApprovalConfigStore.findByPolicyIds(policyIds))),
+      replaceConfig: (policyId, config) =>
+        runner.run(({ stores }) => stores.autoApprovalConfigStore.replace(policyId, config))
+    };
+  }
 
-  const toPolicyResponse = (stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse => ({
-    inputs: (stored?.inputs ?? []).map(({ id, connectionId, subject }) => ({ id, connectionId, subject })),
-    rules: (stored?.rules ?? []).map((rule) => ({
-      id: rule.id,
-      name: rule.name,
-      conditions: rule.conditions.map(
-        ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds }) => ({
-          id,
-          connectionId,
-          subject,
-          constraint,
-          values,
-          prompt,
-          contextConnectionIds
-        })
-      )
-    }))
-  });
+  // eslint-disable-next-line class-methods-use-this
+  toPolicyResponse(stored?: TStoredAutoApproval): TAutoApprovalPolicyResponse {
+    return {
+      inputs: (stored?.inputs ?? []).map(({ id, connectionId, subject }) => ({ id, connectionId, subject })),
+      rules: (stored?.rules ?? []).map((rule) => ({
+        id: rule.id,
+        name: rule.name,
+        conditions: rule.conditions.map(
+          ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds }) => ({
+            id,
+            connectionId,
+            subject,
+            constraint,
+            values,
+            prompt,
+            contextConnectionIds
+          })
+        )
+      }))
+    };
+  }
 
-  const hasRuleWithoutInputs = (stored?: TStoredAutoApproval) =>
-    Boolean(
+  // eslint-disable-next-line class-methods-use-this
+  hasRuleWithoutInputs(stored?: TStoredAutoApproval): boolean {
+    return Boolean(
       stored?.rules.some(
         (rule) => rule.conditions.length > 0 && rule.conditions.every((condition) => !condition.inputId)
       )
     );
+  }
 
   // True when a requester has to fill in every request form field, because each rule that reads one reads all of them
-  const areInputsRequiredTogether = (stored?: TStoredAutoApproval) => {
+  // eslint-disable-next-line class-methods-use-this
+  areInputsRequiredTogether(stored?: TStoredAutoApproval) {
     if (!stored?.inputs.length) return false;
     const inputRules = stored.rules
       .map((rule) => new Set(rule.conditions.flatMap((condition) => (condition.inputId ? [condition.inputId] : []))))
@@ -677,20 +810,18 @@ export const autoApprovalServiceFactory = ({
     return (
       inputRules.length > 0 && inputRules.every((inputIds) => stored.inputs.every((input) => inputIds.has(input.id)))
     );
-  };
+  }
 
   // The inputs a request form shows for a policy, labelled by the provider
-  const getInputDetails = async (stored: TStoredAutoApproval | undefined) => {
+  async getInputDetails(stored: TStoredAutoApproval | undefined) {
     if (!stored?.inputs.length) return [];
 
-    const connections = await connectionAccessService.findByIds(stored.inputs.map((input) => input.connectionId));
+    const connections = await this.connectionAccessService.findByIds(stored.inputs.map((input) => input.connectionId));
     const connectionById = new Map(connections.map((connection) => [connection.id, connection]));
 
     return stored.inputs.flatMap((input) => {
       const connection = connectionById.get(input.connectionId);
-      const definition = connection
-        ? getAutoApprovalProvider(connection.app)?.subjects[input.subject]?.input
-        : undefined;
+      const definition = connection ? this.provider(connection.app)?.subjects[input.subject]?.input : undefined;
       if (!connection || !definition) return [];
       return [
         {
@@ -702,10 +833,10 @@ export const autoApprovalServiceFactory = ({
         }
       ];
     });
-  };
+  }
 
   // Rejects a malformed value up front with the provider's format message, before anything is created
-  const parseInputValues = async ({
+  async parseInputValues({
     stored,
     values,
     orgId,
@@ -715,7 +846,7 @@ export const autoApprovalServiceFactory = ({
     values: TAutoApprovalInputValue[];
     orgId: string;
     projectId: string;
-  }): Promise<TParsedAutoApprovalInput[]> => {
+  }): Promise<TParsedAutoApprovalInput[]> {
     const provided = values.filter((entry) => entry.value.trim());
     if (!provided.length) return [];
 
@@ -728,21 +859,21 @@ export const autoApprovalServiceFactory = ({
         (candidate) => candidate.connectionId === entry.connectionId && candidate.subject === entry.subject
       );
       if (!input) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `This approval policy doesn't ask for '${entry.subject}' from connection '${entry.connectionId}'`
         });
       }
       if (seen.has(key)) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message: `'${entry.subject}' from connection '${entry.connectionId}' was provided more than once`
         });
       }
       seen.add(key);
 
-      const connection = await $loadConnection({ connectionId: entry.connectionId, orgId, projectId });
-      const definition = connection ? getAutoApprovalProvider(connection.app)?.subjects[entry.subject]?.input : null;
+      const connection = await this.loadConnection({ connectionId: entry.connectionId, orgId, projectId });
+      const definition = connection ? this.provider(connection.app)?.subjects[entry.subject]?.input : null;
       if (!connection || !definition) {
-        throw new BadRequestError({
+        throw new RuleViolationError({
           message:
             "The connection behind this request form field is no longer available. Ask an admin to update the approval policy."
         });
@@ -761,10 +892,10 @@ export const autoApprovalServiceFactory = ({
     }
 
     return parsed;
-  };
+  }
 
   // Network calls happen here, so callers must not hold a transaction open around it
-  const evaluate = async ({
+  async evaluate({
     stored,
     parsedInputs,
     isRecordUsed,
@@ -772,7 +903,7 @@ export const autoApprovalServiceFactory = ({
     projectId,
     requesterId,
     ctx,
-    tx
+    readFrom
   }: {
     stored: TStoredAutoApproval;
     parsedInputs: TParsedAutoApprovalInput[];
@@ -788,8 +919,9 @@ export const autoApprovalServiceFactory = ({
     // The requesting user, whom the requester checks look up
     requesterId: string;
     ctx: TAutoApprovalContext;
-    tx?: Knex;
-  }): Promise<TAutoApprovalEvidence> => {
+    // Primary when the caller must see what it just wrote
+    readFrom?: ReadFrom;
+  }): Promise<TAutoApprovalEvidence> {
     const targets = new Map<
       string,
       {
@@ -821,7 +953,7 @@ export const autoApprovalServiceFactory = ({
     const loadConnection = (connectionId: string) => {
       let connection = connections.get(connectionId);
       if (!connection) {
-        connection = $loadConnection({ connectionId, orgId, projectId, tx }).catch((error) => {
+        connection = this.loadConnection({ connectionId, orgId, projectId, readFrom }).catch((error) => {
           logger.error(error, `Failed to load auto-approval connection [connectionId=${connectionId}]`);
           return null;
         });
@@ -834,9 +966,7 @@ export const autoApprovalServiceFactory = ({
       [...targets.entries()].map(
         async ([key, target]): Promise<[string, TResolvedAutoApprovalSubject & typeof target]> => {
           const connection = await loadConnection(target.connectionId);
-          const definition = connection
-            ? (getAutoApprovalProvider(connection.app)?.subjects[target.subject] ?? null)
-            : null;
+          const definition = connection ? (this.provider(connection.app)?.subjects[target.subject] ?? null) : null;
           const label = definition?.label ?? target.subject;
 
           if (!connection || !definition) {
@@ -879,7 +1009,7 @@ export const autoApprovalServiceFactory = ({
                   Object.fromEntries(
                     [...target.valuesByConstraint].map(([constraintId, values]) => [constraintId, [...values]])
                   ),
-                  { ...providerDeps, signal }
+                  { ...this.providerDeps, signal }
                 ),
               RESOLVE_TIMEOUT_MS,
               `${getAppName(connection.app)} didn't respond in time`
@@ -941,7 +1071,7 @@ export const autoApprovalServiceFactory = ({
         inputId: null,
         label: REQUESTER_CHECKS.label,
         definition: REQUESTER_CHECKS,
-        ...(await $resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks, tx }))
+        ...(await this.resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks, readFrom }))
       });
     }
     if (ctx.device && stored.rules.some((rule) => rule.conditions.some(isDevicePostureCondition))) {
@@ -991,7 +1121,7 @@ export const autoApprovalServiceFactory = ({
         }))
       );
 
-      return aiService.runJudge({
+      return this.aiJudge().runJudge({
         orgId,
         instructions: condition.prompt ?? "",
         request: {
@@ -1005,13 +1135,14 @@ export const autoApprovalServiceFactory = ({
         },
         tools: buildAppConnectionAiTools(
           [...(contextConnections as TAppConnection[]), ...inputConnections],
-          providerDeps
+          this.providerDeps
         ),
         deadline: aiDeadline
       });
     };
 
-    const deterministic = evaluateAutoApprovalRules(stored.rules, resolved, ctx);
+    const judgeDevice = this.legacyPorts.get().devicePostureJudge;
+    const deterministic = evaluateAutoApprovalRules(stored.rules, resolved, ctx, judgeDevice);
     const aiResults = new Map<string, TAiConditionResult>();
     // Rules with AI checks can't pass yet, so this is a rule without AI, and the model isn't called for nothing
     let isApproved = Boolean(deterministic.approvedByRuleId);
@@ -1066,7 +1197,7 @@ export const autoApprovalServiceFactory = ({
       }
     }
 
-    const { rules, approvedByRuleId } = evaluateAutoApprovalRules(stored.rules, resolved, ctx, aiResults);
+    const { rules, approvedByRuleId } = evaluateAutoApprovalRules(stored.rules, resolved, ctx, judgeDevice, aiResults);
 
     return {
       version: 1,
@@ -1082,9 +1213,9 @@ export const autoApprovalServiceFactory = ({
       })),
       rules
     };
-  };
+  }
 
-  const getCatalog = async ({
+  async getCatalog({
     projectId,
     actor,
     policyType,
@@ -1095,30 +1226,30 @@ export const autoApprovalServiceFactory = ({
     policyType: ApprovalPolicyType;
     // Leaving it out lists every provider and condition in the registry
     availability?: TAutoApprovalAvailability;
-  }) => {
+  }) {
     // Someone who manages a policy without rights to the project's own connections still sees the org's
-    const listConnections = async (app: (typeof AUTO_APPROVAL_APPS)[number]) => {
+    const listConnections = async (app: AppConnectionProvider) => {
       try {
-        return await connectionAccessService.listAvailable(app, actor, projectId);
+        return await this.connectionAccessService.listAvailable(app, actor, projectId);
       } catch (error) {
         if (error instanceof PermissionDeniedError && error.denial) {
-          return connectionAccessService.listAvailable(app, actor);
+          return this.connectionAccessService.listAvailable(app, actor);
         }
         throw error;
       }
     };
 
-    const apps = [...new Set([...AUTO_APPROVAL_APPS, ...AI_CONTEXT_APPS])];
+    const apps = [...new Set([...this.apps, ...AI_CONTEXT_APPS])];
     const [listed, aiModel] = await Promise.all([
       Promise.all(apps.map(async (app) => [app, await listConnections(app)] as const)),
-      aiService.getOrgAiModel(actor.org.id)
+      this.aiJudge().getOrgAiModel(actor.org.id)
     ]);
     const connectionsByApp = new Map(listed);
 
     return {
-      apps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability),
-      fieldApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_FIELD_APPS, availability),
-      requesterApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_REQUESTER_APPS, availability),
+      apps: filterAvailableAutoApprovalApps(this.apps, availability),
+      fieldApps: filterAvailableAutoApprovalApps(this.fieldApps, availability),
+      requesterApps: filterAvailableAutoApprovalApps(this.requesterApps, availability),
       ai: {
         model: isAutoApprovalAiAvailable(availability) ? (aiModel?.model ?? null) : null,
         contextApps: AI_CONTEXT_APPS,
@@ -1129,16 +1260,16 @@ export const autoApprovalServiceFactory = ({
           tools: listAppConnectionAiTools(connection.app)
         }))
       },
-      connections: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability)
+      connections: filterAvailableAutoApprovalApps(this.apps, availability)
         .flatMap((app) => connectionsByApp.get(app) ?? [])
         .flatMap((connection) => {
-          const subjects = getCatalogSubjects(connection.app, policyType, availability);
+          const subjects = getCatalogSubjects(this.registry, connection.app, policyType, availability);
           return subjects.length ? [{ id: connection.id, name: connection.name, app: connection.app, subjects }] : [];
         })
     };
-  };
+  }
 
-  const listOptions = async ({
+  async listOptions({
     projectId,
     actor,
     connectionId,
@@ -1160,16 +1291,16 @@ export const autoApprovalServiceFactory = ({
     siblings: Record<string, string[]>;
     selected: string[];
     availability?: TAutoApprovalAvailability;
-  }) => {
-    const connection = await connectionAccessService.connectForProject(
-      AUTO_APPROVAL_APPS,
+  }) {
+    const connection = await this.connectionAccessService.connectForProject(
+      this.apps,
       { connectionId, projectId },
       actor
     );
 
-    const constraint = getAutoApprovalProvider(connection.app)?.subjects[subjectId]?.constraints[constraintId];
+    const constraint = this.provider(connection.app)?.subjects[subjectId]?.constraints[constraintId];
     if (!constraint) {
-      throw new BadRequestError({
+      throw new RuleViolationError({
         message: `${getAppName(connection.app)} has no '${constraintId}' check on '${subjectId}'`
       });
     }
@@ -1186,22 +1317,8 @@ export const autoApprovalServiceFactory = ({
       options: await constraint.listOptions(
         connection,
         { search: search?.trim() || undefined, siblings, selected },
-        providerDeps
+        this.providerDeps
       )
     };
-  };
-
-  return {
-    validateConfig,
-    replaceConfig,
-    findByPolicyIds,
-    toPolicyResponse,
-    hasRuleWithoutInputs,
-    areInputsRequiredTogether,
-    getInputDetails,
-    parseInputValues,
-    evaluate,
-    getCatalog,
-    listOptions
-  };
-};
+  }
+}

@@ -5,6 +5,7 @@ import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
+import type { TStoredAutoApproval } from "@app/domains/platform/approvals/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -427,6 +428,13 @@ const buildService = ({
     },
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
+      // Reads in a transaction go to findByPolicyIds with the transaction as a second argument.
+      within(tx: unknown) {
+        return {
+          findByPolicyIds: (policyIds: string[]) =>
+            this.findByPolicyIds(policyIds, tx) as Promise<Map<string, TStoredAutoApproval>>
+        };
+      },
       hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
       areInputsRequiredTogether: vi.fn().mockReturnValue(false),
       getInputDetails: vi.fn().mockResolvedValue([TICKET_INPUT_DETAILS]),
@@ -1479,7 +1487,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
         orgId: "org-1",
         projectId: "project-1",
         requesterId: "user-1",
-        tx: PRIMARY,
+        readFrom: ReadFrom.Primary,
         ctx: {
           requester: { email: null },
           request: {

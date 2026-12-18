@@ -4,17 +4,15 @@ import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
 import {
   TApprovalLifecycleService,
   TApprovalPolicyService,
+  TAutoApprovalConfig,
+  TAutoApprovalPolicyResponse,
+  TAutoApprovalService,
   TDelegatedApprovalPolicyInput
 } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
 import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import {
-  TAutoApprovalConfig,
-  TAutoApprovalPolicyResponse
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -143,10 +141,8 @@ export type TSecretChangePolicyMethods = {
     dto: TGetBoardSapDTO
   ) => Promise<(Omit<TSecretChangePolicy, "autoApproval"> & { hasAutoApproval: boolean }) | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
-  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
-  listAutoApprovalOptions: (
-    dto: TListSapAutoApprovalOptionsDTO
-  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
+  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalService["getCatalog"]>;
+  listAutoApprovalOptions: (dto: TListSapAutoApprovalOptionsDTO) => ReturnType<TAutoApprovalService["listOptions"]>;
 };
 
 export type TSecretChangePolicyServiceFactoryDep = {
@@ -165,7 +161,7 @@ export type TSecretChangePolicyServiceFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   autoApprovalService: Pick<
-    TAutoApprovalServiceFactory,
-    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
+    TAutoApprovalService,
+    "validateConfig" | "within" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
   >;
 };

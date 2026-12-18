@@ -8,11 +8,14 @@ import {
   TSecretApprovalRequestsSecretsV2Insert,
   TSecretFolders
 } from "@app/db/schemas";
-import type {
+import {
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TApprovalReads,
-  TApprovalRevisableReviewService
+  TApprovalRevisableReviewService,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TAutoApprovalService
 } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -29,11 +32,6 @@ import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/type
 import { TQueueServiceFactory } from "@app/queue";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import {
-  TAutoApprovalInputValue,
-  TAutoApprovalOutcome
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -293,7 +291,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     autoApproval?: TAutoApprovalOutcome;
     canSubmitAutoApproval: boolean;
     hasFailedAutoApproval: boolean;
-    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
+    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalService["getInputDetails"]>>;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -367,8 +365,9 @@ export type TSecretChangeRequestServiceFactoryDep = {
     "findSecretChangePolicyById" | "getSecretApprovalPolicy"
   >;
   autoApprovalService: Pick<
-    TAutoApprovalServiceFactory,
+    TAutoApprovalService,
     | "findByPolicyIds"
+    | "within"
     | "hasRuleWithoutInputs"
     | "areInputsRequiredTogether"
     | "getInputDetails"

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { ApprovalPolicy } from "../../models/approval-policy";
+import { AUTO_APPROVAL_UNUSED_CONSTRAINT, TAutoApprovalEvidence } from "../../models/auto-approval-types";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
@@ -11,14 +12,48 @@ import {
 } from "../../models/enums";
 import { groupApprover, step, userApprover } from "../../testing/approvals-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
-import { TAutoApprovalEvidence } from "../dependencies";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
 
+// The approving rule checks the Jira ticket wasn't used before, so an approval claims it.
 const evidence = (approvedByRuleId: string | null, stableId = "PROJ-1"): TAutoApprovalEvidence => ({
+  version: 1,
+  evaluatedAt: NOW.toISOString(),
   approvedByRuleId,
-  inputs: [{ connectionId: "jira-connection", subject: "jira-ticket", stableId, id: stableId, label: "Jira ticket" }],
-  rules: []
+  inputs: [
+    {
+      inputId: "input-1",
+      connectionId: "jira-connection",
+      subject: "jira-ticket",
+      stableId,
+      id: stableId,
+      label: "Jira ticket",
+      value: stableId,
+      url: null
+    }
+  ],
+  subjects: [],
+  rules: approvedByRuleId
+    ? [
+        {
+          id: approvedByRuleId,
+          name: "Approved tickets",
+          passed: true,
+          conditions: [
+            {
+              id: "condition-1",
+              connectionId: "jira-connection",
+              subject: "jira-ticket",
+              constraint: AUTO_APPROVAL_UNUSED_CONSTRAINT,
+              values: [],
+              description: "",
+              passed: true,
+              reason: null
+            }
+          ]
+        }
+      ]
+    : []
 });
 
 const setup = async (approvers = [userApprover(randomUUID())], requiredApprovals = 1) => {

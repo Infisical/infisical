@@ -1,28 +1,27 @@
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import type { TDevicePostureFacts } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
-import type { TPamDevicePosturePolicy } from "@app/ee/services/pam-device-posture/pam-device-posture-schemas";
-import { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import type { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
 
-import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";
-import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./providers/jira-auto-approval-constants";
-import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./providers/linear-auto-approval-constants";
+import { ApprovalPolicyType, AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT, AutoApprovalBuiltInSubject } from "./enums";
+import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
+
+export { AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT };
 
 // Conditions on the requester's own account in a service carry this subject and no input
-export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
+export const AUTO_APPROVAL_REQUESTER_SUBJECT = AutoApprovalBuiltInSubject.Requester;
 
 // The check on the requester's own Infisical user and groups, which carries the requester subject and no connection
 export const AUTO_APPROVAL_REQUESTER_CONSTRAINT = "is-one-of";
 
-export const AUTO_APPROVAL_AI_SUBJECT = "ai";
+export const AUTO_APPROVAL_AI_SUBJECT = AutoApprovalBuiltInSubject.Ai;
 export const AUTO_APPROVAL_AI_SUBJECT_LABEL = "AI";
 export const AUTO_APPROVAL_AI_CONSTRAINT = "approves";
 export const AUTO_APPROVAL_AI_CONSTRAINT_LABEL = "approves the request";
 
-export const AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT = "device-posture";
+export const AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT = AutoApprovalBuiltInSubject.DevicePosture;
 export const AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL = "Device";
-export const AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT = "passes";
 export const AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL = "passes the posture checks";
 
 export enum AutoApprovalConstraintValue {
@@ -50,13 +49,22 @@ export type TAutoApprovalContext = {
   request?: Omit<TAiRequestContext, "inputs">;
   changeRequestedAt?: Date | null;
   // The device check the requester attached, with the account's device posture policy to judge it by
-  device?: {
-    verificationId: string;
-    serialNumber: string;
-    facts: TDevicePostureFacts;
-    policy: TPamDevicePosturePolicy;
-  } | null;
+  device?: TAutoApprovalDeviceCheck | null;
 };
+
+// The resource owns the device's facts and its policy, so both stay opaque here
+export type TAutoApprovalDeviceCheck = {
+  verificationId: string;
+  serialNumber: string;
+  facts: unknown;
+  policy: unknown;
+};
+
+// Judges a device's facts against its policy. The resource that supplies the device owns the rules.
+export type TDevicePostureJudge = (
+  policy: unknown,
+  facts: unknown
+) => { checks: { provider: string; label: string; passed: boolean; detail: string }[]; error: string | null };
 
 export type TAutoApprovalTestResult = { pass: boolean; reason?: string };
 
@@ -86,7 +94,7 @@ export type TAutoApprovalRequiredCheck = { constraint: string; name: string; rea
 export type TAutoApprovalSubjectInput<TConn> = {
   label: string;
   placeholder: string;
-  // Throws a BadRequestError naming the expected format, or the site the value should point at
+  // Throws a RuleViolationError naming the expected format, or the site the value should point at
   parse: (userInput: string, conn: TConn) => string;
   getUrl?: (id: string, conn: TConn) => string;
 };
@@ -95,7 +103,7 @@ export type TAutoApprovalSubject<TConn, TFacts> = {
   label: string;
   input: TAutoApprovalSubjectInput<TConn> | null;
   // Fetches the subject once per request, limited to what the constraints in use need. id is null for
-  // the requester, who is found through ctx. Throws a BadRequestError whose message is the reason shown.
+  // the requester, who is found through ctx. Throws a RuleViolationError whose message is the reason shown.
   resolve: (
     conn: TConn,
     id: string | null,
@@ -114,6 +122,9 @@ export type TAutoApprovalProvider<TConn = unknown> = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   subjects: Record<string, TAutoApprovalSubject<TConn, any>>;
 };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type TAutoApprovalProviderRegistry = Partial<Record<AppConnectionProvider, TAutoApprovalProvider<any>>>;
 
 export type TAutoApprovalInputConfig = { connectionId: string; subject: string };
 

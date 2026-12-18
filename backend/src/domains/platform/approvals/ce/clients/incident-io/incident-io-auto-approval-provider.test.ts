@@ -1,10 +1,10 @@
 import { AxiosError, AxiosResponse } from "axios";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { IncidentIoClient, TIncidentIoScheduleEntry } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 
-import { AUTO_APPROVAL_REQUESTER_SUBJECT, TAutoApprovalContext } from "../auto-approval-types";
-import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
+import { AUTO_APPROVAL_REQUESTER_SUBJECT, TAutoApprovalContext } from "../../models/auto-approval-types";
+import { IncidentIoRequesterConstraint } from "../../models/incident-io-auto-approval-constants";
 import { INCIDENT_IO_AUTO_APPROVAL_PROVIDER, TIncidentIoRequesterFacts } from "./incident-io-auto-approval-provider";
 
 const listSchedules = vi.spyOn(IncidentIoClient.prototype, "listSchedules");
@@ -73,7 +73,9 @@ describe("incident.io on-call check", () => {
   });
 
   test("fails a requester who has no email to match", async () => {
-    await expect(evaluate(["Primary"], ["Primary"], { requester: { email: null } })).rejects.toThrow(BadRequestError);
+    await expect(evaluate(["Primary"], ["Primary"], { requester: { email: null } })).rejects.toThrow(
+      RuleViolationError
+    );
   });
 
   test("a schedule ID names only that schedule, even if another schedule is named like it", async () => {

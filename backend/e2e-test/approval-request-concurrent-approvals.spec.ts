@@ -14,15 +14,21 @@ import {
   TApprovalActor
 } from "@app/domains/platform/approvals/ce/module";
 import { FakeApprovalNotifier } from "@app/domains/platform/approvals/ce/testing/fake-approval-notifier";
+import { FakeApprovalSlackDecisionPorts } from "@app/domains/platform/approvals/ce/testing/fake-approval-slack-decision-ports";
 import { FakeApprovalType } from "@app/domains/platform/approvals/ce/testing/fake-approval-type";
 import { FakeApproverDirectory } from "@app/domains/platform/approvals/ce/testing/fake-approver-directory";
-import { FakeAutoApprovalEngine } from "@app/domains/platform/approvals/ce/testing/fake-auto-approval-engine";
+import { FakeAutoApprovalService } from "@app/domains/platform/approvals/ce/testing/fake-auto-approval-service";
 import { FakeDelegatedApprovalLegacyPorts } from "@app/domains/platform/approvals/ce/testing/fake-delegated-approval-legacy-ports";
 import { FakeDelegatedConnections } from "@app/domains/platform/approvals/ce/testing/fake-delegated-connections";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
+import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
@@ -108,12 +114,27 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     userService: directory.userService,
     projectsService: new FakeProjectsService(),
     connectionAccessService: new FakeDelegatedConnections(),
-    kmsDataKeyService: new FakeKmsCore().kmsDataKeyService
+    gatewayConnectionService: new FakeGatewayConnectionService(),
+    gatewayRoutingService: new FakeGatewayRoutingService(),
+    kmsDataKeyService: new FakeKmsCore().kmsDataKeyService,
+    organizationsService: new FakeOrganizationsService(),
+    workflowIntegrationService: new FakeWorkflowIntegrationService(),
+    chatDeliveryService: new FakeChatDeliveryService(),
+    alertProviderRegistry: { get: () => undefined, messageClosingKeys: () => new Set<string>() },
+    blocklist: { findBlock: () => null },
+    autoApprovalService: new FakeAutoApprovalService()
   });
   approvals.registerLegacyPorts({
-    autoApprovalEngine: new FakeAutoApprovalEngine(),
+    aiJudge: {
+      getOrgAiModel: async () => null,
+      runJudge: async () => {
+        throw new Error("No AI judge in this test");
+      }
+    },
+    devicePostureJudge: () => ({ checks: [], error: "No device posture judge in this test" }),
     notifier,
-    delegatedApproval: new FakeDelegatedApprovalLegacyPorts()
+    delegatedApproval: new FakeDelegatedApprovalLegacyPorts(),
+    slackDecisions: new FakeApprovalSlackDecisionPorts()
   });
   approvals.registerType(type);
   approvals.start();

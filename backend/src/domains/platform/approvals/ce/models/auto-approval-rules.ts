@@ -1,8 +1,6 @@
-import { evaluateDevicePosture } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import type { TAiJudgeResult } from "@app/services/ai/ai-types";
 
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -23,8 +21,10 @@ import {
   TAutoApprovalOutcome,
   TAutoApprovalSubject,
   TAutoApprovalTestResult,
+  TDevicePostureJudge,
   TStoredAutoApproval
 } from "./auto-approval-types";
+import { ApprovalPolicyType } from "./enums";
 
 export const getAutoApprovalSubjectKey = (condition: { inputId: string | null; connectionId: string | null }) =>
   condition.inputId ?? `${AUTO_APPROVAL_REQUESTER_SUBJECT}:${condition.connectionId}`;
@@ -64,14 +64,17 @@ export const isAutoApprovalAiAvailable = (availability: TAutoApprovalAvailabilit
 export const isDevicePostureCondition = (condition: { subject: string }) =>
   condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT;
 
-const evaluateDevicePostureCondition = (ctx: TAutoApprovalContext): { passed: boolean; reason: string | null } => {
+const evaluateDevicePostureCondition = (
+  ctx: TAutoApprovalContext,
+  judgeDevice: TDevicePostureJudge
+): { passed: boolean; reason: string | null } => {
   if (!ctx.device) {
     return {
       passed: false,
       reason: "The request has no passed device check. Only accounts whose template requires device posture can pass"
     };
   }
-  const result = evaluateDevicePosture(ctx.device.policy, ctx.device.facts);
+  const result = judgeDevice(ctx.device.policy, ctx.device.facts);
   if (result.error) return { passed: false, reason: result.error };
   const failed = result.checks.find((check) => !check.passed);
   return failed
@@ -97,7 +100,7 @@ export const createOptionsErrorWrapper =
     try {
       return await fetch();
     } catch (error) {
-      throw new BadRequestError({ message: `Couldn't load ${what} from ${appName}: ${getErrorMessage(error)}` });
+      throw new RuleViolationError({ message: `Couldn't load ${what} from ${appName}: ${getErrorMessage(error)}` });
     }
   };
 
@@ -180,6 +183,7 @@ export const evaluateAutoApprovalRules = (
   rules: TStoredAutoApproval["rules"],
   subjects: Map<string, TResolvedAutoApprovalSubject>,
   ctx: TAutoApprovalContext,
+  judgeDevice: TDevicePostureJudge,
   aiResults: Map<string, TAiConditionResult> = new Map()
 ): Pick<TAutoApprovalEvidence, "rules" | "approvedByRuleId"> => {
   const evaluated = rules.map((rule) => {
@@ -215,7 +219,7 @@ export const evaluateAutoApprovalRules = (
             AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL,
             []
           ),
-          ...evaluateDevicePostureCondition(ctx)
+          ...evaluateDevicePostureCondition(ctx, judgeDevice)
         };
       }
 
@@ -356,4 +360,19 @@ export const getClosestFailedRule = (evidence: Pick<TAutoApprovalEvidence, "rule
     ruleName: closest.rule.name,
     reason: failedCondition ? (failedCondition.reason ?? failedCondition.description) : null
   };
+};
+
+// The inputs an approval by this evidence claims: those a not-used-before condition of the approving rule checked.
+export const getClaimedAutoApprovalRecords = (
+  evidence: Pick<TAutoApprovalEvidence, "rules" | "inputs" | "approvedByRuleId">
+) => {
+  const rule = evidence.rules.find((candidate) => candidate.id === evidence.approvedByRuleId);
+  return evidence.inputs.filter((input) =>
+    rule?.conditions.some(
+      (condition) =>
+        condition.constraint === AUTO_APPROVAL_UNUSED_CONSTRAINT &&
+        condition.connectionId === input.connectionId &&
+        condition.subject === input.subject
+    )
+  );
 };

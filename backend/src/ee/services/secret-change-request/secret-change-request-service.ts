@@ -3,7 +3,14 @@ import { Knex } from "knex";
 import { AccessScope, ProjectMembershipRole, TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import type { TApprovalRequestView, TReviewShortfall } from "@app/domains/platform/approvals/ce/module";
+import {
+  TApprovalRequestView,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  toAutoApprovalOutcome,
+  TReviewShortfall,
+  TStoredAutoApproval
+} from "@app/domains/platform/approvals/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
@@ -24,12 +31,6 @@ import {
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
 import { isEligibleStepApprover } from "@app/services/approval-policy/approval-request-fns";
-import { toAutoApprovalOutcome } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
-import {
-  TAutoApprovalInputValue,
-  TAutoApprovalOutcome,
-  TStoredAutoApproval
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { assertSecretValuesWithinSizeLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { SecretOperations } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
@@ -900,7 +901,7 @@ export const secretChangeRequestServiceFactory = ({
       orgId,
       projectId,
       requesterId,
-      tx: db,
+      readFrom: db ? ReadFrom.Primary : undefined,
       ctx: {
         requester: { email: requesterEmail },
         request: {
@@ -929,7 +930,7 @@ export const secretChangeRequestServiceFactory = ({
       if (blocker) throw new BadRequestError({ message: blocker });
 
       if (evidence.approvedByRuleId) {
-        const current = (await autoApprovalService.findByPolicyIds([policy.id], tx)).get(policy.id);
+        const current = (await autoApprovalService.within(sealed).findByPolicyIds([policy.id])).get(policy.id);
         if (!current?.rules.some((rule) => rule.id === evidence.approvedByRuleId)) {
           throw new BadRequestError({
             message: `The auto-approval rules of secret approval policy '${policy.name}' changed while this request was being checked. Submit it again.`

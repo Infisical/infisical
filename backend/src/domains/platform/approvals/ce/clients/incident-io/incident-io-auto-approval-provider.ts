@@ -1,5 +1,6 @@
 import RE2 from "re2";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
   IncidentIoClient,
@@ -7,15 +8,14 @@ import {
   TIncidentIoConnection,
   TIncidentIoSchedule
 } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 
-import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
+import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../../models/auto-approval-rules";
 import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   TAutoApprovalProvider
-} from "../auto-approval-types";
-import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
+} from "../../models/auto-approval-types";
+import { IncidentIoRequesterConstraint } from "../../models/incident-io-auto-approval-constants";
 
 export type TIncidentIoRequesterFacts = {
   // Only the schedules the policy's rules name
@@ -57,7 +57,7 @@ const readSchedules = async (conn: TIncidentIoConnection, signal?: AbortSignal) 
   try {
     return await new IncidentIoClient(conn).listSchedules(signal);
   } catch (error) {
-    throw new BadRequestError({
+    throw new RuleViolationError({
       message: `Couldn't read schedules from incident.io: ${incidentIoErrorMessage(error)}`
     });
   }
@@ -74,7 +74,8 @@ export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncident
         if (!values.length) return { schedules: [], ambiguousNames: [] };
 
         const email = ctx.requester.email?.trim().toLowerCase();
-        if (!email) throw new BadRequestError({ message: "The requester has no email address to find in incident.io" });
+        if (!email)
+          throw new RuleViolationError({ message: "The requester has no email address to find in incident.io" });
 
         const all = await readSchedules(conn, deps.signal);
         const counts = countByName(all);

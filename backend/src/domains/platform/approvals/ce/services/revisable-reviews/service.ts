@@ -9,10 +9,12 @@ import {
   TOpenApprovalRequestInput,
   TReviewShortfall
 } from "../../models/approval-request";
+import { getClaimedAutoApprovalRecords } from "../../models/auto-approval-rules";
+import { TAutoApprovalEvidence } from "../../models/auto-approval-types";
 import { ApproverType, ApprovalRequestApprovalDecision } from "../../models/enums";
 import { TStepDecisionRecord } from "../../models/request-step";
 import { Requester } from "../../models/requester";
-import { TApprovalsStores, TAutoApprovalEvidence, TLinkedRecord } from "../dependencies";
+import { TApprovalsStores, TLinkedRecord } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
 
 export type TOpenRevisableRequestInput = Omit<TOpenApprovalRequestInput, "requester" | "payload"> & {
@@ -107,9 +109,7 @@ export class ApprovalRevisableReviewService implements TApprovalRevisableReviewS
           const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
           if (!request?.policyId) throw new EntityNotFoundError({ message: "Request not found" });
           const { policyId } = request;
-          const claimed = evidence.approvedByRuleId
-            ? this.context.ports.autoApprovalEngine.claimedRecords(evidence)
-            : [];
+          const claimed = evidence.approvedByRuleId ? getClaimedAutoApprovalRecords(evidence) : [];
           if (claimed.length) {
             await stores.locks.linkedRecords(policyId, claimed);
             const used = await Promise.all(

@@ -89,18 +89,31 @@ Requests a delegated approval system (ServiceNow) reviews live in `delegated_app
 - Providers implement `TDelegatedApprovalProvider` under `clients/<name>/` and register in the module's
   `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through `delegatedApprovalProviders`.
 
+## Auto-approval
+
+The engine is `AutoApprovalService` (`services/auto-approval/`): rule validation, the request form fields, the
+catalog and evaluation. Pure rules live in `models/` (`auto-approval-rules.ts`, `auto-approval-types.ts`,
+`auto-approval-requester-checks.ts`), the providers that call Jira, Linear and incident.io in `clients/`, and the API
+schemas in `router/auto-approval-schemas.ts`; legacy code imports all of them from `ce/module`.
+
+- Never change what `evaluate` stores as evidence, or the shape of the catalog, options or outcome: stored evidence
+  is read back by `toAutoApprovalOutcome`, and the frontend builds rules from the catalog.
+- `findByPolicyIds` and `evaluate` read the replica unless told otherwise; a caller that must see what it just wrote
+  passes `readFrom: ReadFrom.Primary` to `evaluate` (secret change requests) or reads through `within(tx)`.
+- Tests pass a fake registry through `autoApprovalProviders`, or a whole fake engine through `autoApprovalService`.
+
 ## Legacy ports
 
-Auto-approval evaluation (`TAutoApprovalEngine`), approval notifications (`TApprovalNotifier`) and what delegated
-approval needs from legacy code (`TDelegatedApprovalLegacyPorts`: dispatch details builders, decision notifiers, the
-project membership check and the platform audit log writer, built in
+The AI judge (`aiJudge`: the organization's model and `runJudge`, with its prompts and tool contract, in
+`services/ai/`), PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), approval notifications
+(`TApprovalNotifier`) and what delegated approval needs from legacy code (`TDelegatedApprovalLegacyPorts`: dispatch
+details builders, decision notifiers, the project membership check and the platform audit log writer, built in
 `services/approval-policy/delegated-approval-legacy-ports.ts`) and what a Slack decision needs from the top level
-(`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live in `services/approval-policy/`, reached
-through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`),
-a declared exception to "a domain never takes legacy services". `start()` refuses to run without them. Their outputs
-(auto-approval outcome, catalog, input details, audit events) cross the module as `unknown`;
-`services/approval-policy/approvals-legacy-shapes.ts` names them again for the routes that return them. Don't widen
-the ports: new behavior goes into the domain.
+(`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live outside
+the domain, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`), a declared
+exception to "a domain never takes legacy services". `start()` refuses to run without them. Audit events cross the
+module as `unknown`; `services/approval-policy/approvals-legacy-shapes.ts` names them again for the routes that log
+them. Don't widen the ports: new behavior goes into the domain.
 
 ## Still outside the module
 

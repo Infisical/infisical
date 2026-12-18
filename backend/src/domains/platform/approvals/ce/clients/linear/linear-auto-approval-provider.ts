@@ -1,3 +1,4 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
   isLinearNotFoundError,
@@ -10,7 +11,6 @@ import {
   TLinearIssue,
   TLinearWorkflowState
 } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
@@ -21,14 +21,14 @@ import {
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
-} from "../auto-approval-fns";
+} from "../../models/auto-approval-rules";
 import {
   AutoApprovalConstraintValue,
   TAutoApprovalContext,
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
-} from "../auto-approval-types";
-import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
+} from "../../models/auto-approval-types";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "../../models/linear-auto-approval-constants";
 
 export type TLinearIssueFacts = {
   // Stays the same when the issue moves to another team and gets a new identifier
@@ -63,7 +63,7 @@ const decodeSegment = (segment: string) => {
 export const parseLinearIssue = (userInput: string, conn: Pick<TLinearConnection, "credentials">) => {
   let trimmed = userInput.trim();
   if (!trimmed || trimmed.length > MAX_ISSUE_INPUT_LENGTH) {
-    throw new BadRequestError({ message: ISSUE_FORMAT_MESSAGE });
+    throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
   }
 
   if (LINEAR_ISSUE_IDENTIFIER_REGEX.test(trimmed.toUpperCase())) return trimmed.toUpperCase();
@@ -73,23 +73,23 @@ export const parseLinearIssue = (userInput: string, conn: Pick<TLinearConnection
   try {
     url = new URL(trimmed);
   } catch {
-    throw new BadRequestError({ message: ISSUE_FORMAT_MESSAGE });
+    throw new RuleViolationError({ message: ISSUE_FORMAT_MESSAGE });
   }
 
   if (url.protocol !== "https:" || url.host.toLowerCase() !== LINEAR_SITE_HOST) {
-    throw new BadRequestError({ message: `That link isn't on ${LINEAR_SITE_HOST}. ${ISSUE_FORMAT_MESSAGE}.` });
+    throw new RuleViolationError({ message: `That link isn't on ${LINEAR_SITE_HOST}. ${ISSUE_FORMAT_MESSAGE}.` });
   }
 
   // Issue links look like https://linear.app/<workspace>/issue/ENG-123/<title>
   const [workspace, kind, identifier] = url.pathname.split("/").filter(Boolean).map(decodeSegment);
   const candidate = identifier?.toUpperCase();
   if (kind !== "issue" || !candidate || !LINEAR_ISSUE_IDENTIFIER_REGEX.test(candidate)) {
-    throw new BadRequestError({ message: `That link doesn't point to a Linear issue. ${ISSUE_FORMAT_MESSAGE}.` });
+    throw new RuleViolationError({ message: `That link doesn't point to a Linear issue. ${ISSUE_FORMAT_MESSAGE}.` });
   }
 
   const { workspaceUrlKey } = conn.credentials;
   if (workspaceUrlKey && workspace.toLowerCase() !== workspaceUrlKey.toLowerCase()) {
-    throw new BadRequestError({
+    throw new RuleViolationError({
       message: `That link is for the Linear workspace ${workspace}, but this Linear connection is for ${workspaceUrlKey}. Link an issue in ${workspaceUrlKey}, or enter just its ID. If the workspace's URL changed, an admin can update the connection's API key to refresh it.`
     });
   }
@@ -235,25 +235,25 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
             : `https://${LINEAR_SITE_HOST}/issue/${encodeURIComponent(id)}`
       },
       resolve: async (conn, id, ctx, valuesByConstraint, deps): Promise<TLinearIssueFacts> => {
-        if (!id) throw new BadRequestError({ message: "No Linear issue was provided" });
+        if (!id) throw new RuleViolationError({ message: "No Linear issue was provided" });
 
         let issue: TLinearIssue;
         try {
           issue = await new LinearClient(conn).getIssue(id, { signal: deps.signal });
         } catch (error) {
           if (isLinearNotFoundError(error)) {
-            throw new BadRequestError({
+            throw new RuleViolationError({
               message: `Linear issue ${id} doesn't exist, or the Linear connection can't see it`
             });
           }
           if (isBadRequestError(error)) throw error;
           logger.warn({ err: error }, `Couldn't read Linear issue [identifier=${id}]`);
-          throw new BadRequestError({ message: `Couldn't read Linear issue ${id}: ${linearErrorMessage(error)}` });
+          throw new RuleViolationError({ message: `Couldn't read Linear issue ${id}: ${linearErrorMessage(error)}` });
         }
 
         const identifier = issue.identifier || id;
-        if (issue.trashed) throw new BadRequestError({ message: `Linear issue ${identifier} is in the trash` });
-        if (issue.archivedAt) throw new BadRequestError({ message: `Linear issue ${identifier} is archived` });
+        if (issue.trashed) throw new RuleViolationError({ message: `Linear issue ${identifier} is in the trash` });
+        if (issue.archivedAt) throw new RuleViolationError({ message: `Linear issue ${identifier} is archived` });
 
         return {
           issueId: issue.id || null,

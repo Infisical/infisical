@@ -11,13 +11,16 @@ import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApproverType,
+  getAutoApprovalSummary,
+  isDevicePostureCondition,
   PolicyManagementAction,
   TApprovalActor,
   TApprovalApprover,
   TApprovalPolicyView,
   TApprovalReads,
   TApprovalRequestView,
-  TApprovalType
+  TApprovalType,
+  TAutoApprovalEvidence
 } from "@app/domains/platform/approvals/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -38,11 +41,6 @@ import { escapeMarkdown } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
-import {
-  getAutoApprovalSummary,
-  isDevicePostureCondition
-} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
-import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import {
   effectivePamAccessDurationMs,
   exceedsPamMaxAccessDuration,

@@ -9,6 +9,7 @@ import type {
 import type { TAlertProviderRegistry } from "@app/domains/platform/alerting/ce/module";
 import type { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
@@ -18,6 +19,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { AUTO_APPROVAL_PROVIDER_REGISTRY } from "./clients/auto-approval-providers";
 import { serviceNowProvider } from "./clients/servicenow/servicenow-fns";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
 import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
@@ -27,8 +29,10 @@ import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
 import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-policy-store";
 import { DelegatedApprovalRequestStore } from "./data-access/delegated-approval-request-store";
+import { TAutoApprovalProviderRegistry } from "./models/auto-approval-types";
 import { DelegatedApprovalPolicyType } from "./models/delegated-enums";
 import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
+import { AutoApprovalService, TAutoApprovalService } from "./services/auto-approval/service";
 import { ApprovalSlackDmResolutionConsumer } from "./services/consumers/approval-slack-dm-resolution-consumer";
 import { DelegatedApprovalDecisionConsumer } from "./services/consumers/delegated-approval-decision-consumer";
 import { DelegatedApprovalDispatchConsumer } from "./services/consumers/delegated-approval-dispatch-consumer";
@@ -96,6 +100,7 @@ export type {
   TApprovalSlackDirectMessage,
   TApprovalsBlocklist,
   TApprovalType,
+  TAutoApprovalAiJudge,
   TAutoApprovalDevice
 } from "./services/dependencies";
 
@@ -125,8 +130,6 @@ export type {
   TApprovalNotifier,
   TApprovalSlackDecisionLegacyPorts,
   TApprovalsLegacyPorts,
-  TAutoApprovalEngine,
-  TAutoApprovalEvidence,
   TDelegatedApprovalDecisionNotifier,
   TDelegatedApprovalDispatchDetails,
   TDelegatedApprovalDispatchDetailsBuilder,
@@ -163,6 +166,40 @@ export {
   DELEGATED_APPROVAL_CALLBACK_TOKEN_MAX_LENGTH
 } from "./services/helpers/delegated-approval-constants";
 
+export {
+  AutoApprovalCatalogSchema,
+  AutoApprovalConfigResponseSchema,
+  AutoApprovalConfigSchema,
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema,
+  AutoApprovalSelectedSchema,
+  AutoApprovalSiblingsSchema
+} from "./router/auto-approval-schemas";
+export {
+  getAutoApprovalSummary,
+  getClosestFailedRule,
+  isDevicePostureCondition,
+  toAutoApprovalOutcome
+} from "./models/auto-approval-rules";
+export { SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY } from "./models/auto-approval-types";
+export type {
+  TAutoApprovalConfig,
+  TAutoApprovalContext,
+  TAutoApprovalEvidence,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TAutoApprovalPolicyResponse,
+  TDevicePostureJudge,
+  TStoredAutoApproval
+} from "./models/auto-approval-types";
+export type {
+  TAutoApprovalCatalog,
+  TAutoApprovalInputDetails,
+  TAutoApprovalService,
+  TAutoApprovalTransaction
+} from "./services/auto-approval/service";
+
 export type TApprovalsDeps = (
   | { db: TDbClient }
   // Tests pass in-memory stores instead.
@@ -173,14 +210,27 @@ export type TApprovalsDeps = (
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg" | "findGroupsByIds">;
   groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">;
-  membershipService: Pick<TMembershipService, "listMembers" | "within" | "findEffectiveOrgMembership">;
+  membershipService: Pick<
+    TMembershipService,
+    "listMembers" | "within" | "findEffectiveOrgMembership" | "findProjectMemberIds"
+  >;
   userService: Pick<TUserService, "listUsersByIds" | "findUser">;
   organizationsService: Pick<TOrganizationsService, "findRootOrgId">;
   projectsService: Pick<TProjectsService, "findProject">;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "connectForProject" | "within" | "assertProviderOnPlan" | "revealMany"
+    | "connectForProject"
+    | "within"
+    | "assertProviderOnPlan"
+    | "revealMany"
+    | "findById"
+    | "findByIds"
+    | "listAvailable"
+    | "reveal"
   >;
+  // Auto-approval providers reach services behind a gateway.
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   // Approver Slack DMs and the clicks on them.
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
@@ -195,6 +245,9 @@ export type TApprovalsDeps = (
   siteUrl?: string;
   // Tests pass fakes for the delegated approval systems.
   delegatedApprovalProviders?: TDelegatedApprovalProviders;
+  // Tests pass fakes for the services auto-approval rules check, or a fake engine.
+  autoApprovalProviders?: TAutoApprovalProviderRegistry;
+  autoApprovalService?: TAutoApprovalService;
   now?: () => Date;
 };
 
@@ -246,6 +299,9 @@ export class ApprovalsModule {
 
   readonly approvalRevisableReviewService: TApprovalRevisableReviewService;
 
+  // A policy's auto-approval rules and their evaluation, for products that store their own policies.
+  readonly autoApprovalService: TAutoApprovalService;
+
   readonly privilegeGrantsDeletedConsumer: TEventConsumer<unknown>;
 
   // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
@@ -278,6 +334,21 @@ export class ApprovalsModule {
 
   constructor(deps: TApprovalsDeps) {
     const { transactionRunner, stores } = "db" in deps ? buildStoreAccess(deps.db) : deps;
+    this.autoApprovalService =
+      deps.autoApprovalService ??
+      new AutoApprovalService(
+        transactionRunner,
+        stores,
+        deps.connectionAccessService,
+        deps.groupService,
+        deps.groupMemberService,
+        deps.membershipService,
+        deps.userService,
+        deps.gatewayConnectionService,
+        deps.gatewayRoutingService,
+        deps.autoApprovalProviders ?? AUTO_APPROVAL_PROVIDER_REGISTRY,
+        this.legacyPorts
+      );
     const context = new ApprovalContext({
       stores,
       registry: this.registry,
@@ -289,6 +360,7 @@ export class ApprovalsModule {
       groupMemberService: deps.groupMemberService,
       membershipService: deps.membershipService,
       userService: deps.userService,
+      autoApprovalService: this.autoApprovalService,
       now: deps.now ?? (() => new Date())
     });
     const decorator = new RequestDecorator(stores, context);

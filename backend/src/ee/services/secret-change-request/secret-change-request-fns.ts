@@ -9,7 +9,12 @@ import {
   TUsers
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import type { TStepDecisionRecord } from "@app/domains/platform/approvals/ce/module";
+import {
+  getAutoApprovalSummary,
+  getClosestFailedRule,
+  TAutoApprovalEvidence,
+  TStepDecisionRecord
+} from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
@@ -27,11 +32,6 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { EnforcementLevel } from "@app/lib/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  getAutoApprovalSummary,
-  getClosestFailedRule
-} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
-import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";

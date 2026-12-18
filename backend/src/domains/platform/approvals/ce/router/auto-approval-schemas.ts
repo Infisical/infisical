@@ -4,7 +4,7 @@ import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/
 import { APPROVAL_POLICY_AUTO_APPROVAL as DOCS } from "@app/lib/api-docs";
 import { slugSchema } from "@app/server/lib/schemas";
 
-import { AutoApprovalConstraintValue } from "./auto-approval-types";
+import { AutoApprovalConstraintValue } from "../models/auto-approval-types";
 
 const IdentifierSchema = slugSchema({ field: "Identifier" });
 

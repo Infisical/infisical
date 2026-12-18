@@ -1,5 +1,6 @@
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { TApproverRecord } from "../../models/approver";
+import { TAutoApprovalPolicyResponse } from "../../models/auto-approval-types";
 import { TPolicyStepRecord } from "../../models/policy-step";
 
 export type TPolicyStepResponse = {
@@ -17,7 +18,7 @@ export const presentPolicyStep = (step: TPolicyStepRecord): TPolicyStepResponse 
   ...(typeof step.notifyApprovers === "boolean" ? { notifyApprovers: step.notifyApprovers } : {})
 });
 
-export const presentPolicy = (policy: ApprovalPolicy, autoApproval: unknown) => {
+export const presentPolicy = (policy: ApprovalPolicy, autoApproval: TAutoApprovalPolicyResponse) => {
   const record = policy.toJSON();
   return { ...record, steps: record.steps.map(presentPolicyStep), autoApproval };
 };

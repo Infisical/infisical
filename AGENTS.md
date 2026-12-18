@@ -234,12 +234,14 @@ and reject don't recheck that yet. Read
 `backend/src/services/certificate-request/AGENTS.md` before changing how an issuance or renewal failure is recorded or
 reported.
 
-Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
-`createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
-provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
-a provider or condition, decide whether secrets management policies may use it and list it in
-`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
-nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
+Auto-approval rules live on the policy and are evaluated once in `createRequest`, outside any transaction, failing
+closed. The engine is the Approvals domain's `autoApprovalService` (`domains/platform/approvals/ce/services/auto-approval/`),
+which code outside the domain reaches through `approvals.autoApprovalService` and the types and schemas `ce/module`
+exports. Another service becomes checkable by adding a provider (`ce/clients/<name>/`) to
+`AUTO_APPROVAL_PROVIDER_REGISTRY` (`ce/clients/auto-approval-providers.ts`), keyed by its App Connection, not by
+per-product code. When you add a provider or condition, decide whether secrets management policies may use it and
+list it in `SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`ce/models/auto-approval-types.ts`), which is listed by
+hand so nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
 update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
 it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
 (project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy

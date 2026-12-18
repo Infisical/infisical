@@ -85,13 +85,21 @@ export class FakeApproverDirectory {
       new Map(groupIds.map((id) => [id, [...(this.groups.get(id)?.members ?? [])]]))
   };
 
-  readonly membershipService: Pick<TMembershipService, "listMembers" | "within" | "findEffectiveOrgMembership"> = {
+  readonly membershipService: Pick<
+    TMembershipService,
+    "listMembers" | "within" | "findEffectiveOrgMembership" | "findProjectMemberIds"
+  > = {
     findEffectiveOrgMembership: async ({ actor, orgId }) => {
       const isActive = this.orgMemberships.get(`${orgId}:${actor.id}`);
       return isActive === undefined ? null : { id: `${orgId}:${actor.id}`, isActive, status: "accepted" };
     },
     listMembers: async () => {
       throw new Error("FakeApproverDirectory.membershipService.listMembers was called but the test did not set it");
+    },
+    findProjectMemberIds: async () => {
+      throw new Error(
+        "FakeApproverDirectory.membershipService.findProjectMemberIds was called but the test did not set it"
+      );
     },
     within: () =>
       ({

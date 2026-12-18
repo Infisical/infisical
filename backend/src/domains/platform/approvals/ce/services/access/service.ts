@@ -4,6 +4,8 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TApprovalGrantRecord } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
+import { toAutoApprovalOutcome } from "../../models/auto-approval-rules";
+import { TAutoApprovalOutcome } from "../../models/auto-approval-types";
 import {
   ApprovalAccessStatus,
   ApprovalAuditAction,
@@ -14,6 +16,7 @@ import {
   ApproverType,
   PolicyManagementAction
 } from "../../models/enums";
+import { TAutoApprovalInputDetails } from "../auto-approval/service";
 import { TApprovalActor, TApprovalApprover, TApprovalRequestView, TApprovalType } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 
@@ -32,7 +35,7 @@ export type TRequestWithGrantState = TApprovalRequestRecord & {
   grantStatus: ApprovalRequestGrantStatus | null;
   isBreakGlass: boolean;
   bypassReason: string | null;
-  autoApproval: unknown;
+  autoApproval: TAutoApprovalOutcome | null;
 };
 
 export type TRosterApprover =
@@ -41,7 +44,7 @@ export type TRosterApprover =
 
 export type TApproverRoster = {
   steps: { requiredApprovals: number; approvers: TRosterApprover[] }[];
-  autoApprovalInputs: unknown[];
+  autoApprovalInputs: TAutoApprovalInputDetails[];
   autoApprovalOnly: boolean;
 };
 
@@ -54,7 +57,7 @@ export type TApprovalAccessService = {
     requiresApproval: boolean;
     hasActiveGrant: boolean;
     constraints?: { accessDuration: { max: unknown } };
-    autoApprovalInputs?: unknown[];
+    autoApprovalInputs?: TAutoApprovalInputDetails[];
   }>;
   getActiveGrant(
     policyType: ApprovalPolicyType,
@@ -149,15 +152,15 @@ export class ApprovalAccessService implements TApprovalAccessService {
   // Whether the policy's auto-approval rules apply to this request, and the inputs its form asks for.
   private async autoApprovalRequestState(type: TApprovalType, projectId: string, policyId: string, data: unknown) {
     const stored = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policyId])).get(policyId);
-    if (!stored?.hasRules) return { applies: false, inputs: [] as unknown[] };
+    if (!stored?.hasRules) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
 
     const allowed = (await type.allowsAutoApproval?.({ projectId, requestData: data })) ?? true;
-    if (!allowed) return { applies: false, inputs: [] as unknown[] };
+    if (!allowed) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
 
     const record = stored.toJSON();
     return {
       applies: true,
-      inputs: record.inputs.length ? await this.context.ports.autoApprovalEngine.getInputDetails(record) : []
+      inputs: record.inputs.length ? await this.context.autoApproval.getInputDetails(record) : []
     };
   }
 
@@ -170,8 +173,6 @@ export class ApprovalAccessService implements TApprovalAccessService {
         .map((grant) => grant.toJSON())
         .flatMap((grant) => (grant.requestId ? [[grant.requestId, grant] as const] : []))
     );
-    const engine = this.context.ports.autoApprovalEngine;
-
     return requests.map((request) => {
       const grant = byRequestId.get(request.id);
       return {
@@ -182,7 +183,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
         grantStatus: grant?.status ?? null,
         isBreakGlass: Boolean(grant?.isBreakGlass),
         bypassReason: grant?.bypassReason ?? null,
-        autoApproval: engine.toOutcome(request)
+        autoApproval: toAutoApprovalOutcome(request)
       };
     });
   }
@@ -314,7 +315,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
 
     const autoApproval = policy
       ? await this.autoApprovalRequestState(type, projectId, policy.id, inputs)
-      : { applies: false, inputs: [] as unknown[] };
+      : { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
     // With no approvers, a request is only granted if a rule approves it when it's submitted.
     const autoApprovalOnly = autoApproval.applies && !steps.some((step) => step.approvers.length > 0);
 

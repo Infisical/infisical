@@ -1,13 +1,13 @@
 import { isUuidV4 } from "@app/lib/validator";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { anyOf } from "./auto-approval-fns";
+import { anyOf } from "./auto-approval-rules";
 import {
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   TAutoApprovalSubject
 } from "./auto-approval-types";
+import { ApproverType } from "./enums";
 
 export type TRequesterCheckFacts = {
   userId: string;

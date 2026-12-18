@@ -11,6 +11,8 @@ import { ApprovalGrant } from "../../models/approval-grant";
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../../models/approval-request";
 import { AutoApprovalConfig } from "../../models/auto-approval-config";
+import { getClaimedAutoApprovalRecords, getClosestFailedRule } from "../../models/auto-approval-rules";
+import { TAutoApprovalEvidence, TAutoApprovalInputValue } from "../../models/auto-approval-types";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -26,8 +28,7 @@ import {
   TApprovalGrantSpec,
   TApprovalGrantView,
   TApprovalsStores,
-  TApprovalType,
-  TAutoApprovalEvidence
+  TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
@@ -47,7 +48,7 @@ export type TCreateRequestInput = {
   // Set by a caller that decides the request in the same breath (break-glass), so approvers are not asked to act on
   // something that is already resolved.
   skipApproverNotification?: boolean;
-  autoApprovalInputs?: unknown[];
+  autoApprovalInputs?: TAutoApprovalInputValue[];
   // Break-glass approves the request itself, so its rules are not evaluated.
   skipAutoApproval?: boolean;
 };
@@ -268,7 +269,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     input: TCreateRequestInput,
     actor: TApprovalActor
   ): Promise<TAutoApprovalEvidence> {
-    const engine = this.context.ports.autoApprovalEngine;
+    const engine = this.context.autoApproval;
     const stored = check.storedAutoApproval!.toJSON();
     const parsedInputs = await engine.parseInputValues({
       stored,
@@ -311,8 +312,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     actor: TApprovalActor
   ): Promise<{ approved: ApprovalRequest; grantId?: string }> {
     const { policy } = check;
-    const engine = this.context.ports.autoApprovalEngine;
-    const claimed = engine.claimedRecords(evidence);
+    const claimed = getClaimedAutoApprovalRecords(evidence);
     const now = this.context.now();
     const request = ApprovalRequestService.openRequest(
       {
@@ -431,7 +431,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     if (check.storedAutoApproval?.hasRules && !input.skipAutoApproval) {
       const fresh = await this.stores.approvalPolicyStore.findById(check.policy.id);
       if (!fresh?.hasApprovers()) {
-        const closest = evidence ? this.context.ports.autoApprovalEngine.closestFailedRule(evidence) : null;
+        const closest = evidence ? getClosestFailedRule(evidence) : null;
         throw new RuleViolationError({
           message: closest
             ? `Request rejected because it didn't pass an auto-approval rule. There are no approvers to review it.${closest.reason ? ` Closest rule "${closest.ruleName}": ${closest.reason}` : ""}`

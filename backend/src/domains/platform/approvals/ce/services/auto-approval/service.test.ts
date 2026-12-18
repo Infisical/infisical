@@ -6,9 +6,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { autoApprovalServiceFactory } from "./auto-approval-service";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
@@ -20,15 +18,19 @@ import {
   SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalAvailability,
   TAutoApprovalConditionConfig,
+  TAutoApprovalProviderRegistry,
   TStoredAutoApproval
-} from "./auto-approval-types";
+} from "../../models/auto-approval-types";
+import { ApprovalPolicyType, ApproverType } from "../../models/enums";
+import { TAutoApprovalAiJudge } from "../dependencies";
+import { AutoApprovalService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("./auto-approval-providers", () => ({
-  AUTO_APPROVAL_APPS: ["jira", "incident-io"],
-  AUTO_APPROVAL_FIELD_APPS: ["jira"],
-  AUTO_APPROVAL_REQUESTER_APPS: ["incident-io"],
-  getAutoApprovalProvider: () => ({
+
+// Jira adds request form fields and incident.io checks the requester.
+const registry: TAutoApprovalProviderRegistry = {
+  [AppConnectionProvider.Jira]: {
+    app: AppConnectionProvider.Jira,
     subjects: {
       "submitted-ticket": {
         label: "Jira ticket",
@@ -62,9 +64,15 @@ vi.mock("./auto-approval-providers", () => ({
             test: () => ({ pass: true })
           }
         }
-      },
+      }
+    }
+  },
+  [AppConnectionProvider.IncidentIo]: {
+    app: AppConnectionProvider.IncidentIo,
+    subjects: {
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
         label: "Requester",
+        input: null,
         resolve: async () => ({ status: "Approved" }),
         constraints: {
           status: {
@@ -76,8 +84,39 @@ vi.mock("./auto-approval-providers", () => ({
         }
       }
     }
-  })
-}));
+  }
+};
+
+const buildService = ({
+  connectionAccessService = {},
+  aiJudge = {},
+  groupService = {},
+  groupMemberService = {},
+  membershipService = {},
+  userService = {}
+}: {
+  connectionAccessService?: object;
+  aiJudge?: object;
+  groupService?: object;
+  groupMemberService?: object;
+  membershipService?: object;
+  userService?: object;
+} = {}) =>
+  new AutoApprovalService(
+    {} as never,
+    {} as never,
+    connectionAccessService as never,
+    groupService as never,
+    groupMemberService as never,
+    membershipService as never,
+    userService as never,
+    {} as never,
+    {} as never,
+    registry,
+    {
+      get: () => ({ aiJudge: aiJudge as TAutoApprovalAiJudge, devicePostureJudge: () => ({ checks: [], error: null }) })
+    }
+  );
 
 type TCondition = TStoredAutoApproval["rules"][number]["conditions"][number];
 
@@ -113,20 +152,13 @@ const judge = (approve: boolean): TAiJudgeResult => ({
 
 const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult>) => {
   const aiService = { getOrgAiModel: vi.fn(), runJudge: vi.fn(runJudge) };
-  const service = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL: {} as never,
+  const incidentIo = (id: string) => ({ id, orgId: "org-1", projectId: null, app: "incident-io", name: "incident.io" });
+  const service = buildService({
     connectionAccessService: {
-      findById: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
-      reveal: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
-      findByIds: vi.fn()
-    } as never,
-    aiService: aiService as never,
-    gatewayConnectionService: {} as never,
-    gatewayRoutingService: {} as never,
-    membershipDAL: {} as never,
-    userDAL: {} as never,
-    groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
+      findById: async (id: string) => incidentIo(id),
+      reveal: async (id: string) => incidentIo(id)
+    },
+    aiJudge: aiService
   });
 
   const evaluate = (rules: TStoredAutoApproval["rules"]) =>
@@ -243,51 +275,42 @@ describe("autoApprovalService requester checks", () => {
     // alice is a direct project member and bob is one through a group
     directProjectUserIds = [alice],
     groupProjectUserIds = [bob],
-    tx = undefined as unknown
+    readFrom = undefined as ReadFrom | undefined
   } = {}) => {
     const groupLookupReaders: unknown[] = [];
-    const service = autoApprovalServiceFactory({
-      approvalPolicyAutoApprovalDAL: {} as never,
-      connectionAccessService: {} as never,
-      aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-      gatewayConnectionService: {} as never,
-      gatewayRoutingService: {} as never,
-      membershipDAL: {
-        find: async (
-          { $in }: { $in: { actorUserId?: string[]; actorGroupId?: string[] } },
-          opts?: { tx?: unknown }
-        ) => {
-          if ($in.actorGroupId) groupLookupReaders.push(opts?.tx);
-          return [
-            ...($in.actorUserId ?? [])
-              .filter((id) => directProjectUserIds.includes(id))
-              .map((actorUserId) => ({ actorUserId })),
-            ...($in.actorGroupId ?? [])
-              .filter((id) => projectGroupIds.includes(id))
-              .map((actorGroupId) => ({ actorGroupId }))
-          ];
+    const users = [
+      { id: alice, firstName: "Alice", lastName: "Smith", email: "alice@acme.com", username: "alice" },
+      { id: bob, firstName: null, lastName: null, email: "bob@acme.com", username: "bob" }
+    ];
+    const groups = [
+      { id: engineering, name: "Engineering" },
+      { id: operations, name: "Operations" }
+    ];
+    const service = buildService({
+      userService: { findUser: async (id: string) => users.find((candidate) => candidate.id === id) ?? null },
+      groupService: {
+        findGroupsByIds: async ({ ids }: { ids: string[] }) => groups.filter((candidate) => ids.includes(candidate.id))
+      },
+      groupMemberService: {
+        listUserIdsByGroupIds: async (groupIds: string[], options?: unknown) => {
+          groupLookupReaders.push(options);
+          return new Map(groupIds.map((id) => [id, requesterGroupIds.includes(id) ? [alice, bob, carol] : [alice]]));
         }
-      } as never,
-      userDAL: {
-        find: async () => [
-          { id: alice, firstName: "Alice", lastName: "Smith", email: "alice@acme.com", username: "alice" },
-          { id: bob, firstName: null, lastName: null, email: "bob@acme.com", username: "bob" }
-        ]
-      } as never,
-      groupDAL: {
-        find: async () => [
-          { id: engineering, name: "Engineering" },
-          { id: operations, name: "Operations" }
-        ]
-      } as never,
-      userGroupMembershipDAL: {
-        find: async ({ $in }: { $in: { groupId: string[] } }, opts?: { tx?: unknown }) => {
-          groupLookupReaders.push(opts?.tx);
-          return $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId }));
-        },
-        findUserGroupMembershipsInProjectByUserIds: async (userIds: string[]) =>
-          userIds.filter((id) => groupProjectUserIds.includes(id))
-      } as never
+      },
+      membershipService: {
+        findProjectMemberIds: async (
+          { userIds, groupIds }: { userIds: string[]; groupIds: string[] },
+          options?: unknown
+        ) => {
+          if (groupIds.length) groupLookupReaders.push(options);
+          return {
+            userIds: new Set(
+              userIds.filter((id) => directProjectUserIds.includes(id) || groupProjectUserIds.includes(id))
+            ),
+            groupIds: new Set(groupIds.filter((id) => projectGroupIds.includes(id)))
+          };
+        }
+      }
     });
 
     const evaluate = (requesterId: string, conditions: TCondition[]) =>
@@ -299,7 +322,7 @@ describe("autoApprovalService requester checks", () => {
         projectId: "project-1",
         requesterId,
         ctx: { requester: { email: "dev@acme.com" } },
-        tx: tx as never
+        readFrom
       });
 
     const validate = (conditions: { constraint: string; values: string[] }[]) =>
@@ -365,13 +388,15 @@ describe("autoApprovalService requester checks", () => {
     });
   });
 
-  test("reads the requester's groups through the reader it is given", async () => {
-    const primary = { name: "primary" };
+  test("reads the requester's groups from the database it is told to", async () => {
     const check = requesterCheck("c-1", [group(engineering)]);
-    const { evaluate, groupLookupReaders } = setupRequesterChecks({ requesterGroupIds: [engineering], tx: primary });
+    const { evaluate, groupLookupReaders } = setupRequesterChecks({
+      requesterGroupIds: [engineering],
+      readFrom: ReadFrom.Primary
+    });
 
     expect((await evaluate(carol, [check])).approvedByRuleId).toBe("rule-1");
-    expect(groupLookupReaders).toEqual([primary, primary]);
+    expect(groupLookupReaders).toEqual([{ readFrom: ReadFrom.Primary }, { readFrom: ReadFrom.Primary }]);
   });
 
   test("saves checks without a connection, and refuses values that aren't the project's users or groups", async () => {
@@ -425,22 +450,15 @@ describe("autoApprovalService.validateConfig availability", () => {
 
   const setupValidate = () => {
     const aiService = { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() };
-    const service = autoApprovalServiceFactory({
-      approvalPolicyAutoApprovalDAL: {} as never,
+    const service = buildService({
       connectionAccessService: {
         connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
           app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
-      } as never,
-      aiService: aiService as never,
-      gatewayConnectionService: {} as never,
-      gatewayRoutingService: {} as never,
-      membershipDAL: {} as never,
-      userDAL: {} as never,
-      groupDAL: {} as never,
-      userGroupMembershipDAL: {} as never
+      },
+      aiJudge: aiService
     });
 
     const validate = (
@@ -596,8 +614,7 @@ describe("autoApprovalService catalog availability", () => {
   };
 
   const setupCatalog = () => {
-    const service = autoApprovalServiceFactory({
-      approvalPolicyAutoApprovalDAL: {} as never,
+    const service = buildService({
       connectionAccessService: {
         listAvailable: async (app: AppConnectionProvider) =>
           app === AppConnectionProvider.Jira || app === AppConnectionProvider.IncidentIo
@@ -608,14 +625,8 @@ describe("autoApprovalService catalog availability", () => {
           app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
-      } as never,
-      aiService: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() } as never,
-      gatewayConnectionService: {} as never,
-      gatewayRoutingService: {} as never,
-      membershipDAL: {} as never,
-      userDAL: {} as never,
-      groupDAL: {} as never,
-      userGroupMembershipDAL: {} as never
+      },
+      aiJudge: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() }
     });
     return service;
   };
@@ -634,11 +645,9 @@ describe("autoApprovalService catalog availability", () => {
       AppConnectionProvider.Jira,
       AppConnectionProvider.IncidentIo
     ]);
-    expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual([
-      "submitted-ticket",
-      "ticket",
-      AUTO_APPROVAL_REQUESTER_SUBJECT
-    ]);
+    expect(catalog.fieldApps).toEqual([AppConnectionProvider.Jira]);
+    expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual(["submitted-ticket", "ticket"]);
+    expect(catalog.connections[1].subjects.map((subject) => subject.id)).toEqual([AUTO_APPROVAL_REQUESTER_SUBJECT]);
     expect(catalog.connections[0].subjects[0].constraints.map((constraint) => constraint.id)).toEqual([
       "status",
       "assigned",
@@ -708,17 +717,7 @@ describe("autoApprovalService catalog availability", () => {
 });
 
 describe("autoApprovalService.hasRuleWithoutInputs", () => {
-  const service = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL: {} as never,
-    connectionAccessService: {} as never,
-    aiService: {} as never,
-    gatewayConnectionService: {} as never,
-    gatewayRoutingService: {} as never,
-    membershipDAL: {} as never,
-    userDAL: {} as never,
-    groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
-  });
+  const service = buildService();
   const ticketCondition: TCondition = { ...statusCondition("ticket", "Approved"), inputId: "input-1" };
   const rule = (conditions: TCondition[]) => ({ id: "rule-1", name: "Rule", conditions });
   const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
@@ -744,17 +743,7 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
 });
 
 describe("autoApprovalService.areInputsRequiredTogether", () => {
-  const service = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL: {} as never,
-    connectionAccessService: {} as never,
-    aiService: {} as never,
-    gatewayConnectionService: {} as never,
-    gatewayRoutingService: {} as never,
-    membershipDAL: {} as never,
-    userDAL: {} as never,
-    groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
-  });
+  const service = buildService();
   const reads = (id: string, inputId: string): TCondition => ({ ...statusCondition(id, "Approved"), inputId });
   const rule = (id: string, conditions: TCondition[]) => ({ id, name: id, conditions });
   const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
@@ -790,18 +779,9 @@ describe("autoApprovalService.areInputsRequiredTogether", () => {
 });
 
 describe("autoApprovalService checks that need another check", () => {
-  const service = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL: {} as never,
-    connectionAccessService: {
-      connectForProject: async () => ({ app: "jira", name: "Jira" })
-    } as never,
-    aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-    gatewayConnectionService: {} as never,
-    gatewayRoutingService: {} as never,
-    membershipDAL: {} as never,
-    userDAL: {} as never,
-    groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
+  const service = buildService({
+    connectionAccessService: { connectForProject: async () => ({ app: "jira", name: "Jira" }) },
+    aiJudge: { getOrgAiModel: vi.fn(), runJudge: vi.fn() }
   });
 
   const validate = (constraints: string[]) =>
@@ -834,28 +814,15 @@ describe("autoApprovalService checks that need another check", () => {
 });
 
 describe("autoApprovalService.evaluate loading a condition's connection", () => {
-  const jiraConnection = { id: "connection-1", orgId: "org-1", projectId: null, app: "jira", name: "Jira" };
+  const connection = { id: "connection-1", orgId: "org-1", projectId: null, app: "incident-io", name: "incident.io" };
 
-  const setupLoad = (summary: object = jiraConnection) => {
-    const txReveal = vi.fn(async () => jiraConnection);
-    const txFindById = vi.fn(async () => summary);
+  const setupLoad = (summary: object = connection) => {
     const connectionAccessService = {
       findById: vi.fn(async () => summary),
-      reveal: vi.fn(async () => jiraConnection),
-      within: vi.fn(() => ({ findById: txFindById, reveal: txReveal }))
+      reveal: vi.fn(async () => connection)
     };
-    const service = autoApprovalServiceFactory({
-      approvalPolicyAutoApprovalDAL: {} as never,
-      connectionAccessService: connectionAccessService as never,
-      aiService: {} as never,
-      gatewayConnectionService: {} as never,
-      gatewayRoutingService: {} as never,
-      membershipDAL: {} as never,
-      userDAL: {} as never,
-      groupDAL: {} as never,
-      userGroupMembershipDAL: {} as never
-    });
-    const evaluate = (tx?: object) =>
+    const service = buildService({ connectionAccessService });
+    const evaluate = (readFrom?: ReadFrom) =>
       service.evaluate({
         stored: {
           inputs: [],
@@ -867,36 +834,32 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
         projectId: "project-1",
         requesterId: "user-1",
         ctx: { requester: { email: "dev@acme.com" } },
-        tx: tx as never
+        readFrom
       });
-    return { connectionAccessService, txFindById, txReveal, evaluate };
+    return { connectionAccessService, evaluate };
   };
 
-  // Secret change requests pass the pool to read the primary; only a transaction can be joined.
-  test("reads the primary when handed the pool rather than a transaction", async () => {
+  // Secret change requests read the primary, to see the request they just wrote.
+  test("reads the primary when told to", async () => {
     const { connectionAccessService, evaluate } = setupLoad();
 
-    const evidence = await evaluate({});
+    const evidence = await evaluate(ReadFrom.Primary);
 
-    expect(connectionAccessService.within).not.toHaveBeenCalled();
     expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
     expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
     expect(evidence.approvedByRuleId).toBe("rule-1");
   });
 
-  test("joins the caller's transaction when handed one", async () => {
-    const { connectionAccessService, txFindById, txReveal, evaluate } = setupLoad();
+  test("reads the replica by default", async () => {
+    const { connectionAccessService, evaluate } = setupLoad();
 
-    const evidence = await evaluate({ isTransaction: true, executionPromise: Promise.resolve() });
-
-    expect(connectionAccessService.within).toHaveBeenCalledOnce();
-    expect(txFindById).toHaveBeenCalledWith("connection-1");
-    expect(txReveal).toHaveBeenCalledWith("connection-1");
-    expect(evidence.approvedByRuleId).toBe("rule-1");
+    expect((await evaluate()).approvedByRuleId).toBe("rule-1");
+    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", undefined);
+    expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-1", undefined);
   });
 
   test("never decrypts a connection from another org", async () => {
-    const { connectionAccessService, evaluate } = setupLoad({ ...jiraConnection, orgId: "other-org" });
+    const { connectionAccessService, evaluate } = setupLoad({ ...connection, orgId: "other-org" });
 
     const evidence = await evaluate();
 

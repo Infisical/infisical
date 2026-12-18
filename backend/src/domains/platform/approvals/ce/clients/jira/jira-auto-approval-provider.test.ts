@@ -1,10 +1,10 @@
 import { AxiosError, AxiosResponse } from "axios";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { JiraClient, TJiraApproval, TJiraIssue, TJiraUser } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 
-import { TAutoApprovalContext } from "../auto-approval-types";
-import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+import { TAutoApprovalContext } from "../../models/auto-approval-types";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "../../models/jira-auto-approval-constants";
 import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -51,7 +51,7 @@ describe("parseJiraTicket", () => {
   });
 
   test("rejects links to another Jira site", () => {
-    expect(() => parseJiraTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(BadRequestError);
+    expect(() => parseJiraTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(RuleViolationError);
     expect(() => parseJiraTicket("https://evil.atlassian.net/browse/PAY-123", conn)).toThrow(/acme\.atlassian\.net/);
   });
 
@@ -64,7 +64,7 @@ describe("parseJiraTicket", () => {
       "P-1",
       "https://acme.atlassian.net/browse/",
       "ftp://acme.atlassian.net/browse/PAY-1"
-    ].forEach((value) => expect(() => parseJiraTicket(value, conn)).toThrow(BadRequestError));
+    ].forEach((value) => expect(() => parseJiraTicket(value, conn)).toThrow(RuleViolationError));
   });
 });
 
@@ -183,7 +183,7 @@ describe("resolving a Jira ticket", () => {
 
     getIssue.mockRejectedValue(jiraError(500));
     await expect(resolveTicket([])).rejects.toThrow(
-      new BadRequestError({ message: "Couldn't read Jira ticket PAY-123" })
+      new RuleViolationError({ message: "Couldn't read Jira ticket PAY-123" })
     );
 
     getIssue.mockRejectedValue(jiraError(404));

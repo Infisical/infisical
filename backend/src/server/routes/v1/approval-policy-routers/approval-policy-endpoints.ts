@@ -1,6 +1,13 @@
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import {
+  AutoApprovalCatalogSchema,
+  AutoApprovalSelectedSchema,
+  AutoApprovalSiblingsSchema,
+  getAutoApprovalSummary,
+  TAutoApprovalService
+} from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { APPROVAL_POLICY_AUTO_APPROVAL } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -23,18 +30,7 @@ import {
   TUpdatePolicyDTO
 } from "@app/services/approval-policy/approval-policy-types";
 import { getApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-request-fns";
-import {
-  asAuditEvent,
-  asAutoApprovalCatalog,
-  asAutoApprovalOptions
-} from "@app/services/approval-policy/approvals-legacy-shapes";
-import { getAutoApprovalSummary } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
-import {
-  AutoApprovalCatalogSchema,
-  AutoApprovalSelectedSchema,
-  AutoApprovalSiblingsSchema
-} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import { asAuditEvent } from "@app/services/approval-policy/approvals-legacy-shapes";
 import {
   CreateCertDeletionPolicySchema,
   UpdateCertDeletionPolicySchema
@@ -91,11 +87,11 @@ export type TAutoApprovalEndpointHandlers = {
   getCatalog: (
     query: TAutoApprovalScopeQuery,
     actor: FastifyRequest["actor"]
-  ) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
+  ) => ReturnType<TAutoApprovalService["getCatalog"]>;
   listOptions: (
     query: TAutoApprovalOptionsQuery,
     actor: FastifyRequest["actor"]
-  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
+  ) => ReturnType<TAutoApprovalService["listOptions"]>;
 };
 
 const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; id: string }, ctx: z.RefinementCtx) => {
@@ -112,13 +108,9 @@ export const registerAutoApprovalEndpoints = ({
   scopeSchema = z.nativeEnum(ApprovalPolicyScope),
   handlers = {
     getCatalog: ({ scope, scopeId }, actor) =>
-      asAutoApprovalCatalog(
-        server.services.approvals.approvalPolicyService.getAutoApprovalCatalog(policyType, scope, scopeId, actor)
-      ),
+      server.services.approvals.approvalPolicyService.getAutoApprovalCatalog(policyType, scope, scopeId, actor),
     listOptions: (query, actor) =>
-      asAutoApprovalOptions(
-        server.services.approvals.approvalPolicyService.listAutoApprovalOptions(policyType, query, actor)
-      )
+      server.services.approvals.approvalPolicyService.listAutoApprovalOptions(policyType, query, actor)
   }
 }: {
   server: FastifyZodProvider;

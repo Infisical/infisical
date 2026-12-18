@@ -7,11 +7,18 @@ import {
 
 type TFakeConnection = { id: string; orgId: string; app: AppConnectionProvider };
 
-// The connection reads delegated approval makes, over a map a test fills. Plans allow every provider unless a test
-// lists the org in refusedOrgs.
+// The connection reads delegated approval and auto-approval make, over a map a test fills. Plans allow every provider
+// unless a test lists the org in refusedOrgs.
 export class FakeDelegatedConnections implements Pick<
   TConnectionAccessService,
-  "connectForProject" | "within" | "assertProviderOnPlan" | "revealMany"
+  | "connectForProject"
+  | "within"
+  | "assertProviderOnPlan"
+  | "revealMany"
+  | "findById"
+  | "findByIds"
+  | "listAvailable"
+  | "reveal"
 > {
   readonly connections = new Map<string, TFakeConnection>();
 
@@ -38,4 +45,17 @@ export class FakeDelegatedConnections implements Pick<
       const connection = this.connections.get(id);
       return connection ? [connection as unknown as TAppConnection] : [];
     })) as unknown as TConnectionAccessService["revealMany"];
+
+  findById = (async (id: string) =>
+    this.connections.get(id) ?? null) as unknown as TConnectionAccessService["findById"];
+
+  findByIds = (async (ids: string[]) =>
+    ids.flatMap((id) => {
+      const connection = this.connections.get(id);
+      return connection ? [connection] : [];
+    })) as unknown as TConnectionAccessService["findByIds"];
+
+  reveal = (async (id: string) => this.connections.get(id) ?? null) as unknown as TConnectionAccessService["reveal"];
+
+  listAvailable = (async () => []) as unknown as TConnectionAccessService["listAvailable"];
 }

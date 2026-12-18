@@ -16,7 +16,8 @@ import {
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TApprovalReads,
-  TApprovalRequestService
+  TApprovalRequestService,
+  TAutoApprovalPolicyResponse
 } from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
@@ -31,11 +32,6 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { toApprovalActorContext } from "@app/services/approval-policy/approval-policy-fns";
-import {
-  TAutoApprovalInputDetails,
-  withAutoApprovalOutcome
-} from "@app/services/approval-policy/approvals-legacy-shapes";
-import { TAutoApprovalPolicyResponse } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -625,7 +621,7 @@ export const pamAccessRequestServiceFactory = ({
         actor
       });
       return {
-        request: withAutoApprovalOutcome(result.request),
+        request: result.request,
         accountId: account.id,
         accountName: account.name,
         folderId: account.folderId,
@@ -639,7 +635,7 @@ export const pamAccessRequestServiceFactory = ({
     }
 
     return {
-      request: withAutoApprovalOutcome(request),
+      request,
       accountId: account.id,
       accountName: account.name,
       folderId: account.folderId,
@@ -668,7 +664,7 @@ export const pamAccessRequestServiceFactory = ({
     );
 
     return {
-      requests: (await pamAccessApprovalResource.decorateRequests(requests)).map(withAutoApprovalOutcome),
+      requests: await pamAccessApprovalResource.decorateRequests(requests),
       totalCount
     };
   };
@@ -683,7 +679,7 @@ export const pamAccessRequestServiceFactory = ({
       toApprovalActorContext(ctx)
     );
 
-    return { requests: (await pamAccessApprovalResource.decorateRequests(requests)).map(withAutoApprovalOutcome) };
+    return { requests: await pamAccessApprovalResource.decorateRequests(requests) };
   };
 
   const getCount = async ({ projectId, actor: ctx }: TGetAccessRequestCountDTO) => {
@@ -820,7 +816,7 @@ export const pamAccessRequestServiceFactory = ({
       },
       { id: ctx.principal.id, type: ctx.principal.type }
     );
-    return { ...roster, autoApprovalInputs: roster.autoApprovalInputs as TAutoApprovalInputDetails };
+    return roster;
   };
 
   return {

@@ -540,7 +540,6 @@
                 "group": [
                   "**/approval-policy/approval-policy-dal",
                   "**/approval-policy/approval-request-dal",
-                  "**/auto-approval/auto-approval-dal",
                   "**/delegated-approval/delegated-approval-policy-dal",
                   "**/delegated-approval/delegated-approval-request-dal"
                 ],

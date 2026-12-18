@@ -2,7 +2,11 @@ import { Knex } from "knex";
 
 import { ProjectVersion } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { assertPolicyTypeSupportsDelegatedApproval } from "@app/domains/platform/approvals/ce/module";
+import {
+  assertPolicyTypeSupportsDelegatedApproval,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
+  TAutoApprovalConfig
+} from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -11,10 +15,6 @@ import { removeTrailingSlash } from "@app/lib/fn";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
-import {
-  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
-  TAutoApprovalConfig
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 
 import {
   resolvePolicyForPath,
@@ -207,7 +207,7 @@ export const secretChangePolicyServiceFactory = ({
       );
 
       if (autoApprovalConfig) {
-        await autoApprovalService.replaceConfig(doc.id, autoApprovalConfig, tx);
+        await autoApprovalService.within(sealKnexTransaction(tx)).replaceConfig(doc.id, autoApprovalConfig);
       }
 
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: doc.id }, tx);

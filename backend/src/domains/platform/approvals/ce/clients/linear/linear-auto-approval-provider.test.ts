@@ -1,3 +1,4 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   LinearClient,
   LinearGraphqlError,
@@ -5,10 +6,9 @@ import {
   TLinearIssue,
   TLinearUser
 } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 
-import { TAutoApprovalContext } from "../auto-approval-types";
-import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
+import { TAutoApprovalContext } from "../../models/auto-approval-types";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "../../models/linear-auto-approval-constants";
 import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -78,7 +78,7 @@ describe("parseLinearIssue", () => {
       "https://linear.app/acme/project/ENG-123",
       "https://linear.app/acme/issue/",
       "https://linear.app/acme"
-    ].forEach((value) => expect(() => parseLinearIssue(value, conn)).toThrow(BadRequestError));
+    ].forEach((value) => expect(() => parseLinearIssue(value, conn)).toThrow(RuleViolationError));
   });
 
   test("builds the issue link from the connection's workspace", () => {

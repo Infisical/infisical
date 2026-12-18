@@ -694,6 +694,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     userService: userAccounts.userService,
     projectsService,
     connectionAccessService: appConnections.connectionAccessService,
+    gatewayConnectionService: gatewayEe.gatewayConnectionService,
+    gatewayRoutingService: gatewayEe.gatewayRoutingService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     organizationsService: organizations.organizationsService,
     workflowIntegrationService: workflowIntegrations.workflowIntegrationService,

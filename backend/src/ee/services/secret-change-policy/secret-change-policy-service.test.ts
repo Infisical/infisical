@@ -6,7 +6,12 @@ import { ProjectVersion } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
-import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
+import {
+  DelegatedApprovalPolicyType,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
+  TAutoApprovalConfig,
+  TStoredAutoApproval
+} from "@app/domains/platform/approvals/ce/module";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -24,11 +29,6 @@ import {
   ApproverType as PolicyApproverType,
   EnforcementLevel as PolicyEnforcementLevel
 } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
-  TAutoApprovalConfig,
-  TStoredAutoApproval
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 
 import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
@@ -186,10 +186,20 @@ const buildService = ({
     licenseService,
     autoApprovalService: {
       validateConfig: vi.fn(({ config }: { config: TAutoApprovalConfig }) => Promise.resolve(config)),
-      replaceConfig: vi.fn().mockResolvedValue(undefined),
-      findByPolicyIds: vi.fn((policyIds: string[]) =>
-        Promise.resolve(new Map([...storedAutoApproval].filter(([policyId]) => policyIds.includes(policyId))))
+      // Records the transaction a write or read ran in as its last argument, undefined outside one.
+      replaceConfig: vi.fn<(policyId: string, config: TAutoApprovalConfig, tx?: unknown) => Promise<void>>(
+        async () => undefined
       ),
+      findByPolicyIds: vi.fn<(policyIds: string[], tx?: unknown) => Promise<Map<string, TStoredAutoApproval>>>(
+        (policyIds) =>
+          Promise.resolve(new Map([...storedAutoApproval].filter(([policyId]) => policyIds.includes(policyId))))
+      ),
+      within(tx: unknown) {
+        return {
+          findByPolicyIds: (policyIds: string[]) => this.findByPolicyIds(policyIds, tx),
+          replaceConfig: (policyId: string, config: TAutoApprovalConfig) => this.replaceConfig(policyId, config, tx)
+        };
+      },
       toPolicyResponse: vi.fn((stored?: TStoredAutoApproval) => ({
         inputs: stored?.inputs ?? [],
         rules: stored?.rules ?? []
@@ -198,7 +208,6 @@ const buildService = ({
       listOptions: vi.fn().mockResolvedValue({ options: [{ value: "Done", label: "Done" }] })
     }
   };
-
   const service = secretChangePolicyServiceFactory(
     deps as unknown as Parameters<typeof secretChangePolicyServiceFactory>[0]
   );

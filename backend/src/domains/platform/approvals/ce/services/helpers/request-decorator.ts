@@ -3,12 +3,14 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ApprovalGrant } from "../../models/approval-grant";
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { TApprovalRequestRecord } from "../../models/approval-request";
+import { toAutoApprovalOutcome } from "../../models/auto-approval-rules";
+import { TAutoApprovalOutcome } from "../../models/auto-approval-types";
 import { ApprovalRequestStatus } from "../../models/enums";
 import { TApprovalActor } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "./approval-context";
 
 export type TBypassAffordances = { canBreakGlass: boolean; isBreakGlass: boolean; bypassReason: string | null };
-export type TAutoApprovalAffordance = { autoApproval: unknown };
+export type TAutoApprovalAffordance = { autoApproval: TAutoApprovalOutcome | null };
 export type TDecoratedRequest = TApprovalRequestRecord & TBypassAffordances & TAutoApprovalAffordance;
 
 // Prefetched lookups for decorating a page of requests, so a list doesn't read per row.
@@ -71,7 +73,7 @@ export class RequestDecorator {
     actor: TApprovalActor,
     ctx: TDecorationContext = this.buildContext(actor)
   ): Promise<TDecoratedRequest> {
-    const autoApproval = this.context.ports.autoApprovalEngine.toOutcome(request, {
+    const autoApproval = toAutoApprovalOutcome(request, {
       hideAi: request.requesterId === actor.id
     });
 
