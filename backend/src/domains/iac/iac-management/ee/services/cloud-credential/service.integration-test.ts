@@ -172,4 +172,13 @@ describe("IaC cloud credentials", () => {
     );
     expect((await iac.iacExecutorService.getCloudCredential(token))?.appConnectionId).toBe(planConnectionId);
   });
+
+  test("should not block deleting the organization that owns the connections and the project", async () => {
+    const { save, connection, org, projectId } = await setup();
+    await save(null, { planAppConnectionId: await connection("plan") });
+
+    await h.db(TableName.Organization).where({ id: org.id }).delete();
+
+    expect(await h.db(TableName.IacCloudCredential).where({ projectId })).toHaveLength(0);
+  });
 });
