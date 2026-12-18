@@ -32,6 +32,7 @@ export const dynamicSecrets = [
   {"name": "Kubernetes", "slug": "kubernetes", "path": "/documentation/platform/dynamic-secrets/kubernetes", "description": "Learn how to generate dynamic Kubernetes credentials on-demand.", "category": "Container Orchestration"},
   {"name": "TOTP", "slug": "totp", "path": "/documentation/platform/dynamic-secrets/totp", "description": "Learn how to generate dynamic TOTP codes on-demand.", "category": "Authentication"},
   {"name": "Milvus", "slug": "milvus", "path": "/documentation/platform/dynamic-secrets/milvus", "description": "Learn how to generate dynamic Milvus database credentials on-demand.", "category": "Databases"},
+  {"name": "Consul", "slug": "consul", "path": "/documentation/platform/dynamic-secrets/consul", "description": "Learn how to generate dynamic Consul ACL tokens on-demand.", "category": "Authentication"},
   {"name": "Tailscale", "slug": "tailscale", "path": "/documentation/platform/dynamic-secrets/tailscale", "description": "Learn how to generate dynamic Tailscale credentials on-demand.", "category": "Authentication"},
   {"name": "SSH", "slug": "ssh", "path": "/documentation/platform/dynamic-secrets/ssh", "description": "Learn how to generate dynamic SSH credentials on-demand.", "category": "Authentication"},
   {"name": "OAuth 2.0", "slug": "oauth2", "path": "/documentation/platform/dynamic-secrets/oauth2", "description": "Learn how to issue short-lived OAuth 2.0 access tokens on-demand.", "category": "Authentication"},

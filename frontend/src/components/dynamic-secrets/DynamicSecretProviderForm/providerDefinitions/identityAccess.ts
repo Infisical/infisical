@@ -4,6 +4,7 @@ import type { TRegisteredDynamicSecretProviderDefinition } from "../registry";
 import { defineDynamicSecretProviderModule } from "../registry";
 import { awsIamDynamicSecretProvider } from "./awsIam";
 import { azureEntraIdDynamicSecretProvider } from "./azureEntraId";
+import { consulDynamicSecretProvider } from "./consul";
 import { gcpIamDynamicSecretProvider } from "./gcpIam";
 import { githubDynamicSecretProvider } from "./github";
 import { IDENTITY_ACCESS_DYNAMIC_SECRET_PROVIDERS } from "./identityAccessContract";
@@ -19,6 +20,7 @@ const definitionsByProvider = {
   [DynamicSecretProviders.AzureEntraId]: azureEntraIdDynamicSecretProvider,
   [DynamicSecretProviders.Github]: githubDynamicSecretProvider,
   [DynamicSecretProviders.Tailscale]: tailscaleDynamicSecretProvider,
+  [DynamicSecretProviders.Consul]: consulDynamicSecretProvider,
   [DynamicSecretProviders.OpenRouter]: openRouterDynamicSecretProvider,
   [DynamicSecretProviders.OAuth2]: oauth2DynamicSecretProvider,
   [DynamicSecretProviders.Ssh]: sshDynamicSecretProvider,
