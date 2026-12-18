@@ -43,11 +43,14 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  CertExtensionCriticality,
   CertPolicyState,
   CertSubjectAlternativeNameType,
   CertSubjectAttributeType,
+  getPresetExtensionCriticality,
   mapPolicyKeyAlgorithmToApi,
-  mapPolicySignatureAlgorithmToApi
+  mapPolicySignatureAlgorithmToApi,
+  validateCustomExtensionDefault
 } from "@app/helpers/certificateConstants";
 import {
   filterUsages,
@@ -361,7 +364,12 @@ const convertDefaultsToForm = (
     extendedKeyUsages: Object.keys(extKeyUsagesRecord).length > 0 ? extKeyUsagesRecord : undefined,
     customExtensions:
       defaults.customExtensions && defaults.customExtensions.length > 0
-        ? defaults.customExtensions
+        ? defaults.customExtensions.map((extension) => {
+            const presetCriticality = getPresetExtensionCriticality(extension.oid);
+            return presetCriticality
+              ? { ...extension, critical: presetCriticality === CertExtensionCriticality.CRITICAL }
+              : extension;
+          })
         : undefined,
     basicConstraints: defaults.basicConstraints ?? null
   };
@@ -844,6 +852,20 @@ export const CreateProfileForm = ({
     if ((isAzureAdcsCa || isAdcsCa) && !data.externalConfigs?.template?.trim()) {
       createNotification({
         text: `${isAzureAdcsCa ? "Azure ADCS" : "ADCS"} Certificate Authority requires a template to be specified`,
+        type: "error"
+      });
+      return;
+    }
+
+    const hasInvalidCustomExtension =
+      caSupportsCustomExtensions &&
+      data.defaults?.customExtensions?.some((extension: TProfileCustomExtension) =>
+        validateCustomExtensionDefault(extension)
+      );
+    if (hasInvalidCustomExtension) {
+      setSelectedStepIndex(steps.findIndex((step) => step.key === "certificate-defaults"));
+      createNotification({
+        text: "Please fix the highlighted errors before saving.",
         type: "error"
       });
       return;

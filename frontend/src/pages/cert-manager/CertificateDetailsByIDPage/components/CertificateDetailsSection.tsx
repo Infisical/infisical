@@ -11,6 +11,10 @@ import {
   DetailLabel,
   DetailValue
 } from "@app/components/v3";
+import {
+  CertExtendedKeyUsageType,
+  EXTENDED_KEY_USAGE_LABELS
+} from "@app/helpers/certificateConstants";
 import { useGetCertificateById } from "@app/hooks/api";
 import {
   CertKeyAlgorithm,
@@ -28,7 +32,9 @@ type Props = {
 // These terms have acronyms or specific capitalization that shouldn't be converted from camelCase
 const KEY_USAGE_DISPLAY_MAP: Record<string, string> = {
   cRLSign: "CRL Sign",
-  crl_sign: "CRL Sign"
+  crl_sign: "CRL Sign",
+  kdcAuth: EXTENDED_KEY_USAGE_LABELS[CertExtendedKeyUsageType.KDC_AUTH],
+  [CertExtendedKeyUsageType.KDC_AUTH]: EXTENDED_KEY_USAGE_LABELS[CertExtendedKeyUsageType.KDC_AUTH]
 };
 
 export const CertificateDetailsSection = ({ certificateId }: Props) => {

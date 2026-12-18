@@ -209,6 +209,7 @@ export type TAuditLogCertExtendedKeyUsage =
   | "timeStamping"
   | "ocspSigning"
   | "smartCardLogon"
+  | "kdcAuth"
   | "anyExtendedKeyUsage";
 
 export type TAuditLogCertificateRevocationSource = "microsoft-intune" | "same-certificate";
