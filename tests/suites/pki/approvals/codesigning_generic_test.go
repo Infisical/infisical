@@ -62,7 +62,7 @@ func (g gatedSigner) status(t *testing.T, requestID uuid.UUID) string {
 func (g gatedSigner) requireCannotSign(t *testing.T) {
 	t.Helper()
 	signed, _ := pki.Sign(t, g.operator, g.signer.ID)
-	require.Equalf(t, http.StatusForbidden, signed.StatusCode(), "signing: %s", apierr.Body(signed.Body))
+	pki.RequireApprovalRequired(t, g.tn, g.signer.ID, signed)
 }
 
 func TestCodeSigningApproval_Generic(t *testing.T) {

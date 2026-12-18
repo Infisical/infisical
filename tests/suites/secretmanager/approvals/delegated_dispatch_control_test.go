@@ -78,7 +78,7 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 
 		// Setup
 		req := newWaitingDelegatedRequest(t)
-		require.NotEqual(t, http.StatusOK, req.renamePolicy(t))
+		require.Equal(t, http.StatusConflict, req.renamePolicy(t))
 
 		// Action
 		res, err := req.requester.API.CancelAccessApprovalRequestWithResponse(t.Context(), req.id)
@@ -129,7 +129,7 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "cancelling: %s", apierr.Body(res.Body))
 		require.Equal(t, delegatedState{status: "pending", delegated: "waiting_approval"}, req.current(t))
-		require.NotEqual(t, http.StatusOK, req.renamePolicy(t))
+		require.Equal(t, http.StatusConflict, req.renamePolicy(t))
 	})
 }
 

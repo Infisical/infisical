@@ -3,7 +3,6 @@ package slackapprovals_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/harness/infisical"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
@@ -51,7 +49,7 @@ func newDMFolder(t *testing.T, h *harness.Stack) dmFolder {
 		slack.User{ID: f.approverSlackID, Email: f.approver.Email, EmailConfirmed: true},
 		slack.User{ID: f.strangerSlackID, Email: tn.Email("stranger"), EmailConfirmed: true},
 	))
-	integrationID := installSlack(t, tn, f.ws)
+	integrationID := fixture.InstallSlack(t, tn, "approvals-"+id.Short(), f.ws.Code)
 	res, err := tn.Admin.API.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(t.Context(), folder.ID, "application/json", pam.JSONBody(t, map[string]any{
 		"steps":          []map[string]any{{"approvers": []map[string]any{{"type": "user", "id": f.approver.ID}}}},
 		"slackApprovers": map[string]any{"workflowIntegrationId": integrationID, "allowDecisions": true},
@@ -59,26 +57,6 @@ func newDMFolder(t *testing.T, h *harness.Stack) dmFolder {
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "configuring approvals: %s", apierr.Body(res.Body))
 	return f
-}
-
-// installSlack installs the workspace into the tenant the way an admin does through
-// Slack's consent page, and returns the integration's id.
-func installSlack(t *testing.T, tn *harness.Tenant, ws *slack.ControlPlane) uuid.UUID {
-	t.Helper()
-	slug := "approvals-" + id.Short()
-	install, err := tn.Admin.API.GetSlackInstallUrlWithResponse(t.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, install.StatusCode(), "getting the install URL: %s", apierr.Body(install.Body))
-	u, err := url.Parse(string(install.Body))
-	require.NoError(t, err)
-	state := u.Query().Get("state")
-	res, err := tn.Anonymous(t, infisical.NoRedirects()).HandleSlackOAuthCallbackWithResponse(t.Context(),
-		&api.HandleSlackOAuthCallbackParams{Code: &ws.Code, State: &state})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusFound, res.StatusCode(), "installing Slack: %s", apierr.Body(res.Body))
-	created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
-	require.NotNilf(t, created, "no integration named %s after the install", slug)
-	return uuid.MustParse(created.ID)
 }
 
 // dm is the approval DM the approver received.
