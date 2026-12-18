@@ -3,8 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   type ErrorComponentProps,
-  lazyRouteComponent,
-  useRouterState
+  lazyRouteComponent
 } from "@tanstack/react-router";
 
 import { ThemeProvider } from "@app/context/ThemeContext";
@@ -29,7 +28,6 @@ type TRouterContext = {
 };
 
 const RootPage = () => {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const activeProduct = useActiveProduct();
 
   useLayoutEffect(() => {
@@ -39,7 +37,7 @@ const RootPage = () => {
   }, [activeProduct]);
 
   return (
-    <ThemeProvider pathname={pathname}>
+    <ThemeProvider>
       <V4Root />
     </ThemeProvider>
   );
@@ -48,18 +46,15 @@ const RootPage = () => {
 const V4ErrorPage = lazyRouteComponent(() => import("./v4/V4ErrorPage"), "V4ErrorPage");
 
 // A failed root beforeLoad replaces RootPage, so the error page brings the theme and Cipher scope RootPage provides.
-const RootErrorPage = (props: ErrorComponentProps) => {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  return (
-    <ThemeProvider pathname={pathname}>
-      <V4Scope>
-        <Suspense fallback={null}>
-          <V4ErrorPage {...props} />
-        </Suspense>
-      </V4Scope>
-    </ThemeProvider>
-  );
-};
+const RootErrorPage = (props: ErrorComponentProps) => (
+  <ThemeProvider>
+    <V4Scope>
+      <Suspense fallback={null}>
+        <V4ErrorPage {...props} />
+      </Suspense>
+    </V4Scope>
+  </ThemeProvider>
+);
 
 export const Route = createRootRouteWithContext<TRouterContext>()({
   component: RootPage,
