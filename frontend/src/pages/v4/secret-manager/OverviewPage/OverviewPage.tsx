@@ -54,7 +54,7 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -935,6 +935,29 @@ const OverviewPageContent = () => {
   const noEnvironments = projectQuery.isPending ? false : !projectEnvironments.length;
   const legacy = Boolean(projectQuery.data) && projectQuery.data?.version !== ProjectVersion.V3;
   const failed = Boolean(overview.error);
+  const missingFolder =
+    failed && isAxiosError(overview.error) && overview.error.response?.status === 404;
+  const foldersBySlug = new Map(
+    missingFolder
+      ? Object.values(folderTree ?? {}).map((entry) => [
+          entry.slug,
+          new Set(entry.folders.map((folder) => normalizeFolderPath(folder.path)))
+        ])
+      : []
+  );
+  const hasFolder = (slug: string, folderPath: string) =>
+    foldersBySlug.get(slug)?.has(folderPath) ?? false;
+  const visibleSlugs = new Set(visibleEnvironments.map((environment) => environment.value));
+  const closestFolder =
+    path
+      .split("/")
+      .filter(Boolean)
+      .slice(0, -1)
+      .map((_, index, segments) => `/${segments.slice(0, segments.length - index).join("/")}`)
+      .find((ancestor) => [...visibleSlugs].some((slug) => hasFolder(slug, ancestor))) ?? "/";
+  const hiddenHolders = projectEnvironments.filter(
+    (environment) => !visibleSlugs.has(environment.value) && hasFolder(environment.value, path)
+  );
   const loading =
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
@@ -942,6 +965,7 @@ const OverviewPageContent = () => {
   if (loading) writeBlock = "Wait for secrets to load";
   else if (noEnvironments) writeBlock = "Add an environment first";
   else if (legacy) writeBlock = "Upgrade this project first";
+  else if (missingFolder) writeBlock = "This folder doesn't exist";
   else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
@@ -2537,6 +2561,48 @@ const OverviewPageContent = () => {
           projectId={projectId}
           upgradeStatus={projectQuery.data?.upgradeStatus}
           onRefetch={refetchProject}
+        />
+      );
+    if (missingFolder)
+      return (
+        <EmptyState
+          icon="folder"
+          title="Folder not found"
+          description={
+            hiddenHolders.length
+              ? `This folder only exists in ${hiddenHolders.map((environment) => environment.label).join(", ")}.`
+              : "This folder doesn't exist in any selected environment."
+          }
+          actions={
+            <>
+              {hiddenHolders.length > 0 && (
+                <Button
+                  onClick={() =>
+                    setEnvironmentIds([
+                      ...visibleEnvironments.map((environment) => environment.value),
+                      ...hiddenHolders.map((environment) => environment.value)
+                    ])
+                  }
+                >
+                  Show {hiddenHolders.length === 1 ? hiddenHolders[0].label : "environments"}
+                </Button>
+              )}
+              <Button asChild variant={hiddenHolders.length ? "outline" : undefined}>
+                <Link
+                  from={ROUTE}
+                  to="."
+                  search={(previous) =>
+                    withoutDefaults(
+                      { ...previous, secretPath: closestFolder, search: "" },
+                      { secretPath: "/", search: "", environments: [] }
+                    )
+                  }
+                >
+                  {closestFolder === "/" ? "Go to root folder" : "Go to closest folder"}
+                </Link>
+              </Button>
+            </>
+          }
         />
       );
     if (failed)
