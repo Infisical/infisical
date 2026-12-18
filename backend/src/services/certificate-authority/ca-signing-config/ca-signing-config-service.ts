@@ -76,7 +76,7 @@ export const caSigningConfigServiceFactory = ({
     action
   }: {
     actor: TActorContext;
-    ca: { id: string; projectId: string };
+    ca: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions.Read | PkiResourcePermissionActions.Edit;
   }) =>
     assertPkiResourceAccess({
@@ -85,6 +85,7 @@ export const caSigningConfigServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action
     });
 

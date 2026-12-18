@@ -109,6 +109,7 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action: PkiResourcePermissionActions.Edit
     });
 
@@ -212,6 +213,7 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action: PkiResourcePermissionActions.Read
     });
 
@@ -232,6 +234,7 @@ export const certificateAuthorityCrossSignedCertServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action: PkiResourcePermissionActions.Edit
     });
 

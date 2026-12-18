@@ -1,4 +1,13 @@
-import { OrgMembershipRole, ProjectMembershipRole, ResourceMembershipRole } from "@app/db/schemas";
+import type { Knex } from "knex";
+
+import {
+  AccessScope,
+  OrgMembershipRole,
+  ProjectMembershipRole,
+  ResourceMembershipRole,
+  TableName
+} from "@app/db/schemas";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CaStatus, InternalCaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { EnrollmentType, IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -14,6 +23,8 @@ import {
   createUserAccessToken,
   deleteUsers
 } from "../../testUtils/users";
+
+declare const testDb: Knex;
 
 describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
   let restoreLicense: () => void;
@@ -146,6 +157,9 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       body: { projectId, status: "disabled" }
     });
     expect(memberEditDenied.statusCode).toBe(403);
+    expect(memberEditDenied.json<{ message: string }>().message).toMatch(
+      /^You need Operator or Admin access on (this certificate authority|certificate authority 'pki618-root-ca') to change it\. An Admin of this certificate authority can grant it under Manage Access, and a Product Admin can use Get admin access to become one\.$/
+    );
 
     // 3. Unowned Product Admin cannot edit until adding themselves via Manage Access.
     const adminEditDenied = await testServer.inject({
@@ -408,5 +422,185 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       JSON.parse(editablePoliciesRes.payload) as { certificatePolicies: { id: string }[] }
     ).certificatePolicies;
     expect(editablePolicies).toHaveLength(0);
+  });
+
+  const resourceMembershipRows = (resourceId: string) =>
+    testDb(TableName.Membership).whereRaw(`lower("scopeResourceId") = ?`, [resourceId.toLowerCase()]);
+
+  test("treats an upper-case resource ID and actor ID on every access route like lower case", async () => {
+    const member = await createProjectMemberUser({ label: "upper-member", orgId, projectId, createdUserIds });
+    const ca = await createInternalCa("pki618-upper-ca", InternalCaType.ROOT, creatorToken);
+    const upperCaUrl = `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id.toUpperCase()}`;
+
+    const grantRes = await testServer.inject({
+      method: "POST",
+      url: upperCaUrl,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: {
+        actorType: PkiResourceMemberKind.User,
+        actorId: member.userId.toUpperCase(),
+        role: ResourceMembershipRole.Operator
+      }
+    });
+    expect(grantRes.statusCode, grantRes.payload).toBe(201);
+    const grant = grantRes.json<{ grant: { id: string; actorId: string } }>().grant;
+    expect(grant.actorId).toBe(member.userId);
+
+    const [upperList, lowerList] = await Promise.all(
+      [upperCaUrl, `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`].map((url) =>
+        testServer.inject({ method: "GET", url, headers: { authorization: `Bearer ${creatorToken}` } })
+      )
+    );
+    expect(upperList.statusCode).toBe(200);
+    expect(upperList.json()).toEqual(lowerList.json());
+    expect(upperList.json<{ grants: { id: string }[] }>().grants.map((g) => g.id)).toContain(grant.id);
+
+    const updateRes = await testServer.inject({
+      method: "PATCH",
+      url: `${upperCaUrl}/${grant.id}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: { role: ResourceMembershipRole.Admin }
+    });
+    expect(updateRes.statusCode, updateRes.payload).toBe(200);
+    expect(updateRes.json<{ grant: { role: string } }>().grant.role).toBe(ResourceMembershipRole.Admin);
+
+    const revokeRes = await testServer.inject({
+      method: "DELETE",
+      url: `${upperCaUrl}/${grant.id}`,
+      headers: { authorization: `Bearer ${creatorToken}` }
+    });
+    expect(revokeRes.statusCode, revokeRes.payload).toBe(204);
+    expect(await testDb(TableName.Membership).where({ id: grant.id })).toHaveLength(0);
+  });
+
+  test("deleting a policy or a profile by upper-case ID removes its access grants", async () => {
+    const ca = await createInternalCa("pki618-delete-ca", InternalCaType.ROOT, creatorToken);
+    const policy = await createPolicy("pki618-delete-policy", creatorToken);
+    const profilePolicy = await createPolicy("pki618-delete-profile-policy", creatorToken);
+    const profileRes = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/cert-manager/certificate-profiles",
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: {
+        projectId,
+        caId: ca.id,
+        certificatePolicyId: profilePolicy.id,
+        slug: "pki618-delete-profile",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        apiConfig: { autoRenew: false }
+      }
+    });
+    expect(profileRes.statusCode, profileRes.payload).toBe(200);
+    const profileId = profileRes.json<{ certificateProfile: { id: string } }>().certificateProfile.id;
+
+    for (const [path, id] of [
+      ["certificate-policies", policy.id],
+      ["certificate-profiles", profileId]
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await resourceMembershipRows(id)).not.toHaveLength(0);
+      // eslint-disable-next-line no-await-in-loop
+      const deleteRes = await testServer.inject({
+        method: "DELETE",
+        url: `/api/v1/cert-manager/${path}/${id.toUpperCase()}`,
+        headers: { authorization: `Bearer ${creatorToken}` }
+      });
+      expect(deleteRes.statusCode, deleteRes.payload).toBe(200);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await resourceMembershipRows(id)).toHaveLength(0);
+    }
+  });
+
+  test("marks which Admins count toward the last-Admin rule and lets an Admin who can't act be removed", async () => {
+    const ca = await createInternalCa("pki618-counts-ca", InternalCaType.ROOT, creatorToken);
+    const caUrl = `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`;
+    const lapsed = await createProjectMemberUser({ label: "lapsed-admin", orgId, projectId, createdUserIds });
+
+    const grantRes = await testServer.inject({
+      method: "POST",
+      url: caUrl,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: { actorType: PkiResourceMemberKind.User, actorId: lapsed.userId, role: ResourceMembershipRole.Admin }
+    });
+    expect(grantRes.statusCode, grantRes.payload).toBe(201);
+    const lapsedGrantId = grantRes.json<{ grant: { id: string } }>().grant.id;
+
+    const lapsedProductRow = (await testDb(TableName.Membership)
+      .where({ scope: AccessScope.Project, scopeProjectId: projectId, actorUserId: lapsed.userId })
+      .first("id")) as { id: string };
+    await testDb(TableName.MembershipRole)
+      .where({ membershipId: lapsedProductRow.id })
+      .update({
+        isTemporary: true,
+        temporaryMode: "relative",
+        temporaryRange: "1h",
+        temporaryAccessStartTime: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        temporaryAccessEndTime: new Date(Date.now() - 60 * 60 * 1000)
+      });
+
+    const rosterRes = await testServer.inject({
+      method: "GET",
+      url: caUrl,
+      headers: { authorization: `Bearer ${creatorToken}` }
+    });
+    expect(rosterRes.statusCode, rosterRes.payload).toBe(200);
+    const roster = rosterRes.json<{ adminCount: number; grants: { id: string; countsAsAdmin: boolean }[] }>();
+    const creatorGrant = roster.grants.find((g) => g.id !== lapsedGrantId);
+    expect(roster.adminCount).toBe(1);
+    expect(roster.grants.map((g) => [g.id, g.countsAsAdmin]).sort()).toEqual(
+      [
+        [creatorGrant?.id, true],
+        [lapsedGrantId, false]
+      ].sort()
+    );
+
+    const revokeCreator = await testServer.inject({
+      method: "DELETE",
+      url: `${caUrl}/${creatorGrant?.id}`,
+      headers: { authorization: `Bearer ${creatorToken}` }
+    });
+    expect(revokeCreator.statusCode, revokeCreator.payload).toBe(400);
+    expect(revokeCreator.json<{ message: string }>().message).toBe(
+      "At least one Admin must remain on this certificate authority."
+    );
+
+    const revokeLapsed = await testServer.inject({
+      method: "DELETE",
+      url: `${caUrl}/${lapsedGrantId}`,
+      headers: { authorization: `Bearer ${creatorToken}` }
+    });
+    expect(revokeLapsed.statusCode, revokeLapsed.payload).toBe(204);
+  });
+
+  test("reading the access roster writes an audit event naming the resource", async () => {
+    const { auditLog } = (
+      globalThis as unknown as {
+        testServices: {
+          auditLog: { createAuditLog: (dto: { projectId?: string; event: unknown }) => Promise<void> };
+        };
+      }
+    ).testServices;
+    const ca = await createInternalCa("pki618-audit-ca", InternalCaType.ROOT, creatorToken);
+    const auditLogs = vi.spyOn(auditLog, "createAuditLog");
+    try {
+      const res = await testServer.inject({
+        method: "GET",
+        url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id.toUpperCase()}`,
+        headers: { authorization: `Bearer ${creatorToken}` }
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(auditLogs).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId,
+          event: {
+            type: EventType.LIST_PKI_RESOURCE_ACCESS,
+            metadata: { resourceType: "certificate-authority", resourceId: ca.id, resourceName: ca.name }
+          }
+        })
+      );
+    } finally {
+      auditLogs.mockRestore();
+    }
   });
 });

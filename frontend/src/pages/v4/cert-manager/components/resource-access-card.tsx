@@ -47,10 +47,21 @@ import {
   actorPluralLabel,
   actorSingularLabel,
   grantDescription,
+  GROUP_IDENTITIES_PARTIAL_WARNING,
   grantTitle,
+  INACTIVE_ADMIN_NOTE,
+  memberPickerCopy,
+  type PkiAccessTarget,
   RESOURCE_LABEL,
-  ROLE_OPTIONS
+  roleOptionsFor,
+  soleAdminLockReason
 } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  pickerOptions,
+  type PickerListState,
+  pickerWarning,
+  resolvePickerList
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
 import {
   PkiResourceMemberKind,
   PkiResourceRole,
@@ -71,23 +82,22 @@ const actorIconName = (actorType: PkiResourceMemberKind) => {
   return "users" as const;
 };
 
-const ManageResourceAccessSheet = ({
-  open,
-  onOpenChange,
-  orgId,
-  resourceType,
-  resourceId,
-  resourceName,
-  summary
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+type CandidateOption = { value: string; label: string; description: string };
+
+type ResourceAccessProps = PkiAccessTarget & {
   orgId: string;
-  resourceType: PkiResourceType;
   resourceId: string;
   resourceName: string;
-  summary: TPkiResourceAccessSummary;
-}) => {
+};
+
+const ManageResourceAccessSheet = (
+  props: ResourceAccessProps & {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    summary: TPkiResourceAccessSummary;
+  }
+) => {
+  const { open, onOpenChange, orgId, resourceType, resourceId, resourceName, summary } = props;
   const pkiAdapter = useV4Adapter("pkiPolicies");
   const accessAdapter = useV4Adapter("access");
   const applicationsAdapter = useV4Adapter("pkiApplications");
@@ -106,63 +116,78 @@ const ManageResourceAccessSheet = ({
   const [removingGrant, setRemovingGrant] = useState<TPkiResourceAccessGrant>();
 
   const { projectId } = useCertManagerProjectId(orgId);
-  const { data: projectUsers = [], isPending: usersLoading } = accessAdapter.useProjectUsers(
-    projectId ?? "",
-    true,
-    undefined,
-    { enabled: open && Boolean(projectId) }
-  );
-  const { identities: identityCandidates } = applicationsAdapter.useMemberCandidates(
-    projectId ?? "",
-    open && Boolean(projectId) && tab === PkiResourceMemberKind.Identity
-  );
-  const { data: projectGroups = [], isPending: groupsLoading } = accessAdapter.useProjectGroups(
+  const usersQuery = accessAdapter.useProjectUsers(projectId ?? "", true, undefined, {
+    enabled: open && Boolean(projectId)
+  });
+  const { identities: identityCandidates, identityGroupMembers } =
+    applicationsAdapter.useMemberCandidates(
+      projectId ?? "",
+      open && Boolean(projectId) && tab === PkiResourceMemberKind.Identity
+    );
+  const groupsQuery = accessAdapter.useProjectGroups(
     projectId ?? "",
     ProjectType.CertificateManager,
     { enabled: open && Boolean(projectId) && tab === PkiResourceMemberKind.Group }
   );
 
   const canManage = summary.callerCapabilities.canManageAccess;
-  const roleOptions = ROLE_OPTIONS[resourceType];
+  const roleOptions = roleOptionsFor(props);
 
   const existingActorIds = useMemo(
     () => new Set(summary.grants.filter((g) => g.actorType === tab).map((g) => g.actorId)),
     [summary.grants, tab]
   );
 
-  const candidateOptions = useMemo(() => {
+  const candidateState: PickerListState<CandidateOption> = useMemo(() => {
+    const notGranted = (all: CandidateOption[]) => ({
+      all,
+      usable: all.filter((option) => !existingActorIds.has(option.value))
+    });
     if (tab === PkiResourceMemberKind.User) {
-      return projectUsers
-        .filter(
-          (u) =>
-            u.user?.id && u.user.isOrgMembershipActive !== false && !existingActorIds.has(u.user.id)
+      return resolvePickerList([usersQuery], () =>
+        notGranted(
+          (usersQuery.data ?? [])
+            .filter((u) => u.user?.id && u.user.isOrgMembershipActive !== false)
+            .map((u) => {
+              const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ");
+              return {
+                value: u.user.id,
+                label: fullName || u.user.email || u.user.username,
+                description: u.user.email || u.user.username
+              };
+            })
         )
-        .map((u) => {
-          const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ");
-          return {
-            value: u.user.id,
-            label: fullName || u.user.email || u.user.username,
-            description: u.user.email || u.user.username
-          };
-        });
+      );
     }
     if (tab === PkiResourceMemberKind.Identity) {
-      return (identityCandidates.data ?? [])
-        .filter((candidate) => candidate.value && !existingActorIds.has(candidate.value))
-        .map((candidate) => ({
-          value: candidate.value,
-          label: candidate.label,
-          description: "Machine identity"
-        }));
+      return resolvePickerList(
+        [identityCandidates],
+        () =>
+          notGranted(
+            (identityCandidates.data ?? [])
+              .filter((candidate) => candidate.value)
+              .map((candidate) => ({
+                value: candidate.value,
+                label: candidate.label,
+                description: "Machine identity"
+              }))
+          ),
+        { partial: { sources: identityGroupMembers, warning: GROUP_IDENTITIES_PARTIAL_WARNING } }
+      );
     }
-    return projectGroups
-      .filter((g) => g.group?.id && !existingActorIds.has(g.group.id))
-      .map((g) => ({
-        value: g.group.id,
-        label: g.group.name,
-        description: g.group.slug
-      }));
-  }, [tab, projectUsers, identityCandidates.data, projectGroups, existingActorIds]);
+    return resolvePickerList([groupsQuery], () =>
+      notGranted(
+        (groupsQuery.data ?? [])
+          .filter((g) => g.group?.id)
+          .map((g) => ({
+            value: g.group.id,
+            label: g.group.name,
+            description: g.group.slug
+          }))
+      )
+    );
+  }, [tab, usersQuery, identityCandidates, identityGroupMembers, groupsQuery, existingActorIds]);
+  const candidateMessages = memberPickerCopy(tab);
 
   const filteredGrants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -312,17 +337,22 @@ const ManageResourceAccessSheet = ({
               {adding && canManage && (
                 <Card variant="framed" title={`Add ${actorSingularLabel(tab)}`}>
                   <Stack gap={16}>
-                    <Field label={actorFieldLabel(tab)}>
+                    <Field
+                      label={actorFieldLabel(tab)}
+                      description={pickerWarning(candidateState)}
+                      error={
+                        candidateState.kind === "load-failed"
+                          ? candidateMessages[candidateState.kind]
+                          : undefined
+                      }
+                    >
                       <Combobox
                         label={actorSingularLabel(tab)}
                         placeholder={`Select a ${actorSingularLabel(tab)}...`}
-                        loading={
-                          (tab === PkiResourceMemberKind.User && usersLoading) ||
-                          (tab === PkiResourceMemberKind.Identity &&
-                            identityCandidates.isPending) ||
-                          (tab === PkiResourceMemberKind.Group && groupsLoading)
-                        }
-                        options={candidateOptions}
+                        loading={candidateState.kind === "loading"}
+                        invalid={candidateState.kind === "load-failed"}
+                        emptyText={candidateMessages[candidateState.kind]}
+                        options={pickerOptions(candidateState)}
                         value={selectedActorId}
                         onChange={setSelectedActorId}
                       />
@@ -394,11 +424,14 @@ const ManageResourceAccessSheet = ({
               ) : (
                 <List label="Resource access members">
                   {filteredGrants.map((grant) => {
-                    const isSoleAdmin =
-                      grant.role === PkiResourceRole.Admin && summary.adminCount <= 1;
-                    const soleReason = isSoleAdmin
-                      ? `At least one Admin must remain on this ${RESOURCE_LABEL[resourceType]}.`
-                      : undefined;
+                    const soleReason = soleAdminLockReason({
+                      grant,
+                      adminCount: summary.adminCount,
+                      resourceType
+                    });
+                    const isInactiveAdmin =
+                      grant.role === PkiResourceRole.Admin && !grant.countsAsAdmin;
+                    const description = grantDescription(grant);
                     return (
                       <ListRow
                         key={grant.id}
@@ -406,7 +439,11 @@ const ManageResourceAccessSheet = ({
                         label={grantTitle(grant)}
                         media={<Icon name={actorIconName(grant.actorType)} />}
                         title={grantTitle(grant)}
-                        description={grantDescription(grant)}
+                        description={
+                          isInactiveAdmin
+                            ? [description, INACTIVE_ADMIN_NOTE].filter(Boolean).join(" · ")
+                            : description
+                        }
                         badge={
                           <Badge
                             size="sm"
@@ -577,21 +614,10 @@ export const PkiResourceRoleCell = ({
   return <Badge tone="soft">Read</Badge>;
 };
 
-export const PkiResourceAccessSheetModal = ({
-  open,
-  onOpenChange,
-  orgId,
-  resourceType,
-  resourceId,
-  resourceName
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  orgId: string;
-  resourceType: PkiResourceType;
-  resourceId: string;
-  resourceName: string;
-}) => {
+export const PkiResourceAccessSheetModal = (
+  props: ResourceAccessProps & { open: boolean; onOpenChange: (open: boolean) => void }
+) => {
+  const { open, onOpenChange, resourceType, resourceId, resourceName } = props;
   const {
     data: summary,
     isPending,
@@ -633,30 +659,11 @@ export const PkiResourceAccessSheetModal = ({
     );
   }
 
-  return (
-    <ManageResourceAccessSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      orgId={orgId}
-      resourceType={resourceType}
-      resourceId={resourceId}
-      resourceName={resourceName}
-      summary={summary}
-    />
-  );
+  return <ManageResourceAccessSheet {...props} summary={summary} />;
 };
 
-export const PkiResourceAccessCard = ({
-  orgId,
-  resourceType,
-  resourceId,
-  resourceName
-}: {
-  orgId: string;
-  resourceType: PkiResourceType;
-  resourceId: string;
-  resourceName: string;
-}) => {
+export const PkiResourceAccessCard = (props: ResourceAccessProps) => {
+  const { resourceType, resourceId } = props;
   const { user } = useV4Session();
   const pkiAdapter = useV4Adapter("pkiPolicies");
   const {
@@ -739,15 +746,7 @@ export const PkiResourceAccessCard = ({
           )}
         </Stack>
       </Card>
-      <ManageResourceAccessSheet
-        open={open}
-        onOpenChange={setOpen}
-        orgId={orgId}
-        resourceType={resourceType}
-        resourceId={resourceId}
-        resourceName={resourceName}
-        summary={summary}
-      />
+      <ManageResourceAccessSheet {...props} open={open} onOpenChange={setOpen} summary={summary} />
     </>
   );
 };

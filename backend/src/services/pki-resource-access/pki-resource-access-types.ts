@@ -23,6 +23,8 @@ export type TPkiResourceAccessGrant = {
   updatedAt: Date;
 };
 
+export type TPkiResourceAccessRosterGrant = TPkiResourceAccessGrant & { countsAsAdmin: boolean };
+
 export type TPkiResourceAccessSummary = {
   adminCount: number;
   callerCapabilities: {
@@ -33,7 +35,7 @@ export type TPkiResourceAccessSummary = {
     isProjectAdmin: boolean;
     isImplicitAdmin: boolean;
   };
-  grants: TPkiResourceAccessGrant[];
+  grants: TPkiResourceAccessRosterGrant[];
 };
 
 export type TListPkiResourceAccessDTO = {

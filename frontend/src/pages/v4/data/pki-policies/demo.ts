@@ -358,7 +358,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         isProjectAdmin: true,
         isImplicitAdmin: false
       },
-      grants
+      grants: grants.map((g) => ({ ...g, countsAsAdmin: g.role === PkiResourceRole.Admin }))
     });
   },
   useGrantResourceAccess: () => {

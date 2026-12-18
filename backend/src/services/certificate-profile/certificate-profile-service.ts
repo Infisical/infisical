@@ -1002,6 +1002,21 @@ export const certificateProfileServiceFactory = ({
       action: PkiResourcePermissionActions.Edit
     });
 
+    if (requiresIssueCertForEnrollmentConfig(data)) {
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: existingProfile.projectId,
+        type: ProjectType.CertificateManager
+      });
+      permission.assert({
+        action: ProjectPermissionCertificateProfileActions.IssueCert,
+        subject: ProjectPermissionSub.CertificateProfiles,
+        fields: {
+          slug: existingProfile.slug
+        }
+      });
+    }
+
     const finalCertificatePolicyId = existingProfile.certificatePolicyId;
     const finalCertificatePolicy = await certificatePolicyDAL.findById(finalCertificatePolicyId);
 

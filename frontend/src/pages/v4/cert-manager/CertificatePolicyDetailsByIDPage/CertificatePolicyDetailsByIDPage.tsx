@@ -351,19 +351,14 @@ const PolicyDetail = ({
         )
       }
     : { label: "Certificate policies", link: go.link(listHref) };
-  const {
-    data: resourceAccess,
-    isPending: isAccessLoading,
-    error: accessError
-  } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const resourceAccess = useV4Adapter("pkiPolicies").useResourceAccess({
     resourceType: PkiResourceType.CertificatePolicy,
     resourceId: policy.id
   });
   const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
     resourceType: PkiResourceType.CertificatePolicy,
-    caps: resourceAccess?.callerCapabilities,
-    isLoading: isAccessLoading,
-    isError: Boolean(accessError)
+    caps: resourceAccess.data?.callerCapabilities,
+    isLoading: resourceAccess.isPending
   });
 
   return (

@@ -43,6 +43,14 @@ const PkiResourceAccessGrantSchema = z.object({
   updatedAt: z.date().describe("When the access grant was last updated.")
 });
 
+const PkiResourceAccessRosterGrantSchema = PkiResourceAccessGrantSchema.extend({
+  countsAsAdmin: z
+    .boolean()
+    .describe(
+      "Whether this grant counts toward adminCount: an Admin who is an active member with a live Product role. The last such Admin can't be removed or switched to Operator."
+    )
+});
+
 const PkiResourceCallerCapabilitiesSchema = z.object({
   canRead: z.boolean().describe("Whether the caller can read this resource."),
   canEdit: z.boolean().describe("Whether the caller can perform Operator-level edits on this resource."),
@@ -111,20 +119,39 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       params: ResourceParamsSchema,
       response: {
         200: z.object({
-          adminCount: z.number().int().nonnegative().describe("Number of Admin grants on this resource."),
+          adminCount: z
+            .number()
+            .int()
+            .nonnegative()
+            .describe("Number of Admins on this resource who can act (an active member with a live Product role)."),
           callerCapabilities: PkiResourceCallerCapabilitiesSchema.describe("Caller permissions on this resource."),
-          grants: z.array(PkiResourceAccessGrantSchema).describe("Direct Admin and Operator grants on this resource.")
+          grants: z
+            .array(PkiResourceAccessRosterGrantSchema)
+            .describe("Direct Admin and Operator grants on this resource.")
         })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) =>
-      server.services.pkiResourceAccess.listAccess({
+    handler: async (req) => {
+      const { resourceType, resourceId } = req.params;
+      const { resourceName, ...summary } = await server.services.pkiResourceAccess.listAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
-        resourceType: req.params.resourceType,
-        resourceId: req.params.resourceId
-      })
+        resourceType,
+        resourceId
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        projectId: req.internalCertManagerProjectId,
+        event: {
+          type: EventType.LIST_PKI_RESOURCE_ACCESS,
+          metadata: { resourceType, resourceId, resourceName }
+        }
+      });
+
+      return summary;
+    }
   });
 
   server.route({
@@ -153,7 +180,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       const { resourceType, resourceId } = req.params;
-      const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.grantAccess({
+      const { grant, resourceName, targetLabel } = await server.services.pkiResourceAccess.grantAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
@@ -173,9 +200,9 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
             resourceId,
             resourceName,
             membershipId: grant.id,
-            actorType: grant.actorType,
-            actorId: grant.actorId,
-            actorLabel,
+            targetType: grant.actorType,
+            targetId: grant.actorId,
+            targetLabel,
             role: grant.role
           }
         }
@@ -207,7 +234,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const { resourceType, resourceId, membershipId } = req.params;
-      const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.updateAccess({
+      const { grant, resourceName, targetLabel } = await server.services.pkiResourceAccess.updateAccess({
         actor: req.actor,
         projectId: req.internalCertManagerProjectId,
         resourceType,
@@ -226,9 +253,9 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
             resourceId,
             resourceName,
             membershipId: grant.id,
-            actorType: grant.actorType,
-            actorId: grant.actorId,
-            actorLabel,
+            targetType: grant.actorType,
+            targetId: grant.actorId,
+            targetLabel,
             role: grant.role
           }
         }
@@ -274,9 +301,9 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
             resourceId,
             resourceName: result.resourceName,
             membershipId: result.membershipId,
-            actorType: result.actorType,
-            actorId: result.actorId,
-            actorLabel: result.actorLabel
+            targetType: result.targetType,
+            targetId: result.targetId,
+            targetLabel: result.targetLabel
           }
         }
       });

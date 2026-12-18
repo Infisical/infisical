@@ -1,13 +1,86 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePkiDetailGate, resolvePkiRowGate } from "./gates";
-import { PkiResourceType } from "./types";
+import { CaType } from "@app/hooks/api/ca/enums";
+
+import {
+  resolvePkiDetailGate,
+  resolvePkiRowGate,
+  roleOptionsFor,
+  soleAdminLockReason
+} from "./gates";
+import { PkiResourceRole, PkiResourceType } from "./types";
 
 const RESOURCE_TYPES = [
   PkiResourceType.CertificateAuthority,
   PkiResourceType.CertificatePolicy,
   PkiResourceType.CertificateProfile
 ] as const;
+
+describe("roleOptionsFor", () => {
+  const INTERNAL_ONLY_ACTIONS = /renew|CRL|intermediate|cross-sign|auto-renewal/i;
+
+  it.each(Object.values(CaType).filter((type) => type !== CaType.INTERNAL))(
+    "names no internal-only CA action for an external %s CA",
+    (caType) => {
+      const options = roleOptionsFor({
+        resourceType: PkiResourceType.CertificateAuthority,
+        caType
+      });
+      options.forEach((option) => expect(option.description).not.toMatch(INTERNAL_ONLY_ACTIONS));
+    }
+  );
+
+  it("names the internal-only actions for an internal CA Operator", () => {
+    const operator = roleOptionsFor({
+      resourceType: PkiResourceType.CertificateAuthority,
+      caType: CaType.INTERNAL
+    }).find((option) => option.value === PkiResourceRole.Operator);
+    expect(operator?.description).toMatch(/renew CA certificate/);
+  });
+});
+
+describe("soleAdminLockReason", () => {
+  const resourceType = PkiResourceType.CertificatePolicy;
+  const actingAdmin = { role: PkiResourceRole.Admin, countsAsAdmin: true };
+  const inactiveAdmin = { role: PkiResourceRole.Admin, countsAsAdmin: false };
+
+  it("locks the sole acting Admin", () => {
+    expect(soleAdminLockReason({ grant: actingAdmin, adminCount: 1, resourceType })).toBe(
+      "At least one Admin must remain on this certificate policy."
+    );
+  });
+
+  it("does not lock an Admin who cannot act beside one acting Admin", () => {
+    expect(
+      soleAdminLockReason({ grant: inactiveAdmin, adminCount: 1, resourceType })
+    ).toBeUndefined();
+  });
+
+  it("does not lock either of two acting Admins", () => {
+    expect(
+      soleAdminLockReason({ grant: actingAdmin, adminCount: 2, resourceType })
+    ).toBeUndefined();
+  });
+
+  it("locks nothing when no Admin can act", () => {
+    expect(
+      soleAdminLockReason({ grant: actingAdmin, adminCount: 0, resourceType })
+    ).toBeUndefined();
+    expect(
+      soleAdminLockReason({ grant: inactiveAdmin, adminCount: 0, resourceType })
+    ).toBeUndefined();
+  });
+
+  it("never locks an Operator", () => {
+    expect(
+      soleAdminLockReason({
+        grant: { role: PkiResourceRole.Operator, countsAsAdmin: false },
+        adminCount: 1,
+        resourceType
+      })
+    ).toBeUndefined();
+  });
+});
 
 describe.each(RESOURCE_TYPES)("resolvePkiRowGate for %s", (resourceType) => {
   it("fails closed while loading", () => {
@@ -114,8 +187,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
           isProjectAdmin: true,
           isImplicitAdmin: false
         },
-        isLoading: true,
-        isError: false
+        isLoading: true
       })
     ).toEqual({
       editReason: "Loading access...",
@@ -123,13 +195,12 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
     });
   });
 
-  it("fails closed when the query errors or capabilities are missing", () => {
+  it("fails closed when capabilities are missing", () => {
     expect(
       resolvePkiDetailGate({
         resourceType,
         caps: undefined,
-        isLoading: false,
-        isError: true
+        isLoading: false
       })
     ).toEqual({
       editReason: "Could not load your access.",
@@ -140,8 +211,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
       resolvePkiDetailGate({
         resourceType,
         caps: null,
-        isLoading: false,
-        isError: false
+        isLoading: false
       })
     ).toEqual({
       editReason: "Could not load your access.",

@@ -59,6 +59,7 @@ import {
   isAwsInstanceCredentialsMissing,
   isAwsTransientError
 } from "../certificate-authority-errors";
+import type { TGrantCaCreatorAccess } from "../certificate-authority-types";
 import { buildRoute53Client, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createAcmClient, resolveDnsAwsConnection } from "./aws-acm-public-ca-certificate-authority-client";
@@ -290,6 +291,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
+    grantCreatorAccess,
     status,
     hasDeleteProtection
   }: {
@@ -299,6 +301,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId: string;
     configuration: TCreateAwsAcmPublicCaCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
+    grantCreatorAccess: TGrantCaCreatorAccess;
   }) => {
     const { appConnectionId, dnsAppConnectionId, hostedZoneId, region } = configuration;
 
@@ -341,6 +344,8 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           },
           tx
         );
+
+        await grantCreatorAccess(ca.id, tx);
 
         return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       } catch (error) {

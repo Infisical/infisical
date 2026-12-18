@@ -337,6 +337,10 @@ export type TRoleHolderRule = {
   usersOnly: boolean;
   // Counts a temporary assignment until it ends. Otherwise only permanent ones count.
   countsUnexpiredTemporary: boolean;
+  // Only these memberships can count, for an owner whose holders also need something Access Control doesn't know
+  // about (PKI resource Admins need a live Product role). The owner reads it before the write, so a holder added
+  // meanwhile is left out, which can only refuse a change, never allow one.
+  amongMembershipIds?: readonly string[];
 };
 
 export type TReachableProjectsPage = {

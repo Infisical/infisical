@@ -68,8 +68,7 @@ export const usePkiDetailGates = (resourceType: PkiResourceType, resourceId: str
   const { editReason, deleteReason } = resolvePkiDetailGate({
     resourceType,
     caps,
-    isLoading,
-    isError
+    isLoading
   });
 
   return {

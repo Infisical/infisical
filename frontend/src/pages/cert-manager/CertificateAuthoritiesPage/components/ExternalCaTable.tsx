@@ -62,7 +62,7 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
   const { data, isPending } = useListExternalCasByProjectId();
   const { mutateAsync: updateCa } = useUpdateCa();
   const gates = usePkiRowGates(PkiResourceType.CertificateAuthority);
-  const [accessCa, setAccessCa] = useState<{ id: string; name: string } | null>(null);
+  const [accessCa, setAccessCa] = useState<{ id: string; name: string; type: CaType } | null>(null);
 
   const toggleDeleteProtection = async (id: string, type: CaType, hasDeleteProtection: boolean) => {
     await updateCa({ id, type, hasDeleteProtection });
@@ -204,7 +204,7 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.stopPropagation();
-                          setAccessCa({ id: ca.id, name: ca.name });
+                          setAccessCa({ id: ca.id, name: ca.name, type: ca.type });
                         }}
                       >
                         <UsersIcon />
@@ -235,6 +235,7 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
       {accessCa && (
         <PkiResourceAccessModal
           resourceType={PkiResourceType.CertificateAuthority}
+          caType={accessCa.type}
           resourceId={accessCa.id}
           resourceName={accessCa.name}
           isOpen={Boolean(accessCa)}

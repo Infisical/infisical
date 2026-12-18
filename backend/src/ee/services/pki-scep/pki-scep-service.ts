@@ -1517,6 +1517,7 @@ export const pkiScepServiceFactory = ({
         projectId: profile.projectId,
         resourceType: ResourceType.CertificateProfile,
         resourceId: profile.id,
+        resourceName: profile.slug,
         action: PkiResourcePermissionActions.Edit
       });
     }

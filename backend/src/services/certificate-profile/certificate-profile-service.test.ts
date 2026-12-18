@@ -885,6 +885,45 @@ describe("CertificateProfileService", () => {
   });
 
   describe("updateProfile", () => {
+    describe("by a profile Operator whose Product role can't issue certificates", () => {
+      const withoutIssueCert = Permission.fromRules({
+        rules: [
+          {
+            action: [ProjectPermissionCertificateProfileActions.Read, ProjectPermissionCertificateProfileActions.Edit],
+            subject: ProjectPermissionSub.CertificateProfiles
+          }
+        ]
+      });
+
+      beforeEach(() => {
+        (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));
+        (mockCertificateProfileDAL.updateById as any).mockResolvedValue(sampleProfile);
+        getProjectPermissionMock.mockResolvedValue(withoutIssueCert);
+      });
+
+      afterEach(() => {
+        getProjectPermissionMock.mockResolvedValue(allowAll);
+      });
+
+      it.each([
+        { field: "estConfig", data: { estConfig: {} } },
+        { field: "acmeConfig", data: { acmeConfig: {} } },
+        { field: "scepConfig", data: { scepConfig: {} } }
+      ])("refuses an update that sets $field, as creating one would", async ({ data }) => {
+        const update = service.updateProfile({ ...mockActor, profileId: "profile-123", data: data as never });
+
+        await expect(update).rejects.toBeInstanceOf(PermissionDeniedError);
+        await expect(update).rejects.toThrow("You are not allowed to issue-cert on certificate-profiles");
+        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+      });
+
+      it("allows an update that leaves enrollment alone", async () => {
+        await service.updateProfile({ ...mockActor, profileId: "profile-123", data: { description: "New" } });
+
+        expect(mockCertificateProfileDAL.updateById).toHaveBeenCalled();
+      });
+    });
+
     describe("on a profile with Microsoft Autoenrollment turned on", () => {
       beforeEach(() => {
         (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));

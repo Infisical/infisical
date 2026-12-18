@@ -177,6 +177,7 @@ const Page = () => {
                     <div className="mt-4">
                       <PkiResourceAccessCard
                         resourceType={PkiResourceType.CertificateAuthority}
+                        caType={CaType.INTERNAL}
                         resourceId={data.id}
                         resourceName={data.name}
                       />

@@ -18,13 +18,23 @@ import {
   Field,
   FieldLabel
 } from "@app/components/v3";
-import { apiRequest } from "@app/config/request";
 import { useProject } from "@app/context";
 import {
   TPkiApplicationMember,
   useAddPkiApplicationMember,
   useAddPkiApplicationUserMembers
 } from "@app/hooks/api/pkiApplications";
+import { GROUP_IDENTITIES_PARTIAL_WARNING } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  fetchAllGroupIdentities,
+  groupIdentitiesQueryKey
+} from "@app/hooks/api/pkiResourceAccess/groupIdentities";
+import {
+  pickerOptions,
+  type PickerListState,
+  pickerWarning,
+  resolvePickerList
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
 import { useListProjectIdentityMemberships } from "@app/hooks/api/projectIdentityMembership";
 import { useGetWorkspaceUsers, useListWorkspaceGroups } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -119,19 +129,11 @@ export const AddApplicationMemberModal = ({
   const projectGroups = groupsQuery.data ?? [];
   const groupIdentityQueries = useQueries({
     queries: projectGroups.map((gm) => ({
-      queryKey: ["pki-application-add-member", "group-identities", gm.group.id],
+      queryKey: groupIdentitiesQueryKey(gm.group.id),
       enabled: isOpen,
-      queryFn: async () => {
-        const { data } = await apiRequest.get<{
-          machineIdentities: { id: string; name: string }[];
-        }>(`/api/v1/groups/${gm.group.id}/machine-identities`, {
-          params: { offset: 0, limit: 1000 }
-        });
-        return data.machineIdentities;
-      }
+      queryFn: () => fetchAllGroupIdentities(gm.group.id)
     }))
   });
-  const groupIdentities = groupIdentityQueries.flatMap((q) => q.data ?? []);
 
   const addMember = useAddPkiApplicationMember();
   const addUserMembers = useAddPkiApplicationUserMembers();
@@ -146,41 +148,55 @@ export const AddApplicationMemberModal = ({
     return set;
   }, [existingMembers]);
 
-  const userOptions: Option[] = useMemo(() => {
-    const users = usersQuery.data ?? [];
-    return users
-      .filter((u) => !taken.has(`user:${u.user.id}`))
-      .map((u) => ({
-        value: u.user.id,
-        label:
-          [u.user.firstName, u.user.lastName].filter(Boolean).join(" ").trim() ||
-          u.user.username ||
-          u.user.email ||
-          u.user.id
-      }));
-  }, [usersQuery.data, taken]);
-
-  const identityOptions: Option[] = useMemo(() => {
-    const byId = new Map<string, Option>();
-    (identitiesQuery.data?.identityMemberships ?? []).forEach((im) => {
-      if (!taken.has(`identity:${im.identity.id}`)) {
-        byId.set(im.identity.id, { value: im.identity.id, label: im.identity.name });
-      }
+  const candidateState: PickerListState<Option> = useMemo(() => {
+    const notTaken = (all: Option[]) => ({
+      all,
+      usable: all.filter((option) => !taken.has(`${type}:${option.value}`))
     });
-    groupIdentities.forEach((i) => {
-      if (!taken.has(`identity:${i.id}`) && !byId.has(i.id)) {
-        byId.set(i.id, { value: i.id, label: i.name });
-      }
-    });
-    return Array.from(byId.values());
-  }, [identitiesQuery.data, groupIdentities, taken]);
 
-  const groupOptions: Option[] = useMemo(() => {
-    const memberships = groupsQuery.data ?? [];
-    return memberships
-      .filter((gm) => !taken.has(`group:${gm.group.id}`))
-      .map((gm) => ({ value: gm.group.id, label: gm.group.name }));
-  }, [groupsQuery.data, taken]);
+    if (type === "user") {
+      return resolvePickerList([usersQuery], () =>
+        notTaken(
+          (usersQuery.data ?? []).map((u) => ({
+            value: u.user.id,
+            label:
+              [u.user.firstName, u.user.lastName].filter(Boolean).join(" ").trim() ||
+              u.user.username ||
+              u.user.email ||
+              u.user.id
+          }))
+        )
+      );
+    }
+
+    if (type === "identity") {
+      return resolvePickerList(
+        [identitiesQuery, groupsQuery],
+        () => {
+          const byId = new Map<string, Option>();
+          (identitiesQuery.data?.identityMemberships ?? []).forEach((im) => {
+            byId.set(im.identity.id, { value: im.identity.id, label: im.identity.name });
+          });
+          groupIdentityQueries
+            .flatMap((q) => q.data ?? [])
+            .forEach((i) => {
+              if (!byId.has(i.id)) byId.set(i.id, { value: i.id, label: i.name });
+            });
+          return notTaken(Array.from(byId.values()));
+        },
+        { partial: { sources: groupIdentityQueries, warning: GROUP_IDENTITIES_PARTIAL_WARNING } }
+      );
+    }
+
+    return resolvePickerList([groupsQuery], () =>
+      notTaken((groupsQuery.data ?? []).map((gm) => ({ value: gm.group.id, label: gm.group.name })))
+    );
+  }, [type, usersQuery, identitiesQuery, groupsQuery, groupIdentityQueries, taken]);
+  const candidateOptions = pickerOptions(candidateState);
+  const candidateWarning = pickerWarning(candidateState);
+  const loadFailedText = `Could not load ${
+    { user: "users", identity: "machine identities", group: "groups" }[type]
+  }. Try again in a moment.`;
 
   const reset = () => {
     setType("user");
@@ -328,14 +344,17 @@ export const AddApplicationMemberModal = ({
                     <Combobox
                       id={memberSelectId}
                       multiple
-                      isLoading={usersQuery.isPending}
-                      options={userOptions}
+                      isLoading={candidateState.kind === "loading"}
+                      isError={candidateState.kind === "load-failed"}
+                      options={candidateOptions}
                       value={selectedUsers}
                       onValueChange={setSelectedUsers}
                       getOptionValue={(option) => option.value}
                       getOptionLabel={(option) => option.label}
                       placeholder="Select existing members…"
-                      emptyMessage={<NoUserOptions />}
+                      emptyMessage={
+                        candidateState.kind === "load-failed" ? loadFailedText : <NoUserOptions />
+                      }
                     />
                   </Field>
                 )}
@@ -346,14 +365,21 @@ export const AddApplicationMemberModal = ({
                     <Combobox
                       id={memberSelectId}
                       multiple
-                      isLoading={identitiesQuery.isPending}
-                      options={identityOptions}
+                      isLoading={candidateState.kind === "loading"}
+                      isError={candidateState.kind === "load-failed"}
+                      options={candidateOptions}
                       value={selectedIdentities}
                       onValueChange={setSelectedIdentities}
                       getOptionValue={(option) => option.value}
                       getOptionLabel={(option) => option.label}
                       placeholder="Select existing identities…"
-                      emptyMessage={<NoIdentityOptions />}
+                      emptyMessage={
+                        candidateState.kind === "load-failed" ? (
+                          loadFailedText
+                        ) : (
+                          <NoIdentityOptions />
+                        )
+                      }
                     />
                   </Field>
                 )}
@@ -364,16 +390,26 @@ export const AddApplicationMemberModal = ({
                     <Combobox
                       id={memberSelectId}
                       multiple
-                      isLoading={groupsQuery.isPending}
-                      options={groupOptions}
+                      isLoading={candidateState.kind === "loading"}
+                      isError={candidateState.kind === "load-failed"}
+                      options={candidateOptions}
                       value={selectedGroups}
                       onValueChange={setSelectedGroups}
                       getOptionValue={(option) => option.value}
                       getOptionLabel={(option) => option.label}
                       placeholder="Select groups…"
-                      emptyMessage={<NoGroupOptions />}
+                      emptyMessage={
+                        candidateState.kind === "load-failed" ? loadFailedText : <NoGroupOptions />
+                      }
                     />
                   </Field>
+                )}
+
+                {candidateState.kind === "load-failed" && (
+                  <p className="-mt-2 text-xs text-danger">{loadFailedText}</p>
+                )}
+                {candidateWarning && (
+                  <p className="-mt-2 text-xs text-warning">{candidateWarning}</p>
                 )}
 
                 <Field>

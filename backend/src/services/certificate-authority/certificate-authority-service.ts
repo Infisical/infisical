@@ -125,6 +125,7 @@ import {
   TCertificateAuthority,
   TCreateCertificateAuthorityDTO,
   TDeprecatedUpdateCertificateAuthorityDTO,
+  TGrantCaCreatorAccess,
   TUpdateCertificateAuthorityDTO
 } from "./certificate-authority-types";
 import { DigiCertProcessorOutcome } from "./digicert/digicert-certificate-authority-enums";
@@ -474,7 +475,7 @@ export const certificateAuthorityServiceFactory = ({
     action
   }: {
     actor: TActorContext;
-    ca: { id: string; projectId: string };
+    ca: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions;
   }) =>
     assertPkiResourceAccess({
@@ -483,28 +484,9 @@ export const certificateAuthorityServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action
     });
-
-  const $grantExternalCaCreatorAccess = async <T extends { id: string }>(
-    created: T,
-    projectId: string,
-    actor: TActorContext
-  ): Promise<T> => {
-    await certificateAuthorityDAL.transaction(async (tx) => {
-      await pkiResourceAccessService.grantCreatorFullAccess(
-        {
-          orgId: actor.org.id,
-          projectId,
-          resourceType: ResourceType.CertificateAuthority,
-          resourceId: created.id,
-          actor
-        },
-        tx
-      );
-    });
-    return created;
-  };
 
   const createCertificateAuthority = async (
     { type, projectId, name, configuration, status, hasDeleteProtection }: TCreateCertificateAuthorityDTO,
@@ -592,7 +574,12 @@ export const certificateAuthorityServiceFactory = ({
       } as TCertificateAuthority;
     }
 
-    const externalInput = { name, projectId, status, hasDeleteProtection, actor };
+    const grantCreatorAccess: TGrantCaCreatorAccess = (caId, tx) =>
+      pkiResourceAccessService.grantCreatorFullAccess(
+        { orgId: actor.org.id, projectId, resourceType: ResourceType.CertificateAuthority, resourceId: caId, actor },
+        tx
+      );
+    const externalInput = { name, projectId, status, hasDeleteProtection, actor, grantCreatorAccess };
     let created: TCertificateAuthority;
     if (type === CaType.ACME) {
       created = await acmeFns.createCertificateAuthority({
@@ -648,7 +635,7 @@ export const certificateAuthorityServiceFactory = ({
       throw unsupportedCaTypeError(type);
     }
 
-    return $grantExternalCaCreatorAccess(created, projectId, actor);
+    return created;
   };
 
   const findCertificateAuthorityById = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {

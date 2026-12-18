@@ -1172,6 +1172,15 @@ export type TAuditLogRenewalChange = {
   to: string;
 };
 
+type ListPkiResourceAccessEvent = {
+  type: EventType.LIST_PKI_RESOURCE_ACCESS;
+  metadata: {
+    resourceType: string;
+    resourceId: string;
+    resourceName: string;
+  };
+};
+
 type GrantPkiResourceAccessEvent = {
   type: EventType.GRANT_PKI_RESOURCE_ACCESS;
   metadata: {
@@ -1179,9 +1188,9 @@ type GrantPkiResourceAccessEvent = {
     resourceId: string;
     resourceName: string;
     membershipId: string;
-    actorType: string;
-    actorId: string;
-    actorLabel: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
     role: string;
   };
 };
@@ -1193,9 +1202,9 @@ type UpdatePkiResourceAccessEvent = {
     resourceId: string;
     resourceName: string;
     membershipId: string;
-    actorType: string;
-    actorId: string;
-    actorLabel: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
     role: string;
   };
 };
@@ -1207,9 +1216,9 @@ type RevokePkiResourceAccessEvent = {
     resourceId: string;
     resourceName: string;
     membershipId: string;
-    actorType: string;
-    actorId: string;
-    actorLabel: string;
+    targetType: string;
+    targetId: string;
+    targetLabel: string;
   };
 };
 
@@ -1317,6 +1326,7 @@ export type TPkiAuditLogEvent =
   | TriggerCertificateRequestValidationEvent
   | CancelCertificateRequestEvent
   | ListCertificateRequestsEvent
+  | ListPkiResourceAccessEvent
   | GrantPkiResourceAccessEvent
   | UpdatePkiResourceAccessEvent
   | RevokePkiResourceAccessEvent;

@@ -87,6 +87,13 @@ import {
   SIGNATURE_ALGORITHMS_OPTIONS,
   toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
+import { resourcePickerCopy } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  pickerOptions,
+  resolvePickerList,
+  usableIdOrEmpty
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { normalizeSlugInput } from "@app/lib/schemas";
@@ -485,6 +492,9 @@ const toFormExternalConfigs = (
   };
 };
 
+const CA_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificateAuthority);
+const POLICY_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificatePolicy);
+
 const buildFormValuesFromProfile = (
   sourceProfile: TCertificateProfileWithDetails,
   isClone: boolean
@@ -594,24 +604,21 @@ export const CreateProfileForm = ({
   const isClone = mode === "clone" && profile;
 
   // Pickers offer only CAs and policies the caller holds Admin or Operator on. The full lists
-  // are read only to keep an edited profile's existing CA and policy, never a clone's source.
-  const { data: allCaData, isError: isAllCasError } = useListCasByProjectId();
-  const { data: editableCaData, isError: isEditableCasError } = useListCasByProjectId({
+  // keep an edited profile's existing CA and policy, never a clone's source, and tell "none
+  // exist" apart from "none you can use".
+  const { data: allCaData, error: allCasError } = useListCasByProjectId();
+  const { data: editableCaData, error: editableCasError } = useListCasByProjectId({
     editableOnly: true
   });
-  const { data: allPolicyData, isError: isAllPoliciesError } = useListCertificatePolicies({
+  const { data: allPolicyData, error: allPoliciesError } = useListCertificatePolicies({
     limit: 100,
     offset: 0
   });
-  const { data: editablePolicyData, isError: isEditablePoliciesError } = useListCertificatePolicies(
-    {
-      limit: 100,
-      offset: 0,
-      editableOnly: true
-    }
-  );
-  const isCasError = isEditableCasError || Boolean(isEdit && isAllCasError);
-  const isPoliciesError = isEditablePoliciesError || Boolean(isEdit && isAllPoliciesError);
+  const { data: editablePolicyData, error: editablePoliciesError } = useListCertificatePolicies({
+    limit: 100,
+    offset: 0,
+    editableOnly: true
+  });
   const [createdCas, setCreatedCas] = useState<TUnifiedCertificateAuthority[]>([]);
   const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
 
@@ -648,6 +655,25 @@ export const CreateProfileForm = ({
     )
   ];
 
+  const allCasSource = { data: allCaData, error: allCasError };
+  const allPoliciesSource = { data: allPolicyData, error: allPoliciesError };
+  const caState = resolvePickerList(
+    [...(isEdit ? [allCasSource] : []), { data: editableCaData, error: editableCasError }],
+    () => ({ all: [...(allCaData ?? []), ...createdCas], usable: certificateAuthorities }),
+    { explainEmpty: [allCasSource] }
+  );
+  const policyState = resolvePickerList(
+    [
+      ...(isEdit ? [allPoliciesSource] : []),
+      { data: editablePolicyData, error: editablePoliciesError }
+    ],
+    () => ({
+      all: [...(allPolicyData?.certificatePolicies ?? []), ...createdPolicies],
+      usable: certificatePolicies
+    }),
+    { explainEmpty: [allPoliciesSource] }
+  );
+
   const getGroupHeaderLabel = (groupType: "internal" | "external") => {
     switch (groupType) {
       case "internal":
@@ -664,6 +690,7 @@ export const CreateProfileForm = ({
     handleSubmit,
     reset,
     watch,
+    getValues,
     setValue,
     setError,
     trigger,
@@ -841,6 +868,33 @@ export const CreateProfileForm = ({
       reset(buildFormValuesFromProfile(profile, Boolean(isClone)));
     }
   }, [isEdit, isClone, profile, reset]);
+
+  useEffect(() => {
+    if (!isClone || !editableCaData || !editablePolicyData) return;
+    const caId = getValues("certificateAuthorityId");
+    const usableCaId = usableIdOrEmpty(caId, [...editableCaData, ...createdCas]);
+    if (caId && usableCaId !== caId) {
+      setValue("certificateAuthorityId", usableCaId);
+      setValue("externalConfigs", undefined);
+    }
+    const policyId = getValues("certificatePolicyId");
+    const usablePolicyId = usableIdOrEmpty(policyId, [
+      ...editablePolicyData.certificatePolicies,
+      ...createdPolicies
+    ]);
+    if (policyId && usablePolicyId !== policyId) {
+      setValue("certificatePolicyId", usablePolicyId);
+    }
+  }, [
+    isClone,
+    profile,
+    editableCaData,
+    editablePolicyData,
+    createdCas,
+    createdPolicies,
+    getValues,
+    setValue
+  ]);
 
   // Re-apply the saved template once the external CA's templates have loaded (edit/clone).
   useEffect(() => {
@@ -1361,7 +1415,6 @@ export const CreateProfileForm = ({
                         field: { onChange, value, ref, onBlur, name },
                         fieldState: { error }
                       }) => {
-                        const hasCas = certificateAuthorities.length > 0;
                         return (
                           <Field>
                             <FieldLabel>
@@ -1384,27 +1437,26 @@ export const CreateProfileForm = ({
                                 }}
                                 getOptionLabel={(ca) => ca.name}
                                 getOptionValue={(ca) => ca.id}
-                                options={certificateAuthorities}
+                                options={pickerOptions(caState)}
                                 getOptionGroup={(ca) =>
                                   getGroupHeaderLabel(ca.groupType as "internal" | "external")
                                 }
                                 placeholder="Select a certificate authority"
-                                isError={Boolean(error) || isCasError}
+                                isLoading={caState.kind === "loading"}
+                                emptyMessage={CA_PICKER_COPY[caState.kind]}
+                                isError={Boolean(error) || caState.kind === "load-failed"}
                                 creation={!isEdit ? caCreation : undefined}
                               />
                               <FieldError
                                 errors={[
-                                  isCasError
-                                    ? {
-                                        message:
-                                          "Could not load certificate authorities. Try refreshing."
-                                      }
+                                  caState.kind === "load-failed"
+                                    ? { message: CA_PICKER_COPY[caState.kind] }
                                     : error
                                 ]}
                               />
-                              {!hasCas && !isCasError && (
+                              {caState.kind === "none-exist" && (
                                 <FieldDescription className="text-warning">
-                                  No certificate authorities available.{" "}
+                                  {CA_PICKER_COPY[caState.kind]}{" "}
                                   <Link
                                     to="/organizations/$orgId/cert-manager/certificate-authorities"
                                     params={{ orgId: orgId ?? "" }}
@@ -1412,6 +1464,11 @@ export const CreateProfileForm = ({
                                   >
                                     Create one in Certificate Authorities
                                   </Link>
+                                </FieldDescription>
+                              )}
+                              {caState.kind === "none-usable" && (
+                                <FieldDescription className="text-warning">
+                                  {CA_PICKER_COPY[caState.kind]}
                                 </FieldDescription>
                               )}
                             </FieldContent>
@@ -1461,17 +1518,13 @@ export const CreateProfileForm = ({
 
                               setValue("defaults", undefined);
                             }}
-                            options={certificatePolicies}
+                            options={pickerOptions(policyState)}
                             getOptionLabel={(option) => option.name}
                             getOptionValue={(option) => option.id}
-                            placeholder={
-                              certificatePolicies.length === 0 &&
-                              !canCreatePolicy &&
-                              !isPoliciesError
-                                ? "No certificate policies available"
-                                : "Select a certificate policy"
-                            }
-                            isError={Boolean(error) || isPoliciesError}
+                            placeholder="Select a certificate policy"
+                            isLoading={policyState.kind === "loading"}
+                            emptyMessage={POLICY_PICKER_COPY[policyState.kind]}
+                            isError={Boolean(error) || policyState.kind === "load-failed"}
                             creation={
                               canCreatePolicy && !isEdit
                                 ? {
@@ -1488,12 +1541,16 @@ export const CreateProfileForm = ({
                             key/signature algorithms, key usages, TTL bounds, and subject
                             constraints.
                           </FieldDescription>
+                          {(policyState.kind === "none-exist" ||
+                            policyState.kind === "none-usable") && (
+                            <FieldDescription className="text-warning">
+                              {POLICY_PICKER_COPY[policyState.kind]}
+                            </FieldDescription>
+                          )}
                           <FieldError
                             errors={[
-                              isPoliciesError
-                                ? {
-                                    message: "Could not load certificate policies. Try refreshing."
-                                  }
+                              policyState.kind === "load-failed"
+                                ? { message: POLICY_PICKER_COPY[policyState.kind] }
                                 : error
                             ]}
                           />

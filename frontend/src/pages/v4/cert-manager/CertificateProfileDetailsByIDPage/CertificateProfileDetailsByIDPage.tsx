@@ -260,19 +260,14 @@ const ProfileDetail = ({
     ...(search.from ? { profileFrom: search.from } : {}),
     ...(search.applicationName ? { profileApplicationName: search.applicationName } : {})
   }).toString();
-  const {
-    data: resourceAccess,
-    isPending: isAccessLoading,
-    error: accessError
-  } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const resourceAccess = useV4Adapter("pkiPolicies").useResourceAccess({
     resourceType: PkiResourceType.CertificateProfile,
     resourceId: profile.id
   });
   const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
     resourceType: PkiResourceType.CertificateProfile,
-    caps: resourceAccess?.callerCapabilities,
-    isLoading: isAccessLoading,
-    isError: Boolean(accessError)
+    caps: resourceAccess.data?.callerCapabilities,
+    isLoading: resourceAccess.isPending
   });
   const issuerItems = issuerItemsOf({ orgId, profile, authorities, backQuery });
   return (

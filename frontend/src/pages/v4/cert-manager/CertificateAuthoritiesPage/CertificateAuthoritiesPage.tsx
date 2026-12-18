@@ -578,6 +578,7 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           onOpenChange={(open) => !open && setManagingAccess(undefined)}
           orgId={orgId}
           resourceType={PkiResourceType.CertificateAuthority}
+          caType={managingAccess.type}
           resourceId={managingAccess.id}
           resourceName={managingAccess.name}
         />

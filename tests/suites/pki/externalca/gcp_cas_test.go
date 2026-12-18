@@ -3,6 +3,7 @@ package externalca_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -51,6 +52,13 @@ func readGcpCas(t *testing.T, as *harness.Principal, caID uuid.UUID) map[string]
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "reading the CA: %s", apierr.Body(res.Body))
 	return decode(t, res.Body)
+}
+
+// caRefusal is the message a caller without the role on the CA gets, naming the CA and who can grant the role.
+func caRefusal(t *testing.T, tn *harness.Tenant, caID uuid.UUID, role, action string) string {
+	t.Helper()
+	name := readGcpCas(t, tn.Admin, caID)["name"].(string)
+	return fmt.Sprintf("You need %s access on certificate authority '%s' to %s. An Admin of this certificate authority can grant it under Manage Access, and a Product Admin can use Get admin access to become one.", role, name, action)
 }
 
 // gcpCasCAs is the names of the Google Cloud CA Service CAs in the tenant's Certificate
@@ -538,7 +546,7 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "You are not allowed to edit on certificate-authority", apierr.Message(res.Body))
+		require.Equal(t, caRefusal(t, tn, r.ID, "Operator or Admin", "change it"), apierr.Message(res.Body))
 		require.Equal(t, r.Pool, readGcpCas(t, tn.Admin, r.ID)["configuration"].(map[string]any)["caPoolName"])
 	})
 
@@ -555,7 +563,7 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "You are not allowed to delete on certificate-authority", apierr.Message(res.Body))
+		require.Equal(t, caRefusal(t, tn, r.ID, "Admin", "delete it"), apierr.Message(res.Body))
 		require.Equal(t, r.Pool, readGcpCas(t, tn.Admin, r.ID)["configuration"].(map[string]any)["caPoolName"])
 	})
 }

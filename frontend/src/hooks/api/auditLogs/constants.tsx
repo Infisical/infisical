@@ -106,6 +106,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.UPDATE_PKI_APPLICATION_MEMBER_ROLE]: "Update Application member role",
   [EventType.REMOVE_PKI_APPLICATION_MEMBER]: "Remove Application member",
   [EventType.LIST_PKI_APPLICATION_MEMBERS]: "List Application members",
+  [EventType.LIST_PKI_RESOURCE_ACCESS]: "List PKI resource access",
   [EventType.GRANT_PKI_RESOURCE_ACCESS]: "Grant PKI resource access",
   [EventType.UPDATE_PKI_RESOURCE_ACCESS]: "Update PKI resource access",
   [EventType.REVOKE_PKI_RESOURCE_ACCESS]: "Revoke PKI resource access",

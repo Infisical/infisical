@@ -123,7 +123,8 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
         certificateAuthorityArn: "arn:aws:acm-pca:us-east-1:111122223333:certificate-authority/example",
         region: "us-east-1"
       } as TCreateArgs["configuration"],
-      actor: {} as TCreateArgs["actor"]
+      actor: {} as TCreateArgs["actor"],
+      grantCreatorAccess: vi.fn()
     });
   };
 

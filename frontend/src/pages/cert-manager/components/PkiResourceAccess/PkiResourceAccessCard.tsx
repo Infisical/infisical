@@ -16,23 +16,20 @@ import {
   DetailValue
 } from "@app/components/v3";
 import { useUser } from "@app/context";
+import type { PkiAccessTarget } from "@app/hooks/api/pkiResourceAccess/gates";
 import { useGrantPkiResourceAccess } from "@app/hooks/api/pkiResourceAccess/mutations";
 import { useGetPkiResourceAccess } from "@app/hooks/api/pkiResourceAccess/queries";
-import {
-  PkiResourceMemberKind,
-  PkiResourceRole,
-  PkiResourceType
-} from "@app/hooks/api/pkiResourceAccess/types";
+import { PkiResourceMemberKind, PkiResourceRole } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { PkiResourceAccessModal } from "./PkiResourceAccessModal";
 
-type Props = {
-  resourceType: PkiResourceType;
+type Props = PkiAccessTarget & {
   resourceId: string;
   resourceName: string;
 };
 
-export const PkiResourceAccessCard = ({ resourceType, resourceId, resourceName }: Props) => {
+export const PkiResourceAccessCard = (props: Props) => {
+  const { resourceType, resourceId } = props;
   const { user } = useUser();
   const {
     data: summary,
@@ -127,13 +124,7 @@ export const PkiResourceAccessCard = ({ resourceType, resourceId, resourceName }
           </DetailGroup>
         </CardContent>
       </Card>
-      <PkiResourceAccessModal
-        isOpen={isModalOpen}
-        onOpenChange={setIsModalOpen}
-        resourceType={resourceType}
-        resourceId={resourceId}
-        resourceName={resourceName}
-      />
+      <PkiResourceAccessModal {...props} isOpen={isModalOpen} onOpenChange={setIsModalOpen} />
     </>
   );
 };

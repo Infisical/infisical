@@ -31,6 +31,8 @@ import {
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
 import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
+import { parentCaPickerCopy } from "@app/hooks/api/pkiResourceAccess/gates";
+import { pickerOptions, resolvePickerList } from "@app/hooks/api/pkiResourceAccess/pickerList";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 import { PATH_LENGTH_OPTIONS } from "./pathLengthOptions";
@@ -64,15 +66,14 @@ type Props = {
 
 export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
   const { currentProject } = useProject();
-  const { data: cas, isError: isCasError } = useListWorkspaceCas({
+  const { data: cas, error: casError } = useListWorkspaceCas({
     projectId: currentProject.id,
     status: CaStatus.ACTIVE
   });
   // Signing an intermediate needs Admin or Operator on the parent CA.
-  const { data: editableCas, isError: isEditableCasError } = useListCasByProjectId({
+  const { data: editableCas, error: editableCasError } = useListCasByProjectId({
     editableOnly: true
   });
-  const isParentCasError = isCasError || isEditableCasError;
   const { data: ca } = useGetInternalCaById(caId);
 
   const { mutateAsync: generateCaCertificate } = useGenerateCaCertificate();
@@ -96,25 +97,29 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
   }, []);
 
   const isCompositeCa = Boolean(ca && isCompositeAlgorithm(ca.configuration.keyAlgorithm));
-  const eligibleParentCas = useMemo(() => {
-    const editableCaIds = new Set((editableCas || []).map((c) => c.id));
-    return (cas || []).filter((c) => {
-      const isParentCaNotSelf = c.id !== ca?.id;
-      const isParentCaActive = c.status === CaStatus.ACTIVE;
-      const isParentCaAllowedChildrenCas = c.maxPathLength && c.maxPathLength !== 0;
-
-      return (
-        isParentCaNotSelf &&
-        isParentCaActive &&
-        isParentCaAllowedChildrenCas &&
-        editableCaIds.has(c.id)
-      );
-    });
-  }, [cas, editableCas, ca]);
-  const parentCaOptions = useMemo(
-    () => eligibleParentCas.filter((c) => !isCompositeCa || isCompositeAlgorithm(c.keyAlgorithm)),
-    [eligibleParentCas, isCompositeCa]
+  const parentState = useMemo(
+    () =>
+      resolvePickerList(
+        [
+          { data: cas, error: casError },
+          { data: editableCas, error: editableCasError }
+        ],
+        () => {
+          const editableCaIds = new Set((editableCas ?? []).map((c) => c.id));
+          const all = (cas ?? []).filter(
+            (c) =>
+              c.id !== ca?.id &&
+              c.status === CaStatus.ACTIVE &&
+              c.maxPathLength &&
+              (!isCompositeCa || isCompositeAlgorithm(c.keyAlgorithm))
+          );
+          return { all, usable: all.filter((c) => editableCaIds.has(c.id)) };
+        }
+      ),
+    [cas, casError, editableCas, editableCasError, ca, isCompositeCa]
   );
+  const parentCaOptions = useMemo(() => pickerOptions(parentState), [parentState]);
+  const parentCopy = parentCaPickerCopy(isCompositeCa);
 
   const parentCaId = watch("parentCaId");
 
@@ -122,8 +127,6 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
     if (parentCaOptions.some((option) => option.id === parentCaId)) return;
     setValue("parentCaId", parentCaOptions[0]?.id ?? "");
   }, [parentCaOptions, parentCaId, setValue]);
-
-  const areParentCasLoaded = Boolean(cas && editableCas) && !isParentCasError;
 
   const { data: parentCa } = useGetInternalCaById(parentCaId);
 
@@ -190,7 +193,10 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                 Parent CA <span className="text-danger">*</span>
               </FieldLabel>
               <Select value={field.value} onValueChange={onChange}>
-                <SelectTrigger className="w-full" isError={Boolean(error) || isParentCasError}>
+                <SelectTrigger
+                  className="w-full"
+                  isError={Boolean(error) || parentState.kind === "load-failed"}
+                >
                   <SelectValue placeholder="Select a parent CA..." />
                 </SelectTrigger>
                 <SelectContent position="popper">
@@ -201,26 +207,13 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                   ))}
                 </SelectContent>
               </Select>
-              {areParentCasLoaded && eligibleParentCas.length === 0 && (
-                <FieldDescription>
-                  No active parent CA available. You need Operator or Admin access on a parent CA,
-                  or create a root CA first.
-                </FieldDescription>
+              {(parentState.kind === "none-exist" || parentState.kind === "none-usable") && (
+                <FieldDescription>{parentCopy[parentState.kind]}</FieldDescription>
               )}
-              {areParentCasLoaded &&
-                isCompositeCa &&
-                eligibleParentCas.length > 0 &&
-                parentCaOptions.length === 0 && (
-                  <FieldDescription>
-                    A composite CA needs a composite parent CA. Create a composite root CA first.
-                  </FieldDescription>
-                )}
               <FieldError
                 errors={[
-                  isParentCasError
-                    ? {
-                        message: "Could not load parent certificate authorities. Try refreshing."
-                      }
+                  parentState.kind === "load-failed"
+                    ? { message: parentCopy[parentState.kind] }
                     : error
                 ]}
               />

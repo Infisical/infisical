@@ -1,8 +1,8 @@
 import { AccessScope, ProjectMembershipRole, ProjectType, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import type { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, type TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
+import { Membership, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
 
 import {
@@ -51,6 +51,8 @@ export type TPkiResourcePermissionService = {
   ): Promise<TPkiResourceCallerCapabilities>;
 };
 
+const NOT_A_PRODUCT_MEMBER = "You are not a member of Certificate Manager.";
+
 export class PkiResourcePermissionService implements TPkiResourcePermissionService {
   private readonly rolesByType: Record<TPkiManagedResourceType, PkiResourceRoles> = {
     [ResourceType.CertificateAuthority]: new PkiResourceRoles(ResourceType.CertificateAuthority),
@@ -72,13 +74,13 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
         actor,
         projectId,
         type: ProjectType.CertificateManager,
-        resources: [{ resourceType, resourceId }],
+        resources: [{ resourceType, resourceId: resourceId.toLowerCase() }],
         roles: this.rolesByType[resourceType]
       },
       options
     );
     if (!permission.project) {
-      throw new PermissionDeniedError({ message: "You are not a member of Certificate Manager." });
+      throw new PermissionDeniedError({ message: NOT_A_PRODUCT_MEMBER });
     }
     return permission;
   }
@@ -88,17 +90,20 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
     rolesByResourceId: Record<string, "admin" | "operator">;
   }> {
     const holder = Actor.fromPrincipal(actor.principal);
+    const readOptions = { readFrom: ReadFrom.Primary };
     const [memberships, projectMembership] = await Promise.all([
-      this.actorGrantsService.listResourceMemberships({
-        actor: holder,
-        projectId,
-        resourceTypes: [resourceType]
-      }),
-      this.actorGrantsService.getActorGrants({
-        actor: holder,
-        scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId }
-      })
+      this.actorGrantsService.listResourceMemberships(
+        { actor: holder, projectId, resourceTypes: [resourceType] },
+        readOptions
+      ),
+      this.actorGrantsService.getActorGrants(
+        { actor: holder, scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId } },
+        readOptions
+      )
     ]);
+    if (!PkiResourcePermissionService.holdsLiveProductRole(projectMembership.memberships)) {
+      throw new PermissionDeniedError({ message: NOT_A_PRODUCT_MEMBER });
+    }
 
     const isProjectAdmin = projectMembership.hasActiveRole(ProjectMembershipRole.Admin);
     const now = new Date();
@@ -120,6 +125,17 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
   async getEditableResourceIds(input: TGetEditableResourceIdsInput): Promise<Set<string>> {
     const { rolesByResourceId } = await this.getMyResourceRoles(input);
     return new Set(Object.keys(rolesByResourceId));
+  }
+
+  // Whether Product memberships let their holder act in Certificate Manager. ProjectResourcePermissionService refuses
+  // a caller on the same rule (an expired or No Access role is not membership), and a grant target or a last-Admin
+  // holder must pass it too, or the only Admin who can act could be demoted in favor of one who can't.
+  static holdsLiveProductRole(productMemberships: readonly Membership[], now: Date = new Date()): boolean {
+    return productMemberships.some(
+      (membership) =>
+        membership.isActive &&
+        membership.activeRoles(now).some((role) => role.effectiveSlug !== ProjectMembershipRole.NoAccess)
+    );
   }
 
   static capabilitiesFromPermission(

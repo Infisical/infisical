@@ -357,11 +357,7 @@ const CaDetail = ({
   const { permission } = useCaScope();
   const adapter = useV4Adapter("certificateAuthorities");
   const pkiAdapter = useV4Adapter("pkiPolicies");
-  const {
-    data: resourceAccess,
-    isPending: isAccessLoading,
-    error: accessError
-  } = pkiAdapter.useResourceAccess({
+  const resourceAccess = pkiAdapter.useResourceAccess({
     resourceType: PkiResourceType.CertificateAuthority,
     resourceId: ca.id
   });
@@ -379,12 +375,11 @@ const CaDetail = ({
   const { data: renewal } = adapter.useCaAutoRenewal(ca.id, { enabled: renewable });
   const [popup, setPopup] = useState<Popup>();
   const org = orgHref(orgId, "/cert-manager");
-  const caps = resourceAccess?.callerCapabilities;
+  const caps = resourceAccess.data?.callerCapabilities;
   const detailGate = resolvePkiDetailGate({
     resourceType: PkiResourceType.CertificateAuthority,
     caps,
-    isLoading: isAccessLoading,
-    isError: Boolean(accessError)
+    isLoading: resourceAccess.isPending
   });
   const block: Block = (action) => {
     if (action === ProjectPermissionCertificateAuthorityActions.Read) {
@@ -423,6 +418,7 @@ const CaDetail = ({
             <PkiResourceAccessCard
               orgId={orgId}
               resourceType={PkiResourceType.CertificateAuthority}
+              caType={ca.type}
               resourceId={ca.id}
               resourceName={ca.name}
             />

@@ -38,6 +38,14 @@ import {
   isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
+import { resourcePickerCopy } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  type PickerListState,
+  pickerOptions,
+  resolvePickerList,
+  usableIdOrEmpty
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
@@ -80,6 +88,8 @@ import {
 import { stepAside } from "./step-aside";
 
 const NO_DEFAULT = "__none__";
+const CA_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificateAuthority);
+const POLICY_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificatePolicy);
 const AWS_ACM_PUBLIC_TTL_DAYS = 198;
 
 type ProfileErrors = Partial<
@@ -447,25 +457,26 @@ const IssuerFields = ({
   set,
   orgId,
   authorities,
-  policies,
+  caState,
+  policyState,
   canCreatePolicy,
   onCreatePolicy,
-  caCreation,
-  caLoadError,
-  policyLoadError
+  caCreation
 }: {
   draft: ProfileDraft;
   errors: ProfileErrors;
   set: (patch: Partial<ProfileDraft>, clear?: keyof ProfileErrors) => void;
   orgId: string;
   authorities: TUnifiedCertificateAuthority[];
-  policies: TCertificatePolicy[];
+  caState: PickerListState<TUnifiedCertificateAuthority>;
+  policyState: PickerListState<TCertificatePolicy>;
   canCreatePolicy: boolean;
   onCreatePolicy: () => void;
   caCreation: ReturnType<typeof useCaCreation>["creation"];
-  caLoadError?: string;
-  policyLoadError?: string;
 }) => {
+  const caLoadError = caState.kind === "load-failed" ? CA_PICKER_COPY[caState.kind] : undefined;
+  const policyLoadError =
+    policyState.kind === "load-failed" ? POLICY_PICKER_COPY[policyState.kind] : undefined;
   const adapter = useV4Adapter("pkiPolicies");
   const { isAzureAdcs, isAdcs, externalAdcs } = issuerTraitsOf(draft, authorities);
   const { data: azureTemplates } = adapter.useAzureAdcsTemplates({
@@ -482,8 +493,11 @@ const IssuerFields = ({
         value: template.name,
         label: template.name
       }));
-  const policyOptions = policies.map((entry) => ({ value: entry.id, label: entry.name }));
-  const caOptions = authorities.map((ca) => ({
+  const policyOptions = pickerOptions(policyState).map((entry) => ({
+    value: entry.id,
+    label: entry.name
+  }));
+  const caOptions = pickerOptions(caState).map((ca) => ({
     value: ca.id,
     label: ca.name,
     group: ca.type === CaType.INTERNAL ? "Internal CAs" : "External CAs"
@@ -517,20 +531,24 @@ const IssuerFields = ({
           label="Certificate authority"
           error={caLoadError ?? errors.caId}
           description={
-            caOptions.length === 0 && !caLoadError ? (
+            (caState.kind === "none-exist" && (
               <>
-                No certificate authorities yet.{" "}
+                {CA_PICKER_COPY[caState.kind]}{" "}
                 <a href={orgHref(orgId, "/cert-manager/certificate-authorities")}>
                   Create one in Certificate authorities
                 </a>
               </>
-            ) : undefined
+            )) ||
+            (caState.kind === "none-usable" && CA_PICKER_COPY[caState.kind]) ||
+            undefined
           }
           wide
         >
           <Combobox
             label="Certificate authority"
             placeholder="Select a certificate authority"
+            loading={caState.kind === "loading"}
+            emptyText={CA_PICKER_COPY[caState.kind]}
             invalid={Boolean(caLoadError ?? errors.caId)}
             options={caOptions}
             value={draft.caId}
@@ -559,7 +577,11 @@ const IssuerFields = ({
       )}
       <Field
         label="Certificate policy"
-        description="The rules every certificate from this profile must satisfy."
+        description={
+          policyState.kind === "none-exist" || policyState.kind === "none-usable"
+            ? POLICY_PICKER_COPY[policyState.kind]
+            : "The rules every certificate from this profile must satisfy."
+        }
         error={policyLoadError ?? errors.policyId}
         wide
       >
@@ -568,9 +590,8 @@ const IssuerFields = ({
             <Combobox
               label="Certificate policy"
               placeholder="Select a certificate policy"
-              emptyText={
-                policyLoadError ? "Could not load certificate policies" : "No certificate policies"
-              }
+              loading={policyState.kind === "loading"}
+              emptyText={POLICY_PICKER_COPY[policyState.kind]}
               invalid={Boolean(policyLoadError ?? errors.policyId)}
               options={policyOptions}
               value={draft.policyId}
@@ -993,10 +1014,10 @@ export const CertificateProfileSheet = ({
   const create = adapter.useCreateProfile();
   const update = adapter.useUpdateProfile();
   const { permission } = useProjectPermission(projectId);
-  const { data: allAuthorities = [], error: allCasError } =
-    useV4Adapter("certificates").useCertificateAuthorities();
-  const { data: listedAuthorities = [], error: editableCasError } =
-    useV4Adapter("certificateAuthorities").useEditableCas();
+  const allCasQuery = useV4Adapter("certificates").useCertificateAuthorities();
+  const editableCasQuery = useV4Adapter("certificateAuthorities").useEditableCas();
+  const allAuthorities = allCasQuery.data ?? [];
+  const listedAuthorities = editableCasQuery.data ?? [];
   const [createdAuthorities, setCreatedAuthorities] = useState<TUnifiedCertificateAuthority[]>([]);
   const isEdit = mode === "edit" && Boolean(profile);
   const currentCa =
@@ -1008,23 +1029,17 @@ export const CertificateProfileSheet = ({
       : []),
     ...createdAuthorities.filter((ca) => !listedAuthorities.some((listed) => listed.id === ca.id))
   ];
-  const { data: allPolicyList, error: allPoliciesError } = adapter.usePolicies({
+  const allPoliciesQuery = adapter.usePolicies({
     limit: 100,
     offset: 0
   });
-  const { data: editablePolicyList, error: editablePoliciesError } = adapter.usePolicies({
+  const editablePoliciesQuery = adapter.usePolicies({
     limit: 100,
     offset: 0,
     editableOnly: true
   });
-  const caLoadError =
-    editableCasError || (isEdit && allCasError)
-      ? "Could not load certificate authorities."
-      : undefined;
-  const policyLoadError =
-    editablePoliciesError || (isEdit && allPoliciesError)
-      ? "Could not load certificate policies."
-      : undefined;
+  const allPolicyList = allPoliciesQuery.data;
+  const editablePolicyList = editablePoliciesQuery.data;
   const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
   const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
   const currentPolicy =
@@ -1044,10 +1059,38 @@ export const CertificateProfileSheet = ({
       )
     ]
   };
-  const [initial] = useState(() =>
+  const caState = resolvePickerList(
+    isEdit ? [allCasQuery, editableCasQuery] : [editableCasQuery],
+    () => ({ all: [...allAuthorities, ...createdAuthorities], usable: authorities }),
+    { explainEmpty: [allCasQuery] }
+  );
+  const policyState = resolvePickerList(
+    isEdit ? [allPoliciesQuery, editablePoliciesQuery] : [editablePoliciesQuery],
+    () => ({
+      all: [...(allPolicyList?.certificatePolicies ?? []), ...createdPolicies],
+      usable: policyList.certificatePolicies
+    }),
+    { explainEmpty: [allPoliciesQuery] }
+  );
+  const [initial, setInitial] = useState(() =>
     profileDraftOf(profile, { clone: mode === "clone", initialSlug })
   );
   const [draft, setDraft] = useState(initial);
+  const [isCloneIssuerChecked, setIsCloneIssuerChecked] = useState(mode !== "clone");
+  if (!isCloneIssuerChecked && editableCasQuery.data && editablePolicyList) {
+    setIsCloneIssuerChecked(true);
+    const usableOnly = (current: ProfileDraft): ProfileDraft => {
+      const caId = usableIdOrEmpty(current.caId, authorities);
+      return {
+        ...current,
+        caId,
+        template: caId === current.caId ? current.template : "",
+        policyId: usableIdOrEmpty(current.policyId, policyList.certificatePolicies)
+      };
+    };
+    setInitial(usableOnly);
+    setDraft(usableOnly);
+  }
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [sanErrors, setSanErrors] = useState<Record<string, string>>({});
   const [creatingPolicy, setCreatingPolicy] = useState(false);
@@ -1260,12 +1303,11 @@ export const CertificateProfileSheet = ({
         set={set}
         orgId={orgId}
         authorities={authorities}
-        policies={policyList?.certificatePolicies ?? []}
+        caState={caState}
+        policyState={policyState}
         canCreatePolicy={canCreatePolicy}
         onCreatePolicy={() => setCreatingPolicy(true)}
         caCreation={caCreation.creation}
-        caLoadError={caLoadError}
-        policyLoadError={policyLoadError}
       />
     )
   };

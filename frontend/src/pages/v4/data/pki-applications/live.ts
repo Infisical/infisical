@@ -1,6 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
-import { apiRequest } from "@app/config/request";
 import { useDeleteAlert, useUpdateAlert } from "@app/hooks/api/alerts/mutations";
 import { useListAlerts } from "@app/hooks/api/alerts/queries";
 import {
@@ -35,6 +34,10 @@ import {
   useListPkiApplicationProfiles,
   useListPkiApplications
 } from "@app/hooks/api/pkiApplications/queries";
+import {
+  fetchAllGroupIdentities,
+  groupIdentitiesQueryKey
+} from "@app/hooks/api/pkiResourceAccess/groupIdentities";
 import { useTriggerPkiSyncSyncCertificates } from "@app/hooks/api/pkiSyncs/mutations";
 import { useListPkiSyncs } from "@app/hooks/api/pkiSyncs/queries";
 import { useListProjectIdentityMemberships } from "@app/hooks/api/projectIdentityMembership/queries";
@@ -85,18 +88,15 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
     const groups = useListWorkspaceGroups(projectId, ProjectType.CertificateManager, { enabled });
     const groupIdentities = useQueries({
       queries: (groups.data ?? []).map((membership) => ({
-        queryKey: ["pki-application-add-member", "group-identities", membership.group.id],
+        queryKey: groupIdentitiesQueryKey(membership.group.id),
         enabled,
-        queryFn: async () => {
-          const { data } = await apiRequest.get<{
-            machineIdentities: { id: string; name: string }[];
-          }>(`/api/v1/groups/${membership.group.id}/machine-identities`, {
-            params: { offset: 0, limit: 1000 }
-          });
-          return data.machineIdentities;
-        }
+        queryFn: () => fetchAllGroupIdentities(membership.group.id)
       }))
     });
+    const identityError = [identities, groups].find(
+      (query) => query.data === undefined && query.error
+    )?.error;
+    const identitiesLoaded = identities.data !== undefined && groups.data !== undefined;
     const identityById = new Map<string, MemberCandidate>();
     (identities.data?.identityMemberships ?? []).forEach(({ identity }) =>
       identityById.set(identity.id, { value: identity.id, label: identity.name })
@@ -117,10 +117,11 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
           user.id
       })),
       identities: {
-        data: identities.data ? [...identityById.values()] : undefined,
-        isPending: identities.isPending,
-        error: identities.error
+        data: identitiesLoaded ? [...identityById.values()] : undefined,
+        isPending: !identitiesLoaded && !identityError,
+        error: identityError ?? null
       },
+      identityGroupMembers: groupIdentities,
       groups: candidates(groups, ({ group }) => ({ value: group.id, label: group.name }))
     };
   },

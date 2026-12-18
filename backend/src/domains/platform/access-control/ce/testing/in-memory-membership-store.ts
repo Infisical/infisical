@@ -237,6 +237,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
       }
       if (!isInScope) return false;
       if (holders.usersOnly && !membership.actorUserId) return false;
+      if (holders.amongMembershipIds && !holders.amongMembershipIds.includes(membership.id)) return false;
       return [...membershipRoles.values()].some((assignment) => {
         if (assignment.membershipId !== membership.id || assignment.role !== role) return false;
         if (!assignment.isTemporary) return true;

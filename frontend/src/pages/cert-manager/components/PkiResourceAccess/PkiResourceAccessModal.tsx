@@ -39,38 +39,48 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { apiRequest } from "@app/config/request";
 import { useProject } from "@app/context";
 import { useDiscardChangesGuard } from "@app/hooks";
-import { FilterReturnedMachineIdentities } from "@app/hooks/api/groups/types";
 import {
   actorPluralLabel,
   actorSingularLabel,
   grantDescription,
+  GROUP_IDENTITIES_PARTIAL_WARNING,
   grantTitle,
-  RESOURCE_LABEL,
-  ROLE_OPTIONS
+  INACTIVE_ADMIN_NOTE,
+  memberPickerCopy,
+  type PkiAccessTarget,
+  roleOptionsFor,
+  soleAdminLockReason
 } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  fetchAllGroupIdentities,
+  groupIdentitiesQueryKey
+} from "@app/hooks/api/pkiResourceAccess/groupIdentities";
 import {
   useGrantPkiResourceAccess,
   useRevokePkiResourceAccess,
   useUpdatePkiResourceAccess
 } from "@app/hooks/api/pkiResourceAccess/mutations";
+import {
+  pickerOptions,
+  type PickerListState,
+  pickerWarning,
+  resolvePickerList
+} from "@app/hooks/api/pkiResourceAccess/pickerList";
 import { useGetPkiResourceAccess } from "@app/hooks/api/pkiResourceAccess/queries";
 import {
   PkiResourceMemberKind,
   PkiResourceRole,
-  PkiResourceType,
   TPkiResourceAccessGrant
 } from "@app/hooks/api/pkiResourceAccess/types";
 import { useListProjectIdentityMemberships } from "@app/hooks/api/projectIdentityMembership";
 import { useGetWorkspaceUsers, useListWorkspaceGroups } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-type Props = {
+type Props = PkiAccessTarget & {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  resourceType: PkiResourceType;
   resourceId: string;
   resourceName: string;
 };
@@ -81,35 +91,8 @@ type Option = {
   description?: string;
 };
 
-type TGroupIdentity = { id: string; name: string };
-
-const GROUP_IDENTITIES_PAGE_SIZE = 100;
-
-const fetchGroupIdentities = async (groupId: string, offset = 0): Promise<TGroupIdentity[]> => {
-  const { data } = await apiRequest.get<{
-    machineIdentities: TGroupIdentity[];
-    totalCount: number;
-  }>(`/api/v1/groups/${groupId}/machine-identities`, {
-    params: {
-      offset,
-      limit: GROUP_IDENTITIES_PAGE_SIZE,
-      filter: FilterReturnedMachineIdentities.ASSIGNED_MACHINE_IDENTITIES
-    }
-  });
-  const nextOffset = offset + data.machineIdentities.length;
-  if (data.machineIdentities.length === 0 || nextOffset >= data.totalCount) {
-    return data.machineIdentities;
-  }
-  return [...data.machineIdentities, ...(await fetchGroupIdentities(groupId, nextOffset))];
-};
-
-export const PkiResourceAccessModal = ({
-  isOpen,
-  onOpenChange,
-  resourceType,
-  resourceId,
-  resourceName
-}: Props) => {
+export const PkiResourceAccessModal = (props: Props) => {
+  const { isOpen, onOpenChange, resourceType, resourceId, resourceName } = props;
   const memberPickerId = useId();
   const { currentProject } = useProject();
   const projectId = currentProject?.id ?? "";
@@ -136,7 +119,7 @@ export const PkiResourceAccessModal = ({
   const canManage = Boolean(summary?.callerCapabilities.canManageAccess);
   const adminCount = summary?.adminCount ?? 0;
   const grants = summary?.grants ?? [];
-  const roleOptions = ROLE_OPTIONS[resourceType];
+  const roleOptions = roleOptionsFor(props);
 
   const usersQuery = useGetWorkspaceUsers(projectId, true, undefined, {
     enabled: isOpen && canManage && Boolean(projectId)
@@ -158,73 +141,89 @@ export const PkiResourceAccessModal = ({
   const projectGroups = groupsQuery.data ?? [];
   const groupIdentityQueries = useQueries({
     queries: projectGroups.map((gm) => ({
-      queryKey: ["pki-resource-access-modal", "group-identities", gm.group.id],
+      queryKey: groupIdentitiesQueryKey(gm.group.id),
       enabled: isOpen && canManage && tab === PkiResourceMemberKind.Identity,
-      queryFn: () => fetchGroupIdentities(gm.group.id)
+      queryFn: () => fetchAllGroupIdentities(gm.group.id)
     }))
   });
-  const groupIdentities = groupIdentityQueries.flatMap((q) => q.data ?? []);
 
   const existingActorIds = useMemo(
     () => new Set(grants.filter((g) => g.actorType === tab).map((g) => g.actorId)),
     [grants, tab]
   );
 
-  const candidateOptions: Option[] = useMemo(() => {
+  const candidateState: PickerListState<Option> = useMemo(() => {
+    const notGranted = (all: Option[]) => ({
+      all,
+      usable: all.filter((option) => !existingActorIds.has(option.value))
+    });
+
     if (tab === PkiResourceMemberKind.User) {
-      return (usersQuery.data ?? [])
-        .filter(
-          (u) =>
-            u.user?.id && u.user.isOrgMembershipActive !== false && !existingActorIds.has(u.user.id)
+      return resolvePickerList([usersQuery], () =>
+        notGranted(
+          (usersQuery.data ?? [])
+            .filter((u) => u.user?.id && u.user.isOrgMembershipActive !== false)
+            .map((u) => {
+              const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ").trim();
+              return {
+                value: u.user.id,
+                label: fullName || u.user.email || u.user.username || u.user.id,
+                description: u.user.email || u.user.username
+              };
+            })
         )
-        .map((u) => {
-          const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ").trim();
-          return {
-            value: u.user.id,
-            label: fullName || u.user.email || u.user.username || u.user.id,
-            description: u.user.email || u.user.username
-          };
-        });
+      );
     }
 
     if (tab === PkiResourceMemberKind.Identity) {
-      const byId = new Map<string, Option>();
-      (identitiesQuery.data?.identityMemberships ?? []).forEach((im) => {
-        if (im.identity?.id && !existingActorIds.has(im.identity.id)) {
-          byId.set(im.identity.id, {
-            value: im.identity.id,
-            label: im.identity.name,
-            description: "Machine identity"
+      return resolvePickerList(
+        [identitiesQuery, groupsQuery],
+        () => {
+          const byId = new Map<string, Option>();
+          (identitiesQuery.data?.identityMemberships ?? []).forEach((im) => {
+            if (im.identity?.id) {
+              byId.set(im.identity.id, {
+                value: im.identity.id,
+                label: im.identity.name,
+                description: "Machine identity"
+              });
+            }
           });
-        }
-      });
-      groupIdentities.forEach((i) => {
-        if (!existingActorIds.has(i.id) && !byId.has(i.id)) {
-          byId.set(i.id, {
-            value: i.id,
-            label: i.name,
-            description: "Machine identity"
-          });
-        }
-      });
-      return Array.from(byId.values());
+          groupIdentityQueries
+            .flatMap((q) => q.data ?? [])
+            .forEach((i) => {
+              if (!byId.has(i.id)) {
+                byId.set(i.id, { value: i.id, label: i.name, description: "Machine identity" });
+              }
+            });
+          return notGranted(Array.from(byId.values()));
+        },
+        { partial: { sources: groupIdentityQueries, warning: GROUP_IDENTITIES_PARTIAL_WARNING } }
+      );
     }
 
-    return projectGroups
-      .filter((gm) => gm.group?.id && !existingActorIds.has(gm.group.id))
-      .map((gm) => ({
-        value: gm.group.id,
-        label: gm.group.name,
-        description: gm.group.slug
-      }));
+    return resolvePickerList([groupsQuery], () =>
+      notGranted(
+        projectGroups
+          .filter((gm) => gm.group?.id)
+          .map((gm) => ({
+            value: gm.group.id,
+            label: gm.group.name,
+            description: gm.group.slug
+          }))
+      )
+    );
   }, [
     tab,
-    usersQuery.data,
-    identitiesQuery.data,
-    groupIdentities,
+    usersQuery,
+    identitiesQuery,
+    groupsQuery,
+    groupIdentityQueries,
     projectGroups,
     existingActorIds
   ]);
+  const candidateMessages = memberPickerCopy(tab);
+  const candidateWarning = pickerWarning(candidateState);
 
   const tabGrants = useMemo(() => grants.filter((g) => g.actorType === tab), [grants, tab]);
 
@@ -241,12 +240,6 @@ export const PkiResourceAccessModal = ({
     }),
     [grants]
   );
-
-  const isCandidatesLoading =
-    (tab === PkiResourceMemberKind.User && usersQuery.isPending) ||
-    (tab === PkiResourceMemberKind.Identity &&
-      (identitiesQuery.isPending || groupIdentityQueries.some((q) => q.isPending))) ||
-    (tab === PkiResourceMemberKind.Group && groupsQuery.isPending);
 
   const isMutating =
     grantMutation.isPending || updateMutation.isPending || revokeMutation.isPending;
@@ -326,8 +319,6 @@ export const PkiResourceAccessModal = ({
     );
   };
 
-  const resourceLabel = RESOURCE_LABEL[resourceType];
-
   return (
     <>
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
@@ -365,8 +356,9 @@ export const PkiResourceAccessModal = ({
                   <Combobox
                     id={memberPickerId}
                     aria-label={`Select ${actorSingularLabel(tab)}`}
-                    isLoading={isCandidatesLoading}
-                    options={candidateOptions}
+                    isLoading={candidateState.kind === "loading"}
+                    isError={candidateState.kind === "load-failed"}
+                    options={pickerOptions(candidateState)}
                     value={selectedCandidate}
                     onValueChange={setSelectedCandidate}
                     getOptionValue={(option) => option.value}
@@ -380,8 +372,16 @@ export const PkiResourceAccessModal = ({
                       </div>
                     )}
                     placeholder={`Select ${actorSingularLabel(tab)}…`}
-                    emptyMessage={`No matching ${actorPluralLabel(tab)} found.`}
+                    emptyMessage={candidateMessages[candidateState.kind]}
                   />
+                  {candidateState.kind === "load-failed" && (
+                    <p className="mt-1 text-xs text-danger">
+                      {candidateMessages[candidateState.kind]}
+                    </p>
+                  )}
+                  {candidateWarning && (
+                    <p className="mt-1 text-xs text-warning">{candidateWarning}</p>
+                  )}
                 </div>
 
                 <Select
@@ -442,10 +442,10 @@ export const PkiResourceAccessModal = ({
                 </TableHeader>
                 <TableBody>
                   {tabGrants.map((grant) => {
-                    const isSoleAdmin = grant.role === PkiResourceRole.Admin && adminCount <= 1;
-                    const soleReason = isSoleAdmin
-                      ? `At least one Admin must remain on this ${resourceLabel}.`
-                      : undefined;
+                    const soleReason = soleAdminLockReason({ grant, adminCount, resourceType });
+                    const isSoleAdmin = Boolean(soleReason);
+                    const isInactiveAdmin =
+                      grant.role === PkiResourceRole.Admin && !grant.countsAsAdmin;
                     const description = grantDescription(grant);
 
                     return (
@@ -454,6 +454,9 @@ export const PkiResourceAccessModal = ({
                           <div className="truncate text-foreground">{grantTitle(grant)}</div>
                           {description && (
                             <div className="truncate text-xs text-muted">{description}</div>
+                          )}
+                          {isInactiveAdmin && (
+                            <div className="truncate text-xs text-muted">{INACTIVE_ADMIN_NOTE}</div>
                           )}
                         </TableCell>
                         <TableCell>

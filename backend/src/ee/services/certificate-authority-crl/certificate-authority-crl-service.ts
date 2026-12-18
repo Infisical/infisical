@@ -112,6 +112,7 @@ export const certificateAuthorityCrlServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action: PkiResourcePermissionActions.Read
     });
 
@@ -161,6 +162,7 @@ export const certificateAuthorityCrlServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action: PkiResourcePermissionActions.Edit
     });
 

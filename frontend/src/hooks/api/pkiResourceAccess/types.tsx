@@ -39,10 +39,13 @@ export type TPkiResourceCallerCapabilities = {
   isImplicitAdmin: boolean;
 };
 
+// countsAsAdmin marks the Admins counted in adminCount; the API refuses to remove or demote the last of them.
+export type TPkiResourceAccessRosterGrant = TPkiResourceAccessGrant & { countsAsAdmin: boolean };
+
 export type TPkiResourceAccessSummary = {
   adminCount: number;
   callerCapabilities: TPkiResourceCallerCapabilities;
-  grants: TPkiResourceAccessGrant[];
+  grants: TPkiResourceAccessRosterGrant[];
 };
 
 export type TGrantPkiResourceAccessDTO = {

@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 
+import type { Knex } from "knex";
+
 import {
   AccessScope,
   OrgMembershipRole,
   ProjectMembershipRole,
   ProjectType,
+  RESOURCE_SCOPE,
   ResourceMembershipRole,
   ResourceType
 } from "@app/db/schemas";
@@ -294,17 +297,19 @@ describe("pkiResourceAccessService", () => {
       role: ResourceMembershipRole.Operator
     });
 
-    await expect(
-      accessService.grantAccess({
-        actor: actorForUser(memberUserId),
-        projectId,
-        resourceType: ResourceType.CertificateProfile,
-        resourceId: profileId,
-        actorType: PkiResourceMemberKind.User,
-        actorId: secondMemberUserId,
-        role: ResourceMembershipRole.Operator
-      })
-    ).rejects.toBeInstanceOf(PermissionDeniedError);
+    const refusal = accessService.grantAccess({
+      actor: actorForUser(memberUserId),
+      projectId,
+      resourceType: ResourceType.CertificateProfile,
+      resourceId: profileId,
+      actorType: PkiResourceMemberKind.User,
+      actorId: secondMemberUserId,
+      role: ResourceMembershipRole.Operator
+    });
+    await expect(refusal).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(refusal).rejects.toThrow(
+      "You need Admin access on certificate profile 'web-tls' to manage who has access to it. An Admin of this certificate profile can grant it under Manage Access, and a Product Admin can use Get admin access to become one."
+    );
   });
 
   test("returns NotFoundError for cross-project or unknown resource IDs", async () => {
@@ -414,7 +419,9 @@ describe("pkiResourceAccessService", () => {
         actorId: groupId,
         role: ResourceMembershipRole.Operator
       })
-    ).rejects.toThrow(/Ask a Product Admin to add them to Certificate Manager under Access Control first/);
+    ).rejects.toThrow(
+      "This group has no active Certificate Manager role (it isn't in Certificate Manager, its temporary role expired, or its only role is No Access), so access was not granted. Give it an active Certificate Manager role under Access Control, then assign it to this certificate authority."
+    );
   });
 
   test("refuses re-granting access to a deactivated org member who still has a prior resource row", async () => {
@@ -527,7 +534,7 @@ describe("pkiResourceAccessService", () => {
         actorId: memberUserId,
         role: ResourceMembershipRole.Operator
       })
-    ).rejects.toThrow(/Grant them access under Access Control first/);
+    ).rejects.toThrow(/^This user has no active Certificate Manager role/);
   });
 
   test("normalizes uppercase resourceId across grantAccess, listAccess, and updateAccess", async () => {
@@ -603,4 +610,463 @@ describe("pkiResourceAccessService", () => {
     });
     expect(demoted.role).toBe(ResourceMembershipRole.Operator);
   });
+});
+
+type TArranged = ReturnType<typeof arrange>;
+type TSeedTarget = { userId: string } | { identityId: string } | { groupId: string };
+
+const seedOrgRow = (ctx: TArranged, actor: TSeedTarget, isActive = true) =>
+  ctx.projects.seed.membership({
+    scope: AccessScope.Organization,
+    orgId: ctx.orgId,
+    actor,
+    isActive,
+    roles: [{ role: OrgMembershipRole.Member }]
+  });
+
+const seedProductRow = (ctx: TArranged, actor: TSeedTarget, role: string, temporaryAccessEndTime?: Date) =>
+  ctx.projects.seed.membership({
+    scope: AccessScope.Project,
+    orgId: ctx.orgId,
+    projectId: ctx.projectId,
+    actor,
+    roles: [{ role, temporaryAccessEndTime }]
+  });
+
+const seedResourceRow = (ctx: TArranged, actor: TSeedTarget, role: string, resourceType: string, resourceId: string) =>
+  ctx.projects.seed.membership({
+    scope: RESOURCE_SCOPE,
+    orgId: ctx.orgId,
+    projectId: ctx.projectId,
+    resourceType,
+    resourceId,
+    actor,
+    roles: [{ role }]
+  });
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const NO_LIVE_PRODUCT_ROLE = /has no active Certificate Manager role .*expired.*No Access/;
+const NOT_IN_ORG = /not an active member of this organization|does not belong to this organization/;
+
+type TTargetState = {
+  state: string;
+  mayBeGranted: boolean;
+  refusal?: RegExp;
+  countsAsAdmin: boolean;
+  seed: (ctx: TArranged) => Promise<{ kind: PkiResourceMemberKind; id: string; seedActor: TSeedTarget }>;
+};
+
+const user = (id: string) => ({ kind: PkiResourceMemberKind.User, id, seedActor: { userId: id } });
+
+const TARGET_STATES: TTargetState[] = [
+  {
+    state: "user with a permanent Product role",
+    mayBeGranted: true,
+    countsAsAdmin: true,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { userId: id });
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.Member);
+      return user(id);
+    }
+  },
+  {
+    state: "user with a temporary Product role that has not expired",
+    mayBeGranted: true,
+    countsAsAdmin: true,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { userId: id });
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.Member, new Date(Date.now() + HOUR_MS));
+      return user(id);
+    }
+  },
+  {
+    state: "user whose temporary Product role has expired",
+    mayBeGranted: false,
+    refusal: NO_LIVE_PRODUCT_ROLE,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { userId: id });
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.Member, new Date(Date.now() - HOUR_MS));
+      return user(id);
+    }
+  },
+  {
+    state: "user whose only Product role is No Access",
+    mayBeGranted: false,
+    refusal: NO_LIVE_PRODUCT_ROLE,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { userId: id });
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.NoAccess);
+      return user(id);
+    }
+  },
+  {
+    state: "user in the Product only through a group",
+    mayBeGranted: true,
+    countsAsAdmin: true,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      const group = await ctx.projects.seed.group({ orgId: ctx.orgId });
+      await seedOrgRow(ctx, { userId: id });
+      await seedOrgRow(ctx, { groupId: group.id });
+      await seedProductRow(ctx, { groupId: group.id }, ProjectMembershipRole.Member);
+      await ctx.projects.seed.groupMember({ groupId: group.id, userId: id });
+      return user(id);
+    }
+  },
+  {
+    state: "user whose org membership is deactivated",
+    mayBeGranted: false,
+    refusal: NOT_IN_ORG,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { userId: id }, false);
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.Member);
+      return user(id);
+    }
+  },
+  {
+    state: "user removed from the org",
+    mayBeGranted: false,
+    refusal: NOT_IN_ORG,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedProductRow(ctx, { userId: id }, ProjectMembershipRole.Member);
+      return user(id);
+    }
+  },
+  {
+    state: "machine identity with a permanent Product role",
+    mayBeGranted: true,
+    countsAsAdmin: true,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { identityId: id });
+      await seedProductRow(ctx, { identityId: id }, ProjectMembershipRole.Member);
+      return { kind: PkiResourceMemberKind.Identity, id, seedActor: { identityId: id } };
+    }
+  },
+  {
+    state: "machine identity whose temporary Product role has expired",
+    mayBeGranted: false,
+    refusal: NO_LIVE_PRODUCT_ROLE,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const id = randomUUID();
+      await seedOrgRow(ctx, { identityId: id });
+      await seedProductRow(ctx, { identityId: id }, ProjectMembershipRole.Member, new Date(Date.now() - HOUR_MS));
+      return { kind: PkiResourceMemberKind.Identity, id, seedActor: { identityId: id } };
+    }
+  },
+  {
+    state: "group with a permanent Product role",
+    mayBeGranted: true,
+    countsAsAdmin: true,
+    seed: async (ctx) => {
+      const group = await ctx.projects.seed.group({ orgId: ctx.orgId });
+      await seedOrgRow(ctx, { groupId: group.id });
+      await seedProductRow(ctx, { groupId: group.id }, ProjectMembershipRole.Member);
+      return { kind: PkiResourceMemberKind.Group, id: group.id, seedActor: { groupId: group.id } };
+    }
+  },
+  {
+    state: "group whose only Product role is No Access",
+    mayBeGranted: false,
+    refusal: NO_LIVE_PRODUCT_ROLE,
+    countsAsAdmin: false,
+    seed: async (ctx) => {
+      const group = await ctx.projects.seed.group({ orgId: ctx.orgId });
+      await seedOrgRow(ctx, { groupId: group.id });
+      await seedProductRow(ctx, { groupId: group.id }, ProjectMembershipRole.NoAccess);
+      return { kind: PkiResourceMemberKind.Group, id: group.id, seedActor: { groupId: group.id } };
+    }
+  }
+];
+
+describe("pkiResourceAccessService target member states", () => {
+  test.each(TARGET_STATES)(
+    "a $state may be granted a resource role: $mayBeGranted",
+    async ({ seed, mayBeGranted, refusal }) => {
+      const ctx = arrange();
+      await ctx.seedOrgAndProject();
+      const target = await seed(ctx);
+
+      const grant = ctx.accessService.grantAccess({
+        actor: ctx.actorForUser(ctx.adminUserId),
+        projectId: ctx.projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: ctx.caId,
+        actorType: target.kind,
+        actorId: target.id,
+        role: ResourceMembershipRole.Admin
+      });
+
+      if (mayBeGranted) {
+        await expect(grant).resolves.toMatchObject({ grant: { actorId: target.id } });
+      } else {
+        await expect(grant).rejects.toBeInstanceOf(BadRequestError);
+        await expect(grant).rejects.toThrow(refusal);
+      }
+    }
+  );
+
+  test.each(TARGET_STATES)(
+    "a $state counts as an Admin for the last-Admin check: $countsAsAdmin",
+    async ({ seed, countsAsAdmin }) => {
+      const ctx = arrange();
+      await ctx.seedOrgAndProject();
+      const target = await seed(ctx);
+      const ownAdminRow = await seedResourceRow(
+        ctx,
+        { userId: ctx.adminUserId },
+        ResourceMembershipRole.Admin,
+        ResourceType.CertificatePolicy,
+        ctx.policyId
+      );
+      const targetAdminRow = await seedResourceRow(
+        ctx,
+        target.seedActor,
+        ResourceMembershipRole.Admin,
+        ResourceType.CertificatePolicy,
+        ctx.policyId
+      );
+
+      const { adminCount, grants } = await ctx.accessService.listAccess({
+        actor: ctx.actorForUser(ctx.adminUserId),
+        projectId: ctx.projectId,
+        resourceType: ResourceType.CertificatePolicy,
+        resourceId: ctx.policyId
+      });
+      expect(adminCount).toBe(countsAsAdmin ? 2 : 1);
+      expect(Object.fromEntries(grants.map((g) => [g.id, g.countsAsAdmin]))).toEqual({
+        [ownAdminRow.id]: true,
+        [targetAdminRow.id]: countsAsAdmin
+      });
+
+      const demoteSelf = ctx.accessService.updateAccess({
+        actor: ctx.actorForUser(ctx.adminUserId),
+        projectId: ctx.projectId,
+        resourceType: ResourceType.CertificatePolicy,
+        resourceId: ctx.policyId,
+        membershipId: ownAdminRow.id,
+        role: ResourceMembershipRole.Operator
+      });
+      const revokeSelf = () =>
+        ctx.accessService.revokeAccess({
+          actor: ctx.actorForUser(ctx.adminUserId),
+          projectId: ctx.projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: ctx.policyId,
+          membershipId: ownAdminRow.id
+        });
+
+      if (countsAsAdmin) {
+        await expect(demoteSelf).resolves.toMatchObject({ grant: { role: ResourceMembershipRole.Operator } });
+        await expect(revokeSelf()).resolves.toMatchObject({ membershipId: ownAdminRow.id });
+      } else {
+        await expect(demoteSelf).rejects.toThrow(/At least one Admin must remain/);
+        await expect(revokeSelf()).rejects.toThrow(/At least one Admin must remain/);
+      }
+    }
+  );
+});
+
+const runInTransaction = async (ctx: TArranged, work: (tx: Knex) => Promise<void>) =>
+  ctx.projects.transactionRunner.run(async ({ tx }) => {
+    const joined = ctx.projects.membershipService.within(tx);
+    const within = vi.spyOn(ctx.projects.membershipService, "within").mockReturnValue(joined);
+    try {
+      await work({ executionPromise: Promise.resolve() } as unknown as Knex);
+    } finally {
+      within.mockRestore();
+    }
+  });
+
+const rosterOf = async (ctx: TArranged, resourceId: string = ctx.caId) => {
+  const labels = new Map<string, string>([
+    [ctx.adminUserId, "admin"],
+    [ctx.memberUserId, "member"],
+    [ctx.identityId, "identity"],
+    [ctx.groupId, "group"]
+  ]);
+  const { grants } = await ctx.accessService.listAccess({
+    actor: ctx.actorForUser(ctx.adminUserId),
+    projectId: ctx.projectId,
+    resourceType: ResourceType.CertificateAuthority,
+    resourceId
+  });
+  return grants.map((g) => `${labels.get(g.actorId) ?? g.actorId}:${g.role}`).sort();
+};
+
+type TIdCase = (id: string) => string;
+
+const seedCaAdmins = async (ctx: TArranged) => {
+  await ctx.seedOrgAndProject();
+  const admin = await seedResourceRow(
+    ctx,
+    { userId: ctx.adminUserId },
+    ResourceMembershipRole.Admin,
+    ResourceType.CertificateAuthority,
+    ctx.caId
+  );
+  const member = await seedResourceRow(
+    ctx,
+    { userId: ctx.memberUserId },
+    ResourceMembershipRole.Admin,
+    ResourceType.CertificateAuthority,
+    ctx.caId
+  );
+  return { admin, member };
+};
+
+const ID_CASE_METHODS: {
+  method: string;
+  expected: string[];
+  run: (ctx: TArranged, id: TIdCase) => Promise<string[] | void>;
+}[] = [
+  {
+    method: "listAccess",
+    expected: ["admin:admin", "member:admin"],
+    run: async (ctx, id) => {
+      await seedCaAdmins(ctx);
+      return rosterOf(ctx, id(ctx.caId));
+    }
+  },
+  {
+    method: "grantAccess",
+    expected: ["group:operator", "identity:operator", "member:operator"],
+    run: async (ctx, id) => {
+      await ctx.seedOrgAndProject();
+      const targets: [PkiResourceMemberKind, string][] = [
+        [PkiResourceMemberKind.User, ctx.memberUserId],
+        [PkiResourceMemberKind.Identity, ctx.identityId],
+        [PkiResourceMemberKind.Group, ctx.groupId]
+      ];
+      for (const [actorType, actorId] of targets) {
+        // eslint-disable-next-line no-await-in-loop
+        await ctx.accessService.grantAccess({
+          actor: ctx.actorForUser(ctx.adminUserId),
+          projectId: ctx.projectId,
+          resourceType: ResourceType.CertificateAuthority,
+          resourceId: id(ctx.caId),
+          actorType,
+          actorId: id(actorId),
+          role: ResourceMembershipRole.Operator
+        });
+      }
+    }
+  },
+  {
+    method: "updateAccess",
+    expected: ["admin:admin", "member:operator"],
+    run: async (ctx, id) => {
+      const { member } = await seedCaAdmins(ctx);
+      await ctx.accessService.updateAccess({
+        actor: ctx.actorForUser(ctx.adminUserId),
+        projectId: ctx.projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: id(ctx.caId),
+        membershipId: member.id,
+        role: ResourceMembershipRole.Operator
+      });
+    }
+  },
+  {
+    method: "revokeAccess",
+    expected: ["admin:admin"],
+    run: async (ctx, id) => {
+      const { member } = await seedCaAdmins(ctx);
+      await ctx.accessService.revokeAccess({
+        actor: ctx.actorForUser(ctx.adminUserId),
+        projectId: ctx.projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: id(ctx.caId),
+        membershipId: member.id
+      });
+    }
+  },
+  {
+    method: "grantActorsFullAccess",
+    expected: ["group:admin", "identity:admin", "member:admin"],
+    run: async (ctx, id) => {
+      await ctx.seedOrgAndProject();
+      await runInTransaction(ctx, (tx) =>
+        ctx.accessService.grantActorsFullAccess(
+          {
+            orgId: ctx.orgId,
+            projectId: ctx.projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: id(ctx.caId),
+            userIds: [id(ctx.memberUserId)],
+            identityIds: [id(ctx.identityId)],
+            groupIds: [id(ctx.groupId)]
+          },
+          tx
+        )
+      );
+    }
+  },
+  {
+    method: "grantCreatorFullAccess",
+    expected: ["admin:admin"],
+    run: async (ctx, id) => {
+      await ctx.seedOrgAndProject();
+      await runInTransaction(ctx, (tx) =>
+        ctx.accessService.grantCreatorFullAccess(
+          {
+            orgId: ctx.orgId,
+            projectId: ctx.projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: id(ctx.caId),
+            actor: ctx.actorForUser(id(ctx.adminUserId))
+          },
+          tx
+        )
+      );
+    }
+  },
+  {
+    method: "deleteAllResourceGrants",
+    expected: [],
+    run: async (ctx, id) => {
+      await seedCaAdmins(ctx);
+      await runInTransaction(ctx, (tx) =>
+        ctx.accessService.deleteAllResourceGrants(
+          {
+            orgId: ctx.orgId,
+            projectId: ctx.projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: id(ctx.caId)
+          },
+          tx
+        )
+      );
+    }
+  }
+];
+
+describe("pkiResourceAccessService id casing", () => {
+  test.each(ID_CASE_METHODS)(
+    "$method gives the same result for upper-case resource and actor ids as for lower case",
+    async ({ run, expected }) => {
+      const results: { returned: string[] | void; roster: string[] }[] = [];
+      for (const toCase of [(v: string) => v.toLowerCase(), (v: string) => v.toUpperCase()]) {
+        const ctx = arrange();
+        // eslint-disable-next-line no-await-in-loop
+        const returned = await run(ctx, toCase);
+        // eslint-disable-next-line no-await-in-loop
+        results.push({ returned, roster: await rosterOf(ctx) });
+      }
+      expect(results[0].roster).toEqual(expected);
+      expect(results[1]).toEqual(results[0]);
+    }
+  );
 });

@@ -179,6 +179,32 @@ describe("PkiResourcePermissionService", () => {
     });
   });
 
+  test("reads an upper-case resource ID as the same resource", async () => {
+    const { service, userActor, userId, projectId, addProjectRole, addResourceGrant } = arrange();
+    await addProjectRole({ userId }, ProjectMembershipRole.Member);
+    const resourceId = randomUUID();
+    await addResourceGrant({
+      actor: { userId },
+      resourceType: ResourceType.CertificatePolicy,
+      resourceId,
+      role: ResourceMembershipRole.Operator
+    });
+
+    const [lower, upper] = await Promise.all(
+      [resourceId, resourceId.toUpperCase()].map((id) =>
+        service.getCallerCapabilities({
+          actor: userActor(),
+          projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: id
+        })
+      )
+    );
+
+    expect(lower.canEdit).toBe(true);
+    expect(upper).toEqual(lower);
+  });
+
   test("grants a user Admin capabilities and editable IDs through a Group resource grant", async () => {
     const { projects, service, userActor, userId, groupId, projectId, addProjectRole, addResourceGrant } = arrange();
     await addProjectRole({ userId }, ProjectMembershipRole.Member);
@@ -372,6 +398,80 @@ describe("PkiResourcePermissionService", () => {
 
     await expect(refusal).rejects.toBeInstanceOf(PermissionDeniedError);
     await expect(refusal).rejects.toThrow(/not a member of Certificate Manager/);
+  });
+
+  describe("getMyResourceRoles and getEditableResourceIds", () => {
+    test.each([
+      { label: "an org member who is not in Certificate Manager", role: null, expired: false },
+      { label: "a user whose temporary Product role has expired", role: ProjectMembershipRole.Member, expired: true },
+      { label: "a user whose only Product role is No Access", role: ProjectMembershipRole.NoAccess, expired: false }
+    ])("refuses $label even with a resource Operator grant, as the action would", async ({ role, expired }) => {
+      const { projects, service, userActor, userId, orgId, projectId, addOrgRole, addResourceGrant } = arrange();
+      await addOrgRole({ userId });
+      if (role) {
+        await projects.seed.membership({
+          scope: AccessScope.Project,
+          orgId,
+          projectId,
+          actor: { userId },
+          roles: [{ role, temporaryAccessEndTime: expired ? new Date(Date.now() - 60_000) : undefined }]
+        });
+      }
+      const resourceId = randomUUID();
+      await addResourceGrant({
+        actor: { userId },
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId,
+        role: ResourceMembershipRole.Operator
+      });
+      const input = { actor: userActor(), projectId, resourceType: ResourceType.CertificateAuthority } as const;
+
+      await expect(
+        service.getResourcePermission({ ...input, resourceId }, { readFrom: ReadFrom.Primary })
+      ).rejects.toThrow(/not a member of Certificate Manager/);
+      await expect(service.getMyResourceRoles(input)).rejects.toThrow(/not a member of Certificate Manager/);
+      await expect(service.getEditableResourceIds(input)).rejects.toThrow(/not a member of Certificate Manager/);
+    });
+
+    test("lists the role of a user in Certificate Manager only through a group", async () => {
+      const { projects, service, userActor, userId, groupId, projectId, addOrgRole, addProjectRole, addResourceGrant } =
+        arrange();
+      await addOrgRole({ userId });
+      await projects.seed.groupMember({ groupId, userId });
+      await addProjectRole({ groupId }, ProjectMembershipRole.Member);
+      const resourceId = randomUUID();
+      await addResourceGrant({
+        actor: { userId },
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId,
+        role: ResourceMembershipRole.Operator
+      });
+      const input = { actor: userActor(), projectId, resourceType: ResourceType.CertificateAuthority } as const;
+
+      const caps = await service.getCallerCapabilities({ ...input, resourceId }, { readFrom: ReadFrom.Primary });
+      const myRoles = await service.getMyResourceRoles(input);
+      const editable = await service.getEditableResourceIds(input);
+
+      expect(caps.canEdit).toBe(true);
+      expect(myRoles).toEqual({ isProjectAdmin: false, rolesByResourceId: { [resourceId]: "operator" } });
+      expect([...editable]).toEqual([resourceId]);
+    });
+
+    test("reads the caller's Product and resource memberships from the primary, as the action does", async () => {
+      const { projects, service, userActor, userId, projectId, addProjectRole } = arrange();
+      await addProjectRole({ userId }, ProjectMembershipRole.Member);
+      const grantsSpy = vi.spyOn(projects.actorGrantsService, "getActorGrants");
+      const resourcesSpy = vi.spyOn(projects.actorGrantsService, "listResourceMemberships");
+
+      await service.getMyResourceRoles({
+        actor: userActor(),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority
+      });
+
+      expect(grantsSpy).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
+      expect(resourcesSpy).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
+    });
   });
 
   test("agrees on isProjectAdmin between getMyResourceRoles and getCallerCapabilities for a custom project role slugged admin", async () => {

@@ -125,6 +125,7 @@ export enum EventType {
   UPDATE_PKI_APPLICATION_MEMBER_ROLE = "update-pki-application-member-role",
   REMOVE_PKI_APPLICATION_MEMBER = "remove-pki-application-member",
   LIST_PKI_APPLICATION_MEMBERS = "list-pki-application-members",
+  LIST_PKI_RESOURCE_ACCESS = "list-pki-resource-access",
   GRANT_PKI_RESOURCE_ACCESS = "grant-pki-resource-access",
   UPDATE_PKI_RESOURCE_ACCESS = "update-pki-resource-access",
   REVOKE_PKI_RESOURCE_ACCESS = "revoke-pki-resource-access",
