@@ -45,7 +45,7 @@ func TestIacAwsCredentials(t *testing.T) {
 		require.NotEmpty(t, env["AWS_SESSION_TOKEN"])
 		require.NotEqual(t, "AKIASTOREDKEY", env["AWS_ACCESS_KEY_ID"], "the stored key was handed over beside the role's session")
 		require.Equal(t, "eu-west-1", env["AWS_REGION"], "the region the project sets itself was replaced")
-		require.Equal(t, aws.Region, env["AWS_DEFAULT_REGION"])
+		require.NotContains(t, env, "AWS_DEFAULT_REGION", "a second region was added beside the one the project sets")
 		sts.ExpectEvent(t, func(e aws.RoleAssumed) bool {
 			return e.RoleArn == roleArn && e.ExternalID == tn.OrgID.String()
 		})

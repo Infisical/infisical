@@ -100,6 +100,7 @@ const waitAtMost = async (promise: Promise<void>, ms: number) => {
 const AWS_STS_TIMEOUTS = { connectionTimeout: 5_000, requestTimeout: 10_000 };
 // Set from the stack's credentials, so a variable of the same name would mix two identities.
 const AWS_IDENTITY_KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"];
+const AWS_REGION_KEYS = ["AWS_REGION", "AWS_DEFAULT_REGION"];
 
 const awsRefusalOf = (error: unknown) =>
   error instanceof STSServiceException ? `${error.name}: ${error.message}` : "the role could not be assumed";
@@ -328,11 +329,14 @@ export const iacIntegrationsServiceFactory = ({
     if (!credential) return variables;
     const issued = await issueAwsCredentials(credential);
     const isEnvironment = (variable: TIacJobVariable) => variable.category === IacVariableCategory.Environment;
-    const ownKeys = new Set(variables.filter(isEnvironment).map((variable) => variable.key));
+    // A region the stack sets itself stays, and no second region is added beside it: tools read either variable,
+    // and the two must not disagree.
+    const setsOwnRegion = variables.some(
+      (variable) => isEnvironment(variable) && AWS_REGION_KEYS.includes(variable.key)
+    );
     return [
       ...variables.filter((variable) => !isEnvironment(variable) || !AWS_IDENTITY_KEYS.includes(variable.key)),
-      // A region the stack sets itself stays.
-      ...issued.filter((variable) => AWS_IDENTITY_KEYS.includes(variable.key) || !ownKeys.has(variable.key))
+      ...issued.filter((variable) => AWS_IDENTITY_KEYS.includes(variable.key) || !setsOwnRegion)
     ];
   };
 
