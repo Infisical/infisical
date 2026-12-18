@@ -52,14 +52,20 @@ type TStoredImport = {
   isPinned?: boolean;
 };
 
-const createService = (stored: TStoredImport[]) => {
+const createService = (
+  stored: TStoredImport[],
+  { policy }: { policy?: { id: string; bypassForMachineIdentities: boolean } } = {}
+) => {
   const secretImportDAL = {
     findIncludingExpired: vi.fn(async () => stored),
-    findOne: vi.fn(async ({ id }: { id?: string }) => stored.find((imp) => imp.id === id)),
+    findOne: vi.fn(async ({ id }: { id?: string }) => {
+      const found = stored.find((imp) => imp.id === id);
+      return found ? { folderId: destination.id, ignoreChangePolicy: false, ...found } : undefined;
+    }),
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX)),
     countByFolderId: vi.fn(async () => stored.length),
     findLastImportPosition: vi.fn(async () => stored.length),
-    create: vi.fn(async (row: object) => ({ id: "new-import", ...row })),
+    create: vi.fn(async (row: object) => ({ id: "new-import", ignoreChangePolicy: false, ...row })),
     update: vi.fn(async ({ id }: { id: string }, row: object) => [{ id, ...row }]),
     delete: vi.fn(async ({ id }: { id: string }) => stored.filter((imp) => imp.id === id)),
     updateAllPosition: vi.fn()
@@ -76,10 +82,19 @@ const createService = (stored: TStoredImport[]) => {
     findBySecretPath: vi.fn(async (_projectId: string, env: string, secretPath: string) =>
       env === "dev" && secretPath === "/app" ? destination : sourceFolders[`${env}:${secretPath}`]
     ),
-    lockFoldersForUpdate: vi.fn()
+    lockFoldersForUpdate: vi.fn(),
+    findSecretPathByFolderIds: vi.fn(async () => [
+      { id: destination.id, path: destination.path, environmentSlug: destination.environment.slug }
+    ])
   };
-  const secretQueueService = { syncSecrets: vi.fn() };
+  const secretQueueService = { syncSecrets: vi.fn(), reconcileSecretImportPins: vi.fn() };
   const secretChangeRequestService = { closeImportPinChangeRequests: vi.fn() };
+  const secretChangePolicyService = {
+    getSecretApprovalPolicyByPaths: vi.fn(
+      async (_projectId: string, _environment: string, paths: string[]) =>
+        new Map(policy ? paths.map((path) => [path, policy] as const) : [])
+    )
+  };
   const envOf = (slug: string) => ({ id: `env-${slug}`, slug, name: slug, projectId: PROJECT_ID });
   const service = secretImportVersionServiceFactory({
     secretImportDAL,
@@ -101,6 +116,7 @@ const createService = (stored: TStoredImport[]) => {
     secretQueueService,
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
     licenseService: new FakeLicenseService(),
+    secretChangePolicyService,
     secretChangeRequestService
   } as never);
   return {
@@ -110,13 +126,19 @@ const createService = (stored: TStoredImport[]) => {
     secretVersionV2BridgeDAL,
     folderDAL,
     secretQueueService,
+    secretChangePolicyService,
     secretChangeRequestService
   };
 };
 
-const create = (service: ReturnType<typeof createService>["service"], environment: string, sourcePath: string) =>
+const create = (
+  service: ReturnType<typeof createService>["service"],
+  environment: string,
+  sourcePath: string,
+  createActor: object = actor
+) =>
   service.createImport({
-    actor: actor as never,
+    actor: createActor as never,
     projectId: PROJECT_ID,
     environment: "dev",
     path: "/app",
@@ -203,6 +225,52 @@ describe("creating a pinned import", () => {
     // Assert
     expect(secretImportDAL.create).toHaveBeenCalledTimes(1);
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+  });
+
+  test("pins nothing and asks the worker for a change request when the destination has a policy", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService } = createService([], {
+      policy: { id: "policy-dev", bypassForMachineIdentities: false }
+    });
+
+    // Action
+    const result = await create(service, "staging", "/shared");
+
+    // Assert
+    expect(secretImportDAL.create).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "new-import", folderId: destination.id },
+      { replicationStatus: PINS_AWAITING_APPROVAL_STATUS, isReplicationSuccess: false },
+      TX
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledExactlyOnceWith({
+      secretPath: "/shared",
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      environmentSlug: "staging",
+      environmentName: "staging",
+      actorId: "user-1",
+      actor: ActorType.USER
+    });
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ id: "new-import", replicationStatus: PINS_AWAITING_APPROVAL_STATUS });
+  });
+
+  test("pins at once when the policy lets the creator through", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService } = createService([], {
+      policy: { id: "policy-dev", bypassForMachineIdentities: true }
+    });
+    const identityActor = { principal: { type: ActorType.IDENTITY, id: "identity-1" }, org: { id: ORG_ID } };
+
+    // Action
+    await create(service, "staging", "/shared", identityActor);
+
+    // Assert
+    expect(secretImportVersionDAL.batchInsert).toHaveBeenCalledTimes(1);
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
   });
 
   test("accepts a replicated import of a source the folder imports directly, the step that replaces it", async () => {
@@ -293,10 +361,54 @@ describe("updating a pinned import", () => {
     );
     expect(secretImportDAL.update).toHaveBeenCalledWith(
       { id: "import-1", folderId: destination.id },
-      { position: undefined, importEnv: "env-prod", importPath: "/shared" },
+      {
+        position: undefined,
+        importEnv: "env-prod",
+        importPath: "/shared",
+        replicationStatus: null,
+        isReplicationSuccess: true
+      },
       TX
     );
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
+  });
+
+  test("drops the old pins and leaves the new source to a change request when the destination has a policy", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService, secretChangeRequestService } =
+      createService([pinned], { policy: { id: "policy-dev", bypassForMachineIdentities: false } });
+
+    // Action
+    await update(service, "import-1", { environment: "prod" });
+
+    // Assert
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "import-1", closedByUserId: "user-1" },
+      TX
+    );
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-1" }, TX);
+    expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-1", folderId: destination.id },
+      {
+        position: undefined,
+        importEnv: "env-prod",
+        importPath: "/shared",
+        replicationStatus: PINS_AWAITING_APPROVAL_STATUS,
+        isReplicationSuccess: false
+      },
+      TX
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledExactlyOnceWith({
+      secretPath: "/shared",
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      environmentSlug: "prod",
+      environmentName: "prod",
+      actorId: "user-1",
+      actor: ActorType.USER
+    });
   });
 
   test("keeps the pins when only the position changes", async () => {

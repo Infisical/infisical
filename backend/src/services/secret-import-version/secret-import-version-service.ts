@@ -137,6 +137,81 @@ export const secretImportVersionServiceFactory = ({
   secretChangePolicyService,
   secretChangeRequestService
 }: TSecretImportVersionServiceFactoryDep) => {
+  const $queueReconcileOfSource = async ({
+    actor,
+    projectId,
+    sourceEnv,
+    sourcePath
+  }: Pick<TCreatePinnedSecretImportDTO, "actor" | "projectId"> & {
+    sourceEnv: { slug: string; name: string };
+    sourcePath: string;
+  }) =>
+    secretQueueService.reconcileSecretImportPins({
+      secretPath: sourcePath,
+      orgId: actor.org.id,
+      projectId,
+      environmentSlug: sourceEnv.slug,
+      environmentName: sourceEnv.name,
+      actorId: actor.principal.id,
+      actor: actor.principal.type
+    });
+
+  const $resolveHeldImports = async <T extends TPolicyCheckedImport>(
+    secretImports: T[],
+    { projectId, actor }: Pick<TPinWriteActor, "projectId" | "actor">,
+    tx?: Knex
+  ) => {
+    const heldImports = new Map<
+      string,
+      { secretImport: T; holdDto: Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor> }
+    >();
+    const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
+    if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
+
+    const destinationFolders = await folderDAL.findSecretPathByFolderIds(
+      projectId,
+      unique(candidates.map(({ folderId }) => folderId)),
+      tx
+    );
+    const destinationFolderById = new Map(
+      destinationFolders.flatMap((destinationFolder) =>
+        destinationFolder ? [[destinationFolder.id, destinationFolder] as const] : []
+      )
+    );
+    const destinationPathsByEnvironment = groupBy(
+      Array.from(destinationFolderById.values()),
+      ({ environmentSlug }) => environmentSlug
+    );
+    for (const [environmentSlug, environmentFolders] of Object.entries(destinationPathsByEnvironment)) {
+      // eslint-disable-next-line no-await-in-loop
+      const policyByPath = await secretChangePolicyService.getSecretApprovalPolicyByPaths(
+        projectId,
+        environmentSlug,
+        unique(environmentFolders.map(({ path }) => path)),
+        tx
+      );
+      candidates.forEach((secretImport) => {
+        const destinationFolder = destinationFolderById.get(secretImport.folderId);
+        if (!destinationFolder || destinationFolder.environmentSlug !== environmentSlug) return;
+        const policy = policyByPath.get(destinationFolder.path);
+        if (!shouldApplyPolicy(policy, actor)) return;
+        heldImports.set(secretImport.id, {
+          secretImport,
+          holdDto: {
+            secretImportId: secretImport.id,
+            policyId: policy.id,
+            destinationFolder: {
+              id: destinationFolder.id,
+              path: destinationFolder.path,
+              environmentSlug: destinationFolder.environmentSlug
+            }
+          }
+        });
+      });
+    }
+    return heldImports;
+  };
+
   const createImport = async ({
     environment,
     data,
@@ -186,7 +261,7 @@ export const secretImportVersionServiceFactory = ({
     });
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    const secImport = await secretImportDAL.transaction(async (tx) => {
+    const { doc: secImport, isHeld: isCreateHeld } = await secretImportDAL.transaction(async (tx) => {
       await assertSourceNotImported(
         { folderDAL, secretImportDAL },
         {
@@ -219,10 +294,21 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
-      await pinSourceVersions(
-        { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: doc.id, source },
-        tx
-      );
+      const heldImports = await $resolveHeldImports([doc], { projectId, actor: actor.principal.type }, tx);
+      const isHeld = heldImports.has(doc.id);
+      let createdImport = doc;
+      if (isHeld) {
+        [createdImport] = await secretImportDAL.update(
+          { id: doc.id, folderId: folder.id },
+          { replicationStatus: PINS_AWAITING_APPROVAL_STATUS, isReplicationSuccess: false },
+          tx
+        );
+      } else {
+        await pinSourceVersions(
+          { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: doc.id, source },
+          tx
+        );
+      }
       await emitPinnedImportModified(
         {
           eventEmitter,
@@ -234,9 +320,12 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
-      return doc;
+      return { doc: createdImport, isHeld };
     });
 
+    if (isCreateHeld) {
+      await $queueReconcileOfSource({ actor, projectId, sourceEnv: importEnv, sourcePath: data.path });
+    }
     await secretQueueService.syncSecrets({
       secretPath,
       orgId: actor.org.id,
@@ -303,6 +392,7 @@ export const secretImportVersionServiceFactory = ({
       });
     }
 
+    let isRepointHeld = false;
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const current = await findPinnedImportOrThrow({ secretImportDAL, folderId: folder.id, id }, tx);
@@ -330,10 +420,14 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
         await secretImportVersionDAL.delete({ secretImportId: id }, tx);
-        await pinSourceVersions(
-          { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: id, source },
-          tx
-        );
+        const heldImports = await $resolveHeldImports([current], { projectId, actor: actor.principal.type }, tx);
+        isRepointHeld = heldImports.has(id);
+        if (!isRepointHeld) {
+          await pinSourceVersions(
+            { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: id, source },
+            tx
+          );
+        }
       }
 
       const nextPosition =
@@ -355,7 +449,11 @@ export const secretImportVersionServiceFactory = ({
         {
           position: nextPosition,
           importEnv: isSourceChanging ? sourceEnv.id : undefined,
-          importPath: isSourceChanging ? sourcePath : undefined
+          importPath: isSourceChanging ? sourcePath : undefined,
+          ...(isSourceChanging && {
+            replicationStatus: isRepointHeld ? PINS_AWAITING_APPROVAL_STATUS : null,
+            isReplicationSuccess: !isRepointHeld
+          })
         },
         tx
       );
@@ -373,6 +471,9 @@ export const secretImportVersionServiceFactory = ({
       return doc;
     });
 
+    if (isRepointHeld) {
+      await $queueReconcileOfSource({ actor, projectId, sourceEnv, sourcePath });
+    }
     if (isSourceChanging) {
       await secretQueueService.syncSecrets({
         secretPath,
@@ -566,62 +667,6 @@ export const secretImportVersionServiceFactory = ({
       });
     }
     return unpinnedImportsBySourceFolderId;
-  };
-
-  const $resolveHeldImports = async <T extends TPolicyCheckedImport>(
-    secretImports: T[],
-    { projectId, actor }: Pick<TPinWriteActor, "projectId" | "actor">,
-    tx?: Knex
-  ) => {
-    const heldImports = new Map<
-      string,
-      { secretImport: T; holdDto: Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor> }
-    >();
-    const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
-    if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
-
-    const destinationFolders = await folderDAL.findSecretPathByFolderIds(
-      projectId,
-      unique(candidates.map(({ folderId }) => folderId)),
-      tx
-    );
-    const destinationFolderById = new Map(
-      destinationFolders.flatMap((destinationFolder) =>
-        destinationFolder ? [[destinationFolder.id, destinationFolder] as const] : []
-      )
-    );
-    const destinationPathsByEnvironment = groupBy(
-      Array.from(destinationFolderById.values()),
-      ({ environmentSlug }) => environmentSlug
-    );
-    for (const [environmentSlug, environmentFolders] of Object.entries(destinationPathsByEnvironment)) {
-      // eslint-disable-next-line no-await-in-loop
-      const policyByPath = await secretChangePolicyService.getSecretApprovalPolicyByPaths(
-        projectId,
-        environmentSlug,
-        unique(environmentFolders.map(({ path }) => path)),
-        tx
-      );
-      candidates.forEach((secretImport) => {
-        const destinationFolder = destinationFolderById.get(secretImport.folderId);
-        if (!destinationFolder || destinationFolder.environmentSlug !== environmentSlug) return;
-        const policy = policyByPath.get(destinationFolder.path);
-        if (!shouldApplyPolicy(policy, actor)) return;
-        heldImports.set(secretImport.id, {
-          secretImport,
-          holdDto: {
-            secretImportId: secretImport.id,
-            policyId: policy.id,
-            destinationFolder: {
-              id: destinationFolder.id,
-              path: destinationFolder.path,
-              environmentSlug: destinationFolder.environmentSlug
-            }
-          }
-        });
-      });
-    }
-    return heldImports;
   };
 
   const holdImportPinsForApproval = async (
