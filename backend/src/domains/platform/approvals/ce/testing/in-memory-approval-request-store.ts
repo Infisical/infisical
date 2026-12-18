@@ -1,7 +1,7 @@
 import { StateConflictError } from "@app/domains/lib/errors";
 
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
-import { ApprovalRequestStatus } from "../models/enums";
+import { ApprovalRequestStatus, ApprovalReviewMode } from "../models/enums";
 import { TApprovalRequestStore, TLinkedRecord, TRequesterFilter, TRequestFilter } from "../services/dependencies";
 import { clone, InMemoryApprovalsState } from "./in-memory-approvals-state";
 
@@ -123,6 +123,8 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
       throw new StateConflictError({ message: "Request is not pending" });
     }
     const record = clone(request.toJSON());
+    // A revisable review only writes its decision, so the row and its updatedAt stay as they were.
+    const reviewOnly = request.reviewMode === ApprovalReviewMode.Revisable && !request.rowChanged;
     const steps = request.hasReplacedSteps
       ? record.steps
       : stored.steps.map((step) => {
@@ -153,7 +155,7 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
         autoApprovalEvidence: record.autoApprovalEvidence
       }),
       steps,
-      updatedAt: this.state.touch(stored.updatedAt)
+      updatedAt: reviewOnly ? stored.updatedAt : this.state.touch(stored.updatedAt)
     });
     return this.read(request.id) as ApprovalRequest;
   }
@@ -234,6 +236,12 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
       this.rows.delete(row.id);
       this.state.rows.grants.forEach((grant) => {
         if (grant.requestId === row.id) Object.assign(grant, { requestId: null });
+      });
+      this.state.rows.delegatedRequests.forEach((delegated, id) => {
+        if (delegated.requestId === row.id) this.state.rows.delegatedRequests.delete(id);
+      });
+      this.state.rows.slackMessages.forEach((message, id) => {
+        if (message.approvalRequestId === row.id) this.state.rows.slackMessages.delete(id);
       });
     });
   }

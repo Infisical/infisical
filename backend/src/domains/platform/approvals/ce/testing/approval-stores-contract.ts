@@ -1,18 +1,42 @@
+import { randomBytes, randomUUID } from "node:crypto";
+
 import { ReadFrom } from "@app/domains/lib/data-access";
 
 import { ApprovalGrant } from "../models/approval-grant";
 import { ApprovalPolicy } from "../models/approval-policy";
 import { ApprovalRequest } from "../models/approval-request";
-import { ApprovalPolicyType, ApproverType } from "../models/enums";
+import { ApprovalSlackMessage } from "../models/approval-slack-message";
+import { DelegatedApprovalPolicy } from "../models/delegated-approval-policy";
+import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
+import { DelegatedApprovalPolicyType } from "../models/delegated-enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestApprovalDecision,
+  ApproverType
+} from "../models/enums";
 import { Requester } from "../models/requester";
-import { TApprovalGrantStore, TApprovalPolicyStore, TApprovalRequestStore } from "../services/dependencies";
+import {
+  TApprovalGrantStore,
+  TApprovalPolicyStore,
+  TApprovalRequestStore,
+  TApprovalSlackMessageStore,
+  TDelegatedApprovalPolicyStore,
+  TDelegatedApprovalRequestStore
+} from "../services/dependencies";
 
 export type TApprovalStoresHarness = {
   policies: TApprovalPolicyStore;
   requests: TApprovalRequestStore;
   grants: TApprovalGrantStore;
+  delegatedPolicies: TDelegatedApprovalPolicyStore;
+  delegatedRequests: TDelegatedApprovalRequestStore;
+  slackMessages: TApprovalSlackMessageStore;
   newProject: () => Promise<{ orgId: string; projectId: string }>;
   newUserId: () => Promise<string>;
+  // A ServiceNow connection and a Slack integration in the org, for a delegated approver and a DM to point at.
+  newConnectionId: (orgId: string) => Promise<string>;
+  newSlackIntegrationId: (orgId: string) => Promise<string>;
 };
 
 const primary = { readFrom: ReadFrom.Primary };
@@ -24,13 +48,13 @@ export const describeApprovalStoresContract = (name: string, setup: () => Promis
       const harness = await setup();
       const project = await harness.newProject();
       const [approverId, requesterId] = [await harness.newUserId(), await harness.newUserId()];
-      const createPolicy = () =>
+      const createPolicy = (scope: { scopeType: ApprovalPolicyScope; scopeId: string } | null = null) =>
         harness.policies.create(
           ApprovalPolicy.create({
             projectId: project.projectId,
             organizationId: project.orgId,
             type: ApprovalPolicyType.SecretAccess,
-            name: "Prod",
+            name: `Prod ${randomUUID()}`,
             conditions: {},
             constraints: {},
             steps: [
@@ -41,23 +65,39 @@ export const describeApprovalStoresContract = (name: string, setup: () => Promis
                 approvers: [{ type: ApproverType.User, id: approverId }]
               }
             ],
-            scopeType: null,
-            scopeId: null
+            scopeType: scope?.scopeType ?? null,
+            scopeId: scope?.scopeId ?? null
           })
         );
+      const requestInput = (policy: ApprovalPolicy) => ({
+        projectId: project.projectId,
+        organizationId: project.orgId,
+        policy: {
+          id: policy.id,
+          type: policy.type,
+          scopeType: policy.scopeType,
+          scopeId: policy.scopeId,
+          steps: policy.snapshotSteps()
+        },
+        requester: Requester.user(requesterId, { name: "Rae", email: "rae@example.com" }),
+        payload: {}
+      });
       const createRequest = (policy: ApprovalPolicy) =>
-        harness.requests.create(
-          ApprovalRequest.open({
-            projectId: project.projectId,
-            organizationId: project.orgId,
-            policy: { id: policy.id, type: policy.type, scopeType: null, scopeId: null, steps: policy.snapshotSteps() },
-            requester: Requester.user(requesterId, { name: "Rae", email: "rae@example.com" }),
-            payload: {}
-          })
-        );
+        harness.requests.create(ApprovalRequest.open(requestInput(policy)));
+      const createRevisableRequest = (policy: ApprovalPolicy) =>
+        harness.requests.create(ApprovalRequest.openForRevision(requestInput(policy)));
       const createGrant = (request: ApprovalRequest) =>
         harness.grants.create(ApprovalGrant.issue({ attributes: {}, expiresAt: null }, request));
-      return { ...harness, project, approverId, requesterId, createPolicy, createRequest, createGrant };
+      return {
+        ...harness,
+        project,
+        approverId,
+        requesterId,
+        createPolicy,
+        createRequest,
+        createRevisableRequest,
+        createGrant
+      };
     };
 
     test("should list only the active grants of the policy's requests", async () => {
@@ -75,6 +115,73 @@ export const describeApprovalStoresContract = (name: string, setup: () => Promis
 
       // Assert
       expect(listed.map((grant) => grant.id)).toEqual([active.id]);
+    });
+
+    test("should record a revisable review without moving the request's updatedAt", async () => {
+      // Setup
+      const { requests, approverId, createPolicy, createRevisableRequest } = await scenario();
+      const opened = await createRevisableRequest(await createPolicy());
+      const before = (await requests.findById(opened.id, primary))!;
+      before.review(approverId, ApprovalRequestApprovalDecision.Approved, "ok");
+
+      // Action
+      const saved = await requests.save(before);
+
+      // Assert
+      expect(saved.updatedAt.getTime()).toBe(before.updatedAt.getTime());
+      expect(saved.steps[0].approvals).toHaveLength(1);
+    });
+
+    test("should delete a policy's delegated approver with the policy", async () => {
+      // Setup
+      const { policies, delegatedPolicies, project, newConnectionId, createPolicy } = await scenario();
+      const policy = await createPolicy();
+      await delegatedPolicies.create(
+        DelegatedApprovalPolicy.create({
+          policyId: policy.id,
+          type: DelegatedApprovalPolicyType.ServiceNow,
+          connectionId: await newConnectionId(project.orgId)
+        })
+      );
+
+      // Action
+      await policies.deleteById(policy.id);
+
+      // Assert
+      expect(await delegatedPolicies.findByPolicyId(policy.id, primary)).toBeNull();
+    });
+
+    test("should delete a scope's delegated requests and Slack DMs with its requests", async () => {
+      // Setup
+      const harness = await scenario();
+      const { requests, delegatedRequests, slackMessages, project, approverId } = harness;
+      const scope = { scopeType: ApprovalPolicyScope.Signer, scopeId: randomUUID() };
+      const request = await harness.createRequest(await harness.createPolicy(scope));
+      const delegated = await delegatedRequests.create(
+        DelegatedApprovalRequest.create({
+          requestId: request.id,
+          providerType: DelegatedApprovalPolicyType.ServiceNow
+        })
+      );
+      const message = ApprovalSlackMessage.create({
+        id: randomUUID(),
+        orgId: project.orgId,
+        approvalRequestId: request.id,
+        userId: approverId,
+        workflowIntegrationId: await harness.newSlackIntegrationId(project.orgId),
+        slackUserId: "U1",
+        slackChannelId: "DU1",
+        messageTs: `${Date.now()}.000001`,
+        encryptedMessage: randomBytes(24)
+      });
+      await slackMessages.create(message);
+
+      // Action
+      await requests.deleteInScope(scope);
+
+      // Assert
+      expect(await delegatedRequests.findById(delegated.id, primary)).toBeNull();
+      expect(await slackMessages.findById(message.id, primary)).toBeNull();
     });
   });
 };

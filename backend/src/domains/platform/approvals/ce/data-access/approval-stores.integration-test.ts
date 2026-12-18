@@ -193,27 +193,6 @@ describe("Approval stores", () => {
     expect(closed?.status).toBe(ApprovalRequestStatus.Closed);
   });
 
-  test("should record a revisable review without touching the request row", async () => {
-    const ctx = await setup();
-    const policy = await ctx.policies.create(newPolicy(ctx));
-    const opened = await ctx.requests.create(
-      ApprovalRequest.openForRevision({
-        projectId: ctx.project.id,
-        organizationId: ctx.org.id,
-        policy: { id: policy.id, type: "secret-change", scopeType: null, scopeId: null, steps: policy.snapshotSteps() },
-        requester: Requester.user(ctx.requester.id, { name: "Rae", email: "rae@example.com" }),
-        payload: {}
-      })
-    );
-    const before = (await ctx.requests.findById(opened.id, primary))!;
-
-    before.review(ctx.approverA.id, ApprovalRequestApprovalDecision.Approved, "ok");
-    const saved = await ctx.requests.save(before);
-
-    expect(saved.updatedAt.getTime()).toBe(before.updatedAt.getTime());
-    expect(saved.steps[0].approvals).toHaveLength(1);
-  });
-
   test("should issue and revoke a grant once", async () => {
     const ctx = await setup();
     const policy = await ctx.policies.create(newPolicy(ctx));

@@ -182,11 +182,14 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     return this.read(policy.id) as ApprovalPolicy;
   }
 
-  // Steps, bypassers, auto-approval rules and secret environments cascade; requests keep their rows with policyId
-  // set null.
+  // Steps, bypassers, auto-approval rules, secret environments and the delegated approver cascade; requests keep
+  // their rows with policyId set null.
   async deleteById(id: string) {
     this.rows.delete(id);
     this.state.rows.autoApprovalConfigs.delete(id);
+    this.state.rows.delegatedPolicies.forEach((delegated, key) => {
+      if (delegated.policyId === id) this.state.rows.delegatedPolicies.delete(key);
+    });
     this.state.rows.secretEnvironments = this.state.rows.secretEnvironments.filter((row) => row.policyId !== id);
     this.state.rows.requests.forEach((request) => {
       if (request.policyId === id) Object.assign(request, { policyId: null });

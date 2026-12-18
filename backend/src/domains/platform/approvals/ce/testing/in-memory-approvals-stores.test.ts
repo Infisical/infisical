@@ -221,7 +221,12 @@ describeApprovalStoresContract("InMemory", async () => {
     policies: stores.approvalPolicyStore,
     requests: stores.approvalRequestStore,
     grants: stores.approvalGrantStore,
+    delegatedPolicies: stores.delegatedApprovalPolicyStore,
+    delegatedRequests: stores.delegatedApprovalRequestStore,
+    slackMessages: stores.approvalSlackMessageStore,
     newProject: async () => ({ orgId: randomUUID(), projectId: randomUUID() }),
-    newUserId: async () => randomUUID()
+    newUserId: async () => randomUUID(),
+    newConnectionId: async () => randomUUID(),
+    newSlackIntegrationId: async () => randomUUID()
   };
 });
