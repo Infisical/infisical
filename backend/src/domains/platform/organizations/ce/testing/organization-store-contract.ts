@@ -17,6 +17,8 @@ export type TOrganizationStoreFixture = {
     settings: { enforceMfa: boolean; allowedMfaMethods?: string[]; ssoMfaTrust?: string }
   ) => Promise<void>;
   setSessionSettings: (orgId: string, settings: { mcpEnabled: boolean; userTokenExpiration: string }) => Promise<void>;
+  // organizations.aiConnectionId references app_connections, so a saved connection id must exist there.
+  newAppConnection: (orgId: string) => Promise<string>;
 };
 
 export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationStoreFixture> => {
@@ -39,12 +41,60 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
         ssoMfaTrust
       });
     },
-    setSessionSettings: async (orgId, settings) => organizationStore.setSessionSettings(orgId, settings)
+    setSessionSettings: async (orgId, settings) => organizationStore.setSessionSettings(orgId, settings),
+    newAppConnection: async () => randomUUID()
   };
 };
 
 export const describeOrganizationStoreContract = (name: string, setup: () => Promise<TOrganizationStoreFixture>) => {
   describe(`OrganizationStore contract: ${name}`, () => {
+    test("should save an org's AI settings and read them back, touching only that org", async () => {
+      // Setup
+      const { organizationStore, newOrg, newAppConnection } = await setup();
+      const orgId = await newOrg();
+      const otherOrgId = await newOrg();
+      const connectionId = await newAppConnection(orgId);
+
+      // Action
+      const before = await organizationStore.findAiSettings(orgId);
+      const saved = await organizationStore.saveAiSettings(orgId, { connectionId, model: "claude-model" });
+
+      // Assert
+      expect(before).toEqual({ connectionId: null, model: null });
+      expect(saved).toBe(true);
+      expect(await organizationStore.findAiSettings(orgId)).toEqual({ connectionId, model: "claude-model" });
+      expect(await organizationStore.findAiSettings(otherOrgId)).toEqual({ connectionId: null, model: null });
+      expect((await organizationStore.findView(orgId))?.id).toBe(orgId);
+    });
+
+    test("should clear an org's AI settings", async () => {
+      // Setup
+      const { organizationStore, newOrg, newAppConnection } = await setup();
+      const orgId = await newOrg();
+      const connectionId = await newAppConnection(orgId);
+      await organizationStore.saveAiSettings(orgId, { connectionId, model: "claude-model" });
+
+      // Action
+      const saved = await organizationStore.saveAiSettings(orgId, { connectionId: null, model: null });
+
+      // Assert
+      expect(saved).toBe(true);
+      expect(await organizationStore.findAiSettings(orgId)).toEqual({ connectionId: null, model: null });
+    });
+
+    test("should find no AI settings and save none for an org that does not exist", async () => {
+      // Setup
+      const { organizationStore } = await setup();
+      const missingOrgId = randomUUID();
+
+      // Action
+      const saved = await organizationStore.saveAiSettings(missingOrgId, { connectionId: null, model: null });
+
+      // Assert
+      expect(saved).toBe(false);
+      expect(await organizationStore.findAiSettings(missingOrgId)).toBeNull();
+    });
+
     test("should insert a root org that can be read back and then deleted once", async () => {
       // Setup
       const { organizationStore, newUser } = await setup();

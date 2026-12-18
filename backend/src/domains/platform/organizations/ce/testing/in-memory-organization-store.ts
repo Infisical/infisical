@@ -5,6 +5,7 @@ import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrgAiSettings,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
@@ -232,6 +233,18 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
     const org = this.orgs.get(orgId);
     return org ? this.mfaSettingsOf(org.rootOrgId) : null;
+  }
+
+  async findAiSettings(orgId: string): Promise<TOrgAiSettings | null> {
+    const org = this.orgs.get(orgId);
+    return org ? { connectionId: org.row.aiConnectionId ?? null, model: org.row.aiModel ?? null } : null;
+  }
+
+  async saveAiSettings(orgId: string, { connectionId, model }: TOrgAiSettings): Promise<boolean> {
+    const org = this.orgs.get(orgId);
+    if (!org) return false;
+    org.row = { ...org.row, aiConnectionId: connectionId, aiModel: model };
+    return true;
   }
 
   async findDefaultMembershipRole(orgId: string): Promise<string | null> {
