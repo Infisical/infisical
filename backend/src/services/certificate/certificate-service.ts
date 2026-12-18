@@ -55,6 +55,7 @@ import {
 import { TCertDeletionRequestData } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-types";
 import { TCertRevocationRequestData } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-types";
 import { findUsersWhoCanSignIn } from "@app/services/approval-policy/pki-approvers/application-approver-checks";
+import { TCertificateActionRequestChecks } from "@app/services/approval-policy/pki-approvers/application-policy-checks";
 import {
   CERTIFICATE_ACTIONS,
   TCertificateActionPolicyType
@@ -291,6 +292,7 @@ type TCertificateServiceFactoryDep = {
   approvalRequestService: Pick<TApprovalRequestService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed" | "within">;
   approvalReads: Pick<TApprovalReads, "findPolicy">;
+  certificateActionRequestChecks: TCertificateActionRequestChecks;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
 
@@ -355,6 +357,7 @@ export const certificateServiceFactory = ({
   approvalRequestService,
   approvalLifecycleService,
   approvalReads,
+  certificateActionRequestChecks,
   telemetryService
 }: TCertificateServiceFactoryDep) => {
   const $assertCertInActorOrg = (
@@ -845,9 +848,7 @@ export const certificateServiceFactory = ({
         // request for this certificate until it expires, which a policy with no maximum TTL never does.
         const undecidable =
           !expired &&
-          (
-            await approvalRequestService.within(sealKnexTransaction(tx)).findUndecidablePendingRequestIds([locked.id])
-          ).has(locked.id);
+          (await certificateActionRequestChecks.findUndecidableRequestIds(policyType, [locked], tx)).has(locked.id);
         if (!expired && !undecidable) {
           throw new BadRequestError({
             message: `A ${noun} of certificate '${certificateName}' is already waiting for approval.`

@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE } from "@app/db/schemas/models";
 import { ReadFrom } from "@app/domains/lib/data-access";
@@ -6,6 +8,7 @@ import {
   ApprovalPolicyScope,
   ApproverType,
   TApprovalPolicyView,
+  TApprovalRequestView,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -65,6 +68,59 @@ type TApplicationApproverChecks = Required<
   >
 >;
 
+// A request keeps the approvers it was raised with, so once too few of them can still approve, nothing short of
+// replacing it lets the action go ahead. Applications are resolved one at a time, so a list spanning many doesn't
+// take a burst of connections from the primary's small pool. `db` is the primary, or the transaction of a caller
+// that holds the requests' locks, so the read doesn't take a second connection while the first waits on it.
+const findUndecidableCertificateActionRequestIds = async (
+  deps: TPkiApprovingPeopleDeps,
+  policyType: TCertificateActionPolicyType,
+  requests: TApprovalRequestView[],
+  db: Knex
+) => {
+  const byApplication = new Map<string, TApprovalRequestView[]>();
+  requests.forEach((request) => {
+    if (!request.scopeId) return;
+    byApplication.set(request.scopeId, [...(byApplication.get(request.scopeId) ?? []), request]);
+  });
+
+  const undecidable = new Set<string>();
+  for (const [applicationId, entries] of byApplication) {
+    const approvers = new Map(
+      entries.flatMap(({ steps }) => steps.flatMap((step) => step.approvers.map((a) => [approverKey(a), a])))
+    );
+    // eslint-disable-next-line no-await-in-loop
+    const people = await resolveApprovingPeople(
+      deps,
+      PKI_APPROVER_RULES[policyType],
+      { projectId: entries[0].projectId, applicationId },
+      [...approvers.values()],
+      db
+    );
+    entries.forEach((request) => {
+      if (isCertificateActionRequestUndecidable(request, people)) {
+        undecidable.add(request.id);
+      }
+    });
+  }
+  return undecidable;
+};
+
+export type TCertificateActionRequestChecks = {
+  findUndecidableRequestIds(
+    policyType: TCertificateActionPolicyType,
+    requests: TApprovalRequestView[],
+    db: Knex
+  ): Promise<Set<string>>;
+};
+
+export const certificateActionRequestChecksFactory = (
+  deps: TPkiApprovingPeopleDeps
+): TCertificateActionRequestChecks => ({
+  findUndecidableRequestIds: (policyType, requests, db) =>
+    findUndecidableCertificateActionRequestIds(deps, policyType, requests, db)
+});
+
 export const applicationApproverChecksFactory = (
   deps: TApplicationApproverChecksDep,
   policyType: TCertificateActionPolicyType
@@ -113,37 +169,8 @@ export const applicationApproverChecksFactory = (
       return matched;
     },
 
-    // A request keeps the approvers it was raised with, so once too few of them can still approve, nothing short of
-    // replacing it lets the action go ahead. Applications are resolved one at a time, so a list spanning many doesn't
-    // take a burst of connections from the primary's small pool.
-    findUndecidableRequestIds: async (requests) => {
-      const byApplication = new Map<string, typeof requests>();
-      requests.forEach((request) => {
-        if (!request.scopeId) return;
-        byApplication.set(request.scopeId, [...(byApplication.get(request.scopeId) ?? []), request]);
-      });
-
-      const undecidable = new Set<string>();
-      for (const [applicationId, entries] of byApplication) {
-        const approvers = new Map(
-          entries.flatMap(({ steps }) => steps.flatMap((step) => step.approvers.map((a) => [approverKey(a), a])))
-        );
-        // eslint-disable-next-line no-await-in-loop
-        const people = await resolveApprovingPeople(
-          deps,
-          approverRule,
-          { projectId: entries[0].projectId, applicationId },
-          [...approvers.values()],
-          orgDAL.primaryNode()
-        );
-        entries.forEach((request) => {
-          if (isCertificateActionRequestUndecidable(request, people)) {
-            undecidable.add(request.id);
-          }
-        });
-      }
-      return undecidable;
-    },
+    findUndecidableRequestIds: (requests) =>
+      findUndecidableCertificateActionRequestIds(deps, policyType, requests, orgDAL.primaryNode()),
 
     // An approved request acts on the certificate rather than leaving a standing grant behind.
     canAccess: async () => null,

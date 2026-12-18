@@ -250,6 +250,7 @@ import { certRequestApprovalResourceFactory } from "@app/services/approval-polic
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { buildDelegatedApprovalLegacyPorts } from "@app/services/approval-policy/delegated-approval-legacy-ports";
+import { certificateActionRequestChecksFactory } from "@app/services/approval-policy/pki-approvers/application-policy-checks";
 import { pkiApplicationApprovalScopeFactory } from "@app/services/approval-policy/pki-approvers/pki-application-approval-scope";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { buildSlackDecisionLegacyPorts } from "@app/services/approval-policy/slack-decision-legacy-ports";
@@ -3336,6 +3337,13 @@ export const registerRoutes = async (
     approvalRequestService,
     approvalLifecycleService,
     approvalReads: domains.approvals.reads,
+    certificateActionRequestChecks: certificateActionRequestChecksFactory({
+      membershipDAL,
+      membershipRoleDAL,
+      userGroupMembershipDAL,
+      orgDAL,
+      userDAL
+    }),
     telemetryService
   });
 

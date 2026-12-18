@@ -93,8 +93,6 @@ export type TApprovalRequestService = {
     createRequestFromPolicy(
       input: TCreateRequestFromPolicyInput
     ): Promise<{ request: TApprovalRequestRecord; notifyApprovers: () => Promise<void> }>;
-    // Reads the requests through the caller's transaction, which may hold their row locks.
-    findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>>;
     // Locks the policy's pending requests until the caller commits and says how many there are.
     lockPendingRequests(policyId: string): Promise<number>;
     // Restarts the policy's pending requests from the first step with the policy's steps as the caller's
@@ -207,10 +205,6 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const runner = this.transactionRunner.within(tx);
     return {
       createRequestFromPolicy: (input: TCreateRequestFromPolicyInput) => this.openPending(runner, input),
-      findUndecidablePendingRequestIds: async (requestIds: string[]) =>
-        this.undecidableAmong(
-          requestIds.length ? await runner.run(({ stores }) => stores.approvalRequestStore.listByIds(requestIds)) : []
-        ),
       lockPendingRequests: (policyId: string) =>
         runner.run(
           async ({ stores }) => (await stores.approvalRequestStore.listPendingByPolicyForUpdate(policyId)).length
