@@ -41,6 +41,14 @@ type TPolicyRow = {
   orgId: string;
 };
 
+const usesExternalKms = async (knex: Knex, projectId: string) =>
+  Boolean(
+    await knex(TableName.Project)
+      .join(TableName.ExternalKms, `${TableName.Project}.kmsSecretManagerKeyId`, `${TableName.ExternalKms}.kmsKeyId`)
+      .where(`${TableName.Project}.id`, projectId)
+      .first(`${TableName.ExternalKms}.id`)
+  );
+
 // Every access and change policy used to email its approvers when a request needed them and when someone used
 // break-glass. Those emails now come from the shared alert module, so each existing policy gets the alerts that
 // reproduce them.
@@ -60,6 +68,7 @@ export async function up(knex: Knex): Promise<void> {
 
   let lastId: string | undefined;
   let created = 0;
+  const skippedProjectIds = new Set<string>();
 
   for (;;) {
     const cursor = lastId;
@@ -110,10 +119,23 @@ export async function up(knex: Knex): Promise<void> {
     if (pending.length === 0) continue;
 
     const encryptedEmptyConfigByProject = new Map<string, Buffer>();
-    for (const projectId of new Set(pending.map(({ policy }) => policy.projectId))) {
+    const orgIdByProject = new Map(pending.map(({ policy }) => [policy.projectId, policy.orgId]));
+    for (const [projectId, orgId] of orgIdByProject) {
+      if (skippedProjectIds.has(projectId)) continue;
       let cipher = cipherCache.getItem(projectId);
       if (!cipher) {
-        cipher = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+        try {
+          cipher = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+        } catch (error) {
+          // An external KMS key this instance can't use (revoked access, a role that trusts another account) would
+          // otherwise stop every API pod from booting. Nothing in the project decrypts until the key is fixed anyway.
+          if (!(await usesExternalKms(knex, projectId))) throw error;
+          skippedProjectIds.add(projectId);
+          logger.warn(
+            `add-secret-approval-policy-approver-alerts: skipped project [projectId=${projectId}] [orgId=${orgId}], whose external KMS key could not be used, so its approval policies get no approver alerts: ${error instanceof Error ? error.message : String(error)}`
+          );
+          continue;
+        }
         cipherCache.push(projectId, cipher);
       }
       encryptedEmptyConfigByProject.set(
@@ -121,10 +143,12 @@ export async function up(knex: Knex): Promise<void> {
         cipher.encryptor({ plainText: Buffer.from(JSON.stringify({})) }).cipherTextBlob
       );
     }
+    const ready = pending.filter(({ policy }) => encryptedEmptyConfigByProject.has(policy.projectId));
+    if (ready.length === 0) continue;
 
     await knex.transaction(async (tx) => {
       await tx.raw(`SET LOCAL statement_timeout = ${BATCH_STATEMENT_TIMEOUT_MS}`);
-      for (const { policy, resourceType, eventType, name } of pending) {
+      for (const { policy, resourceType, eventType, name } of ready) {
         const [alert] = (await tx(TableName.Alert)
           .insert({
             name,
@@ -162,10 +186,12 @@ export async function up(knex: Knex): Promise<void> {
       }
     });
 
-    created += pending.length;
+    created += ready.length;
   }
 
-  logger.info(`add-secret-approval-policy-approver-alerts: created ${created} approver alerts for approval policies`);
+  logger.info(
+    `add-secret-approval-policy-approver-alerts: created ${created} approver alerts for approval policies, skipped ${skippedProjectIds.size} projects on an external KMS key that could not be used`
+  );
 }
 
 export async function down(knex: Knex): Promise<void> {
