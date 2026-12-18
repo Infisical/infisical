@@ -10,13 +10,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Grid, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import {
@@ -28,12 +38,23 @@ import {
   type TOutputMasking
 } from "@app/helpers/pamColumnMasking";
 import { policyNumberError } from "@app/helpers/pamPolicies";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   PamAccountType,
   PamColumnMaskingMode,
+  PamDevicePostureCheck,
+  PamDevicePostureProvider,
   PamOutputMaskingPreset,
-  type TPamPolicyDescriptor
+  type TPamDevicePosturePolicy,
+  type TPamDevicePostureProviderConfig,
+  type TPamPolicyDescriptor,
+  type TPamSentinelOnePostureProvider
 } from "@app/hooks/api/pam";
+
+import { ConnectionCombobox } from "../../components/connection-combobox";
+import { useOrgConnectionCreateAction } from "../../components/connection-create-action";
+import { ProviderLabel, providerOf } from "../../components/provider-label";
+import { useV4Adapter } from "../../data/adapters";
 
 export type PolicyEditorProps = {
   policy: TPamPolicyDescriptor;
@@ -85,6 +106,10 @@ export const DurationPolicyEditor = (props: PolicyEditorProps) => (
 
 export const MaxRowsReturnedEditor = (props: PolicyEditorProps) => (
   <NumberPolicyEditor {...props} placeholder="1000" />
+);
+
+export const MaxAccessDurationEditor = (props: PolicyEditorProps) => (
+  <NumberPolicyEditor {...props} placeholder="604800" />
 );
 
 export const CommandBlockingEditor = ({
@@ -270,5 +295,256 @@ export const OutputMaskingPolicyEditor = ({
         </Alert>
       </Stack>
     </FieldSet>
+  );
+};
+
+enum ProviderKind {
+  Edr = "EDR"
+}
+
+const POSTURE_PROVIDERS: Record<
+  PamDevicePostureProvider,
+  {
+    app: AppConnection.SentinelOne;
+    kind: ProviderKind;
+    requirement: string;
+    create: () => TPamDevicePostureProviderConfig;
+  }
+> = {
+  [PamDevicePostureProvider.SentinelOne]: {
+    app: AppConnection.SentinelOne,
+    kind: ProviderKind.Edr,
+    requirement:
+      "SentinelOne must be active on the device with protection on, and report no infection or active threats.",
+    create: () => ({
+      provider: PamDevicePostureProvider.SentinelOne,
+      connectionId: "",
+      checks: {
+        [PamDevicePostureCheck.DiskEncrypted]: true,
+        [PamDevicePostureCheck.MinimumOsVersion]: null
+      }
+    })
+  }
+};
+
+const parseDevicePosture = (value: unknown): TPamDevicePosturePolicy | null => {
+  if (!value || typeof value !== "object") return null;
+  const policy = value as Partial<TPamDevicePosturePolicy>;
+  return { providers: Array.isArray(policy.providers) ? policy.providers : [] };
+};
+
+const providerName = (app: AppConnection) => providerOf("app-connection", app)?.name ?? app;
+
+const SentinelOneChecks = ({
+  config,
+  onChange
+}: {
+  config: TPamSentinelOnePostureProvider;
+  onChange: (next: TPamSentinelOnePostureProvider) => void;
+}) => {
+  const updateChecks = (next: Partial<TPamSentinelOnePostureProvider["checks"]>) =>
+    onChange({ ...config, checks: { ...config.checks, ...next } });
+  const minOs = config.checks[PamDevicePostureCheck.MinimumOsVersion];
+
+  return (
+    <Stack gap={16}>
+      <Switch
+        layout="row"
+        label="Disk encrypted"
+        description="SentinelOne reports the disk as encrypted (FileVault on macOS, BitLocker on Windows)."
+        checked={config.checks[PamDevicePostureCheck.DiskEncrypted]}
+        onCheckedChange={(checked) =>
+          updateChecks({ [PamDevicePostureCheck.DiskEncrypted]: checked })
+        }
+      />
+      <Switch
+        layout="row"
+        label="Minimum OS version"
+        description="Devices below these versions are denied. Leave a platform empty to allow any version."
+        checked={minOs !== null}
+        onCheckedChange={(checked) =>
+          updateChecks({
+            [PamDevicePostureCheck.MinimumOsVersion]: checked ? { macos: "15.0" } : null
+          })
+        }
+      />
+      {minOs !== null && (
+        <Grid columns={2} gap={12}>
+          <Field label="macOS">
+            <Input
+              mono
+              placeholder="15.0"
+              value={minOs?.macos ?? ""}
+              onChange={(event) =>
+                updateChecks({
+                  [PamDevicePostureCheck.MinimumOsVersion]: { ...minOs, macos: event.target.value }
+                })
+              }
+            />
+          </Field>
+          <Field label="Windows">
+            <Input
+              mono
+              placeholder="10.0.22631"
+              value={minOs?.windows ?? ""}
+              onChange={(event) =>
+                updateChecks({
+                  [PamDevicePostureCheck.MinimumOsVersion]: {
+                    ...minOs,
+                    windows: event.target.value
+                  }
+                })
+              }
+            />
+          </Field>
+        </Grid>
+      )}
+    </Stack>
+  );
+};
+
+const PostureProviderCard = ({
+  config,
+  onChange,
+  onRemove
+}: {
+  config: TPamDevicePostureProviderConfig;
+  onChange: (next: TPamDevicePostureProviderConfig) => void;
+  onRemove: () => void;
+}) => {
+  const { app, kind, requirement } = POSTURE_PROVIDERS[config.provider];
+  const name = providerName(app);
+  const { data: connections = [], isPending } = useV4Adapter(
+    "pamAccess"
+  ).useDevicePostureConnections(app, undefined);
+  const create = useOrgConnectionCreateAction({
+    app,
+    onCreated: (connection) => onChange({ ...config, connectionId: connection.id })
+  });
+  const options = [
+    ...connections,
+    ...create.created.filter((entry) => !connections.some(({ id }) => id === entry.id))
+  ];
+
+  return (
+    <Card
+      size="sm"
+      title={<ProviderLabel kind="app-connection" value={app} />}
+      badges={<Badge tone="outline">{kind}</Badge>}
+      action={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          iconOnly
+          icon="x"
+          aria-label={`Remove ${name}`}
+          onClick={onRemove}
+        />
+      }
+    >
+      <Stack gap={16}>
+        <SmallText muted>{requirement}</SmallText>
+        <Field
+          label="Connection"
+          description={`Infisical uses this connection to look up the device in ${name}.`}
+        >
+          <ConnectionCombobox
+            label={`${name} connection`}
+            placeholder="Select a connection"
+            connections={options}
+            app={app}
+            value={config.connectionId}
+            loading={isPending}
+            footer={create.footer}
+            onChange={(connectionId) => onChange({ ...config, connectionId })}
+          />
+        </Field>
+        {config.connectionId && (
+          <Field group label="Checks">
+            <SentinelOneChecks config={config} onChange={onChange} />
+          </Field>
+        )}
+      </Stack>
+      {create.sheet}
+    </Card>
+  );
+};
+
+export const DevicePosturePolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => {
+  const parsed = parseDevicePosture(value);
+  const providers = parsed?.providers ?? [];
+  const available = Object.values(PamDevicePostureProvider).filter(
+    (provider) => !providers.some((entry) => entry.provider === provider)
+  );
+  const setProviders = (next: TPamDevicePostureProviderConfig[]) => onChange({ providers: next });
+
+  return (
+    <Stack gap={12}>
+      <Switch
+        layout="row"
+        label={policy.label}
+        description={policy.description}
+        checked={parsed !== null}
+        onCheckedChange={(checked) => onChange(checked ? { providers: [] } : null)}
+      />
+      {parsed && (
+        <Field
+          group
+          label="Providers"
+          description="The device must pass the checks of every provider."
+          actions={
+            available.length ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" icon="plus">
+                    Add provider
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {available.map((provider) => {
+                    const { app, kind, create } = POSTURE_PROVIDERS[provider];
+                    return (
+                      <DropdownMenuItem
+                        key={provider}
+                        description={kind}
+                        onSelect={() => setProviders([...providers, create()])}
+                      >
+                        <ProviderLabel kind="app-connection" value={app} />
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                icon="plus"
+                disabledReason="Every available provider is already added"
+              >
+                Add provider
+              </Button>
+            )
+          }
+        >
+          {providers.length === 0 ? (
+            <SmallText muted>No device posture providers added.</SmallText>
+          ) : (
+            <Stack gap={12}>
+              {providers.map((config, index) => (
+                <PostureProviderCard
+                  key={config.provider}
+                  config={config}
+                  onChange={(next) =>
+                    setProviders(providers.map((entry, i) => (i === index ? next : entry)))
+                  }
+                  onRemove={() => setProviders(providers.filter((_, i) => i !== index))}
+                />
+              ))}
+            </Stack>
+          )}
+        </Field>
+      )}
+    </Stack>
   );
 };

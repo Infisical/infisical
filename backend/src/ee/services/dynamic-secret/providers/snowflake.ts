@@ -4,13 +4,13 @@ import snowflake from "snowflake-sdk";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
-import { BadRequestError } from "@app/lib/errors";
-import { sanitizeString } from "@app/lib/fn";
-import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import {
   assertNotSnowflakeFileTransferStatement,
   SNOWFLAKE_ARRAY_BINDING_THRESHOLD_DISABLED
-} from "@app/services/app-connection/snowflake";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { sanitizeString } from "@app/lib/fn";
+import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
 import { DynamicSecretSnowflakeSchema, TDynamicProviderFns } from "./models";

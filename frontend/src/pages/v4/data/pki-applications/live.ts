@@ -138,10 +138,14 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
     });
     const issuance = useQuery(listOf(ApprovalPolicyType.CertRequest));
     const revocation = useQuery(listOf(ApprovalPolicyType.CertRevocation));
+    const deletion = useQuery(listOf(ApprovalPolicyType.CertDeletion));
     return {
-      data: issuance.data && revocation.data ? [...issuance.data, ...revocation.data] : undefined,
-      isPending: issuance.isPending || revocation.isPending,
-      error: issuance.error ?? revocation.error
+      data:
+        issuance.data && revocation.data && deletion.data
+          ? [...issuance.data, ...revocation.data, ...deletion.data]
+          : undefined,
+      isPending: issuance.isPending || revocation.isPending || deletion.isPending,
+      error: issuance.error ?? revocation.error ?? deletion.error
     };
   },
   useApplicationAlerts: (dto) => useListAlerts(dto, { enabled: Boolean(dto.resourceId) }),

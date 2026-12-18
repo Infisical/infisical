@@ -5,7 +5,10 @@ import type {
   TDopplerProject,
   TImportDopplerSecretsDTO,
   TImportVaultSecretsDTO,
-  TImportVaultSecretsResponse
+  TImportVaultSecretsResponse,
+  VaultDatabaseRole,
+  VaultKubernetesRole,
+  VaultLdapRole
 } from "@app/hooks/api/migration/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
@@ -14,7 +17,17 @@ export type TVaultMount = { path: string; type: string; version: string | null }
 export type TVaultSecretPaths = { secretPaths: string[]; skippedWildcardPaths: string[] };
 export type Queryable<TData> = V4QueryResult<TData> & { refetch?: () => unknown };
 
+type VaultRoleQuery<TRole> = (
+  enabled: boolean,
+  namespace?: string,
+  mountPath?: string,
+  connectionId?: string
+) => Queryable<TRole[]>;
+
 export type SecretsExternalImportAdapter = {
+  useVaultDatabaseRoles: VaultRoleQuery<VaultDatabaseRole>;
+  useVaultLdapRoles: VaultRoleQuery<VaultLdapRole>;
+  useVaultKubernetesRoles: VaultRoleQuery<VaultKubernetesRole>;
   useImportConnections: (
     app: AppConnection.HCVault | AppConnection.Doppler,
     projectId: string,

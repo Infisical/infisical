@@ -5,7 +5,6 @@ import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   AccessRestrictedDialog,
   Badge,
@@ -33,6 +32,23 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
+import {
+  canRenewOnExistingKeyPair,
+  canRevokeAfterDeletion,
+  CERTIFICATE_ACTION_APPROVALS,
+  DELETED_CERTIFICATE_NO_ACTIONS,
+  getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateActionMenuState,
+  getCertificateDeletionTitle,
+  getCertificateDeletionToast,
+  getCertificateDeletionWarning,
+  getPendingRequestLink,
+  getRenewNowState,
+  isExpiringWithinOneDay,
+  isManagedCertificate
+} from "@app/helpers/certificateTable";
 import {
   useDeleteCert,
   useDownloadCertPkcs12,
@@ -65,22 +81,6 @@ import { CertificateManagePkiSyncsModal } from "../CertificatesPage/components/C
 import { CertificateManageRenewalModal } from "../CertificatesPage/components/CertificateManageRenewalModal";
 import { CertificateRenewalModal } from "../CertificatesPage/components/CertificateRenewalModal";
 import { CertificateRevocationModal } from "../CertificatesPage/components/CertificateRevocationModal";
-import {
-  canRenewOnExistingKeyPair,
-  canRevokeAfterDeletion,
-  CERTIFICATE_ACTION_APPROVALS,
-  DELETED_CERTIFICATE_NO_ACTIONS,
-  getApplicationCertificateAccess,
-  getCertificateActionApproval,
-  getCertificateActionMenuState,
-  getCertificateDeletionTitle,
-  getCertificateDeletionToast,
-  getCertificateDeletionWarning,
-  getPendingRequestLink,
-  getRenewNowState,
-  isExpiringWithinOneDay,
-  isManagedCertificate
-} from "../CertificatesPage/components/CertificatesTable.utils";
 import { useCertificateHoldingSyncs } from "../CertificatesPage/components/useCertificateHoldingSyncs";
 import {
   CertificateDetailsSection,

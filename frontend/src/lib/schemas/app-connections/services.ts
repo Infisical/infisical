@@ -16,6 +16,7 @@ import { OnaConnectionMethod } from "@app/hooks/api/appConnections/types/ona-con
 import { OpenAIConnectionMethod } from "@app/hooks/api/appConnections/types/open-ai-connection";
 import { OpenRouterConnectionMethod } from "@app/hooks/api/appConnections/types/open-router-connection";
 import { RundeckConnectionMethod } from "@app/hooks/api/appConnections/types/rundeck-connection";
+import { SentinelOneConnectionMethod } from "@app/hooks/api/appConnections/types/sentinelone-connection";
 import { TriggerDevConnectionMethod } from "@app/hooks/api/appConnections/types/trigger-dev-connection";
 import { WindmillConnectionMethod } from "@app/hooks/api/appConnections/types/windmill-connection";
 
@@ -166,6 +167,24 @@ export const devinConnectionFormSchema = z.discriminatedUnion("method", [
         .trim()
         .min(1, "API Key required")
         .startsWith("cog_", "API Key must start with 'cog_'")
+    })
+  })
+]);
+
+const sentinelOneRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.SentinelOne)
+});
+
+export const sentinelOneConnectionFormSchema = z.discriminatedUnion("method", [
+  sentinelOneRootSchema.extend({
+    method: z.literal(SentinelOneConnectionMethod.ApiToken),
+    credentials: z.object({
+      instanceUrl: z
+        .string()
+        .trim()
+        .url("Enter the console URL, like https://usea1-acme.sentinelone.net")
+        .refine((value) => value.startsWith("https://"), "The console URL must use https"),
+      apiToken: z.string().trim().min(1, "API Token required")
     })
   })
 ]);

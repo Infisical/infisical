@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { buildAppConnections } from "@app/domains/platform/app-connections/ce/testing/build-app-connections";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { BadRequestError } from "@app/lib/errors";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
@@ -203,7 +204,8 @@ describe("delegatedApprovalService.assertPlanAllowsPolicyEdit", () => {
       ...licenseService.defaultPlan,
       enterpriseAppConnections: !enterpriseAppConnections
     };
-    const service = delegatedApprovalServiceFactory({ licenseService } as never);
+    const { connectionAccessService } = buildAppConnections({ licenseService });
+    const service = delegatedApprovalServiceFactory({ connectionAccessService } as never);
     return { service };
   };
 

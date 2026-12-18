@@ -30,7 +30,8 @@
 .productTitle > svg {
   color: var(--cipher-hue-icon);
 }
-.productTitle a {
+.productTitle a,
+.productTitle :global([data-slot="row-button"]) {
   color: inherit;
 }
 .setUp {

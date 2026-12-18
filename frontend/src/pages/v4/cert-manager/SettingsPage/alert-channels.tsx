@@ -47,7 +47,7 @@ import {
 } from "@app/hooks/api/workflowIntegrations/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
-import { failed, saved } from "../../access/toast";
+import { failed, saved, warned } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -742,6 +742,7 @@ const ChannelCard = ({
   resource,
   projectRecipients,
   allowEmailAddresses,
+  allowsOneEmailToAllRecipients,
   groupOptions,
   alertDescription,
   onInvalid,
@@ -754,6 +755,7 @@ const ChannelCard = ({
   resource: TChannelResource;
   projectRecipients?: boolean;
   allowEmailAddresses?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
   groupOptions?: TRecipientGroup[];
   onInvalid: (errors: TFieldErrors) => void;
   onRemove: () => void;
@@ -782,7 +784,9 @@ const ChannelCard = ({
         recipients,
         description: alertDescription?.trim()
       });
-      if (result.success) {
+      if (result.success && result.error) {
+        warned(`Test ${label} alert only partly sent`, result.error);
+      } else if (result.success) {
         saved(
           `Test ${label} alert sent${
             result.deliveredTo && result.deliveredTo > 1
@@ -832,6 +836,16 @@ const ChannelCard = ({
             allowEmailAddresses={allowEmailAddresses}
             groupOptions={groupOptions}
             scope={recipientScopeFor(resource.resourceType)}
+          />
+        )}
+        {channelType === AlertChannelType.Email && allowsOneEmailToAllRecipients && (
+          <Switch
+            label="Send one email to all recipients"
+            description="Recipients can see each other's addresses."
+            checked={Boolean(channel.sendOneEmailToAllRecipients)}
+            onCheckedChange={(sendOneEmailToAllRecipients) =>
+              onChange({ sendOneEmailToAllRecipients })
+            }
           />
         )}
         {SLACK_CHANNEL_TYPES.includes(channelType) && <SlackMethodSwitch {...fieldProps} />}
@@ -919,6 +933,7 @@ export const ChannelsStep = ({
   upgrade,
   projectRecipients,
   allowEmailAddresses,
+  allowsOneEmailToAllRecipients,
   groupOptions,
   alertDescription
 }: {
@@ -934,6 +949,7 @@ export const ChannelsStep = ({
   upgrade?: TUpgradeGateRequest;
   projectRecipients?: boolean;
   allowEmailAddresses?: boolean;
+  allowsOneEmailToAllRecipients?: boolean;
   groupOptions?: TRecipientGroup[];
   alertDescription?: string;
 }) => (
@@ -945,7 +961,15 @@ export const ChannelsStep = ({
         hasEnterprise={hasEnterprise}
         upgrade={upgrade}
         onAdd={(channelType) =>
-          onChange([...channels, toDraftChannel(buildNextChannel(channels, channelType))])
+          onChange([
+            ...channels,
+            toDraftChannel({
+              ...buildNextChannel(channels, channelType),
+              ...(allowsOneEmailToAllRecipients && channelType === AlertChannelType.Email
+                ? { sendOneEmailToAllRecipients: true }
+                : {})
+            })
+          ])
         }
       />
     </Inline>
@@ -1000,6 +1024,7 @@ export const ChannelsStep = ({
           resource={resource}
           projectRecipients={projectRecipients}
           allowEmailAddresses={allowEmailAddresses}
+          allowsOneEmailToAllRecipients={allowsOneEmailToAllRecipients}
           groupOptions={groupOptions}
           onRemove={() => {
             onChange(channels.filter(({ uid }) => uid !== channel.uid));

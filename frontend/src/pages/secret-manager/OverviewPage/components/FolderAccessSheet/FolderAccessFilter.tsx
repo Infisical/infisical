@@ -23,8 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-
-import { TFolderAccessActor } from "./folder-access.utils";
+import { TFolderAccessActor } from "@app/helpers/folderAccess";
 
 export type TFolderAccessActorType = TFolderAccessActor["type"];
 

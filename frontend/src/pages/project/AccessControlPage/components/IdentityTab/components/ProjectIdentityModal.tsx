@@ -210,7 +210,7 @@ export const ProjectIdentityModal = ({ onClose, identity, managedByTemplate }: C
         </div>
       </div>
       <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <Button

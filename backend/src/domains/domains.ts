@@ -21,6 +21,7 @@ import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
+import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -92,6 +93,7 @@ export type TDomainDeps = {
     | "isSmtpConfigured"
     | "isProductionMode"
     | "isTestMode"
+    | "isRotationDevelopmentMode"
     | "isSecondaryInstance"
     | "ALERT_WEBHOOK_ALLOW_HTTP"
     | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
@@ -178,7 +180,8 @@ export const startStandaloneKmsCore = async ({
   return kmsCore;
 };
 
-// EE routers are re-exported here: code outside a domain never imports ee/.
+// Code outside a domain never imports ee/ directly, so EE stuff goes through here.
+export * from "./platform/app-connections/ee/module";
 export { registerEmailDomainRouter } from "./platform/organizations/ee/module";
 export type { TEmailDomainService } from "./platform/organizations/ee/module";
 export {
@@ -222,6 +225,7 @@ export type {
   TIacIntegrations,
   TIacRouterServices,
   TIacRunService,
+  TIacStackService,
   TIacVcsConnectionService,
   TIacProjectSettingsService
 } from "./iac/iac-management/ee/module";
@@ -655,6 +659,33 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   gatewayEe.registerUsageProvider(iacManagement.gatewayUsageProvider);
 
+  const appConnections = new AppConnectionsModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    projectsService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    universalAuthService: machineIdentities.universalAuthService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    gateway: {
+      gatewayConnectionService: gatewayEe.gatewayConnectionService,
+      gatewayReadService: gatewayEe.gatewayReadService,
+      gatewayRoutingService: gatewayEe.gatewayRoutingService,
+      gatewayAttachService: gatewayEe.gatewayAttachService
+    },
+    config: {
+      isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
+      isTestMode: deps.envConfig.isTestMode,
+      siteUrl: deps.envConfig.SITE_URL
+    }
+  });
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -799,6 +830,7 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   return {
     accessControl,
+    appConnections,
     auditLog,
     auditLogEe,
     accessControlEe,

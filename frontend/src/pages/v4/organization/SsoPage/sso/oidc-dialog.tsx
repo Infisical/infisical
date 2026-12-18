@@ -17,7 +17,7 @@ import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Select } from "@infisical/cipher/ui/select";
 import {
@@ -659,19 +659,9 @@ export const OidcConfigDialog = ({
                 </FormSection>
               </Stack>
             </SheetBody>
-            <SheetFooter>
-              <Inline justify="between">
-                <Inline gap={8}>
-                  <Button type="submit" loading={isPending}>
-                    {isExistingConfig ? "Update configuration" : "Configure OIDC"}
-                  </Button>
-                  <SheetClose asChild>
-                    <Button type="button" variant="outline">
-                      Cancel
-                    </Button>
-                  </SheetClose>
-                </Inline>
-                {!hideDelete && (
+            <SheetFooter
+              start={
+                !hideDelete && (
                   <Button
                     type="button"
                     variant="destructive"
@@ -680,8 +670,17 @@ export const OidcConfigDialog = ({
                   >
                     Delete
                   </Button>
-                )}
-              </Inline>
+                )
+              }
+            >
+              <SheetClose asChild>
+                <Button type="button" variant="ghost">
+                  Cancel
+                </Button>
+              </SheetClose>
+              <Button type="submit" loading={isPending}>
+                {isExistingConfig ? "Update configuration" : "Configure OIDC"}
+              </Button>
             </SheetFooter>
           </form>
         </SheetContent>

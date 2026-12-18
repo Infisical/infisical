@@ -169,20 +169,20 @@ export const GitHubIacConnectionForm = ({ appConnection, projectId }: Props) => 
         />
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
+          <Button
             type="submit"
             variant={scopeVariant}
             isPending={isSubmitting || isRedirecting}
             isDisabled={isSubmitting || (!isUpdate && !isDirty) || isMissingConfig || isRedirecting}
           >
             {isUpdate ? "Reconnect to GitHub" : "Connect to GitHub"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
           </Button>
         </SheetFooter>
       </form>

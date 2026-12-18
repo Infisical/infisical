@@ -1,6 +1,7 @@
 import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
+import { SshClient, SshConnectionMethod, TSshConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -11,12 +12,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  executeWithPotentialGateway,
-  getSshConnectionClient,
-  SshConnectionMethod,
-  TSshConnectionConfig
-} from "@app/services/app-connection/ssh";
 import { generatePasswordWithConstraints } from "@app/services/secret-validation-rule/secret-validation-rule-password-generator";
 
 import { generatePassword } from "../shared/utils";
@@ -425,8 +420,7 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
   TUnixLinuxLocalAccountRotationInput["temporaryParameters"]
 > = (
   secretRotation,
-  appConnectionDAL,
-  kmsDataKeyService,
+  connectionAccessService,
   gatewayConnectionService,
   gatewayRoutingService,
   _keyStore,
@@ -471,16 +465,13 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 
     let directSshError: string | undefined;
     try {
-      await executeWithPotentialGateway(
-        verifyConfig,
-        gatewayConnectionService,
-        async (targetHost, targetPort, addresses) => {
-          const client = await getSshConnectionClient(verifyConfig, targetHost, targetPort, {
-            targetAddresses: addresses
-          });
-          client.destroy();
-        }
-      );
+      const sshClient = new SshClient(verifyConfig, { gatewayConnectionService });
+      await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+        const client = await sshClient.connect(targetHost, targetPort, {
+          targetAddresses: addresses
+        });
+        client.destroy();
+      });
       return;
     } catch (error) {
       directSshError = (error as Error).message;
@@ -500,21 +491,17 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
     } as TSshConnectionConfig;
 
     try {
-      await executeWithPotentialGateway(
-        appConnConfig,
-        gatewayConnectionService,
-        async (targetHost, targetPort, addresses) => {
-          const client = await getSshConnectionClient(appConnConfig, targetHost, targetPort, {
-            targetAddresses: addresses
-          });
-          try {
-            await verifySuLogin(client, targetUsername, targetPassword);
-          } finally {
-            client.destroy();
-          }
-        },
-        gatewayRoutingService
-      );
+      const sshClient = new SshClient(appConnConfig, { gatewayConnectionService, gatewayRoutingService });
+      await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+        const client = await sshClient.connect(targetHost, targetPort, {
+          targetAddresses: addresses
+        });
+        try {
+          await verifySuLogin(client, targetUsername, targetPassword);
+        } finally {
+          client.destroy();
+        }
+      });
     } catch (suError) {
       throw new Error(
         `Failed to verify credentials. Direct SSH login failed: ${directSshError}. Fallback su verification also failed: ${(suError as Error).message}`
@@ -567,40 +554,37 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
       } as TSshConnectionConfig;
     }
 
-    await executeWithPotentialGateway(
-      connectConfig,
-      gatewayConnectionService,
-      async (targetHost, targetPort, addresses) => {
-        const client = await getSshConnectionClient(connectConfig, targetHost, targetPort, {
-          targetAddresses: addresses
-        });
+    const sshClient = new SshClient(connectConfig, { gatewayConnectionService });
+    await sshClient.executeWithPotentialGateway(async (targetHost, targetPort, addresses) => {
+      const client = await sshClient.connect(targetHost, targetPort, {
+        targetAddresses: addresses
+      });
 
-        try {
-          if (isSelfRotation && currentPassword) {
-            await changeSelfPassword(client, currentPassword, newPassword);
-          } else {
-            const appConnectionPassword =
-              conn.method === SshConnectionMethod.Password
-                ? (conn.credentials as { password: string }).password
-                : undefined;
-            const aixFlagContext = (await isAixHost(client))
-              ? {
-                  targetUsername: username,
-                  useSudo: shouldUseSudo,
-                  runCommand: createAdminCommandRunner(client, shouldUseSudo, appConnectionPassword)
-                }
+      try {
+        if (isSelfRotation && currentPassword) {
+          await changeSelfPassword(client, currentPassword, newPassword);
+        } else {
+          const appConnectionPassword =
+            conn.method === SshConnectionMethod.Password
+              ? (conn.credentials as { password: string }).password
               : undefined;
-            if (aixFlagContext) await ensureAixPasswordFlagsWritable(aixFlagContext);
+          const aixFlagContext = (await isAixHost(client))
+            ? {
+                targetUsername: username,
+                useSudo: shouldUseSudo,
+                runCommand: createAdminCommandRunner(client, shouldUseSudo, appConnectionPassword)
+              }
+            : undefined;
+          if (aixFlagContext) await ensureAixPasswordFlagsWritable(aixFlagContext);
 
-            await changeManagedPassword(client, username, newPassword, shouldUseSudo, appConnectionPassword);
+          await changeManagedPassword(client, username, newPassword, shouldUseSudo, appConnectionPassword);
 
-            if (aixFlagContext) await clearAixAdminChangeFlag(aixFlagContext);
-          }
-        } finally {
-          client.destroy();
+          if (aixFlagContext) await clearAixAdminChangeFlag(aixFlagContext);
         }
+      } finally {
+        client.destroy();
       }
-    );
+    });
 
     await $verifyCredentials(username, newPassword);
 

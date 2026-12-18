@@ -1,9 +1,9 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { PanOsObjectNameSchema } from "@app/domains/platform/app-connections/ce/module";
 import { PALO_ALTO_NETWORKS_PKI_SYNC_DESTINATION_CONFIG } from "@app/lib/api-docs";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { PanOsObjectNameSchema } from "@app/services/app-connection/palo-alto-networks/palo-alto-networks-connection-schemas";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
