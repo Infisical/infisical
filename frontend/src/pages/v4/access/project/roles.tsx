@@ -35,6 +35,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { findProjectDefaultRole, isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -48,6 +49,11 @@ import { RESTRICTED, usePagedList } from "../ui";
 import { accessLabel } from "./product";
 import { RoleListRoleSheet, type RoleSheetMode } from "./role-list-role-sheet";
 import { useProjectScope } from "./scope";
+import {
+  TemplateManagedBadge,
+  templateManagedReason,
+  useTemplateManagedLookup
+} from "./template-managed";
 
 import accessStyles from "../access.module.css";
 import styles from "./tokens-roles.module.css";
@@ -65,6 +71,11 @@ export const ProjectRolesTab = () => {
   const { permission } = useProjectPermission(projectId);
   const { data: roles = [], isPending } = access.useProjectRoles(projectId, scope.projectType);
   const deleteRole = access.useDeleteProjectRole();
+  const templateManagedBy = useTemplateManagedLookup(
+    access.useTemplateManagedResources(projectId).data
+  );
+  const managedBy = (role: ProjectRoleRow) =>
+    templateManagedBy(ProjectTemplateV2ManagedResourceType.Role, role.id);
   const projectSettings = useV4Adapter("projectSettings");
   const project = projectSettings.useProject(projectId).data;
   const updateProject = projectSettings.useUpdateProject();
@@ -163,14 +174,17 @@ export const ProjectRolesTab = () => {
       render: (role) => (
         <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>
           {role.name}
-          {isDefault(role) && (
+          {(isDefault(role) || managedBy(role)) && (
             <span className={accessStyles.linkBadges}>
-              <Badge
-                reason={`Users added to this project will be assigned the ${role.name} role unless otherwise specified.`}
-                tone="info"
-              >
-                Default
-              </Badge>
+              {isDefault(role) && (
+                <Badge
+                  reason={`Users added to this project will be assigned the ${role.name} role unless otherwise specified.`}
+                  tone="info"
+                >
+                  Default
+                </Badge>
+              )}
+              {managedBy(role) && <TemplateManagedBadge templateName={managedBy(role) ?? ""} />}
             </span>
           )}
         </RowLink>
@@ -214,7 +228,8 @@ export const ProjectRolesTab = () => {
           }
         ],
     renderMenu: (role) => {
-      const custom = isCustomProjectRole(role.slug);
+      const templateName = managedBy(role);
+      const custom = isCustomProjectRole(role.slug) && !templateName;
       const roleIsDefault = isDefault(role);
       return (
         <>
@@ -240,6 +255,7 @@ export const ProjectRolesTab = () => {
           <DropdownMenuItem
             variant="destructive"
             disabledReason={
+              (templateName && templateManagedReason(templateName)) ||
               (!custom && "Built-in roles can't be deleted") ||
               (!canDelete && RESTRICTED) ||
               (roleIsDefault ? DEFAULT_REASON : undefined)

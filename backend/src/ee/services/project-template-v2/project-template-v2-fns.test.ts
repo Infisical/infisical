@@ -249,6 +249,35 @@ describe("resolveProjectTemplateV2", () => {
     expect(definition.groups.items[0].groupId).toBe("group-linked");
   });
 
+  test("gives a saved member item a new id when it names another user, and keeps it on a role change", () => {
+    const swapped = resolve(
+      template({
+        users: { strict: false, items: [{ id: USER_ITEM_ID, username: "bob@example.com", roles: ["admin"] }] }
+      }),
+      { previous }
+    );
+    const kept = resolve(
+      template({
+        users: { strict: false, items: [{ id: USER_ITEM_ID, username: "ada@example.com", roles: ["admin"] }] }
+      }),
+      { previous }
+    );
+
+    expect(swapped.definition.users.items[0]).toMatchObject({ id: "generated-2", userId: "user-bob-lower" });
+    expect(kept.definition.users.items[0]).toMatchObject({ id: USER_ITEM_ID, userId: "user-1" });
+  });
+
+  test("refuses changing a saved environment's slug", () => {
+    const { problems } = resolve(
+      template({
+        environments: { strict: false, items: [{ id: ENV_ID, name: "Development", slug: "develop", position: 1 }] }
+      }),
+      { previous }
+    );
+
+    expect(problems).toEqual(['Environment "dev" can\'t change its slug once saved.']);
+  });
+
   test("refuses strict sections until strict mode is available", () => {
     const { problems } = resolve(
       template({

@@ -5,6 +5,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   InfoIcon,
+  LayoutTemplate,
   PencilIcon,
   TrashIcon
 } from "lucide-react";
@@ -12,6 +13,10 @@ import {
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import {
+  templateManagedMessage,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
 import {
   Alert,
   AlertDescription,
@@ -33,6 +38,7 @@ import {
 import { getProjectBaseURL, hidesProjects } from "@app/helpers/project";
 import { useDeleteProjectRole, useGetProjectRoleBySlug } from "@app/hooks/api";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { DeleteProjectRoleDialog } from "@app/pages/project/RoleDetailsBySlugPage/components/DeleteProjectRoleDialog";
@@ -95,6 +101,10 @@ const Page = () => {
     (data?.slug ?? "") as ProjectMembershipRole
   );
   const canEditRole = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Role);
+  const templateManagedBy = useTemplateManagedResources(projectId);
+  const managedBy = data?.id
+    ? templateManagedBy(ProjectTemplateV2ManagedResourceType.Role, data.id)
+    : undefined;
 
   return (
     <div className="mx-auto flex flex-col justify-between text-foreground">
@@ -168,7 +178,7 @@ const Page = () => {
                             roleSlug
                           })
                         }
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || Boolean(managedBy)}
                       >
                         <PencilIcon />
                         Edit Role
@@ -199,7 +209,7 @@ const Page = () => {
                       <DropdownMenuItem
                         variant="danger"
                         onClick={() => handlePopUpOpen("deleteRole")}
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || Boolean(managedBy)}
                       >
                         <TrashIcon />
                         Delete Role
@@ -211,6 +221,13 @@ const Page = () => {
             )}
           </PageHeader>
           <div className="flex flex-col gap-4">
+            {managedBy && (
+              <Alert variant="info">
+                <LayoutTemplate />
+                <AlertTitle>Managed by a project template</AlertTitle>
+                <AlertDescription>{templateManagedMessage(managedBy)}</AlertDescription>
+              </Alert>
+            )}
             {isCertManager && isCustomRole && (
               <Alert variant="info">
                 <InfoIcon />
@@ -225,7 +242,7 @@ const Page = () => {
             )}
             <RolePermissionsSection
               roleSlug={roleSlug}
-              isDisabled={!isCustomRole || !canEditRole}
+              isDisabled={!isCustomRole || !canEditRole || Boolean(managedBy)}
             />
           </div>
         </div>

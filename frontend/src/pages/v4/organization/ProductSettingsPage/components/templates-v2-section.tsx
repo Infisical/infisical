@@ -34,6 +34,7 @@ import { ListToolbar, RESTRICTED, usePagedList } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";
+import { SyncSummaryBadges } from "./template-v2-apply";
 import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
 
 import styles from "./product-settings.module.css";
@@ -59,6 +60,7 @@ export const ProjectTemplatesV2Section = ({
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TProjectTemplateV2Summary>();
+  const [deletePending, setDeletePending] = useState(false);
   const canCreate = permission.can(
     OrgPermissionActions.Create,
     OrgPermissionSubjects.ProjectTemplates
@@ -81,7 +83,7 @@ export const ProjectTemplatesV2Section = ({
   const columns: DataTableColumn<TProjectTemplateV2Summary>[] = [
     {
       id: "name",
-      header: "Template",
+      header: "Name",
       primary: true,
       grow: true,
       sortable: true,
@@ -98,6 +100,17 @@ export const ProjectTemplatesV2Section = ({
       width: 140,
       sortable: true,
       render: (template) => <span className={styles.count}>{template.linkedProjectCount}</span>
+    },
+    {
+      id: "sync",
+      header: "Sync status",
+      width: 200,
+      render: (template) => (
+        <SyncSummaryBadges
+          summary={template.syncSummary}
+          linkedProjectCount={template.linkedProjectCount}
+        />
+      )
     },
     {
       id: "applied",
@@ -124,12 +137,17 @@ export const ProjectTemplatesV2Section = ({
     setCreating(true);
   };
 
+  // Closes only once the template is gone, so a failed delete can be retried from the same dialog.
   const remove = async (template: TProjectTemplateV2Summary) => {
+    setDeletePending(true);
     try {
       await deleteTemplate.mutateAsync({ templateId: template.id });
       saved(`Project template "${template.name}" deleted`);
+      setDeleting(undefined);
     } catch (error) {
       failed("Failed to delete project template", error);
+    } finally {
+      setDeletePending(false);
     }
   };
 
@@ -224,7 +242,7 @@ export const ProjectTemplatesV2Section = ({
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
       >
-        <AlertDialogContent tone="danger" confirmText="delete">
+        <AlertDialogContent tone="danger" confirmText="delete" pending={deletePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete "${deleting?.name ?? "template"}"?`}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -235,9 +253,9 @@ export const ProjectTemplatesV2Section = ({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => {
-                if (deleting) remove(deleting);
-                setDeleting(undefined);
+              onClick={async (event) => {
+                event.preventDefault();
+                if (deleting) await remove(deleting);
               }}
             >
               Delete template

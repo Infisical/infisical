@@ -16,6 +16,11 @@ import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedBadge,
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Badge,
   Blur,
   Button,
@@ -92,6 +97,7 @@ import {
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { IdentityAuthMethodModal } from "@app/pages/organization/AccessManagementPage/components/OrgIdentityTab/components/IdentitySection/IdentityAuthMethodModal";
 import { IdentityActionConfirmationDialog } from "@app/pages/project/IdentityDetailsByIDPage/components/IdentityActionConfirmationDialog";
@@ -130,6 +136,7 @@ export const IdentityTab = withProjectPermission(
     };
 
     const { data: projectRoles } = useGetProjectRoles(projectId, currentProject?.type);
+    const templateManagedBy = useTemplateManagedResources(projectId);
 
     const [filterRoles, setFilterRoles] = useState<string[]>([]);
     const isTableFiltered = Boolean(filterRoles.length);
@@ -371,6 +378,7 @@ export const IdentityTab = withProjectPermission(
                         (data.identityMemberships ?? []).length > 0 &&
                         (data.identityMemberships ?? []).map((identityMember) => {
                           const {
+                            id: membershipId,
                             identity: {
                               id,
                               name,
@@ -381,26 +389,36 @@ export const IdentityTab = withProjectPermission(
                             },
                             roles
                           } = identityMember;
+                          // A project-owned identity is managed by the identity itself, not its membership.
+                          const managedBy =
+                            templateManagedBy(
+                              ProjectTemplateV2ManagedResourceType.Membership,
+                              membershipId
+                            ) ??
+                            templateManagedBy(ProjectTemplateV2ManagedResourceType.Identity, id);
                           return (
                             <TableRow linked key={`st-v3-${id}`}>
                               <TableCell isTruncatable>
-                                <RowLink
-                                  {...(getInstancePinningLink(
-                                    currentOrg.id,
-                                    currentProject,
-                                    `identities/${id}`
-                                  ) ??
-                                    ({
-                                      to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
-                                      params: {
-                                        orgId: currentOrg.id,
-                                        projectId: currentProject.id,
-                                        identityId: id
-                                      }
-                                    } as const))}
-                                >
-                                  {name}
-                                </RowLink>
+                                <div className="flex items-center gap-x-1.5">
+                                  <RowLink
+                                    {...(getInstancePinningLink(
+                                      currentOrg.id,
+                                      currentProject,
+                                      `identities/${id}`
+                                    ) ??
+                                      ({
+                                        to: `${getProjectBaseURL(currentProject.type)}/identities/$identityId`,
+                                        params: {
+                                          orgId: currentOrg.id,
+                                          projectId: currentProject.id,
+                                          identityId: id
+                                        }
+                                      } as const))}
+                                  >
+                                    {name}
+                                  </RowLink>
+                                  {managedBy && <TemplateManagedBadge templateName={managedBy} />}
+                                </div>
                               </TableCell>
                               <TableCell>
                                 <IdentityRoleBadges roles={roles} />
@@ -565,24 +583,26 @@ export const IdentityTab = withProjectPermission(
                                         })}
                                       >
                                         {(isAllowed) => (
-                                          <DropdownMenuItem
-                                            variant="danger"
-                                            isDisabled={!isAllowed}
-                                            onClick={(evt) => {
-                                              evt.stopPropagation();
-                                              evt.preventDefault();
-                                              handlePopUpOpen("deleteIdentity", {
-                                                identityId: id,
-                                                name,
-                                                isProjectIdentity: Boolean(identityProjectId)
-                                              });
-                                            }}
-                                          >
-                                            {identityProjectId && <TrashIcon />}
-                                            {identityProjectId
-                                              ? "Delete Machine Identity"
-                                              : `Remove From ${productLabel}`}
-                                          </DropdownMenuItem>
+                                          <TemplateManagedTooltip templateName={managedBy}>
+                                            <DropdownMenuItem
+                                              variant="danger"
+                                              isDisabled={!isAllowed || Boolean(managedBy)}
+                                              onClick={(evt) => {
+                                                evt.stopPropagation();
+                                                evt.preventDefault();
+                                                handlePopUpOpen("deleteIdentity", {
+                                                  identityId: id,
+                                                  name,
+                                                  isProjectIdentity: Boolean(identityProjectId)
+                                                });
+                                              }}
+                                            >
+                                              {identityProjectId && <TrashIcon />}
+                                              {identityProjectId
+                                                ? "Delete Machine Identity"
+                                                : `Remove From ${productLabel}`}
+                                            </DropdownMenuItem>
+                                          </TemplateManagedTooltip>
                                         )}
                                       </ProjectPermissionCan>
                                     </DropdownMenuContent>

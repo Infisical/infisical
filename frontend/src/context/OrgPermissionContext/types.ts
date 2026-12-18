@@ -113,6 +113,11 @@ export enum OrgPermissionEmailDomainActions {
   Delete = "delete"
 }
 
+// Applying a project template writes into every linked project, so it is granted apart from editing the template.
+export enum OrgPermissionProjectTemplateActions {
+  Apply = "apply"
+}
+
 export enum OrgPermissionHoneyTokenActions {
   Setup = "setup"
 }
@@ -222,6 +227,7 @@ export type OrgPermissionSet =
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogs]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogStreams]
   | [OrgPermissionActions, OrgPermissionSubjects.ProjectTemplates]
+  | [OrgPermissionProjectTemplateActions, OrgPermissionSubjects.ProjectTemplates]
   | [OrgPermissionIdentityActions, OrgPermissionSubjects.Identity]
   | [OrgPermissionKmipActions, OrgPermissionSubjects.Kmip]
   | [OrgKmipServerPermissionActions, OrgPermissionSubjects.KmipServer]

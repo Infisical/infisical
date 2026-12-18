@@ -135,6 +135,16 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Also bypasses the soft-delete filter: environments waiting to be removed still hold their slug and position, which a
+  // project template apply has to plan around.
+  const findByProjectIdIncludingPendingDeletion = async (projectId: string, tx?: Knex) => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.Environment).where({ projectId })) as TProjectEnvironments[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find by project id including pending deletion" });
+    }
+  };
+
   const restoreById = async (id: string, projectId: string, position: number, tx?: Knex) => {
     try {
       const [doc] = await (tx || db)(TableName.Environment)
@@ -318,6 +328,7 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     findByIdIncludingExpired,
     findByIdWithOrgIncludingExpired,
     findBySlugIncludingExpired,
+    findByProjectIdIncludingPendingDeletion,
     restoreById,
     findLastEnvPosition,
     updateAllPosition,

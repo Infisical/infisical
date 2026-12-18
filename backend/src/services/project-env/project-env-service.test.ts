@@ -38,13 +38,15 @@ const createService = ({
   replicaEnvs = 3,
   primaryEnvs = 3,
   plan = {},
-  restore = {}
+  restore = {},
+  managedBy = null
 }: {
   environmentLimit?: number | null;
   replicaEnvs?: number;
   primaryEnvs?: number;
   plan?: Record<string, number>;
   restore?: TRestoreCounts;
+  managedBy?: string | null;
 } = {}) => {
   const envsOf = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `env-${i}` }));
   const projectEnvDAL = {
@@ -78,6 +80,11 @@ const createService = ({
 
   const service = projectEnvServiceFactory({
     projectEnvDAL: projectEnvDAL as never,
+    projectTemplateV2DAL: {
+      findManagingTemplates: vi
+        .fn()
+        .mockResolvedValue(managedBy ? [{ resourceId: "env-0", templateId: "t-1", templateName: managedBy }] : [])
+    },
     webhookDAL,
     secretRotationV2DAL,
     secretImportDAL,
@@ -101,7 +108,19 @@ const createService = ({
     service.createEnvironment({ projectId: PROJECT_ID, actor, name: "Staging", slug: "staging" });
   const restoreEnvironment = () => service.restoreEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID });
 
-  return { createEnvironment, restoreEnvironment, projectEnvDAL, webhookDAL, secretImportDAL };
+  const updateEnvironment = () =>
+    service.updateEnvironment({ projectId: PROJECT_ID, actor, id: "env-0", name: "Renamed" });
+  const deleteEnvironment = () => service.deleteEnvironment({ projectId: PROJECT_ID, actor, id: "env-0" });
+
+  return {
+    createEnvironment,
+    restoreEnvironment,
+    updateEnvironment,
+    deleteEnvironment,
+    projectEnvDAL,
+    webhookDAL,
+    secretImportDAL
+  };
 };
 
 describe("createEnvironment plan limit", () => {
@@ -195,5 +214,16 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
     // Assert
     expect(webhookDAL.countByEnvId).not.toHaveBeenCalled();
     expect(projectEnvDAL.restoreById).toHaveBeenCalledOnce();
+  });
+});
+
+describe("template-managed environments", () => {
+  test("refuses renaming or deleting an environment a project template manages", async () => {
+    const { updateEnvironment, deleteEnvironment, projectEnvDAL } = createService({ managedBy: "backend-service" });
+    projectEnvDAL.findOne.mockResolvedValue({ id: "env-0", projectId: PROJECT_ID, slug: "dev", position: 1 });
+
+    const message = /managed by project template "backend-service"/;
+    await expect(updateEnvironment()).rejects.toThrow(message);
+    await expect(deleteEnvironment()).rejects.toThrow(message);
   });
 });

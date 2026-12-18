@@ -3373,6 +3373,22 @@ export const ProjectTemplatesV2 = {
   GET: {
     templateId: "The ID of the project template to retrieve."
   },
+  APPLY: {
+    templateId: "The ID of the project template to apply.",
+    revision:
+      "The revision you reviewed. If the template has been saved since, the request is refused with a 409, so only what you reviewed is applied.",
+    projectId:
+      "Apply to only this linked project, to retry one that failed. Leave it out to apply to every linked project."
+  },
+  LIST_MANAGED_RESOURCES: {
+    projectId: "The ID of the project whose template-managed resources to list."
+  },
+  LIST_PROJECTS: {
+    templateId: "The ID of the project template whose linked projects to list.",
+    offset: "The number of linked projects to skip.",
+    limit: "The maximum number of linked projects to return.",
+    search: "Only return linked projects whose name contains this text."
+  },
   TEMPLATE: {
     name: "The name of the project template. Must be slug-friendly.",
     description: "An optional description of the project template.",

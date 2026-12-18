@@ -45,6 +45,14 @@ export type TProjectTemplateV2Identity = {
   roles: string[];
 };
 
+// Linked projects by the result of their latest apply. A project applied below the current revision is behind.
+export type TProjectTemplateV2SyncSummary = {
+  upToDate: number;
+  behind: number;
+  applying: number;
+  failed: number;
+};
+
 export type TProjectTemplateV2 = {
   id: string;
   orgId: string;
@@ -56,6 +64,7 @@ export type TProjectTemplateV2 = {
   lastAppliedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  syncSummary: TProjectTemplateV2SyncSummary;
   environments: TProjectTemplateV2Section<TProjectTemplateV2Environment>;
   accessControl: {
     roles: TProjectTemplateV2Section<TProjectTemplateV2Role>;
@@ -77,6 +86,7 @@ export type TProjectTemplateV2Summary = Pick<
   | "lastAppliedAt"
   | "createdAt"
   | "updatedAt"
+  | "syncSummary"
 > & { linkedProjectCount: number };
 
 type TWithOptionalId<T extends { id: string }> = Omit<T, "id"> & { id?: string };
@@ -126,4 +136,86 @@ export type TUpdateProjectTemplateV2DTO = {
 
 export type TDeleteProjectTemplateV2DTO = {
   templateId: string;
+};
+
+export enum ProjectTemplateV2LinkStatus {
+  Pending = "pending",
+  Applied = "applied",
+  Failed = "failed",
+  Skipped = "skipped"
+}
+
+export type TProjectTemplateV2LinkedProject = {
+  projectId: string;
+  projectName: string;
+  projectSlug: string;
+  status: ProjectTemplateV2LinkStatus;
+  appliedRevision: number | null;
+  lastAttemptedRevision: number | null;
+  lastError: string | null;
+  updatedAt: string;
+};
+
+export type TListProjectTemplateV2LinkedProjectsDTO = {
+  templateId: string;
+  offset?: number;
+  limit?: number;
+  search?: string;
+};
+
+export type TListProjectTemplateV2LinkedProjectsResponse = {
+  projects: TProjectTemplateV2LinkedProject[];
+  totalCount: number;
+};
+
+export type TProjectTemplateV2ApplyChanges = {
+  environments: { created: number; updated: number; adopted: number; reordered: boolean };
+  roles: { created: number; updated: number; adopted: number };
+  members: { added: number; updated: number; adopted: number };
+  unlinked: number;
+};
+
+export type TProjectTemplateV2ApplyPreviewProject = {
+  projectId: string;
+  projectName: string;
+  projectSlug: string;
+  status: ProjectTemplateV2LinkStatus;
+  appliedRevision: number | null;
+  hasChanges: boolean;
+  changes: TProjectTemplateV2ApplyChanges;
+  problems: string[];
+  warnings: string[];
+};
+
+export type TProjectTemplateV2ApplyPreview = {
+  revision: number;
+  projects: TProjectTemplateV2ApplyPreviewProject[];
+};
+
+export type TPreviewProjectTemplateV2ApplyDTO = {
+  templateId: string;
+  revision: number;
+};
+
+// Without projectId every linked project is applied; with it, that one project is retried.
+export type TApplyProjectTemplateV2DTO = {
+  templateId: string;
+  revision: number;
+  projectId?: string;
+};
+
+export type TProjectTemplateV2ApplyRun = { runId: string; revision: number };
+
+export enum ProjectTemplateV2ManagedResourceType {
+  Environment = "environment",
+  Role = "role",
+  Membership = "membership",
+  Identity = "identity"
+}
+
+export type TProjectTemplateV2ManagedResource = {
+  resourceType: ProjectTemplateV2ManagedResourceType;
+  resourceId: string;
+  templateId: string;
+  templateName: string;
 };

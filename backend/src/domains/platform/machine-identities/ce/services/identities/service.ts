@@ -96,10 +96,19 @@ export class IdentityService implements TIdentityService {
     const runner = this.deps.transactionRunner.within(tx);
     return {
       findById: async (identityId) => runner.run(async ({ stores }) => stores.identityStore.findById(identityId)),
+      findByIds: async (identityIds) => runner.run(async ({ stores }) => stores.identityStore.findByIds(identityIds)),
       createIdentity: async (input) =>
         runner.run(async ({ stores }) => {
           const identity = Identity.create(input);
           await stores.identityStore.insert(identity);
+          return identity;
+        }),
+      renameIdentity: async ({ identityId, name }) =>
+        runner.run(async ({ stores }) => {
+          const identity = await stores.identityStore.findById(identityId);
+          if (!identity) return null;
+          identity.rename(name);
+          await stores.identityStore.update(identity);
           return identity;
         }),
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) =>

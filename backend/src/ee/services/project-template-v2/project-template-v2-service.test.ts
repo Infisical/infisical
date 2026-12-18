@@ -60,6 +60,7 @@ const NEW_TEMPLATE: TProjectTemplateV2Input = {
 const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) => {
   const getPlan = vi.fn(async () => ({ has: () => hasFeature, exceeds: () => false, limit: () => null }));
   const assert = vi.fn();
+  const eventEmitter = { emit: vi.fn(async () => undefined) };
   const machineIdentityService = {
     findByIds: vi.fn(async () => [] as { id: string; name: string; orgId: string; projectId: string | null }[])
   };
@@ -96,6 +97,13 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     create: vi.fn(),
     deleteById: vi.fn(async () => template),
     transaction: async <T>(fn: (tx: object) => Promise<T>) => fn({}),
+    countSyncStatuses: vi.fn(async () => []),
+    lockTemplate: vi.fn(async () => template as TProjectTemplatesV2 | undefined),
+    updateById: vi.fn(async () => template),
+    startApplyRun: vi.fn(async () => template),
+    queueProjectForRetry: vi.fn(
+      async () => ({ projectId: "project-1", projectName: "web" }) as { projectId: string; projectName: string } | null
+    ),
     countByTypeInOrgTree: vi.fn(async () => 0),
     findUsersByUsernames: vi.fn(async () => [] as { userId: string; username: string }[])
   };
@@ -106,10 +114,12 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     projectTemplateV2DAL: dal,
     groupDAL: { findByOrgId: async () => [] },
     orgDAL,
-    machineIdentityService
+    machineIdentityService,
+    eventEmitter,
+    projectTemplateV2ApplyService: { previewProject: vi.fn() }
   } as never);
 
-  return { service, dal, orgDAL, machineIdentityService, getPlan, assert };
+  return { service, dal, orgDAL, machineIdentityService, eventEmitter, getPlan, assert };
 };
 
 describe("project template v2 service", () => {
@@ -351,5 +361,44 @@ describe("project template v2 service", () => {
     });
 
     await expect(result).rejects.toThrow("Certificate Manager project templates are not supported");
+  });
+
+  test("refuses applying a revision other than the one reviewed", async () => {
+    const { service, eventEmitter } = buildService();
+
+    await expect(service.applyTemplate({ actor, templateId: TEMPLATE_ID, revision: 2 })).rejects.toThrow(ConflictError);
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  test("starts a run for every linked project, recording it on the template", async () => {
+    const { service, dal, eventEmitter } = buildService();
+
+    const run = await service.applyTemplate({ actor, templateId: TEMPLATE_ID, revision: 3 });
+
+    expect(dal.startApplyRun).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: TEMPLATE_ID, runId: run.runId, revision: 3 }),
+      expect.anything()
+    );
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      [expect.objectContaining({ data: { templateId: TEMPLATE_ID, runId: run.runId, revision: 3 } })],
+      expect.anything()
+    );
+  });
+
+  test("retries one project without taking over a running apply", async () => {
+    const { service, dal, eventEmitter } = buildService();
+
+    const run = await service.applyTemplate({ actor, templateId: TEMPLATE_ID, revision: 3, projectId: "project-1" });
+
+    expect(run.retriedProject).toEqual({ projectId: "project-1", projectName: "web" });
+    expect(dal.startApplyRun).not.toHaveBeenCalled();
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          data: { templateId: TEMPLATE_ID, projectId: "project-1", runId: run.runId, revision: 3 }
+        })
+      ],
+      expect.anything()
+    );
   });
 });

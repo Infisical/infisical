@@ -41,6 +41,7 @@ import {
   useListProjectTemplatesV2
 } from "@app/hooks/api/projectTemplatesV2";
 
+import { TemplateV2SyncSummaryBadges } from "./components/TemplateV2SyncStatusBadge";
 import { ProjectTemplateV2DetailsModal } from "./ProjectTemplateV2DetailsModal";
 
 type Props = {
@@ -54,7 +55,7 @@ const skeletonRowIds = [
   "template-v2-skeleton-3"
 ];
 
-const tableColumnKeys = ["name", "linked", "applied", "actions"];
+const tableColumnKeys = ["name", "linked", "sync", "applied", "actions"];
 
 export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Props) => {
   const navigate = useNavigate();
@@ -154,8 +155,9 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Template</TableHead>
+                  <TableHead>Name</TableHead>
                   <TableHead>Linked Projects</TableHead>
+                  <TableHead>Sync Status</TableHead>
                   <TableHead>Last Applied</TableHead>
                   <TableHead />
                 </TableRow>
@@ -184,6 +186,9 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
                       </div>
                     </TableCell>
                     <TableCell>{template.linkedProjectCount}</TableCell>
+                    <TableCell>
+                      <TemplateV2SyncSummaryBadges summary={template.syncSummary} />
+                    </TableCell>
                     <TableCell className="text-muted">
                       {template.lastAppliedAt
                         ? formatDistanceToNow(new Date(template.lastAppliedAt), {

@@ -17,6 +17,10 @@ import { copyToClipboardOrNotify, createNotification } from "@app/components/not
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -56,6 +60,7 @@ import { usePopUp } from "@app/hooks";
 import { useDeleteUserFromWorkspace, useGetWorkspaceUserDetails } from "@app/hooks/api";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { AdditionalPrivilegesRemovedSection } from "@app/pages/project/components/AdditionalPrivilegesRemovedSection";
 import {
   FolderAccessSection,
@@ -76,6 +81,7 @@ export const Page = () => {
   });
   const { currentOrg } = useOrganization();
   const { currentProject, projectId } = useProject();
+  const templateManagedBy = useTemplateManagedResources(projectId);
   const { subscription } = useSubscription();
   const {
     user: { id: currentUserId }
@@ -154,6 +160,9 @@ export const Page = () => {
   }
 
   const isOwnProjectMembershipDetails = currentUserId === membershipDetails?.user?.id;
+  const managedBy = membershipDetails?.id
+    ? templateManagedBy(ProjectTemplateV2ManagedResourceType.Membership, membershipDetails.id)
+    : undefined;
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
   const projectLabel = getProjectLabel(currentProject?.type);
   const isSecretManager = currentProject.type === ProjectType.SecretManager;
@@ -270,13 +279,15 @@ export const Page = () => {
                       a={ProjectPermissionSub.Member}
                     >
                       {(isAllowed) => (
-                        <DropdownMenuItem
-                          variant="danger"
-                          isDisabled={!isAllowed}
-                          onClick={() => handlePopUpOpen("removeMember")}
-                        >
-                          {`Remove User From ${projectLabel}`}
-                        </DropdownMenuItem>
+                        <TemplateManagedTooltip templateName={managedBy}>
+                          <DropdownMenuItem
+                            variant="danger"
+                            isDisabled={!isAllowed || Boolean(managedBy)}
+                            onClick={() => handlePopUpOpen("removeMember")}
+                          >
+                            {`Remove User From ${projectLabel}`}
+                          </DropdownMenuItem>
+                        </TemplateManagedTooltip>
                       )}
                     </ProjectPermissionCan>
                   </DropdownMenuContent>

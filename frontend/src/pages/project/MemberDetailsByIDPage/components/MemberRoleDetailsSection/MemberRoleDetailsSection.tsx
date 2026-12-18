@@ -5,6 +5,10 @@ import picomatch from "picomatch";
 
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import {
+  templateManagedMessage,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
 import { ConfirmationAlertDialog, PageLoader } from "@app/components/v3";
 import {
   Alert,
@@ -61,6 +65,7 @@ import { formatProjectRoleName } from "@app/helpers/roles";
 import { usePopUp, useScopeVariant } from "@app/hooks";
 import { useUpdateUserWorkspaceRole } from "@app/hooks/api";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { TProjectRole } from "@app/hooks/api/roles/types";
 import { TWorkspaceUser } from "@app/hooks/api/types";
 import { canModifyByGrantConditions, getMemberAssignRoleConditions } from "@app/lib/fn/permission";
@@ -85,6 +90,11 @@ export const MemberRoleDetailsSection = ({
   const { currentOrg } = useOrganization();
   const { projectId, currentProject } = useProject();
   const { permission } = useProjectPermission();
+
+  const templateManagedBy = useTemplateManagedResources(projectId);
+  const managedBy = membershipDetails?.id
+    ? templateManagedBy(ProjectTemplateV2ManagedResourceType.Membership, membershipDetails.id)
+    : undefined;
 
   const assignRoleConditions = useMemo(
     () => getMemberAssignRoleConditions(permission),
@@ -164,7 +174,7 @@ export const MemberRoleDetailsSection = ({
                 a={ProjectPermissionSub.Member}
               >
                 {(isAllowed) => {
-                  const isEditDisabled = !isAllowed || !canModifyMemberRoles;
+                  const isEditDisabled = !isAllowed || !canModifyMemberRoles || Boolean(managedBy);
                   const button = (
                     <Button
                       size="xs"
@@ -183,8 +193,10 @@ export const MemberRoleDetailsSection = ({
                       <TooltipTrigger asChild>
                         <span className="inline-block">{button}</span>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        You don&apos;t have permission to edit this user&apos;s roles
+                      <TooltipContent className="max-w-xs">
+                        {managedBy
+                          ? templateManagedMessage(managedBy)
+                          : "You don't have permission to edit this user's roles"}
                       </TooltipContent>
                     </Tooltip>
                   ) : (
@@ -306,7 +318,9 @@ export const MemberRoleDetailsSection = ({
                                         e.stopPropagation();
                                         handlePopUpOpen("modifyRole", roleDetails);
                                       }}
-                                      isDisabled={!isAllowed || !canModifyMemberRoles}
+                                      isDisabled={
+                                        !isAllowed || !canModifyMemberRoles || Boolean(managedBy)
+                                      }
                                     >
                                       Modify Role
                                     </DropdownMenuItem>
@@ -325,7 +339,9 @@ export const MemberRoleDetailsSection = ({
                                           slug: roleDetails?.customRoleName || roleDetails?.role
                                         });
                                       }}
-                                      isDisabled={!isAllowed || !canModifyMemberRoles}
+                                      isDisabled={
+                                        !isAllowed || !canModifyMemberRoles || Boolean(managedBy)
+                                      }
                                       variant="danger"
                                     >
                                       Remove Role
@@ -354,7 +370,10 @@ export const MemberRoleDetailsSection = ({
                   >
                     {(isAllowed) => {
                       const isEditDisabled =
-                        !isAllowed || isOwnProjectMembershipDetails || !canModifyMemberRoles;
+                        !isAllowed ||
+                        isOwnProjectMembershipDetails ||
+                        !canModifyMemberRoles ||
+                        Boolean(managedBy);
                       const button = (
                         <Button
                           variant={scopeVariant}
@@ -373,8 +392,10 @@ export const MemberRoleDetailsSection = ({
                           <TooltipTrigger asChild>
                             <span className="inline-block">{button}</span>
                           </TooltipTrigger>
-                          <TooltipContent>
-                            You don&apos;t have permission to edit this user&apos;s roles
+                          <TooltipContent className="max-w-xs">
+                            {managedBy
+                              ? templateManagedMessage(managedBy)
+                              : "You don't have permission to edit this user's roles"}
                           </TooltipContent>
                         </Tooltip>
                       ) : (

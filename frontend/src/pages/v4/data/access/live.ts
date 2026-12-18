@@ -170,6 +170,7 @@ import {
   useListWorkspaceGroups,
   useUpdateUserWorkspaceRole
 } from "@app/hooks/api/projects/queries";
+import { useListProjectTemplateV2ManagedResources } from "@app/hooks/api/projectTemplatesV2/queries";
 import {
   useCreateProjectUserAdditionalPrivilege,
   useDeleteProjectUserAdditionalPrivilege,
@@ -485,6 +486,8 @@ export const accessLive: AccessAdapter = {
   useCreateProjectRole,
   useUpdateProjectRole,
   useDeleteProjectRole,
+  useTemplateManagedResources: (projectId) =>
+    useListProjectTemplateV2ManagedResources(projectId, { enabled: Boolean(projectId) }),
   useProjectTags: useGetWsTags,
   useProjectEnvironmentFolders: useListProjectEnvironmentsFolders,
   useAvailableAppConnections: useListAvailableAppConnections,

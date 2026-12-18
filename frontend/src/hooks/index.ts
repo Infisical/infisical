@@ -23,6 +23,7 @@ export { useScopeVariant } from "./useScopeVariant";
 export { useSecretsActivationNudge } from "./useSecretsActivationNudge";
 export { useSlashFocusSearch } from "./useSlashFocusSearch";
 export { useSyntaxHighlight } from "./useSyntaxHighlight";
+export { useRefreshAppliedProjects, useTemplateV2ApplyWatch } from "./useTemplateV2ApplyWatch";
 export { useTimedReset } from "./useTimedReset";
 export { useTimeRemaining } from "./useTimeRemaining";
 export { useToggle } from "./useToggle";

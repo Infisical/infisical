@@ -1,6 +1,11 @@
 import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  ManagedResourceGuardPort,
+  ManagedResourceType,
+  TManagedResourceGuard
+} from "@app/domains/lib/managed-resources";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   Membership,
@@ -128,7 +133,8 @@ export class ProjectMembershipService implements TProjectMembershipService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService,
     // Folder grants count in the privilege boundary, so the actor's permission is read with them.
-    private readonly secretsPermissionService: TSecretsPermissionService
+    private readonly secretsPermissionService: TSecretsPermissionService,
+    private readonly managedResourceGuard: TManagedResourceGuard = new ManagedResourceGuardPort()
   ) {}
 
   async listOrgProjects({
@@ -292,6 +298,8 @@ export class ProjectMembershipService implements TProjectMembershipService {
       builtInRoles: ProjectMemberRules.builtInRoles,
       plan
     });
+    // Last, so every refusal the API already gives keeps its order.
+    await this.assertNotTemplateManaged(projectId, [{ membershipId: current.id, member }]);
     return {
       membershipId: current.id,
       roles: { roles, customRoleIds },
@@ -316,6 +324,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
+    await this.assertNotTemplateManaged(projectId, [{ membershipId, member }]);
     return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -337,6 +346,10 @@ export class ProjectMembershipService implements TProjectMembershipService {
       // eslint-disable-next-line no-await-in-loop
       membershipIds.push(await this.assertRemovable({ actor, permission, rules, scope, member, fields }));
     }
+    await this.assertNotTemplateManaged(
+      projectId,
+      targets.map(({ member }, index) => ({ membershipId: membershipIds[index], member }))
+    );
     return { scope, membershipIds, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -379,6 +392,20 @@ export class ProjectMembershipService implements TProjectMembershipService {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }
     return current.id;
+  }
+
+  // A project-owned identity a template manages is linked by the identity, not by its membership.
+  private async assertNotTemplateManaged(projectId: string, memberships: { membershipId: string; member: Actor }[]) {
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Membership,
+      resourceIds: memberships.map(({ membershipId }) => membershipId)
+    });
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Identity,
+      resourceIds: memberships.filter(({ member }) => member.type === ActorType.IDENTITY).map(({ member }) => member.id)
+    });
   }
 
   // Identity rules can be scoped to one identity.

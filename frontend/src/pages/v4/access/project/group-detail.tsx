@@ -67,6 +67,7 @@ import { GroupRoles } from "./group-roles";
 import { personName } from "./member-access";
 import { accessLabel, accessNoun } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, useProjectTemplateManaged } from "./template-managed";
 
 import styles from "./group.module.css";
 
@@ -362,6 +363,7 @@ export const ProjectGroupDetail = () => {
   const go = useGo();
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const query = useV4Adapter("access").useProjectGroup(projectId, groupId, scope.projectType);
+  const templateManaged = useProjectTemplateManaged(projectId);
   const [removing, setRemoving] = useState(false);
   const back = accessLinks.project(scope, ProjectAccessControlTabs.Groups);
   const breadcrumb = [{ label: accessLabel(scope.projectType, "groups"), link: go.link(back) }];
@@ -387,6 +389,7 @@ export const ProjectGroupDetail = () => {
     );
 
   const { group } = membership;
+  const lockReason = managedReason(templateManaged({ membershipId: membership.id }));
   return (
     <Stack gap={24}>
       <PageHeader
@@ -413,9 +416,9 @@ export const ProjectGroupDetail = () => {
               <DropdownMenuItem
                 variant="destructive"
                 disabledReason={
-                  permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
-                    ? undefined
-                    : RESTRICTED
+                  (!permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups) &&
+                    RESTRICTED) ||
+                  lockReason
                 }
                 onSelect={() => setRemoving(true)}
               >
@@ -450,6 +453,7 @@ export const ProjectGroupDetail = () => {
                     groupName={group.name}
                     roles={membership.roles}
                     wrap
+                    lockedReason={lockReason}
                   />
                 ],
                 [`Joined ${accessNoun(scope.projectType)}`, formatDateTime(membership.createdAt)]

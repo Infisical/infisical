@@ -41,6 +41,7 @@ import { useMemberRoleAccess } from "./member-access";
 import { accessLabel, linksMemberRoles, memberDetailId } from "./product";
 import { AddRoleSheet, RoleGrantRow } from "./role-grant";
 import { useProjectScope } from "./scope";
+import { managedReason, useProjectTemplateManaged } from "./template-managed";
 import { draftOf, DurationBadge, type GrantDraft, toRolesDto } from "./temporary-access";
 
 type Grant = TWorkspaceUser["roles"][number];
@@ -103,6 +104,9 @@ export const MemberRolesSection = ({
   const scope = useProjectScope();
   const updateRoles = useV4Adapter("access").useUpdateProjectUserRoles();
   const { canEdit, assignable } = useMemberRoleAccess(projectId, member.user.email);
+  const lockReason = managedReason(
+    useProjectTemplateManaged(projectId)({ membershipId: member.id })
+  );
   const gates = useProjectPlanGates();
   const [adding, setAdding] = useState<number>();
   const [editing, setEditing] = useState<Grant>();
@@ -136,6 +140,7 @@ export const MemberRolesSection = ({
 
   let addReason: string | undefined;
   if (isSelf || !canEdit) addReason = NO_EDIT;
+  else if (lockReason) addReason = lockReason;
   else if (!addable.length) addReason = ALL_ASSIGNED;
   const addButton = (
     <Button
@@ -177,14 +182,14 @@ export const MemberRolesSection = ({
       {
         label: "Modify role",
         icon: "settings",
-        disabledReason: () => (canEdit ? undefined : RESTRICTED),
+        disabledReason: () => lockReason ?? (canEdit ? undefined : RESTRICTED),
         onSelect: setEditing
       }
     ],
     renderMenu: (grant) => (
       <DropdownMenuItem
         variant="destructive"
-        disabledReason={canEdit ? undefined : RESTRICTED}
+        disabledReason={lockReason ?? (canEdit ? undefined : RESTRICTED)}
         onSelect={() => setRemoving(grant)}
       >
         <Icon name="trash" />

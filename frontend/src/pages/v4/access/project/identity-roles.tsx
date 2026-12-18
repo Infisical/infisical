@@ -131,10 +131,13 @@ const EditRoleDialog = ({
 
 export const IdentityRoleDetailsSection = ({
   projectId,
-  membership
+  membership,
+  lockedReason
 }: {
   projectId: string;
   membership: ProjectIdentityMembership;
+  // Set when the roles can't change here, such as on an identity a project template manages.
+  lockedReason?: string;
 }) => {
   const go = useGo();
   const scope = useProjectScope();
@@ -162,6 +165,7 @@ export const IdentityRoleDetailsSection = ({
   );
   let addReason: string | undefined;
   if (!canEdit) addReason = EDIT_ROLES_REASON;
+  else if (lockedReason) addReason = lockedReason;
   else if (!addable.length) addReason = ALL_ASSIGNED;
   const addButton = (
     <Button
@@ -203,13 +207,14 @@ export const IdentityRoleDetailsSection = ({
       {
         label: "Modify role",
         icon: "settings",
-        disabledReason: () => (canEdit ? undefined : RESTRICTED),
+        disabledReason: () => lockedReason ?? (canEdit ? undefined : RESTRICTED),
         onSelect: setModifying
       }
     ],
     renderMenu: (grant) => {
       let removeReason: string | undefined;
       if (!canEdit) removeReason = RESTRICTED;
+      else if (lockedReason) removeReason = lockedReason;
       else if (membership.roles.length <= 1)
         removeReason = "A machine identity needs at least one role";
       return (

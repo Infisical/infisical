@@ -20,7 +20,8 @@ export const ProjectTemplatesV2Schema = z.object({
   lastAppliedByActorType: z.string().nullable().optional(),
   lastAppliedByActorId: z.string().uuid().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  lastApplyRunId: z.string().uuid().nullable().optional()
 });
 
 export type TProjectTemplatesV2 = z.infer<typeof ProjectTemplatesV2Schema>;

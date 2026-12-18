@@ -1,6 +1,11 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  ManagedResourceGuardPort,
+  ManagedResourceType,
+  TManagedResourceGuard
+} from "@app/domains/lib/managed-resources";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -85,7 +90,8 @@ export class ProjectRoleService implements TProjectRoleService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly roleService: TRoleService,
-    private readonly projectsService: TProjectsService
+    private readonly projectsService: TProjectsService,
+    private readonly managedResourceGuard: TManagedResourceGuard = new ManagedResourceGuardPort()
   ) {}
 
   async createRole({ actor, projectId, slug, name, description, rules }: TCreateProjectRoleInput) {
@@ -103,6 +109,11 @@ export class ProjectRoleService implements TProjectRoleService {
       actor,
       "Failed to update custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to update custom roles."
     );
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Role,
+      resourceIds: [roleId]
+    });
     return customView(await this.roleService.updateRole({ owner: { projectId }, roleId, changes }));
   }
 
@@ -115,6 +126,11 @@ export class ProjectRoleService implements TProjectRoleService {
         message: "This role is the project's default role. Set a different default role before deleting it."
       });
     }
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Role,
+      resourceIds: [roleId]
+    });
     return customView(await this.roleService.deleteRole({ owner: { projectId }, roleId }));
   }
 

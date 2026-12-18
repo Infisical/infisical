@@ -32,6 +32,9 @@ import { GroupModal, RemoveGroupDialog } from "./group-modal";
 import { GroupRoles } from "./group-roles";
 import { accessLabel, accessNoun } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, TemplateManagedBadge, useProjectTemplateManaged } from "./template-managed";
+
+import accessStyles from "../access.module.css";
 
 export const ProjectGroupsTab = () => {
   const go = useGo();
@@ -39,6 +42,7 @@ export const ProjectGroupsTab = () => {
   const { projectId } = scope;
   const { permission } = useProjectPermission(projectId);
   const groups = useV4Adapter("access").useProjectGroups(projectId, scope.projectType);
+  const managedBy = useProjectTemplateManaged(projectId);
   const gates = useProjectPlanGates();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TGroupMembership>();
@@ -65,6 +69,11 @@ export const ProjectGroupsTab = () => {
       render: (row) => (
         <RowLink link={go.link(accessLinks.projectGroup(scope, row.group.id))}>
           {row.group.name}
+          {managedBy({ membershipId: row.id }) && (
+            <span className={accessStyles.linkBadges}>
+              <TemplateManagedBadge templateName={managedBy({ membershipId: row.id }) ?? ""} />
+            </span>
+          )}
         </RowLink>
       )
     },
@@ -77,6 +86,7 @@ export const ProjectGroupsTab = () => {
           groupId={row.group.id}
           groupName={row.group.name}
           roles={row.roles}
+          lockedReason={managedReason(managedBy({ membershipId: row.id }))}
         />
       )
     },
@@ -91,7 +101,9 @@ export const ProjectGroupsTab = () => {
     renderMenu: (group) => (
       <DropdownMenuItem
         variant="destructive"
-        disabledReason={canDelete ? undefined : RESTRICTED}
+        disabledReason={
+          (!canDelete && RESTRICTED) || managedReason(managedBy({ membershipId: group.id }))
+        }
         onSelect={() => setRemoving(group)}
       >
         <Icon icon={UserRoundXIcon} />

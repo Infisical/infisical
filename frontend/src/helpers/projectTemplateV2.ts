@@ -1,10 +1,12 @@
 import { isAxiosError } from "axios";
 
 import { ProjectType } from "@app/hooks/api/projects/types";
-import type {
-  TProjectTemplateV2,
-  TProjectTemplateV2Input,
-  TProjectTemplateV2Section
+import {
+  ProjectTemplateV2LinkStatus,
+  type TProjectTemplateV2,
+  type TProjectTemplateV2Input,
+  type TProjectTemplateV2LinkedProject,
+  type TProjectTemplateV2Section
 } from "@app/hooks/api/projectTemplatesV2/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -318,3 +320,65 @@ export const parseProjectTemplateOption = (value: string) =>
   value.startsWith(TEMPLATE_V2_OPTION_PREFIX)
     ? { templateV2Id: value.slice(TEMPLATE_V2_OPTION_PREFIX.length) }
     : { template: value };
+
+export enum TemplateV2SyncStatus {
+  UpToDate = "up-to-date",
+  Behind = "behind",
+  Applying = "applying",
+  Failed = "failed"
+}
+
+// How long this page keeps watching a project it started applying. The background run retries with backoff, so this
+// covers a few attempts; after it the page shows whatever the project last reported.
+export const TEMPLATE_V2_APPLY_WATCH_MS = 5 * 60_000;
+
+// Each project this page started applying, with its row as of that moment. Compared by updatedAt rather than by
+// clock, so a server clock that differs from the browser's doesn't matter.
+export type TTemplateV2ApplyWatch = Record<string, { updatedAt: string; startedAt: number }>;
+
+type TWatchedProject = Pick<TProjectTemplateV2LinkedProject, "projectId" | "status" | "updatedAt">;
+
+// True while the background run hasn't picked the project up since this page started applying it.
+const isAwaitingApply = (project: TWatchedProject, watch?: TTemplateV2ApplyWatch) => {
+  const watched = watch?.[project.projectId];
+  if (!watched) return false;
+  return (
+    Date.now() - watched.startedAt < TEMPLATE_V2_APPLY_WATCH_MS &&
+    project.updatedAt === watched.updatedAt
+  );
+};
+
+export const templateV2ApplyWatchFor = (projects: TWatchedProject[]): TTemplateV2ApplyWatch =>
+  Object.fromEntries(
+    projects.map((project) => [
+      project.projectId,
+      { updatedAt: project.updatedAt, startedAt: Date.now() }
+    ])
+  );
+
+// Keep reading statuses while a watched project is queued or hasn't been picked up yet.
+export const isTemplateV2ApplyInFlight = (
+  projects: TWatchedProject[],
+  watch: TTemplateV2ApplyWatch
+) =>
+  projects.some(
+    (project) =>
+      project.status === ProjectTemplateV2LinkStatus.Pending || isAwaitingApply(project, watch)
+  );
+
+export const templateV2SyncStatus = (
+  project: TWatchedProject & Pick<TProjectTemplateV2LinkedProject, "appliedRevision">,
+  revision: number,
+  watch?: TTemplateV2ApplyWatch
+): TemplateV2SyncStatus => {
+  if (project.status === ProjectTemplateV2LinkStatus.Pending || isAwaitingApply(project, watch))
+    return TemplateV2SyncStatus.Applying;
+  if (
+    project.status === ProjectTemplateV2LinkStatus.Failed ||
+    project.status === ProjectTemplateV2LinkStatus.Skipped
+  )
+    return TemplateV2SyncStatus.Failed;
+  return (project.appliedRevision ?? 0) < revision
+    ? TemplateV2SyncStatus.Behind
+    : TemplateV2SyncStatus.UpToDate;
+};

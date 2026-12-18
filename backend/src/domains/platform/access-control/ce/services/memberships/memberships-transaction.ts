@@ -3,7 +3,7 @@ import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions"
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { Membership, TMembershipScope } from "../../models/membership";
-import { Role } from "../../models/role";
+import { Role, TRoleChanges, TRoleOwner } from "../../models/role";
 import {
   TAccessControlStores,
   TActorAttribute,
@@ -46,8 +46,15 @@ export type TMembershipsTransaction = {
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
-  // For a scope created in the same transaction (a new project's template roles).
+  // For a scope created in the same transaction (a new project's template roles), or a project template applying its
+  // roles to a linked project.
   createRoles(roles: Role[]): Promise<Role[]>;
+  // Read in the transaction, so a caller sees its own writes.
+  listMembers(scope: TMembershipScope): Promise<Membership[]>;
+  listRoles(owner: TRoleOwner): Promise<Role[]>;
+  // Changes custom roles in place, so memberships holding them keep them. Rules are rechecked as roleService.updateRole
+  // does. A role the owner doesn't have is skipped.
+  changeRoles(owner: TRoleOwner, changes: { roleId: string; changes: TRoleChanges }[]): Promise<Role[]>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
@@ -117,6 +124,30 @@ export class MembershipsTransaction implements TMembershipsTransaction {
         created.push(await stores.roleStore.insert(role));
       }
       return created;
+    });
+  }
+
+  listMembers(scope: TMembershipScope) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.listByScope(scope, {}));
+  }
+
+  listRoles(owner: TRoleOwner) {
+    return this.transactionRunner.run(({ stores }) => stores.roleStore.listByOwner(owner));
+  }
+
+  changeRoles(owner: TRoleOwner, changes: { roleId: string; changes: TRoleChanges }[]) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const saved: Role[] = [];
+      for (const { roleId, changes: roleChanges } of changes) {
+        // eslint-disable-next-line no-await-in-loop
+        const role = await stores.roleStore.findById(owner, roleId);
+        if (role) {
+          role.change(roleChanges);
+          // eslint-disable-next-line no-await-in-loop
+          saved.push(await stores.roleStore.save(role));
+        }
+      }
+      return saved;
     });
   }
 

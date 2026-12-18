@@ -581,12 +581,15 @@ export type TIdentityNameSearch = { searchTerm: string; limit: number; offset: n
 export type TIdentityTransaction = {
   // Reads on the caller's transaction, for a legacy read that runs inside one.
   findById(identityId: string): Promise<Identity | null>;
+  findByIds(identityIds: string[]): Promise<Identity[]>;
   createIdentity(input: {
     name: string;
     orgId: string;
     projectId?: string | null;
     hasDeleteProtection?: boolean;
   }): Promise<Identity>;
+  // For a project template applying a new name to an identity it created. Null when the identity is gone.
+  renameIdentity(input: { identityId: string; name: string }): Promise<Identity | null>;
   // Attaches Token Auth with the policy and issues its first token, named.
   attachTokenAuth(input: {
     identity: Identity;

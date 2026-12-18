@@ -2,6 +2,7 @@ import { TDbClient } from "@app/db";
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { TManagedResourceGuard } from "@app/domains/lib/managed-resources";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TActorGrantsService, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TAlertLifecycleService, TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
@@ -230,6 +231,7 @@ const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTr
 
 export type TMachineIdentitiesDeps = {
   db: TDbClient;
+  managedResourceGuard?: TManagedResourceGuard;
   keyStore: TDomainKeyStore;
   membershipService: TMembershipService;
   actorGrantsService: TActorGrantsService;
@@ -390,7 +392,8 @@ export class MachineIdentitiesModule {
       projectMemberPolicy: this.dependents.projectMemberPolicy,
       projectsService: deps.projectsService,
       roleService: deps.roleService,
-      licenseService: deps.licenseService
+      licenseService: deps.licenseService,
+      managedResourceGuard: deps.managedResourceGuard
     });
 
     this.identityLoginService = new IdentityLoginService({

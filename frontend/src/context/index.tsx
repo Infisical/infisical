@@ -7,6 +7,7 @@ export {
   OrgPermissionEmailDomainActions,
   OrgPermissionGroupActions,
   OrgPermissionHoneyTokenActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionIdentityActions,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,

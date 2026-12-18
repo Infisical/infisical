@@ -87,6 +87,21 @@ const assignItemIds = <T extends { id?: string }>(
   return { items: section.items.map((item) => ({ ...item, id: item.id ?? generateId() })), problems };
 };
 
+// An item ID stands for one member in linked projects. A saved item that now names someone else gets a new ID, so
+// applying it doesn't move the previous member's project access to the new one.
+const reissueIdsOnActorChange = <T extends { id: string }>(
+  items: T[],
+  previousItems: T[] | undefined,
+  actorOf: (item: T) => string,
+  generateId: () => string
+) => {
+  const previousActorsById = new Map(previousItems?.map((item) => [item.id, actorOf(item)]) ?? []);
+  return items.map((item) => {
+    const previousActor = previousActorsById.get(item.id);
+    return previousActor !== undefined && previousActor !== actorOf(item) ? { ...item, id: generateId() } : item;
+  });
+};
+
 // Nothing enforces strict sections until applying templates to linked projects ships, so refuse it rather than store a
 // setting that does nothing.
 const checkStrictSections = ({ environments, accessControl }: TProjectTemplateV2Input) => {
@@ -287,6 +302,13 @@ const resolveEnvironments = (
   { previous, generateId }: TSectionContext
 ) => {
   const { items, problems } = assignItemIds("Environment", environments, previous?.environments, generateId);
+  // Secret references, integrations and syncs name an environment by its slug, so a saved one keeps it.
+  const previousSlugsById = new Map(previous?.environments.items.map((env) => [env.id, env.slug]) ?? []);
+  environments.items.forEach((env) => {
+    const previousSlug = env.id ? previousSlugsById.get(env.id) : undefined;
+    if (previousSlug && previousSlug !== env.slug)
+      problems.push(`Environment "${previousSlug}" can't change its slug once saved.`);
+  });
   return {
     section: {
       strict: environments.strict,
@@ -321,7 +343,12 @@ const resolveUsers = (
   return {
     section: {
       strict: users.strict,
-      items: items.map(({ id, username, roles }) => ({ id, userId: resolveUserId({ id, username }) ?? "", roles }))
+      items: reissueIdsOnActorChange(
+        items.map(({ id, username, roles }) => ({ id, userId: resolveUserId({ id, username }) ?? "", roles })),
+        previous?.users.items,
+        (user) => user.userId,
+        generateId
+      )
     },
     problems: [...checkUsers(users, orgUsers, resolveUserId, assignableRoleSlugs), ...problems]
   };
@@ -337,7 +364,12 @@ const resolveGroups = (
   return {
     section: {
       strict: groups.strict,
-      items: items.map(({ id, slug, roles }) => ({ id, groupId: resolveGroupId({ id, slug }) ?? "", roles }))
+      items: reissueIdsOnActorChange(
+        items.map(({ id, slug, roles }) => ({ id, groupId: resolveGroupId({ id, slug }) ?? "", roles })),
+        previous?.groups.items,
+        (group) => group.groupId,
+        generateId
+      )
     },
     problems: [...checkGroups(groups, orgGroupIdsBySlug, resolveGroupId, assignableRoleSlugs), ...problems]
   };
@@ -352,12 +384,18 @@ const resolveIdentities = (
   return {
     section: {
       strict: identities.strict,
-      items: items.map(({ id, identityId, identityName, roles }) => ({
-        id,
-        identityId: identityId ?? null,
-        identityName: identityId ? null : (identityName ?? null),
-        roles
-      }))
+      // A project-owned identity keeps its ID when renamed, since the apply renames it in place.
+      items: reissueIdsOnActorChange(
+        items.map(({ id, identityId, identityName, roles }) => ({
+          id,
+          identityId: identityId ?? null,
+          identityName: identityId ? null : (identityName ?? null),
+          roles
+        })),
+        previous?.identities.items,
+        (identity) => identity.identityId ?? "project-owned",
+        generateId
+      )
     },
     problems: [...checkIdentities(identities, orgIdentityIds, assignableRoleSlugs), ...problems]
   };

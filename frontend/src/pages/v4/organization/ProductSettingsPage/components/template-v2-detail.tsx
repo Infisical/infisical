@@ -17,12 +17,16 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Tabs } from "@infisical/cipher/ui/tabs";
+import { Text } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useBlocker, useSearch } from "@tanstack/react-router";
+import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { ProjectTypePermissionSubjects } from "@app/helpers/projectRolePermissions";
@@ -34,12 +38,20 @@ import {
   type TProjectTemplateV2Draft,
   templateV2EnvironmentErrors,
   templateV2RoleProblem,
+  TemplateV2SyncStatus,
   templateV2RoleUsage,
   templateV2ToDraft
 } from "@app/helpers/projectTemplateV2";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import type { TProjectTemplateV2 } from "@app/hooks/api/projectTemplatesV2";
+import type {
+  TProjectTemplateV2,
+  TProjectTemplateV2LinkedProject
+} from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
+import {
+  useRefreshAppliedProjects,
+  useTemplateV2ApplyWatch
+} from "@app/hooks/useTemplateV2ApplyWatch";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalog";
@@ -51,6 +63,13 @@ import { useV4Adapter } from "../../../data/adapters";
 import { useGo } from "../../../links";
 import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
+import {
+  type RetryControl,
+  TemplateV2FailuresPanel,
+  TemplateV2LinkedProjectsTable,
+  TemplateV2ReviewApplyDialog,
+  withSyncStatus
+} from "./template-v2-apply";
 import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
 import {
   type SectionProps,
@@ -75,13 +94,21 @@ const KMS_TEMPLATE_SUBJECTS = [...PROJECT_SUBJECTS, ...KMS_KEY_SUBJECTS].filter(
 
 const pendingNoun = (count: number) => (count === 1 ? "pending change" : "pending changes");
 
+const linkedNoun = (count: number) => `${count} linked ${count === 1 ? "project" : "projects"}`;
+
+enum TemplateTab {
+  Template = "template",
+  Projects = "projects"
+}
+
 const TemplateV2RoleEditor = ({
   template,
   draft,
   roleKey,
   canEdit,
   links,
-  onChange
+  onChange,
+  onDirtyChange
 }: {
   template: TProjectTemplateV2;
   draft: TProjectTemplateV2Draft;
@@ -89,6 +116,7 @@ const TemplateV2RoleEditor = ({
   canEdit: boolean;
   links: Links;
   onChange: (draft: TProjectTemplateV2Draft) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) => {
   const go = useGo();
   const role = draft.roles.items.find((item) => item.key === roleKey);
@@ -133,6 +161,7 @@ const TemplateV2RoleEditor = ({
       can={{ edit: canEdit, create: canEdit, delete: canEdit }}
       references={{ environments: draft.environments.items.map((item) => item.slug) }}
       vaultConnections={[]}
+      onDirtyChange={onDirtyChange}
       savePermissions={async (permissions) => {
         setRoles(
           draft.roles.items.map((item) =>
@@ -184,12 +213,14 @@ const TemplateV2Editor = ({
   template: loaded,
   canEdit,
   canDelete,
+  applyRestriction,
   links,
   reload
 }: {
   template: TProjectTemplateV2;
   canEdit: boolean;
   canDelete: boolean;
+  applyRestriction?: string;
   links: Links;
   reload: () => Promise<{ data?: TProjectTemplateV2 }>;
 }) => {
@@ -206,17 +237,77 @@ const TemplateV2Editor = ({
   const [editingDetails, setEditingDetails] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [roleDirty, setRoleDirty] = useState(false);
+  const [tab, setTab] = useState(TemplateTab.Template);
+  const [reviewing, setReviewing] = useState(false);
+  const [retrying, setRetrying] = useState<string>();
   const leaving = useRef(false);
   const savedDraft = useMemo(() => templateV2ToDraft(base), [base]);
   const changes = countTemplateV2Changes(savedDraft, draft);
   const withEnvironments = base.type === ProjectType.SecretManager;
+  const apply = productSettings.useApplyProjectTemplateV2();
+  const applyWatch = useTemplateV2ApplyWatch();
+  const {
+    data: linkedData,
+    isPending: linkedPending,
+    error: linkedError,
+    refetch: refetchLinked
+  } = productSettings.useProjectTemplateV2LinkedProjects(
+    { templateId: base.id },
+    { applyWatch: applyWatch.watch }
+  );
+  useRefreshAppliedProjects(linkedData?.projects, applyWatch.watch);
+  const statusRows = withSyncStatus(linkedData?.projects ?? [], base.revision, applyWatch.watch);
+  const { upToDate, behind, applying, failed: failedCount } = base.syncSummary;
+  const linkedCount = linkedData?.totalCount ?? upToDate + behind + applying + failedCount;
+  const behindCount = statusRows.filter(
+    (row) => row.syncStatus === TemplateV2SyncStatus.Behind
+  ).length;
+  const applyReason =
+    applyRestriction ||
+    (changes > 0 && "Save your changes before applying") ||
+    (conflict && "Reload the template first") ||
+    undefined;
 
+  // Policies the role editor hasn't added to the template yet live only in that editor, so leaving the role (a search
+  // change on the same page) has to be guarded too.
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      !leaving.current && changes > 0 && current.pathname !== next.pathname,
-    enableBeforeUnload: changes > 0,
+    shouldBlockFn: ({ current, next }) => {
+      if (leaving.current) return false;
+      const leavesPage = current.pathname !== next.pathname;
+      const leavesRole =
+        (current.search as { role?: string }).role !== (next.search as { role?: string }).role;
+      return (changes > 0 && leavesPage) || (roleDirty && (leavesPage || leavesRole));
+    },
+    enableBeforeUnload: changes > 0 || roleDirty,
     withResolver: true
   });
+
+  const retry: RetryControl = {
+    disabledReason: applyReason,
+    pendingProjectId: retrying,
+    onRetry: async (project: TProjectTemplateV2LinkedProject) => {
+      setRetrying(project.projectId);
+      const watched = applyWatch.capture(linkedData?.projects ?? [], project.projectId);
+      try {
+        await apply.mutateAsync({
+          templateId: base.id,
+          revision: base.revision,
+          projectId: project.projectId
+        });
+        applyWatch.start(watched);
+        saved(`Applying the template to "${project.projectName}" again`);
+      } catch (error) {
+        if (isTemplateV2ConflictError(error)) {
+          setConflict(true);
+          return;
+        }
+        failed(`Couldn't retry "${project.projectName}"`, error);
+      } finally {
+        setRetrying(undefined);
+      }
+    }
+  };
 
   const reset = (template: TProjectTemplateV2) => {
     setBase(template);
@@ -269,14 +360,19 @@ const TemplateV2Editor = ({
     }
   };
 
+  const [deletePending, setDeletePending] = useState(false);
   const remove = async () => {
+    setDeletePending(true);
     try {
       await deleteTemplate.mutateAsync({ templateId: base.id });
       saved(`Project template "${base.name}" deleted`);
       leaving.current = true;
+      setDeleting(false);
       go(links.back);
     } catch (error) {
       failed("Failed to delete project template", error);
+    } finally {
+      setDeletePending(false);
     }
   };
 
@@ -298,6 +394,7 @@ const TemplateV2Editor = ({
           canEdit={canEdit}
           links={links}
           onChange={setDraft}
+          onDirtyChange={setRoleDirty}
         />
       ) : (
         <Stack gap={24}>
@@ -308,6 +405,16 @@ const TemplateV2Editor = ({
             description={draft.description || undefined}
             actions={
               <Inline gap={8}>
+                {linkedCount > 0 && (
+                  <Button
+                    variant="outline"
+                    icon="sync"
+                    disabledReason={applyReason}
+                    onClick={() => setReviewing(true)}
+                  >
+                    Review and apply
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   icon="pencil"
@@ -327,6 +434,13 @@ const TemplateV2Editor = ({
               </Inline>
             }
           />
+          <Text muted>
+            {`${linkedNoun(linkedCount)} · ${
+              loaded.lastAppliedAt
+                ? `applied ${formatDistanceToNow(new Date(loaded.lastAppliedAt), { addSuffix: true })}`
+                : "never applied"
+            }`}
+          </Text>
           {conflict && (
             <Alert
               tone="warn"
@@ -346,16 +460,62 @@ const TemplateV2Editor = ({
               {`Project template "${base.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`}
             </Alert>
           )}
-          {withEnvironments && (
-            <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
+          {behindCount > 0 && (
+            <Alert
+              tone="warn"
+              title={`${behindCount} ${behindCount === 1 ? "project is" : "projects are"} behind this template`}
+              actions={
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabledReason={applyReason}
+                  onClick={() => setReviewing(true)}
+                >
+                  Review and apply
+                </Button>
+              }
+            >
+              They don&apos;t have the latest saved changes yet. Review what will change, then
+              apply.
+            </Alert>
           )}
-          <TemplateV2RolesCard
-            {...sectionProps}
-            roleHref={(key) => roleLink(links.template, key)}
+          <TemplateV2FailuresPanel rows={statusRows} retry={retry} />
+          <Tabs
+            label="Project template sections"
+            value={tab}
+            onChange={(value) => setTab(value as TemplateTab)}
+            tabs={[
+              { value: TemplateTab.Template, label: "Template", content: null },
+              {
+                value: TemplateTab.Projects,
+                label: "Linked projects",
+                count: linkedCount || undefined,
+                content: null
+              }
+            ]}
           />
-          <TemplateV2UsersCard {...sectionProps} />
-          <TemplateV2GroupsCard {...sectionProps} />
-          <TemplateV2IdentitiesCard {...sectionProps} />
+          {tab === TemplateTab.Template ? (
+            <>
+              {withEnvironments && (
+                <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
+              )}
+              <TemplateV2RolesCard
+                {...sectionProps}
+                roleHref={(key) => roleLink(links.template, key)}
+              />
+              <TemplateV2UsersCard {...sectionProps} />
+              <TemplateV2GroupsCard {...sectionProps} />
+              <TemplateV2IdentitiesCard {...sectionProps} />
+            </>
+          ) : (
+            <TemplateV2LinkedProjectsTable
+              rows={statusRows}
+              loading={linkedPending}
+              onReload={linkedError && !linkedData ? () => refetchLinked() : undefined}
+              revision={base.revision}
+              retry={retry}
+            />
+          )}
         </Stack>
       )}
       {/* The role editor keeps unsaved policies of its own, so the template is saved only from the template page. */}
@@ -378,6 +538,19 @@ const TemplateV2Editor = ({
             ]}
           />
         </div>
+      )}
+      {reviewing && (
+        <TemplateV2ReviewApplyDialog
+          template={base}
+          onOpenChange={setReviewing}
+          captureApplyWatch={() => applyWatch.capture(linkedData?.projects ?? [])}
+          onApplied={(watched) => {
+            applyWatch.start(watched);
+            setTab(TemplateTab.Projects);
+            saved(`Applying "${base.name}" to its linked projects`);
+          }}
+          onReload={reloadLatest}
+        />
       )}
       {editingDetails && (
         <TemplateV2DetailsDialog
@@ -414,7 +587,7 @@ const TemplateV2Editor = ({
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent tone="danger" confirmText="delete">
+        <AlertDialogContent tone="danger" confirmText="delete" pending={deletePending}>
           <AlertDialogHeader>
             <AlertDialogTitle>{`Delete "${base.name}"?`}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -423,7 +596,13 @@ const TemplateV2Editor = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={async (event) => {
+                event.preventDefault();
+                await remove();
+              }}
+            >
               Delete template
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -435,7 +614,11 @@ const TemplateV2Editor = ({
           if (!next) blocker.reset?.();
         }}
         onDiscard={() => blocker.proceed?.()}
-        description="You have unsaved changes to this project template. Leaving this page will discard them."
+        description={
+          roleDirty
+            ? "You have policy changes this role hasn't added to the template yet. Leaving will discard them."
+            : "You have unsaved changes to this project template. Leaving this page will discard them."
+        }
       />
     </>
   );
@@ -468,6 +651,14 @@ export const TemplateV2Detail = ({
     OrgPermissionActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
+  const canApply = permission.can(
+    OrgPermissionProjectTemplateActions.Apply,
+    OrgPermissionSubjects.ProjectTemplates
+  );
+  const applyRestriction =
+    (!canApply && RESTRICTED) ||
+    (!inPlan && "Your plan doesn't include project templates") ||
+    undefined;
 
   let body;
   if (permissionPending || subscriptionPending || (canRead && isPending))
@@ -498,6 +689,7 @@ export const TemplateV2Detail = ({
         template={template}
         canEdit={canEdit}
         canDelete={canDelete}
+        applyRestriction={applyRestriction}
         links={links}
         reload={refetch}
       />

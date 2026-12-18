@@ -364,7 +364,7 @@ project service) join through `sealKnexTransaction`.
   revocation markers (an upsert or delete each) and `issuePersisted`, which inserts a Token Auth token row and writes
   nothing to Redis (a usage-limited token's first use seeds its counter only when missing, then takes a use).
   Call `accessTokenService.bumpRevocationVersion` after your commit.
-- `identityService.within(tx)` returns `TIdentityTransaction`: `createIdentity` and `attachTokenAuth`.
+- `identityService.within(tx)` returns `TIdentityTransaction`: `findById` and `findByIds` (reads on the transaction), `createIdentity`, `renameIdentity` and `attachTokenAuth`.
 - Neither calls the network or KMS. See `platform/machine-identities/AGENTS.md`.
 
 The identity writes themselves run in Machine Identities' own transaction and bring two other domains into it,

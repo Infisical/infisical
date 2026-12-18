@@ -194,7 +194,14 @@ import { pkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servic
 import { scepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { projectEventsServiceFactory } from "@app/ee/services/project-events/project-events-service";
 import { projectEventsSSEServiceFactory } from "@app/ee/services/project-events/project-events-sse-service";
+import {
+  linkedProjectApplyConsumerFactory,
+  projectApplyAuditor,
+  projectTemplateApplyFanoutConsumerFactory
+} from "@app/ee/services/project-template-v2/project-template-v2-apply-consumers";
+import { projectTemplateV2ApplyServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-service";
 import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
+import { assertNotTemplateManaged } from "@app/ee/services/project-template-v2/project-template-v2-managed";
 import { projectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
 import { proxiedServiceCredentialDALFactory } from "@app/ee/services/proxied-service/proxied-service-credential-dal";
 import { proxiedServiceDALFactory } from "@app/ee/services/proxied-service/proxied-service-dal";
@@ -709,6 +716,9 @@ export const registerRoutes = async (
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
   const projectTemplateV2DAL = projectTemplateV2DALFactory(db);
+  domains.managedResourceGuard.bind({
+    assertNotManaged: (input) => assertNotTemplateManaged(projectTemplateV2DAL, input)
+  });
   const honeyTokenEventDAL = honeyTokenEventDALFactory(db);
 
   const proxiedServiceDAL = proxiedServiceDALFactory(db);
@@ -2113,14 +2123,43 @@ export const registerRoutes = async (
     projectDAL
   });
 
+  const projectTemplateV2ApplyService = projectTemplateV2ApplyServiceFactory({
+    projectTemplateV2DAL,
+    projectDAL,
+    orgDAL,
+    groupDAL,
+    projectEnvDAL,
+    folderDAL,
+    membershipService: domains.accessControl.membershipService,
+    roleService: domains.accessControl.roleService,
+    machineIdentityService: domains.machineIdentities.identityService,
+    organizationsService,
+    licenseService,
+    secretsPermissionService,
+    usageMeteringService,
+    keyStore
+  });
+
   const projectTemplateV2Service = projectTemplateV2ServiceFactory({
     licenseService,
     orgPermissionService,
     projectTemplateV2DAL,
     groupDAL,
     orgDAL,
-    machineIdentityService: domains.machineIdentities.identityService
+    machineIdentityService: domains.machineIdentities.identityService,
+    projectTemplateV2ApplyService,
+    eventEmitter,
+    projectPermissionService
   });
+
+  domains.events.registerConsumer(projectTemplateApplyFanoutConsumerFactory({ projectTemplateV2DAL, eventEmitter }));
+  domains.events.registerConsumer(
+    linkedProjectApplyConsumerFactory({
+      projectTemplateV2DAL,
+      projectTemplateV2ApplyService,
+      onProjectApplied: projectApplyAuditor({ projectTemplateV2DAL, projectDAL, auditLogService })
+    })
+  );
 
   const projectService = projectServiceFactory({
     orgPermissionService,
@@ -2179,6 +2218,7 @@ export const registerRoutes = async (
   const projectEnvService = projectEnvServiceFactory({
     secretsPermissionService,
     projectEnvDAL,
+    projectTemplateV2DAL,
     webhookDAL,
     secretRotationV2DAL,
     secretImportDAL,

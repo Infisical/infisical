@@ -32,6 +32,7 @@ import {
   ProjectVersion,
   type TPermissionAuditSource
 } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2/types";
 import type { TOrgRole, TProjectPermission } from "@app/hooks/api/roles/types";
 import type { TProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/types";
 import { TemporaryPermissionMode, type TIdentity } from "@app/hooks/api/shared/types";
@@ -2504,6 +2505,18 @@ export const accessDemo: AccessAdapter = {
       removed
     );
   }),
+  // The project's first custom role shows as managed, so the read-only state is visible in the demo.
+  useTemplateManagedResources: demoQuery("template-managed", (state, projectId: string) =>
+    projectRolesFor(state, projectId)
+      .filter((role) => !BUILT_IN_PROJECT_ROLES.includes(role.slug))
+      .slice(0, 1)
+      .map((role) => ({
+        resourceType: ProjectTemplateV2ManagedResourceType.Role,
+        resourceId: role.id,
+        templateId: "demo-template-backend-service",
+        templateName: "Backend service"
+      }))
+  ),
   useProjectEnvironmentFolders: demoQuery("environment-folders", (state, projectId: string) =>
     environmentFolders(state, projectId)
   ),

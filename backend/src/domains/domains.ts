@@ -3,6 +3,7 @@ import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { ProjectType } from "@app/db/schemas";
+import { ManagedResourceGuardPort } from "@app/domains/lib/managed-resources";
 import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
@@ -275,6 +276,8 @@ export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
+  // Bound by the server to project templates, which live outside the domains.
+  const managedResourceGuard = new ManagedResourceGuardPort();
   // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
 
   const events = new EventsModule({
@@ -559,6 +562,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   alerting.registerProvider(gatewayEe.alertProvider);
   const machineIdentities = new MachineIdentitiesModule({
+    managedResourceGuard,
     db: deps.db,
     keyStore: deps.keyStore,
     membershipService: accessControl.membershipService,
@@ -685,6 +689,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
+    managedResourceGuard,
     projectsService,
     projectPermissionService,
     orgPermissionService: organizations.orgPermissionService,
@@ -852,6 +857,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     projects,
     projectManagement,
     projectManagementEe,
+    managedResourceGuard,
     secrets,
     pam,
     certManager,

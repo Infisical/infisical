@@ -14,7 +14,10 @@ export const ProjectTemplateV2ProjectLinksSchema = z.object({
   appliedRevision: z.number().nullable().optional(),
   lastError: z.string().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  applyRunId: z.string().uuid().nullable().optional(),
+  lastAttemptedRevision: z.number().nullable().optional(),
+  applyQueuedAt: z.date().nullable().optional()
 });
 
 export type TProjectTemplateV2ProjectLinks = z.infer<typeof ProjectTemplateV2ProjectLinksSchema>;

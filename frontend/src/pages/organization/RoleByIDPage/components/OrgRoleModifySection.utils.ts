@@ -18,6 +18,7 @@ import {
   OrgPermissionMachineIdentityAuthTemplateActions,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSecretShareAction,
   OrgPermissionSecretsManagementInsightsActions,
   OrgPermissionSsoActions,
@@ -209,6 +210,18 @@ const subOrganizationPermissionSchema = z
   )
   .optional();
 
+const projectTemplatePermissionSchema = z
+  .array(
+    z.object({
+      read: z.boolean().optional(),
+      edit: z.boolean().optional(),
+      delete: z.boolean().optional(),
+      create: z.boolean().optional(),
+      [OrgPermissionProjectTemplateActions.Apply]: z.boolean().optional()
+    })
+  )
+  .optional();
+
 const honeyTokenPermissionSchema = z
   .array(z.object({ [OrgPermissionHoneyTokenActions.Setup]: z.boolean().optional() }))
   .optional();
@@ -273,7 +286,7 @@ export const formSchema = z.object({
       identity: identityPermissionSchema,
       "organization-admin-console": adminConsolePermissionSchmea,
       [OrgPermissionSubjects.Kms]: generalPermissionSchema,
-      [OrgPermissionSubjects.ProjectTemplates]: generalPermissionSchema,
+      [OrgPermissionSubjects.ProjectTemplates]: projectTemplatePermissionSchema,
       "app-connections": appConnectionsPermissionSchema,
       kmip: kmipPermissionSchema,
       gateway: orgGatewayPermissionSchema,
@@ -591,6 +604,11 @@ export const ORG_PERMISSION_OBJECT: Record<string, TOrgPermissionConfig> = {
         value: OrgPermissionActions.Delete,
         label: "Remove",
         description: "Delete project templates"
+      },
+      {
+        value: OrgPermissionProjectTemplateActions.Apply,
+        label: "Apply to linked projects",
+        description: "Apply template changes to the projects linked to a template"
       }
     ]
   },

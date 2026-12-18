@@ -16,6 +16,11 @@ import { twMerge } from "tailwind-merge";
 
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedBadge,
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -75,6 +80,7 @@ import { usePagination, useResetPageHelper, useScopeVariant } from "@app/hooks";
 import { useGetProjectRoles, useGetWorkspaceUsers } from "@app/hooks/api";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 const MAX_ROLES_TO_BE_SHOWN_IN_TABLE = 2;
@@ -110,6 +116,7 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
   const projectsHidden = hidesProjects(currentProject?.type);
   const userId = user?.id || "";
   const projectId = currentProject?.id || "";
+  const templateManagedBy = useTemplateManagedResources(projectId);
   const {
     data: projectRoles,
     isPending: isProjectRolesLoading,
@@ -380,11 +387,18 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                       u.firstName || u.lastName ? `${u.firstName} ${u.lastName || ""}` : null;
                     const email = u?.email || inviteEmail;
                     const detailKey = isCertManager ? u.id : membershipId;
+                    const managedBy = templateManagedBy(
+                      ProjectTemplateV2ManagedResourceType.Membership,
+                      membershipId
+                    );
 
                     return (
                       <TableRow key={`membership-${membershipId}`} linked>
                         <TableCell isTruncatable>
-                          {name ?? <span className="text-muted">&mdash;</span>}
+                          <div className="flex items-center gap-x-1.5">
+                            {name ?? <span className="text-muted">&mdash;</span>}
+                            {managedBy && <TemplateManagedBadge templateName={managedBy} />}
+                          </div>
                         </TableCell>
                         <TableCell isTruncatable>
                           <RowLink
@@ -562,20 +576,22 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                                 a={ProjectPermissionSub.Member}
                               >
                                 {(isAllowed) => (
-                                  <DropdownMenuItem
-                                    variant="danger"
-                                    isDisabled={!isAllowed}
-                                    onClick={(evt) => {
-                                      evt.preventDefault();
-                                      evt.stopPropagation();
-                                      handlePopUpOpen("removeMember", {
-                                        username: u.username
-                                      });
-                                    }}
-                                  >
-                                    <UserXIcon />
-                                    {`Remove User From ${productLabel}`}
-                                  </DropdownMenuItem>
+                                  <TemplateManagedTooltip templateName={managedBy}>
+                                    <DropdownMenuItem
+                                      variant="danger"
+                                      isDisabled={!isAllowed || Boolean(managedBy)}
+                                      onClick={(evt) => {
+                                        evt.preventDefault();
+                                        evt.stopPropagation();
+                                        handlePopUpOpen("removeMember", {
+                                          username: u.username
+                                        });
+                                      }}
+                                    >
+                                      <UserXIcon />
+                                      {`Remove User From ${productLabel}`}
+                                    </DropdownMenuItem>
+                                  </TemplateManagedTooltip>
                                 )}
                               </ProjectPermissionCan>
                             </DropdownMenuContent>

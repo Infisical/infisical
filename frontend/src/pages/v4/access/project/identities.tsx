@@ -50,6 +50,7 @@ import {
 } from "./identity-common";
 import { accessLabel, accessNoun, accessThis } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, TemplateManagedBadge, useProjectTemplateManaged } from "./template-managed";
 
 import accessStyles from "../access.module.css";
 
@@ -73,6 +74,7 @@ export const ProjectIdentitiesTab = () => {
   const access = useV4Adapter("access");
   const { permission } = useProjectPermission(projectId);
   const { data: projectRoles = [] } = access.useProjectRoles(projectId, scope.projectType);
+  const templateManaged = useProjectTemplateManaged(projectId);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search);
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
@@ -145,12 +147,14 @@ export const ProjectIdentitiesTab = () => {
       render: (row) => {
         if (isRestricted(row)) return false;
         const lockout = lockoutText(row.identity);
+        const templateName = templateManaged({ membershipId: row.id, identityId: row.identity.id });
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {lockout && (
+            {(lockout || templateName) && (
               <span className={accessStyles.linkBadges}>
-                <LockedBadge label={lockout} />
+                {lockout && <LockedBadge label={lockout} />}
+                {templateName && <TemplateManagedBadge templateName={templateName} />}
               </span>
             )}
           </RowLink>
@@ -175,7 +179,9 @@ export const ProjectIdentitiesTab = () => {
       if (isRestricted(row)) return null;
       const { identity } = row;
       let removeReason: string | undefined;
+      const templateName = templateManaged({ membershipId: row.id, identityId: identity.id });
       if (!can(ProjectPermissionIdentityActions.Delete, identity.id)) removeReason = RESTRICTED;
+      else if (templateName) removeReason = managedReason(templateName);
       else if (isProjectManaged(identity) && identity.hasDeleteProtection)
         removeReason = DELETE_PROTECTED;
       return (

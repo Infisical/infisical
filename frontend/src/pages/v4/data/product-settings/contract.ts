@@ -1,3 +1,4 @@
+import type { TTemplateV2ApplyWatch } from "@app/helpers/projectTemplateV2";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
 import type {
@@ -13,11 +14,16 @@ import type {
   TUpdateProjectTemplateDTO
 } from "@app/hooks/api/projectTemplates";
 import type {
+  TApplyProjectTemplateV2DTO,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TListProjectTemplatesV2Response,
+  TListProjectTemplateV2LinkedProjectsResponse,
+  TPreviewProjectTemplateV2ApplyDTO,
   TProjectTemplateV2,
+  TProjectTemplateV2ApplyPreview,
+  TProjectTemplateV2ApplyRun,
   TUpdateProjectTemplateV2DTO
 } from "@app/hooks/api/projectTemplatesV2";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
@@ -64,6 +70,18 @@ export type ProductSettingsAdapter = {
   useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
   useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
   useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
+  // applyWatch keeps re-reading statuses until the projects this page started applying report back.
+  useProjectTemplateV2LinkedProjects: (
+    params: { templateId: string; search?: string },
+    options?: { enabled?: boolean; applyWatch?: TTemplateV2ApplyWatch }
+  ) => V4QueryResult<TListProjectTemplateV2LinkedProjectsResponse> & {
+    refetch: () => Promise<unknown>;
+  };
+  useProjectTemplateV2ApplyPreview: (
+    dto: TPreviewProjectTemplateV2ApplyDTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateV2ApplyPreview>;
+  useApplyProjectTemplateV2: V4Mutation<TApplyProjectTemplateV2DTO, TProjectTemplateV2ApplyRun>;
   useHoneyTokenConfig: (type: HoneyTokenType) => V4QueryResult<THoneyTokenConfig | null>;
   useUpsertHoneyTokenConfig: V4Mutation<TUpsertHoneyTokenConfigDTO>;
   useTestHoneyTokenConnection: V4Mutation<HoneyTokenType, HoneyTokenConnectionTest>;
