@@ -189,12 +189,16 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
         <Switch
           layout="row"
           label="Slash commands"
-          description="Lets members run /infisical in Slack. Add the command, the commands bot scope and these URLs to your Slack app first, or new Slack installs fail."
+          description="Lets members run /infisical in Slack. Add the command, the commands bot scope and these URLs to your Slack app before you save, or new Slack installs fail."
           checked={draft.commandsEnabled}
           onCheckedChange={(commandsEnabled) => setDraft({ ...draft, commandsEnabled })}
         />
-        <CopyField label="Command Request URL" value={slackCommandsUrl()} />
-        <CopyField label="Options Load URL" value={slackInteractivityUrl()} />
+        {draft.commandsEnabled && (
+          <>
+            <CopyField label="Command Request URL" value={slackCommandsUrl()} />
+            <CopyField label="Options Load URL" value={slackInteractivityUrl()} />
+          </>
+        )}
       </Stack>
     </SettingsCard>
   );

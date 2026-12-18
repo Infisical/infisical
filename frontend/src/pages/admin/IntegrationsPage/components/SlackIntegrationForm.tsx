@@ -122,10 +122,12 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
     control,
     handleSubmit,
     setValue,
+    watch,
     formState: { isSubmitting, isDirty }
   } = useForm<TSlackForm>({
     resolver: zodResolver(slackFormSchema)
   });
+  const commandsEnabled = watch("commandsEnabled");
 
   const onSubmit = async (data: TSlackForm) => {
     await updateAdminServerConfig({
@@ -254,7 +256,8 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                       <FieldTitle>Slash Commands</FieldTitle>
                       <FieldDescription>
                         Lets members run /infisical in Slack. Add the command, the commands bot
-                        scope and these URLs to your Slack app first, or new Slack installs fail.
+                        scope and these URLs to your Slack app before you save, or new Slack
+                        installs fail.
                       </FieldDescription>
                     </FieldContent>
                     <Toggle
@@ -267,34 +270,42 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                   </Field>
                 )}
               />
-              <Field className="max-w-lg">
-                <FieldLabel htmlFor="slack-commands-url">Command Request URL</FieldLabel>
-                <InputGroup>
-                  <InputGroupInput id="slack-commands-url" value={getSlackCommandsUrl()} readOnly />
-                  <InputGroupAddon align="inline-end">
-                    <CopyButton
-                      value={getSlackCommandsUrl()}
-                      ariaLabel="Copy Command Request URL"
-                    />
-                  </InputGroupAddon>
-                </InputGroup>
-              </Field>
-              <Field className="max-w-lg">
-                <FieldLabel htmlFor="slack-options-load-url">Options Load URL</FieldLabel>
-                <InputGroup>
-                  <InputGroupInput
-                    id="slack-options-load-url"
-                    value={getSlackInteractivityUrl()}
-                    readOnly
-                  />
-                  <InputGroupAddon align="inline-end">
-                    <CopyButton
-                      value={getSlackInteractivityUrl()}
-                      ariaLabel="Copy Options Load URL"
-                    />
-                  </InputGroupAddon>
-                </InputGroup>
-              </Field>
+              {commandsEnabled && (
+                <>
+                  <Field className="max-w-lg">
+                    <FieldLabel htmlFor="slack-commands-url">Command Request URL</FieldLabel>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="slack-commands-url"
+                        value={getSlackCommandsUrl()}
+                        readOnly
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <CopyButton
+                          value={getSlackCommandsUrl()}
+                          ariaLabel="Copy Command Request URL"
+                        />
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                  <Field className="max-w-lg">
+                    <FieldLabel htmlFor="slack-options-load-url">Options Load URL</FieldLabel>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="slack-options-load-url"
+                        value={getSlackInteractivityUrl()}
+                        readOnly
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <CopyButton
+                          value={getSlackInteractivityUrl()}
+                          ariaLabel="Copy Options Load URL"
+                        />
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                </>
+              )}
               <div>
                 <Button
                   variant="neutral"
