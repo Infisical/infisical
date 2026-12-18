@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FilterBar,
   type FilterBarField,
@@ -26,8 +26,7 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Media } from "@infisical/cipher/ui/item";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { SmallText } from "@infisical/cipher/ui/text";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -127,43 +126,23 @@ const createdText = (iso: string) => {
 const nameOf = (row: TRow) =>
   row.kind === "token" ? row.token.name : mcpAppLabel(appOfRow(row.session));
 
-// The same person and machine icons the Sessions page uses for who a run belongs to.
-const Owner = ({
-  isMachine,
-  children,
-  onBehalfOf
-}: {
-  isMachine?: boolean;
-  children: ReactNode;
-  onBehalfOf?: string;
-}) => (
-  <Inline gap={8} align="center" wrap={false}>
-    <Icon
-      name={isMachine ? "machine" : "user"}
-      label={isMachine ? "Machine identity" : "User"}
-    />
-    <Stack gap={0}>
-      <span>{children}</span>
-      {onBehalfOf && <SmallText muted>On behalf of {onBehalfOf}</SmallText>}
-    </Stack>
-  </Inline>
-);
+
+const isMachineRow = (row: TRow) => row.kind === "token" && Boolean(row.token.ownerIsMachine);
 
 const memberCol: DataTableColumn<TRow> = {
   id: "member",
   header: "Identity",
   minWidth: 160,
   text: (row) => row.member,
-  render: (row) =>
-    row.kind === "token" ? (
-      <Owner isMachine={row.token.ownerIsMachine} onBehalfOf={row.token.onBehalfOf}>
-        <IdentityLink name={row.token.owner} />
-      </Owner>
-    ) : (
-      <Owner>
-        <IdentityLink name={row.member} />
-      </Owner>
-    )
+  media: (row) => (
+    <Icon
+      name={isMachineRow(row) ? "machine" : "user"}
+      label={isMachineRow(row) ? "Machine identity" : "User"}
+    />
+  ),
+  render: (row) => <IdentityLink name={row.member} />,
+  secondary: (row) =>
+    row.kind === "token" && row.token.onBehalfOf ? `On behalf of ${row.token.onBehalfOf}` : undefined
 };
 
 const columns: DataTableColumn<TRow>[] = [

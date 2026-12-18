@@ -77,7 +77,7 @@ import {
 import { RevokeSessionDialog } from "./revoke-session-dialog";
 import { tokenOfSession, useAccessTokens } from "../resources/agent-connections";
 import { IdentityLink } from "../resources/cross-links";
-import { SessionConnectionCell, sessionDuration } from "./session-reach";
+import { SessionConnectionCell } from "./session-reach";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
 import {
@@ -573,12 +573,6 @@ const sessionColumns = ({
     render: (row) => (
       <Meta mono={false}>{format(new Date(row.createdAt), "MMM dd, yyyy hh:mm a")}</Meta>
     )
-  },
-  {
-    id: "duration",
-    header: "Duration",
-    width: 128,
-    render: (row) => <Meta mono={false}>{sessionDuration(row)}</Meta>
   },
   {
     id: "status",
