@@ -24,6 +24,7 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { ReviewChecks } from "../helpers/review-checks";
 import { CompletedConcurrentlyError } from "./completed-concurrently-error";
@@ -53,6 +54,7 @@ export type TApprovalDecisionService = {
 };
 
 const NOT_PENDING = "Request is not pending";
+const EXPIRED = "Request has expired";
 
 // undefined: not prepared, because this approval should leave the request pending. null: the type issues no grant.
 const prepareGrantIfCompleting = async (
@@ -177,6 +179,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertPending();
+      // The request can expire while this decision waits for the lock or a connection.
+      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
 
       const reviewOutcome = locked.approve(await this.identityWithin(tx, actor), comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
@@ -206,7 +210,13 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
 
     // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
     if (approved.status === ApprovalRequestStatus.Approved) {
-      if (grant) await type.afterGrantIssued?.({ request: approvedRecord, grant: grant.toJSON() });
+      if (grant) {
+        await type.afterGrantIssued?.({
+          request: approvedRecord,
+          grant: grant.toJSON(),
+          lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
+        });
+      }
       await this.finishDecision({
         event: ApprovalNotificationEvent.Approved,
         request: approvedRecord,
@@ -251,6 +261,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertPending();
+      // The request can expire while this decision waits for the lock or a connection.
+      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
 
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
@@ -307,7 +319,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       );
       await this.context.emitWithin(tx, ApprovalRequestClosure.Expired, expired);
     });
-    throw new RuleViolationError({ message: "Request has expired" });
+    throw new RuleViolationError({ message: EXPIRED });
   }
 
   // Bypass-approve flow. The caller has already evaluated the predicate and confirmed eligibility.
@@ -341,9 +353,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(request.id);
       if (!locked) throw new PermissionDeniedError({ message: "Request not found" });
       locked.assertPending();
-      if (locked.isExpired(this.context.now())) {
-        throw new RuleViolationError({ message: "Request has expired" });
-      }
+      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
 
       locked.bypass(actor.id, this.context.now());
       const saved = await stores.approvalRequestStore.save(locked);
@@ -353,7 +363,11 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     });
 
     const approvedRecord = approved.toJSON();
-    await type.afterGrantIssued?.({ request: approvedRecord, grant: grant.toJSON() });
+    await type.afterGrantIssued?.({
+      request: approvedRecord,
+      grant: grant.toJSON(),
+      lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
+    });
 
     const livePolicy = await this.stores.approvalPolicyStore.findById(policy.id);
     await this.context.notify({

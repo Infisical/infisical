@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import type { SmtpTemplates } from "@app/domains/lib/mail";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
-import { TStoreLocks } from "@app/domains/lib/transactions";
+import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import type { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import type { TEventInput } from "@app/domains/platform/events/ce/module";
@@ -373,6 +373,9 @@ export type TApprovalSlackDirectMessage = {
   message: TSlackPayload;
 };
 
+// Locks a grant until the caller's transaction commits. Null when it is gone or no longer active.
+export type TApprovalGrantLock = (tx: TTransaction, grantId: string) => Promise<TApprovalGrantView | null>;
+
 // What issuing a grant needs from the type, read before the approval transaction opens.
 export type TApprovalGrantSpec = { attributes: unknown; expiresAt: Date | null };
 
@@ -411,8 +414,14 @@ export type TApprovalType = {
   // compared against. Only a type whose policies can be delegated has it. Throws bullmq's UnrecoverableError for a
   // stored request that can never be sent.
   buildDelegatedDispatchDetails?(request: TApprovalRequestView): TDelegatedApprovalDispatchDetails;
-  // After the grant commits, for anything the grant implies outside Approvals' tables. Must not throw.
-  afterGrantIssued?(args: { request: TApprovalRequestView; grant: TApprovalGrantView }): Promise<void>;
+  // After the grant commits, for anything the grant implies outside Approvals' tables. Must not throw. A revocation can
+  // commit before this runs, so a type that writes access for the grant locks it in that write's own transaction with
+  // lockActiveGrant (legacy code passes sealKnexTransaction(trx)) and writes nothing when it comes back null.
+  afterGrantIssued?(args: {
+    request: TApprovalRequestView;
+    grant: TApprovalGrantView;
+    lockActiveGrant: TApprovalGrantLock;
+  }): Promise<void>;
   // After the approval that completes the request commits. Must never throw: the approval can't be undone.
   postApprovalRoutine?(
     request: TApprovalRequestView,

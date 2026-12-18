@@ -161,6 +161,28 @@ describe("ApprovalDecisionService.approveRequest", () => {
     ]);
   });
 
+  test("should refuse an approval when the request expires while it waits for the lock", async () => {
+    // Setup
+    let now = NOW;
+    const type = new FakeApprovalType();
+    type.assertCanReview = async () => {
+      now = new Date(NOW.getTime() + 2 * HOUR);
+    };
+    const h = buildApprovals({ types: [type], now: () => now });
+    const approverId = randomUUID();
+    const policy = await h.seed.policy({ steps: [step([userApprover(approverId)], 1)] });
+    const request = await h.seed.request(policy, { expiresAt: new Date(NOW.getTime() + HOUR) });
+    const approver = approvalUser({ orgId: policy.organizationId, id: approverId });
+
+    // Action
+    const approved = h.decisions.approveRequest(request.id, {}, approver, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(approved).rejects.toThrow(new RuleViolationError({ message: "Request has expired" }));
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+    expect(await grantsFor(h, request.id)).toHaveLength(0);
+  });
+
   test("should refuse an actor whose OAuth token is narrowed to scopes", async () => {
     // Setup
     const { h, policy, approvers } = await setup();
@@ -363,6 +385,27 @@ describe("ApprovalDecisionService review checks", () => {
       "approvals.request.expired"
     ]);
     expect(type.calls).toEqual([]);
+  });
+
+  test("should refuse a rejection when the request expires while it waits for the lock", async () => {
+    // Setup
+    let now = NOW;
+    const type = new FakeApprovalType();
+    type.assertCanReview = async () => {
+      now = new Date(NOW.getTime() + 2 * HOUR);
+    };
+    const h = buildApprovals({ types: [type], now: () => now });
+    const approverId = randomUUID();
+    const policy = await h.seed.policy({ steps: [step([userApprover(approverId)], 1)] });
+    const request = await h.seed.request(policy, { expiresAt: new Date(NOW.getTime() + HOUR) });
+    const approver = approvalUser({ orgId: policy.organizationId, id: approverId });
+
+    // Action
+    const rejected = h.decisions.rejectRequest(request.id, {}, approver, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(rejected).rejects.toThrow(new RuleViolationError({ message: "Request has expired" }));
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
   });
 
   test("should refuse a decision on a request that is no longer pending", async () => {

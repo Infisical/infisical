@@ -88,4 +88,19 @@ describe("CodeSigningPolicySchema", () => {
     expect(parsed).toEqual({ version: 1, conditions: [] });
     expect(constraints).toEqual({ version: 1, constraints: { maxSignings: 1, maxWindowDuration: null } });
   });
+
+  test.each([
+    ["no constraint set", {}, {}],
+    [
+      "its constraints",
+      { constraints: { maxSignings: 3, maxWindowDuration: null } },
+      { maxSignings: 3, maxWindowDuration: null }
+    ]
+  ])("returns a policy a signer stored unversioned, with %s", (_, storedConstraints, expectedConstraints) => {
+    const conditions = CodeSigningPolicySchema.shape.conditions.parse({});
+    const constraints = CodeSigningPolicySchema.shape.constraints.parse(storedConstraints);
+
+    expect(conditions).toEqual({ version: 1, conditions: [] });
+    expect(constraints).toEqual({ version: 1, constraints: expectedConstraints });
+  });
 });

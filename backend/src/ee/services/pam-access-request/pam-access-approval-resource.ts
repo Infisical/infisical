@@ -87,7 +87,10 @@ import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notificatio
 
 type TPamAccessApprovalResourceDep = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "find" | "countPendingAccessRequestsInOrgTree">;
+  pamAccountDAL: Pick<
+    TPamAccountDALFactory,
+    "findByIdWithDetails" | "find" | "countPendingAccessRequestsInOrgTree" | "primaryNode"
+  >;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
@@ -283,9 +286,11 @@ export const pamAccessApprovalResourceFactory = ({
     return { valid: errors.length === 0, errors: errors.length > 0 ? errors : undefined };
   };
 
+  // Hooks can't join the approval transaction, so the grant window is read from the primary right before it: a
+  // replica could still hold a longer limit an admin has just lowered.
   const prepareGrant: THook<"prepareGrant"> = async (request) => {
     const inputs = request.requestData.requestData as TPamAccessRequestData;
-    const account = await pamAccountDAL.findByIdWithDetails(inputs.accountId);
+    const account = await pamAccountDAL.findByIdWithDetails(inputs.accountId, pamAccountDAL.primaryNode());
     const { maxAccessDurationSeconds } = resolveAccessControls(account?.templatePolicies);
     const durationMs = effectivePamAccessDurationMs(inputs.duration, maxAccessDurationSeconds);
 
@@ -524,13 +529,16 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  // The account's template opts it in with Allow Auto-Approval
+  // The account's template opts it in with Allow Auto-Approval. Read from the primary, since the last call is the
+  // final check before an auto-approval commits and a replica could miss an admin turning it off or moving the account
+  // out of the folder the policy matched.
   const allowsAutoApproval: THook<"allowsAutoApproval"> = async ({ projectId, requestData }) => {
-    const { accountId } = requestData as { accountId?: string };
+    const { accountId, folderId } = requestData as { accountId?: string; folderId?: string };
     if (!accountId) return false;
 
-    const account = await pamAccountDAL.findByIdWithDetails(accountId);
+    const account = await pamAccountDAL.findByIdWithDetails(accountId, pamAccountDAL.primaryNode());
     if (!account || account.projectId !== projectId) return false;
+    if ((account.folderId ?? null) !== (folderId ?? null)) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;
   };

@@ -92,10 +92,13 @@ describe("pam access resource: matchPolicy", () => {
 
 describe("pam access resource: prepareGrant", () => {
   const HOUR_MS = 3_600_000;
+  const PRIMARY = { primary: true };
 
   const grantFor = async (duration: string, templatePolicies: unknown) => {
     const findByIdWithDetails = vi.fn(async () => (templatePolicies === undefined ? null : { templatePolicies }));
-    const resource = pamAccessApprovalResourceFactory({ pamAccountDAL: { findByIdWithDetails } } as never);
+    const resource = pamAccessApprovalResourceFactory({
+      pamAccountDAL: { findByIdWithDetails, primaryNode: () => PRIMARY }
+    } as never);
     const request = {
       id: "request",
       projectId: "project",
@@ -105,7 +108,7 @@ describe("pam access resource: prepareGrant", () => {
     };
     const before = Date.now();
     const spec = await resource.prepareGrant!(request as never, null);
-    expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID);
+    expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID, PRIMARY);
     expect(spec?.attributes).toEqual({ accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" });
     return (spec!.expiresAt as Date).getTime() - before;
   };
@@ -139,6 +142,48 @@ describe("pam access resource: prepareGrant", () => {
 
   test("grants the requested duration when the account is gone", async () => {
     expectTtl(await grantFor("2h", undefined), 2 * HOUR_MS);
+  });
+});
+
+describe("pam access resource: allowsAutoApproval", () => {
+  const PRIMARY = { primary: true };
+  const ALLOWED = { [PamPolicyType.RequiresApproval]: true, [PamPolicyType.AllowAutoApproval]: true };
+
+  const allows = async (account: Record<string, unknown> | null, requestData: Record<string, unknown>) => {
+    const findByIdWithDetails = vi.fn(async () => account);
+    const resource = pamAccessApprovalResourceFactory({
+      pamAccountDAL: { findByIdWithDetails, primaryNode: () => PRIMARY }
+    } as never);
+    const allowed = await resource.allowsAutoApproval!({ projectId: "project", requestData });
+    return { allowed, findByIdWithDetails };
+  };
+
+  test("reads the template from the primary", async () => {
+    const { allowed, findByIdWithDetails } = await allows(
+      { projectId: "project", folderId: FOLDER_ID, templatePolicies: ALLOWED },
+      { accountId: ACCOUNT_ID, folderId: FOLDER_ID }
+    );
+
+    expect(allowed).toBe(true);
+    expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID, PRIMARY);
+  });
+
+  test("refuses once the account moved out of the requested folder", async () => {
+    const { allowed } = await allows(
+      { projectId: "project", folderId: "other-folder", templatePolicies: ALLOWED },
+      { accountId: ACCOUNT_ID, folderId: FOLDER_ID }
+    );
+
+    expect(allowed).toBe(false);
+  });
+
+  test("refuses once the template turned auto-approval off", async () => {
+    const { allowed } = await allows(
+      { projectId: "project", folderId: FOLDER_ID, templatePolicies: { [PamPolicyType.RequiresApproval]: true } },
+      { accountId: ACCOUNT_ID, folderId: FOLDER_ID }
+    );
+
+    expect(allowed).toBe(false);
   });
 });
 

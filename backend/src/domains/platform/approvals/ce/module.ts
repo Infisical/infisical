@@ -94,6 +94,7 @@ export {
 export type {
   TApprovalActor,
   TApprovalApprover,
+  TApprovalGrantLock,
   TApprovalGrantSpec,
   TApprovalGrantView,
   TApprovalNotification,

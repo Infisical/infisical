@@ -41,6 +41,7 @@ import {
   haveSameDelegatedApprovalPermissions,
   normalizeDelegatedApprovalPermissions
 } from "../helpers/delegated-approval-permissions";
+import { lockActiveGrantWith } from "../helpers/grant-lock";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
@@ -423,7 +424,13 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
         return { outcome: { kind: "applied" }, grant: issued };
       }
     );
-    if (grant) await approvalType?.afterGrantIssued?.({ request: approvalRequest, grant });
+    if (grant) {
+      await approvalType?.afterGrantIssued?.({
+        request: approvalRequest,
+        grant,
+        lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
+      });
+    }
 
     switch (outcome.kind) {
       case "applied":

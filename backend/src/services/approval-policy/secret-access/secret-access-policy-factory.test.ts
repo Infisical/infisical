@@ -12,7 +12,7 @@ import { secretAccessApprovalGlobalResourceFactory } from "./secret-access-polic
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const TX = { tx: true } as never;
+const TX = { executionPromise: Promise.resolve() } as never;
 
 const approvedRequest = {
   id: "request-1",
@@ -50,8 +50,15 @@ const issuedGrant = {
 const buildResource = ({
   isRequesterProjectMember = true,
   existingPrivilege,
-  privilegeGrantIds = []
-}: { isRequesterProjectMember?: boolean; existingPrivilege?: { id: string }; privilegeGrantIds?: string[] } = {}) => {
+  privilegeGrantIds = [],
+  isGrantActive = true
+}: {
+  isRequesterProjectMember?: boolean;
+  existingPrivilege?: { id: string };
+  privilegeGrantIds?: string[];
+  isGrantActive?: boolean;
+} = {}) => {
+  const lockActiveGrant = vi.fn().mockResolvedValue(isGrantActive ? issuedGrant : null);
   const isUserProjectMember = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const lockUserProjectMemberships = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const createPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
@@ -69,7 +76,14 @@ const buildResource = ({
     }
   } as never);
 
-  return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege, findPrivileges };
+  return {
+    resource,
+    isUserProjectMember,
+    lockUserProjectMemberships,
+    lockActiveGrant,
+    createPrivilege,
+    findPrivileges
+  };
 };
 
 describe("secretAccessApprovalGlobalResource.buildEvent", () => {
@@ -168,11 +182,12 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
 
 describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   test("writes the privilege linked to the grant under the membership lock", async () => {
-    const { resource, lockUserProjectMemberships, createPrivilege } = buildResource();
+    const { resource, lockUserProjectMemberships, createPrivilege, lockActiveGrant } = buildResource();
 
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant });
+    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
 
     expect(lockUserProjectMemberships).toHaveBeenCalledWith({ projectId: "project-1", userId: "user-1" }, TX);
+    expect(lockActiveGrant).toHaveBeenCalledWith(expect.anything(), "grant-1");
     expect(createPrivilege).toHaveBeenCalledWith(
       expect.objectContaining({
         actorUserId: "user-1",
@@ -187,9 +202,9 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   });
 
   test("should write a relative temporary privilege carrying the requested permissions and range", async () => {
-    const { resource, createPrivilege } = buildResource();
+    const { resource, createPrivilege, lockActiveGrant } = buildResource();
 
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant });
+    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
 
     expect(createPrivilege).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -202,9 +217,9 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   });
 
   test("should write a permanent privilege for a permanent request", async () => {
-    const { resource, createPrivilege } = buildResource();
+    const { resource, createPrivilege, lockActiveGrant } = buildResource();
 
-    await resource.afterGrantIssued({ request: permanentRequest, grant: { ...issuedGrant, expiresAt: null } });
+    await resource.afterGrantIssued({ request: permanentRequest, grant: { ...issuedGrant, expiresAt: null }, lockActiveGrant });
 
     expect(createPrivilege).toHaveBeenCalledTimes(1);
     const [privilege] = createPrivilege.mock.calls[0] as [Record<string, unknown>];
@@ -219,17 +234,27 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
   });
 
   test("writes nothing for a requester who is no longer a member of the project", async () => {
-    const { resource, createPrivilege } = buildResource({ isRequesterProjectMember: false });
+    const { resource, createPrivilege, lockActiveGrant } = buildResource({ isRequesterProjectMember: false });
 
-    await expect(resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant })).resolves.toBeUndefined();
+    await expect(resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })).resolves.toBeUndefined();
+
+    expect(createPrivilege).not.toHaveBeenCalled();
+  });
+
+  test("writes nothing for a grant revoked before its privilege was written", async () => {
+    const { resource, createPrivilege, lockActiveGrant } = buildResource({ isGrantActive: false });
+
+    await expect(
+      resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })
+    ).resolves.toBeUndefined();
 
     expect(createPrivilege).not.toHaveBeenCalled();
   });
 
   test("writes nothing when the grant already has its privilege", async () => {
-    const { resource, createPrivilege } = buildResource({ existingPrivilege: { id: "privilege-1" } });
+    const { resource, createPrivilege, lockActiveGrant } = buildResource({ existingPrivilege: { id: "privilege-1" } });
 
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant });
+    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
 
     expect(createPrivilege).not.toHaveBeenCalled();
   });

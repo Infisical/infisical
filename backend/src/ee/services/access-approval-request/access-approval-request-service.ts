@@ -873,7 +873,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
   };
 
   // Fires the same webhook a reviewer's decision does, for a decision read back from the delegated
-  // approval system. The decision itself is already committed by the time this runs.
+  // approval system. The decision itself is already committed by the time this runs, and its alert event was
+  // emitted in the same transaction.
   const notifyDelegatedDecision = async ({ requestId }: TNotifyDelegatedDecisionDTO) => {
     const request = await $findRequestByIdFromPrimary(requestId);
     if (!request.policyId || !request.requesterId) {
@@ -882,18 +883,6 @@ export const secretAccessApprovalRequestServiceFactory = ({
       );
       return;
     }
-
-    // A failed alert event must not cost the webhook below, which predates alerts.
-    await eventEmitter
-      .emit([
-        buildSecretAccessRequestEvent(
-          request.status === ApprovalRequestStatus.Approved
-            ? SecretAccessRequestEvent.Approved
-            : SecretAccessRequestEvent.Denied,
-          { ...request, policyId: request.policyId }
-        )
-      ])
-      .catch((error) => logger.error(error, `Failed to emit access request alert event [requestId=${requestId}]`));
 
     const [policy, project, requestedByUser] = await Promise.all([
       $findPolicyById(request.policyId, "The policy associated with this access request has been deleted."),

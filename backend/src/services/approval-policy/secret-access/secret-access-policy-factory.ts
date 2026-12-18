@@ -1,3 +1,4 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
@@ -133,7 +134,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
 
     buildDelegatedDispatchDetails: buildSecretAccessDispatchDetails,
 
-    afterGrantIssued: async ({ request, grant }) => {
+    afterGrantIssued: async ({ request, grant, lockActiveGrant }) => {
       const { requesterId } = request;
       try {
         if (!requesterId) {
@@ -153,6 +154,16 @@ export const secretAccessApprovalGlobalResourceFactory = ({
             logger.warn(
               { requestId: request.id, grantId: grant.id, projectId: request.projectId, userId: requesterId },
               "Secret access requester is no longer a project member; no privilege written for the grant"
+            );
+            return;
+          }
+
+          // The same grant lock revocation takes, so a revocation that committed first is seen here and one that
+          // comes later deletes this privilege.
+          if (!(await lockActiveGrant(sealKnexTransaction(tx), grant.id))) {
+            logger.warn(
+              { requestId: request.id, grantId: grant.id },
+              "Secret access grant was revoked before its privilege was written; no privilege written"
             );
             return;
           }

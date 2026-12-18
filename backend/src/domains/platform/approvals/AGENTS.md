@@ -35,7 +35,9 @@ locked:
    (the secret access membership check).
 2. The transaction writes the grant with the approval.
 3. `afterGrantIssued` runs after commit (the secret access privilege, written in its own transaction and idempotent).
-   It must never throw past its own logging: the approval already committed.
+   It must never throw past its own logging: the approval already committed. A revocation can commit before it runs,
+   so a type that writes access for the grant locks it first with the `lockActiveGrant` it is handed, in that write's
+   transaction, and writes nothing when it comes back null.
 
 `afterGrantRevoked` likewise runs after the revoking commit. Deleting a privilege revokes its grant asynchronously:
 Access Control emits `PrivilegeGrantsDeletedEvent` in the delete's transaction, and

@@ -32,6 +32,7 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { ReviewChecks } from "../helpers/review-checks";
@@ -364,7 +365,13 @@ export class ApprovalRequestService implements TApprovalRequestService {
     });
 
     const record = approved.toJSON();
-    if (grant) await type.afterGrantIssued?.({ request: record, grant: grant.toJSON() });
+    if (grant) {
+      await type.afterGrantIssued?.({
+        request: record,
+        grant: grant.toJSON(),
+        lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
+      });
+    }
     await type.postApprovalRoutine?.(record, actor, this.context.reads);
     await this.context.notify({
       event: ApprovalNotificationEvent.AutoApproved,

@@ -20,6 +20,7 @@ import {
 } from "../../models/enums";
 import { TApprovalActor, TApprovalGrantView, TApprovalsStores, TRequesterFilter } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { lockActiveGrantWith } from "../helpers/grant-lock";
 
 export type TApprovalGrantService = {
   listGrants(
@@ -224,11 +225,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
             (grant) => grant.toJSON()
           )
         ),
-      lockActive: (grantId) =>
-        runner.run(async ({ stores }) => {
-          const grant = await stores.approvalGrantStore.findByIdForUpdate(grantId);
-          return grant?.status === ApprovalRequestGrantStatus.Active ? grant.toJSON() : null;
-        }),
+      lockActive: (grantId) => lockActiveGrantWith(this.transactionRunner)(tx, grantId),
       expire: (grantId) =>
         runner.run(async ({ stores }) => {
           const grant = await stores.approvalGrantStore.findByIdForUpdate(grantId);
