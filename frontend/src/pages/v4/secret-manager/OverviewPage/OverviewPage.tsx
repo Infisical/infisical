@@ -3076,7 +3076,7 @@ const OverviewPageContent = () => {
                                   content={
                                     showValues
                                       ? "Values of every secret you open are shown. Select to hide them."
-                                      : "Show values of open secrets and any you open later. Remembered in this browser."
+                                      : "Show the values of every secret you open. Opens this page's secrets if none are open. Remembered in this browser."
                                   }
                                 >
                                   <Button
@@ -3093,6 +3093,15 @@ const OverviewPageContent = () => {
                                         localStorage.removeItem("overview-reveal-all-values");
                                       else
                                         localStorage.setItem("overview-reveal-all-values", "true");
+                                      if (
+                                        !showValues &&
+                                        !expandableKeysOnPage.some((key) =>
+                                          expandedRows.includes(key)
+                                        )
+                                      )
+                                        setExpandedRows([
+                                          ...new Set([...expandedRows, ...expandableKeysOnPage])
+                                        ]);
                                       setShowValues(!showValues);
                                     }}
                                   >

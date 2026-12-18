@@ -1518,23 +1518,6 @@ const OverviewPageContent = () => {
     });
   };
 
-  const toggleRevealAll = () => {
-    const next = !isRevealAll;
-    overviewTelemetry.interaction({
-      action: next ? "reveal" : "hide",
-      source: "header",
-      resourceType: "secret"
-    });
-    revealGenerationRef.current += 1;
-    if (next) {
-      localStorage.setItem(OVERVIEW_REVEAL_ALL_KEY, "true");
-      revealSecretRows([...expandedSecretRows]);
-    } else {
-      localStorage.removeItem(OVERVIEW_REVEAL_ALL_KEY);
-      setVisibleSecretRows(new Map());
-    }
-    setIsRevealAll(next);
-  };
   const viewedProjectRef = useRef<string>(undefined);
   const loadedProjectRef = useRef<string>(undefined);
   useEffect(() => {
@@ -3051,6 +3034,28 @@ const OverviewPageContent = () => {
     setExpandedSecretRows((prev) => new Set([...prev, ...mergedSecKeys]));
     setExpandedResourceRows((prev) => new Set([...prev, ...expandableResourceRowKeys]));
     if (isRevealAll) revealSecretRows(mergedSecKeys);
+  };
+
+  const toggleRevealAll = () => {
+    const next = !isRevealAll;
+    overviewTelemetry.interaction({
+      action: next ? "reveal" : "hide",
+      source: "header",
+      resourceType: "secret"
+    });
+    revealGenerationRef.current += 1;
+    if (next) {
+      localStorage.setItem(OVERVIEW_REVEAL_ALL_KEY, "true");
+      if (expandedSecretRows.size === 0 && expandedResourceRows.size === 0) {
+        setExpandedSecretRows(new Set(mergedSecKeys));
+        setExpandedResourceRows(new Set(expandableResourceRowKeys));
+        revealSecretRows(mergedSecKeys);
+      } else revealSecretRows([...expandedSecretRows]);
+    } else {
+      localStorage.removeItem(OVERVIEW_REVEAL_ALL_KEY);
+      setVisibleSecretRows(new Map());
+    }
+    setIsRevealAll(next);
   };
 
   const getSecretByKeyWithPending = useCallback(
@@ -4607,7 +4612,7 @@ const OverviewPageContent = () => {
                   <TooltipContent>
                     {isRevealAll
                       ? "Values of every secret you open are shown. Select to hide them."
-                      : "Show values of open secrets and any you open later. Remembered in this browser."}
+                      : "Show the values of every secret you open. Opens this page's secrets if none are open. Remembered in this browser."}
                   </TooltipContent>
                 </Tooltip>
               </>
