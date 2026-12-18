@@ -12,7 +12,7 @@ import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { EmptyValue, Meta } from "@infisical/cipher/ui/text";
+import { EmptyValue } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 
 import { PageTitle } from "@app/components/PageTitle";
