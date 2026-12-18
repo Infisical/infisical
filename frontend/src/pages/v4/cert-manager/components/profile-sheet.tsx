@@ -256,7 +256,7 @@ const ExtensionDefaults = ({
   const selectable = allowed?.map((rule) => rule.oid) ?? null;
   const pinned = (oid: string) => allowed?.find((rule) => rule.oid === oid)?.critical;
   const declare = (oid: string, key: string = ruleKey()): ExtensionDefault => {
-    const criticality = pinned(oid) ?? presetCriticality(oid);
+    const criticality = presetCriticality(oid) ?? pinned(oid);
     return { key, oid, critical: criticality === "critical", value: "" };
   };
   const taken = (except: string) =>

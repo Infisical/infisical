@@ -241,7 +241,13 @@ If you configure Custom Extensions, only the OIDs you list are permitted. Any ot
 
 Windows can use the **Application policies** extension (`1.3.6.1.4.1.311.21.10`) to decide what a certificate may be used for. The policy's extended key usage rules don't check this extension. If the policy restricts extended key usages, add a custom extension rule for Application policies as well. Otherwise a request can list usages there that the extended key usage rules forbid.
 
-A pattern for Application policies matches the whole list as entered, in its order. To restrict the extension, add an Allowed rule for each list you accept, such as `1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2`. A Denied pattern blocks only a list that matches it as a whole, so denying a single OID doesn't block a longer list that includes it.
+Rules for Application policies check each OID in the list on its own, the way extended key usage rules check each usage, and the order of the list doesn't matter. Give each rule one OID, such as `1.3.6.1.5.5.7.3.1`, or `*` for any OID:
+
+- **Allowed**: every OID in the list must match an **Allowed** or **Required** rule
+- **Required**: each required OID must appear somewhere in the list
+- **Denied**: no OID in the list may match a **Denied** rule
+
+If the extension has only **Denied** rules, any OID they don't deny is accepted.
 
 [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) always adds two extensions: the computer's security identifier in the **AD SID security extension** (`1.3.6.1.4.1.311.25.2`) and the **Certificate template information** (`1.3.6.1.4.1.311.21.7`). If the policy doesn't restrict custom extensions, both are added with no rule. If it does:
 

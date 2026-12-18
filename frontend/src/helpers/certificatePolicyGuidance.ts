@@ -4,6 +4,8 @@ import {
   formatRequestReferenceValue,
   formatSANType,
   isRequestReference,
+  MS_APPLICATION_POLICIES_OID,
+  OID_PATTERN_SOURCE,
   withIndefiniteArticle,
   TCertRequestReferenceValues,
   validateCustomExtensionValue
@@ -52,8 +54,19 @@ const patternClause = (verb: string, connector: string, patterns: string[]): str
 
 const isWildcardPattern = (pattern: string) => pattern.includes("*");
 
-export const validateCustomExtensionPattern = (oid: string, pattern: string) =>
-  isWildcardPattern(pattern) ? null : validateCustomExtensionValue(oid, pattern);
+const SINGLE_OID_PATTERN = new RegExp(`^${OID_PATTERN_SOURCE}$`);
+
+// Mirrors validateCustomExtensionPolicy in backend/src/services/certificate-policy/certificate-policy-service.ts.
+export const validateCustomExtensionPattern = (oid: string, pattern: string) => {
+  if (oid === MS_APPLICATION_POLICIES_OID && pattern.includes(",")) {
+    return "Enter one OID per rule entry, because the rule checks each OID in the list on its own";
+  }
+  if (isWildcardPattern(pattern)) return null;
+  if (oid === MS_APPLICATION_POLICIES_OID && !SINGLE_OID_PATTERN.test(pattern)) {
+    return "Enter a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1";
+  }
+  return validateCustomExtensionValue(oid, pattern);
+};
 
 // Mirrors matchesNormalizedPattern in backend/src/services/certificate-policy/certificate-policy-fns.ts.
 // Both sides must already be normalized by the caller.
@@ -855,6 +868,31 @@ export type CustomExtensionsGuidance = {
   isBlocking: boolean;
 };
 
+// Mirrors findApplicationPoliciesRuleError in backend/src/services/certificate-common/certificate-extension-fns.ts:
+// order means nothing in the list, so each OID is checked on its own.
+const findApplicationPoliciesRuleError = (value: string, rule: TCustomExtensionPolicyRule) => {
+  const listed = value.split(",");
+  const matchesAnyOid = (item: string, patterns: string[]) =>
+    patterns.some((pattern) => matchesNormalizedPattern(item, pattern));
+  const required = rule.required ?? [];
+  const accepted = [...required, ...(rule.allowed ?? [])];
+
+  const deniedOids = listed.filter((item) => matchesAnyOid(item, rule.denied ?? []));
+  if (deniedOids.length)
+    return `The list includes OIDs this policy denies: ${deniedOids.join(", ")}`;
+
+  const missing = required.filter(
+    (pattern) => !listed.some((item) => matchesNormalizedPattern(item, pattern))
+  );
+  if (missing.length) return `The list must include: ${missing.join(", ")}`;
+
+  const notAllowed = accepted.length ? listed.filter((item) => !matchesAnyOid(item, accepted)) : [];
+  if (notAllowed.length)
+    return `The list includes OIDs this policy does not allow: ${notAllowed.join(", ")}`;
+
+  return null;
+};
+
 export const evaluateCustomExtensions = ({
   declarations,
   rows,
@@ -903,6 +941,12 @@ export const evaluateCustomExtensions = ({
     }
 
     if (!rule) return;
+
+    if (oid === MS_APPLICATION_POLICIES_OID) {
+      const error = findApplicationPoliciesRuleError(value, rule);
+      if (error) errorsByOid[oid] = error;
+      return;
+    }
 
     const matchesAnyExtensionPattern = (patterns: string[]) =>
       patterns.some((pattern) => matchesNormalizedPattern(value, pattern));

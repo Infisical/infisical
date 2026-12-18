@@ -19,6 +19,7 @@ import {
   CertExtensionCriticality,
   customExtensionLabelFor,
   getCustomExtensionValuePlaceholder,
+  getPresetExtensionCriticality,
   isPresetExtensionOid,
   validateCustomExtensionDefault
 } from "@app/helpers/certificateConstants";
@@ -57,7 +58,9 @@ export const CustomExtensionDefaults = ({
     onChange(next);
   };
 
+  // A preset's fixed criticality wins over a pin a policy saved before the OID became a preset.
   const criticalityPinnedFor = (oid: string) =>
+    getPresetExtensionCriticality(oid) ??
     allowedCustomExtensions?.find((rule) => rule.oid === oid)?.critical;
 
   const allSelectableOidsUsed = Boolean(

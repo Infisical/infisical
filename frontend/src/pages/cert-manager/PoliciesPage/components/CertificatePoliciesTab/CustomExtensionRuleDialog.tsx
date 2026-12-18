@@ -25,7 +25,7 @@ import {
   CertExtensionCriticality,
   CertExtensionInclude,
   customExtensionLabelFor,
-  getCustomExtensionValuePlaceholder,
+  getCustomExtensionRulePlaceholder,
   getPresetExtensionCriticality,
   isPresetExtensionOid
 } from "@app/helpers/certificateConstants";
@@ -227,7 +227,7 @@ export const CustomExtensionRuleDialog = ({
             <FieldLabel>Value pattern</FieldLabel>
             <FieldContent>
               <Input
-                placeholder={isPreset ? getCustomExtensionValuePlaceholder(draft.oid) : "*"}
+                placeholder={isPreset ? getCustomExtensionRulePlaceholder(draft.oid) : "*"}
                 value={draft.value}
                 isError={Boolean(valueError)}
                 onChange={(e) => setDraft((current) => ({ ...current, value: e.target.value }))}

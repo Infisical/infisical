@@ -380,6 +380,18 @@ describe("CertificatePolicyService", () => {
       );
     });
 
+    it("rejects an application policies rule entry that holds more than one OID", async () => {
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2"] }])
+      ).rejects.toThrow("each entry in an Application policies rule is a single OID");
+      await expect(createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["serverAuth"] }])).rejects.toThrow(
+        "'serverAuth', which is not an OID. Each entry in an Application policies rule is a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1."
+      );
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"] }])
+      ).resolves.toBeDefined();
+    });
+
     const extensionOnlyPolicy = (value: string) =>
       ({
         id: "p",

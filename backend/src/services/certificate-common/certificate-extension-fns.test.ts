@@ -291,20 +291,68 @@ describe("application policies validation", () => {
     expect(errors).toEqual([`Custom extension '${APPLICATION_POLICIES_OID}' value is invalid. ${MALFORMED}`]);
   });
 
-  it("matches a policy rule against the whole list in its order", () => {
-    const rules: TCustomExtensionRule[] = [{ oid: APPLICATION_POLICIES_OID, allowed: [DOMAIN_CONTROLLER_POLICIES] }];
-    const reordered = "1.3.6.1.4.1.311.20.2.2,1.3.6.1.5.2.3.5,1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+  describe("application policies rules check each OID on its own", () => {
+    const KDC = "1.3.6.1.5.2.3.5";
+    const SMART_CARD = "1.3.6.1.4.1.311.20.2.2";
+    const SERVER_AUTH = "1.3.6.1.5.5.7.3.1";
+    const CLIENT_AUTH = "1.3.6.1.5.5.7.3.2";
+    const CODE_SIGNING = "1.3.6.1.5.5.7.3.3";
+    const reordered = [SMART_CARD, KDC, CLIENT_AUTH, SERVER_AUTH].join(",");
 
-    expect(
+    const errorsFor = (rule: Omit<TCustomExtensionRule, "oid">, value: string) =>
       resolveCustomExtensions({
-        rules,
-        requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES }]
-      }).errors
-    ).toEqual([]);
-    expect(
-      resolveCustomExtensions({ rules, requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: reordered }] })
-        .errors
-    ).toHaveLength(1);
+        rules: [{ oid: APPLICATION_POLICIES_OID, ...rule }],
+        requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value }]
+      }).errors;
+
+    it("accepts a list whose every OID is allowed, in any order", () => {
+      const rule = { allowed: [KDC, SMART_CARD, SERVER_AUTH, CLIENT_AUTH] };
+
+      expect(errorsFor(rule, DOMAIN_CONTROLLER_POLICIES)).toEqual([]);
+      expect(errorsFor(rule, reordered)).toEqual([]);
+      expect(errorsFor(rule, SERVER_AUTH)).toEqual([]);
+    });
+
+    it("refuses a list with an OID the rule does not allow", () => {
+      expect(errorsFor({ allowed: [SERVER_AUTH, CLIENT_AUTH] }, `${SERVER_AUTH},${CODE_SIGNING}`)).toEqual([
+        `Custom extension '${APPLICATION_POLICIES_OID}' lists '${CODE_SIGNING}', which this policy does not allow. Allowed values: '${SERVER_AUTH}', '${CLIENT_AUTH}'`
+      ]);
+    });
+
+    it("refuses a list that leaves out a required OID, and accepts it anywhere in the list", () => {
+      expect(errorsFor({ required: [KDC], allowed: ["*"] }, `${SERVER_AUTH},${CLIENT_AUTH}`)).toContain(
+        `Custom extension '${APPLICATION_POLICIES_OID}' does not list '${KDC}', which this policy requires.`
+      );
+      expect(errorsFor({ required: [KDC], allowed: ["*"] }, reordered)).toEqual([]);
+    });
+
+    it("limits the list to the required OIDs when the rule allows nothing else", () => {
+      expect(errorsFor({ required: [KDC] }, KDC)).toEqual([]);
+      expect(errorsFor({ required: [KDC] }, `${KDC},${SERVER_AUTH}`)).toContain(
+        `Custom extension '${APPLICATION_POLICIES_OID}' lists '${SERVER_AUTH}', which this policy does not allow. Allowed values: '${KDC}'`
+      );
+    });
+
+    it("refuses a list with a denied OID even when it sits among allowed ones", () => {
+      expect(errorsFor({ denied: [SMART_CARD] }, DOMAIN_CONTROLLER_POLICIES)).toEqual([
+        `Custom extension '${APPLICATION_POLICIES_OID}' lists '${SMART_CARD}', which this policy denies. Denied values: '${SMART_CARD}'`
+      ]);
+      expect(errorsFor({ denied: [SMART_CARD] }, `${SERVER_AUTH},${CLIENT_AUTH}`)).toEqual([]);
+    });
+
+    it("accepts any list under an asterisk", () => {
+      expect(errorsFor({ allowed: ["*"] }, reordered)).toEqual([]);
+    });
+
+    it("names the required OIDs when the extension is missing", () => {
+      const { errors } = resolveCustomExtensions({
+        rules: [{ oid: APPLICATION_POLICIES_OID, required: [KDC, SMART_CARD] }]
+      });
+
+      expect(errors).toEqual([
+        `This policy requires custom extension '${APPLICATION_POLICIES_OID}' listing '${KDC}', '${SMART_CARD}'. Supply it on the request.`
+      ]);
+    });
   });
 });
 

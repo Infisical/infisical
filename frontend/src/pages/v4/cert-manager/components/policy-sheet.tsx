@@ -28,6 +28,7 @@ import { Eyebrow, SmallText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { getCustomExtensionRulePlaceholder } from "@app/helpers/certificateConstants";
 import { validateCustomExtensionPattern } from "@app/helpers/certificatePolicyGuidance";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import {
@@ -55,7 +56,6 @@ import {
   emptyPolicyDraft,
   EXTENDED_KEY_USAGES,
   extensionLabel,
-  extensionPlaceholder,
   type ExtensionRule,
   isPresetExtension,
   isValidDomainComponentSequence,
@@ -438,7 +438,7 @@ const ExtensionRuleDialog = ({
               <Input
                 mono
                 invalid={Boolean(valueError)}
-                placeholder={preset ? extensionPlaceholder(draft.oid) : "*"}
+                placeholder={preset ? getCustomExtensionRulePlaceholder(draft.oid) : "*"}
                 value={draft.value}
                 autoComplete="off"
                 onChange={(event) => set({ value: event.target.value })}

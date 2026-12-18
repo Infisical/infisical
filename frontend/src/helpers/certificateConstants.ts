@@ -372,7 +372,7 @@ export enum CertExtensionCriticality {
 }
 
 const MAX_CUSTOM_EXTENSION_VALUE_BYTES = 2048;
-const OID_PATTERN_SOURCE = "[0-2](\\.(0|[1-9][0-9]{0,14})){1,20}";
+export const OID_PATTERN_SOURCE = "[0-2](\\.(0|[1-9][0-9]{0,14})){1,20}";
 const TLS_FEATURE_PATTERN = /^[0-9]{1,5}(,[0-9]{1,5})*$/;
 const SID_PATTERN = /^S-1-[0-9]{1,10}(-[0-9]{1,10}){1,14}$/;
 const TEMPLATE_INFORMATION_PATTERN = new RegExp(
@@ -536,6 +536,12 @@ export const validateCustomExtensionDefault = ({
 
 export const getCustomExtensionValuePlaceholder = (oid: string) =>
   getCustomExtensionPreset(oid)?.placeholder ?? "Value";
+
+// An Application policies rule checks each OID in the list on its own, so each rule entry is one OID.
+export const getCustomExtensionRulePlaceholder = (oid: string) =>
+  oid === MS_APPLICATION_POLICIES_OID
+    ? "1.3.6.1.5.5.7.3.1"
+    : getCustomExtensionValuePlaceholder(oid);
 
 export type TCustomExtensionRow = {
   oid: string;

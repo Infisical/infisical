@@ -482,12 +482,14 @@ const resolveCriticality = ({
   oid,
   rule,
   declaration,
-  requested
+  requested,
+  hasValue
 }: {
   oid: string;
   rule: TCustomExtensionRule;
   declaration: TProfileCustomExtension;
   requested?: TRequestCustomExtension;
+  hasValue: boolean;
 }): { critical: boolean; errors: string[] } => {
   const preset = getCustomExtensionPreset(oid);
 
@@ -504,7 +506,7 @@ const resolveCriticality = ({
     const reason = `is always emitted as ${presetCriticality}`;
     // Profiles and rules saved before this OID became a preset can still carry the opposite criticality.
     // They only matter when the extension is emitted; a request that sets it is refused either way.
-    if ((requested?.value ?? declaration.value) === undefined) {
+    if (!hasValue) {
       return fixed(preset.critical, reason, [requested?.critical]);
     }
     if (rule.critical && (rule.critical === CertExtensionCriticality.CRITICAL) !== preset.critical) {
@@ -533,11 +535,41 @@ const resolveCriticality = ({
   };
 };
 
+// Order means nothing in an Application policies list, so each OID is checked on its own, the way
+// extended key usage rules check each usage.
+const findApplicationPoliciesRuleError = (oid: string, displayValue: string, rule: TCustomExtensionRule) => {
+  const listed = displayValue.split(",");
+  const denied = rule.denied ?? [];
+  const required = rule.required ?? [];
+  const accepted = [...required, ...(rule.allowed ?? [])];
+
+  const deniedOids = listed.filter((item) => matchesAnyPattern(item, denied));
+  if (deniedOids.length) {
+    return `Custom extension '${oid}' lists ${quotePolicyValues(deniedOids)}, which this policy denies. Denied values: ${quotePolicyValues(denied)}`;
+  }
+
+  const missing = required.filter((pattern) => !listed.some((item) => matchesNormalizedPattern(item, pattern)));
+  if (missing.length) {
+    return `Custom extension '${oid}' does not list ${quotePolicyValues(missing)}, which this policy requires.`;
+  }
+
+  const notAllowed = accepted.length ? listed.filter((item) => !matchesAnyPattern(item, accepted)) : [];
+  if (notAllowed.length) {
+    return `Custom extension '${oid}' lists ${quotePolicyValues(notAllowed)}, which this policy does not allow. Allowed values: ${quotePolicyValues(accepted)}`;
+  }
+
+  return null;
+};
+
 export const findCustomExtensionRuleValueError = (
   oid: string,
   displayValue: string,
   rule: TCustomExtensionRule
 ): string | null => {
+  if (oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES) {
+    return findApplicationPoliciesRuleError(oid, displayValue, rule);
+  }
+
   const denied = rule.denied ?? [];
   const required = rule.required ?? [];
   const allowed = rule.allowed ?? [];
@@ -656,14 +688,20 @@ export const resolveCustomExtensions = ({
     }
 
     const requested = requestedByOid.get(oid);
-    const criticality = resolveCriticality({ oid, rule, declaration, requested });
+    const displayValue = requested?.value ?? declaration.value;
+    const criticality = resolveCriticality({
+      oid,
+      rule,
+      declaration,
+      requested,
+      hasValue: displayValue !== undefined
+    });
     errors.push(...criticality.errors);
     if (criticality.errors.length) {
       // eslint-disable-next-line no-continue
       continue;
     }
 
-    const displayValue = requested?.value ?? declaration.value;
     if (displayValue === undefined) {
       // eslint-disable-next-line no-continue
       continue;
@@ -704,9 +742,11 @@ export const resolveCustomExtensions = ({
         continue;
       }
       if (!resolvedOids.has(rule.oid)) {
-        errors.push(
-          `This policy requires custom extension '${rule.oid}' matching one of: ${quotePolicyValues(rule.required)}. Supply it on the request.`
-        );
+        const requirement =
+          rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES
+            ? `listing ${quotePolicyValues(rule.required)}`
+            : `matching one of: ${quotePolicyValues(rule.required)}`;
+        errors.push(`This policy requires custom extension '${rule.oid}' ${requirement}. Supply it on the request.`);
       }
     }
   }
