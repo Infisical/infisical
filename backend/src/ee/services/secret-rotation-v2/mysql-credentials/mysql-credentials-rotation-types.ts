@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TMySqlConnection } from "@app/services/app-connection/mysql";
+import { TMySqlConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateMySqlCredentialsRotationSchema,

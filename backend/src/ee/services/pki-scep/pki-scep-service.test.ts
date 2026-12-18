@@ -14,6 +14,7 @@ import { pkiScepServiceFactory } from "./pki-scep-service";
 import { ScepMessageType } from "./pki-scep-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 vi.mock("./pki-scep-message-parser", () => ({ parseScepMessage: vi.fn() }));
 vi.mock("./challenge", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./challenge")>()),

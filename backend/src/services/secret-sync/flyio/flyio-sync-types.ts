@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TFlyioConnection } from "@app/services/app-connection/flyio";
+import { TFlyioConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateFlyioSyncSchema, FlyioSyncListItemSchema, FlyioSyncSchema } from "./flyio-sync-schemas";
 

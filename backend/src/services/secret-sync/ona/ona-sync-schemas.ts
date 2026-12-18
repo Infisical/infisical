@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -41,7 +41,7 @@ export const UpdateOnaSyncSchema = GenericUpdateSecretSyncFieldsSchema(SecretSyn
 export const OnaSyncListItemSchema = z
   .object({
     name: z.literal("Ona"),
-    connection: z.literal(AppConnection.Ona),
+    connection: z.literal(AppConnectionProvider.Ona),
     destination: z.literal(SecretSync.Ona),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

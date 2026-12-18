@@ -3,8 +3,8 @@ import { isIP } from "node:net";
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { HOSTNAME_MAX_LENGTH, isValidHostname } from "@app/lib/validator/validate-hostname";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
@@ -245,8 +245,8 @@ export const UpdateWindowsCertificateStorePkiSyncSchema = z.object({
 
 export const WindowsCertificateStorePkiSyncListItemSchema = z.object({
   name: z.literal("Windows Server Certificate Store"),
-  connection: z.literal(AppConnection.WinRM),
-  additionalConnections: z.literal(AppConnection.LDAP).array().optional(),
+  connection: z.literal(AppConnectionProvider.WinRM),
+  additionalConnections: z.literal(AppConnectionProvider.LDAP).array().optional(),
   destination: z.literal(PkiSync.WindowsCertificateStore),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

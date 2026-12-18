@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAzureKeyVaultConnection } from "@app/services/app-connection/azure-key-vault";
+import { TAzureKeyVaultConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AzureKeyVaultPkiSyncConfigSchema,

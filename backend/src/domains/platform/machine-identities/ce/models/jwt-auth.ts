@@ -1,6 +1,11 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
+import {
+  doesAudienceMatchPolicy,
+  doesSingleClaimValueMatchPolicy,
+  findBoundClaimFailure,
+  splitCommaSeparatedPolicyValues
+} from "./policy-values";
 
 // Frozen: the values the identity_jwt_auths.configurationType column holds.
 export enum JwtConfigurationType {
@@ -104,7 +109,7 @@ export class JwtAuth {
           reasonCode: "missing_subject"
         };
       }
-      if (!doesClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
+      if (!doesSingleClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
         return { forbidden: true, message: "Access denied: subject not allowed" };
       }
     }
@@ -118,7 +123,7 @@ export class JwtAuth {
         };
       }
       const isAllowed = splitCommaSeparatedPolicyValues(boundAudiences).some((policyValue) =>
-        doesClaimValueMatchPolicy(tokenData.aud, policyValue)
+        doesAudienceMatchPolicy(tokenData.aud, policyValue)
       );
       if (!isAllowed) {
         return {

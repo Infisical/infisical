@@ -30,6 +30,7 @@ export const AgentVaultDocs = {
   skillDirectGrants: `${DOCS}/skills#grant-a-skill-directly`,
   proxies: `${DOCS}/proxies`,
   mcpGateways: `${DOCS}/mcp-gateways`,
+  allowedApps: `${DOCS}/mcp-gateways#choose-which-apps-can-connect`,
   appsGuide: `${DOCS}/guides/apps`
 } as const;
 

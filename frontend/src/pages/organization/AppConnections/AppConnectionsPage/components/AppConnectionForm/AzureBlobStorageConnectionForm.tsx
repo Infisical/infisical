@@ -20,54 +20,18 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
-import { isAzureStorageAccountName } from "@app/helpers/pamRecordingStorage";
 import { TAzureBlobStorageConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
+import { azureBlobStorageConnectionFormSchema as formSchema } from "@app/lib/schemas/app-connections";
 
 import { AppConnectionFormFooter } from "./AppConnectionFormFooter";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type Props = {
   appConnection?: TAzureBlobStorageConnection;
   onSubmit: (formData: FormData) => Promise<void>;
 };
-
-const accountNameSchema = z
-  .string()
-  .trim()
-  .min(3, "Storage account name must be at least 3 characters")
-  .max(24, "Storage account name cannot exceed 24 characters")
-  .refine(
-    isAzureStorageAccountName,
-    "Storage account name can only contain lowercase letters and numbers"
-  );
-
-const rootSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.AzureBlobStorage)
-});
-
-const formSchema = z.discriminatedUnion("method", [
-  rootSchema.extend({
-    method: z.literal(AzureBlobStorageConnectionMethod.ClientSecret),
-    credentials: z.object({
-      accountName: accountNameSchema,
-      tenantId: z.string().trim().uuid("Tenant ID must be a UUID"),
-      clientId: z.string().trim().uuid("Client ID must be a UUID"),
-      clientSecret: z.string().trim().min(1, "Client Secret required")
-    })
-  }),
-  rootSchema.extend({
-    method: z.literal(AzureBlobStorageConnectionMethod.AccessKey),
-    credentials: z.object({
-      accountName: accountNameSchema,
-      accountKey: z.string().trim().min(1, "Account Key required")
-    })
-  })
-]);
 
 type FormData = z.infer<typeof formSchema>;
 

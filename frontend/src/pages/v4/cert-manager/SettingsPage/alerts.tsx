@@ -60,6 +60,7 @@ import {
   toMemberEmails
 } from "./alert-model";
 import { AlertDetailsSheet, AlertWizard, FilterValue } from "./alert-sheet";
+import { LegacyAlertsSection } from "./legacy-alerts";
 import { RESTRICTED, useCertManagerSettingsScope, useSettingsPermission } from "./shared";
 
 const CREATE_RESTRICTED = "Only Certificate Management admins can create these alerts";
@@ -299,6 +300,7 @@ export const AlertsTab = () => {
           )
         )}
       </Card>
+      <LegacyAlertsSection projectId={projectId} />
       {!isMembersPending && opened.session > 0 && (
         <AlertWizard
           key={opened.session}

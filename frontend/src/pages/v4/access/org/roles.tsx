@@ -49,7 +49,7 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { failed, saved } from "../toast";
 import { RESTRICTED, usePagedList } from "../ui";
-import { useCustomRoleGate } from "./custom-role-gate";
+import { CustomRoleEditUpgradeIntent, useCustomRoleGate } from "./custom-role-gate";
 
 import styles from "../access.module.css";
 
@@ -71,7 +71,10 @@ const RoleDialog = ({
   const orgId = useOrgId();
   const go = useGo();
   const createRole = useV4Adapter("access").useCreateOrgRole();
-  const rbacGate = useCustomRoleGate("organization.org-role");
+  const rbacGate = useCustomRoleGate(
+    source ? "organization.duplicate-org-role" : "organization.role",
+    CustomRoleEditUpgradeIntent
+  );
   const initialName = source ? `${source.name} Duplicate` : "";
   const [name, setName] = useState(initialName);
   const [slug, setSlug] = useState(toSlug(initialName));

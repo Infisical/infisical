@@ -1,12 +1,15 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
+import { GitHubIacClient, TGitHubIacConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { request as httpRequest } from "@app/lib/config/request";
 import { BadRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
-import { getGitHubIacRepositoryToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const GITHUB_API_URL = "https://api.github.com";
+const FILES_PER_PAGE = 100;
+// GitHub lists at most 3,000 of a pull request's files.
+const MAX_FILE_PAGES = 30;
 
 // Where GitHub sends an archive download. Anything else in a redirect is refused, so an executor is never pointed
 // at another address.
@@ -42,7 +45,7 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
   const tokens = new Map<string, Promise<string>>();
   const issueToken = async (repository: string) => {
     try {
-      return await getGitHubIacRepositoryToken(connection, instanceConfigService, repository);
+      return await new GitHubIacClient(connection, instanceConfigService).getRepositoryToken(repository);
     } catch (error) {
       if (
         error instanceof BadRequestError ||
@@ -107,6 +110,29 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
         path: `${repo(repository)}/pulls/${pullRequestNumber}`
       });
       return data.head.sha;
+    },
+
+    // The paths a pull request changes, a renamed file under both its names. Null when GitHub cannot list them all.
+    getPullRequestChangedPaths: async (repository: string, pullRequestNumber: number): Promise<string[] | null> => {
+      const paths: string[] = [];
+      for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+        // eslint-disable-next-line no-await-in-loop -- a page is asked for only when the one before it was full
+        const { data } = await request<{ filename: string; previous_filename?: string }[]>(
+          repository,
+          "list the pull request's files",
+          {
+            method: "GET",
+            path: `${repo(repository)}/pulls/${pullRequestNumber}/files`,
+            params: { per_page: FILES_PER_PAGE, page }
+          }
+        );
+        data.forEach((file) => {
+          paths.push(file.filename);
+          if (file.previous_filename) paths.push(file.previous_filename);
+        });
+        if (data.length < FILES_PER_PAGE) return paths;
+      }
+      return null;
     },
 
     // GitHub answers an archive request with a redirect to a download URL that is short-lived for a private

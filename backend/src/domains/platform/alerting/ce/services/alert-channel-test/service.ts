@@ -22,9 +22,14 @@ import {
   TAlertStore,
   TResourceAlertProvider
 } from "../dependencies";
-import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
+import {
+  assertChannelConfigsAllowed,
+  mergeChannelConfigWithStored,
+  parseChannelConfig,
+  requireChannelSender
+} from "../helpers/channel-config";
 import { findLiveAlert } from "../helpers/pending-deletion";
-import { recipientScopeOf } from "../helpers/recipient-scope";
+import { getRecipientBatches, recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
 // A test runs against a channel the caller is still editing, so the config comes inline. `channelId` only names a
@@ -83,7 +88,10 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     private readonly projectsService: TProjectsService,
     private readonly senders: TAlertChannelSenders,
     private readonly ciphers: TAlertChannelCiphers,
-    private readonly alertChannelService: Pick<TAlertChannelService, "validateRecipients" | "assertActorMayUseConfig">,
+    private readonly alertChannelService: Pick<
+      TAlertChannelService,
+      "validateRecipients" | "assertActorMayUseConfig" | "assertActorMayGroupRecipients"
+    >,
     private readonly alertRecipientService: Pick<TAlertRecipientService, "resolveMany">,
     private readonly alertChannelTestCooldownCache: TAlertChannelTestCooldownCache,
     // The test payload's view link.
@@ -117,6 +125,13 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     }
 
     const { config, channelName } = await this.resolveConfig(input, projectId);
+    assertChannelConfigsAllowed(provider, [{ channelType: input.channelType, config }]);
+    await this.alertChannelService.assertActorMayGroupRecipients({
+      actor: input.actor,
+      channelType: input.channelType,
+      config,
+      recipients: input.recipients ?? []
+    });
     const resourceName =
       input.resourceId && provider.getResourceNames
         ? ((await provider.getResourceNames({ orgId, resourceIds: [input.resourceId] })).get(input.resourceId) ?? null)
@@ -273,7 +288,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
   // eslint-disable-next-line class-methods-use-this
   private async deliver(
     sender: TAlertChannelSender,
-    send: Omit<Parameters<TAlertChannelSender["send"]>[0], "recipient">,
+    send: Omit<Parameters<TAlertChannelSender["send"]>[0], "recipients">,
     recipients: TAlertRecipient[]
   ): Promise<TSendOutcome> {
     if (!sender.directed) {
@@ -282,12 +297,24 @@ export class AlertChannelTestService implements TAlertChannelTestService {
       return { success: true, deliveredTo: 1, ...(result.error ? { error: result.error } : {}) };
     }
 
-    const results = await Promise.all(recipients.map((recipient) => sender.send({ ...send, recipient })));
-    const delivered = results.filter((result) => result.success);
-    if (delivered.length === 0) {
+    const batches = getRecipientBatches(send.config, recipients);
+    const results = await Promise.all(batches.map((batch) => sender.send({ ...send, recipients: batch })));
+    const deliveredTo = batches.reduce(
+      (total, batch, i) =>
+        total + (results[i].success ? batch.length - (results[i].rejectedRecipients?.length ?? 0) : 0),
+      0
+    );
+    if (deliveredTo === 0) {
       return { success: false, error: results.find((result) => result.error)?.error ?? "Delivery failed" };
     }
-    return { success: true, deliveredTo: delivered.length };
+    if (deliveredTo < recipients.length) {
+      return {
+        success: true,
+        deliveredTo,
+        error: `${recipients.length - deliveredTo} of ${recipients.length} recipients didn't receive the test`
+      };
+    }
+    return { success: true, deliveredTo };
   }
 
   // Generic sample data at info severity, so a test never pages an on-call rotation the way a real alert would.

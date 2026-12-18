@@ -36,7 +36,8 @@ const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
   [AppConnection.Snowflake, ["warehouse-snowflake"]],
   [AppConnection.Cloudflare, ["edge-cloudflare"]],
   [AppConnection.Stripe, ["payments-stripe"]],
-  [AppConnection.GCP, ["payments-gcp"]]
+  [AppConnection.GCP, ["payments-gcp"]],
+  [AppConnection.GitLab, ["platform-gitlab"]]
 ];
 
 export const DEMO_ROTATION_CONNECTIONS: ConnectionWithApp[] = ROTATION_CONNECTION_NAMES.flatMap(
@@ -54,6 +55,27 @@ export const listOf =
   <T>(items: T[]) =>
   (_connectionId: string, options?: { enabled?: boolean }) =>
     ready(items, options?.enabled ?? true);
+
+const DEMO_GITLAB_SERVICE_ACCOUNTS: Record<
+  string,
+  { id: string; name: string; username: string }[]
+> = {
+  "80000001": [
+    {
+      id: "81000001",
+      name: "Deploy bot (demo)",
+      username: "service_account_group_80000001_deploy"
+    },
+    {
+      id: "81000002",
+      name: "Release bot (demo)",
+      username: "service_account_group_80000001_release"
+    }
+  ],
+  "80000002": [
+    { id: "81000003", name: "Infra bot (demo)", username: "service_account_group_80000002_infra" }
+  ]
+};
 
 const DEMO_GITHUB_ORGS = [
   { login: "acme-demo", id: 1 },
@@ -182,6 +204,8 @@ export const secretsOptionsDemo: SecretsOptionsAdapter = {
       state: "ACTIVE"
     }))
   ),
+  useGitLabGroupServiceAccounts: ({ groupId }, options) =>
+    ready(DEMO_GITLAB_SERVICE_ACCOUNTS[groupId] ?? [], options?.enabled ?? true),
   useDbtProjects: listOf(
     [
       [70001, "demo-analytics"],

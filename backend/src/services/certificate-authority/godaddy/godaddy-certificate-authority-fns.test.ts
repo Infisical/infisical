@@ -2,8 +2,8 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { Name } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
@@ -16,9 +16,6 @@ const { client } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("./godaddy-api-client", () => ({ createGoDaddyApiClient: () => client }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ apiKey: "key", apiSecret: "secret" })
-}));
 
 const CA_ID = "ca-1";
 const SERIAL_NUMBER = "0a1b";
@@ -30,13 +27,13 @@ const REVOKE_ERROR = new BadRequestError({
 
 const buildFns = (renewedByCertificateId: string | null = null) =>
   GoDaddyCertificateAuthorityFns({
-    appConnectionDAL: {
-      findById: vi.fn().mockResolvedValue({
+    connectionAccessService: {
+      reveal: vi.fn().mockResolvedValue({
         id: "connection-1",
-        app: AppConnection.GoDaddy,
+        app: AppConnectionProvider.GoDaddy,
         orgId: "org-1",
         projectId: null,
-        encryptedCredentials: Buffer.from("")
+        credentials: { apiKey: "key", apiSecret: "secret" }
       })
     },
     certificateAuthorityDAL: {

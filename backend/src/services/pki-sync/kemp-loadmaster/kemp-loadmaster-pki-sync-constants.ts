@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 // The LoadMaster stores each cert as `<name>.pem`, so the identifier limit is 251 chars (255 filesystem
@@ -19,7 +19,7 @@ export const KEMP_LOADMASTER_DEFAULT_CA_NAME_SCHEMA = "Infisical-ca-{{fingerprin
 
 export const KEMP_LOADMASTER_PKI_SYNC_LIST_OPTION = {
   name: "Kemp LoadMaster" as const,
-  connection: AppConnection.KempLoadMaster,
+  connection: AppConnectionProvider.KempLoadMaster,
   destination: PkiSync.KempLoadMaster,
   canImportCertificates: false,
   canRemoveCertificates: true,

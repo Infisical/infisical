@@ -28,6 +28,7 @@ import {
   TAlertContext,
   TAlertMessageResolver,
   TAlertPayload,
+  TAlertDeliveryFailure,
   TAlertRecipient,
   TChannelSendInput,
   TChannelSendResult,
@@ -67,6 +68,8 @@ type THarnessOptions = {
   deletingProjectIds?: string[];
   scanError?: Error;
   now?: Date;
+  allowsOneEmailToAllRecipients?: boolean;
+  recordsDeliveryFailures?: boolean;
 };
 
 type TChannelSpec = {
@@ -83,10 +86,17 @@ const buildHarness = (opts: THarnessOptions) => {
 
   const scheduledCalls: { asOf: Date; alreadyAlerted?: { channelIds: string[] } }[] = [];
   const eventPayloads: Record<string, unknown>[] = [];
+  const deliveryFailures: TAlertDeliveryFailure[] = [];
 
   const provider: TResourceAlertProvider<TTarget> = {
     resourceType: RESOURCE_TYPE,
     sendsAlertDescription: opts.sendsAlertDescription,
+    allowsOneEmailToAllRecipients: opts.allowsOneEmailToAllRecipients,
+    recordDeliveryFailure: opts.recordsDeliveryFailures
+      ? async (failure) => {
+          deliveryFailures.push(failure);
+        }
+      : undefined,
     messageResolver: opts.messageResolver,
     events: [
       { key: SCHEDULED_EVENT, triggerType: AlertTriggerType.Scheduled, conditionSchema: z.any() },
@@ -279,7 +289,8 @@ const buildHarness = (opts: THarnessOptions) => {
     enqueued,
     projectLookups,
     sendsOf: (channelId: string) => sends.filter((send) => send.channel.id === channelId),
-    peakInFlight: () => peakInFlight
+    peakInFlight: () => peakInFlight,
+    deliveryFailures
   };
 };
 
@@ -308,7 +319,7 @@ describe("AlertDispatchService.runAlert", () => {
 
     expect(outcome).toBe(AlertDispatchOutcome.DeliverySuccess);
     expect(h.sends).toHaveLength(1);
-    expect(h.sends[0].recipient?.email).toBe("user@example.com");
+    expect(h.sends[0].recipients?.map((recipient) => recipient.email)).toEqual(["user@example.com"]);
     const [entry, ...rest] = h.stores.alertHistoryStore.runs(alert.id);
     expect(rest).toHaveLength(0);
     expect(entry.status).toBe(AlertRunStatus.Success);
@@ -491,15 +502,17 @@ describe("AlertDispatchService.runAlert", () => {
         { userId: "u1", email: "good@example.com" },
         { userId: "u2", email: "dead@example.com" }
       ],
-      send: ({ recipient }) =>
-        recipient?.email === "dead@example.com" ? { success: false, error: "mailbox unavailable" } : { success: true }
+      send: ({ recipients }) =>
+        recipients?.[0]?.email === "dead@example.com"
+          ? { success: false, error: "mailbox unavailable" }
+          : { success: true }
     });
     const { alert, channels } = await h.seed([{}]);
 
     const outcome = await h.service.runAlert(alert, { asOf: new Date() });
 
     expect(outcome).toBe(AlertDispatchOutcome.DeliverySuccess);
-    expect(h.sends.map((send) => send.recipient?.email).sort()).toEqual(["dead@example.com", "good@example.com"]);
+    expect(h.sends.map((send) => send.recipients?.[0]?.email).sort()).toEqual(["dead@example.com", "good@example.com"]);
     const [entry] = h.stores.alertHistoryStore.runs(alert.id);
     expect(entry.deliveries).toEqual([
       { targetId: "t1", channelId: channels[0].id, channelType: "email", status: AlertRunStatus.Success }
@@ -636,14 +649,14 @@ describe("AlertDispatchService.runAlert", () => {
     expect(h.scheduledCalls[0].alreadyAlerted?.channelIds).toEqual([channels[0].id, channels[2].id]);
   });
 
-  test("reads the channels from the replica on a scheduled run, as the daily load should", async () => {
+  test("reads the channels from the primary on a scheduled run, so a run sees the latest recipients", async () => {
     const h = buildHarness({ targets: [{ id: "t1" }] });
     const { alert } = await h.seed([{}]);
     const spy = vi.spyOn(h.stores.alertChannelStore, "listByAlertId");
 
     await h.service.runAlert(alert, { asOf: new Date() });
 
-    expect(spy).toHaveBeenCalledWith(alert.id);
+    expect(spy).toHaveBeenCalledWith(alert.id, { readFrom: ReadFrom.Primary });
   });
 
   test("leaves the event id off history for scheduled runs", async () => {
@@ -653,6 +666,301 @@ describe("AlertDispatchService.runAlert", () => {
     await h.service.runAlert(alert, { asOf: new Date() });
 
     expect(h.stores.alertHistoryStore.runs(alert.id)[0].eventId).toBeNull();
+  });
+});
+
+describe("AlertDispatchService one email to all recipients", () => {
+  const GROUPED = { sendOneEmailToAllRecipients: true };
+
+  test("sends one message to every recipient when the channel is grouped", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      allowsOneEmailToAllRecipients: true,
+      recipients: [{ userId: "u1", email: "a@example.com" }, { email: "b@example.com" }]
+    });
+    const { alert } = await h.seed([{ config: GROUPED }]);
+
+    const outcome = await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(outcome).toBe(AlertDispatchOutcome.DeliverySuccess);
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0].recipients?.map((recipient) => recipient.email)).toEqual(["a@example.com", "b@example.com"]);
+  });
+
+  test("splits a grouped channel's recipients into messages of at most 50", async () => {
+    const addresses = Array.from({ length: 51 }, (_, index) => `user${index}@example.com`);
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      allowsOneEmailToAllRecipients: true,
+      recipients: addresses.map((email) => ({ email }))
+    });
+    const { alert } = await h.seed([{ config: GROUPED }]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.sends.map((send) => send.recipients?.length)).toEqual([50, 1]);
+    expect(h.sends.flatMap((send) => send.recipients?.map((recipient) => recipient.email))).toEqual(addresses);
+  });
+
+  test("lists at most 100 refused addresses across all channels of one run", async () => {
+    const addresses = Array.from({ length: 20 }, (_, index) => `user${index}@example.com`);
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      allowsOneEmailToAllRecipients: true,
+      recordsDeliveryFailures: true,
+      recipients: addresses.map((email) => ({ email })),
+      send: (input) => ({
+        success: true,
+        rejectedRecipients: input.recipients?.slice(1).map((recipient) => recipient.email)
+      })
+    });
+    const { alert } = await h.seed(Array.from({ length: 6 }, () => ({ config: GROUPED })));
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    const { channels } = h.deliveryFailures[0];
+    expect(channels.map((channel) => channel.refusedRecipients?.length)).toEqual([19, 19, 19, 19, 19, 5]);
+    expect(channels.map((channel) => channel.refusedRecipientCount)).toEqual([19, 19, 19, 19, 19, 19]);
+  });
+
+  test("redacts a quoted address from the reported error", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: '550 <"alice smith"@example.com> mailbox unavailable' })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).toBe("550 <[address]> mailbox unavailable");
+  });
+
+  test("redacts a quoted address containing an escaped quote from the reported error", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: '550 <"john\\" alias"@example.com> mailbox unavailable' })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).toBe("550 <[address]> mailbox unavailable");
+  });
+
+  test("never reports part of an address cut off by the length limit", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const error = `550 ${filler} ${"x".repeat(1000 - filler.length - 11)} john.smith@example.com tail`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test("never reports part of a quoted address cut off by the length limit", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const error = `550 ${filler} ${"x".repeat(1000 - filler.length - 13)} <"john smith"@example.com> tail`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test("never reports a complete quoted address in an error that is cut by the length limit", async () => {
+    const error = `550 <"john smith"@example.com> rejected ${"x ".repeat(600)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test("never reports part of a quoted address cut right after a backslash", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const prefix = `550 ${filler} `;
+    const error = `${prefix}${"x".repeat(1000 - prefix.length - 14)} <"john smith\\${"\\ tail more text".repeat(5)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test.each([
+    ["after an earlier quoted phrase", '550 "Rejected: ', ' <"john sm'],
+    ["right after its closing quote", "550 ", ' <"john smith"'],
+    ["right after its @", "550 ", ' <"john smith"@'],
+    ["after an escaped quote", "550 ", ' <"forward@route\\" john smith ex'],
+    ["after a stray quote that redaction could pair with it", '550 Rejected" ', ' <"@route john smith']
+  ])("never reports part of a quoted address cut %s", async (_case, start, cutAddress) => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const prefix = `${start}${filler} `;
+    const error = `${prefix}${"x".repeat(1000 - prefix.length - cutAddress.length)}${cutAddress}${"z".repeat(60)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test("redacts an address with an apostrophe from the reported error", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: "550 <john.smith'1@example.com> mailbox unavailable" })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).toBe("550 <[address]> mailbox unavailable");
+  });
+
+  test("reports refused plain addresses only, never a member's address", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      allowsOneEmailToAllRecipients: true,
+      recordsDeliveryFailures: true,
+      recipients: [
+        { userId: "u1", email: "member@example.com" },
+        { email: "external@example.com" },
+        { email: "ok@example.com" }
+      ],
+      send: () => ({ success: true, rejectedRecipients: ["member@example.com", "external@example.com"] })
+    });
+    const { alert, channels } = await h.seed([{ config: GROUPED }]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures).toHaveLength(1);
+    expect(h.deliveryFailures[0]).toMatchObject({
+      alertId: alert.id,
+      status: "partial",
+      channels: [
+        {
+          channelId: channels[0].id,
+          channelName: channels[0].name,
+          refusedRecipients: ["external@example.com"],
+          refusedRecipientCount: 2
+        }
+      ]
+    });
+  });
+
+  test("reports a failed run with the error's addresses redacted", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: "550 <external@example.com> mailbox unavailable" })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0]).toMatchObject({
+      status: "failed",
+      channels: [
+        {
+          error: "550 <[address]> mailbox unavailable",
+          failedRecipients: ["external@example.com"],
+          failedRecipientCount: 1
+        }
+      ]
+    });
+  });
+
+  test("reports nothing when every email went out or only another channel type failed", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      send: (input) =>
+        input.channelType === AlertChannelType.Slack ? { success: false, error: "slack down" } : { success: true }
+    });
+    const { alert } = await h.seed([{}, { type: AlertChannelType.Slack }]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures).toHaveLength(0);
+  });
+
+  test("still reports the failure when the resource name lookup throws", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: "smtp down" })
+    });
+    h.registry.get(RESOURCE_TYPE)!.getResourceNames = async () => {
+      throw new Error("lookup down");
+    };
+    const { alert } = await h.seed([{}], { resourceId: "resource-1" });
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures).toHaveLength(1);
+    expect(h.deliveryFailures[0]).toMatchObject({ status: "failed", resourceName: null });
+  });
+
+  test("still finishes the run when recording the failure throws", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: "smtp down" })
+    });
+    h.registry.get(RESOURCE_TYPE)!.recordDeliveryFailure = async () => {
+      throw new Error("audit down");
+    };
+    const { alert } = await h.seed([{}]);
+
+    const outcome = await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(outcome).toBe(AlertDispatchOutcome.DeliveryFailed);
+    expect(h.stores.alertHistoryStore.runs(alert.id)).toHaveLength(1);
   });
 });
 
@@ -935,13 +1243,15 @@ describe("AlertDispatchService.runDispatchJob", () => {
     const projectId = randomUUID();
     const h = buildHarness({ targets: [{ id: "t1" }], deletingProjectIds: [projectId] });
     const { alert } = await h.seed([{}], { projectId });
+    const alertRead = vi.spyOn(h.stores.alertStore, "findById");
 
     const outcome = await h.service.runDispatchJob({ alertId: alert.id });
 
     expect(outcome).toBe(AlertDispatchOutcome.AlertNotFound);
     expect(h.metrics).toEqual([{ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound }]);
     expect(h.sends).toHaveLength(0);
-    expect(h.projectLookups).toEqual([{ ids: [projectId], options: undefined }]);
+    expect(alertRead).toHaveBeenCalledWith(alert.id, { readFrom: ReadFrom.Primary });
+    expect(h.projectLookups).toEqual([{ ids: [projectId], options: { readFrom: ReadFrom.Primary } }]);
   });
 
   test("reads a disabled alert as AlertDisabled under its own resource type", async () => {

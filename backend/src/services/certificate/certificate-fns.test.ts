@@ -7,6 +7,7 @@ import * as asn1js from "asn1js";
 import forge from "node-forge";
 import * as pkijs from "pkijs";
 
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
@@ -29,7 +30,6 @@ import {
   normalizePemText,
   normalizeThumbprint,
   parseCertificateBody,
-  parsePemCertificateChain,
   Pkcs12KeyEncryption,
   resolveCertificateStatus,
   resolveCurrentCertificateStatus

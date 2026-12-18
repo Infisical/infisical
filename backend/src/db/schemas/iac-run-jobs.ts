@@ -23,7 +23,8 @@ export const IacRunJobsSchema = z.object({
   exitCode: z.number().nullable().optional(),
   errorMessage: z.string().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  stackId: z.string().uuid()
 });
 
 export type TIacRunJobs = z.infer<typeof IacRunJobsSchema>;
