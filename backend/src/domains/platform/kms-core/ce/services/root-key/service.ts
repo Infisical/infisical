@@ -183,7 +183,8 @@ export class KmsRootKeyService implements TKmsRootKeyService {
       const row = RootKeyConfig.stage({
         encryptedRootKey: kek.wrapRootKey(this.rootKey),
         kekLabel: kek.label,
-        kekName: normalizedName
+        kekName: normalizedName,
+        internalRootKeyActivatedAt: ring.active?.internalRootKeyActivatedAt ?? null
       });
       await stores.rootKeyConfigStore.insert(row);
       return { row, retained: ring.retained, key, label: kek.label };

@@ -62,6 +62,20 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **An entry that does not open** (a key deleted since, an eviction that failed) is read again from the primary once
   and replaced.
 
+## Root key rows
+
+- **`internalRootKeyVersion` says which root key a `kms_root_config` row holds.** Rows with the same version are KEK
+  copies of one root key (active, staged, retained), so never number root keys by `createdAt` or row order.
+  `internalRootKeyStatus` (`InternalRootKeyStatus`) and `internalRootKeyActivatedAt` belong to the root key, so every
+  copy of one key carries the same values. `activatedAt` is when that row's KEK wrapping took effect, and every KEK
+  promotion rewrites it, so never show it as the root key's activation date.
+- **The fixed-id row (`KMS_ROOT_CONFIG_UUID`) holds root key 1 for good**; which key encrypts comes from the status,
+  never from the id. A pod of the previous release reads that row and writes values with no version, which every pod
+  reads as root key 1, so a KEK promotion refuses a staged copy of another root key (`RootKeyConfig.promote`).
+- **A row read or inserted before the columns exist is root key 1, `active`**: `RootKeyConfig.restore` defaults them
+  and `RootKeyConfigStore.insert` leaves the defaults to the database, because migrations bootstrap the root key
+  before the columns are added.
+
 ## Formats
 
 - **The wire format is frozen**: AES-GCM `iv(12)||ct||tag(16)`; internal key blobs end in `v01`, or

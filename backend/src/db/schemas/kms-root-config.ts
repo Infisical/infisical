@@ -19,7 +19,11 @@ export const KmsRootConfigSchema = z.object({
   supersededAt: z.date().nullable().optional(),
   lastResolvedAt: z.date().nullable().optional(),
   kekLabel: z.string().nullable().optional(),
-  kekName: z.string().nullable().optional()
+  kekName: z.string().nullable().optional(),
+  internalRootKeyVersion: z.number().default(1),
+  internalRootKeyStatus: z.string().default("active"),
+  retiredAt: z.date().nullable().optional(),
+  internalRootKeyActivatedAt: z.date().nullable().optional()
 });
 
 export type TKmsRootConfig = z.infer<typeof KmsRootConfigSchema>;
