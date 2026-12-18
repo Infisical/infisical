@@ -7,8 +7,10 @@ import {
 } from "@app/hooks/api/agentVault/queries";
 import type {
   TAgentVaultAccess,
+  TAgentVaultAllowedApps,
   TAgentVaultSessionLogHealth,
   TAgentVaultSessionLogSettingsState,
+  TUpdateAgentVaultAllowedAppsDTO,
   TUpdateAgentVaultSessionLogSettingsDTO
 } from "@app/hooks/api/agentVault/types";
 import {
@@ -111,6 +113,35 @@ export const agentVaultSettingsLive: AgentVaultSettingsAdapter = {
         queryClient.invalidateQueries({
           queryKey: agentVaultKeys.sessionLogHealth(orgId, projectId)
         });
+        queryClient.invalidateQueries({ queryKey: agentVaultKeys.sessions(orgId, projectId) });
+      }
+    });
+  },
+  useAllowedApps: (orgId, projectId, enabled = true) =>
+    useQuery({
+      enabled,
+      queryKey: agentVaultKeys.allowedApps(orgId, projectId),
+      queryFn: async () => {
+        const { data } = await apiRequest.get<{ allowedApps: TAgentVaultAllowedApps }>(
+          "/api/v1/agent-vault/settings/allowed-apps",
+          { params: { projectId } }
+        );
+        return data.allowedApps;
+      }
+    }),
+  useUpdateAllowedApps: (orgId, projectId) => {
+    const queryClient = useQueryClient();
+    return useMutation({
+      mutationFn: async (params: TUpdateAgentVaultAllowedAppsDTO) => {
+        const { data } = await apiRequest.patch<{ allowedApps: TAgentVaultAllowedApps }>(
+          "/api/v1/agent-vault/settings/allowed-apps",
+          params,
+          { params: { projectId } }
+        );
+        return data.allowedApps;
+      },
+      onSuccess: (allowedApps) => {
+        queryClient.setQueryData(agentVaultKeys.allowedApps(orgId, projectId), allowedApps);
         queryClient.invalidateQueries({ queryKey: agentVaultKeys.sessions(orgId, projectId) });
       }
     });

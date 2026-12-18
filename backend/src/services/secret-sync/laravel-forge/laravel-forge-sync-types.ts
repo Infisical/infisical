@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TLaravelForgeConnection } from "@app/services/app-connection/laravel-forge";
+import { TLaravelForgeConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateLaravelForgeSyncSchema,

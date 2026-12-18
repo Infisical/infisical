@@ -1,6 +1,6 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { TGcpSync } from "@app/hooks/api/secretSyncs/types/gcp-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell } from "../SecretSyncTableCell";
 
 type Props = {

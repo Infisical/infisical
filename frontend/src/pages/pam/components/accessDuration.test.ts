@@ -4,7 +4,8 @@ import {
   formatAccessDurationLimit,
   getAccessDurationOptions,
   isAccessDurationCapped
-} from "./accessDuration";
+} from "@app/helpers/pamAccessDuration";
+
 import { formatDuration } from "./formatDuration";
 
 const values = (maxSeconds?: number | null) =>

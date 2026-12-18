@@ -20,7 +20,7 @@ export enum IacRunJobStatus {
 export const IAC_JOB_LEASE_SECONDS = 120;
 
 // How long a job may run from its claim. A run executes repository code, so without a limit a pull request could hold
-// a gateway's only slot, and a hung apply the project's lock, until someone noticed and canceled it.
+// a gateway's only slot, and a hung apply the stack's lock, until someone noticed and canceled it.
 const MAX_DURATION_SECONDS = {
   speculativePlan: 60 * 60,
   plan: 2 * 60 * 60,
@@ -43,6 +43,7 @@ export type TIacRunJobRecord = {
   id: string;
   runId: string;
   projectId: string;
+  stackId: string;
   type: IacRunJobType;
   status: IacRunJobStatus;
   isSpeculative: boolean;
@@ -60,13 +61,14 @@ export type TIacRunJobRecord = {
 const hashToken = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 // One plan or one apply of a run: the unit an executor claims. The job token is the only credential a run has, and it
-// stops working the moment the job leaves `running`, which is what fences a lost executor out of the project's state.
+// stops working the moment the job leaves `running`, which is what fences a lost executor out of the stack's state.
 export class IacRunJob {
   private constructor(private record: TIacRunJobRecord) {}
 
   static create(input: {
     runId: string;
     projectId: string;
+    stackId: string;
     type: IacRunJobType;
     isSpeculative: boolean;
     now: Date;
@@ -75,6 +77,7 @@ export class IacRunJob {
       id: randomUUID(),
       runId: input.runId,
       projectId: input.projectId,
+      stackId: input.stackId,
       type: input.type,
       status: IacRunJobStatus.Queued,
       isSpeculative: input.isSpeculative,
@@ -111,6 +114,10 @@ export class IacRunJob {
 
   get projectId() {
     return this.record.projectId;
+  }
+
+  get stackId() {
+    return this.record.stackId;
   }
 
   get type() {

@@ -5,7 +5,6 @@ import { format } from "date-fns";
 import { ExternalLinkIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
 import {
   Badge,
@@ -21,6 +20,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   CertificateRequestStatus,
   TCertificateRequestListItem,

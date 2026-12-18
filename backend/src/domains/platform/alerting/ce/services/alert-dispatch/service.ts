@@ -13,6 +13,7 @@ import { AlertHistoryEntry } from "../../models/alert-history-entry";
 import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import {
   ALERT_HISTORY_RETENTION_DAYS,
+  AlertChannelType,
   AlertPrincipalType,
   AlertRunStatus,
   DEFAULT_DEDUP_WINDOW_HOURS
@@ -25,6 +26,7 @@ import {
   TAlertChannelSenders,
   TAlertChannelStore,
   TAlertContext,
+  TAlertDeliveryFailure,
   TAlertEventScope,
   TAlertHistoryStore,
   TAlertingMetrics,
@@ -34,6 +36,7 @@ import {
   TAlertSlackMessageStore,
   TAlertStore,
   TAlreadyAlertedFilter,
+  TChannelSendResult,
   TChannelTargetResult,
   TDeliveredTarget,
   TResourceAlertProvider
@@ -41,7 +44,7 @@ import {
 import { AlertMessageUpdateFailedEventV1 } from "../helpers/alert-events";
 import { DispatchQueue, TAlertDispatchJob } from "../helpers/dispatch-queue";
 import { dropPendingDeletion, findLiveAlert } from "../helpers/pending-deletion";
-import { recipientScopeOf } from "../helpers/recipient-scope";
+import { getRecipientBatches, recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
 export type TAlertEventInput = {
@@ -80,6 +83,8 @@ const DEDUP_DRIFT_BUFFER_MINUTES = 15;
 const HISTORY_PRUNE_BATCH_SIZE = 5000;
 const HISTORY_PRUNE_MAX_BATCHES = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_REPORTED_ADDRESSES = 100;
+const MAX_REPORTED_ERROR_LENGTH = 500;
 
 type TDueTarget = { target: unknown; id: string };
 
@@ -87,12 +92,17 @@ type TChannelWork = { channel: AlertChannel; due: TDueTarget[] };
 
 type TChannelDispatchResult = {
   channelId: string;
+  channelName: string;
   channelType: string;
   targetIds: string[];
   success: boolean;
   error?: string;
   targetResults?: TChannelTargetResult[];
   skipped?: boolean;
+  failedRecipients?: string[];
+  refusedRecipients?: string[];
+  plainAddresses?: string[];
+  deliveryError?: string;
 };
 
 const sleep = (ms: number) =>
@@ -101,6 +111,23 @@ const sleep = (ms: number) =>
   });
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Unknown error");
+
+const summarizeReportedError = (error: string) => {
+  const isCut = error.length > MAX_REPORTED_ERROR_LENGTH * 2;
+  const scanned = isCut
+    ? error
+        .slice(0, MAX_REPORTED_ERROR_LENGTH * 2)
+        .replace(/"[\s\S]*$/, "")
+        .replace(/\S*$/, "")
+    : error;
+  const redacted = scanned.replace(/(?:"(?:[^"\\]|\\.)*"|[^\s<>"(),;:]+)@[^\s<>"(),;:]+/g, "[address]");
+  return redacted.length > MAX_REPORTED_ERROR_LENGTH || isCut
+    ? `${redacted.slice(0, MAX_REPORTED_ERROR_LENGTH)}...`
+    : redacted;
+};
+
+const joinDistinctErrors = (failures: TChannelSendResult[]) =>
+  [...new Set(failures.map((failure) => failure.error))].join("; ");
 
 const describedPayload = (payload: TAlertPayload, description: string | null): TAlertPayload => {
   const trimmed = description?.trim();
@@ -134,7 +161,7 @@ export class AlertDispatchService implements TAlertDispatchService {
   }
 
   async runDispatchJob({ alertId, scheduledAt }: TAlertDispatchJob): Promise<AlertDispatchOutcome> {
-    const alert = await findLiveAlert(this.alertStore, this.projectsService, alertId);
+    const alert = await findLiveAlert(this.alertStore, this.projectsService, alertId, ReadFrom.Primary);
     if (!alert) {
       this.metrics.recordDispatchOutcome({ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound });
       return AlertDispatchOutcome.AlertNotFound;
@@ -161,7 +188,9 @@ export class AlertDispatchService implements TAlertDispatchService {
     const provider = this.providerFor(alert, "findScheduledTargets");
     if (!provider?.findScheduledTargets) return AlertDispatchOutcome.NoProvider;
 
-    const channels = (await this.alertChannelStore.listByAlertId(alert.id)).filter((channel) => channel.enabled);
+    const channels = (await this.alertChannelStore.listByAlertId(alert.id, { readFrom: ReadFrom.Primary })).filter(
+      (channel) => channel.enabled
+    );
     if (channels.length === 0) return AlertDispatchOutcome.NoChannels;
 
     const since = this.dedupCutoff(provider.dedupWindowHours?.(alert.condition) ?? DEFAULT_DEDUP_WINDOW_HOURS);
@@ -412,7 +441,7 @@ export class AlertDispatchService implements TAlertDispatchService {
     const channelResults = await Promise.all(
       channelWork.map(async ({ channel, due }): Promise<TChannelDispatchResult> => {
         const targetIds = due.map((target) => target.id);
-        const base = { channelId: channel.id, channelType: channel.channelType, targetIds };
+        const base = { channelId: channel.id, channelName: channel.name, channelType: channel.channelType, targetIds };
         const sender = this.senderFor(channel);
         if (!sender) return { ...base, success: false, error: "Unknown channel type" };
 
@@ -446,14 +475,33 @@ export class AlertDispatchService implements TAlertDispatchService {
               );
               return { ...base, success: false, skipped: true };
             }
+            const batches = getRecipientBatches(config, recipients);
             const results = await Promise.all(
-              recipients.map((recipient) =>
-                sendLimit(() => sender.send({ channel: sendTo, config, payload, recipient }))
+              batches.map((batch) =>
+                sendLimit(() => sender.send({ channel: sendTo, config, payload, recipients: batch }))
               )
             );
+            const failedRecipients = batches.flatMap((batch, i) =>
+              results[i].success ? [] : batch.map((recipient) => recipient.email)
+            );
+            const refusedRecipients = results.flatMap((result) =>
+              result.success ? (result.rejectedRecipients ?? []) : []
+            );
+            const undelivered = {
+              ...(failedRecipients.length ? { failedRecipients } : {}),
+              ...(refusedRecipients.length ? { refusedRecipients } : {}),
+              plainAddresses: recipients
+                .filter((recipient) => !recipient.userId)
+                .map((recipient) => recipient.email.toLowerCase())
+            };
             const failures = results.filter((result) => !result.success);
             if (failures.length === results.length) {
-              return { ...base, success: false, error: failures.map((failure) => failure.error).join("; ") };
+              return { ...base, success: false, error: joinDistinctErrors(failures), ...undelivered };
+            }
+            if (refusedRecipients.length > 0) {
+              logger.warn(
+                `Alert ${channel.channelType} channel had recipients refused by the mail server [alertId=${alert.id}] [channelId=${channel.id}] [refused=${refusedRecipients.length}]`
+              );
             }
             if (failures.length > 0) {
               logger.warn(
@@ -462,7 +510,12 @@ export class AlertDispatchService implements TAlertDispatchService {
                   .join("; ")}`
               );
             }
-            return { ...base, success: true };
+            return {
+              ...base,
+              success: true,
+              ...undelivered,
+              ...(failures.length ? { deliveryError: joinDistinctErrors(failures) } : {})
+            };
           }
 
           const result = await sendLimit(() => sender.send({ channel: sendTo, config, payload }));
@@ -504,11 +557,83 @@ export class AlertDispatchService implements TAlertDispatchService {
       })
     );
 
+    if (provider.recordDeliveryFailure) await this.reportDeliveryFailures(alert, provider, dispatched);
+
     if (status === AlertRunStatus.Failed) return AlertDispatchOutcome.DeliveryFailed;
     // A channel that reached only some destinations is recorded as delivered, so a retry would skip it.
     return dispatched.some((result) => !result.success)
       ? AlertDispatchOutcome.DeliveryPartial
       : AlertDispatchOutcome.DeliverySuccess;
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  private async reportDeliveryFailures(
+    alert: Alert,
+    provider: TResourceAlertProvider,
+    dispatched: TChannelDispatchResult[]
+  ): Promise<void> {
+    const emailResults = dispatched.filter((result) => result.channelType === AlertChannelType.Email);
+    const failedChannels = emailResults.filter(
+      (result) =>
+        !result.success || result.error || result.deliveryError || result.failedRecipients || result.refusedRecipients
+    );
+    if (failedChannels.length === 0) return;
+
+    let resourceName: string | null = null;
+    if (alert.resourceId && provider.getResourceNames) {
+      try {
+        const names = await provider.getResourceNames({ orgId: alert.orgId, resourceIds: [alert.resourceId] });
+        resourceName = names.get(alert.resourceId) ?? null;
+      } catch (err) {
+        logger.warn(err, `Failed to look up the resource name for an alert delivery failure [alertId=${alert.id}]`);
+      }
+    }
+
+    const budget = { failed: MAX_REPORTED_ADDRESSES, refused: MAX_REPORTED_ADDRESSES };
+    const listed = (kind: keyof typeof budget, addresses: string[], plainAddresses: Set<string>) => {
+      const kept = addresses.filter((address) => plainAddresses.has(address.toLowerCase())).slice(0, budget[kind]);
+      budget[kind] -= kept.length;
+      return kept;
+    };
+
+    try {
+      const failure: TAlertDeliveryFailure = {
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        alertId: alert.id,
+        name: alert.name,
+        resourceType: alert.resourceType,
+        resourceId: alert.resourceId,
+        resourceName,
+        eventType: alert.eventType,
+        status: emailResults.some((result) => result.success) ? "partial" : "failed",
+        channels: failedChannels.map((result) => {
+          const error = result.error ?? result.deliveryError;
+          const plainAddresses = new Set(result.plainAddresses ?? []);
+          return {
+            channelId: result.channelId,
+            channelName: result.channelName,
+            channelType: result.channelType,
+            ...(error ? { error: summarizeReportedError(error) } : {}),
+            ...(result.failedRecipients?.length
+              ? {
+                  failedRecipients: listed("failed", result.failedRecipients, plainAddresses),
+                  failedRecipientCount: result.failedRecipients.length
+                }
+              : {}),
+            ...(result.refusedRecipients?.length
+              ? {
+                  refusedRecipients: listed("refused", result.refusedRecipients, plainAddresses),
+                  refusedRecipientCount: result.refusedRecipients.length
+                }
+              : {})
+          };
+        })
+      };
+      await provider.recordDeliveryFailure?.(failure);
+    } catch (err) {
+      logger.error(err, `Failed to record an alert delivery failure [alertId=${alert.id}]`);
+    }
   }
 
   // Never fails the run: channels already sent, and throwing on the event path would re-notify.

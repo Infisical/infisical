@@ -9,9 +9,9 @@ import {
   Input,
   TextArea
 } from "@app/components/v3";
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import { TSecretSync } from "@app/hooks/api/secretSyncs";
-import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 import { getSecretSyncDestinationConfig, TSecretSyncForm } from "./schemas";
 

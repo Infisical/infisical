@@ -2,10 +2,10 @@ import { useState } from "react";
 import { PlayIcon } from "lucide-react";
 
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
-import { useProject } from "@app/context";
 import { getInfraStartRunSetupBlocker, useInfraProject } from "@app/hooks/api/infraManager";
 
 import { StartRunDialog } from "./StartRunDialog";
+import { useInfraStackRef } from "./useInfraScope";
 
 const blockedReason = (settings: ReturnType<typeof useInfraProject>["settings"]) => {
   const setupBlocker = getInfraStartRunSetupBlocker(settings);
@@ -15,8 +15,9 @@ const blockedReason = (settings: ReturnType<typeof useInfraProject>["settings"])
 };
 
 export const StartRunButton = ({ variant = "project" }: { variant?: "project" | "outline" }) => {
-  const { projectId } = useProject();
-  const { settings, isPending } = useInfraProject(projectId);
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
+  const { settings, isPending } = useInfraProject(projectId, stackId);
   const [isOpen, setIsOpen] = useState(false);
   const reason = isPending ? null : blockedReason(settings);
 

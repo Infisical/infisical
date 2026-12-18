@@ -41,6 +41,8 @@ type iacProject struct {
 	head       string
 	gateway    *api.ClientWithResponses
 	connection uuid.UUID
+	// The stack the helpers act on. Each project starts with this one.
+	stackID uuid.UUID
 	// The IaC GitHub App installation the project's connection stands for.
 	installation int64
 	appConn      string
@@ -101,12 +103,22 @@ func newIacProjectWith(t *testing.T, tn *harness.Tenant, seeds ...any) *iacProje
 	require.NoError(t, err)
 	require.NotNilf(t, saved.JSON200, "connecting the repository returned %d: %s", saved.StatusCode(), apierr.Body(saved.Body))
 	proj.connection = uuid.MustParse(saved.JSON200.Connection.Id)
+	proj.stackID = proj.newStack(t, map[string]any{"name": "default"})
 	return proj
+}
+
+func (proj *iacProject) newStack(t *testing.T, body map[string]any) uuid.UUID {
+	t.Helper()
+	res, err := proj.tn.Admin.API.CreateIacStackWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		fixturepam.JSONBody(t, body))
+	require.NoError(t, err)
+	require.NotNilf(t, res.JSON200, "creating the stack returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return uuid.MustParse(res.JSON200.Stack.Id)
 }
 
 func (proj *iacProject) startRun(t *testing.T, as *harness.Principal, kind string) (int, []byte, string) {
 	t.Helper()
-	res, err := as.API.CreateIacRunWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+	res, err := as.API.CreateIacRunWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 		fixturepam.JSONBody(t, map[string]any{"kind": kind}))
 	require.NoError(t, err)
 	if res.JSON200 == nil {
@@ -124,7 +136,7 @@ func (proj *iacProject) mustStartRun(t *testing.T, as *harness.Principal, kind s
 
 func (proj *iacProject) runStatus(t *testing.T, runID uuid.UUID) string {
 	t.Helper()
-	res, err := proj.tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, runID)
+	res, err := proj.tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the run returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return string(res.JSON200.Run.Status)
@@ -132,7 +144,7 @@ func (proj *iacProject) runStatus(t *testing.T, runID uuid.UUID) string {
 
 func (proj *iacProject) runCount(t *testing.T) int {
 	t.Helper()
-	res, err := proj.tn.Admin.API.ListIacRunsWithResponse(t.Context(), proj.project.ID, nil)
+	res, err := proj.tn.Admin.API.ListIacRunsWithResponse(t.Context(), proj.project.ID, proj.stackID, nil)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "listing runs returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return int(res.JSON200.TotalCount)
@@ -140,7 +152,7 @@ func (proj *iacProject) runCount(t *testing.T) int {
 
 func (proj *iacProject) stateVersions(t *testing.T) int {
 	t.Helper()
-	res, err := proj.tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, nil)
+	res, err := proj.tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, proj.stackID, nil)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "listing state versions returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return int(res.JSON200.TotalCount)

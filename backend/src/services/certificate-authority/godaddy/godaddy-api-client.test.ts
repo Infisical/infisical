@@ -11,7 +11,10 @@ import { TCreateCertificateRequest } from "./godaddy-certificate-authority-types
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 
-vi.mock("@app/lib/config/request", () => ({ request: { post } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { post }
+}));
 
 const BASE_URL = "https://godaddy.test";
 const ORDER = {} as TCreateCertificateRequest;

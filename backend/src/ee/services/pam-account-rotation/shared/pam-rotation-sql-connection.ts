@@ -1,9 +1,9 @@
 import { Knex } from "knex";
 
+import { SqlClient, TSqlConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { executeWithPotentialGateway } from "@app/services/app-connection/shared/sql";
-import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
 
+import { getPamPlatformConnectionDetails } from "../../pam/pam-gateway-fns";
 import { PAM_ROTATION_APP_MAP, TSqlRotatableType } from "../pam-rotation-fns";
 
 // Must stay well under the per-account rotation lock TTL so a hung query can't let the lock expire mid-rotation.
@@ -26,7 +26,7 @@ export type TPamRotationGatewayDeps = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-// Delegates to executeWithPotentialGateway so rotation reuses the one gateway/SSRF path every other SQL path uses.
+// Reuse SqlClient.execute so rotation goes through the same gateway/SSRF path as everything else.
 export const withPamSqlClient = async <T>(
   input: {
     accountType: TSqlRotatableType;
@@ -56,5 +56,15 @@ export const withPamSqlClient = async <T>(
     gatewayPoolId
   } as TSqlConnectionConfig;
 
-  return executeWithPotentialGateway(config, gatewayConnectionService, operation, gatewayRoutingService);
+  const pamGatewayConnectionService = {
+    getPlatformConnectionDetailsByGatewayId: (
+      details: Parameters<TGatewayConnectionService["getPlatformConnectionDetailsByGatewayId"]>[0]
+    ) => getPamPlatformConnectionDetails(gatewayConnectionService, details),
+    withProxy: gatewayConnectionService.withProxy.bind(gatewayConnectionService)
+  };
+
+  return new SqlClient(config, {
+    gatewayConnectionService: pamGatewayConnectionService,
+    gatewayRoutingService
+  }).execute(operation);
 };

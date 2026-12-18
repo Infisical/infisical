@@ -83,6 +83,15 @@ import {
   PermissionConditionOperators,
   ProjectPermissionApprovalRequestActions
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  ENTIRE_SCOPE_PATH,
+  getAccessDurationLabel,
+  getRequestedSecretPath
+} from "@app/helpers/accessApprovalRequest";
+import {
+  getActionLabelsForSubject,
+  PROJECT_PERMISSION_OBJECT
+} from "@app/helpers/projectRolePermissions";
 import { usePopUp } from "@app/hooks";
 import {
   useCancelAccessRequest,
@@ -109,16 +118,7 @@ import {
   canModifyByGrantConditions,
   getMemberAssignPrivilegesConditions
 } from "@app/lib/fn/permission";
-import {
-  getActionLabelsForSubject,
-  PROJECT_PERMISSION_OBJECT
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
-import {
-  ENTIRE_SCOPE_PATH,
-  getAccessDurationLabel,
-  getRequestedSecretPath
-} from "../AccessApprovalRequest.utils";
 import { AccessRequestScope } from "./AccessRequestScope";
 
 // The four basic CRUD actions render with clean labels rather than the role editor's

@@ -164,14 +164,16 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
       })
     );
 
+    let rejected: string[] = [];
     if (isSmtpOn) {
-      await smtp.sendMail({
+      const info: SMTPTransport.SentMessageInfo = await smtp.sendMail({
         from: cfg.from,
         to: recipients.join(", "),
         subject: subjectLine,
         html: htmlToSend,
         attachments
       });
+      rejected = info.rejected;
     } else {
       logger.info("SMTP is not configured. Outputting it in terminal");
       logger.info({
@@ -181,6 +183,7 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
         html: htmlToSend
       });
     }
+    return { rejected };
   };
 
   const verify = async () => {

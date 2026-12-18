@@ -30,11 +30,7 @@ export class ChannelRecipients {
     const seen = new Set<string>();
     const duplicates = new Set<string>();
     recipients.forEach((recipient) => {
-      const principalId =
-        recipient.principalType === AlertPrincipalType.Email
-          ? recipient.principalId.toLowerCase()
-          : recipient.principalId;
-      const key = `${recipient.principalType}:${principalId}`;
+      const key = ChannelRecipients.keyOf(recipient);
       if (seen.has(key)) duplicates.add(recipient.principalId);
       seen.add(key);
     });
@@ -68,6 +64,14 @@ export class ChannelRecipients {
     if (!rules.allowApprovers && recipients.some((r) => r.principalType === AlertPrincipalType.Approvers)) {
       throw new RuleViolationError({ message: "This alert type doesn't accept approvers as recipients" });
     }
+  }
+
+  static keyOf(recipient: TChannelRecipientRecord): string {
+    const principalId =
+      recipient.principalType === AlertPrincipalType.Email
+        ? recipient.principalId.toLowerCase()
+        : recipient.principalId;
+    return `${recipient.principalType}:${principalId}`;
   }
 
   static restore(recipients: TChannelRecipientRecord[]): ChannelRecipients {

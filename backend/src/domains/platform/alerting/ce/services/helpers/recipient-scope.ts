@@ -1,4 +1,7 @@
-import { TAlertRecipientScope, TResourceAlertProvider } from "../dependencies";
+import { chunkArray } from "@app/lib/fn";
+
+import { MAX_RECIPIENTS_PER_MESSAGE } from "../../models/enums";
+import { TAlertRecipient, TAlertRecipientScope, TResourceAlertProvider } from "../dependencies";
 
 // An org-scoped provider's recipients are checked against the org even on a project alert.
 export const recipientScopeOf = (
@@ -10,3 +13,11 @@ export const recipientScopeOf = (
   allowProjectAdmins: Boolean(provider.recipientPolicy?.allowProjectAdmins),
   allowApprovers: Boolean(provider.findApprovers)
 });
+
+export const getRecipientBatches = (
+  config: Record<string, unknown>,
+  recipients: TAlertRecipient[]
+): TAlertRecipient[][] =>
+  config.sendOneEmailToAllRecipients === true
+    ? chunkArray(recipients, MAX_RECIPIENTS_PER_MESSAGE)
+    : recipients.map((recipient) => [recipient]);
