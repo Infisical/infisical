@@ -41,6 +41,7 @@ import type { ClientSecretData, IdentityAccessToken } from "@app/hooks/api/ident
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useV4Adapter } from "../../data/adapters";
+import { TruncatedValue } from "../../networking/truncated-value";
 import { formatDate } from "../roles";
 import { failed, readableFailure, saved } from "../toast";
 import { RESTRICTED } from "../ui";
@@ -92,12 +93,14 @@ const CreatedSecretDialog = ({
   description,
   label,
   value,
+  companion,
   onClose
 }: {
   title: string;
   description: string;
   label: string;
   value?: string;
+  companion?: { label: string; value: string };
   onClose: () => void;
 }) => (
   <Dialog open={Boolean(value)} onOpenChange={(open) => !open && onClose()}>
@@ -106,9 +109,20 @@ const CreatedSecretDialog = ({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <Field label={label} wide>
-        <Snippet label={label} value={value ?? ""} />
-      </Field>
+      <Stack gap={16}>
+        {companion && (
+          <Field label={companion.label} wide>
+            <Snippet
+              label={companion.label}
+              copyLabel={`Copy ${companion.label.toLowerCase()}`}
+              value={companion.value}
+            />
+          </Field>
+        )}
+        <Field label={label} wide>
+          <Snippet label={label} value={value ?? ""} />
+        </Field>
+      </Stack>
       <DialogFooter>
         <Button variant="primary" onClick={onClose}>
           Done
@@ -200,6 +214,12 @@ const RevokeMenu = ({
   </DropdownMenu>
 );
 
+export const UniversalAuthClientId = ({ identityId }: { identityId: string }) => {
+  const { data } = useV4Adapter("access").useIdentityUniversalAuth(identityId);
+  if (!data?.clientId) return null;
+  return <TruncatedValue value={data.clientId} copyLabel="Copy client ID" />;
+};
+
 export const ClientSecrets = ({
   identityId,
   canCreate,
@@ -212,6 +232,7 @@ export const ClientSecrets = ({
   const access = useV4Adapter("access");
   const { data: secrets = [], isPending } =
     access.useIdentityUniversalAuthClientSecrets(identityId);
+  const { data: universalAuth } = access.useIdentityUniversalAuth(identityId);
   const create = access.useCreateIdentityUniversalAuthClientSecret();
   const revoke = access.useRevokeIdentityUniversalAuthClientSecret();
   const empty = { description: "", ttl: "", numUsesLimit: "" };
@@ -343,9 +364,14 @@ export const ClientSecrets = ({
       </Dialog>
       <CreatedSecretDialog
         title="Client secret created"
-        description="Copy it now. You won't be able to see it again."
+        description="Copy the client secret now. You won't be able to see it again."
         label="Client secret"
         value={created}
+        companion={
+          universalAuth?.clientId
+            ? { label: "Client ID", value: universalAuth.clientId }
+            : undefined
+        }
         onClose={() => setCreated(undefined)}
       />
       <RevokeDialog
