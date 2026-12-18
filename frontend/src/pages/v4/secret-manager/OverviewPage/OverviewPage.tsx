@@ -184,7 +184,13 @@ import { PendingApprovalsBadge } from "./secrets/pending-approvals-badge";
 import { usePlanGateHost } from "./secrets/plan-gates";
 import { ProjectUpgradeState } from "./secrets/project-upgrade";
 import { RequestAccessLine } from "./secrets/request-access-line";
-import { FolderRow, ImportRow, type ImportSource, KindRow } from "./secrets/resource-rows";
+import {
+  DUPLICATE_KEY_REASON,
+  FolderRow,
+  ImportRow,
+  type ImportSource,
+  KindRow
+} from "./secrets/resource-rows";
 import { ConfirmDependentsDialog } from "./secrets/row-actions/confirm-dependents-dialog";
 import { DynamicSecretActions } from "./secrets/row-actions/dynamic-secret-actions";
 import { EditFolderDialog } from "./secrets/row-actions/edit-folder-dialog";
@@ -1644,8 +1650,7 @@ const OverviewPageContent = () => {
             ...resource,
             value: {
               status: "failed" as const,
-              message:
-                "Another secret in this folder has the same key, so this value can't be shown."
+              message: DUPLICATE_KEY_REASON
             }
           }
         : resource;

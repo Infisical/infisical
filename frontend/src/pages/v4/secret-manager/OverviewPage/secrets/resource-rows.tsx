@@ -27,11 +27,14 @@ import {
   ClockIcon,
   FileKeyIcon,
   FolderInputIcon,
+  GitBranchIcon,
   HandshakeIcon,
   ListIcon,
+  LockIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
   UsersIcon,
+  type LucideIcon,
   XIcon
 } from "lucide-react";
 
@@ -903,7 +906,7 @@ const replicationOf = (entry: Of<"import">, count?: number, single = false) => {
   if (entry.replicationRunning)
     return {
       tone: "neutral" as const,
-      icon: RefreshCwIcon,
+      loading: true,
       label: "Syncing",
       reason: `Replicating secrets from ${sourceLabelOf(entry)}.`
     };
@@ -919,16 +922,83 @@ const replicationOf = (entry: Of<"import">, count?: number, single = false) => {
     return {
       tone: "bad" as const,
       icon: TriangleAlertIcon,
-      label: "Failed",
+      label: "Sync failed",
+      short: "Failed",
       reason: `Replication failed ${when}. ${entry.replicationDetails ?? "No reason was recorded."} ${single ? "Resync to try again." : `Resync from the ${environmentLabel(entry.environment)} view.`}`
     };
   return {
     tone: "ok" as const,
     icon: RefreshCwIcon,
     label: "Synced",
+    count,
     reason: `Replicated ${when}.${from}`
   };
 };
+
+type FlagStatus = {
+  tone: "neutral" | "ok" | "warn" | "bad";
+  icon?: LucideIcon;
+  loading?: boolean;
+  label: string;
+  short?: string;
+  reason?: string;
+};
+
+function FlagText({ status }: { status: FlagStatus }) {
+  return (
+    <div className={styles.flagFit}>
+      <StatusText
+        size="sm"
+        tone={status.tone}
+        icon={status.icon}
+        loading={status.loading}
+        reason={status.reason}
+        className={styles.flagStatus}
+        data-label={status.short ? "long" : undefined}
+      >
+        {status.short ? (
+          <>
+            <span className={styles.flagLong}>{status.label}</span>
+            <span className={styles.flagShort}>{status.short}</span>
+          </>
+        ) : (
+          status.label
+        )}
+      </StatusText>
+    </div>
+  );
+}
+
+function CountText({
+  count,
+  reason,
+  status
+}: {
+  count?: number;
+  reason?: string;
+  status?: FlagStatus;
+}) {
+  return (
+    <StatusText
+      size="sm"
+      tone={status?.tone}
+      icon={status?.icon}
+      className={styles.importCount}
+      data-empty={count === 0 || undefined}
+      loading={count === undefined}
+      reason={reason}
+    >
+      {count === undefined ? (
+        ""
+      ) : (
+        <span className={styles.importCountFit}>
+          <span className={styles.importCountNumber}>{count.toLocaleString()}</span>
+          <span>{`\u00a0${count === 1 ? "secret" : "secrets"}`}</span>
+        </span>
+      )}
+    </StatusText>
+  );
+}
 
 export type ImportSource = {
   secrets: (entry: Of<"import">) => Secret[];
@@ -939,17 +1009,18 @@ export type ImportSource = {
 
 function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: ImportSource }) {
   if (!entry) return <StatusCell status="missing" />;
-  const status = (() => {
+  const status = ((): FlagStatus | { count?: number; reason?: string; synced?: FlagStatus } => {
     if (source.missing(entry))
       return {
-        tone: "warn" as const,
+        tone: "warn",
         icon: TriangleAlertIcon,
         label: "Source missing",
+        short: "Missing",
         reason: `${sourceLabelOf(entry)} no longer exists, so this import adds no secrets.`
       };
     if (entry.revoked)
       return {
-        tone: "neutral" as const,
+        tone: "warn",
         icon: BanIcon,
         label: "Revoked",
         reason: `${entry.sourceProjectName ?? "The source project"} revoked access to these secrets.`
@@ -958,13 +1029,18 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
     const names =
       state === "loaded" ? new Set(source.secrets(entry).map((secret) => secret.name)) : undefined;
     const total = names?.size;
-    // The backend counts a replication import from its source folder, which includes secrets still waiting on approval.
-    if (entry.replicated) return replicationOf(entry, total);
+    if (entry.replicated) {
+      const replication = replicationOf(entry, total);
+      return replication.count === undefined
+        ? replication
+        : { count: replication.count, reason: replication.reason, synced: replication };
+    }
     if (state === "failed")
       return {
-        tone: "bad" as const,
+        tone: "bad",
         icon: TriangleAlertIcon,
-        label: "Unavailable",
+        label: "Can\u2019t load",
+        short: "Error",
         reason: "Couldn't load the secrets in this folder."
       };
     const ownKeys = names && source.ownKeys(entry);
@@ -986,29 +1062,15 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
   return (
     <TableCell className={styles.importCell}>
       {"label" in status ? (
-        <StatusText size="sm" tone={status.tone} icon={status.icon} reason={status.reason}>
-          {status.label}
-        </StatusText>
+        <FlagText status={status} />
       ) : (
-        <StatusText
-          size="sm"
-          className={styles.importCount}
-          loading={status.count === undefined}
-          reason={status.reason}
-        >
-          {status.count === undefined ? (
-            ""
-          ) : (
-            <span className={styles.importCountFit}>
-              <span className={styles.importCountNumber}>{status.count.toLocaleString()}</span>
-              <span>{`\u00a0${status.count === 1 ? "secret" : "secrets"}`}</span>
-            </span>
-          )}
-        </StatusText>
+        <CountText count={status.count} reason={status.reason} status={status.synced} />
       )}
     </TableCell>
   );
 }
+
+const IMPORT_OVERRIDE_LABEL = "Overridden";
 
 function ImportedKeyCell({
   entry,
@@ -1026,14 +1088,63 @@ function ImportedKeyCell({
     return <StatusCell status="present" label="Imported into environment" />;
   return (
     <TableCell className={styles.importCell}>
-      <StatusText
-        size="sm"
-        reason={`${environmentLabel(entry.environment)} sets its own ${name}, so this value is not used there.`}
-      >
-        Overridden
-      </StatusText>
+      <FlagText
+        status={{
+          tone: "neutral",
+          icon: GitBranchIcon,
+          label: IMPORT_OVERRIDE_LABEL,
+          reason: `${environmentLabel(entry.environment)} sets its own ${name}, so this value is not used there.`
+        }}
+      />
     </TableCell>
   );
+}
+
+export const DUPLICATE_KEY_REASON =
+  "Another secret in this folder has the same key, so this value can't be shown.";
+
+function ImportedValue({
+  secret,
+  overriddenBy,
+  visible
+}: {
+  secret: Secret;
+  overriddenBy?: string;
+  visible: boolean;
+}) {
+  const blocked = ((): FlagStatus | undefined => {
+    if (overriddenBy)
+      return {
+        tone: "neutral",
+        icon: GitBranchIcon,
+        label: IMPORT_OVERRIDE_LABEL,
+        reason: `Using ${secret.name} from ${overriddenBy}.`
+      };
+    if (secret.value.status === "unreadable")
+      return {
+        tone: "neutral",
+        icon: LockIcon,
+        label: "No access",
+        reason: "You do not have access to view the current value."
+      };
+    if (secret.value.status === "failed")
+      return secret.value.message === DUPLICATE_KEY_REASON
+        ? {
+            tone: "warn",
+            icon: TriangleAlertIcon,
+            label: "Duplicate key",
+            reason: DUPLICATE_KEY_REASON
+          }
+        : {
+            tone: "bad",
+            icon: TriangleAlertIcon,
+            label: "Unavailable",
+            reason: secret.value.message
+          };
+    return undefined;
+  })();
+  if (!blocked) return <SecretValue secret={secret} visible={visible} />;
+  return <FlagText status={blocked} />;
 }
 
 const EMPTY_IMPORT_MESSAGES: Record<ScopeState, string> = {
@@ -1094,11 +1205,15 @@ export function ImportRow({
     if (!entry.replicated) return null;
     const status = replicationOf(entry, undefined, true);
     return (
-      <Tooltip content={status.reason}>
-        <span className={styles.hint} data-tone={status.tone === "bad" ? "bad" : undefined}>
-          <Icon icon={status.icon} label={`Replication ${status.label.toLowerCase()}`} />
-        </span>
-      </Tooltip>
+      <StatusText
+        size="sm"
+        tone={status.tone}
+        icon={status.icon}
+        loading={status.loading}
+        reason={status.reason}
+      >
+        {status.label}
+      </StatusText>
     );
   };
   const importGate = (entry: Of<"import">, action: ProjectPermissionActions, verb: string) =>
@@ -1149,6 +1264,7 @@ export function ImportRow({
     ) : undefined
   };
   const keys = expanded && !first.revoked ? source.secrets(first) : [];
+  const ownKeys = ctx.single && keys.length > 0 ? source.ownKeys(first) : new Set<string>();
   const emptyMessage = keys.length === 0 ? EMPTY_IMPORT_MESSAGES[source.state(first)] : undefined;
   const entryAt = (environment: string) =>
     entries.find((entry) => entry.environment === environment);
@@ -1192,10 +1308,14 @@ export function ImportRow({
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
               {ctx.single && first.revoked && (
                 <span className={styles.push}>
-                  <Badge tone="bad">
-                    <Icon icon={XIcon} />
-                    Secret share revoked
-                  </Badge>
+                  <StatusText
+                    size="sm"
+                    tone="warn"
+                    icon={BanIcon}
+                    reason={`${first.sourceProjectName ?? "The source project"} revoked access to these secrets.`}
+                  >
+                    Revoked
+                  </StatusText>
                 </span>
               )}
               {ctx.single && <TableRowIndicators>{replication(first)}</TableRowIndicators>}
@@ -1233,7 +1353,15 @@ export function ImportRow({
               <span className={styles.truncate}>{secret.name}</span>
             </TableCell>
             <TableCell colSpan={2} className={styles.valueCell}>
-              <SecretValue secret={secret} visible={revealAll} />
+              <ImportedValue
+                secret={secret}
+                overriddenBy={
+                  ownKeys.has(secret.name)
+                    ? `${environmentLabel(first.environment)} ${first.path}`
+                    : undefined
+                }
+                visible={revealAll}
+              />
             </TableCell>
           </TableRow>
         ))}
