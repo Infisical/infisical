@@ -207,7 +207,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
         request: approvedRecord,
         actorId: actor.id,
         comment,
-        followUp: () => type.postApprovalRoutine?.(approvedRecord, actor)
+        followUp: () => type.postApprovalRoutine?.(approvedRecord, actor, this.context.reads)
       });
     }
 

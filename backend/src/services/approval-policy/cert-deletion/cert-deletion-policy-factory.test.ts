@@ -12,6 +12,8 @@ import {
 } from "../approval-policy-enums";
 import { certDeletionApprovalResourceFactory } from "./cert-deletion-policy-factory";
 
+const NO_READS = {} as never;
+
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.example.com" })
 }));
@@ -139,6 +141,7 @@ describe("certDeletionApprovalResourceFactory approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request: request as never,
         decision: ApprovalRequestApprovalDecision.Approved,
         actor: { id: "auditor" } as never,
@@ -266,7 +269,7 @@ describe("certDeletionApprovalResourceFactory.postApprovalRoutine", () => {
     const { deps, resource } = setup();
     const request = { id: "approval-1" } as never;
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, NO_READS);
 
     expect(deps.certificateService.deleteApprovedCertificate).toHaveBeenCalledWith(request);
   });

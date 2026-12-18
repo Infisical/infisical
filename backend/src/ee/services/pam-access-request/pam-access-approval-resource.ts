@@ -18,7 +18,6 @@ import {
   TApprovalApprover,
   TApprovalPolicyView,
   TApprovalReads,
-  TApprovalRequestView,
   TApprovalType,
   TAutoApprovalEvidence
 } from "@app/domains/platform/approvals/ce/module";
@@ -86,18 +85,7 @@ import { TPamAccessRequestData } from "./pam-access-request-types";
 import { buildPamSlackMessage, PamChatEvent } from "./pam-chat-messages";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 
-// Only matchPolicy and canAccess receive TApprovalReads as an argument; the review, request and audit hooks and the
-// PAM-only extras read Approvals data through this.
-export type TPamApprovalReads = Pick<TApprovalReads, "listPolicies" | "findPolicy"> & {
-  listPendingRequests(filter: {
-    type: string;
-    projectId: string;
-    requester: { id: string; isMachineIdentity: boolean };
-  }): Promise<TApprovalRequestView[]>;
-};
-
 type TPamAccessApprovalResourceDep = {
-  approvalReads: TPamApprovalReads;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "find" | "countPendingAccessRequestsInOrgTree">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
@@ -134,7 +122,7 @@ type TBreakGlassSubject = {
 };
 
 export type TPamAccessApprovalType = TApprovalType & {
-  assertBreakGlassEligible: (args: TBreakGlassSubject) => Promise<void>;
+  assertBreakGlassEligible: (reads: Pick<TApprovalReads, "listPolicies">, args: TBreakGlassSubject) => Promise<void>;
   decorateRequests: <T extends { requestData?: unknown }>(requests: T[]) => Promise<(T & TPamRequestDecoration)[]>;
   findActiveFolderMemberships: (
     projectId: string,
@@ -159,7 +147,6 @@ export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
 
 // Everything PAM-specific about its approvals; the lifecycle itself lives in the Approvals domain
 export const pamAccessApprovalResourceFactory = ({
-  approvalReads,
   userGroupMembershipDAL,
   pamAccountDAL,
   pamAccountTemplateDAL,
@@ -391,6 +378,7 @@ export const pamAccessApprovalResourceFactory = ({
   };
 
   const assertCanCreateRequest: THook<"assertCanCreateRequest"> = async ({
+    reads,
     projectId,
     policy,
     requestData,
@@ -492,7 +480,7 @@ export const pamAccessApprovalResourceFactory = ({
     }
 
     // Dedupe per (account, access type), so a session request isn't blocked by a pending credential one.
-    const pending = await approvalReads.listPendingRequests({
+    const pending = await reads.listPendingRequests({
       type: ApprovalPolicyType.PamAccess,
       projectId,
       requester: { id: actor.id, isMachineIdentity: actor.type === ActorType.IDENTITY }
@@ -568,7 +556,7 @@ export const pamAccessApprovalResourceFactory = ({
     };
   };
 
-  const assertCanReview: THook<"assertCanReview"> = async ({ request, decision, actor, userGroupIds }) => {
+  const assertCanReview: THook<"assertCanReview"> = async ({ reads, request, decision, actor, userGroupIds }) => {
     // Self-approval is a conflict of interest and always blocked
     if (decision === ApprovalRequestApprovalDecision.Approved && request.requesterId === actor.id) {
       throw new ForbiddenRequestError({ message: "You cannot approve your own request" });
@@ -588,7 +576,7 @@ export const pamAccessApprovalResourceFactory = ({
 
     if (!folderId) return;
 
-    const currentPolicy = await $findFolderPolicy(approvalReads, request.projectId, folderId);
+    const currentPolicy = await $findFolderPolicy(reads, request.projectId, folderId);
     if (!currentPolicy) {
       throw new ForbiddenRequestError({ message: "Approval policy no longer exists for this folder" });
     }
@@ -659,14 +647,11 @@ export const pamAccessApprovalResourceFactory = ({
     return null;
   };
 
-  const assertBreakGlassEligible = async ({
-    projectId,
-    accountId,
-    folderId,
-    accessType,
-    actor
-  }: TBreakGlassSubject) => {
-    const policy = folderId ? await $findFolderPolicy(approvalReads, projectId, folderId) : null;
+  const assertBreakGlassEligible: TPamAccessApprovalType["assertBreakGlassEligible"] = async (
+    reads,
+    { projectId, accountId, folderId, accessType, actor }
+  ) => {
+    const policy = folderId ? await $findFolderPolicy(reads, projectId, folderId) : null;
     if (!policy) {
       throw new ForbiddenRequestError({ message: "Approval policy no longer exists for this folder" });
     }
@@ -1007,8 +992,8 @@ export const pamAccessApprovalResourceFactory = ({
       : null;
   };
 
-  const isLiveApprover: THook<"isLiveApprover"> = async ({ projectId, scopeId, actor, userGroupIds }) => {
-    const policy = await $findFolderPolicy(approvalReads, projectId, scopeId);
+  const isLiveApprover: THook<"isLiveApprover"> = async ({ reads, projectId, scopeId, actor, userGroupIds }) => {
+    const policy = await $findFolderPolicy(reads, projectId, scopeId);
     if (!policy) return false;
 
     if (!policy.steps.some((step) => $namesActor(step.approvers, actor.id, userGroupIds))) return false;
@@ -1073,6 +1058,7 @@ export const pamAccessApprovalResourceFactory = ({
   };
 
   const buildAuditEvent: THook<"buildAuditEvent"> = async ({
+    reads,
     action,
     request,
     grantId,
@@ -1156,7 +1142,7 @@ export const pamAccessApprovalResourceFactory = ({
 
     if (action !== ApprovalAuditAction.RequestBypassed || !grantId) return null;
 
-    const policy = request.policyId ? await approvalReads.findPolicy(request.policyId) : null;
+    const policy = request.policyId ? await reads.findPolicy(request.policyId) : null;
     const steps = policy?.steps ?? [];
 
     return {

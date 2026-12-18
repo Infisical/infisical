@@ -416,7 +416,11 @@ export type TApprovalType = {
   // After the grant commits, for anything the grant implies outside Approvals' tables. Must not throw.
   afterGrantIssued?(args: { request: TApprovalRequestView; grant: TApprovalGrantView }): Promise<void>;
   // After the approval that completes the request commits. Must never throw: the approval can't be undone.
-  postApprovalRoutine?(request: TApprovalRequestView, actor?: TApprovalActor): Promise<void>;
+  postApprovalRoutine?(
+    request: TApprovalRequestView,
+    actor: TApprovalActor | undefined,
+    reads: TApprovalReads
+  ): Promise<void>;
   // After a rejection or cancellation commits.
   postRejectionRoutine?(request: TApprovalRequestView): Promise<void>;
 
@@ -436,6 +440,7 @@ export type TApprovalType = {
     decision?: string;
   }): Promise<TTelemetryEntry | null>;
   buildAuditEvent?(args: {
+    reads: TApprovalReads;
     action: ApprovalAuditAction;
     request: TApprovalRequestView;
     grantId?: string;
@@ -460,6 +465,7 @@ export type TApprovalType = {
   filterActiveApprovers?(request: TApprovalRequestView, approvers: TApprovalApprover[]): Promise<TApprovalApprover[]>;
 
   isLiveApprover?(args: {
+    reads: TApprovalReads;
     projectId: string;
     scopeId: string;
     actor: TApprovalActor;
@@ -496,6 +502,7 @@ export type TApprovalType = {
     bypassers: TApprovalApprover[];
   }): Promise<void>;
   assertCanCreateRequest?(args: {
+    reads: TApprovalReads;
     projectId: string;
     policy: TApprovalPolicyView;
     requestData: unknown;
@@ -512,6 +519,7 @@ export type TApprovalType = {
   }): Promise<void>;
   // Before the decision's transaction. Under the lock Approvals re-checks only that the step names the approver.
   assertCanReview?(args: {
+    reads: TApprovalReads;
     request: TApprovalRequestView;
     decision: ApprovalRequestApprovalDecision;
     actor: TApprovalActor;

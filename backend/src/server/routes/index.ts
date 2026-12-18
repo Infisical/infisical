@@ -3115,7 +3115,6 @@ export const registerRoutes = async (
     workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     pamPermissionService,
     pamFolderNotificationConfigDAL,
-    approvalReads: domains.approvals.reads,
     userGroupMembershipDAL,
     pamAccountDAL,
     pamAccountTemplateDAL,
@@ -3724,7 +3723,6 @@ export const registerRoutes = async (
   domains.approvals.registerType(
     certRequestApprovalResourceFactory({
       approvalLifecycleService,
-      approvalReads,
       auditLogService,
       certificateApprovalService,
       certificateRequestDAL,

@@ -17,7 +17,7 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
 const ACCOUNT_ID = "6cb4b2fa-1a9f-4b31-9f2d-6f3f5f9d4a11";
 const FOLDER_ID = "9f8e7d6c-5b4a-4938-8271-6a5b4c3d2e33";
 
-const buildResource = (approvalReads: unknown = {}) => pamAccessApprovalResourceFactory({ approvalReads } as never);
+const buildResource = () => pamAccessApprovalResourceFactory({} as never);
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -219,8 +219,7 @@ describe("pam access resource: exact durations", () => {
     pamAccessApprovalResourceFactory({
       pamAccountDAL: { findByIdWithDetails: vi.fn(async () => ({ name: "pg", templatePolicies: capped })) },
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder", emailApproversOnRequest: true })) },
-      pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) },
-      approvalReads: { findPolicy: vi.fn(async () => null) }
+      pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) }
     } as never);
   const request = (duration: string) =>
     ({
@@ -240,6 +239,7 @@ describe("pam access resource: exact durations", () => {
 
   test("records the capped duration in the break-glass audit event", async () => {
     const event = (await build().buildAuditEvent!({
+      reads: { findPolicy: vi.fn(async () => null) },
       action: ApprovalAuditAction.RequestBypassed,
       request: request("7d"),
       grantId: "grant",

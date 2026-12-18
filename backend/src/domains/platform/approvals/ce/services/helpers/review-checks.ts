@@ -21,6 +21,7 @@ export class ReviewChecks {
     ApprovalContext.assertNotScopeNarrowed(args.actor);
     args.step.assertNamesApprover(ApproverIdentity.of(args.actor.id, args.userGroupIds));
     await this.context.findType(args.request.type)?.assertCanReview?.({
+      reads: this.context.reads,
       request: args.request.toJSON(),
       decision: args.decision,
       actor: args.actor,

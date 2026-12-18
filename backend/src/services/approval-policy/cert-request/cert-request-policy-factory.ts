@@ -7,7 +7,6 @@ import {
   ApprovalRequestStatus,
   CertRequestPolicyOperation,
   TApprovalLifecycleService,
-  TApprovalReads,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -55,7 +54,6 @@ import {
 
 type TCertRequestApprovalResourceDep = {
   approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
-  approvalReads: Pick<TApprovalReads, "findPolicy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   certificateApprovalService: TCertificateApprovalService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "findById" | "transitionFromPending">;
@@ -74,7 +72,6 @@ type TCertRequestApprovalResourceDep = {
 
 export const certRequestApprovalResourceFactory = ({
   approvalLifecycleService,
-  approvalReads,
   auditLogService,
   certificateApprovalService,
   certificateRequestDAL,
@@ -235,7 +232,7 @@ export const certRequestApprovalResourceFactory = ({
         }
       : null,
 
-  postApprovalRoutine: async (request) => {
+  postApprovalRoutine: async (request, _actor, reads) => {
     const requestData = request.requestData.requestData as TCertRequestRequestData;
     const {
       certificateRequestId: certReqId,
@@ -313,9 +310,7 @@ export const certRequestApprovalResourceFactory = ({
         // An external-CA renewal still pending returns its order id in certificateId, not a certificate.
         const isIssued = renewed.status === CertificateRequestStatus.ISSUED;
         // The policy only labels the event, so failing to read it mustn't lose the event.
-        const policy = request.policyId
-          ? await approvalReads.findPolicy(request.policyId).catch(() => undefined)
-          : undefined;
+        const policy = request.policyId ? await reads.findPolicy(request.policyId).catch(() => undefined) : undefined;
         await auditLogService.createAuditLog({
           projectId: request.projectId,
           actor: { type: ActorType.PLATFORM, metadata: {} },

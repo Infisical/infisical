@@ -410,9 +410,14 @@ export class ApprovalAccessService implements TApprovalAccessService {
       candidates.map((r) => r.scopeId).filter((id): id is string => Boolean(id))
     )) {
       // eslint-disable-next-line no-await-in-loop
-      if (await type.isLiveApprover({ projectId, scopeId: candidateScopeId, actor, userGroupIds })) {
-        liveScopeIds.add(candidateScopeId);
-      }
+      const isLive = await type.isLiveApprover({
+        reads: this.context.reads,
+        projectId,
+        scopeId: candidateScopeId,
+        actor,
+        userGroupIds
+      });
+      if (isLive) liveScopeIds.add(candidateScopeId);
     }
     return candidates.filter((request) => request.scopeId && liveScopeIds.has(request.scopeId));
   }
@@ -438,7 +443,9 @@ export class ApprovalAccessService implements TApprovalAccessService {
   }
 
   async buildAuditEvent(args: Parameters<TApprovalAccessService["buildAuditEvent"]>[0]) {
-    return (await this.context.type(args.request.type).buildAuditEvent?.(args)) ?? null;
+    return (
+      (await this.context.type(args.request.type).buildAuditEvent?.({ ...args, reads: this.context.reads })) ?? null
+    );
   }
 
   async buildTelemetryEvent(args: Parameters<TApprovalAccessService["buildTelemetryEvent"]>[0]) {

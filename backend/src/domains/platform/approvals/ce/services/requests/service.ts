@@ -246,6 +246,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const storedAutoApproval = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
 
     await type.assertCanCreateRequest?.({
+      reads: this.context.reads,
       projectId,
       policy: matched,
       requestData: input.requestData,
@@ -377,7 +378,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     const record = approved.toJSON();
     if (grant) await type.afterGrantIssued?.({ request: record, grant: grant.toJSON() });
-    await type.postApprovalRoutine?.(record, actor);
+    await type.postApprovalRoutine?.(record, actor, this.context.reads);
     await this.context.notify({
       event: ApprovalNotificationEvent.AutoApproved,
       request: record,
@@ -533,7 +534,13 @@ export class ApprovalRequestService implements TApprovalRequestService {
       isSnapshotApprover &&
       (!type?.isLiveApprover ||
         !record.scopeId ||
-        (await type.isLiveApprover({ projectId: record.projectId, scopeId: record.scopeId, actor, userGroupIds })));
+        (await type.isLiveApprover({
+          reads: this.context.reads,
+          projectId: record.projectId,
+          scopeId: record.scopeId,
+          actor,
+          userGroupIds
+        })));
 
     if (!isRequester && !isApprover) {
       const registeredScope = record.scopeId ? this.context.registry.findScope(record.scopeType) : undefined;
@@ -648,7 +655,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
       if (type?.isLiveApprover) {
         const scopeIds = [...new Set(named.flatMap((request) => (request.scopeId ? [request.scopeId] : [])))];
         const liveness = await Promise.all(
-          scopeIds.map((id) => type.isLiveApprover!({ projectId, scopeId: id, actor, userGroupIds }))
+          scopeIds.map((id) =>
+            type.isLiveApprover!({ reads: this.context.reads, projectId, scopeId: id, actor, userGroupIds })
+          )
         );
         scopeIds.forEach((id, index) => {
           if (liveness[index]) liveScopeIds.add(id);

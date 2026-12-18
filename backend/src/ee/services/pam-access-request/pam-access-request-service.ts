@@ -86,7 +86,7 @@ type TPamAccessRequestServiceFactoryDep = {
     | "getApproverRoster"
   >;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
-  approvalReads: Pick<TApprovalReads, "findPolicy">;
+  approvalReads: Pick<TApprovalReads, "findPolicy" | "listPolicies">;
   pamAccessApprovalResource: TPamAccessApprovalType;
   chatDeliveryService: Pick<TChatDeliveryService, "slackDirectMessageReadiness" | "findSlackUserByEmail">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
@@ -501,7 +501,7 @@ export const pamAccessRequestServiceFactory = ({
 
     const accessType = requestData.requestData.accessType ?? PamAccessType.Session;
 
-    await pamAccessApprovalResource.assertBreakGlassEligible({
+    await pamAccessApprovalResource.assertBreakGlassEligible(approvalReads, {
       projectId,
       accountId,
       folderId,
@@ -578,7 +578,7 @@ export const pamAccessRequestServiceFactory = ({
     }
 
     if (breakGlass) {
-      await pamAccessApprovalResource.assertBreakGlassEligible({
+      await pamAccessApprovalResource.assertBreakGlassEligible(approvalReads, {
         projectId,
         accountId: account.id,
         folderId: account.folderId,

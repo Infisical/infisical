@@ -15,6 +15,8 @@ import {
 } from "../approval-policy-enums";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation-policy-factory";
 
+const NO_READS = {} as never;
+
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.example.com" })
 }));
@@ -316,6 +318,7 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
     expect(undecidable).toBe(false);
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request: {
           projectId: "project",
           scopeType: ApprovalPolicyScope.PkiApplication,
@@ -475,7 +478,7 @@ describe("certRevocationApprovalResourceFactory.postApprovalRoutine", () => {
     const { deps, resource } = setup([]);
     const request = { id: "approval-1", requestData: { requestData: { certificateId: "cert-1" } } } as never;
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, NO_READS);
 
     expect(deps.certificateService.revokeApprovedCertificate).toHaveBeenCalledWith(request);
   });
@@ -592,7 +595,14 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { deps, resource } = setup([], [directMember]);
 
     await expect(
-      resource.assertCanReview!({ request, decision, actor, userGroupIds: new Set(), stepApprovers: namedUser })
+      resource.assertCanReview!({
+        reads: NO_READS,
+        request,
+        decision,
+        actor,
+        userGroupIds: new Set(),
+        stepApprovers: namedUser
+      })
     ).resolves.toBeUndefined();
     expect(deps.membershipDAL.find).toHaveBeenLastCalledWith(
       expect.objectContaining({ scopeProjectId: "project", scopeResourceId: applicationId }),
@@ -605,6 +615,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -619,6 +630,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -633,6 +645,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -646,7 +659,14 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { resource } = setup([], [{ ...directMember, isActive: false }]);
 
     await expect(
-      resource.assertCanReview!({ request, decision, actor, userGroupIds: new Set(), stepApprovers: namedUser })
+      resource.assertCanReview!({
+        reads: NO_READS,
+        request,
+        decision,
+        actor,
+        userGroupIds: new Set(),
+        stepApprovers: namedUser
+      })
     ).rejects.toBeInstanceOf(ForbiddenRequestError);
   });
 
@@ -660,6 +680,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -676,7 +697,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { deps, resource } = setup([], [directMember]);
 
     await expect(
-      resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+      resource.isLiveApprover!({
+        reads: NO_READS,
+        projectId: "project",
+        scopeId: applicationId,
+        actor,
+        userGroupIds: new Set()
+      })
     ).resolves.toBe(true);
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
   });
@@ -685,7 +712,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { resource } = setup([], [otherMember]);
 
     await expect(
-      resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+      resource.isLiveApprover!({
+        reads: NO_READS,
+        projectId: "project",
+        scopeId: applicationId,
+        actor,
+        userGroupIds: new Set()
+      })
     ).resolves.toBe(false);
   });
 
@@ -699,6 +732,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
         await expect(
           resource.assertCanReview!({
+            reads: NO_READS,
             request,
             decision: auditorDecision,
             actor,
@@ -714,6 +748,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -728,6 +763,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -741,7 +777,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
       const { resource } = setup([], [demoted]);
 
       await expect(
-        resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+        resource.isLiveApprover!({
+          reads: NO_READS,
+          projectId: "project",
+          scopeId: applicationId,
+          actor,
+          userGroupIds: new Set()
+        })
       ).resolves.toBe(false);
     });
   });
