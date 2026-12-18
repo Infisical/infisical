@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical/cipher/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +10,7 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
 import { Text } from "@infisical/cipher/ui/text";
@@ -204,19 +204,13 @@ export const ChangeRoleDialog = ({
   );
 };
 
-// Prototype: on a person's or machine identity's page, their one Agent Vault role and the way to change it,
-// in place of the generic roles table (Agent Vault has exactly one role per member, admin or member).
-export const AgentVaultRoleCard = ({
-  projectId,
-  actorType,
-  matches,
-  selfReason
-}: {
-  projectId: string;
-  actorType: AgentVaultMemberType.User | AgentVaultMemberType.MachineIdentity;
-  matches: (member: TAgentVaultProductMember) => boolean;
-  selfReason?: string;
-}) => {
+// Prototype: on a person's or machine identity's page, their one Agent Vault role (admin or member) and the
+// dialog that changes it, shared by the Details row's pencil and the page's Options menu.
+export const useAgentVaultRole = (
+  projectId: string,
+  actorType: AgentVaultMemberType.User | AgentVaultMemberType.MachineIdentity,
+  matches: (member: TAgentVaultProductMember) => boolean
+) => {
   const { data } = useV4Adapter("agentVault").useMembers(projectId, {
     actorType,
     limit: 100,
@@ -224,29 +218,38 @@ export const AgentVaultRoleCard = ({
   });
   const member = (data?.members as TAgentVaultProductMember[] | undefined)?.find(matches);
   const [editing, setEditing] = useState(false);
-  return (
-    <Card variant="framed">
-      <CardHeader>
-        <CardTitle>Role</CardTitle>
-        <CardAction>
-          <Button
-            variant="outline"
-            size="sm"
-            disabledReason={selfReason ?? (member ? undefined : "Not a member of this project")}
-            onClick={() => setEditing(true)}
-          >
-            Change role
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        {member ? <ProductRoleBadge role={member.role} /> : <Text muted>-</Text>}
-      </CardContent>
+  return {
+    member,
+    edit: () => setEditing(true),
+    dialog: (
       <ChangeRoleDialog
         projectId={projectId}
         member={editing ? member : undefined}
         onOpenChange={(open) => !open && setEditing(false)}
       />
-    </Card>
-  );
+    )
+  };
 };
+
+export const RoleValue = ({
+  role,
+  onEdit,
+  disabledReason
+}: {
+  role?: string;
+  onEdit: () => void;
+  disabledReason?: string;
+}) => (
+  <Inline gap={4} align="center" wrap={false}>
+    {role ? <ProductRoleBadge role={role} /> : <Text muted>-</Text>}
+    <Button
+      variant="ghost"
+      size="sm"
+      iconOnly
+      icon="pencil"
+      aria-label="Change role"
+      disabledReason={disabledReason ?? (role ? undefined : "Not a member of this project")}
+      onClick={onEdit}
+    />
+  </Inline>
+);

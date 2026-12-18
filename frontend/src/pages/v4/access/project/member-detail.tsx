@@ -32,7 +32,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { PageLoader } from "../../shell/project-gate";
 import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
-import { AgentVaultRoleCard } from "../product/agent-vault/shared";
+import { RoleValue, useAgentVaultRole } from "../product/agent-vault/shared";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -56,6 +56,11 @@ export const ProjectMemberDetail = () => {
   const session = useV4Session();
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const query = access.useProjectUser(projectId, membershipId, scope.projectType);
+  const agentVaultRole = useAgentVaultRole(
+    projectId,
+    AgentVaultMemberType.User,
+    (entry) => entry.type === AgentVaultMemberType.User && entry.email === query.data?.user.email
+  );
   const removeUsers = access.useRemoveProjectUsers();
   const [removing, setRemoving] = useState(false);
   const [assuming, setAssuming] = useState<AssumeTarget>();
@@ -169,6 +174,12 @@ export const ProjectMemberDetail = () => {
                       Assume privileges
                     </DropdownMenuItem>
                   )}
+                  {isAgentVault && (
+                    <DropdownMenuItem onSelect={agentVaultRole.edit}>
+                      <Icon name="pencil" />
+                      Change role
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
@@ -187,7 +198,6 @@ export const ProjectMemberDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <Stack gap={16}>
           <Card variant="framed">
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -206,23 +216,25 @@ export const ProjectMemberDetail = () => {
                   ],
                   ["Email", <CopyValue key="email" value={user.email} label="Copy user email" />],
                   ...(user.username !== user.email ? ([["Username", user.username]] as const) : []),
+                  // Prototype: Agent Vault has one role per member, changed right where it's shown.
+                  ...(isAgentVault
+                    ? ([
+                        [
+                          "Role",
+                          <RoleValue
+                            key="role"
+                            role={agentVaultRole.member?.role}
+                            onEdit={agentVaultRole.edit}
+                            disabledReason={isSelf ? "You cannot change your own role" : undefined}
+                          />
+                        ]
+                      ] as const)
+                    : []),
                   [`Joined ${accessNoun(scope.projectType)}`, formatDate(member.createdAt)]
                 ]}
               />
             </CardContent>
           </Card>
-          {/* Prototype: Agent Vault has one role per member, so it sits here with a way to change it. */}
-          {isAgentVault && (
-            <AgentVaultRoleCard
-              projectId={projectId}
-              actorType={AgentVaultMemberType.User}
-              matches={(entry) =>
-                entry.type === AgentVaultMemberType.User && entry.email === user.email
-              }
-              selfReason={isSelf ? "You cannot change your own role" : undefined}
-            />
-          )}
-          </Stack>
         }
       >
         <Stack gap={24}>
@@ -253,6 +265,7 @@ export const ProjectMemberDetail = () => {
           />
         </Stack>
       </DetailLayout>
+      {isAgentVault && agentVaultRole.dialog}
       <RemoveMemberDialog
         name={removing ? name : undefined}
         onOpenChange={(next) => !next && setRemoving(false)}

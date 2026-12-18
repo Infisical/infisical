@@ -50,7 +50,7 @@ import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
-import { AgentVaultRoleCard } from "../product/agent-vault/shared";
+import { RoleValue, useAgentVaultRole } from "../product/agent-vault/shared";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgPermission, useProjectPermission } from "../permissions";
@@ -262,11 +262,13 @@ const EditIdentityDialog = ({
 const DetailsCard = ({
   membership,
   canEdit,
-  onEdit
+  onEdit,
+  extraRows = []
 }: {
   membership: ProjectIdentityMembership;
   canEdit: boolean;
   onEdit: () => void;
+  extraRows?: [string, ReactNode][];
 }) => {
   const scope = useProjectScope();
   const { identity } = membership;
@@ -313,6 +315,7 @@ const DetailsCard = ({
               <Muted key="metadata">-</Muted>
             )
           ],
+          ...extraRows,
           [
             isOrgIdentity ? `Joined ${accessNoun(scope.projectType)}` : "Created",
             formatDateTime(membership.createdAt)
@@ -424,6 +427,11 @@ export const ProjectIdentityDetail = () => {
     identityId,
     scope.projectType
   );
+  const agentVaultRole = useAgentVaultRole(
+    projectId,
+    AgentVaultMemberType.MachineIdentity,
+    (entry) => entry.id === identityId
+  );
   const [editing, setEditing] = useState(false);
   const [assuming, setAssuming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -499,6 +507,12 @@ export const ProjectIdentityDetail = () => {
                   <Icon name="user" />
                   Assume privileges
                 </DropdownMenuItem>
+                {scope.projectType === ProjectType.AgentVault && (
+                  <DropdownMenuItem onSelect={agentVaultRole.edit}>
+                    <Icon name="pencil" />
+                    Change role
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -520,17 +534,26 @@ export const ProjectIdentityDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <Stack gap={16}>
-            <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
-            {/* Prototype: Agent Vault has one role per member, so it sits here with a way to change it. */}
-            {scope.projectType === ProjectType.AgentVault && (
-              <AgentVaultRoleCard
-                projectId={projectId}
-                actorType={AgentVaultMemberType.MachineIdentity}
-                matches={(entry) => entry.id === identity.id}
-              />
-            )}
-          </Stack>
+          <DetailsCard
+            membership={membership}
+            canEdit={canEdit}
+            onEdit={() => setEditing(true)}
+            // Prototype: Agent Vault has one role per member, changed right where it's shown.
+            extraRows={
+              scope.projectType === ProjectType.AgentVault
+                ? [
+                    [
+                      "Role",
+                      <RoleValue
+                        key="role"
+                        role={agentVaultRole.member?.role}
+                        onEdit={agentVaultRole.edit}
+                      />
+                    ]
+                  ]
+                : []
+            }
+          />
         }
       >
         <Stack gap={24}>
@@ -564,6 +587,7 @@ export const ProjectIdentityDetail = () => {
           />
         </Stack>
       </DetailLayout>
+      {scope.projectType === ProjectType.AgentVault && agentVaultRole.dialog}
       {editing && (
         <EditIdentityDialog
           projectId={projectId}
