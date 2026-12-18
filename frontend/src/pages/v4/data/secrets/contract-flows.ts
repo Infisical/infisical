@@ -128,6 +128,7 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
     useCreateSharedSecret: V4Mutation<TCreateSharedSecretRequest, TCreatedSharedSecret>;
     useCreateReminder: SecretScopedMutation<CreateReminderDTO, Reminder>;
     useDeleteReminder: SecretScopedMutation<DeleteReminderDTO, Reminder>;
+    useAddReminderIfAbsent: () => (dto: CreateReminderDTO) => Promise<"created" | "exists">;
     useProjectFolders: (projectId: string) => V4QueryResult<TProjectEnvironmentsFolders>;
     useSecretsAt: (
       dto: TGetProjectSecretsDTO & { options?: { enabled?: boolean } }

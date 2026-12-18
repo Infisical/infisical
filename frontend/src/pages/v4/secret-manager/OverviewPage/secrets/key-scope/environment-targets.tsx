@@ -53,6 +53,7 @@ export function KeyEnvironmentTargets({
   value,
   details,
   detailLabel,
+  showReview = true,
   onChange
 }: {
   name: string;
@@ -62,6 +63,7 @@ export function KeyEnvironmentTargets({
   value: readonly string[];
   details?: Record<string, ReactNode>;
   detailLabel?: string;
+  showReview?: boolean;
   onChange: (value: string[]) => void;
 }) {
   const eligible = eligibleTargets(targets);
@@ -148,7 +150,7 @@ export function KeyEnvironmentTargets({
                     </TableCell>
                   )}
                   <TableCell className={styles.state}>
-                    {!block && (
+                    {!block && showReview && (
                       <ReviewBadge
                         projectId={projectId}
                         environment={environment.value}

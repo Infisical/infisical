@@ -1,3 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
+
 import {
   useGetFoldersMoveDestinationEligibility,
   useGetFoldersMoveEligibility
@@ -19,7 +22,12 @@ import {
 import { useGetDynamicSecretLeases } from "@app/hooks/api/dynamicSecretLease/queries";
 import { useDeleteWsEnvironment } from "@app/hooks/api/projects/queries";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
-import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders/queries";
+import {
+  createReminderIfAbsent,
+  reminderKeys,
+  useCreateReminder,
+  useDeleteReminder
+} from "@app/hooks/api/reminders/queries";
 import {
   useListProjectEnvironmentsFolders,
   useMoveFolder
@@ -47,6 +55,7 @@ import {
   useGetSecretVersionValue
 } from "@app/hooks/api/secrets/queries";
 import { useCreateSharedSecret } from "@app/hooks/api/secretSharing/mutations";
+import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { withMutationMeta } from "../contract";
 import type { SecretsFlowsAdapter } from "./contract-flows";
@@ -76,6 +85,24 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useCreateSharedSecret,
   useCreateReminder,
   useDeleteReminder,
+  useAddReminderIfAbsent: () => {
+    const queryClient = useQueryClient();
+    return async (dto) => {
+      try {
+        await createReminderIfAbsent(dto);
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.data?.error === ApiErrorTypes.ConflictError)
+          return "exists";
+        if (isAxiosError(error) && error.response?.data?.error === "Not Found")
+          throw new Error(
+            "This server can't add reminders across environments yet. Try again later."
+          );
+        throw error;
+      }
+      await queryClient.invalidateQueries({ queryKey: reminderKeys.getReminder(dto.secretId) });
+      return "created";
+    };
+  },
   useProjectFolders: useListProjectEnvironmentsFolders,
   useSecretsAt: useGetProjectSecrets,
   useSecretsBelow: useGetProjectSecretsBelow,

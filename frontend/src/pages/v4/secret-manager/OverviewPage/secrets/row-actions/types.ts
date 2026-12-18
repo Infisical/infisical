@@ -29,7 +29,7 @@ export type TargetUpdate = {
 
 export type TargetOutcome = {
   environment: string;
-  status: "written" | "held" | "failed";
+  status: "written" | "held" | "skipped" | "failed";
   error?: string;
 };
 

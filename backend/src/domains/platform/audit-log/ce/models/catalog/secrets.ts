@@ -402,6 +402,7 @@ export interface SecretReminderCreateEvent {
   type: EventType.CREATE_SECRET_REMINDER;
   metadata: {
     secretId: string;
+    secretName?: string;
     message?: string | null;
     repeatDays?: number | null;
     nextReminderDate?: string | null;

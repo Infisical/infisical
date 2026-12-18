@@ -67,3 +67,8 @@ export const useGetReminder = (secretId: string) => {
     enabled: Boolean(secretId)
   });
 };
+
+export const createReminderIfAbsent = async (dto: CreateReminderDTO) => {
+  const { data } = await apiRequest.post<{ reminder: Reminder }>("/api/v1/reminders/secrets", dto);
+  return data.reminder;
+};

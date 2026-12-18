@@ -425,7 +425,7 @@ const toReminderForm = (projectId: string, reminder?: SecretReminder, alert?: TA
     ? alert.channels.map((channel) => toDraftChannel(toChannelForm(channel)))
     : [reminder ? { ...everyoneEmail(projectId), recipients: [] } : everyoneEmail(projectId)]
 });
-type TReminderForm = ReturnType<typeof toReminderForm>;
+export type TReminderForm = ReturnType<typeof toReminderForm>;
 
 const comparable = (form: TReminderForm) =>
   JSON.stringify(form, (key, value: unknown) => (key === "uid" ? undefined : value));
@@ -446,6 +446,45 @@ const scheduleIssues = (form: TReminderForm) => {
   else if (form.fromDate <= new Date()) issues.fromDate = "Start date must be in the future";
   return issues;
 };
+
+export function useReminderDraft(projectId: string, reminder?: SecretReminder, alert?: TAlert) {
+  const initial = toReminderForm(projectId, reminder, alert);
+  const [draft, setDraft] = useState<TReminderForm>();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [channelErrors, setChannelErrors] = useState<TFieldErrors>({});
+  const form = draft ?? initial;
+  return {
+    form,
+    errors,
+    channelErrors,
+    setChannelErrors,
+    dirty: draft !== undefined && comparable(draft) !== comparable(initial),
+    patch: (value: Partial<TReminderForm>) => {
+      setDraft((current) => ({ ...(current ?? initial), ...value }));
+      setErrors({});
+    },
+    validate: () => {
+      const issues = scheduleIssues(form);
+      if (!form.channels.length) issues.channels = "At least one channel is required";
+      const nextChannelErrors = validateChannels(form.channels);
+      setErrors(issues);
+      setChannelErrors(nextChannelErrors);
+      return !Object.keys(issues).length && !Object.keys(nextChannelErrors).length;
+    },
+    toInput: () => {
+      const schedule: Omit<SecretReminder, "id" | "recipients"> = {
+        ...(form.type === RECURRING
+          ? { repeatDays: form.repeatDays ?? undefined, fromDate: form.fromDate?.toISOString() }
+          : { nextReminderDate: form.nextReminderDate?.toISOString() }),
+        message: form.message
+      };
+      return {
+        schedule,
+        channels: form.channels.map((channel) => toChannelInput(channelFormSchema.parse(channel)))
+      };
+    }
+  };
+}
 
 function ScheduleFields({
   form,
@@ -535,7 +574,7 @@ function ScheduleFields({
   );
 }
 
-function ReminderFields({
+export function ReminderFields({
   secretId,
   projectId,
   canEdit,
@@ -645,13 +684,9 @@ export function ReminderSheet({
   const orgUsers = adapter.useReminderMembers(orgId);
   const isLoading = Boolean(reminder) && !alerts.data;
   const alert = alerts.data?.[0];
-  const initial = toReminderForm(projectId, reminder, alert);
-  const [draft, setDraft] = useState<TReminderForm>();
+  const draft = useReminderDraft(projectId, reminder, alert);
+  const { form, dirty } = draft;
   const [pending, setPending] = useState<"save" | "delete">();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [channelErrors, setChannelErrors] = useState<TFieldErrors>({});
-  const form = draft ?? initial;
-  const dirty = draft !== undefined && comparable(draft) !== comparable(initial);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty: dirty,
     onDiscard: () => onOpenChange(false)
@@ -664,29 +699,10 @@ export function ReminderSheet({
       setPending(undefined);
     }
   };
-  const validate = () => {
-    const issues = scheduleIssues(form);
-    if (!form.channels.length) issues.channels = "At least one channel is required";
-    const nextChannelErrors = validateChannels(form.channels);
-    setErrors(issues);
-    setChannelErrors(nextChannelErrors);
-    return !Object.keys(issues).length && !Object.keys(nextChannelErrors).length;
-  };
   const save = async () => {
+    const { schedule, channels } = draft.toInput();
     await run("save", () =>
-      onSave(
-        {
-          ...(form.type === RECURRING
-            ? {
-                repeatDays: form.repeatDays ?? undefined,
-                fromDate: form.fromDate?.toISOString()
-              }
-            : { nextReminderDate: form.nextReminderDate?.toISOString() }),
-          message: form.message,
-          recipients: reminder?.recipients ?? []
-        },
-        form.channels.map((channel) => toChannelInput(channelFormSchema.parse(channel)))
-      )
+      onSave({ ...schedule, recipients: reminder?.recipients ?? [] }, channels)
     );
     return false;
   };
@@ -698,14 +714,11 @@ export function ReminderSheet({
       alert={alert}
       members={toMemberEmails(orgUsers.data)}
       form={form}
-      errors={errors}
-      channelErrors={channelErrors}
+      errors={draft.errors}
+      channelErrors={draft.channelErrors}
       hasNoRecipients={Boolean(reminder) && !alert}
-      onPatch={(value) => {
-        setDraft((current) => ({ ...(current ?? initial), ...value }));
-        setErrors({});
-      }}
-      onChannelErrorsChange={setChannelErrors}
+      onPatch={draft.patch}
+      onChannelErrorsChange={draft.setChannelErrors}
     />
   );
   if (isLoading && alerts.error)
@@ -764,7 +777,7 @@ export function ReminderSheet({
               pending,
               dirty
             }),
-            validate,
+            validate: draft.validate,
             content
           }
         ]}
