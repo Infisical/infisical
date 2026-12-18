@@ -17,6 +17,7 @@ import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { OrgAiAccess } from "@app/services/ai/ai-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SanitizedSessionSchema = PamSessionsSchema.pick({
@@ -567,6 +568,7 @@ export const registerPamWebAccessRouter = async (
             maxSessionDurationMs: z.number().optional(),
             selectedHost: z.string().nullable().optional(),
             grantId: z.string().uuid().nullable().optional(),
+            aiAccess: z.nativeEnum(OrgAiAccess).optional(),
             auditLogInfo: z.object({
               ipAddress: z.string().optional(),
               userAgent: z.string().optional(),
@@ -612,6 +614,7 @@ export const registerPamWebAccessRouter = async (
           maxSessionDurationMs: payload.maxSessionDurationMs,
           selectedHost: payload.selectedHost,
           grantId: payload.grantId,
+          aiAccess: payload.aiAccess,
           preAuthMessages,
           preAuthHandler
         });

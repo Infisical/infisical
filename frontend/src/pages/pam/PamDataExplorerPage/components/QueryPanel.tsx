@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/gene
 import { cn } from "@app/components/v3/utils";
 
 import {
+  aiEditorPayload,
   AI_ERROR_MAX_LENGTH,
   type FieldInfo,
   type GenerateSqlRequest,
@@ -46,6 +47,7 @@ export type GeneratedSql = { sql: string; explanation?: string };
 
 export type AiQueryAssist = {
   isAvailable: boolean;
+  hasNoAccess?: boolean;
   generateSql: (request: GenerateSqlRequest) => {
     promise: Promise<GeneratedSql>;
     cancel: () => void;
@@ -186,8 +188,7 @@ export function QueryPanel({
       {
         mode: SqlGenerationMode.Generate,
         prompt: text,
-        editorText: prompt.range.doc,
-        selection: prompt.range.text || undefined
+        ...aiEditorPayload(SqlGenerationMode.Generate, prompt.range.doc, prompt.range.text)
       },
       prompt.range,
       setPromptError,
@@ -222,8 +223,7 @@ export function QueryPanel({
       {
         mode: SqlGenerationMode.Fix,
         prompt: "",
-        editorText: range.doc,
-        selection: range.text,
+        ...aiEditorPayload(SqlGenerationMode.Fix, range.doc, range.text),
         error: { message: error.slice(0, AI_ERROR_MAX_LENGTH) }
       },
       range,
@@ -323,6 +323,7 @@ export function QueryPanel({
         onAskAi={aiAssist ? openPrompt : undefined}
         isAskAiDisabled={Boolean(generation) || Boolean(review)}
         isAiAvailable={aiAssist?.isAvailable}
+        hasNoAiAccess={aiAssist?.hasNoAccess}
         isAiSetupOpen={isAiSetupOpen}
         onAiSetupOpenChange={setIsAiSetupOpen}
       />

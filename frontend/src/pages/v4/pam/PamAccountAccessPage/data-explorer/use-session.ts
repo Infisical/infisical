@@ -14,6 +14,7 @@ import type {
   TableDetail,
   TableInfo
 } from "./protocol";
+import { AI_REQUEST_TOO_LARGE_MESSAGE, AiQueryAssistAccess, isAiRequestTooLarge } from "./protocol";
 
 type PendingRequest = {
   resolve: (message: DataExplorerServerMessage) => void;
@@ -55,6 +56,7 @@ export const useDataExplorerSession = ({
   const [error, setError] = useState<string | null>(null);
   const [mfa, setMfa] = useState<MfaState | null>(null);
   const [isAiAvailable, setIsAiAvailable] = useState(false);
+  const [hasNoAiAccess, setHasNoAiAccess] = useState(false);
 
   const channelRef = useRef<TWebAccessChannel | null>(null);
   const pendingRef = useRef(new Map<string, PendingRequest>());
@@ -102,6 +104,7 @@ export const useDataExplorerSession = ({
         setIsConnected(true);
         setIsConnecting(false);
         setIsAiAvailable(Boolean(message.aiQueryAssist));
+        setHasNoAiAccess(message.aiQueryAssistAccess === AiQueryAssistAccess.NoAccess);
         readyRef.current?.resolve();
         if (hasConnectedRef.current) callbacksRef.current.onReconnected();
         hasConnectedRef.current = true;
@@ -312,6 +315,11 @@ export const useDataExplorerSession = ({
 
   const generateSql = useCallback(
     (request: GenerateSqlRequest) => {
+      if (isAiRequestTooLarge(request))
+        return {
+          promise: Promise.reject(new Error(AI_REQUEST_TOO_LARGE_MESSAGE)),
+          cancel: () => {}
+        };
       const id = crypto.randomUUID();
       const promise = send<Reply<"generated-sql">>(
         { type: "generate-sql", ...request },
@@ -363,6 +371,7 @@ export const useDataExplorerSession = ({
     executeQuery,
     cancelQuery,
     isAiAvailable,
+    hasNoAiAccess,
     generateSql
   };
 };

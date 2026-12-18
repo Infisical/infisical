@@ -104,6 +104,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     executeQuery,
     cancelQuery,
     isAiQueryAssistAvailable,
+    hasNoAiAccess,
     generateSql
   } = useDataExplorerSession({
     accountId,
@@ -152,6 +153,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     .map((t) => (t.kind === "browse" ? t.table : undefined))[0];
   const aiAssist: AiQueryAssist = {
     isAvailable: isAiQueryAssistAvailable,
+    hasNoAccess: hasNoAiAccess,
     generateSql,
     schema: selectedSchema || undefined,
     table: lastBrowsedTable

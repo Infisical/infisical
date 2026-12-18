@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import type { TAiLookupTool, TAiStructuredOutputTool } from "@app/services/ai/ai-structured-output-fns";
+import { OrgAiAccess } from "@app/services/ai/ai-types";
 
 export enum SessionEndReason {
   SessionCompleted = "Session duration complete",
@@ -29,7 +30,8 @@ export const WebSocketServerMessageSchema = z.discriminatedUnion("type", [
     type: z.enum([TerminalServerMessageType.Ready, TerminalServerMessageType.Output]),
     data: z.string(),
     prompt: z.string().default(""),
-    aiQueryAssist: z.boolean().optional()
+    aiQueryAssist: z.boolean().optional(),
+    aiQueryAssistAccess: z.nativeEnum(OrgAiAccess).optional()
   }),
   z.object({
     type: z.literal(TerminalServerMessageType.SessionEnd),
@@ -58,7 +60,7 @@ export type TSessionContext = {
   onCleanup: () => void;
   earlyMessages: TEarlyBufferedMsg[];
   releaseEarlyBuffer: () => void;
-  isAiAvailable: () => Promise<boolean>;
+  getAiAccess: () => Promise<OrgAiAccess>;
   generateStructuredOutput: <T extends z.AnyZodObject>(args: {
     system: string;
     prompt: string;

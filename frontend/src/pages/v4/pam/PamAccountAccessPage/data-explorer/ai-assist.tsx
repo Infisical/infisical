@@ -118,17 +118,20 @@ export const AiPromptPopover = ({
 };
 
 export const AiSetupPopover = ({
+  hasNoAccess,
   open,
   onOpenChange,
   children
 }: {
+  hasNoAccess?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) => {
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
-  const canEditSettings = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
+  const canEditSettings =
+    !hasNoAccess && permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -137,9 +140,12 @@ export const AiSetupPopover = ({
         <PopoverTitle>Write SQL with AI</PopoverTitle>
         <PopoverDescription>
           Describe a query, and your organization&apos;s AI model writes it in the editor.
-          {canEditSettings
-            ? " Set up a model in Organization Settings, then reopen this session."
-            : " Ask an organization admin to set up an AI model in Organization Settings."}
+          {hasNoAccess &&
+            " You don't have access to your organization's AI connection. Ask an organization admin for access."}
+          {!hasNoAccess &&
+            (canEditSettings
+              ? " Set up a model in Organization Settings, then reopen this session."
+              : " Ask an organization admin to set up an AI model in Organization Settings.")}
         </PopoverDescription>
         {canEditSettings && (
           <Button variant="outline" size="sm" icon="external" asChild>

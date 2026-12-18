@@ -58,3 +58,9 @@ export type TAiRequestContext = {
   details: unknown;
   inputs: { label: string; value: string; connectionName: string | null }[];
 };
+
+export enum OrgAiAccess {
+  Allowed = "allowed",
+  NoModel = "no-model",
+  NoAccess = "no-access"
+}

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { defineAiLookup } from "@app/services/ai/ai-structured-output-fns";
+import { OrgAiAccess } from "@app/services/ai/ai-types";
 
 import {
   buildDataExplorerSqlPrompt,
@@ -37,7 +38,7 @@ import {
 
 const MAX_CONNECTIONS_PER_WS = 20;
 const MAX_SQL_GENERATIONS_PER_MINUTE = 20;
-const SCHEMA_COLUMNS_CACHE_MS = 60_000;
+const TABLE_LIST_CACHE_MS = 60_000;
 // Ends before the browser's 75-second wait, which holds no cancel of its own
 const SQL_GENERATION_DEADLINE_MS = 70_000;
 
@@ -111,7 +112,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       sendSessionEnd,
       onCleanup,
       maxRowsReturned,
-      isAiAvailable,
+      getAiAccess,
       generateStructuredOutput
     } = ctx;
     const connectionDetails = params.connectionDetails as { host: string; port: number; database?: string };
@@ -127,16 +128,18 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
 
     await verifyReachability(oneShotOpts);
 
-    const aiQueryAssist = await isAiAvailable().catch((err) => {
+    const aiQueryAssistAccess = await getAiAccess().catch((err) => {
       logger.warn(err, `Failed to read the org AI model [sessionId=${sessionId}]`);
-      return false;
+      return OrgAiAccess.NoModel;
     });
+    const aiQueryAssist = aiQueryAssistAccess === OrgAiAccess.Allowed;
 
     const dbLabel = connectionDetails.database ? ` (${connectionDetails.database})` : "";
     sendMessage({
       type: TerminalServerMessageType.Ready,
       data: `Connected to ${resourceName}${dbLabel} as ${credentials.username}\n\n`,
-      aiQueryAssist
+      aiQueryAssist,
+      aiQueryAssistAccess
     });
 
     logger.info(`${dialectName} web access session established [sessionId=${sessionId}]`);
@@ -237,7 +240,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
     const getTableList = (schema: string) => {
       const now = Date.now();
       for (const [key, entry] of tableListCache) {
-        if (now - entry.fetchedAt >= SCHEMA_COLUMNS_CACHE_MS) tableListCache.delete(key);
+        if (now - entry.fetchedAt >= TABLE_LIST_CACHE_MS) tableListCache.delete(key);
       }
       const cached = tableListCache.get(schema);
       if (cached) return cached.tables;
@@ -437,6 +440,10 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
         }
 
         case DataExplorerClientMessageType.GenerateSql: {
+          if (!aiQueryAssist) {
+            sendGenerationError(message.id, "AI isn't available in this session.");
+            return;
+          }
           if (sqlGenerations.size > 0) {
             sendGenerationError(message.id, "Wait for the current AI request to finish, or stop it.");
             return;

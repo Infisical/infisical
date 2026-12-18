@@ -1,3 +1,4 @@
+import { ForbiddenError } from "@casl/ability";
 import { isAxiosError } from "axios";
 import { z } from "zod";
 
@@ -14,13 +15,13 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { runAiJudge } from "./ai-judge-fns";
 import { runAiStructuredOutput, TAiLookupTool, TAiStructuredOutputTool } from "./ai-structured-output-fns";
-import { TAiJudgeResult, TAiRequestContext, TAiTool } from "./ai-types";
+import { OrgAiAccess, TAiJudgeResult, TAiRequestContext, TAiTool } from "./ai-types";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
 const AI_MESSAGE_TIMEOUT_MS = 30_000;
@@ -263,8 +264,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
     return $runStructuredOutput({ orgId, connection, model: configured.model, system, prompt, tool });
   };
 
-  // Like generateStructuredOutput, for a feature that has already authorized its caller: the org's model answers
-  // without a Connect check on the AI connection, as the auto-approval judge does
+  // Like generateStructuredOutput, for a feature that already checked getOrgAiAccess for its caller
   const generateStructuredOutputForOrg = async <T extends z.AnyZodObject>({
     orgId,
     system,
@@ -289,8 +289,27 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
     return $runStructuredOutput({ orgId, connection, model: configured.model, system, prompt, tool, lookups, signal });
   };
 
+  // Whether the actor may spend the org model's connection, for a feature that checks once and calls
+  // generateStructuredOutputForOrg after
+  const getOrgAiAccess = async (actor: TActorContext): Promise<OrgAiAccess> => {
+    const configured = await getOrgAiModel(actor.org.id);
+    if (!configured) return OrgAiAccess.NoModel;
+    try {
+      await connectionAccessService.connect<TAnthropicConnection>(
+        AppConnectionProvider.Anthropic,
+        configured.connectionId,
+        actor
+      );
+      return OrgAiAccess.Allowed;
+    } catch (error) {
+      if (error instanceof ForbiddenError || error instanceof ForbiddenRequestError) return OrgAiAccess.NoAccess;
+      throw error;
+    }
+  };
+
   return {
     getOrgAiModel,
+    getOrgAiAccess,
     getOrgAiConfig,
     updateOrgAiConfig,
     runJudge,

@@ -18,6 +18,7 @@ import { errorMessage, failed, toast } from "../../../access/toast";
 import { AiPromptPopover, AiSetupPopover, type PromptAnchor } from "./ai-assist";
 import { ExportMenu } from "./export-menu";
 import {
+  aiEditorPayload,
   AI_ERROR_MAX_LENGTH,
   type GenerateSqlRequest,
   type QueryResult,
@@ -105,6 +106,7 @@ export type GeneratedSql = { sql: string; explanation?: string };
 
 export type AiQueryAssist = {
   isAvailable: boolean;
+  hasNoAccess?: boolean;
   generateSql: (request: GenerateSqlRequest) => {
     promise: Promise<GeneratedSql>;
     cancel: () => void;
@@ -289,8 +291,7 @@ export const QueryPanel = ({
       {
         mode: SqlGenerationMode.Generate,
         prompt: text,
-        editorText: prompt.range.contents,
-        selection: prompt.range.text || undefined
+        ...aiEditorPayload(SqlGenerationMode.Generate, prompt.range.contents, prompt.range.text)
       },
       prompt.range,
       setPromptError,
@@ -307,8 +308,7 @@ export const QueryPanel = ({
       {
         mode: SqlGenerationMode.Fix,
         prompt: "",
-        editorText: range.contents,
-        selection: range.text,
+        ...aiEditorPayload(SqlGenerationMode.Fix, range.contents, range.text),
         error: { message: error.slice(0, AI_ERROR_MAX_LENGTH) }
       },
       range,
@@ -460,7 +460,11 @@ export const QueryPanel = ({
                 <Kbd keys="mod+i" size="sm" />
               </Button>
             ) : (
-              <AiSetupPopover open={isAiSetupOpen} onOpenChange={setIsAiSetupOpen}>
+              <AiSetupPopover
+                hasNoAccess={aiAssist.hasNoAccess}
+                open={isAiSetupOpen}
+                onOpenChange={setIsAiSetupOpen}
+              >
                 <Button variant="outline" size="sm" icon={SparklesIcon}>
                   {selected ? "Edit SQL" : "Generate SQL"}
                   <Kbd keys="mod+i" size="sm" />

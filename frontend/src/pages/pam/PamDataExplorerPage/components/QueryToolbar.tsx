@@ -18,6 +18,7 @@ type Props = {
   onAskAi?: () => void;
   isAskAiDisabled?: boolean;
   isAiAvailable?: boolean;
+  hasNoAiAccess?: boolean;
   isAiSetupOpen?: boolean;
   onAiSetupOpenChange?: (open: boolean) => void;
 };
@@ -34,6 +35,7 @@ export function QueryToolbar({
   onAskAi,
   isAskAiDisabled,
   isAiAvailable,
+  hasNoAiAccess,
   isAiSetupOpen = false,
   onAiSetupOpenChange
 }: Props) {
@@ -71,6 +73,7 @@ export function QueryToolbar({
             askAiButton
           ) : (
             <AiSetupPopover
+              hasNoAccess={hasNoAiAccess}
               isOpen={isAiSetupOpen}
               onOpenChange={(open) => onAiSetupOpenChange?.(open)}
             >

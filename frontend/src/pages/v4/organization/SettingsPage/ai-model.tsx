@@ -206,7 +206,7 @@ const AiModelCard = ({ config, canEdit }: { config: TOrgAiConfig | null; canEdit
     <>
       <SettingsCard
         title="Model selection"
-        description="Used by AI checks in auto-approval rules."
+        description="The model Infisical uses for AI features, such as AI checks in auto-approval rules."
         saveStatus={autosave.status}
         actions={
           config && (

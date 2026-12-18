@@ -269,6 +269,7 @@ export const DataExplorer = ({
     .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0]?.table;
   const aiAssist: AiQueryAssist = {
     isAvailable: session.isAiAvailable,
+    hasNoAccess: session.hasNoAiAccess,
     generateSql: session.generateSql,
     schema: selectedSchema || undefined,
     table: lastBrowsedTable
