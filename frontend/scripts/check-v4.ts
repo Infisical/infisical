@@ -1320,7 +1320,7 @@ export const v4Checks: readonly V4Check[] = [
     id: "table-row-lines",
     rule: "table-row-heights",
     message:
-      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line and media for a leading icon. rowHeight belongs only to a virtual table whose scroll math needs the number.",
+      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line, and put a leading icon on the line it describes (NameLine media in render for a title icon) unless it is large enough to fill both lines, which goes in media. rowHeight belongs only to a virtual table whose scroll math needs the number.",
     appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
     source: stackedTableCells
   }
