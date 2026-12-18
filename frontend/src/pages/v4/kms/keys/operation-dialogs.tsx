@@ -657,7 +657,6 @@ export const DecapsulateDialog = ({ cmek, onClose }: DialogProps) => {
         <Field label="Ciphertext (Base64)" error={error} wide>
           <Stack gap={4}>
             <Textarea
-              autoFocus
               mono
               rows={5}
               disabled={pending}
@@ -713,7 +712,6 @@ export const WrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
           <Field label="Key material" error={error} wide>
             <Stack gap={4}>
               <Textarea
-                autoFocus
                 rows={5}
                 disabled={pending}
                 value={plaintext}
@@ -774,7 +772,6 @@ export const UnwrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
         <Field label="Wrapped key (Base64)" error={error} wide>
           <Stack gap={4}>
             <Textarea
-              autoFocus
               mono
               rows={5}
               disabled={pending}

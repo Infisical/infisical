@@ -795,7 +795,7 @@ export const cmekServiceFactory = ({
         } else {
           logger.error(
             { err: reason, projectId, keyName: entry.name },
-            "bulkImportKeys: unexpected error importing KMS key"
+            `bulkImportKeys: unexpected error importing KMS key [projectId=${projectId}] [keyName=${entry.name}]`
           );
         }
         errors.push({ name: entry.name, message });

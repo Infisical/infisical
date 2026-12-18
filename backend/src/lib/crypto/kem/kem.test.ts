@@ -76,33 +76,63 @@ describe("ML-KEM Crypto Service", () => {
       const otherParsed = AsnConvert.parse(otherPrivateKey, PrivateKeyInfo);
       const innerA = Buffer.from(parsed.privateKey.buffer);
       const innerB = Buffer.from(otherParsed.privateKey.buffer);
-      if (innerA[0] === 0x30 && innerB[0] === 0x30) {
-        const mismatchedInner = Buffer.from(innerA);
-        innerB.subarray(68).copy(mismatchedInner, 68);
-        const mismatchedPkcs8 = Buffer.from(
+      const wrapInner = (innerKey: Buffer) =>
+        Buffer.from(
           AsnConvert.serialize(
             new PrivateKeyInfo({
               version: parsed.version,
               privateKeyAlgorithm: parsed.privateKeyAlgorithm,
-              privateKey: new OctetString(mismatchedInner)
+              privateKey: new OctetString(innerKey)
             })
           )
         );
-        await expect(service.validatePrivateKey(mismatchedPkcs8)).rejects.toThrow(KemPrivateKeyInvalidError);
+      const extractBothParts = (inner: Buffer) => {
+        expect(inner[0]).toBe(0x30);
+        const seqContentStart = inner[1] >= 0x80 ? 2 + (inner[1] - 0x80) : 2;
+        expect(inner[seqContentStart]).toBe(0x04);
+        expect(inner[seqContentStart + 1]).toBe(64);
+        const seedStart = seqContentStart + 2;
+        const seed = inner.subarray(seedStart, seedStart + 64);
+        const expOffset = seedStart + 64;
+        expect(inner[expOffset]).toBe(0x04);
+        const expLenBytes = inner[expOffset + 1] >= 0x80 ? inner[expOffset + 1] - 0x80 : 0;
+        const expStart = expOffset + 2 + expLenBytes;
+        const expanded = inner.subarray(expStart);
+        expect(expanded.length).toBe(expectedExpandedKeyBytes);
+        return { seed, expanded };
+      };
 
-        const flippedZInner = Buffer.from(innerA);
-        flippedZInner[flippedZInner.length - 1] = (flippedZInner[flippedZInner.length - 1] + 1) % 256;
-        const flippedZPkcs8 = Buffer.from(
-          AsnConvert.serialize(
-            new PrivateKeyInfo({
-              version: parsed.version,
-              privateKeyAlgorithm: parsed.privateKeyAlgorithm,
-              privateKey: new OctetString(flippedZInner)
-            })
-          )
-        );
-        await expect(service.validatePrivateKey(flippedZPkcs8)).rejects.toThrow(KemPrivateKeyInvalidError);
-      }
+      const partsA = extractBothParts(innerA);
+      const partsB = extractBothParts(innerB);
+
+      const seedOnlyPkcs8 = wrapInner(encodeDerTlv(0x80, partsA.seed));
+      const expandedOnlyPkcs8 = wrapInner(encodeDerTlv(0x04, partsA.expanded));
+      const bothPkcs8 = wrapInner(
+        encodeDerTlv(0x30, Buffer.concat([encodeDerTlv(0x04, partsA.seed), encodeDerTlv(0x04, partsA.expanded)]))
+      );
+
+      await Promise.all(
+        [seedOnlyPkcs8, expandedOnlyPkcs8, bothPkcs8].map(async (variantPkcs8) => {
+          await expect(service.validatePrivateKey(variantPkcs8)).resolves.toBeUndefined();
+          const derivedPub = await service.getPublicKeyFromPrivateKey(variantPkcs8);
+          expect(derivedPub.equals(publicKey)).toBe(true);
+          const { ciphertext: vCt, sharedSecret: vSs } = await service.encapsulate(derivedPub);
+          const vDecap = await service.decapsulate(variantPkcs8, vCt);
+          expect(vDecap.equals(vSs)).toBe(true);
+        })
+      );
+
+      const mismatchedPkcs8 = wrapInner(
+        encodeDerTlv(0x30, Buffer.concat([encodeDerTlv(0x04, partsA.seed), encodeDerTlv(0x04, partsB.expanded)]))
+      );
+      await expect(service.validatePrivateKey(mismatchedPkcs8)).rejects.toThrow(KemPrivateKeyInvalidError);
+
+      const flippedExpanded = Buffer.from(partsA.expanded);
+      flippedExpanded[flippedExpanded.length - 1] = (flippedExpanded[flippedExpanded.length - 1] + 1) % 256;
+      const flippedZPkcs8 = wrapInner(
+        encodeDerTlv(0x30, Buffer.concat([encodeDerTlv(0x04, partsA.seed), encodeDerTlv(0x04, flippedExpanded)]))
+      );
+      await expect(service.validatePrivateKey(flippedZPkcs8)).rejects.toThrow(KemPrivateKeyInvalidError);
 
       const versionIdx = privateKey.indexOf(Buffer.from([0x02, 0x01, 0x00]));
       expect(versionIdx).toBeGreaterThan(0);
