@@ -1,4 +1,9 @@
-import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  EntityNotFoundError,
+  PermissionDeniedError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionApprovalRequestGrantActions,
@@ -123,7 +128,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
     actor: TApprovalActor,
     policyType: ApprovalPolicyType
   ) {
-    // Read from the primary: the save below only lands on the status read here, so a lagging replica would refuse it.
+    // Read from the primary: a replica that hasn't seen an earlier revocation would report it as a conflict below.
     const grant = await this.stores.approvalGrantStore.findById(grantId, PRIMARY);
     if (!grant) throw new EntityNotFoundError({ message: "Grant not found" });
 
@@ -144,8 +149,18 @@ export class ApprovalGrantService implements TApprovalGrantService {
       await this.assertCanRevokeAtScope(grant, request?.scopeType ?? null, request?.scopeId ?? null, actor);
     }
 
-    grant.revoke(actor.id, revocationReason, this.context.now());
-    const revoked = await this.transactionRunner.run(({ stores }) => stores.approvalGrantStore.save(grant));
+    if (grant.status !== ApprovalRequestGrantStatus.Active) {
+      throw new RuleViolationError({ message: "Grant is not active" });
+    }
+
+    const revoked = await this.transactionRunner.run(async ({ stores }) => {
+      const locked = await stores.approvalGrantStore.findByIdForUpdate(grantId);
+      if (locked?.status !== ApprovalRequestGrantStatus.Active) {
+        throw new StateConflictError({ message: "Grant is not active" });
+      }
+      locked.revoke(actor.id, revocationReason, this.context.now());
+      return stores.approvalGrantStore.save(locked);
+    });
 
     await type?.afterGrantRevoked?.({ grant: revoked.toJSON(), actorId: actor.id });
 

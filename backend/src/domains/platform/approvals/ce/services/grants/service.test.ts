@@ -67,6 +67,20 @@ describe("ApprovalGrantService.revokeGrant", () => {
     expect(type.hooks("afterGrantRevoked")).toEqual([]);
   });
 
+  test("should refuse a grant that was already revoked", async () => {
+    // Setup
+    const { h, type, grant, actor } = await setup();
+    await h.grants.revokeGrant(grant.id, { revocationReason: "First" }, actor, ApprovalPolicyType.PamAccess);
+
+    // Action
+    const revoked = h.grants.revokeGrant(grant.id, { revocationReason: "Second" }, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(revoked).rejects.toThrow(new RuleViolationError({ message: "Grant is not active" }));
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.toJSON().revocationReason).toBe("First");
+    expect(type.revokedGrants()).toHaveLength(1);
+  });
+
   test("should run the revocation hook after the revocation commits, with the revoked grant", async () => {
     // Setup
     const type = new FakeApprovalType();
