@@ -2,6 +2,7 @@
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   AlertChannelType,
@@ -11,7 +12,7 @@ import {
 } from "@app/domains/platform/alerting/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { isUuidV4 } from "@app/lib/validator";
@@ -21,7 +22,7 @@ import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-
 import { TReminderDALFactory } from "./reminder-dal";
 import { emitSecretReminderDue, SECRET_REMINDER_DUE_EVENT, SECRET_REMINDER_RESOURCE_TYPE } from "./reminder-events";
 import { advanceReminderDate, getReminderDueWindow, toUtcDateString } from "./reminder-fns";
-import { TCreateReminderDTO, TReminderMove, TReminderServiceFactory } from "./reminder-types";
+import { TCreateReminderDTO, TPreparedReminder, TReminderMove, TReminderServiceFactory } from "./reminder-types";
 
 const ORPHAN_REAP_BATCH_SIZE = 500;
 const MAX_ORPHAN_REAP_BATCHES = 20;
@@ -219,9 +220,35 @@ export const reminderServiceFactory = ({
     return { id: newReminder.id, created: true };
   };
 
-  const createReminder: TReminderServiceFactory["createReminder"] = async (dto: TCreateReminderDTO) => {
-    const prepared = await prepareReminder(dto);
-    const result = await reminderDAL.transaction((tx) => applyReminder(prepared, tx));
+  const $reminderExists = (secretId: string) =>
+    new ConflictError({
+      message: `Secret with ID '${secretId}' already has a reminder. Update it instead of creating one.`
+    });
+
+  const $createReminderIfAbsent = async (prepared: TPreparedReminder, tx: Knex) => {
+    const reminder = await reminderDAL.createIfAbsent({ secretId: prepared.secretId, ...prepared.schedule }, tx);
+    if (!reminder) throw $reminderExists(prepared.secretId);
+    await alertLifecycleService.within(sealKnexTransaction(tx)).applyPreparedAlert(prepared.alert);
+    return { id: reminder.id, created: true };
+  };
+
+  const createReminder: TReminderServiceFactory["createReminder"] = async (dto: TCreateReminderDTO, options) => {
+    const prepared = await prepareReminder(dto).catch(async (error: unknown) => {
+      // A concurrent create can commit between the alert checks in prepareReminder, which then refuse this
+      // request as a duplicate alert. For a create-only request that means the other one won. Read on the
+      // primary, which a replica may not have caught up with.
+      if (
+        options?.onlyIfAbsent &&
+        error instanceof RuleViolationError &&
+        (await reminderDAL.transaction((tx) => reminderDAL.findOne({ secretId: dto.reminder.secretId }, tx)))
+      ) {
+        throw $reminderExists(dto.reminder.secretId!);
+      }
+      throw error;
+    });
+    const result = await reminderDAL.transaction((tx) =>
+      options?.onlyIfAbsent ? $createReminderIfAbsent(prepared, tx) : applyReminder(prepared, tx)
+    );
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(prepared.projectId);
     return result;
   };

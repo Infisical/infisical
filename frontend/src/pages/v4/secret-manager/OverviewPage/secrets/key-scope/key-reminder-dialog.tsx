@@ -63,7 +63,7 @@ export function KeyReminderDialog({
   const save = async () => {
     const { schedule, channels } = draft.toInput();
     const outcomes = await Promise.all(
-      selected.map(async (secret): Promise<TargetOutcome & { added?: boolean }> => {
+      selected.map(async (secret): Promise<TargetOutcome> => {
         try {
           const result = await addReminder({
             secretId: secret.id,
@@ -76,14 +76,10 @@ export function KeyReminderDialog({
             recipients: [],
             channels
           });
-          if (result === "exists")
-            return {
-              environment: secret.environment,
-              status: "failed",
-              error: `${labelOf(secret.environment)} got a reminder from someone else, so it was left as is`,
-              added: true
-            };
-          return { environment: secret.environment, status: "written" };
+          return {
+            environment: secret.environment,
+            status: result === "exists" ? "skipped" : "written"
+          };
         } catch (error) {
           return {
             environment: secret.environment,
@@ -95,12 +91,13 @@ export function KeyReminderDialog({
     );
     reportOutcomes(outcomes, labelOf, {
       done: `Added a reminder to ${name}`,
-      failed: `Couldn't add a reminder to ${name}`
+      failed: `Couldn't add a reminder to ${name}`,
+      skipped: "Kept the reminder someone else added"
     });
-    if (outcomes.some((outcome) => outcome.status !== "failed" || outcome.added)) onRefresh();
-    const retryable = outcomes.filter((outcome) => outcome.status === "failed" && !outcome.added);
-    if (outcomes.some((outcome) => outcome.status === "failed")) {
-      setChosen(retryable.map((outcome) => outcome.environment));
+    const failed = outcomes.filter((outcome) => outcome.status === "failed");
+    if (failed.length < outcomes.length) onRefresh();
+    if (failed.length) {
+      setChosen(failed.map((outcome) => outcome.environment));
       return false;
     }
     completed.current = true;

@@ -28,6 +28,11 @@ export type TCreateReminderDTO = TActorInput & {
 
 export type TPrepareReminderDTO = TCreateReminderDTO;
 
+export type TCreateReminderOptions = {
+  // Refuse with a 409 instead of replacing a reminder the secret already has.
+  onlyIfAbsent?: boolean;
+};
+
 // A reminder that has passed every check, ready to be written with applyReminder in the caller's
 // transaction.
 export type TPreparedReminder = {
@@ -50,7 +55,10 @@ export interface TReminderServiceFactory {
 
   applyReminder: (prepared: TPreparedReminder, tx: Knex) => Promise<{ id: string; created: boolean }>;
 
-  createReminder: (dto: TCreateReminderDTO) => Promise<{
+  createReminder: (
+    dto: TCreateReminderDTO,
+    options?: TCreateReminderOptions
+  ) => Promise<{
     id: string;
     created: boolean;
   }>;

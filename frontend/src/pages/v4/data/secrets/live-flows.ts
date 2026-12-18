@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 import {
   useGetFoldersMoveDestinationEligibility,
@@ -55,6 +56,7 @@ import {
   useGetSecretVersionValue
 } from "@app/hooks/api/secrets/queries";
 import { useCreateSharedSecret } from "@app/hooks/api/secretSharing/mutations";
+import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { withMutationMeta } from "../contract";
 import type { SecretsFlowsAdapter } from "./contract-flows";
@@ -88,7 +90,13 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
     const queryClient = useQueryClient();
     return async (dto) => {
       if (await fetchReminder(dto.secretId)) return "exists";
-      await createReminder(dto);
+      try {
+        await createReminder({ ...dto, onlyIfAbsent: true });
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.data?.error === ApiErrorTypes.ConflictError)
+          return "exists";
+        throw error;
+      }
       await queryClient.invalidateQueries({ queryKey: reminderKeys.getReminder(dto.secretId) });
       return "created";
     };

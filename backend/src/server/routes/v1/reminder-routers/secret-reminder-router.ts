@@ -38,7 +38,13 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
             .max(MAX_RECIPIENTS_PER_CHANNEL * MAX_CHANNELS_PER_ALERT)
             .optional(),
           // The reminder alert's complete channel list, saved with the schedule. Replaces `recipients`.
-          channels: z.array(UpdateChannelInputSchema).min(1).max(MAX_CHANNELS_PER_ALERT).optional()
+          channels: z.array(UpdateChannelInputSchema).min(1).max(MAX_CHANNELS_PER_ALERT).optional(),
+          onlyIfAbsent: z
+            .boolean()
+            .optional()
+            .describe(
+              "When true, create the reminder only if the secret has none, and return 409 without changing anything if it already has one. By default an existing reminder is replaced."
+            )
         })
         .refine((data) => {
           return data.repeatDays || data.nextReminderDate;
@@ -51,18 +57,21 @@ export const registerSecretReminderRouter = async (server: FastifyZodProvider) =
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      await server.services.reminder.createReminder({
-        actor: req.actor,
-        reminder: {
-          secretId: req.params.secretId,
-          message: req.body.message,
-          repeatDays: req.body.repeatDays,
-          nextReminderDate: req.body.nextReminderDate,
-          fromDate: req.body.fromDate,
-          recipients: req.body.recipients,
-          channels: req.body.channels
-        }
-      });
+      await server.services.reminder.createReminder(
+        {
+          actor: req.actor,
+          reminder: {
+            secretId: req.params.secretId,
+            message: req.body.message,
+            repeatDays: req.body.repeatDays,
+            nextReminderDate: req.body.nextReminderDate,
+            fromDate: req.body.fromDate,
+            recipients: req.body.recipients,
+            channels: req.body.channels
+          }
+        },
+        { onlyIfAbsent: req.body.onlyIfAbsent }
+      );
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

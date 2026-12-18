@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TProjectEnvironments, TProjects, TSecretFolders, TSecretsV2 } from "@app/db/schemas";
-import { RemindersSchema } from "@app/db/schemas/reminders";
+import { RemindersSchema, TRemindersInsert } from "@app/db/schemas/reminders";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 export type TReminderDALFactory = ReturnType<typeof reminderDALFactory>;
@@ -35,6 +35,13 @@ export const reminderDALFactory = (db: TDbClient) => {
       projectId: (row as unknown as { projectId: string }).projectId,
       orgId: (row as unknown as { orgId: string }).orgId
     }));
+  };
+
+  // Relies on the unique index on secretId: a concurrent insert for the same secret waits for this one to
+  // commit and then inserts nothing, so only one caller ever creates the reminder.
+  const createIfAbsent = async (data: TRemindersInsert, tx?: Knex) => {
+    const [reminder] = await (tx || db)(TableName.Reminder).insert(data).onConflict("secretId").ignore().returning("*");
+    return reminder ? RemindersSchema.parse(reminder) : null;
   };
 
   const findByIdForUpdate = async (id: string, tx: Knex) => {
@@ -107,6 +114,7 @@ export const reminderDALFactory = (db: TDbClient) => {
 
   return {
     ...reminderOrm,
+    createIfAbsent,
     findDueReminders,
     findByIdForUpdate,
     findSecretReminder,

@@ -61926,11 +61926,14 @@ type CreateSecretReminderJSONBody struct {
 			PrincipalType CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType `json:"principalType"`
 		} `json:"recipients,omitempty"`
 	} `json:"channels,omitempty"`
-	FromDate         *time.Time            `json:"fromDate,omitempty"`
-	Message          *string               `json:"message,omitempty"`
-	NextReminderDate *time.Time            `json:"nextReminderDate,omitempty"`
-	Recipients       *[]openapi_types.UUID `json:"recipients,omitempty"`
-	RepeatDays       *float32              `json:"repeatDays,omitempty"`
+	FromDate         *time.Time `json:"fromDate,omitempty"`
+	Message          *string    `json:"message,omitempty"`
+	NextReminderDate *time.Time `json:"nextReminderDate,omitempty"`
+
+	// OnlyIfAbsent When true, create the reminder only if the secret has none, and return 409 without changing anything if it already has one. By default an existing reminder is replaced.
+	OnlyIfAbsent *bool                 `json:"onlyIfAbsent,omitempty"`
+	Recipients   *[]openapi_types.UUID `json:"recipients,omitempty"`
+	RepeatDays   *float32              `json:"repeatDays,omitempty"`
 }
 
 // CreateSecretReminderJSONBodyChannelsChannelType defines parameters for CreateSecretReminder.
