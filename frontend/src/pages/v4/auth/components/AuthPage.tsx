@@ -53,14 +53,14 @@ export const AuthPage = ({
         <main className={styles.main}>
           <div className={styles.column} data-width={wide ? "wide" : undefined}>
             {progress}
-            <div className={styles.introRow}>
-              <div className={styles.intro}>
+            <div className={styles.intro}>
+              <div className={styles.introRow}>
                 <Heading level={1} size="page">
                   {title}
                 </Heading>
-                {description && <Text muted>{description}</Text>}
+                {titleAction}
               </div>
-              {titleAction}
+              {description && <Text muted>{description}</Text>}
             </div>
             {children}
             {footer && <div className={styles.footer}>{footer}</div>}
