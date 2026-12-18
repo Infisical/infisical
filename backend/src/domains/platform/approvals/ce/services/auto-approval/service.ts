@@ -1,4 +1,4 @@
-import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, type TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -297,7 +297,7 @@ export class AutoApprovalService implements TAutoApprovalService {
       "findById" | "findByIds" | "connectForProject" | "listAvailable" | "reveal"
     >,
     private readonly groupService: Pick<TGroupService, "findGroupsByIds">,
-    private readonly groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">,
+    private readonly groupMemberService: Pick<TGroupMemberService, "findMembers">,
     private readonly membershipService: Pick<TMembershipService, "findProjectMemberIds">,
     private readonly userService: Pick<TUserService, "findUser">,
     gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
@@ -363,12 +363,16 @@ export class AutoApprovalService implements TAutoApprovalService {
     const options = readFrom ? { readFrom } : undefined;
 
     try {
-      const [users, groups, groupUserIds, inProject] = await Promise.all([
+      const [users, groups, requesterInGroup, inProject] = await Promise.all([
         Promise.all(userIds.map((userId) => this.userService.findUser(userId, options))),
         groupIds.length ? this.groupService.findGroupsByIds({ ids: groupIds }, options) : [],
-        groupIds.length
-          ? this.groupMemberService.listUserIdsByGroupIds(groupIds, options)
-          : new Map<string, string[]>(),
+        Promise.all(
+          groupIds.map(
+            async (groupId) =>
+              (await this.groupMemberService.findMembers({ groupId, actors: [Actor.user(requesterId)] }, options))
+                .length > 0
+          )
+        ),
         groupIds.length
           ? this.membershipService.findProjectMemberIds({ projectId, userIds: [], groupIds }, options)
           : null
@@ -378,9 +382,7 @@ export class AutoApprovalService implements TAutoApprovalService {
         facts: {
           userId: requesterId,
           // A named group counts only while it's a member of the project
-          groupIds: groupIds.filter(
-            (groupId) => groupUserIds.get(groupId)?.includes(requesterId) && inProject?.groupIds.has(groupId)
-          ),
+          groupIds: groupIds.filter((groupId, index) => requesterInGroup[index] && inProject?.groupIds.has(groupId)),
           names: Object.fromEntries([
             ...users.flatMap((user): [string, string][] =>
               user

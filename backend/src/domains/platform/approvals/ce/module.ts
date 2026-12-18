@@ -209,7 +209,7 @@ export type TApprovalsDeps = (
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg" | "findGroupsByIds">;
-  groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">;
+  groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds" | "findMembers">;
   membershipService: Pick<
     TMembershipService,
     "listMembers" | "within" | "findEffectiveOrgMembership" | "findProjectMemberIds"

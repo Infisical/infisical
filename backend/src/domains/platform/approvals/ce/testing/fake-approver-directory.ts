@@ -80,9 +80,14 @@ export class FakeApproverDirectory {
       }) as unknown as TGroups
   };
 
-  readonly groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds"> = {
+  readonly groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds" | "findMembers"> = {
     listUserIdsByGroupIds: async (groupIds) =>
-      new Map(groupIds.map((id) => [id, [...(this.groups.get(id)?.members ?? [])]]))
+      new Map(groupIds.map((id) => [id, [...(this.groups.get(id)?.members ?? [])]])),
+    // The engine only asks whether any of the actors is a member, so the fake returns the matching actors.
+    findMembers: async ({ groupId, actors }) =>
+      actors.filter((actor) => this.groups.get(groupId)?.members.has(actor.id)) as unknown as Awaited<
+        ReturnType<TGroupMemberService["findMembers"]>
+      >
   };
 
   readonly membershipService: Pick<

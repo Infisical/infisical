@@ -292,9 +292,10 @@ describe("autoApprovalService requester checks", () => {
         findGroupsByIds: async ({ ids }: { ids: string[] }) => groups.filter((candidate) => ids.includes(candidate.id))
       },
       groupMemberService: {
-        listUserIdsByGroupIds: async (groupIds: string[], options?: unknown) => {
+        findMembers: async ({ groupId, actors }: { groupId: string; actors: { id: string }[] }, options?: unknown) => {
           groupLookupReaders.push(options);
-          return new Map(groupIds.map((id) => [id, requesterGroupIds.includes(id) ? [alice, bob, carol] : [alice]]));
+          const members = requesterGroupIds.includes(groupId) ? [alice, bob, carol] : [alice];
+          return actors.filter((actor) => members.includes(actor.id));
         }
       },
       membershipService: {
