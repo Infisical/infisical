@@ -43,6 +43,7 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { TPinnedImportReader } from "@app/services/secret-import-version/secret-import-version-fns";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { resolveAzureKeyVaultImportedSecretKey } from "@app/services/secret-sync/azure-key-vault/azure-key-vault-secret-name";
 import { TSecretSyncDALFactory } from "@app/services/secret-sync/secret-sync-dal";
@@ -128,7 +129,8 @@ type TSecretSyncQueueFactoryDep = {
     | "deleteMany"
     | "invalidateSecretCacheByProjectId"
   >;
-  secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds">;
+  secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds" | "findPinnedByFolderIds">;
+  pinnedImportReader: TPinnedImportReader;
   secretSyncDAL: Pick<
     TSecretSyncDALFactory,
     | "findById"
@@ -197,6 +199,7 @@ export const secretSyncQueueFactory = ({
   projectEnvDAL,
   secretV2BridgeDAL,
   secretImportDAL,
+  pinnedImportReader,
   secretSyncDAL,
   auditLogService,
   projectMembershipDAL,
@@ -349,6 +352,7 @@ export const secretSyncQueueFactory = ({
         projectEnvDAL,
         secretV2BridgeDAL,
         secretImportDAL,
+        pinnedImportReader,
         expandSecretReferences,
         decryptSecretValue,
         fnSecretsV2FromImportsDeps: {

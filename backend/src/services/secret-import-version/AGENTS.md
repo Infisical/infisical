@@ -58,9 +58,12 @@ folder.
   `secretImportVersionService` and the `folderIds` being read. It also serves the pins of every same-project folder
   the read reaches through direct imports, at any depth. The import queries keep filtering
   `isReplication = false`, so a caller that does not pass the service gets no pinned secrets: `secretV2BridgeService`
-  (`getSecrets`, `getSecretByName`) and `secretImportService.getRawSecretsFromImports` pass it, integrations, secret
-  syncs and Relative-mode reference expansion (`createFetchFolderSecretsWithImports`) don't yet. Only code that runs
-  for `shouldUseSecretV2Bridge` projects may pass it, since pins point at `secret_versions_v2`.
+  (`getSecrets`, `getSecretByName`), `secretImportService.getRawSecretsFromImports` and secret syncs
+  (`buildSyncPayload`) pass it, integrations and Relative-mode reference expansion
+  (`createFetchFolderSecretsWithImports`) don't yet. Code built before this service (the secret sync queue, which
+  `secretQueueService` depends on) passes the reader from `pinnedImportReaderFactory` instead: the same two read
+  functions, built from DALs alone. Only code that runs for `shouldUseSecretV2Bridge` projects may pass either, since
+  pins point at `secret_versions_v2`.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
   id and its tags from `findTagsBySecretIds`: the live secret's tags while it exists, and once it is deleted (a held
   import keeps its pin until the change request merges) the tags of its newest version that has any. Versions get

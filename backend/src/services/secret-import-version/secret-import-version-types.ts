@@ -130,6 +130,12 @@ export type TGetSecretsFromPinnedImportsDTO = {
   onSecretsLoaded?: (loadedSecretCount: number) => void;
 };
 
+export type TPinnedImportReaderFactoryDep = {
+  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds" | "findByFolderIds">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinnedVersionsByImportIds" | "find">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
+};
+
 export type TFnResolvePinnedKeyWinners = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds">;
   secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "find">;

@@ -445,6 +445,7 @@ import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folde
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
 import { secretImportVersionDALFactory } from "@app/services/secret-import-version/secret-import-version-dal";
+import { pinnedImportReaderFactory } from "@app/services/secret-import-version/secret-import-version-fns";
 import { secretImportVersionQueueFactory } from "@app/services/secret-import-version/secret-import-version-queue";
 import { secretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { secretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
@@ -1963,6 +1964,8 @@ export const registerRoutes = async (
     gatewayAttachService
   });
 
+  const pinnedImportReader = pinnedImportReaderFactory({ secretImportDAL, secretImportVersionDAL, folderDAL });
+
   const secretSyncQueue = secretSyncQueueFactory({
     eventEmitter,
     alertLifecycleService,
@@ -1972,6 +1975,7 @@ export const registerRoutes = async (
     folderDAL,
     projectEnvDAL,
     secretImportDAL,
+    pinnedImportReader,
     secretV2BridgeDAL,
     kmsDataKeyService,
     keyStore,
@@ -2906,6 +2910,7 @@ export const registerRoutes = async (
     secretsPermissionService,
     secretSyncDAL,
     secretImportDAL,
+    pinnedImportReader,
     secretV2BridgeDAL,
     appConnectionDAL,
     appConnectionService,
