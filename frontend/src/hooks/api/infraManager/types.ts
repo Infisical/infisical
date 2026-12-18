@@ -204,6 +204,8 @@ export type TInfraSettings = {
     reason: string;
     /** Absent means the caller's own lock. */
     heldBy?: "caller" | "member" | "run";
+    // The run holding the lock, when a run does.
+    runId?: string;
   } | null;
 };
 

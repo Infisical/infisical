@@ -40,6 +40,7 @@ import {
   InfraRunKind,
   InfraRunStatus,
   getInfraRunSections,
+  getInfraRunWait,
   isInfraRunActive,
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
@@ -147,7 +148,7 @@ export const InfraRunDetailPage = () => {
   const { currentOrg } = useOrganization();
   const navigate = useNavigate();
   const { runId } = useParams({ strict: false }) as { runId: string };
-  const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
+  const { runs, settings, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   // A section the reader opened or closed stays that way; the rest follow the run.
   const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
@@ -195,7 +196,8 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
 
-  const sections = getInfraRunSections(run);
+  const wait = getInfraRunWait(run, settings.lock, runs);
+  const sections = getInfraRunSections(run, wait);
   const open = sections
     .filter((section) => toggled[section.id] ?? section.isOpen)
     .map((section) => section.id);
@@ -272,7 +274,12 @@ export const InfraRunDetailPage = () => {
                   if (isStarted)
                     navigate({
                       to: "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId",
-                      params: { orgId: currentOrg.id, projectId, stackId, runId: retryId }
+                      params: {
+                        orgId: currentOrg.id,
+                        projectId,
+                        stackId,
+                        runId: retryId
+                      }
                     });
                 }}
               >
@@ -312,6 +319,41 @@ export const InfraRunDetailPage = () => {
           <AlertTitle>No changes</AlertTitle>
           <AlertDescription>
             <p>The plan finished. Your infrastructure already matches the configuration.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {wait && (
+        <Alert variant="info">
+          <AlertTitle>{wait.title}</AlertTitle>
+          <AlertDescription>
+            <p>{wait.description}</p>
+            {wait.blockingRunId && (
+              <div className="mt-3 flex items-center gap-2">
+                <Button variant="outline" size="xs" asChild>
+                  <Link
+                    to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
+                    params={{ ...params, runId: wait.blockingRunId }}
+                  >
+                    View {wait.blockingRun ? `"${wait.blockingRun.message}"` : "That Run"}
+                  </Link>
+                </Button>
+                {wait.blockingRun?.status === InfraRunStatus.NeedsConfirmation && (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      runInfraAction(
+                        infraManagerActions.discardRun(stack, wait.blockingRunId as string),
+                        "Earlier run discarded",
+                        "Couldn't discard the earlier run"
+                      );
+                    }}
+                  >
+                    Discard It and Run This Instead
+                  </Button>
+                )}
+              </div>
+            )}
           </AlertDescription>
         </Alert>
       )}

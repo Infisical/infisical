@@ -42,6 +42,7 @@ import {
   InfraRunKind,
   InfraRunStatus,
   getInfraRunSections,
+  getInfraRunWait,
   isInfraRunActive,
   TInfraRunSectionId,
   isInfraRunRetryable,
@@ -136,7 +137,7 @@ export const InfraRunDetailPage = () => {
   const { orgId, projectId, stackId, runId } = useParams({ from: route });
   const stack = { projectId, stackId };
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
+  const { runs, settings, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   // A section the reader opened or closed stays that way; the rest follow the run.
@@ -194,7 +195,8 @@ export const InfraRunDetailPage = () => {
     );
   const title = run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message;
 
-  const sections = getInfraRunSections(run);
+  const wait = getInfraRunWait(run, settings.lock, runs);
+  const sections = getInfraRunSections(run, wait);
   const open = sections
     .filter((section) => toggled[section.id] ?? section.isOpen)
     .map((section) => section.id);
@@ -295,6 +297,39 @@ export const InfraRunDetailPage = () => {
         {isInfraRunWithoutChanges(run) && (
           <Alert tone="ok" title="No changes">
             The plan finished. Your infrastructure already matches the configuration.
+          </Alert>
+        )}
+        {wait && (
+          <Alert tone="info" title={wait.title}>
+            {wait.description}
+            {wait.blockingRunId && (
+              <div className="mt-3 flex items-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    {...go.link(
+                      stackHref(orgId, projectId, stackId, `/runs/${wait.blockingRunId}`)
+                    )}
+                  >
+                    View {wait.blockingRun ? `"${wait.blockingRun.message}"` : "that run"}
+                  </Link>
+                </Button>
+                {wait.blockingRun?.status === InfraRunStatus.NeedsConfirmation && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      attempt(
+                        actions.discardRun(stack, wait.blockingRunId as string),
+                        "Earlier run discarded",
+                        "Couldn't discard the earlier run"
+                      );
+                    }}
+                  >
+                    Discard it and run this instead
+                  </Button>
+                )}
+              </div>
+            )}
           </Alert>
         )}
         {needsConfirmation && (

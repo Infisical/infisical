@@ -697,6 +697,7 @@ export const useInfraProject = (
     if (apiStack?.lock?.kind === "run") {
       lock = {
         heldBy: "run",
+        runId: apiStack.lock.runId,
         lockedBy: `Run ${apiStack.lock.runId.slice(0, 8)}`,
         lockedAt: apiStack.lock.lockedAt,
         reason: "Held while the run is in progress"

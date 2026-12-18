@@ -54,7 +54,10 @@ export const INFRA_RUN_STATUS_DISPLAY: Record<InfraRunStatus, { label: string; t
   {
     [InfraRunStatus.Pending]: { label: "Pending", tone: "neutral" },
     [InfraRunStatus.Planning]: { label: "Planning", tone: "info" },
-    [InfraRunStatus.NeedsConfirmation]: { label: "Needs Confirmation", tone: "warning" },
+    [InfraRunStatus.NeedsConfirmation]: {
+      label: "Needs Confirmation",
+      tone: "warning"
+    },
     [InfraRunStatus.Applying]: { label: "Applying", tone: "info" },
     [InfraRunStatus.Applied]: { label: "Applied", tone: "success" },
     [InfraRunStatus.PlannedAndFinished]: { label: "Planned", tone: "success" },
@@ -89,7 +92,11 @@ export const INFRA_CHANGE_ACTION_DISPLAY: Record<
   [InfraChangeAction.Create]: { label: "Create", symbol: "+", tone: "success" },
   [InfraChangeAction.Update]: { label: "Update", symbol: "~", tone: "warning" },
   [InfraChangeAction.Delete]: { label: "Destroy", symbol: "-", tone: "danger" },
-  [InfraChangeAction.Replace]: { label: "Replace", symbol: "-/+", tone: "danger" }
+  [InfraChangeAction.Replace]: {
+    label: "Replace",
+    symbol: "-/+",
+    tone: "danger"
+  }
 };
 
 export const INFRA_VCS_PROVIDER_LABELS: Record<InfraVcsProvider, string> = {
@@ -145,9 +152,50 @@ export type TInfraRunSection = {
   isOpen: boolean;
 };
 
+export type TInfraRunWait = {
+  status: string;
+  title: string;
+  description: string;
+  // The run to finish, confirm or discard first. Absent when a member locked the stack, or the run is not loaded.
+  blockingRun?: TInfraRun;
+  blockingRunId?: string;
+};
+
+// Why a queued run has not started, when it is the stack's lock rather than the gateway that it waits for. Pull
+// request plans ignore the lock.
+export const getInfraRunWait = (
+  run: Pick<TInfraRun, "id" | "status" | "kind">,
+  lock: TInfraSettings["lock"],
+  runs: TInfraRun[]
+): TInfraRunWait | null => {
+  if (run.status !== InfraRunStatus.Pending || run.kind === InfraRunKind.Speculative || !lock) {
+    return null;
+  }
+  if (lock.heldBy !== "run") {
+    return {
+      status: "Waiting for the stack to unlock",
+      title: "This run is waiting for the stack to be unlocked",
+      description: `${lock.lockedBy} locked the stack${lock.reason ? `: ${lock.reason}` : "."} The run starts once it is unlocked.`
+    };
+  }
+  if (!lock.runId || lock.runId === run.id) return null;
+  const blockingRun = runs.find((candidate) => candidate.id === lock.runId);
+  return {
+    status: "Waiting for another run",
+    title: "This run is waiting for another run",
+    description:
+      blockingRun?.status === InfraRunStatus.NeedsConfirmation
+        ? "An earlier run finished its plan and is waiting for confirmation. This run starts once that one is applied or discarded."
+        : "An earlier run on this stack is still in progress. This run starts once that one finishes.",
+    blockingRun,
+    blockingRunId: lock.runId
+  };
+};
+
 // The run page reads top to bottom in the order a run happens. Each section opens when the run reaches it.
 export const getInfraRunSections = (
-  run: Pick<TInfraRun, "status" | "applyLog" | "changeCounts">
+  run: Pick<TInfraRun, "status" | "applyLog" | "changeCounts">,
+  wait?: TInfraRunWait | null
 ): TInfraRunSection[] => {
   const { status } = run;
   const reachedApply = Boolean(run.applyLog);
@@ -167,9 +215,18 @@ export const getInfraRunSections = (
     isOpen: false
   };
   if (status === InfraRunStatus.Pending)
-    Object.assign(plan, { status: "Waiting for a gateway", tone: "neutral", isOpen: true });
+    Object.assign(plan, {
+      status: wait?.status ?? "Waiting for a gateway",
+      tone: "neutral",
+      isOpen: true
+    });
   else if (status === InfraRunStatus.Planning)
-    Object.assign(plan, { status: "Running", tone: "info", isRunning: true, isOpen: true });
+    Object.assign(plan, {
+      status: "Running",
+      tone: "info",
+      isRunning: true,
+      isOpen: true
+    });
   else if (!hasPlan)
     Object.assign(plan, {
       status: status === InfraRunStatus.Canceled ? "Canceled" : "Failed",
@@ -203,7 +260,11 @@ export const getInfraRunSections = (
       isOpen: true
     };
     if (status === InfraRunStatus.Applying)
-      Object.assign(apply, { status: "Running", tone: "info", isRunning: true });
+      Object.assign(apply, {
+        status: "Running",
+        tone: "info",
+        isRunning: true
+      });
     else if (status === InfraRunStatus.Errored)
       Object.assign(apply, { status: "Failed", tone: "danger" });
     else if (status === InfraRunStatus.Canceled)
