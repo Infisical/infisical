@@ -165,7 +165,7 @@ export const InfraStacksPage = () => {
     {
       id: "status",
       header: "Status",
-      width: 176,
+      width: 144,
       render: (stack) =>
         stack.latestRun ? (
           <RunStatusBadge run={stack.latestRun} />
@@ -176,35 +176,11 @@ export const InfraStacksPage = () => {
     {
       id: "last-run",
       header: "Last run",
-      width: 280,
+      width: 260,
       text: (stack) => stack.latestRun?.message ?? "",
       secondary: (stack) =>
         stack.latestRun ? formatInfraRelativeTime(stack.latestRun.createdAt) : undefined,
       render: (stack) => (stack.latestRun ? stack.latestRun.message : <EmptyValue />)
-    },
-    {
-      id: "folder",
-      header: "Folder",
-      width: 200,
-      render: (stack) => (
-        <Meta mono truncate>
-          {stack.workingDirectory || "/"}
-        </Meta>
-      )
-    },
-    {
-      id: "branch",
-      header: "Branch",
-      width: 144,
-      render: (stack) =>
-        stack.branch ? (
-          <Meta mono>
-            {stack.branch}
-            {stack.isBranchInherited && " (project)"}
-          </Meta>
-        ) : (
-          <EmptyValue />
-        )
     },
     { id: "engine", header: "Engine", width: 160, text: (stack) => stack.engineLabel }
   ];
