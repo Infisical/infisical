@@ -347,6 +347,5 @@ describe("Approval stores", () => {
     const stored = (await ctx.requests.findById(created.id, primary))!;
     expect([stored.toJSON().currentStep, stored.steps.length, stored.steps[0].approvals.length]).toEqual([1, 1, 0]);
     expect(stored.steps[0].approvers).toEqual([{ type: ApproverType.User, id: ctx.approverB.id }]);
-    expect(await ctx.requests.listIdsByPolicy(policy.id)).toEqual([created.id]);
   });
 });

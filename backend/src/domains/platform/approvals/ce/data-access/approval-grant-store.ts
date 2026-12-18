@@ -107,6 +107,19 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     }
   }
 
+  // The policy's requests are selected in the query: a policy can have more of them than one statement can bind.
+  async listActiveByPolicy(policyId: string, options?: TReadOptions): Promise<ApprovalGrant[]> {
+    try {
+      const reader = this.connection.reader(options);
+      const rows = (await reader(G)
+        .where("status", ApprovalRequestGrantStatus.Active)
+        .whereIn("requestId", reader(Q).where({ policyId }).select("id"))) as TApprovalRequestGrants[];
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List active approval grants by policy" });
+    }
+  }
+
   async create(grant: ApprovalGrant): Promise<ApprovalGrant> {
     try {
       const record = grant.toJSON();

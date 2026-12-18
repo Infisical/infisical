@@ -6,6 +6,7 @@ import { ApprovalGrant } from "../models/approval-grant";
 import { ApproverIdentity } from "../models/approver-identity";
 import { ApprovalRequestGrantStatus, ApprovalRequestStatus, AutoApprovalBuiltInSubject } from "../models/enums";
 import { describeApprovalSlackMessageStoreContract } from "./approval-slack-message-store-contract";
+import { describeApprovalStoresContract } from "./approval-stores-contract";
 import { ApprovalsSeeder, step, userApprover } from "./approvals-fixture";
 import { describeDelegatedApprovalStoreContract } from "./delegated-approval-store-contract";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
@@ -210,6 +211,17 @@ describePolicyMaintenanceStoreContract("InMemory", async () => {
     policies: stores.approvalPolicyStore,
     environments: stores.policySecretEnvironmentStore,
     newProject: async () => ({ orgId: randomUUID(), projectId: randomUUID(), envIds: [randomUUID(), randomUUID()] }),
+    newUserId: async () => randomUUID()
+  };
+});
+
+describeApprovalStoresContract("InMemory", async () => {
+  const { stores } = setup();
+  return {
+    policies: stores.approvalPolicyStore,
+    requests: stores.approvalRequestStore,
+    grants: stores.approvalGrantStore,
+    newProject: async () => ({ orgId: randomUUID(), projectId: randomUUID() }),
     newUserId: async () => randomUUID()
   };
 });

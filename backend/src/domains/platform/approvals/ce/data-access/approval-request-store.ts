@@ -190,15 +190,6 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
     }
   }
 
-  async listIdsByPolicy(policyId: string): Promise<string[]> {
-    try {
-      const rows = (await this.connection.writer()(Q).where({ policyId }).select("id")) as { id: string }[];
-      return rows.map((row) => row.id);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List approval request ids by policy" });
-    }
-  }
-
   async listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]> {
     try {
       const knex = this.connection.writer();

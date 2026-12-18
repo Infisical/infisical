@@ -157,7 +157,6 @@ export type TApprovalRequestStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null>;
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
   listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]>;
-  listIdsByPolicy(policyId: string): Promise<string[]>;
   // Deletes the scope's requests with their steps and decisions; their grants stay, with no request. Without a type,
   // deletes the scope's requests of every type.
   deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }): Promise<void>;
@@ -208,6 +207,8 @@ export type TApprovalGrantStore = {
     options?: TReadOptions
   ): Promise<ApprovalGrant[]>;
   listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<ApprovalGrant[]>;
+  // The active grants issued by any request of the policy.
+  listActiveByPolicy(policyId: string, options?: TReadOptions): Promise<ApprovalGrant[]>;
   findByIdForUpdate(id: string): Promise<ApprovalGrant | null>;
   create(grant: ApprovalGrant): Promise<ApprovalGrant>;
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;

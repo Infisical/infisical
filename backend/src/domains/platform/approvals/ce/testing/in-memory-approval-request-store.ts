@@ -238,10 +238,6 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
     });
   }
 
-  async listIdsByPolicy(policyId: string) {
-    return this.select((row) => row.policyId === policyId).map((row) => row.id);
-  }
-
   async listPendingByPolicyForUpdate(policyId: string) {
     return InMemoryApprovalRequestStore.toModels(
       this.select((row) => row.policyId === policyId && row.status === ApprovalRequestStatus.Pending)

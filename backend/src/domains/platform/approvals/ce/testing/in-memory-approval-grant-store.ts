@@ -70,6 +70,15 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
     return this.select((grant) => grant.requestId !== null && requestIds.includes(grant.requestId));
   }
 
+  async listActiveByPolicy(policyId: string) {
+    return this.select(
+      (grant) =>
+        grant.status === ApprovalRequestGrantStatus.Active &&
+        grant.requestId !== null &&
+        this.state.rows.requests.get(grant.requestId)?.policyId === policyId
+    );
+  }
+
   async create(grant: ApprovalGrant) {
     if (this.rows.has(grant.id)) throw new Error(`Approval grant ${grant.id} already exists`);
     const record = clone(grant.toJSON());

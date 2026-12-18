@@ -145,10 +145,8 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           );
           await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
           await stores.approvalRequestStore.closeOpenByPolicy(policyId);
-          const requestIds = await stores.approvalRequestStore.listIdsByPolicy(policyId);
-          const grants = await stores.approvalGrantStore.listByRequestIds(requestIds);
           const revoked: TApprovalGrantView[] = [];
-          for (const grant of grants.filter((candidate) => candidate.status === ApprovalRequestGrantStatus.Active)) {
+          for (const grant of await stores.approvalGrantStore.listActiveByPolicy(policyId)) {
             grant.revoke(revokedByUserId, null, this.context.now());
             // eslint-disable-next-line no-await-in-loop
             revoked.push((await stores.approvalGrantStore.save(grant)).toJSON());
