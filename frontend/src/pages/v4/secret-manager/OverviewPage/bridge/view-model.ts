@@ -201,6 +201,7 @@ export const buildResources = ({
         sourceProjectName: entry.sourceProjectName,
         revoked: Boolean(entry.isAccessRevoked),
         replicated: Boolean(entry.isReplication),
+        pinned: Boolean(entry.isPinned),
         position: Number(entry.position),
         replicationStatus: replicationOf(
           entry.isReplication,

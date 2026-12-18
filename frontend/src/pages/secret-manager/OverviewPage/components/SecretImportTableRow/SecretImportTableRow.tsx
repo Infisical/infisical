@@ -422,7 +422,7 @@ export const SecretImportTableRow = ({
             </TooltipContent>
           </Tooltip>
         )}
-        {isSingleEnvView && importItem.isReplication && (
+        {isSingleEnvView && importItem.isReplication && !importItem.isPinned && (
           <ProjectPermissionCan
             I={ProjectPermissionActions.Edit}
             a={subject(ProjectPermissionSub.SecretImports, {
@@ -473,7 +473,7 @@ export const SecretImportTableRow = ({
           resyncSecretReplication.isPending && TABLE_ROW_ACTION_BAR_VISIBLE_CLASS_NAME
         )}
       >
-        {singleEnvImport.isReplication && (
+        {singleEnvImport.isReplication && !singleEnvImport.isPinned && (
           <ProjectPermissionCan
             I={ProjectPermissionActions.Edit}
             a={subject(ProjectPermissionSub.SecretImports, {

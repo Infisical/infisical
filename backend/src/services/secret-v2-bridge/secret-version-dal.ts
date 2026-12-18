@@ -293,6 +293,29 @@ export const secretVersionV2BridgeDALFactory = (db: TDbClient) => {
                 .from(TableName.SecretFolder)
                 .whereRaw(`"${TableName.SecretFolder}"."id" = "${TableName.SecretVersionV2}"."folderId"`)
           )
+          // A pinned import keeps serving a version after its folder is gone, and change request lines keep pointing at
+          // theirs after the request closes. Both hold foreign keys that refuse the delete, so those versions stay.
+          .whereNotExists(
+            (qb) =>
+              void qb
+                .select(tx.raw("1"))
+                .from(TableName.SecretImportVersion)
+                .whereRaw(
+                  `"${TableName.SecretImportVersion}"."secretVersionId" = "${TableName.SecretVersionV2}"."id"`
+                )
+          )
+          .whereNotExists(
+            (qb) =>
+              void qb
+                .select(tx.raw("1"))
+                .from(TableName.SecretChangeRequestImportVersion)
+                .whereRaw(
+                  `"${TableName.SecretChangeRequestImportVersion}"."fromSecretVersionId" = "${TableName.SecretVersionV2}"."id"`
+                )
+                .orWhereRaw(
+                  `"${TableName.SecretChangeRequestImportVersion}"."toSecretVersionId" = "${TableName.SecretVersionV2}"."id"`
+                )
+          )
           .select("id")
           .limit(BATCH_SIZE);
         return tx(TableName.SecretVersionV2).whereIn("id", idsToDelete).delete();

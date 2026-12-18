@@ -2382,7 +2382,8 @@ export const registerRoutes = async (
     resourceMetadataDAL,
     folderCommitService,
     projectFolderGrantDAL,
-    orgDAL
+    orgDAL,
+    secretImportVersionService
   });
 
   const integrationService = integrationServiceFactory({

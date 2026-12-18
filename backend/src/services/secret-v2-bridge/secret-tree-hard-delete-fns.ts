@@ -65,11 +65,20 @@ export const hardDeleteSecretVersionsInBatches = (
   opts: TSecretTreePruneOpts
 ) =>
   runPruneBatches(db, opts, async (tx) => {
-    const idsToDelete = tx(TableName.SecretVersionV2)
+    const batch = await tx(TableName.SecretVersionV2)
       .whereIn("folderId", folderIds(tx))
       .select("id")
       .limit(opts.batchSize);
-    const deleted = await tx(TableName.SecretVersionV2).whereIn("id", idsToDelete).delete();
+    if (!batch.length) return 0;
+    const versionIds = batch.map(({ id }) => id as string);
+    // Pins and change request lines refuse the delete through their foreign keys, including ones held by imports
+    // outside the deleted scope. Those imports then read nothing, as a direct import of a deleted folder does.
+    await tx(TableName.SecretImportVersion).whereIn("secretVersionId", versionIds).delete();
+    await tx(TableName.SecretChangeRequestImportVersion)
+      .whereIn("fromSecretVersionId", versionIds)
+      .orWhereIn("toSecretVersionId", versionIds)
+      .delete();
+    const deleted = await tx(TableName.SecretVersionV2).whereIn("id", versionIds).delete();
     return deleted;
   });
 

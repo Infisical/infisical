@@ -5,7 +5,7 @@ import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy, unique } from "@app/lib/fn";
+import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { applyImportPinLines, toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
@@ -384,12 +384,12 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     if (!lines.length) return [];
     const secretImport = await secretImportDAL.findOne({ id: secretImportId });
     const sourceEnv = secretImport ? await projectEnvDAL.findOne({ id: secretImport.importEnv, projectId }) : undefined;
-    const tags = await secretChangeRequestDAL.findSecretTagSlugsBySecretIds(
-      unique(lines.flatMap(({ secretId }) => (secretId ? [secretId] : [])))
+    const tagsBySecretId = await secretImportVersionDAL.findTagsBySecretIds(
+      lines.flatMap(({ secretId }) => (secretId ? [secretId] : []))
     );
     return formatImportPinLinesAsCommits({
       lines,
-      tagsBySecretId: groupBy(tags, (tag) => tag.secretId),
+      tagsBySecretId: Object.fromEntries(tagsBySecretId),
       decryptor,
       canReadSecretValue:
         secretImport && sourceEnv

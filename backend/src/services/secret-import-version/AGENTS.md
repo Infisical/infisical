@@ -50,8 +50,10 @@ folder.
 - **After commit the write syncs each destination it changed** (`syncPinnedImportDestinations`), because the
   reconcile worker finds those pins already right and syncs nothing for them. The worker still runs from the write's
   own `syncSecrets`: it finishes the imports the write left alone (the pins of a busy one, the change request of a held
-  one), and it is the only thing that moves pins for writers that are not hooked (change request merge, rotation, honey tokens, moves, reference
-  rewrites, point-in-time rollback, and a new secret reaching a chained import).
+  one), and it is the only thing that moves pins for writers that are not hooked (change request merge, moves, reference
+  rewrites, point-in-time rollback, and a new secret reaching a chained import). Rotation and honey token writes pass
+  `excludeReplication: true`, which skips the worker, so their pins move only with the next write that runs it, as
+  legacy replicated imports do.
 - **API reads serve pins through `fnSecretsV2FromImports`**, which calls `getSecretsFromPinnedImports` when it is given
   `secretImportVersionService` and the `folderIds` being read. It also serves the pins of every same-project folder
   the read reaches through direct imports, at any depth. The import queries keep filtering
@@ -60,8 +62,10 @@ folder.
   syncs and Relative-mode reference expansion (`createFetchFolderSecretsWithImports`) don't yet. Only code that runs
   for `shouldUseSecretV2Bridge` projects may pass it, since pins point at `secret_versions_v2`.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
-  id and the tags of that version (`secret_version_v2_tag`). The read checks access against the import's source
-  environment and path with those tags, as a direct import does, so don't drop them.
+  id and its tags from `findTagsBySecretIds`: the live secret's tags while it exists, and once it is deleted (a held
+  import keeps its pin until the change request merges) the tags of its newest version that has any. Versions get
+  tag rows only when a write sets tags, so never read the pinned version's own tags. The read checks access against
+  the import's source environment and path with those tags, as a direct import does, so don't drop them.
 - **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
   imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
   folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
@@ -129,6 +133,8 @@ folder.
   only function that reconciles the imports reading a changed path; don't rebuild it from `reconcileImportPins` there,
   or the pins of held imports get written.
 - **`ignoreChangePolicy`** is `false` on a pinned import and `true` on a direct import (`secretImportService.createImport`).
-- **`secret_import_versions.secretVersionId` is `ON DELETE RESTRICT`.** Code that hard-deletes `secret_versions_v2` rows
-  must leave pinned versions alone or delete their pins first; `pruneOrphanedVersions` and the project and environment
-  hard-delete jobs don't yet.
+- **`secret_import_versions.secretVersionId` is `ON DELETE RESTRICT`**, and the change request line columns
+  `fromSecretVersionId` / `toSecretVersionId` refuse the delete too (lines stay after the request closes). Code that
+  hard-deletes `secret_versions_v2` rows must leave those versions alone or delete the pins and lines first:
+  `pruneOrphanedVersions` skips them, and the project and environment hard-delete jobs delete them in each batch
+  (`hardDeleteSecretVersionsInBatches`).

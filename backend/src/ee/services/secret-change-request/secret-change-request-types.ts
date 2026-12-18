@@ -441,11 +441,13 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "primaryNode"
     | "insertImportVersions"
     | "findImportVersionsBySecretChangeIds"
-    | "findSecretTagSlugsBySecretIds"
     | "findOpenBySecretImportId"
   >;
   secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "updateById">;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportId" | "upsertNewerPins" | "delete">;
+  secretImportVersionDAL: Pick<
+    TSecretImportVersionDALFactory,
+    "findPinsByImportId" | "upsertNewerPins" | "delete" | "findTagsBySecretIds"
+  >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
   secretChangePolicyService: Pick<

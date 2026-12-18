@@ -1092,14 +1092,16 @@ export function ImportRow({
           <Icon icon={ArrowDownUpIcon} />
           Reorder imports
         </DropdownMenuItem>
-        <DropdownMenuItem
-          disabledReason={resyncBlock(first)}
+        {!first.pinned && (
+          <DropdownMenuItem
+            disabledReason={resyncBlock(first)}
 
-          onSelect={() => ctx.onAction({ kind: "import", action: "resync", entry: first })}
-        >
-          <Icon name="sync" />
-          Resync
-        </DropdownMenuItem>
+            onSelect={() => ctx.onAction({ kind: "import", action: "resync", entry: first })}
+          >
+            <Icon name="sync" />
+            Resync
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"

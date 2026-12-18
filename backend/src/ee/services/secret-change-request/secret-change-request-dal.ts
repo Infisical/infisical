@@ -614,22 +614,6 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findSecretTagSlugsBySecretIds = async (secretIds: string[], tx?: Knex) => {
-    if (!secretIds.length) return [];
-    try {
-      const rows = await (tx || db.replicaNode())(TableName.SecretV2JnTag)
-        .whereIn(`${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`, secretIds)
-        .join(TableName.SecretTag, `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`, `${TableName.SecretTag}.id`)
-        .select(
-          db.ref(`${TableName.SecretV2}Id`).withSchema(TableName.SecretV2JnTag).as("secretId"),
-          db.ref("slug").withSchema(TableName.SecretTag)
-        );
-      return rows as { secretId: string; slug: string }[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindSecretTagSlugsBySecretIds" });
-    }
-  };
-
   const findOpenBySecretImportId = async (secretImportId: string, tx: Knex) => {
     try {
       const rows = (await tx(TableName.SecretChangeRequests)
@@ -680,7 +664,6 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     insertImportVersions: (lines: TSecretChangeRequestImportVersionsInsert[], tx: Knex) =>
       importVersionOrm.batchInsert(lines, tx),
     findImportVersionsBySecretChangeIds,
-    findSecretTagSlugsBySecretIds,
     findOpenBySecretImportId
   };
 };

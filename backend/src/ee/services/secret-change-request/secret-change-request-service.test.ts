@@ -343,7 +343,6 @@ const buildService = ({
       primaryNode: vi.fn().mockReturnValue(PRIMARY),
       insertImportVersions: vi.fn().mockResolvedValue([]),
       findImportVersionsBySecretChangeIds: vi.fn().mockResolvedValue([]),
-      findSecretTagSlugsBySecretIds: vi.fn().mockResolvedValue([]),
       findOpenBySecretImportId: vi.fn().mockResolvedValue([])
     },
     secretImportDAL: {
@@ -353,7 +352,8 @@ const buildService = ({
     secretImportVersionDAL: {
       findPinsByImportId: vi.fn().mockResolvedValue([]),
       upsertNewerPins: vi.fn().mockResolvedValue(0),
-      delete: vi.fn().mockResolvedValue([])
+      delete: vi.fn().mockResolvedValue([]),
+      findTagsBySecretIds: vi.fn().mockResolvedValue(new Map())
     },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     secretQueueService: { syncSecrets: vi.fn().mockResolvedValue(undefined) },
@@ -3005,9 +3005,9 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
     built.deps.secretChangeRequestDAL.findBySecretChangeIdBridgeSecretV2.mockResolvedValue([]);
     built.deps.secretChangeRequestDAL.findImportVersionsBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
-    built.deps.secretChangeRequestDAL.findSecretTagSlugsBySecretIds.mockResolvedValue([
-      { secretId: "secret-a", slug: "billing" }
-    ]);
+    built.deps.secretImportVersionDAL.findTagsBySecretIds.mockResolvedValue(
+      new Map([["secret-a", [{ id: "tag-billing", slug: "billing", name: "billing", color: null }]]])
+    );
     return built;
   };
 
