@@ -18,7 +18,7 @@ const state = { orgId: ORG_ID, integrationId: INTEGRATION_ID, slackUserId: SLACK
 
 const form = (payload: unknown) => new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
 
-const submission = (slackUserId = SLACK_USER) =>
+const submission = (slackUserId = SLACK_USER, duration = "1h") =>
   form({
     type: "view_submission",
     user: { id: slackUserId },
@@ -27,7 +27,7 @@ const submission = (slackUserId = SLACK_USER) =>
       id: "V1",
       callback_id: PAM_SLACK_REQUEST_CALLBACK_ID,
       private_metadata: JSON.stringify({ ...state, accountId: ACCOUNT_ID }),
-      state: { values: { duration: { value: { selected_option: { value: "1h" } } } } }
+      state: { values: { duration: { value: { selected_option: { value: duration } } } } }
     }
   });
 
@@ -159,6 +159,13 @@ describe("pamSlackRequestService", () => {
     const { service, deps } = build();
     const response = await service.interactionHandler.immediateResponse?.(submission("U2"));
     expect(response).toEqual({ response_action: "clear" });
+    expect(deps.pamAccessRequestService.createRequest).not.toHaveBeenCalled();
+  });
+
+  test.each(["", "forever"])("a submission with duration %j asks for one and creates nothing", async (duration) => {
+    const { service, deps } = build();
+    const response = await service.interactionHandler.immediateResponse?.(submission(SLACK_USER, duration));
+    expect(response).toEqual({ response_action: "errors", errors: { duration: "Pick a duration." } });
     expect(deps.pamAccessRequestService.createRequest).not.toHaveBeenCalled();
   });
 

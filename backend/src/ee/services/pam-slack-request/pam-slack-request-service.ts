@@ -777,7 +777,14 @@ export const pamSlackRequestServiceFactory = ({
         ?.trim()
         .slice(0, PAM_SLACK_MAX_REASON_LENGTH) || undefined;
 
-    if (!parsePamAccessDuration(duration)) {
+    const isValidDuration = (() => {
+      try {
+        return Boolean(parsePamAccessDuration(duration));
+      } catch {
+        return false;
+      }
+    })();
+    if (!isValidDuration) {
       return { response_action: "errors", errors: { [PAM_SLACK_DURATION_BLOCK_ID]: "Pick a duration." } };
     }
     if (reason && containsLogUnsafeCharacters(reason, { allowMultiline: true })) {
