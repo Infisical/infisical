@@ -312,6 +312,9 @@ describe("dynamicSecretOAuthConnectionService.issueAccessToken", () => {
 
     const error = await issue(service, refresh, { scope: "read write admin" }).catch((err: unknown) => err);
     expect((error as BadRequestError).name).toBe(USER_REAUTHORIZATION_REQUIRED_ERROR_NAME);
+    expect((error as BadRequestError).details).toEqual({
+      reason: "The scopes of this dynamic secret changed after the account was connected."
+    });
     expect(refresh).not.toHaveBeenCalled();
   });
 

@@ -1408,7 +1408,8 @@ export type TDynamicProviderValidateMetadata = {
   defaultTTL?: string;
   maxTTL?: string | null;
   hasActiveLeases?: boolean;
-  hasOAuthConnections?: boolean;
+  // set on an update, so a provider can look up what the dynamic secret has issued
+  dynamicSecretId?: string;
 };
 
 export type TDynamicProviderFns = {

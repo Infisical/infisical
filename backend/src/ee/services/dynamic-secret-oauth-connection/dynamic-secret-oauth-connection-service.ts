@@ -589,10 +589,12 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     const connectionOwner = owner as TDynamicSecretOAuthConnectionOwner;
     const { encryptor, decryptor } = await $getCipherPair(projectId);
 
+    // The reason also goes alone in `details`, so the UI can show it under its own title and instruction.
     const reauthorizationRequired = (reason?: string | null) =>
       new BadRequestError({
         name: USER_REAUTHORIZATION_REQUIRED_ERROR_NAME,
-        message: `Your connection to dynamic secret '${dynamicSecret.name}' needs to be renewed.${reason ? ` ${reason}` : ""} Connect your account again from the dynamic secret in Infisical, then create the lease.`
+        message: `Your connection to dynamic secret '${dynamicSecret.name}' needs to be renewed.${reason ? ` ${reason}` : ""} Connect your account again from the dynamic secret in Infisical, then create the lease.`,
+        details: reason ? { reason } : undefined
       });
 
     const load = async () => {
@@ -706,6 +708,9 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     }
   };
 
+  const hasConnections = async (dynamicSecretId: string) =>
+    Boolean(await dynamicSecretOAuthConnectionDAL.findOne({ dynamicSecretId }));
+
   return {
     startAuthorization,
     completeAuthorization,
@@ -713,6 +718,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     getConnection,
     deleteConnection,
     revokeConnectionsOfDynamicSecret,
-    issueAccessToken
+    issueAccessToken,
+    hasConnections
   };
 };

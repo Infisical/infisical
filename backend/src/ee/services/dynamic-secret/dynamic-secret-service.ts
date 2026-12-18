@@ -23,7 +23,6 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 
 import { TDynamicSecretLeaseDALFactory } from "../dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TDynamicSecretLeaseQueueServiceFactory } from "../dynamic-secret-lease/dynamic-secret-lease-queue";
-import { TDynamicSecretOAuthConnectionDALFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-dal";
 import type { TDynamicSecretOAuthConnectionServiceFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { TDynamicSecretDALFactory } from "./dynamic-secret-dal";
 import { DynamicSecretStatus, TDynamicSecretServiceFactory } from "./dynamic-secret-types";
@@ -36,7 +35,6 @@ import { redactStoredInputs, restoreOmittedSecretFields } from "./providers/reda
 type TDynamicSecretServiceFactoryDep = {
   dynamicSecretDAL: TDynamicSecretDALFactory;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "find" | "countLeasesForDynamicSecret">;
-  dynamicSecretOAuthConnectionDAL: Pick<TDynamicSecretOAuthConnectionDALFactory, "findOne">;
   dynamicSecretOAuthConnectionService: Pick<
     TDynamicSecretOAuthConnectionServiceFactory,
     "revokeConnectionsOfDynamicSecret"
@@ -94,7 +92,6 @@ const getUpdatedFieldPaths = (
 export const dynamicSecretServiceFactory = ({
   dynamicSecretDAL,
   dynamicSecretLeaseDAL,
-  dynamicSecretOAuthConnectionDAL,
   dynamicSecretOAuthConnectionService,
   licenseService,
   folderDAL,
@@ -359,16 +356,13 @@ export const dynamicSecretServiceFactory = ({
       }
     }
     const activeLeaseCount = await dynamicSecretLeaseDAL.countLeasesForDynamicSecret(dynamicSecretCfg.id);
-    const hasOAuthConnections =
-      dynamicSecretCfg.type === DynamicSecretProviders.OAuth2 &&
-      Boolean(await dynamicSecretOAuthConnectionDAL.findOne({ dynamicSecretId: dynamicSecretCfg.id }));
     const updatedInput = await selectedProvider.validateProviderInputs(newInput, {
       projectId,
       previousInputs: decryptedStoredInput,
       defaultTTL,
       maxTTL,
       hasActiveLeases: activeLeaseCount > 0,
-      hasOAuthConnections
+      dynamicSecretId: dynamicSecretCfg.id
     });
 
     const updatedFields = getUpdatedFieldPaths(

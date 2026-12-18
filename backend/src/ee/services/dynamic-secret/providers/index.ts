@@ -42,7 +42,10 @@ type TBuildDynamicSecretProviderDTO = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   instanceConfigService: TInstanceConfigService;
-  dynamicSecretOAuthConnectionService: Pick<TDynamicSecretOAuthConnectionServiceFactory, "issueAccessToken">;
+  dynamicSecretOAuthConnectionService: Pick<
+    TDynamicSecretOAuthConnectionServiceFactory,
+    "issueAccessToken" | "hasConnections"
+  >;
 };
 
 export const buildDynamicSecretProviders = ({

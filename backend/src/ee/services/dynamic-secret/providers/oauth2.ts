@@ -45,13 +45,10 @@ const MIN_LITERAL_IDENTIFIER_REDACTION_LENGTH = 8;
 
 const OAuth2TokenResponseSchema = z.object({
   access_token: z.string().min(1),
+  refresh_token: z.string().min(1).optional(),
   token_type: z.string().optional(),
   scope: z.string().optional(),
   expires_in: z.union([z.number(), z.string()]).optional()
-});
-
-const OAuth2RefreshResponseSchema = OAuth2TokenResponseSchema.extend({
-  refresh_token: z.string().min(1).optional()
 });
 
 const OAuth2LeaseDataSchema = z.object({
@@ -218,16 +215,16 @@ export const revokeOAuth2Token = async (
   }
 };
 
-type TUserTokenRequestOutcome =
+type TTokenRequestOutcome =
   | ({ status: "issued" } & TUserTokenResult)
   | { status: "rejected"; code?: string; message: string };
 
-// The authorization code exchange and the refresh share one request shape and one way of reading the answer.
-const $requestUserTokens = async (
+// Every grant shares one request shape and one way of reading the answer; callers word the refusal for their grant.
+const $requestTokens = async (
   providerInputs: TOAuth2ProviderInputs,
   grantParams: Record<string, string>,
   redactedValues: string[]
-): Promise<TUserTokenRequestOutcome> => {
+): Promise<TTokenRequestOutcome> => {
   const body = new URLSearchParams();
   providerInputs.extraParams.forEach(({ key, value }) => body.set(key, value));
   Object.entries(grantParams).forEach(([key, value]) => body.set(key, value));
@@ -235,7 +232,7 @@ const $requestUserTokens = async (
   const authHeaders = applyClientAuth(providerInputs, body);
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
   const redactionTargets = getRedactionTargets(providerInputs, ...redactedValues);
-  const rejected = ({ code, message }: { code?: string; message: string }): TUserTokenRequestOutcome => ({
+  const rejected = ({ code, message }: { code?: string; message: string }): TTokenRequestOutcome => ({
     status: "rejected",
     code,
     message: toProviderText(message, redactionTargets)
@@ -253,7 +250,8 @@ const $requestUserTokens = async (
         Accept: "application/json"
       },
       timeout: REQUEST_TIMEOUT_MS,
-      // codes are single use and a retried refresh can rotate the refresh token in a response we never read
+      // a retry could redeem a single-use code twice, rotate a refresh token in a response we never read, or mint a
+      // client credentials token we never see and so never revoke
       "axios-retry": { retries: 0 }
     });
     responseData = parseJsonBody(response.data);
@@ -265,7 +263,7 @@ const $requestUserTokens = async (
   const oauthError = readOAuthErrorBody(responseData);
   if (oauthError) return rejected(oauthError);
 
-  const parsed = OAuth2RefreshResponseSchema.safeParse(responseData);
+  const parsed = OAuth2TokenResponseSchema.safeParse(responseData);
   if (!parsed.success) {
     throw new BadRequestError({
       message: `The authorization server at ${tokenUrl} returned a token response without an access_token. Check that the token URL points to an OAuth 2.0 token endpoint.`
@@ -296,7 +294,7 @@ export const exchangeOAuth2AuthorizationCode = async (
   { code, codeVerifier, redirectUri }: { code: string; codeVerifier: string; redirectUri: string }
 ): Promise<TUserTokenResult & { refreshToken: string }> => {
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
-  const outcome = await $requestUserTokens(
+  const outcome = await $requestTokens(
     providerInputs,
     { grant_type: OauthGrantType.AuthorizationCode, code, redirect_uri: redirectUri, code_verifier: codeVerifier },
     [code, codeVerifier]
@@ -320,7 +318,7 @@ export const refreshOAuth2UserToken = async (
   refreshToken: string
 ): Promise<TUserTokenRefreshResult> => {
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
-  const outcome = await $requestUserTokens(
+  const outcome = await $requestTokens(
     providerInputs,
     { grant_type: OauthGrantType.RefreshToken, refresh_token: refreshToken },
     [refreshToken]
@@ -342,16 +340,23 @@ export const refreshOAuth2UserToken = async (
 };
 
 type TOAuth2ProviderDTO = {
-  dynamicSecretOAuthConnectionService: Pick<TDynamicSecretOAuthConnectionServiceFactory, "issueAccessToken">;
+  dynamicSecretOAuthConnectionService: Pick<
+    TDynamicSecretOAuthConnectionServiceFactory,
+    "issueAccessToken" | "hasConnections"
+  >;
 };
 
 export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2ProviderDTO): TDynamicProviderFns => {
   const validateProviderInputs = async (
     inputs: object,
-    { previousInputs, hasActiveLeases, hasOAuthConnections }: TDynamicProviderValidateMetadata
+    { previousInputs, hasActiveLeases, dynamicSecretId }: TDynamicProviderValidateMetadata
   ) => {
     const providerInputs = await parseOAuth2Inputs(inputs);
+    if (!previousInputs) return providerInputs;
 
+    const hasOAuthConnections = dynamicSecretId
+      ? await dynamicSecretOAuthConnectionService.hasConnections(dynamicSecretId)
+      : false;
     if (!hasActiveLeases && !hasOAuthConnections) return providerInputs;
 
     const previous = previousInputs as
@@ -398,50 +403,14 @@ export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2P
   };
 
   const $requestToken = async (providerInputs: TOAuth2ProviderInputs): Promise<TIssuedToken> => {
-    const body = new URLSearchParams({ grant_type: "client_credentials" });
-    if (providerInputs.scope) body.set("scope", providerInputs.scope);
-    providerInputs.extraParams.forEach(({ key, value }) => body.set(key, value));
-    const authHeaders = applyClientAuth(providerInputs, body);
-
-    // measured before sending so a slow response can't make the token look longer-lived than it is
-    const requestedAt = Date.now();
-
-    let responseData: unknown;
-    try {
-      const response = await safeRequest.post<unknown>(providerInputs.tokenUrl, body.toString(), {
-        headers: {
-          ...authHeaders,
-          "Content-Type": "application/x-www-form-urlencoded",
-          Accept: "application/json"
-        },
-        timeout: REQUEST_TIMEOUT_MS,
-        // a retried token request can mint a token whose response we never see, and so never revoke
-        "axios-retry": { retries: 0 }
-      });
-      responseData = response.data;
-    } catch (err) {
-      const { message } = describeUpstreamError(err);
+    const outcome = await $requestTokens(providerInputs, { grant_type: "client_credentials" }, []);
+    if (outcome.status === "rejected") {
       throw new BadRequestError({
-        message: `The authorization server at ${sanitizeUrlForLog(providerInputs.tokenUrl)} rejected the token request: ${toProviderText(message, getRedactionTargets(providerInputs))}`
+        message: `The authorization server at ${sanitizeUrlForLog(providerInputs.tokenUrl)} rejected the token request: ${outcome.message}`
       });
     }
-
-    const parsed = OAuth2TokenResponseSchema.safeParse(parseJsonBody(responseData));
-    if (!parsed.success) {
-      throw new BadRequestError({
-        message: `The authorization server at ${sanitizeUrlForLog(providerInputs.tokenUrl)} returned a token response without an access_token. Check that the token URL points to an OAuth 2.0 token endpoint.`
-      });
-    }
-
-    const { access_token: accessToken, token_type: tokenType, scope, expires_in: expiresIn } = parsed.data;
-
-    return {
-      accessToken,
-      tokenType,
-      scope,
-      requestedAt,
-      expiresAt: resolveOAuth2TokenExpiresAt(accessToken, expiresIn, requestedAt)
-    };
+    const { accessToken, tokenType, scope, requestedAt, expiresAt } = outcome;
+    return { accessToken, tokenType, scope, requestedAt, expiresAt };
   };
 
   const $assertLeaseWithinTokenLifetime = (token: TIssuedToken, leaseEndsAt: number, ttlLabel: string) => {

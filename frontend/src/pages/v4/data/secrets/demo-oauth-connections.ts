@@ -24,13 +24,13 @@ const ACCESS_TOKEN_LIFETIME_MS = 60 * 60 * 1000;
 const connectionStore = createFixtureStore<Record<string, TDynamicSecretOAuthConnection[]>>({});
 const pendingSignIns = new Map<string, DemoDynamicSecret>();
 
-const refused = (message: string, code?: DynamicSecretOAuthLeaseError) =>
+const refused = (message: string, code?: DynamicSecretOAuthLeaseError, reason?: string) =>
   new AxiosError(message, "400", undefined, undefined, {
     status: 400,
     statusText: "Bad Request",
     headers: {},
     config: { headers: {} as never },
-    data: { message, ...(code ? { error: code } : {}) }
+    data: { message, ...(code ? { error: code } : {}), ...(reason ? { details: { reason } } : {}) }
   });
 
 const inputsOf = (entry: DemoDynamicSecret) =>
@@ -78,8 +78,9 @@ export const assertDemoOAuthConnection = (entry: DemoDynamicSecret) => {
   const current = withStatus(entry, own);
   if (current.status === DynamicSecretOAuthConnectionStatus.ReauthorizationRequired)
     throw refused(
-      current.statusDetails ?? "Connect your account again.",
-      DynamicSecretOAuthLeaseError.ReauthorizationRequired
+      `Your connection to dynamic secret '${entry.name}' needs to be renewed.`,
+      DynamicSecretOAuthLeaseError.ReauthorizationRequired,
+      current.statusDetails ?? undefined
     );
 };
 

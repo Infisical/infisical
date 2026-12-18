@@ -8,11 +8,14 @@ export type OAuthConnectPrompt =
   | { reason: "reauthorize"; message?: string };
 
 export const oauthConnectPromptOf = (error: unknown): OAuthConnectPrompt | undefined => {
-  if (!isAxiosError<{ error?: unknown; message?: unknown }>(error)) return undefined;
-  const { error: code, message } = error.response?.data ?? {};
+  if (!isAxiosError<{ error?: unknown; details?: { reason?: unknown } }>(error)) return undefined;
+  const { error: code, details } = error.response?.data ?? {};
   if (code === DynamicSecretOAuthLeaseError.ConnectionRequired) return { reason: "connect" };
   if (code === DynamicSecretOAuthLeaseError.ReauthorizationRequired)
-    return { reason: "reauthorize", message: typeof message === "string" ? message : undefined };
+    return {
+      reason: "reauthorize",
+      message: typeof details?.reason === "string" ? details.reason : undefined
+    };
   return undefined;
 };
 

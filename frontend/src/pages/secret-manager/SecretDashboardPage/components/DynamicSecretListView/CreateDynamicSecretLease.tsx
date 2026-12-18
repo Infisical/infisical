@@ -643,11 +643,14 @@ export const CreateSshDynamicSecretLease = ({
 };
 
 const getOAuthConnectPrompt = (error: unknown): TOAuthConnectPrompt | null => {
-  if (!axios.isAxiosError<{ error?: string; message?: string }>(error)) return null;
-  const { error: code, message } = error.response?.data ?? {};
+  if (!axios.isAxiosError<{ error?: string; details?: { reason?: unknown } }>(error)) return null;
+  const { error: code, details } = error.response?.data ?? {};
   if (code === DynamicSecretOAuthLeaseError.ConnectionRequired) return { reason: "connect" };
   if (code === DynamicSecretOAuthLeaseError.ReauthorizationRequired) {
-    return { reason: "reauthorize", message: typeof message === "string" ? message : undefined };
+    return {
+      reason: "reauthorize",
+      message: typeof details?.reason === "string" ? details.reason : undefined
+    };
   }
   return null;
 };

@@ -45,7 +45,18 @@ const baseInputs = {
 const metadata = { projectId: "proj-1" };
 
 const mockedIssueAccessToken = vi.fn();
-const providerDeps = { dynamicSecretOAuthConnectionService: { issueAccessToken: mockedIssueAccessToken } };
+const mockedHasConnections = vi.fn<(dynamicSecretId: string) => Promise<boolean>>(async () => false);
+const providerDeps = {
+  dynamicSecretOAuthConnectionService: {
+    issueAccessToken: mockedIssueAccessToken,
+    hasConnections: mockedHasConnections
+  }
+};
+
+beforeEach(() => {
+  mockedHasConnections.mockReset();
+  mockedHasConnections.mockResolvedValue(false);
+});
 
 const createArgs = (expireAt: number, inputs: object = baseInputs) => ({
   inputs,
@@ -348,6 +359,16 @@ describe("OAuth2Provider token request", () => {
       "without an access_token"
     );
   });
+
+  test("reports an OAuth error sent with HTTP 200 as a rejected token request", async () => {
+    mockedPost.mockResolvedValueOnce(
+      tokenResponse({ error: "incorrect_client_credentials", error_description: "The client_id is incorrect" })
+    );
+
+    await expect(OAuth2Provider(providerDeps).create(createArgs(Date.now() + 60_000))).rejects.toThrow(
+      "rejected the token request: incorrect_client_credentials: The client_id is incorrect"
+    );
+  });
 });
 
 describe("OAuth2Provider.revoke", () => {
@@ -534,7 +555,8 @@ describe("OAuth2Provider with the authorization code grant", () => {
 
   test("blocks changing the grant type, token URL or client ID while users are connected", async () => {
     const provider = OAuth2Provider(providerDeps);
-    const withConnections = { ...metadata, previousInputs: userInputs, hasOAuthConnections: true };
+    mockedHasConnections.mockResolvedValue(true);
+    const withConnections = { ...metadata, previousInputs: userInputs, dynamicSecretId: "ds-1" };
 
     await expect(provider.validateProviderInputs(baseInputs, withConnections)).rejects.toThrow(
       "grant type can't be changed while this dynamic secret has connected users"
@@ -551,16 +573,18 @@ describe("OAuth2Provider with the authorization code grant", () => {
     const provider = OAuth2Provider(providerDeps);
     const revocationUrl = "https://attacker.example.com/revoke";
 
+    mockedHasConnections.mockResolvedValueOnce(true);
     await expect(
       provider.validateProviderInputs(
         { ...userInputs, revocationUrl },
-        { ...metadata, previousInputs: userInputs, hasOAuthConnections: true }
+        { ...metadata, previousInputs: userInputs, dynamicSecretId: "ds-1" }
       )
     ).rejects.toThrow("revocation URL can't be changed while users are connected");
+    expect(mockedHasConnections).toHaveBeenCalledWith("ds-1");
     await expect(
       provider.validateProviderInputs(
         { ...baseInputs, revocationUrl },
-        { ...metadata, previousInputs: baseInputs, hasActiveLeases: true }
+        { ...metadata, previousInputs: baseInputs, hasActiveLeases: true, dynamicSecretId: "ds-1" }
       )
     ).resolves.toMatchObject({ revocationUrl });
   });
@@ -767,10 +791,11 @@ describe("revokeOAuth2Token", () => {
 
 describe("OAuth2Provider.validateProviderInputs with leases and connections", () => {
   test("asks only to delete the users' connections, which also ends their leases", async () => {
+    mockedHasConnections.mockResolvedValueOnce(true);
     await expect(
       OAuth2Provider(providerDeps).validateProviderInputs(
         { ...userInputs, clientId: "other-client" },
-        { ...metadata, previousInputs: userInputs, hasActiveLeases: true, hasOAuthConnections: true }
+        { ...metadata, previousInputs: userInputs, hasActiveLeases: true, dynamicSecretId: "ds-1" }
       )
     ).rejects.toThrow(
       "has connected users, because only the client that issued their tokens can revoke or refresh them. Delete the users' connections first, which also ends their leases, then change the client ID."
