@@ -525,16 +525,34 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     }
   };
 
-  const selectSecretTags = (subQuery: Knex.QueryBuilder) =>
+  const selectSecretTags = (subQuery: Knex.QueryBuilder, secretTable: string = TableName.SecretV2) =>
     subQuery
       .select(db.raw("1"))
       .from(TableName.SecretV2JnTag)
       .join(TableName.SecretTag, `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`, `${TableName.SecretTag}.id`)
-      .whereRaw(`??.?? = ??.??`, [TableName.SecretV2JnTag, `${TableName.SecretV2}Id`, TableName.SecretV2, "id"]);
+      .whereRaw(`??.?? = ??.??`, [TableName.SecretV2JnTag, `${TableName.SecretV2}Id`, secretTable, "id"]);
 
   const whereSecretHasTagSlugs = (bd: Knex.QueryBuilder, slugs: string[]) =>
     bd.whereExists((subQuery) => {
       void selectSecretTags(subQuery).whereIn(`${TableName.SecretTag}.slug`, slugs);
+    });
+
+  // A personal override is created without tags, so it matches a tag filter through the shared secret it overrides.
+  const whereSecretOrItsSharedSecretHasTagSlugs = (bd: Knex.QueryBuilder, slugs: string[]) =>
+    bd.where((qb) => {
+      void whereSecretHasTagSlugs(qb, slugs).orWhere((personal) => {
+        void personal.where(`${TableName.SecretV2}.type`, SecretType.Personal).whereExists((sharedQuery) => {
+          void sharedQuery
+            .select(db.raw("1"))
+            .from(`${TableName.SecretV2} as shared`)
+            .whereRaw(`shared."folderId" = ??.??`, [TableName.SecretV2, "folderId"])
+            .whereRaw(`shared.key = ??.key`, [TableName.SecretV2])
+            .where("shared.type", SecretType.Shared)
+            .whereExists((tagQuery) => {
+              void selectSecretTags(tagQuery, "shared").whereIn(`${TableName.SecretTag}.slug`, slugs);
+            });
+        });
+      });
     });
 
   const whereSecretMatchesSearch = (
@@ -897,7 +915,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
         .where((bd) => {
           const slugs = filters?.tagSlugs?.filter(Boolean);
           if (slugs && slugs.length > 0) {
-            void whereSecretHasTagSlugs(bd, slugs);
+            void whereSecretOrItsSharedSecretHasTagSlugs(bd, slugs);
           }
         })
         .where((bd) => {
