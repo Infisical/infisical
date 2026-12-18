@@ -64,7 +64,7 @@ graph LR
 
 - **Policies** decide what a certificate may contain.
 - **Applications** decide who can get one.
-- **Product Admins** create the Certificate Authorities, policies, profiles, and Applications. Only the members [assigned a role](/documentation/platform/pki/concepts/access-control#ca-policy-and-profile-access) on a CA, policy, or profile can change it.
+- **Product Admins** create the Certificate Authorities, policies, profiles, and Applications (only the members [assigned a role](/documentation/platform/pki/concepts/access-control#ca-policy-and-profile-access) on a CA, policy, or profile can change it)
 - **Teams** operate the Applications they're assigned to.
 
 The rest of the page walks down the tree, one decision at a time.
@@ -171,7 +171,7 @@ Each sub-organization runs its own Certificate Authorities, policies, profiles, 
 
 ## Limits of this model
 
-- **Product Admins can reach every CA, policy, and profile.** Roles on each item keep other members to the items they're assigned, but any Product Admin can make themselves Admin of any CA, policy, or profile in the organization. Where one environment's administrators must be kept away from another environment's CA, use a sub-organization.
+- **Product Admins can reach every CA, policy, and profile:** roles on each item limit other members to the items they're assigned, but any Product Admin can make themselves Admin of any of them (use a sub-organization where one environment's administrators must be kept away from another environment's CA)
 - **Audit logs are read by Product Admins and cover the whole product.** Reading them takes the Product Admin role, and an admin who opens them sees all of it, every CA and every Application. The export carries CA and Application in event metadata, so a reviewer can narrow an exported set.
 - **Approvals cover issuance, revocation, and deletion.** Approval policies gate certificate issuance, revocation, deletion, and code signing. CA lifecycle actions such as creating, renewing, revoking, or deleting a CA fall outside approvals today. Deleting a CA also deletes its certificates.
 

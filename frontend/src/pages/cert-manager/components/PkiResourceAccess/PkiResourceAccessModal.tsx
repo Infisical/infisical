@@ -177,7 +177,7 @@ export const PkiResourceAccessModal = (props: Props) => {
 
     if (tab === PkiResourceMemberKind.Identity) {
       return resolvePickerList(
-        [identitiesQuery, groupsQuery],
+        [identitiesQuery],
         () => {
           const byId = new Map<string, Option>();
           (identitiesQuery.data?.identityMemberships ?? []).forEach((im) => {
@@ -198,7 +198,12 @@ export const PkiResourceAccessModal = (props: Props) => {
             });
           return notGranted(Array.from(byId.values()));
         },
-        { partial: { sources: groupIdentityQueries, warning: GROUP_IDENTITIES_PARTIAL_WARNING } }
+        {
+          partial: {
+            sources: [groupsQuery, ...groupIdentityQueries],
+            warning: GROUP_IDENTITIES_PARTIAL_WARNING
+          }
+        }
       );
     }
 

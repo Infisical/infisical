@@ -93,10 +93,6 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
         queryFn: () => fetchAllGroupIdentities(membership.group.id)
       }))
     });
-    const identityError = [identities, groups].find(
-      (query) => query.data === undefined && query.error
-    )?.error;
-    const identitiesLoaded = identities.data !== undefined && groups.data !== undefined;
     const identityById = new Map<string, MemberCandidate>();
     (identities.data?.identityMemberships ?? []).forEach(({ identity }) =>
       identityById.set(identity.id, { value: identity.id, label: identity.name })
@@ -117,11 +113,11 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
           user.id
       })),
       identities: {
-        data: identitiesLoaded ? [...identityById.values()] : undefined,
-        isPending: !identitiesLoaded && !identityError,
-        error: identityError ?? null
+        data: identities.data ? [...identityById.values()] : undefined,
+        isPending: identities.isPending,
+        error: identities.error
       },
-      identityGroupMembers: groupIdentities,
+      identityGroupMembers: [groups, ...groupIdentities],
       groups: candidates(groups, ({ group }) => ({ value: group.id, label: group.name }))
     };
   },

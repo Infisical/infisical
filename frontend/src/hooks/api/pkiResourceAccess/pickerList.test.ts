@@ -118,6 +118,35 @@ describe("resolvePickerList with group members that load separately", () => {
   });
 });
 
+describe("resolvePickerList when the groups list itself fails", () => {
+  const warning = "Some group members could not be loaded.";
+  const groupsError = new Error("403 groups");
+  const failedGroups = { data: undefined, error: groupsError };
+
+  it("offers the direct identities with the warning on the identity tab", () => {
+    expect(
+      resolvePickerList([{ data: [ca("a")] }], () => ({ all: [ca("a")], usable: [ca("a")] }), {
+        partial: { sources: [failedGroups], warning }
+      })
+    ).toEqual({ kind: "ok", options: [ca("a")], warning });
+  });
+
+  it("fails on the identity tab when there are no direct identities", () => {
+    expect(
+      resolvePickerList([{ data: [] }], () => ({ all: [], usable: [] }), {
+        partial: { sources: [failedGroups], warning }
+      })
+    ).toEqual({ kind: "load-failed", error: groupsError });
+  });
+
+  it("fails on the groups tab, where the groups list is required", () => {
+    expect(resolvePickerList([failedGroups], () => ({ all: [], usable: [] }))).toEqual({
+      kind: "load-failed",
+      error: groupsError
+    });
+  });
+});
+
 describe("resolvePickerList with a full list needed only to explain an empty picker", () => {
   const error = new Error("403");
 
