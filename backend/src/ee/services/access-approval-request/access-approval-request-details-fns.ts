@@ -1,12 +1,9 @@
-import msFn from "ms";
-
 import { TAdditionalPrivileges, TApprovalRequestGrants, TApprovalRequests, TUsers } from "@app/db/schemas";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { SecretsChatNotificationType } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { ms } from "@app/lib/ms";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
@@ -23,11 +20,10 @@ import {
 } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-types";
 import { TDelegatedApprovalRequest } from "@app/services/delegated-approval/delegated-approval-types";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
 import { TSecretAccessApprovalRequestDALFactory } from "./access-approval-request-dal";
-import { readRequestedScope } from "./access-approval-request-fns";
+import { readRequestedActions, readRequestedScope } from "./access-approval-request-fns";
 import { ApprovalStatus, TSecretAccessApprovalRequestServiceFactoryDep } from "./access-approval-request-types";
 
 export type TSecretAccessRequestRow = TApprovalRequests & {
@@ -123,7 +119,7 @@ export const toLegacyAccessApprovalRequest = (
 
 type TNotifySecretAccessStepApproversDep = Pick<
   TSecretAccessApprovalRequestServiceFactoryDep,
-  "userDAL" | "userGroupMembershipDAL" | "secretsChatNotificationService" | "inAppNotificationService" | "smtpService"
+  "userDAL" | "userGroupMembershipDAL" | "secretsChatNotificationService" | "inAppNotificationService"
 >;
 
 export const notifySecretAccessStepApprovers = async (
@@ -148,8 +144,7 @@ export const notifySecretAccessStepApprovers = async (
     userDAL,
     userGroupMembershipDAL,
     secretsChatNotificationService,
-    inAppNotificationService,
-    smtpService
+    inAppNotificationService
   }: TNotifySecretAccessStepApproversDep
 ) => {
   const cfg = getConfig();
@@ -160,9 +155,7 @@ export const notifySecretAccessStepApprovers = async (
   const projectPath = `/organizations/${project.orgId}/projects/secret-management/${project.id}`;
   const approvalPath = `${projectPath}/approval?selectedTab=resource-requests&requestId=${encodeURIComponent(request.id)}`;
   const approvalUrl = `${cfg.SITE_URL}${approvalPath}`;
-  const accessTypes = Array.isArray(data.permissions)
-    ? (data.permissions as unknown[][]).map((permission) => String(permission[0]))
-    : [];
+  const accessTypes = readRequestedActions(data.permissions);
 
   try {
     await secretsChatNotificationService.notify({
@@ -194,27 +187,6 @@ export const notifySecretAccessStepApprovers = async (
         link: approvalPath
       }))
     );
-
-    const recipients = approverUsers.filter((approver) => approver.email).map((approver) => approver.email!);
-    if (recipients.length) {
-      await smtpService.sendMail({
-        recipients,
-        subjectLine: "Access Approval Request",
-        substitutions: {
-          projectName: project.name,
-          requesterFullName,
-          requesterEmail: requestedByUser.email,
-          isTemporary: data.isTemporary,
-          ...(data.isTemporary && data.temporaryRange && { expiresIn: msFn(ms(data.temporaryRange), { long: true }) }),
-          secretPath,
-          environment: environment.slug,
-          permissions: accessTypes,
-          approvalUrl,
-          note: request.justification ?? undefined
-        },
-        template: SmtpTemplates.AccessApprovalRequest
-      });
-    }
   } catch (error) {
     logger.error(error, `Failed to notify access request approvers [requestId=${request.id}]`);
   }
@@ -222,7 +194,7 @@ export const notifySecretAccessStepApprovers = async (
 
 type TNotifySecretAccessBypassDep = Pick<
   TSecretAccessApprovalRequestServiceFactoryDep,
-  "userDAL" | "userGroupMembershipDAL" | "inAppNotificationService" | "smtpService"
+  "userDAL" | "userGroupMembershipDAL" | "inAppNotificationService"
 >;
 
 export const notifySecretAccessBypass = async (
@@ -232,8 +204,7 @@ export const notifySecretAccessBypass = async (
     policy,
     actingUser,
     environmentName,
-    secretPath,
-    bypassReason
+    secretPath
   }: {
     request: Pick<TSecretAccessRequestRow, "id" | "organizationId">;
     project: { id: string; name: string; orgId: string };
@@ -241,9 +212,8 @@ export const notifySecretAccessBypass = async (
     actingUser: Pick<TUsers, "id" | "firstName" | "lastName" | "email">;
     environmentName: string;
     secretPath: string;
-    bypassReason: string;
   },
-  { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }: TNotifySecretAccessBypassDep
+  { userDAL, userGroupMembershipDAL, inAppNotificationService }: TNotifySecretAccessBypassDep
 ) => {
   try {
     const approverUserIds = await resolveStepApproverUserIds(
@@ -258,7 +228,6 @@ export const notifySecretAccessBypass = async (
     const approverUsers = await userDAL.find({ $in: { id: [...approverUserIds] } });
     if (!approverUsers.length) return;
 
-    const cfg = getConfig();
     const actingUserFullName = [actingUser.firstName, actingUser.lastName].filter(Boolean).join(" ");
     const approvalPath = `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval?selectedTab=resource-requests&requestId=${encodeURIComponent(request.id)}`;
 
@@ -272,25 +241,6 @@ export const notifySecretAccessBypass = async (
         link: approvalPath
       }))
     );
-
-    const recipients = approverUsers.filter((approver) => approver.email).map((approver) => approver.email!);
-    if (recipients.length) {
-      await smtpService.sendMail({
-        recipients,
-        subjectLine: "Infisical Secret Access Policy Bypassed",
-        substitutions: {
-          projectName: project.name,
-          requesterFullName: actingUserFullName,
-          requesterEmail: actingUser.email,
-          bypassReason,
-          secretPath,
-          environment: environmentName,
-          approvalUrl: `${cfg.SITE_URL}${approvalPath}`,
-          requestType: "access"
-        },
-        template: SmtpTemplates.AccessSecretRequestBypassed
-      });
-    }
   } catch (error) {
     logger.error(error, `Failed to notify access request approvers of a bypass [requestId=${request.id}]`);
   }
