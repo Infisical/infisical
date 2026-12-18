@@ -65748,7 +65748,7 @@ type CreateProjectTemplateV2JSONBody struct {
 	// Description An optional description of the project template.
 	Description *string `json:"description,omitempty"`
 
-	// Environments The environments every linked project has. Only Secrets Management templates can have environments.
+	// Environments The environments every linked project has.
 	Environments *struct {
 		Items []struct {
 			// Name The name of the environment.
@@ -65851,7 +65851,7 @@ type UpdateProjectTemplateV2JSONBody struct {
 	// Description An optional description of the project template.
 	Description *string `json:"description,omitempty"`
 
-	// Environments The environments every linked project has. Only Secrets Management templates can have environments.
+	// Environments The environments every linked project has.
 	Environments struct {
 		Items []struct {
 			// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
@@ -151613,23 +151613,44 @@ type ListProjectTemplatesV2Response struct {
 	Response
 	JSON200 *struct {
 		ProjectTemplates []struct {
-			CreatedAt   time.Time          `json:"createdAt"`
-			Description *string            `json:"description"`
-			Id          openapi_types.UUID `json:"id"`
+			// CreatedAt When the project template was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description The description of the project template, or null when it has none.
+			Description *string `json:"description"`
+
+			// Id The ID of the project template.
+			Id openapi_types.UUID `json:"id"`
 
 			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
-			IsDefault           bool               `json:"isDefault"`
-			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
-			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
-			LinkedProjectCount  float32            `json:"linkedProjectCount"`
-			Name                string             `json:"name"`
-			OrgId               openapi_types.UUID `json:"orgId"`
-			Revision            *float32           `json:"revision,omitempty"`
-			UpdatedAt           time.Time          `json:"updatedAt"`
+			IsDefault bool `json:"isDefault"`
+
+			// LastAppliedAt When the project template was last applied to its linked projects, or null when it has never been applied.
+			LastAppliedAt *time.Time `json:"lastAppliedAt"`
+
+			// LastAppliedRevision The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.
+			LastAppliedRevision *float32 `json:"lastAppliedRevision"`
+
+			// LinkedProjectCount The number of projects linked to the project template, not counting deleted projects. Always 0 for legacy templates and the built-in default.
+			LinkedProjectCount float32 `json:"linkedProjectCount"`
+
+			// Name The name of the project template.
+			Name string `json:"name"`
+
+			// OrgId The ID of the organization the project template belongs to.
+			OrgId openapi_types.UUID `json:"orgId"`
+
+			// Revision The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.
+			Revision *float32 `json:"revision,omitempty"`
+
+			// UpdatedAt When the project template was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
 
 			// Version 1 for a legacy template, read and edited through /api/v1/project-templates and applied only when a project is created. 2 for a template that stays linked to the projects created from it.
 			Version float32 `json:"version"`
 		} `json:"projectTemplates"`
+
+		// TotalCount The number of project templates that match, across every page, the built-in default included.
 		TotalCount float32 `json:"totalCount"`
 	}
 }
@@ -151651,66 +151672,141 @@ type CreateProjectTemplateV2Response struct {
 	Response
 	JSON201 *struct {
 		ProjectTemplate struct {
+			// AccessControl The roles and members every linked project has.
 			AccessControl struct {
+				// Groups The groups added to every linked project.
 				Groups struct {
 					Items []struct {
+						// GroupId The ID of the group.
 						GroupId openapi_types.UUID `json:"groupId"`
-						Id      openapi_types.UUID `json:"id"`
-						Name    *string            `json:"name"`
-						Roles   []string           `json:"roles"`
-						Slug    *string            `json:"slug"`
+
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The group's name, or null when the group no longer exists.
+						Name *string `json:"name"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// Slug The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.
+						Slug *string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"groups"`
+
+				// Identities The machine identities added to every linked project.
 				Identities struct {
 					Items []struct {
-						Id           openapi_types.UUID  `json:"id"`
-						IdentityId   *openapi_types.UUID `json:"identityId"`
-						IdentityName *string             `json:"identityName"`
-						Roles        []string            `json:"roles"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// IdentityId The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.
+						IdentityId *openapi_types.UUID `json:"identityId"`
+
+						// IdentityName For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project.
+						IdentityName *string `json:"identityName"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"identities"`
+
+				// Roles The custom roles every linked project has.
 				Roles struct {
 					Items []struct {
-						Id          openapi_types.UUID       `json:"id"`
-						Name        string                   `json:"name"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The name of the role.
+						Name string `json:"name"`
+
+						// Permissions The permissions the role grants.
 						Permissions []map[string]interface{} `json:"permissions"`
-						Slug        string                   `json:"slug"`
+
+						// Slug The slug of the role.
+						Slug string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"roles"`
+
+				// Users The users added to every linked project.
 				Users struct {
 					Items []struct {
-						Id       openapi_types.UUID `json:"id"`
-						Roles    []string           `json:"roles"`
-						UserId   openapi_types.UUID `json:"userId"`
-						Username *string            `json:"username"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// UserId The ID of the user.
+						UserId openapi_types.UUID `json:"userId"`
+
+						// Username The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.
+						Username *string `json:"username"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"users"`
 			} `json:"accessControl"`
-			CreatedAt    time.Time `json:"createdAt"`
-			Description  *string   `json:"description"`
+
+			// CreatedAt When the project template was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description The description of the project template, or null when it has none.
+			Description *string `json:"description"`
+
+			// Environments The environments every linked project has.
 			Environments struct {
 				Items []struct {
-					Id       openapi_types.UUID `json:"id"`
-					Name     string             `json:"name"`
-					Position float32            `json:"position"`
-					Slug     string             `json:"slug"`
+					// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the environment.
+					Name string `json:"name"`
+
+					// Position The position of the environment, starting from 1.
+					Position float32 `json:"position"`
+
+					// Slug The slug of the environment.
+					Slug string `json:"slug"`
 				} `json:"items"`
+
+				// Strict Always false for now: linked projects get the items in this section and can also have their own.
 				Strict bool `json:"strict"`
 			} `json:"environments"`
+
+			// Id The ID of the project template.
 			Id openapi_types.UUID `json:"id"`
 
 			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
-			IsDefault           bool               `json:"isDefault"`
-			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
-			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
-			Name                string             `json:"name"`
-			OrgId               openapi_types.UUID `json:"orgId"`
-			Revision            *float32           `json:"revision,omitempty"`
-			UpdatedAt           time.Time          `json:"updatedAt"`
+			IsDefault bool `json:"isDefault"`
+
+			// LastAppliedAt When the project template was last applied to its linked projects, or null when it has never been applied.
+			LastAppliedAt *time.Time `json:"lastAppliedAt"`
+
+			// LastAppliedRevision The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.
+			LastAppliedRevision *float32 `json:"lastAppliedRevision"`
+
+			// Name The name of the project template.
+			Name string `json:"name"`
+
+			// OrgId The ID of the organization the project template belongs to.
+			OrgId openapi_types.UUID `json:"orgId"`
+
+			// Revision The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.
+			Revision *float32 `json:"revision,omitempty"`
+
+			// UpdatedAt When the project template was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
 		} `json:"projectTemplate"`
 	}
 }
@@ -151733,66 +151829,141 @@ type DeleteProjectTemplateV2Response struct {
 	Response
 	JSON200 *struct {
 		ProjectTemplate struct {
+			// AccessControl The roles and members every linked project has.
 			AccessControl struct {
+				// Groups The groups added to every linked project.
 				Groups struct {
 					Items []struct {
+						// GroupId The ID of the group.
 						GroupId openapi_types.UUID `json:"groupId"`
-						Id      openapi_types.UUID `json:"id"`
-						Name    *string            `json:"name"`
-						Roles   []string           `json:"roles"`
-						Slug    *string            `json:"slug"`
+
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The group's name, or null when the group no longer exists.
+						Name *string `json:"name"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// Slug The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.
+						Slug *string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"groups"`
+
+				// Identities The machine identities added to every linked project.
 				Identities struct {
 					Items []struct {
-						Id           openapi_types.UUID  `json:"id"`
-						IdentityId   *openapi_types.UUID `json:"identityId"`
-						IdentityName *string             `json:"identityName"`
-						Roles        []string            `json:"roles"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// IdentityId The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.
+						IdentityId *openapi_types.UUID `json:"identityId"`
+
+						// IdentityName For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project.
+						IdentityName *string `json:"identityName"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"identities"`
+
+				// Roles The custom roles every linked project has.
 				Roles struct {
 					Items []struct {
-						Id          openapi_types.UUID       `json:"id"`
-						Name        string                   `json:"name"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The name of the role.
+						Name string `json:"name"`
+
+						// Permissions The permissions the role grants.
 						Permissions []map[string]interface{} `json:"permissions"`
-						Slug        string                   `json:"slug"`
+
+						// Slug The slug of the role.
+						Slug string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"roles"`
+
+				// Users The users added to every linked project.
 				Users struct {
 					Items []struct {
-						Id       openapi_types.UUID `json:"id"`
-						Roles    []string           `json:"roles"`
-						UserId   openapi_types.UUID `json:"userId"`
-						Username *string            `json:"username"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// UserId The ID of the user.
+						UserId openapi_types.UUID `json:"userId"`
+
+						// Username The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.
+						Username *string `json:"username"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"users"`
 			} `json:"accessControl"`
-			CreatedAt    time.Time `json:"createdAt"`
-			Description  *string   `json:"description"`
+
+			// CreatedAt When the project template was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description The description of the project template, or null when it has none.
+			Description *string `json:"description"`
+
+			// Environments The environments every linked project has.
 			Environments struct {
 				Items []struct {
-					Id       openapi_types.UUID `json:"id"`
-					Name     string             `json:"name"`
-					Position float32            `json:"position"`
-					Slug     string             `json:"slug"`
+					// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the environment.
+					Name string `json:"name"`
+
+					// Position The position of the environment, starting from 1.
+					Position float32 `json:"position"`
+
+					// Slug The slug of the environment.
+					Slug string `json:"slug"`
 				} `json:"items"`
+
+				// Strict Always false for now: linked projects get the items in this section and can also have their own.
 				Strict bool `json:"strict"`
 			} `json:"environments"`
+
+			// Id The ID of the project template.
 			Id openapi_types.UUID `json:"id"`
 
 			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
-			IsDefault           bool               `json:"isDefault"`
-			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
-			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
-			Name                string             `json:"name"`
-			OrgId               openapi_types.UUID `json:"orgId"`
-			Revision            *float32           `json:"revision,omitempty"`
-			UpdatedAt           time.Time          `json:"updatedAt"`
+			IsDefault bool `json:"isDefault"`
+
+			// LastAppliedAt When the project template was last applied to its linked projects, or null when it has never been applied.
+			LastAppliedAt *time.Time `json:"lastAppliedAt"`
+
+			// LastAppliedRevision The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.
+			LastAppliedRevision *float32 `json:"lastAppliedRevision"`
+
+			// Name The name of the project template.
+			Name string `json:"name"`
+
+			// OrgId The ID of the organization the project template belongs to.
+			OrgId openapi_types.UUID `json:"orgId"`
+
+			// Revision The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.
+			Revision *float32 `json:"revision,omitempty"`
+
+			// UpdatedAt When the project template was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
 		} `json:"projectTemplate"`
 	}
 }
@@ -151810,66 +151981,141 @@ type GetProjectTemplateV2Response struct {
 	Response
 	JSON200 *struct {
 		ProjectTemplate struct {
+			// AccessControl The roles and members every linked project has.
 			AccessControl struct {
+				// Groups The groups added to every linked project.
 				Groups struct {
 					Items []struct {
+						// GroupId The ID of the group.
 						GroupId openapi_types.UUID `json:"groupId"`
-						Id      openapi_types.UUID `json:"id"`
-						Name    *string            `json:"name"`
-						Roles   []string           `json:"roles"`
-						Slug    *string            `json:"slug"`
+
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The group's name, or null when the group no longer exists.
+						Name *string `json:"name"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// Slug The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.
+						Slug *string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"groups"`
+
+				// Identities The machine identities added to every linked project.
 				Identities struct {
 					Items []struct {
-						Id           openapi_types.UUID  `json:"id"`
-						IdentityId   *openapi_types.UUID `json:"identityId"`
-						IdentityName *string             `json:"identityName"`
-						Roles        []string            `json:"roles"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// IdentityId The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.
+						IdentityId *openapi_types.UUID `json:"identityId"`
+
+						// IdentityName For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project.
+						IdentityName *string `json:"identityName"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"identities"`
+
+				// Roles The custom roles every linked project has.
 				Roles struct {
 					Items []struct {
-						Id          openapi_types.UUID       `json:"id"`
-						Name        string                   `json:"name"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The name of the role.
+						Name string `json:"name"`
+
+						// Permissions The permissions the role grants.
 						Permissions []map[string]interface{} `json:"permissions"`
-						Slug        string                   `json:"slug"`
+
+						// Slug The slug of the role.
+						Slug string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"roles"`
+
+				// Users The users added to every linked project.
 				Users struct {
 					Items []struct {
-						Id       openapi_types.UUID `json:"id"`
-						Roles    []string           `json:"roles"`
-						UserId   openapi_types.UUID `json:"userId"`
-						Username *string            `json:"username"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// UserId The ID of the user.
+						UserId openapi_types.UUID `json:"userId"`
+
+						// Username The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.
+						Username *string `json:"username"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"users"`
 			} `json:"accessControl"`
-			CreatedAt    time.Time `json:"createdAt"`
-			Description  *string   `json:"description"`
+
+			// CreatedAt When the project template was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description The description of the project template, or null when it has none.
+			Description *string `json:"description"`
+
+			// Environments The environments every linked project has.
 			Environments struct {
 				Items []struct {
-					Id       openapi_types.UUID `json:"id"`
-					Name     string             `json:"name"`
-					Position float32            `json:"position"`
-					Slug     string             `json:"slug"`
+					// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the environment.
+					Name string `json:"name"`
+
+					// Position The position of the environment, starting from 1.
+					Position float32 `json:"position"`
+
+					// Slug The slug of the environment.
+					Slug string `json:"slug"`
 				} `json:"items"`
+
+				// Strict Always false for now: linked projects get the items in this section and can also have their own.
 				Strict bool `json:"strict"`
 			} `json:"environments"`
+
+			// Id The ID of the project template.
 			Id openapi_types.UUID `json:"id"`
 
 			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
-			IsDefault           bool               `json:"isDefault"`
-			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
-			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
-			Name                string             `json:"name"`
-			OrgId               openapi_types.UUID `json:"orgId"`
-			Revision            *float32           `json:"revision,omitempty"`
-			UpdatedAt           time.Time          `json:"updatedAt"`
+			IsDefault bool `json:"isDefault"`
+
+			// LastAppliedAt When the project template was last applied to its linked projects, or null when it has never been applied.
+			LastAppliedAt *time.Time `json:"lastAppliedAt"`
+
+			// LastAppliedRevision The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.
+			LastAppliedRevision *float32 `json:"lastAppliedRevision"`
+
+			// Name The name of the project template.
+			Name string `json:"name"`
+
+			// OrgId The ID of the organization the project template belongs to.
+			OrgId openapi_types.UUID `json:"orgId"`
+
+			// Revision The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.
+			Revision *float32 `json:"revision,omitempty"`
+
+			// UpdatedAt When the project template was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
 		} `json:"projectTemplate"`
 	}
 }
@@ -151887,66 +152133,141 @@ type UpdateProjectTemplateV2Response struct {
 	Response
 	JSON200 *struct {
 		ProjectTemplate struct {
+			// AccessControl The roles and members every linked project has.
 			AccessControl struct {
+				// Groups The groups added to every linked project.
 				Groups struct {
 					Items []struct {
+						// GroupId The ID of the group.
 						GroupId openapi_types.UUID `json:"groupId"`
-						Id      openapi_types.UUID `json:"id"`
-						Name    *string            `json:"name"`
-						Roles   []string           `json:"roles"`
-						Slug    *string            `json:"slug"`
+
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The group's name, or null when the group no longer exists.
+						Name *string `json:"name"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// Slug The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.
+						Slug *string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"groups"`
+
+				// Identities The machine identities added to every linked project.
 				Identities struct {
 					Items []struct {
-						Id           openapi_types.UUID  `json:"id"`
-						IdentityId   *openapi_types.UUID `json:"identityId"`
-						IdentityName *string             `json:"identityName"`
-						Roles        []string            `json:"roles"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// IdentityId The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.
+						IdentityId *openapi_types.UUID `json:"identityId"`
+
+						// IdentityName For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project.
+						IdentityName *string `json:"identityName"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"identities"`
+
+				// Roles The custom roles every linked project has.
 				Roles struct {
 					Items []struct {
-						Id          openapi_types.UUID       `json:"id"`
-						Name        string                   `json:"name"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Name The name of the role.
+						Name string `json:"name"`
+
+						// Permissions The permissions the role grants.
 						Permissions []map[string]interface{} `json:"permissions"`
-						Slug        string                   `json:"slug"`
+
+						// Slug The slug of the role.
+						Slug string `json:"slug"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"roles"`
+
+				// Users The users added to every linked project.
 				Users struct {
 					Items []struct {
-						Id       openapi_types.UUID `json:"id"`
-						Roles    []string           `json:"roles"`
-						UserId   openapi_types.UUID `json:"userId"`
-						Username *string            `json:"username"`
+						// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+						Id openapi_types.UUID `json:"id"`
+
+						// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
+						Roles []string `json:"roles"`
+
+						// UserId The ID of the user.
+						UserId openapi_types.UUID `json:"userId"`
+
+						// Username The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.
+						Username *string `json:"username"`
 					} `json:"items"`
+
+					// Strict Always false for now: linked projects get the items in this section and can also have their own.
 					Strict bool `json:"strict"`
 				} `json:"users"`
 			} `json:"accessControl"`
-			CreatedAt    time.Time `json:"createdAt"`
-			Description  *string   `json:"description"`
+
+			// CreatedAt When the project template was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description The description of the project template, or null when it has none.
+			Description *string `json:"description"`
+
+			// Environments The environments every linked project has.
 			Environments struct {
 				Items []struct {
-					Id       openapi_types.UUID `json:"id"`
-					Name     string             `json:"name"`
-					Position float32            `json:"position"`
-					Slug     string             `json:"slug"`
+					// Id The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the environment.
+					Name string `json:"name"`
+
+					// Position The position of the environment, starting from 1.
+					Position float32 `json:"position"`
+
+					// Slug The slug of the environment.
+					Slug string `json:"slug"`
 				} `json:"items"`
+
+				// Strict Always false for now: linked projects get the items in this section and can also have their own.
 				Strict bool `json:"strict"`
 			} `json:"environments"`
+
+			// Id The ID of the project template.
 			Id openapi_types.UUID `json:"id"`
 
 			// IsDefault True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it.
-			IsDefault           bool               `json:"isDefault"`
-			LastAppliedAt       *time.Time         `json:"lastAppliedAt"`
-			LastAppliedRevision *float32           `json:"lastAppliedRevision"`
-			Name                string             `json:"name"`
-			OrgId               openapi_types.UUID `json:"orgId"`
-			Revision            *float32           `json:"revision,omitempty"`
-			UpdatedAt           time.Time          `json:"updatedAt"`
+			IsDefault bool `json:"isDefault"`
+
+			// LastAppliedAt When the project template was last applied to its linked projects, or null when it has never been applied.
+			LastAppliedAt *time.Time `json:"lastAppliedAt"`
+
+			// LastAppliedRevision The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.
+			LastAppliedRevision *float32 `json:"lastAppliedRevision"`
+
+			// Name The name of the project template.
+			Name string `json:"name"`
+
+			// OrgId The ID of the organization the project template belongs to.
+			OrgId openapi_types.UUID `json:"orgId"`
+
+			// Revision The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.
+			Revision *float32 `json:"revision,omitempty"`
+
+			// UpdatedAt When the project template was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
 		} `json:"projectTemplate"`
 	}
 }

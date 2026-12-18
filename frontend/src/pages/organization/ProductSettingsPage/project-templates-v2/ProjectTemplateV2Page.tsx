@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
 
+import { ProjectTemplatesUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import {
   Alert,
@@ -87,14 +88,18 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   const deleteTemplate = useDeleteProjectTemplateV2();
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp([
     "editDetails",
-    "deleteTemplate"
+    "deleteTemplate",
+    "upgradePlan"
   ] as const);
 
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
-  const canEdit =
+  const hasEditPermission =
     !base.isDefault &&
-    Boolean(subscription?.projectTemplates) &&
     permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  const canEdit = hasEditPermission && Boolean(subscription?.projectTemplates);
+  // Someone who may edit but whose plan lacks templates gets the upgrade prompt instead of controls that do nothing.
+  const openUpgrade =
+    hasEditPermission && !canEdit ? () => handlePopUpOpen("upgradePlan") : undefined;
   const canDelete =
     !base.isDefault &&
     permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
@@ -244,8 +249,8 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
           <>
             <Button
               variant="outline"
-              isDisabled={!canEdit}
-              onClick={() => handlePopUpOpen("editDetails")}
+              isDisabled={!canEdit && !openUpgrade}
+              onClick={openUpgrade ?? (() => handlePopUpOpen("editDetails"))}
             >
               <Pencil className="size-4" />
               Edit Details
@@ -294,32 +299,38 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
           section={draft.environments}
           onChange={sectionChange.environments}
           isEditable={canEditSections}
+          onUpgrade={openUpgrade}
           environmentLimit={subscription.environmentLimit}
           showErrors={hasTriedSaving}
         />
         <TemplateV2RolesSection
           draft={draft}
+          saved={savedDraft}
           projectType={ProjectType.SecretManager}
           onChange={sectionChange.roles}
           isEditable={canEditSections}
+          onUpgrade={openUpgrade}
         />
         <TemplateV2UsersSection
           section={draft.users}
           onChange={sectionChange.users}
           roleOptions={roleOptions}
           isEditable={canEditSections}
+          onUpgrade={openUpgrade}
         />
         <TemplateV2GroupsSection
           section={draft.groups}
           onChange={sectionChange.groups}
           roleOptions={roleOptions}
           isEditable={canEditSections}
+          onUpgrade={openUpgrade}
         />
         <TemplateV2IdentitiesSection
           section={draft.identities}
           onChange={sectionChange.identities}
           roleOptions={roleOptions}
           isEditable={canEditSections}
+          onUpgrade={openUpgrade}
         />
       </div>
       <ProjectTemplateV2DetailsModal
@@ -344,6 +355,12 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         onDiscard={() => blocker.proceed?.()}
         title="Discard Changes?"
         description="You have unsaved changes to this project template. Leaving this page will discard them."
+      />
+      <UpgradeGate
+        paywallKey="organization.project-templates"
+        isOpen={popUp.upgradePlan.isOpen}
+        onOpenChange={(isOpen) => handlePopUpToggle("upgradePlan", isOpen)}
+        intent={{ ...ProjectTemplatesUpgradeIntent, isEnterpriseFeature: true }}
       />
     </>
   );

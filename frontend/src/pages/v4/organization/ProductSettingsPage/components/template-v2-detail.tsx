@@ -20,6 +20,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useBlocker, useSearch } from "@tanstack/react-router";
 
+import { ProjectTemplatesUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
@@ -46,6 +47,7 @@ import { RoleEditor } from "../../../access/roles/role-detail";
 import { failed, saved, toast } from "../../../access/toast";
 import { AccessRestricted, orgPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
+import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";
 import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
@@ -64,6 +66,7 @@ import styles from "./product-settings.module.css";
 type Links = { back: string; backLabel: string; template: string };
 
 const READ_ONLY = "This is a read-only template";
+const NOT_IN_PLAN = "Project templates are not included in your plan";
 
 const roleLink = (templateHref: string, key: string) =>
   `${templateHref}?role=${encodeURIComponent(key)}`;
@@ -135,16 +138,17 @@ const TemplateV2RoleEditor = ({
         );
         toast({
           tone: "ok",
-          title: "Policies added to the template",
-          description: "Save the template to keep them."
+          title: "Role policies updated",
+          description: "Save the template to keep the changes."
         });
       }}
       update={async ({ name, slug }) => {
-        const problem = templateV2RoleProblem(ProjectType.SecretManager, draft, {
-          key: role.key,
-          name,
-          slug
-        });
+        const problem = templateV2RoleProblem(
+          ProjectType.SecretManager,
+          draft,
+          { key: role.key, name, slug },
+          templateV2ToDraft(template)
+        );
         if (problem) {
           failed(problem.message);
           return false;
@@ -181,12 +185,15 @@ const TemplateV2RoleEditor = ({
 const TemplateV2Editor = ({
   template: loaded,
   canEdit,
+  isNotInPlan,
   canDelete,
   links,
   reload
 }: {
   template: TProjectTemplateV2;
   canEdit: boolean;
+  // The actor may edit, but the plan doesn't include project templates.
+  isNotInPlan: boolean;
   canDelete: boolean;
   links: Links;
   reload: () => Promise<{ data?: TProjectTemplateV2 }>;
@@ -196,6 +203,14 @@ const TemplateV2Editor = ({
   const productSettings = useV4Adapter("productSettings");
   const update = productSettings.useUpdateProjectTemplateV2();
   const deleteTemplate = productSettings.useDeleteProjectTemplateV2();
+  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const upgrade = isNotInPlan
+    ? () =>
+        openUpgradeGate({
+          intent: { ...ProjectTemplatesUpgradeIntent, isEnterpriseFeature: true },
+          paywallKey: "organization.project-templates"
+        })
+    : undefined;
   const [base, setBase] = useState(loaded);
   const [draft, setDraft] = useState(() => templateV2ToDraft(loaded));
   const [conflict, setConflict] = useState(false);
@@ -281,7 +296,8 @@ const TemplateV2Editor = ({
     draft,
     projectType: ProjectType.SecretManager,
     canEdit: canEdit && !update.isPending,
-    readOnlyReason: base.isDefault ? READ_ONLY : undefined,
+    readOnlyReason: (base.isDefault && READ_ONLY) || (isNotInPlan ? NOT_IN_PLAN : undefined),
+    onUpgrade: upgrade,
     onChange: setDraft
   };
 
@@ -314,8 +330,8 @@ const TemplateV2Editor = ({
                   <Button
                     variant="outline"
                     icon="pencil"
-                    disabledReason={canEdit ? undefined : RESTRICTED}
-                    onClick={() => setEditingDetails(true)}
+                    disabledReason={canEdit || upgrade ? undefined : RESTRICTED}
+                    onClick={upgrade ?? (() => setEditingDetails(true))}
                   >
                     Edit details
                   </Button>
@@ -445,6 +461,7 @@ const TemplateV2Editor = ({
         onDiscard={() => blocker.proceed?.()}
         description="You have unsaved changes to this project template. Leaving this page will discard them."
       />
+      {upgradeGate}
     </>
   );
 };
@@ -470,10 +487,10 @@ export const TemplateV2Detail = ({
     refetch
   } = productSettings.useProjectTemplateV2(templateId, { enabled: canRead });
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
-  const canEdit =
+  const hasEditPermission =
     !template?.isDefault &&
-    inPlan &&
     permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  const canEdit = hasEditPermission && inPlan;
   const canDelete =
     !template?.isDefault &&
     permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
@@ -506,6 +523,7 @@ export const TemplateV2Detail = ({
         key={template.id}
         template={template}
         canEdit={canEdit}
+        isNotInPlan={hasEditPermission && !inPlan}
         canDelete={canDelete}
         links={links}
         reload={refetch}

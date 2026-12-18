@@ -64,6 +64,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
   };
   const orgDAL = {
     primaryNode: () => ({}),
+    findActorsWithOrgAccess: vi.fn(async () => ({ userIds: new Set<string>(), identityIds: new Set<string>() })),
     findActorsWithActiveOrgAccess: vi.fn(
       async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
         userIds: new Set(userIds),
@@ -76,7 +77,6 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
       id === template.id && orgId === template.orgId ? template : undefined
     ),
     findUsersByIds: vi.fn(async () => [] as { userId: string; username: string }[]),
-    findOrgMemberActorIds: vi.fn(async () => ({ userIds: new Set<string>(), identityIds: new Set<string>() })),
     isNameTaken: vi.fn(
       async (orgId: string, name: string, excludeId?: string) =>
         orgId === template.orgId && name === template.name && excludeId !== template.id
@@ -207,7 +207,7 @@ describe("project template v2 service", () => {
       userIds: new Set(["user-1"]),
       identityIds: new Set()
     });
-    dal.findOrgMemberActorIds.mockResolvedValueOnce({
+    orgDAL.findActorsWithOrgAccess.mockResolvedValueOnce({
       userIds: new Set(["user-1", "user-inactive"]),
       identityIds: new Set()
     });
@@ -269,7 +269,7 @@ describe("project template v2 service", () => {
     });
     dal.findUsersByIds.mockResolvedValueOnce([{ userId: "user-1", username: "ada@example.com" }]);
     orgDAL.findActorsWithActiveOrgAccess.mockResolvedValueOnce({ userIds: new Set(), identityIds: new Set() });
-    dal.findOrgMemberActorIds.mockResolvedValueOnce({ userIds: new Set(["user-1"]), identityIds: new Set() });
+    orgDAL.findActorsWithOrgAccess.mockResolvedValueOnce({ userIds: new Set(["user-1"]), identityIds: new Set() });
 
     const template = await service.getTemplateById({ actor, templateId: TEMPLATE_ID });
 

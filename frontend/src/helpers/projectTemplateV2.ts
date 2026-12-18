@@ -255,6 +255,21 @@ export const templateV2RoleUsage = (draft: TProjectTemplateV2Draft, slug: string
     });
 };
 
+// Why a role's slug can't change, or undefined. The backend refuses a rename while members hold the role's saved slug
+// in the draft or in the saved template, so taking it off members frees the slug only once that is saved.
+export const templateV2RoleSlugLock = (
+  draft: TProjectTemplateV2Draft,
+  saved: TProjectTemplateV2Draft | undefined,
+  role: { id?: string; slug: string }
+): { usage: string[]; isInSavedTemplate: boolean } | undefined => {
+  const usage = templateV2RoleUsage(draft, role.slug);
+  if (usage.length) return { usage, isInSavedTemplate: false };
+  const savedRole =
+    role.id && saved ? saved.roles.items.find((item) => item.id === role.id) : undefined;
+  const savedUsage = savedRole && saved ? templateV2RoleUsage(saved, savedRole.slug) : [];
+  return savedUsage.length ? { usage: savedUsage, isInSavedTemplate: true } : undefined;
+};
+
 export const templateV2EnvironmentErrors = (
   environments: TTemplateV2DraftEnvironment[],
   row: TTemplateV2DraftEnvironment
@@ -277,11 +292,12 @@ export const templateV2EnvironmentErrors = (
 const RESERVED_ROLE_NAMES = ["custom", "admin", "viewer", "member", "no access"];
 
 // Returns why the role can't be saved into the draft as given, or undefined. `key` is the role being edited; leave it
-// out for a new role.
+// out for a new role. `saved` is the template as last saved, whose members also hold a role's slug.
 export const templateV2RoleProblem = (
   type: ProjectType,
   draft: TProjectTemplateV2Draft,
-  { key, name, slug }: { key?: string; name: string; slug: string }
+  { key, name, slug }: { key?: string; name: string; slug: string },
+  saved?: TProjectTemplateV2Draft
 ): { field: "name" | "slug"; message: string } | undefined => {
   const role = key ? draft.roles.items.find((item) => item.key === key) : undefined;
   const others = draft.roles.items.filter((item) => item.key !== key);
@@ -303,11 +319,13 @@ export const templateV2RoleProblem = (
   if (others.some((item) => item.name.trim().toLowerCase() === normalizedName))
     return { field: "name", message: `Another role in this template is named "${name.trim()}"` };
   if (role && role.slug !== slug) {
-    const usage = templateV2RoleUsage(draft, role.slug);
-    if (usage.length)
+    const lock = templateV2RoleSlugLock(draft, saved, role);
+    if (lock)
       return {
         field: "slug",
-        message: `Can't change the slug of "${role.name}" while it's assigned to ${usage.join(", ")}`
+        message: lock.isInSavedTemplate
+          ? `Can't change the slug of "${role.name}" yet: the saved template still assigns it to ${lock.usage.join(", ")}. Save the removals first.`
+          : `Can't change the slug of "${role.name}" while it's assigned to ${lock.usage.join(", ")}`
       };
   }
   return undefined;

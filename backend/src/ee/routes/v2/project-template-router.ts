@@ -18,7 +18,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MAX_SECTION_ITEMS = 500;
-const { TEMPLATE } = ProjectTemplatesV2;
+const { TEMPLATE, RESPONSE } = ProjectTemplatesV2;
 
 const sectionSchema = <T extends z.ZodTypeAny>(item: T, description: string) =>
   z
@@ -93,37 +93,74 @@ const descriptionSchema = auditSafeText(z.string().trim().max(255), { allowMulti
 
 // Responses aren't held to the input rules, so a value stored before a rule tightened still reads back. The sections
 // live in the definition jsonb, which the generated schema leaves untyped.
-const responseSection = <T extends z.ZodRawShape>(fields: T) =>
-  z.object({ strict: z.boolean(), items: z.object({ id: z.string().uuid(), ...fields }).array() });
-
-const ProjectTemplateV2Schema = ProjectTemplatesV2Schema.pick({
-  id: true,
-  orgId: true,
-  name: true,
-  revision: true,
-  createdAt: true,
-  updatedAt: true
-}).extend({
-  description: z.string().nullable(),
-  isDefault: z.boolean().describe(ProjectTemplatesV2.LIST.isDefault),
-  lastAppliedRevision: z.number().nullable(),
-  lastAppliedAt: z.date().nullable(),
-  environments: responseSection({ name: z.string(), slug: z.string(), position: z.number() }),
-  accessControl: z.object({
-    roles: responseSection({ name: z.string(), slug: z.string(), permissions: ProjectPermissionV2Schema.array() }),
-    users: responseSection({ userId: z.string().uuid(), username: z.string().nullable(), roles: z.string().array() }),
-    groups: responseSection({
-      groupId: z.string().uuid(),
-      slug: z.string().nullable(),
-      name: z.string().nullable(),
-      roles: z.string().array()
-    }),
-    identities: responseSection({
-      identityId: z.string().uuid().nullable(),
-      identityName: z.string().nullable(),
-      roles: z.string().array()
+const responseSection = <T extends z.ZodRawShape>(fields: T, description: string) =>
+  z
+    .object({
+      strict: z.boolean().describe(RESPONSE.strict),
+      items: z.object({ id: z.string().uuid().describe(RESPONSE.itemId), ...fields }).array()
     })
-  })
+    .describe(description);
+
+const memberRolesResponseSchema = z.string().array().describe(TEMPLATE.memberRoles);
+
+const { shape: columns } = ProjectTemplatesV2Schema;
+
+const ProjectTemplateV2Schema = z.object({
+  id: columns.id.describe(RESPONSE.id),
+  orgId: columns.orgId.describe(RESPONSE.orgId),
+  name: columns.name.describe(RESPONSE.name),
+  revision: columns.revision.describe(RESPONSE.revision),
+  createdAt: columns.createdAt.describe(RESPONSE.createdAt),
+  updatedAt: columns.updatedAt.describe(RESPONSE.updatedAt),
+  description: z.string().nullable().describe(RESPONSE.description),
+  isDefault: z.boolean().describe(ProjectTemplatesV2.LIST.isDefault),
+  lastAppliedRevision: z.number().nullable().describe(RESPONSE.lastAppliedRevision),
+  lastAppliedAt: z.date().nullable().describe(RESPONSE.lastAppliedAt),
+  environments: responseSection(
+    {
+      name: z.string().describe(TEMPLATE.environmentName),
+      slug: z.string().describe(TEMPLATE.environmentSlug),
+      position: z.number().describe(TEMPLATE.environmentPosition)
+    },
+    TEMPLATE.environments
+  ),
+  accessControl: z
+    .object({
+      roles: responseSection(
+        {
+          name: z.string().describe(TEMPLATE.roleName),
+          slug: z.string().describe(TEMPLATE.roleSlug),
+          permissions: ProjectPermissionV2Schema.array().describe(TEMPLATE.rolePermissions)
+        },
+        TEMPLATE.roles
+      ),
+      users: responseSection(
+        {
+          userId: z.string().uuid().describe(RESPONSE.userId),
+          username: z.string().nullable().describe(RESPONSE.username),
+          roles: memberRolesResponseSchema
+        },
+        TEMPLATE.users
+      ),
+      groups: responseSection(
+        {
+          groupId: z.string().uuid().describe(RESPONSE.groupId),
+          slug: z.string().nullable().describe(RESPONSE.groupSlug),
+          name: z.string().nullable().describe(RESPONSE.groupName),
+          roles: memberRolesResponseSchema
+        },
+        TEMPLATE.groups
+      ),
+      identities: responseSection(
+        {
+          identityId: z.string().uuid().nullable().describe(RESPONSE.identityId),
+          identityName: z.string().nullable().describe(RESPONSE.identityName),
+          roles: memberRolesResponseSchema
+        },
+        TEMPLATE.identities
+      )
+    })
+    .describe(TEMPLATE.accessControl)
 });
 
 const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
@@ -139,7 +176,7 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   updatedAt: true
 }).extend({
   version: z.number().describe(ProjectTemplatesV2.LIST.version),
-  linkedProjectCount: z.number()
+  linkedProjectCount: z.number().describe(RESPONSE.linkedProjectCount)
 });
 
 // The definition spreads every access control section, so a new section reaches the audit log without another change.
@@ -172,7 +209,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       response: {
         200: z.object({
           projectTemplates: ProjectTemplateV2SummarySchema.array(),
-          totalCount: z.number()
+          totalCount: z.number().describe(ProjectTemplatesV2.LIST.totalCount)
         })
       }
     },

@@ -219,45 +219,6 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // Membership in any status, direct or through a group, so a deactivated member still counts as belonging to the org.
-  const findOrgMemberActorIds = async (
-    { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
-    tx: Knex
-  ) => {
-    const members = async (
-      ids: string[],
-      actorColumn: "actorUserId" | "actorIdentityId",
-      groupTable: TableName.UserGroupMembership | TableName.IdentityGroupMembership,
-      groupActorColumn: "userId" | "identityId"
-    ) => {
-      if (!ids.length) return new Set<string>();
-      const orgRows = () =>
-        tx(TableName.Membership)
-          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-          .where(`${TableName.Membership}.scopeOrgId`, orgId);
-      const [direct, viaGroup] = await Promise.all([
-        orgRows()
-          .whereIn(`${TableName.Membership}.${actorColumn}`, ids)
-          .select(db.ref(actorColumn).withSchema(TableName.Membership).as("actorId")),
-        orgRows()
-          .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
-          .whereIn(`${groupTable}.${groupActorColumn}`, ids)
-          .select(db.ref(groupActorColumn).withSchema(groupTable).as("actorId"))
-      ]);
-      return new Set([...direct, ...viaGroup].map((row) => (row as { actorId: string }).actorId));
-    };
-
-    try {
-      const [users, identities] = await Promise.all([
-        members(userIds, "actorUserId", TableName.UserGroupMembership, "userId"),
-        members(identityIds, "actorIdentityId", TableName.IdentityGroupMembership, "identityId")
-      ]);
-      return { userIds: users, identityIds: identities };
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find organization member actor ids" });
-    }
-  };
-
   // The project's own memberships, to link the ones a template created.
   const findProjectMemberships = async (projectId: string, tx: Knex) => {
     try {
@@ -399,7 +360,6 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     countInOrgTree,
     findUsersByUsernames,
     findUsersByIds,
-    findOrgMemberActorIds,
     createProjectLink,
     findByIdInOrg
   };

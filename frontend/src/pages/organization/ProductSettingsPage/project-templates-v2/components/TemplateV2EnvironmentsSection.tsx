@@ -30,6 +30,8 @@ type Props = {
   section: Section;
   onChange: (section: Section) => void;
   isEditable: boolean;
+  // Set when the actor may edit but the plan doesn't include project templates: the add button opens the upgrade prompt.
+  onUpgrade?: () => void;
   environmentLimit?: number;
   // Errors show once the user leaves a field or tries to save, never on a row they just added.
   showErrors: boolean;
@@ -39,6 +41,7 @@ export const TemplateV2EnvironmentsSection = ({
   section,
   onChange,
   isEditable,
+  onUpgrade,
   environmentLimit,
   showErrors
 }: Props) => {
@@ -69,16 +72,18 @@ export const TemplateV2EnvironmentsSection = ({
       count={items.length}
       emptyText="No environments yet. Add one, and every linked project gets it on the next apply."
       action={
-        isEditable && (
+        (isEditable || onUpgrade) && (
           <Button
             variant="project"
-            isDisabled={isLimitReached}
+            isDisabled={!onUpgrade && isLimitReached}
             title={
-              isLimitReached
+              !onUpgrade && isLimitReached
                 ? `Your plan allows ${environmentLimit} environments per project.`
                 : undefined
             }
-            onClick={() => setItems([...items, { key: newDraftKey(), name: "", slug: "" }])}
+            onClick={
+              onUpgrade ?? (() => setItems([...items, { key: newDraftKey(), name: "", slug: "" }]))
+            }
           >
             <Plus className="size-4" />
             Add Environment

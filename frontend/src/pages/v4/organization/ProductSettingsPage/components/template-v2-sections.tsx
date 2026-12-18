@@ -35,14 +35,14 @@ import { AddDialog, AddIdentityDialog, RolesField } from "./template-assignments
 
 import styles from "./product-settings.module.css";
 
-const LEFT_ORG = "Left the organization";
-
 export type SectionProps = {
   draft: TProjectTemplateV2Draft;
   projectType: ProjectType;
   canEdit: boolean;
   // Shown on disabled controls instead of the permission message, for a template nobody can edit.
   readOnlyReason?: string;
+  // Set when the actor may edit but the plan doesn't include project templates: add buttons open the upgrade prompt.
+  onUpgrade?: () => void;
   onChange: (draft: TProjectTemplateV2Draft) => void;
 };
 
@@ -66,7 +66,7 @@ export const TemplateV2EnvironmentsCard = ({
   showErrors,
   ...props
 }: SectionProps & { showErrors: boolean }) => {
-  const { draft, canEdit, readOnlyReason, onChange } = props;
+  const { draft, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: subscription } = useV4Adapter("productSettings").useSubscription(orgId);
@@ -136,12 +136,16 @@ export const TemplateV2EnvironmentsCard = ({
           variant="outline"
           icon="plus"
           disabledReason={
-            (!canEdit && blocked) ||
-            (limitReached
-              ? `Your plan allows ${limit} environments. Contact Infisical to raise the limit.`
-              : undefined)
+            onUpgrade
+              ? undefined
+              : (!canEdit && blocked) ||
+                (limitReached
+                  ? `Your plan allows ${limit} environments. Contact Infisical to raise the limit.`
+                  : undefined)
           }
-          onClick={() => setRows([...rows, { key: newDraftKey(), name: "", slug: "" }])}
+          onClick={
+            onUpgrade ?? (() => setRows([...rows, { key: newDraftKey(), name: "", slug: "" }]))
+          }
         >
           Add environment
         </Button>
@@ -246,7 +250,7 @@ export const TemplateV2RolesCard = ({
   roleHref,
   ...props
 }: SectionProps & { roleHref: (key: string) => string }) => {
-  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const go = useGo();
   const [adding, setAdding] = useState(false);
@@ -295,8 +299,8 @@ export const TemplateV2RolesCard = ({
           <Button
             variant="outline"
             icon="plus"
-            disabledReason={canEdit ? undefined : blocked}
-            onClick={() => setAdding(true)}
+            disabledReason={canEdit || onUpgrade ? undefined : blocked}
+            onClick={onUpgrade ?? (() => setAdding(true))}
           >
             Add role
           </Button>
@@ -394,6 +398,7 @@ const MembersTable = ({
   canEdit,
   readOnlyReason,
   emptyTitle,
+  missingLabel,
   onRolesChange,
   onRemove
 }: {
@@ -403,6 +408,8 @@ const MembersTable = ({
   canEdit: boolean;
   readOnlyReason?: string;
   emptyTitle: string;
+  // What happened to a member that no longer resolves: a user left, a group or identity was deleted.
+  missingLabel: string;
   onRolesChange: (key: string, roles: string[]) => void;
   onRemove: (key: string) => void;
 }) => {
@@ -425,7 +432,7 @@ const MembersTable = ({
             header: "Status",
             width: 180,
             render: (row: MemberRow) => {
-              if (row.missing) return <Badge tone="warn">{LEFT_ORG}</Badge>;
+              if (row.missing) return <Badge tone="warn">{missingLabel}</Badge>;
               return row.managedBy ? <Badge tone="soft">{row.managedBy}</Badge> : null;
             }
           }
@@ -476,10 +483,8 @@ const MembersTable = ({
   );
 };
 
-const missingNote = (rows: { missing: boolean }[], noun: string) =>
-  rows.some((row) => row.missing)
-    ? `Some ${noun} have left the organization. Saving the template removes them.`
-    : undefined;
+const missingNote = (rows: { missing: boolean }[], whatHappened: string) =>
+  rows.some((row) => row.missing) ? `${whatHappened} Saving the template removes them.` : undefined;
 
 const patchSection = <K extends "users" | "groups" | "identities">(
   draft: TProjectTemplateV2Draft,
@@ -488,7 +493,7 @@ const patchSection = <K extends "users" | "groups" | "identities">(
 ): TProjectTemplateV2Draft => ({ ...draft, [section]: { ...draft[section], items } });
 
 export const TemplateV2UsersCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: orgUsers = [] } = useV4Adapter("productSettings").useOrgUsers(orgId);
@@ -513,20 +518,24 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
     <>
       <SectionCard
         title="Users"
-        description={missingNote(items, "users")}
+        description={missingNote(items, "Some users have left the organization.")}
         action={
           <Button
             variant="outline"
             icon="plus"
             disabledReason={
-              (!canEdit && blocked) ||
-              (available.length ? undefined : "Every organization member is already added")
+              onUpgrade
+                ? undefined
+                : (!canEdit && blocked) || (available.length ? undefined : "No users left to add")
             }
-            onClick={() => {
-              setSelected([]);
-              setRoles([]);
-              setAdding(true);
-            }}
+            onClick={
+              onUpgrade ??
+              (() => {
+                setSelected([]);
+                setRoles([]);
+                setAdding(true);
+              })
+            }
           >
             Add users
           </Button>
@@ -534,6 +543,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
       >
         <MembersTable
           noun="User"
+          missingLabel="Left the organization"
           emptyTitle="No users. Users you add here join every linked project."
           rows={items.map((user) => {
             const known = byUsername.get(user.username.toLowerCase());
@@ -615,7 +625,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
 };
 
 export const TemplateV2GroupsCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
   const { data: orgGroups = [] } = useV4Adapter("productSettings").useOrgGroups(orgId);
@@ -632,20 +642,24 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
     <>
       <SectionCard
         title="Groups"
-        description={missingNote(items, "groups")}
+        description={missingNote(items, "Some groups have been deleted.")}
         action={
           <Button
             variant="outline"
             icon="plus"
             disabledReason={
-              (!canEdit && blocked) ||
-              (available.length ? undefined : "Every organization group is already added")
+              onUpgrade
+                ? undefined
+                : (!canEdit && blocked) || (available.length ? undefined : "No groups left to add")
             }
-            onClick={() => {
-              setSelected([]);
-              setRoles([]);
-              setAdding(true);
-            }}
+            onClick={
+              onUpgrade ??
+              (() => {
+                setSelected([]);
+                setRoles([]);
+                setAdding(true);
+              })
+            }
           >
             Add groups
           </Button>
@@ -653,6 +667,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
       >
         <MembersTable
           noun="Group"
+          missingLabel="Deleted"
           emptyTitle="No groups. Groups you add here join every linked project."
           rows={items.map((group) => ({
             key: group.key,
@@ -728,7 +743,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
 };
 
 export const TemplateV2IdentitiesCard = (props: SectionProps) => {
-  const { draft, projectType, canEdit, readOnlyReason, onChange } = props;
+  const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
@@ -737,13 +752,13 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
     <>
       <SectionCard
         title="Machine identities"
-        description={missingNote(items, "machine identities")}
+        description={missingNote(items, "Some machine identities have been deleted.")}
         action={
           <Button
             variant="outline"
             icon="plus"
-            disabledReason={canEdit ? undefined : blocked}
-            onClick={() => setAdding(true)}
+            disabledReason={canEdit || onUpgrade ? undefined : blocked}
+            onClick={onUpgrade ?? (() => setAdding(true))}
           >
             Add machine identity
           </Button>
@@ -751,6 +766,7 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
       >
         <MembersTable
           noun="Identity"
+          missingLabel="Deleted"
           emptyTitle="No machine identities. Identities you add here get access to every linked project."
           rows={items.map((identity) => ({
             key: identity.key,

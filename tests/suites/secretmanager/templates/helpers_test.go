@@ -185,6 +185,19 @@ type templateV2 struct {
 			Slug string `json:"slug"`
 		} `json:"items"`
 	} `json:"environments"`
+	AccessControl struct {
+		Roles struct {
+			Items []struct {
+				ID   string `json:"id"`
+				Slug string `json:"slug"`
+			} `json:"items"`
+		} `json:"roles"`
+		Users struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		} `json:"users"`
+	} `json:"accessControl"`
 }
 
 func section(items ...map[string]any) map[string]any {

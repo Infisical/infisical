@@ -3378,6 +3378,7 @@ export const ProjectTemplatesV2 = {
     offset: "The number of project templates to skip.",
     limit: "The maximum number of project templates to return.",
     search: "Only return project templates whose name contains this text.",
+    totalCount: "The number of project templates that match, across every page, the built-in default included.",
     version:
       "1 for a legacy template, read and edited through /api/v1/project-templates and applied only when a project is created. 2 for a template that stays linked to the projects created from it.",
     isDefault:
@@ -3395,7 +3396,7 @@ export const ProjectTemplatesV2 = {
       "Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.",
     itemId:
       "The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.",
-    environments: "The environments every linked project has. Only Secrets Management templates can have environments.",
+    environments: "The environments every linked project has.",
     environmentName: "The name of the environment.",
     environmentSlug: "The slug of the environment.",
     environmentPosition: "The position of the environment, starting from 1.",
@@ -3416,6 +3417,36 @@ export const ProjectTemplatesV2 = {
     identityName:
       "The name of a new machine identity to create in each linked project. Ignored when identityId is set.",
     memberRoles: "The slugs of the roles the member holds: built-in roles or roles defined in this template."
+  },
+  RESPONSE: {
+    id: "The ID of the project template.",
+    orgId: "The ID of the organization the project template belongs to.",
+    name: "The name of the project template.",
+    description: "The description of the project template, or null when it has none.",
+    revision:
+      "The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.",
+    createdAt: "When the project template was created.",
+    updatedAt: "When the project template was last changed.",
+    lastAppliedRevision:
+      "The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.",
+    lastAppliedAt:
+      "When the project template was last applied to its linked projects, or null when it has never been applied.",
+    linkedProjectCount:
+      "The number of projects linked to the project template, not counting deleted projects. Always 0 for legacy templates and the built-in default.",
+    strict: "Always false for now: linked projects get the items in this section and can also have their own.",
+    itemId:
+      "The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.",
+    userId: "The ID of the user.",
+    username:
+      "The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.",
+    groupId: "The ID of the group.",
+    groupSlug:
+      "The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.",
+    groupName: "The group's name, or null when the group no longer exists.",
+    identityId:
+      "The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.",
+    identityName:
+      "For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project."
   },
   UPDATE: {
     templateId: "The ID of the project template to update."

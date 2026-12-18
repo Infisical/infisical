@@ -101,7 +101,7 @@ type TProjectTemplateV2ServiceFactoryDep = {
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectTemplateV2DAL: TProjectTemplateV2DALFactory;
   groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
-  orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "primaryNode">;
+  orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess" | "primaryNode">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
 };
@@ -170,7 +170,7 @@ export const projectTemplateV2ServiceFactory = ({
     };
     const [withAccess, members] = await Promise.all([
       orgDAL.findActorsWithActiveOrgAccess(actors, primary),
-      projectTemplateV2DAL.findOrgMemberActorIds(actors, primary)
+      orgDAL.findActorsWithOrgAccess(actors, primary)
     ]);
     const belongs = (id: string, active: Set<string>, keptIds: Set<string>, memberIds: Set<string>) =>
       active.has(id) || (keptIds.has(id) && memberIds.has(id));

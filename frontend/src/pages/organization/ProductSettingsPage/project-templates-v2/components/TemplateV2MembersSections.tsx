@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
+import { z } from "zod";
 
 import {
   Button,
@@ -12,6 +15,7 @@ import {
   DialogTitle,
   DiscardChangesAlertDialog,
   Field,
+  FieldError,
   FieldLabel
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
@@ -45,6 +49,20 @@ type AddDialogProps = {
   onAdd: (picks: PickOption[], roles: string[]) => void;
 };
 
+const assigneesFormSchema = (noun: string) =>
+  z.object({
+    picks: z
+      .object({ value: z.string(), label: z.string() })
+      .array()
+      .min(1, `Select one or more ${noun}`),
+    roles: z
+      .object({ slug: z.string(), name: z.string() })
+      .array()
+      .min(1, "Select one or more roles")
+  });
+
+type TAssigneesForm = z.infer<ReturnType<typeof assigneesFormSchema>>;
+
 const AddAssigneesDialog = ({
   isOpen,
   onOpenChange,
@@ -55,21 +73,30 @@ const AddAssigneesDialog = ({
   submitLabel,
   onAdd
 }: AddDialogProps) => {
-  const [picks, setPicks] = useState<PickOption[]>([]);
-  const [roles, setRoles] = useState<TTemplateV2RoleOption[]>([]);
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isDirty }
+  } = useForm<TAssigneesForm>({
+    resolver: zodResolver(assigneesFormSchema(noun)),
+    defaultValues: { picks: [], roles: [] }
+  });
 
   const close = (open: boolean) => {
-    if (!open) {
-      setPicks([]);
-      setRoles([]);
-    }
+    if (!open) reset();
     onOpenChange(open);
   };
   const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
-    useDiscardChangesGuard({
-      isDirty: picks.length > 0 || roles.length > 0,
-      onDiscard: () => close(false)
-    });
+    useDiscardChangesGuard({ isDirty, onDiscard: () => close(false) });
+
+  const onSubmit = ({ picks, roles }: TAssigneesForm) => {
+    onAdd(
+      picks,
+      roles.map(({ slug }) => slug)
+    );
+    close(false);
+  };
 
   return (
     <>
@@ -81,57 +108,63 @@ const AddAssigneesDialog = ({
               Select {noun} and roles to add to this project template
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <Field>
-              <FieldLabel>Select {noun}</FieldLabel>
-              <Combobox
-                multiple
-                options={options}
-                value={picks}
-                onValueChange={setPicks}
-                getOptionValue={(option) => option.value}
-                getOptionKeywords={(option) => [option.value]}
-                getOptionLabel={(option) => option.label}
-                placeholder={`Select one or more ${noun}...`}
-                searchAriaLabel={`Search ${noun}`}
-                emptyMessage={() =>
-                  options.length === 0 ? `Every one is already in this template` : "No matches"
-                }
+          <form onSubmit={handleSubmit(onSubmit)}>
+            <div className="flex flex-col gap-4">
+              <Controller
+                control={control}
+                name="picks"
+                render={({ field, fieldState: { error } }) => (
+                  <Field>
+                    <FieldLabel>Select {noun}</FieldLabel>
+                    <Combobox
+                      multiple
+                      options={options}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      getOptionValue={(option) => option.value}
+                      getOptionKeywords={(option) => [option.value]}
+                      getOptionLabel={(option) => option.label}
+                      placeholder={`Select one or more ${noun}...`}
+                      searchAriaLabel={`Search ${noun}`}
+                      emptyMessage={() =>
+                        options.length === 0 ? `No ${noun} left to add` : "No matches"
+                      }
+                    />
+                    {error?.message && <FieldError>{error.message}</FieldError>}
+                  </Field>
+                )}
               />
-            </Field>
-            <Field>
-              <FieldLabel>Select roles</FieldLabel>
-              <Combobox
-                multiple
-                options={roleOptions}
-                value={roles}
-                onValueChange={setRoles}
-                getOptionValue={(option) => option.slug}
-                getOptionKeywords={(option) => [option.slug]}
-                getOptionLabel={(option) => option.name}
-                placeholder="Select roles..."
-                searchAriaLabel="Search roles"
+              <Controller
+                control={control}
+                name="roles"
+                render={({ field, fieldState: { error } }) => (
+                  <Field>
+                    <FieldLabel>Select roles</FieldLabel>
+                    <Combobox
+                      multiple
+                      options={roleOptions}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      getOptionValue={(option) => option.slug}
+                      getOptionKeywords={(option) => [option.slug]}
+                      getOptionLabel={(option) => option.name}
+                      placeholder="Select roles..."
+                      searchAriaLabel="Search roles"
+                    />
+                    {error?.message && <FieldError>{error.message}</FieldError>}
+                  </Field>
+                )}
               />
-            </Field>
-          </div>
-          <DialogFooter className="mt-4">
-            <Button variant="ghost" onClick={() => close(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="project"
-              isDisabled={picks.length === 0 || roles.length === 0}
-              onClick={() => {
-                onAdd(
-                  picks,
-                  roles.map(({ slug }) => slug)
-                );
-                close(false);
-              }}
-            >
-              {submitLabel}
-            </Button>
-          </DialogFooter>
+            </div>
+            <DialogFooter className="mt-4">
+              <Button type="button" variant="ghost" onClick={() => close(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="project">
+                {submitLabel}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
       <DiscardChangesAlertDialog
@@ -150,13 +183,16 @@ type SectionProps<K extends "users" | "groups"> = {
   onChange: (update: TSectionUpdate<K>) => void;
   roleOptions: TTemplateV2RoleOption[];
   isEditable: boolean;
+  // Set when the actor may edit but the plan doesn't include project templates: the add button opens the upgrade prompt.
+  onUpgrade?: () => void;
 };
 
 export const TemplateV2UsersSection = ({
   section,
   onChange,
   roleOptions,
-  isEditable
+  isEditable,
+  onUpgrade
 }: SectionProps<"users">) => {
   const { currentOrg } = useOrganization();
   const { data: orgUsers = [] } = useGetOrgUsers(currentOrg.id);
@@ -195,8 +231,8 @@ export const TemplateV2UsersSection = ({
         count={section.items.length}
         emptyText="No users. Users you add here join every linked project."
         action={
-          isEditable && (
-            <Button variant="project" onClick={() => setIsAddOpen(true)}>
+          (isEditable || onUpgrade) && (
+            <Button variant="project" onClick={onUpgrade ?? (() => setIsAddOpen(true))}>
               <Plus className="size-4" />
               Add Users
             </Button>
@@ -243,7 +279,8 @@ export const TemplateV2GroupsSection = ({
   section,
   onChange,
   roleOptions,
-  isEditable
+  isEditable,
+  onUpgrade
 }: SectionProps<"groups">) => {
   const { currentOrg } = useOrganization();
   const { data: orgGroups = [] } = useGetOrganizationGroups(currentOrg.id);
@@ -276,8 +313,8 @@ export const TemplateV2GroupsSection = ({
         count={section.items.length}
         emptyText="No groups. Groups you add here join every linked project."
         action={
-          isEditable && (
-            <Button variant="project" onClick={() => setIsAddOpen(true)}>
+          (isEditable || onUpgrade) && (
+            <Button variant="project" onClick={onUpgrade ?? (() => setIsAddOpen(true))}>
               <Plus className="size-4" />
               Add Groups
             </Button>

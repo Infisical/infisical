@@ -78,6 +78,41 @@ func TestProjectTemplateV2_Save(t *testing.T) {
 		require.Equal(t, "deploy-bot", saved.ProjectTemplate.AccessControl.Identities.Items[0].IdentityName)
 	})
 
+	t.Run("should refuse renaming a role's slug in the save that takes it off its members and keep the template", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl, user := newTemplateWithHeldRole(t, tn)
+		body := heldRoleBody(tpl, user.Email, "viewer", "releaser")
+
+		// Action
+		res := updateTemplateV2(t, tn.Admin, tpl.ID, body)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, `Role "deployer" can't change its slug to "releaser" while users, groups or machine identities hold it.`, res.JSON400.Message)
+		require.Equal(t, "deployer", getTemplateV2(t, tn, tpl.ID).AccessControl.Roles.Items[0].Slug)
+	})
+
+	t.Run("should rename a role's slug once the save taking it off its members has gone through", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl, user := newTemplateWithHeldRole(t, tn)
+		removed := updateTemplateV2(t, tn.Admin, tpl.ID, heldRoleBody(tpl, user.Email, "viewer", "deployer"))
+		require.Equalf(t, http.StatusOK, removed.StatusCode(), "taking the role off returned %s", apierr.Body(removed.Body))
+		afterRemoval := getTemplateV2(t, tn, tpl.ID)
+
+		// Action
+		res := updateTemplateV2(t, tn.Admin, tpl.ID, heldRoleBody(afterRemoval, user.Email, "viewer", "releaser"))
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "renaming returned %s", apierr.Body(res.Body))
+		require.Equal(t, "releaser", getTemplateV2(t, tn, tpl.ID).AccessControl.Roles.Items[0].Slug)
+	})
+
 	t.Run("should refuse an update based on an older revision and keep the newer save", func(t *testing.T) {
 		t.Parallel()
 
@@ -227,4 +262,33 @@ func TestProjectTemplateV2_Default(t *testing.T) {
 		require.True(t, opened.IsDefault)
 		require.Equal(t, "default", opened.Name)
 	})
+}
+
+// newTemplateWithHeldRole saves a template whose one user holds its one custom role, "deployer".
+func newTemplateWithHeldRole(t *testing.T, tn *harness.Tenant) (templateV2, *harness.Principal) {
+	t.Helper()
+	user := tn.NewUser(t)
+	tpl := newTemplateV2(t, tn, templateV2Body(nil, map[string]any{
+		"roles": section(map[string]any{
+			"name": "Deployer", "slug": "deployer",
+			"permissions": []map[string]any{{"subject": "secrets", "action": []string{"read"}}},
+		}),
+		"users": section(map[string]any{"username": user.Email, "roles": []string{"deployer"}}),
+	}))
+	return tpl, user
+}
+
+// heldRoleBody is tpl's update with its role renamed to slug and its user holding userRole, items kept by id.
+func heldRoleBody(tpl templateV2, username, userRole, slug string) map[string]any {
+	body := templateV2Body(nil, map[string]any{
+		"roles": section(map[string]any{
+			"id": tpl.AccessControl.Roles.Items[0].ID, "name": "Deployer", "slug": slug,
+			"permissions": []map[string]any{{"subject": "secrets", "action": []string{"read"}}},
+		}),
+		"users": section(map[string]any{
+			"id": tpl.AccessControl.Users.Items[0].ID, "username": username, "roles": []string{userRole},
+		}),
+	})
+	body["name"], body["revision"] = tpl.Name, tpl.Revision
+	return body
 }

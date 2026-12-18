@@ -24,6 +24,7 @@ import {
   platformTemplateRoles,
   TProjectTemplateV2Draft,
   templateV2RoleProblem,
+  templateV2RoleSlugLock,
   templateV2RoleUsage
 } from "@app/helpers/projectTemplateV2";
 import { useDiscardChangesGuard } from "@app/hooks";
@@ -39,15 +40,26 @@ type Section = TProjectTemplateV2Draft["roles"];
 
 type Props = {
   draft: TProjectTemplateV2Draft;
+  // The template as last saved: its members keep a role's slug locked until their removal is saved.
+  saved: TProjectTemplateV2Draft;
   projectType: ProjectType;
   onChange: (section: Section) => void;
   isEditable: boolean;
+  // Set when the actor may edit but the plan doesn't include project templates: the add button opens the upgrade prompt.
+  onUpgrade?: () => void;
 };
 
 // `null` closes the editor; an empty key opens it for a new role.
 type EditingRole = { key: string } | null;
 
-export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditable }: Props) => {
+export const TemplateV2RolesSection = ({
+  draft,
+  saved,
+  projectType,
+  onChange,
+  isEditable,
+  onUpgrade
+}: Props) => {
   const [editing, setEditing] = useState<EditingRole>(null);
   const [isEditorDirty, setIsEditorDirty] = useState(false);
   const section = draft.roles;
@@ -57,14 +69,20 @@ export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditabl
     useDiscardChangesGuard({ isDirty: isEditorDirty, onDiscard: closeEditor });
 
   const editingRole = editing ? section.items.find((item) => item.key === editing.key) : undefined;
-  const editingUsage = editingRole ? templateV2RoleUsage(draft, editingRole.slug) : [];
+  const slugLock = editingRole ? templateV2RoleSlugLock(draft, saved, editingRole) : undefined;
+  let slugLockedReason: string | undefined;
+  if (slugLock?.isInSavedTemplate)
+    slugLockedReason = `The saved template still assigns it to ${slugLock.usage.join(", ")}. Save the removals first, then change the slug.`;
+  else if (slugLock)
+    slugLockedReason = `Assigned to ${slugLock.usage.join(", ")}. Remove it from them to change the slug.`;
 
   const handleSubmit = (input: TProjectTemplateRoleInput) => {
-    const problem = templateV2RoleProblem(projectType, draft, {
-      key: editingRole?.key,
-      name: input.name,
-      slug: input.slug
-    });
+    const problem = templateV2RoleProblem(
+      projectType,
+      draft,
+      { key: editingRole?.key, name: input.name, slug: input.slug },
+      saved
+    );
     if (problem) {
       createNotification({ text: problem.message, type: "error" });
       return;
@@ -87,8 +105,8 @@ export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditabl
         count={platformRoles.length + section.items.length}
         emptyText="No roles yet. Add one to give linked projects the same permissions."
         action={
-          isEditable && (
-            <Button variant="project" onClick={() => setEditing({ key: "" })}>
+          (isEditable || onUpgrade) && (
+            <Button variant="project" onClick={onUpgrade ?? (() => setEditing({ key: "" }))}>
               <Plus className="size-4" />
               Add Role
             </Button>
@@ -193,11 +211,7 @@ export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditabl
               projectType={projectType}
               role={editingRole}
               isDisabled={!isEditable}
-              slugLockedReason={
-                editingUsage.length
-                  ? `Assigned to ${editingUsage.join(", ")}. Remove it from them to change the slug.`
-                  : undefined
-              }
+              slugLockedReason={slugLockedReason}
               onGoBack={closeEditor}
               onSubmit={handleSubmit}
               onDirtyChange={setIsEditorDirty}
