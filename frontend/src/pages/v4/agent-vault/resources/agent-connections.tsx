@@ -118,19 +118,6 @@ let tokens: TAccessToken[] = [
     ]
   },
   {
-    id: "2f8b6d10-47ac-4e93-b5c8-91e3d7a4c602",
-    name: "cursor-cloud-agents",
-    owner: PROTOTYPE_ME,
-    allServices: false,
-    allSkills: false,
-    services: ["github-api", "linear-mcp"],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 28),
-    expiresAt: daysFromNow(27),
-    lastUsedAt: minutesAgo(60),
-    sessions: [run(4, null, 60, "9 min", 388), run(6, null, 400, "31 min", 2941)]
-  },
-  {
     id: "9d2c7e41-3a6b-4f80-b1d5-6e9a2c4f8b37",
     name: "sarah-codex-review",
     owner: PROTOTYPE_ME,
@@ -157,19 +144,6 @@ let tokens: TAccessToken[] = [
     sessions: [run(7, null, 90, "14 min", 122), run(11, "migrate billing tests", 60 * 26, "52 min", 940)]
   },
   {
-    id: "5e8f1a93-7c24-4d6b-9f03-a2b6c8e4d710",
-    name: "marcus-laptop",
-    owner: "Marcus Webb",
-    allServices: true,
-    allSkills: true,
-    services: [],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 45),
-    expiresAt: daysFromNow(45),
-    lastUsedAt: minutesAgo(DAY_MINUTES * 38),
-    sessions: [run(12, null, DAY_MINUTES * 38, "22 min", 310)]
-  },
-  {
     id: "c3a9d5e2-8f17-4b40-a6c3-1d7e9f2b5a86",
     name: "priya-claude-code",
     owner: "Priya Raman",
@@ -187,45 +161,6 @@ let tokens: TAccessToken[] = [
     ]
   },
   {
-    id: "f41b7c08-2d93-4e5a-8b6f-7a0c3e9d1b52",
-    name: "priya-e2b-sandbox",
-    owner: "Priya Raman",
-    allServices: false,
-    allSkills: false,
-    services: ["notion-mcp", "google-drive"],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 60),
-    expiresAt: null,
-    lastUsedAt: minutesAgo(DAY_MINUTES * 9),
-    sessions: [run(16, null, DAY_MINUTES * 9, "1 h 2 min", 1477)]
-  },
-  {
-    id: "0a6d3f95-b182-4c7e-9e54-d8f1a2c6b309",
-    name: "diego-oncall-agent",
-    owner: "Diego Alvarez",
-    allServices: false,
-    allSkills: false,
-    services: ["datadog-us5", "sentry", "jira-cloud"],
-    skills: ["incident-triage"],
-    createdAt: minutesAgo(DAY_MINUTES),
-    expiresAt: daysFromNow(6),
-    lastUsedAt: minutesAgo(8),
-    sessions: [run(17, "Incident 4821 investigation", 8, "Running", 642), run(18, null, 60 * 9, "26 min", 418)]
-  },
-  {
-    id: "6b2e9a47-d530-4f18-a7c9-3e1d8b5f0c24",
-    name: "diego-opencode",
-    owner: "Diego Alvarez",
-    allServices: false,
-    allSkills: false,
-    services: ["build-server"],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 4),
-    expiresAt: daysFromNow(26),
-    lastUsedAt: null,
-    sessions: []
-  },
-  {
     id: "e05d9c3a-6b27-48f1-9a4e-c7f2b8d61035",
     name: "ticket-88213",
     owner: "support-triage-bot",
@@ -241,21 +176,6 @@ let tokens: TAccessToken[] = [
     sessions: [run(8, "Ticket 88213", 5, "Running", 61)]
   },
   {
-    id: "8c4f2b6e-91a7-4d35-b0e8-5f3a7c9d2e16",
-    name: "ticket-88219",
-    owner: "support-triage-bot",
-    ownerIsMachine: true,
-    onBehalfOf: "Marcus Webb",
-    allServices: false,
-    allSkills: false,
-    services: ["zendesk"],
-    skills: [],
-    createdAt: minutesAgo(14),
-    expiresAt: minutesFromNow(46),
-    lastUsedAt: minutesAgo(4),
-    sessions: [run(19, "Ticket 88219", 14, "Running", 37)]
-  },
-  {
     id: "4a7f2c8e-d315-4b96-8c0a-f6e1b3d9a572",
     name: "run-8f2a",
     owner: "nightly-eval-runner",
@@ -268,34 +188,6 @@ let tokens: TAccessToken[] = [
     expiresAt: minutesFromNow(48),
     lastUsedAt: minutesAgo(3),
     sessions: [run(20, null, 12, "Running", 143)]
-  },
-  {
-    id: "1d9e5c73-a4b8-4f26-9c1e-b7d3f0a8e641",
-    name: "run-8f2b",
-    owner: "nightly-eval-runner",
-    ownerIsMachine: true,
-    allServices: false,
-    allSkills: false,
-    services: ["github-api"],
-    skills: [],
-    createdAt: minutesAgo(9),
-    expiresAt: minutesFromNow(51),
-    lastUsedAt: minutesAgo(2),
-    sessions: [run(21, null, 9, "Running", 88)]
-  },
-  {
-    id: "a8b3e6d1-5f27-4c94-8d0b-2e7c1f9a4b63",
-    name: "release-v2.15",
-    owner: "ci-release-agent",
-    ownerIsMachine: true,
-    allServices: false,
-    allSkills: false,
-    services: ["github-api", "build-server"],
-    skills: ["release-notes"],
-    createdAt: minutesAgo(30),
-    expiresAt: minutesFromNow(30),
-    lastUsedAt: minutesAgo(6),
-    sessions: [run(22, "release-notes-drafter", 30, "Running", 455)]
   }
 ];
 const listeners = new Set<() => void>();
