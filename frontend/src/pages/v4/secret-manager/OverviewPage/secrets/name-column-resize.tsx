@@ -12,12 +12,16 @@ type Props = {
 const headOf = (element: HTMLElement) => element.closest("th");
 const tableOf = (element: HTMLElement) => element.closest("table");
 
+const direction = (handle: HTMLElement) => (getComputedStyle(handle).direction === "rtl" ? -1 : 1);
+
 const preview = (handle: HTMLElement, width: number) => {
   const table = tableOf(handle);
   if (!table) return undefined;
   table.style.setProperty("--secrets-name-user", `${Math.round(width)}px`);
   table.setAttribute("data-name-resized", "");
-  return Math.round(headOf(handle)?.getBoundingClientRect().width ?? width);
+  const rendered = Math.round(headOf(handle)?.getBoundingClientRect().width ?? width);
+  table.style.setProperty("--secrets-name-user", `${rendered}px`);
+  return rendered;
 };
 
 export const NameColumnResize = ({ onResize }: Props) => {
@@ -56,17 +60,23 @@ export const NameColumnResize = ({ onResize }: Props) => {
       }}
       onPointerMove={(event) => {
         if (!drag.current) return;
-        const direction = getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
         preview(
           event.currentTarget,
-          drag.current.startWidth + direction * (event.clientX - drag.current.startX)
+          drag.current.startWidth +
+            direction(event.currentTarget) * (event.clientX - drag.current.startX)
         );
       }}
       onPointerUp={(event) => {
         if (!drag.current) return;
         const moved = Math.abs(event.clientX - drag.current.startX) >= 3;
-        if (moved)
-          onResize(Math.round(headOf(event.currentTarget)?.getBoundingClientRect().width ?? 0));
+        const width = moved
+          ? preview(
+              event.currentTarget,
+              drag.current.startWidth +
+                direction(event.currentTarget) * (event.clientX - drag.current.startX)
+            )
+          : undefined;
+        if (width) onResize(width);
         else restore(event.currentTarget);
         drag.current = null;
       }}
