@@ -1,12 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { z } from "zod";
 
-import {
-  TAiJudgeResult,
-  TAiService,
-  TGenerateStructuredOutputInput,
-  TRunAiJudgeInput
-} from "../services/ai/service";
+import { TAiJudgeResult, TAiService, TGenerateStructuredOutputInput, TRunAiJudgeInput } from "../services/ai/service";
 
 export const fakeJudgeResult = (overrides: Partial<TAiJudgeResult> = {}): TAiJudgeResult => ({
   approve: false,
@@ -49,6 +44,8 @@ export class FakeAiService implements TAiService {
     input: TGenerateStructuredOutputInput<T>
   ): Promise<z.infer<T>> {
     this.structuredOutputCalls.push(input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>);
-    return (await this.structuredOutput(input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>)) as z.infer<T>;
+    return (await this.structuredOutput(
+      input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>
+    )) as z.infer<T>;
   }
 }

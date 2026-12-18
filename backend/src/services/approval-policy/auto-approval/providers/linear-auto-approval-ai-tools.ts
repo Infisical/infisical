@@ -82,8 +82,8 @@ const toIssue = (issue: TLinearIssue) => {
   };
 
   // Comments carry the sign-off evidence, so the description gives up space first
-  shortenDescription(
-    () => UntrustedData.of({ ...build(), comments: [] }).fitsToolResult(UntrustedData.MAX_TOOL_RESULT_LENGTH / 2)
+  shortenDescription(() =>
+    UntrustedData.of({ ...build(), comments: [] }).fitsToolResult(UntrustedData.MAX_TOOL_RESULT_LENGTH / 2)
   );
   while (kept.length > 1 && !fitsJudgeLimit(build())) {
     kept = kept.slice(1);

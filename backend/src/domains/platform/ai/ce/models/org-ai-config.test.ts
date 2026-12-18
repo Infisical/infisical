@@ -33,7 +33,11 @@ describe("OrgAiConfig.resolve", () => {
     ["no connection saved", { connectionId: null, model: "claude-x" }, anthropicConnection()],
     ["no model saved", { connectionId: CONNECTION_ID, model: null }, anthropicConnection()],
     ["the connection is gone", { connectionId: CONNECTION_ID, model: "claude-x" }, undefined],
-    ["another org's connection", { connectionId: CONNECTION_ID, model: "claude-x" }, anthropicConnection({ orgId: "other" })],
+    [
+      "another org's connection",
+      { connectionId: CONNECTION_ID, model: "claude-x" },
+      anthropicConnection({ orgId: "other" })
+    ],
     [
       "a connection that isn't Anthropic",
       { connectionId: CONNECTION_ID, model: "claude-x" },

@@ -1,13 +1,13 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
+import { FakeOrgAiConfigService } from "@app/domains/platform/ai/ce/testing/fake-org-ai-config-service";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
-import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
-import { FakeOrgAiConfigService } from "@app/domains/platform/ai/ce/testing/fake-org-ai-config-service";
 import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";

@@ -377,13 +377,15 @@ the provider reads that field alone and ignores `state`.
 
 One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
 Settings > General) serves every AI feature, through `backend/src/domains/platform/ai/`. An app connection becomes usable
-as AI context by adding read-only tools in `services/approval-policy/auto-approval/auto-approval-ai-tools.ts`;
-Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
+as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` in
+`backend/src/services/approval-policy/auto-approval/auto-approval-ai-tools.ts`; Jira and Linear have them. The caller
+builds the tools from connections it already loaded and authorized, and passes them to `aiService.runJudge`.
+Requester text and tool results are untrusted: they go through `UntrustedData`, stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
 A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
 `aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
-static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
+static, since it is cached, and put the request's own details in the prompt through `UntrustedData`.
 
 ### Object Storage
 

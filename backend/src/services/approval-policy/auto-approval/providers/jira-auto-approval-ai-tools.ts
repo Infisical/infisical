@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { isBadRequestError } from "@app/lib/errors/guards";
 import {
   isJiraNotFoundError,
   JIRA_ISSUE_KEY_REGEX,
@@ -11,6 +10,7 @@ import {
   TJiraUser,
   toJiraToolError
 } from "@app/domains/platform/app-connections/ce/module";
+import { isBadRequestError } from "@app/lib/errors/guards";
 
 import { defineAiTool } from "../auto-approval-ai-tool-types";
 

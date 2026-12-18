@@ -1,9 +1,9 @@
 # AI domain
 
 The organization's AI model and the calls every AI feature makes to it. Owns the org AI config use cases (get, set and
-clear the Anthropic connection and model ID, list the models a connection offers, `/api/v1/organization/ai-config`),
-the AI judge (`aiService.runJudge`), structured answers (`aiService.generateStructuredOutput`), the tool contract
-`TAiTool` and `UntrustedData`. The one model per org is an Anthropic connection plus a model ID.
+clear the org's Anthropic connection and model ID, checking the model is one the connection offers;
+`/api/v1/organization/ai-config`), the AI judge (`aiService.runJudge`), structured answers
+(`aiService.generateStructuredOutput`), the tool contract `TAiTool` and `UntrustedData`.
 
 **The AI columns on `organizations` are read and written only through `organizationsService.findAiSettings` and
 `updateAiSettings`.** This domain has no table of its own and never queries `organizations`.

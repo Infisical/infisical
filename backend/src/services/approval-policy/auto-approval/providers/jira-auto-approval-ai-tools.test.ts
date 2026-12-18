@@ -1,7 +1,6 @@
 import { AxiosError, AxiosResponse } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-
 import {
   AppConnectionProvider,
   JiraClient,
