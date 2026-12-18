@@ -104,7 +104,7 @@ const CopyField = ({ label, value }: { label: string; value: string }) => (
   <Field label={label}>
     <Input
       mono
-      readOnly
+      disabledReason="Set by this instance's address"
       value={value}
       trailing={
         <Tooltip content={`Copy ${label}`} side="top">

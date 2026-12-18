@@ -231,12 +231,13 @@ func (r requester) onlyRequest(t *testing.T) (uuid.UUID, string) {
 	return res.JSON200.Requests[0].Id, res.JSON200.Requests[0].Status
 }
 
-// card waits for the requester's card in their DM and returns it.
+// card waits until the requester's card is stored, which its catch-up update follows, and returns it.
 func (r requester) card(t *testing.T) slack.Message {
 	t.Helper()
 	dm := slack.DirectMessageChannel(r.slackUserID)
-	r.ws.ExpectEvent[slack.MessagePosted](t, func(e slack.MessagePosted) bool { return e.Channel == dm && e.ThreadTs == "" })
-	return r.ws.MessagesIn(t, dm)[0]
+	posted := r.ws.ExpectEvent[slack.MessagePosted](t, func(e slack.MessagePosted) bool { return e.Channel == dm && e.ThreadTs == "" })
+	r.ws.ExpectEvent[slack.MessageUpdated](t, func(e slack.MessageUpdated) bool { return e.Channel == dm && e.Ts == posted.Ts })
+	return r.message(t, posted.Ts)
 }
 
 func (r requester) message(t *testing.T, ts string) slack.Message {
