@@ -808,6 +808,12 @@ const envSchema = z
     // IP cannot be bypassed by an ambient HTTP(S)_PROXY.
     SAFE_REQUEST_FORCE_DIRECT_EGRESS: zodStrBool.default("false"),
 
+    // Standard AWS SDK endpoint overrides (e.g. for LocalStack or a VPC endpoint proxy). SDK clients read these
+    // directly from the environment; they are declared here so non-SDK AWS calls can honour them too.
+    AWS_ENDPOINT_URL: zpStr(z.string().url().optional()),
+    AWS_ENDPOINT_URL_STS: zpStr(z.string().url().optional()),
+    AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: zodStrBool.default("false"),
+
     // datadog
     SHOULD_USE_DATADOG_TRACER: zodStrBool.default("false"),
     DATADOG_PROFILING_ENABLED: zodStrBool.default("false"),
