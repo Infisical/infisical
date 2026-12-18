@@ -388,6 +388,7 @@ export const infraSections = (base: string): readonly ShellNavSection[] => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("execution", "Execution", "server", "tab-execution"),
         tab("version-control", "Version control", "git", "tab-version-control"),
+        tab("cloud-credentials", "Cloud credentials", "key", "tab-cloud-credentials"),
         tab("shared-variables", "Shared variables", "braces", "tab-shared-variables")
       ])
     ]
