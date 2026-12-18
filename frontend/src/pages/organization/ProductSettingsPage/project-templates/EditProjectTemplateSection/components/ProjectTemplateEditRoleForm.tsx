@@ -181,12 +181,7 @@ export const ProjectTemplateEditRoleForm = ({
     <>
       <PermissionEmptyState />
       {hasPermissions && (
-        <Accordion
-          type="multiple"
-          value={openPolicies}
-          onValueChange={setOpenPolicies}
-          className="overflow-clip rounded-md border border-border bg-container"
-        >
+        <Accordion type="multiple" value={openPolicies} onValueChange={setOpenPolicies}>
           {(Object.keys(PROJECT_PERMISSION_OBJECT) as ProjectPermissionSub[]).map((subject) => (
             <GeneralPermissionPolicies
               subject={subject}

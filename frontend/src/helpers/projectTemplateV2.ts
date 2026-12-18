@@ -126,16 +126,6 @@ export const templateV2ToDraft = (template: TProjectTemplateV2): TProjectTemplat
   };
 };
 
-export const EMPTY_TEMPLATE_V2_DRAFT: TProjectTemplateV2Draft = {
-  name: "",
-  description: "",
-  environments: { strict: false, items: [] },
-  roles: { strict: false, items: [] },
-  users: { strict: false, items: [] },
-  groups: { strict: false, items: [] },
-  identities: { strict: false, items: [] }
-};
-
 export const draftToTemplateV2Input = (
   draft: TProjectTemplateV2Draft,
   { withEnvironments }: { withEnvironments: boolean }

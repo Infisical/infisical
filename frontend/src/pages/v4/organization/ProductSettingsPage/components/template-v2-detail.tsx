@@ -51,7 +51,7 @@ import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";
 import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
-import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
+import { TemplateDetailsDialog } from "./template-details-dialog";
 import {
   type SectionProps,
   TemplateV2EnvironmentsCard,
@@ -389,7 +389,7 @@ const TemplateV2Editor = ({
             label="Pending change actions"
             count={changes}
             noun={pendingNoun(changes)}
-            // clearLabel="Discard changes"
+            clearLabel="Discard changes"
             onClear={() => setDiscarding(true)}
             actions={[
               {
@@ -404,10 +404,11 @@ const TemplateV2Editor = ({
         </div>
       )}
       {editingDetails && (
-        <TemplateV2DetailsDialog
+        <TemplateDetailsDialog
           title="Edit template details"
           completeLabel="Done"
           initial={{ name: draft.name, description: draft.description }}
+          descriptionMaxLength={255}
           onOpenChange={setEditingDetails}
           onSubmit={async ({ name, description }) => {
             setDraft({ ...draft, name, description });

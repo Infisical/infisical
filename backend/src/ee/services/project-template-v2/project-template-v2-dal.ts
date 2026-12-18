@@ -160,15 +160,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     data: Omit<TProjectTemplatesV2Update, "revision">,
     tx?: Knex
   ) => {
-    try {
-      const [updated] = await (tx || db)(TableName.ProjectTemplateV2)
-        .where({ id, orgId, revision })
-        .update({ ...data, revision: db.raw("?? + 1", ["revision"]) as unknown as number })
-        .returning("*");
-      return updated as TProjectTemplatesV2 | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update project template v2 if revision matches" });
-    }
+    const updated = await projectTemplateV2Orm.update({ id, orgId, revision }, { ...data, $incr: { revision: 1 } }, tx);
+    return updated.length ? updated[0] : undefined;
   };
 
   // Across a root org and all its sub-orgs.

@@ -34,7 +34,7 @@ import { ListToolbar, RESTRICTED, usePagedList } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { useGo } from "../../../links";
-import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
+import { TemplateDetailsDialog } from "./template-details-dialog";
 
 import styles from "./product-settings.module.css";
 
@@ -230,10 +230,11 @@ export const ProjectTemplatesSection = ({
         )}
       </SettingsCard>
       {creating && (
-        <TemplateV2DetailsDialog
+        <TemplateDetailsDialog
           title="Create project template"
           completeLabel="Create template"
           initial={{ name: "", description: "" }}
+          descriptionMaxLength={255}
           onOpenChange={setCreating}
           onSubmit={async ({ name, description }) => {
             try {

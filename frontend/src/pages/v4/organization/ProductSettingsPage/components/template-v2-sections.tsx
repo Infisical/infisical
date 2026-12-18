@@ -294,7 +294,7 @@ export const TemplateV2RolesCard = ({
     <>
       <SectionCard
         title="Roles"
-        description="Who can reach linked projects and what they can do."
+        description="Custom roles created in every linked project."
         action={
           <Button
             variant="outline"

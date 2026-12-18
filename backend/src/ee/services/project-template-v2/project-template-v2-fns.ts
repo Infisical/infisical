@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectMembershipRole } from "@app/db/schemas";
+import { findDuplicates } from "@app/lib/fn";
 import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars";
 
 import {
@@ -76,16 +77,6 @@ type TResolveProjectTemplateV2Args = {
 };
 
 type TTemplateAccessControl = TProjectTemplateV2Input["accessControl"];
-
-const findDuplicates = (values: string[]) => {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
-  values.forEach((value) => {
-    if (seen.has(value)) duplicates.add(value);
-    seen.add(value);
-  });
-  return [...duplicates];
-};
 
 const isSafeRolePermissionTemplate = (permissions: unknown[]) => {
   try {

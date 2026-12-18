@@ -105,7 +105,7 @@ export const TemplateV2EnvironmentsSection = ({
             const isSaved = Boolean(item.id);
             return (
               <TableRow key={item.key} className="hover:bg-transparent">
-                <TableCell className="align-top">
+                <TableCell isTopAligned>
                   {isEditable ? (
                     <Field className="mb-0">
                       <Input
@@ -132,7 +132,7 @@ export const TemplateV2EnvironmentsSection = ({
                     item.name
                   )}
                 </TableCell>
-                <TableCell className="align-top">
+                <TableCell isTopAligned>
                   {isEditable ? (
                     <Field className="mb-0">
                       <Input
@@ -155,7 +155,7 @@ export const TemplateV2EnvironmentsSection = ({
                   )}
                 </TableCell>
                 {isEditable && (
-                  <TableCell className="align-top">
+                  <TableCell isTopAligned>
                     <div className="flex items-center justify-end gap-2">
                       <IconButton
                         variant="ghost-muted"

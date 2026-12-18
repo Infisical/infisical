@@ -101,7 +101,7 @@ export const TemplateV2RolesSection = ({
     <>
       <TemplateV2SectionCard
         title="Roles"
-        description="Who can reach linked projects and what they can do."
+        description="Custom roles created in every linked project."
         count={platformRoles.length + section.items.length}
         emptyText="No roles yet. Add one to give linked projects the same permissions."
         action={

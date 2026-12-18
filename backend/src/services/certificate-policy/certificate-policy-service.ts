@@ -17,7 +17,7 @@ import { findTemplatePolicyProblem } from "@app/ee/services/microsoft-autoenroll
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
+import { findDuplicates, groupBy } from "@app/lib/fn";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { normalizeSubjectValue } from "@app/services/certificate-authority/certificate-authority-fns";
 
@@ -79,16 +79,6 @@ type TCertificatePolicyServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-};
-
-const findDuplicates = (values: string[]): string[] => {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
-  values.forEach((value) => {
-    if (seen.has(value)) duplicates.add(value);
-    seen.add(value);
-  });
-  return [...duplicates];
 };
 
 const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);

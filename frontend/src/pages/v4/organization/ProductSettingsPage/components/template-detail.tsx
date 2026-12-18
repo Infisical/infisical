@@ -22,14 +22,12 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { ProjectTypePermissionSubjects } from "@app/helpers/projectRolePermissions";
 import { isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
-import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalog";
 import { projectToApi } from "../../../access/roles/permissions-model";
 import { RoleEditor } from "../../../access/roles/role-detail";
 import { failed, saved } from "../../../access/toast";
@@ -43,7 +41,7 @@ import {
   TemplateIdentitiesCard,
   TemplateUsersCard
 } from "./template-assignments";
-import { TemplateDetailsDialog } from "./template-details-dialog";
+import { LegacyTemplateDetailsDialog } from "./template-details-dialog";
 import { TemplateEnvironmentsCard } from "./template-environments";
 import { customRoles, roleUsage } from "./template-role-usage";
 import { TemplateRolesCard } from "./template-roles";
@@ -52,11 +50,6 @@ type Links = { back: string; backLabel: string; template: string };
 
 const roleLink = (templateHref: string, slug: string) =>
   `${templateHref}?role=${encodeURIComponent(slug)}`;
-
-const KMS_TEMPLATE_SUBJECTS = [...PROJECT_SUBJECTS, ...KMS_KEY_SUBJECTS].filter(
-  (subject) =>
-    (ProjectTypePermissionSubjects[ProjectType.KMS] as Record<string, boolean>)[subject.subject]
-);
 
 const TemplateRoleEditor = ({
   template,
@@ -106,7 +99,6 @@ const TemplateRoleEditor = ({
       backLabel={template.name}
       describable={false}
       projectType={template.type}
-      subjects={template.type === ProjectType.KMS ? KMS_TEMPLATE_SUBJECTS : undefined}
       can={{ edit: canEdit, create: canEdit, delete: canEdit }}
       references={{ environments: template.environments?.map((environment) => environment.slug) }}
       vaultConnections={[]}
@@ -242,7 +234,7 @@ const TemplateOverview = ({
           <TemplateIdentitiesCard template={template} canEdit={canEdit} />
         </>
       )}
-      {editing && <TemplateDetailsDialog template={template} onOpenChange={setEditing} />}
+      {editing && <LegacyTemplateDetailsDialog template={template} onOpenChange={setEditing} />}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent tone="danger" confirmText="delete">
           <AlertDialogHeader>
