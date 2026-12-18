@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 
+import {
+  isRedisUserMissingPassword,
+  REDIS_USER_NEEDS_PASSWORD_MESSAGE
+} from "../agent-vault-access-bundle/agent-vault-credential-write-fns";
 import { assertCustomHeadersDoNotShadowCredential } from "../agent-vault-access-bundle/agent-vault-transformation-fns";
 import {
   assertHookNarrowingFitsService,
@@ -344,6 +348,13 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     throw new BadRequestError({
       message: `${describeServiceType(definition)} needs a username to log in as. Set one in the credential.`
     });
+  }
+  if (
+    definition.type === AgentVaultServiceType.Redis &&
+    credential.type === AgentVaultCredentialType.Basic &&
+    isRedisUserMissingPassword(credential.username, credential.password)
+  ) {
+    throw new BadRequestError({ message: REDIS_USER_NEEDS_PASSWORD_MESSAGE });
   }
   const customHeaders = input.customHeaders ?? [];
   const substitutions = input.substitutions ?? [];

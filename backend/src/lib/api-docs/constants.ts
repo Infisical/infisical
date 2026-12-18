@@ -5028,7 +5028,7 @@ export const AGENT_VAULT = {
       "PEM certificate(s) of the authority that signed the database's certificate, used only while `verify` is on. Null when none is stored.",
     databaseCredential: "The account the proxy logs in to the database as, a username and password.",
     redisCredential:
-      "The account the proxy logs in to Redis as, a username and password. Leave the username as `default` unless your Redis has named users. A named user needs its password, or the proxy connects as `default`.",
+      "The account the proxy logs in to Redis as, a username and password. Leave the username as `default` unless your Redis has named users. A named user needs a password, otherwise the request is refused.",
     sshCredential: "The account the proxy logs in to the SSH server as, a username with a password or an SSH key.",
     nativeUsername: `The user the proxy logs in as. ${AGENT_VAULT_VARIABLE_REFERENCES} Never returned once saved.`,
     nativePassword: `The password the proxy logs in with. ${AGENT_VAULT_VARIABLE_REFERENCES} Never returned once saved.`,

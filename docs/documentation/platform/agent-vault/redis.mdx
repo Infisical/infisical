@@ -13,7 +13,7 @@ A Redis service lets an agent reach a Redis database during a [session](/documen
 - A Redis user with only the commands and keys your agents need, set up with [Redis ACLs](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
 
 <Warning>
-  Before you add the service, turn off Redis's `default` user or give it a password. An agent can switch back to `default` at any time, such as with `RESET`. If you save a named user without a password, the proxy connects as `default`.
+  Before you add the service, turn off Redis's `default` user or give it a password. An agent can switch back to `default` at any time, such as with `RESET`.
 </Warning>
 
 ## Add a Redis database
@@ -62,7 +62,7 @@ If you turn **Use TLS** off, a Redis service connects without TLS.
 
 ## Credentials
 
-**Username** is filled in as `default`, the user Redis logs a client in as when the client names no user. If you created a user for your agents, enter that user instead. Then enter the user's **Password**.
+**Username** is filled in as `default`, the user Redis logs a client in as when the client names no user. If you created a user for your agents, enter that user instead. Then enter the user's **Password**. A user other than `default` needs a password, and Agent Vault refuses to save one without it.
 
 To give each member their own account, make the username, the password, or both [member provided](/documentation/platform/agent-vault/http-apis#member-provided-values).
 

@@ -180,6 +180,7 @@ import {
 } from "./agent-vault-access-bundle-types";
 import {
   assertNativeBasicHasUsername,
+  assertRedisUserHasPassword,
   isStoredSecretReplaced,
   memberFieldsOf,
   memberOauthChangeOf,
@@ -1507,6 +1508,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ? null
         : splitCredential(storeCredentialReferences(credential, store));
     if (split && isNativeServiceType(serviceType.type)) assertNativeBasicHasUsername(split);
+    if (split && serviceType.type === AgentVaultServiceType.Redis) assertRedisUserHasPassword(split);
     assertCustomHeadersDoNotShadowCredential(split ? split.config : { type: credential.type }, customHeaders);
     const secret = split?.secret ?? null;
 
@@ -1940,6 +1942,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         encryptedCredential = encryptor({ plainText: Buffer.from(JSON.stringify(secret)) }).cipherTextBlob;
       }
       if (isNativeServiceType(serviceType.type)) assertNativeBasicHasUsername({ config, secret, memberProvidedFields });
+      if (serviceType.type === AgentVaultServiceType.Redis) {
+        assertRedisUserHasPassword({ config, secret, memberProvidedFields });
+      }
       writtenSecret = secret;
       credentialReplaced = isStoredSecretReplaced(credential, service, secret);
 

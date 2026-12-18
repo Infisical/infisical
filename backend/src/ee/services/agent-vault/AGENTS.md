@@ -535,9 +535,11 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
   `nativePort` null for every type but ClickHouse, never the raw config, so fields of other types stay off the wire. HTTP and MCP services send `native: null`. The proxy prefers an inline
   service over a bundle one with the same name (`accessBundleName === null`), so a bundle edit made after a session
   started can't redirect `connect db` to another database.
-- **Credentials.** `basic` for every type, and it must have a username (set, or left to members). PAM's Redis
-  handler sends AUTH only with a password, so a Redis user other than `default` with none connects as `default`;
-  that is left to the admin, with no rule on save (a Redis that requires a password answers NOAUTH). `ssh-key` (username,
+- **Credentials.** `basic` for every type, and it must have a username (set, or left to members). A Redis username
+  other than `default` (a `{{variable}}` one counts as named) needs a password unless either half is left to members
+  (`assertRedisUserHasPassword` on create and on the merged update, and the same check on an inline mint): PAM's Redis
+  handler sends AUTH only with a password, so the user would connect as `default`, which on a stock Redis has no
+  password and every permission. `ssh-key` (username,
   private key, optional certificate) for `ssh` only, enforced by a CHECK too. Its parts span lines, so it takes no
   member-provided field and no `{{variable}}` yet: personal values and variables refuse line breaks. A partial update
   keeps the parts it leaves out, and `certificate: null` removes the certificate; when none is stored it changes nothing,

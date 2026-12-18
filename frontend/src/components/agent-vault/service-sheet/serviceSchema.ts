@@ -65,6 +65,10 @@ export { OAUTH_CLIENT_VARIABLES_MESSAGE, oauthClientIdSchema, oauthClientSecretS
  */
 export const UNCHANGED_SECRET = "__INFISICAL_UNCHANGED__";
 
+// The proxy sends AUTH only with a password, so a named user without one would connect as "default".
+export const REDIS_PASSWORD_REQUIRED_MESSAGE =
+  'A Redis user other than "default" needs a password. Without one the proxy can\'t log in as that user and the agent would run as "default".';
+
 /** The type of a save error on `oauthAuthorizationId` that the OAuth card answers by showing its own-app fields. */
 export const OAUTH_OWN_APP_REQUIRED_ERROR = "own-app-required";
 
@@ -1386,6 +1390,18 @@ export const buildServiceSchema = (
           data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username);
         if (!hasUsername) {
           issue("username", "Enter the username to log in as, or leave it to each member.");
+          return;
+        }
+        // A stored username or password is unknown on edit, so the API checks those cases on save.
+        if (
+          data.serviceType === AgentVaultServiceType.Redis &&
+          !isSecretMemberProvided &&
+          data.username !== UNCHANGED_SECRET &&
+          data.username?.trim() !== "default" &&
+          !isUnchanged &&
+          !data.secret
+        ) {
+          issue("secret", REDIS_PASSWORD_REQUIRED_MESSAGE);
         }
         return;
       }

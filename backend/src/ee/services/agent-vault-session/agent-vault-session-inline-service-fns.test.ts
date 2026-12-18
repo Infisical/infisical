@@ -600,6 +600,21 @@ describe("database and SSH services sent with a session", () => {
     expect(prepared.config).toEqual({ host: "cache.internal", port: 6379, tls: { enabled: true, verify: true } });
   });
 
+  test("a Redis user other than default needs a password", () => {
+    const redis = (username: string, password?: string) => () =>
+      prepareInlineServices([
+        {
+          type: AgentVaultServiceType.Redis,
+          name: "cache",
+          host: "cache.internal",
+          credential: { type: AgentVaultCredentialType.Basic, username, password }
+        }
+      ]);
+    expect(redis("reader")).toThrow('A Redis user other than "default" needs a password.');
+    expect(redis("reader", "p")).not.toThrow();
+    expect(redis("default")).not.toThrow();
+  });
+
   test("a ClickHouse service's native port goes out to the proxy and back in reads", () => {
     const [prepared] = prepareInlineServices([
       postgres({

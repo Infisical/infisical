@@ -146,6 +146,31 @@ export const assertNativeBasicHasUsername = (write: TCredentialWrite) => {
   }
 };
 
+export const REDIS_USER_NEEDS_PASSWORD_MESSAGE =
+  'A Redis user other than "default" needs a password. Without one the proxy can\'t log in as that user and the agent would run as "default".';
+
+// PAM's Redis handler sends AUTH only with a password, so a named user without one connects as "default", which on a
+// stock Redis has no password and every permission. A {{variable}} username is stored as a reference, never "default".
+export const isRedisUserMissingPassword = (username: string | undefined, password: string | undefined) =>
+  (username ?? "").trim() !== "default" && !password;
+
+// A half left to members is unknown until they set it, so only a credential the admin sets in full is checked.
+export const assertRedisUserHasPassword = (write: TCredentialWrite) => {
+  if (write.config.type !== AgentVaultCredentialType.Basic || write.secret === undefined) return;
+  if (
+    write.memberProvidedFields?.some(
+      (field) =>
+        field === AgentVaultVariableReferenceField.CredentialUsername ||
+        field === AgentVaultVariableReferenceField.CredentialValue
+    )
+  ) {
+    return;
+  }
+  if (isRedisUserMissingPassword(write.secret?.username, write.secret?.password)) {
+    throw new BadRequestError({ message: REDIS_USER_NEEDS_PASSWORD_MESSAGE });
+  }
+};
+
 export const BASIC_NEEDS_A_HALF_MESSAGE =
   "A basic credential needs a username, a password, or both. Set one, or leave one to each member.";
 

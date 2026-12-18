@@ -33,6 +33,7 @@ import {
   oauthSettingsAfterMemberSwitch,
   oauthSettingsFingerprint,
   oauthStatusLabel,
+  REDIS_PASSWORD_REQUIRED_MESSAGE,
   serverUrlError,
   serviceHookDraftOf,
   storedOAuthCredential,
@@ -700,6 +701,33 @@ describe("buildServiceSchema with a database or SSH service", () => {
     };
     expect(issuesOf(nativeForm(redis))).toEqual([]);
     expect(issuesOf(nativeForm({ ...redis, tlsCa: corrupt }))).toEqual(["tlsCa"]);
+  });
+
+  it("asks for a password when a Redis user isn't default", () => {
+    const redis = (overrides: Partial<TServiceForm>) =>
+      nativeForm({
+        serviceType: AgentVaultServiceType.Redis,
+        database: "",
+        port: "6379",
+        ...overrides
+      });
+    expect(messageOf(redis({ username: "reader", secret: "" }), "secret")).toBe(
+      REDIS_PASSWORD_REQUIRED_MESSAGE
+    );
+    expect(issuesOf(redis({ username: "{{REDIS_USER}}", secret: "" }))).toEqual(["secret"]);
+    expect(issuesOf(redis({ username: "reader", secret: "pw" }))).toEqual([]);
+    expect(issuesOf(redis({ username: "default", secret: "" }))).toEqual([]);
+    expect(
+      issuesOf(
+        redis({
+          username: "reader",
+          secret: "",
+          memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+        })
+      )
+    ).toEqual([]);
+    expect(issuesOf(redis({ username: UNCHANGED_SECRET, secret: "" }))).toEqual([]);
+    expect(issuesOf(redis({ username: "reader", secret: UNCHANGED_SECRET }))).toEqual([]);
   });
 
   it("checks a ClickHouse native port only when set, and keeps it apart from the HTTP port", () => {

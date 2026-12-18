@@ -860,6 +860,16 @@ export const ServiceSheet = ({
         return;
       }
 
+      if (
+        serverResponse?.error === ApiErrorTypes.BadRequestError &&
+        data.serviceType === AgentVaultServiceType.Redis &&
+        serverResponse.message.includes("needs a password")
+      ) {
+        setError("secret", { type: "server", message: serverResponse.message });
+        setStep(stepKeys.indexOf(ServiceStep.Credential));
+        return;
+      }
+
       // The form checks these too, so this only catches a rule it doesn't know yet. The message names the field
       // as the config schema does, as in `'host': ...`.
       const nativeField =

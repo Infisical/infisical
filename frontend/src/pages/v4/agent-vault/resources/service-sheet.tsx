@@ -524,6 +524,16 @@ export const ServiceSheet = ({
       return false;
     }
 
+    if (
+      isBadRequest &&
+      form.serviceType === AgentVaultServiceType.Redis &&
+      message.includes("needs a password")
+    ) {
+      setErrors({ secret: message });
+      goTo(ServiceStep.Credential);
+      return false;
+    }
+
     const nativeField =
       isBadRequest && nativeType
         ? NATIVE_FIELD_OF_CONFIG_ERROR.find(([prefix]) => message.startsWith(`${prefix}: `))
