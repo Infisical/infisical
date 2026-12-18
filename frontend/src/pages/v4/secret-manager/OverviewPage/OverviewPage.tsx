@@ -150,6 +150,7 @@ import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
+import { ColumnResize } from "./secrets/column-resize";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { DeleteDialog } from "./secrets/delete-dialog";
@@ -1612,6 +1613,18 @@ const OverviewPageContent = () => {
   }, []);
   const columns = visibleEnvironments;
   const narrow = !single && tableNarrow;
+  const [columnWidths, setColumnWidths] = useLocalStorageState<{
+    single?: number;
+    multi?: number;
+    environments?: Record<string, number | undefined>;
+  }>(`v4-overview-column-widths-${projectId}`, {});
+  const nameWidth = columnWidths[single ? "single" : "multi"];
+  const environmentWidths = single
+    ? []
+    : columns.map((environment, index) =>
+        index < columns.length - 1 ? columnWidths.environments?.[environment.value] : undefined
+      );
+  const resizedEnvironmentWidths = environmentWidths.filter((width) => width !== undefined);
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -3097,9 +3110,13 @@ const OverviewPageContent = () => {
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
+                        data-name-resized={nameWidth ? "" : undefined}
                         style={
                           {
-                            "--secrets-env-count": single ? 0 : columns.length
+                            "--secrets-env-count": single ? 0 : columns.length,
+                            "--secrets-name-user": nameWidth ? `${nameWidth}px` : undefined,
+                            "--secrets-env-fixed": `${resizedEnvironmentWidths.reduce((sum, width) => sum + width, 0)}px`,
+                            "--secrets-env-resized": resizedEnvironmentWidths.length
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
@@ -3110,7 +3127,20 @@ const OverviewPageContent = () => {
                           {single ? (
                             <col />
                           ) : (
-                            columns.map((environment) => <col key={environment.value} />)
+                            columns.map((environment, index) => {
+                              const width = environmentWidths[index];
+                              return (
+                                <col
+                                  key={environment.value}
+                                  data-env-resized={width ? "" : undefined}
+                                  style={
+                                    width
+                                      ? ({ "--secrets-env-user": `${width}px` } as CSSProperties)
+                                      : undefined
+                                  }
+                                />
+                              );
+                            })
                           )}
                         </colgroup>
                         <TableHeader ground="paper">
@@ -3134,13 +3164,38 @@ const OverviewPageContent = () => {
                             </TableHead>
                             <TableHead pin="start" pinOffset="var(--cipher-size-row)">
                               {sortMenu}
+                              {!tableNarrow && (
+                                <ColumnResize
+                                  label="Name"
+                                  onResize={(width) =>
+                                    setColumnWidths((current) => ({
+                                      ...current,
+                                      [single ? "single" : "multi"]: width
+                                    }))
+                                  }
+                                />
+                              )}
                             </TableHead>
                             {single ? (
                               <TableHead>Value</TableHead>
                             ) : (
-                              columns.map((environment) => (
+                              columns.map((environment, index) => (
                                 <TableHead key={environment.value}>
                                   {environmentMenu(environment)}
+                                  {!tableNarrow && index < columns.length - 1 && (
+                                    <ColumnResize
+                                      label={environment.label}
+                                      onResize={(width) =>
+                                        setColumnWidths((current) => ({
+                                          ...current,
+                                          environments: {
+                                            ...current.environments,
+                                            [environment.value]: width
+                                          }
+                                        }))
+                                      }
+                                    />
+                                  )}
                                 </TableHead>
                               ))
                             )}
