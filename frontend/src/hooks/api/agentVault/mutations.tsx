@@ -398,6 +398,19 @@ export const useRevokeAgentVaultAccessBundleMembers = (projectId: string) => {
   });
 };
 
+// A bundle's own read, which carries who can reach each of its services. The bundle list and a bundle's members and
+// skills sit one level deeper.
+export const isAgentVaultAccessBundleDetailKey =
+  (orgId: string, projectId: string) => (query: { queryKey: readonly unknown[] }) => {
+    const [, keyOrgId, keyProjectId, scope] = query.queryKey;
+    return (
+      keyOrgId === orgId &&
+      keyProjectId === projectId &&
+      scope === "access-bundles" &&
+      query.queryKey.length === agentVaultKeys.accessBundles(orgId, projectId).length + 1
+    );
+  };
+
 // A grant changes its target's members and which services or skills its holders reach. Each key prefixes its target's
 // own, so it covers the target's members too: invalidating both would refetch a bundle's member check twice, since it
 // can't be cancelled midway.
@@ -413,7 +426,13 @@ const invalidateGrants = (
   const services = queryClient.invalidateQueries({
     queryKey: agentVaultKeys.services(orgId, projectId)
   });
-  if (type === AgentVaultGrantTargetType.Service) return services;
+  if (type === AgentVaultGrantTargetType.Service)
+    return Promise.all([
+      services,
+      queryClient.invalidateQueries({
+        predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
+      })
+    ]);
   return Promise.all([
     services,
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) })
