@@ -7,7 +7,7 @@ import type {
   TCreateDynamicSecretDTO,
   TDeleteDynamicSecretDTO,
   TDetailsDynamicSecretDTO,
-  TDynamicSecret,
+  TDynamicSecretDetails,
   TUpdateDynamicSecretDTO
 } from "@app/hooks/api/dynamicSecret/types";
 import type {
@@ -17,6 +17,15 @@ import type {
   TRenewDynamicSecretLeaseDTO,
   TRevokeDynamicSecretLeaseDTO
 } from "@app/hooks/api/dynamicSecretLease/types";
+import type {
+  TAuthorizeDynamicSecretOAuthConnectionDTO,
+  TCompleteDynamicSecretOAuthCallbackDTO,
+  TCompleteDynamicSecretOAuthCallbackResponse,
+  TDeleteDynamicSecretOAuthConnectionDTO,
+  TDeleteDynamicSecretOAuthConnectionResponse,
+  TDynamicSecretOAuthConnectionListItem,
+  TListDynamicSecretOAuthConnectionsDTO
+} from "@app/hooks/api/dynamicSecretOAuthConnection/types";
 import type { DeleteEnvironmentDTO } from "@app/hooks/api/projects/types";
 import type {
   CreateReminderDTO,
@@ -100,7 +109,7 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
   SecretsAccessAdapter & {
     useDynamicSecretDetails: (
       dto: TDetailsDynamicSecretDTO
-    ) => V4QueryResult<TDynamicSecret & { inputs: unknown }>;
+    ) => V4QueryResult<TDynamicSecretDetails>;
     useCreateDynamicSecret: V4Mutation<TCreateDynamicSecretDTO>;
     useUpdateDynamicSecret: V4Mutation<TUpdateDynamicSecretDTO>;
     useDeleteDynamicSecret: V4Mutation<TDeleteDynamicSecretDTO>;
@@ -118,6 +127,24 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
     >;
     useRenewDynamicSecretLease: V4Mutation<TRenewDynamicSecretLeaseDTO>;
     useRevokeDynamicSecretLease: V4Mutation<TRevokeDynamicSecretLeaseDTO>;
+    useDynamicSecretOAuthConnections: (
+      dto: TListDynamicSecretOAuthConnectionsDTO & { enabled?: boolean }
+    ) => V4QueryResult<{
+      connections: TDynamicSecretOAuthConnectionListItem[];
+      totalCount: number;
+    }> & { refetch: () => Promise<unknown> };
+    useAuthorizeDynamicSecretOAuthConnection: V4Mutation<
+      TAuthorizeDynamicSecretOAuthConnectionDTO,
+      { authorizationUrl: string }
+    >;
+    useCompleteDynamicSecretOAuthCallback: V4Mutation<
+      TCompleteDynamicSecretOAuthCallbackDTO,
+      TCompleteDynamicSecretOAuthCallbackResponse
+    >;
+    useDeleteDynamicSecretOAuthConnection: V4Mutation<
+      TDeleteDynamicSecretOAuthConnectionDTO,
+      TDeleteDynamicSecretOAuthConnectionResponse
+    >;
     useSecretVersions: (dto: GetSecretVersionsDTO) => V4QueryResult<SecretVersions[]>;
     useSecretVersionValue: (
       dto: TGetSecretVersionValue,

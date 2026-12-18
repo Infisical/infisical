@@ -79,11 +79,14 @@ export type Resource =
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      // the stored provider type; `provider` is only a display label
       providerType: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";
       statusDetails?: string;
+      // part of the permission subject, as in v3 and the API
+      metadata?: { key: string; value: string }[];
       config?: {
         type: string;
         inputs: unknown;

@@ -126,6 +126,11 @@ const RESOURCES: { subject: ProjectPermissionSub; label: string; actions: Resour
         value: ProjectPermissionDynamicSecretActions.Lease,
         label: "Lease",
         description: "Create and revoke dynamic secret leases"
+      },
+      {
+        value: ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+        label: "Manage user tokens",
+        description: "View the users connected to OAuth 2.0 dynamic secrets and delete their tokens"
       }
     ]
   },

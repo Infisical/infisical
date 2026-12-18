@@ -7,6 +7,16 @@ export const formUrlEncode = (value: string) => new URLSearchParams([["", value]
 export const clientSecretBasicCredentials = (clientId: string, clientSecret: string) =>
   Buffer.from(`${formUrlEncode(clientId)}:${formUrlEncode(clientSecret)}`).toString("base64");
 
+// Token endpoint error codes that mean the refresh token is dead and the user has to sign in again. RFC 6749 calls
+// it invalid_grant; GitHub and Slack use their own codes for the same thing.
+export const DEAD_REFRESH_TOKEN_ERROR_CODES: ReadonlySet<string> = new Set([
+  "invalid_grant",
+  "bad_refresh_token", // GitHub
+  "invalid_refresh_token", // Slack
+  "token_revoked", // Slack
+  "token_expired" // Slack
+]);
+
 // The OpenID Provider configuration URL for a discovery URL (OpenID Connect Discovery 1.0, section 4): an issuer
 // URL gets /.well-known/openid-configuration appended, and a URL that already names a well-known document is
 // used as given.

@@ -26,8 +26,16 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/context";
-import { DynamicSecretStatus, TDynamicSecret } from "@app/hooks/api/dynamicSecret/types";
+import {
+  ProjectPermissionDynamicSecretActions,
+  ProjectPermissionSub,
+  useProjectPermission
+} from "@app/context";
+import {
+  DynamicSecretProviders,
+  DynamicSecretStatus,
+  TDynamicSecret
+} from "@app/hooks/api/dynamicSecret/types";
 
 import { ResourceEnvironmentStatusCell } from "../ResourceEnvironmentStatusCell";
 import {
@@ -75,6 +83,7 @@ export const DynamicSecretTableRow = ({
   isExpanded,
   onExpandedChange
 }: Props) => {
+  const { permission } = useProjectPermission();
   const isSingleEnvView = environments.length === 1;
   const totalCols = environments.length + 2;
 
@@ -110,6 +119,19 @@ export const DynamicSecretTableRow = ({
 
   const renderActionButtons = (dynamicSecret: DynamicSecretWithEnv) => {
     const isRevoking = dynamicSecret.status === DynamicSecretStatus.Deleting;
+    const permissionSubject = subject(ProjectPermissionSub.DynamicSecrets, {
+      environment: dynamicSecret.environment,
+      secretPath,
+      metadata: dynamicSecret.metadata
+    });
+    // whoever manages user credentials opens an OAuth 2.0 dynamic secret's leases to see its users
+    const canViewLeases =
+      permission.can(ProjectPermissionDynamicSecretActions.Lease, permissionSubject) ||
+      (dynamicSecret.type === DynamicSecretProviders.OAuth2 &&
+        permission.can(
+          ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+          permissionSubject
+        ));
 
     return (
       <div
@@ -118,35 +140,24 @@ export const DynamicSecretTableRow = ({
           TABLE_ROW_ACTION_BAR_CLASS_NAME
         )}
       >
-        <ProjectPermissionCan
-          I={ProjectPermissionDynamicSecretActions.Lease}
-          a={subject(ProjectPermissionSub.DynamicSecrets, {
-            environment: dynamicSecret.environment,
-            secretPath,
-            metadata: dynamicSecret.metadata
-          })}
-        >
-          {(isAllowed) => (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <IconButton
-                  aria-label="View leases"
-                  variant="ghost"
-                  size="xs"
-                  className={TABLE_ROW_ACTION_BUTTON_CLASS_NAME}
-                  isDisabled={!isAllowed || isRevoking}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onViewLeases(dynamicSecret);
-                  }}
-                >
-                  <ListIcon />
-                </IconButton>
-              </TooltipTrigger>
-              <TooltipContent>View Leases</TooltipContent>
-            </Tooltip>
-          )}
-        </ProjectPermissionCan>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <IconButton
+              aria-label="View leases"
+              variant="ghost"
+              size="xs"
+              className={TABLE_ROW_ACTION_BUTTON_CLASS_NAME}
+              isDisabled={!canViewLeases || isRevoking}
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewLeases(dynamicSecret);
+              }}
+            >
+              <ListIcon />
+            </IconButton>
+          </TooltipTrigger>
+          <TooltipContent>View Leases</TooltipContent>
+        </Tooltip>
         <ProjectPermissionCan
           I={ProjectPermissionDynamicSecretActions.Lease}
           a={subject(ProjectPermissionSub.DynamicSecrets, {

@@ -6,6 +6,7 @@ import { apiRequest } from "@app/config/request";
 import {
   TDetailsDynamicSecretDTO,
   TDynamicSecret,
+  TDynamicSecretDetails,
   TGetDynamicSecretsByEnvsDTO,
   TGetEntraIdUsersDTO,
   TGetIbmApiConnectOrgAppsDTO,
@@ -104,7 +105,7 @@ export const useGetDynamicSecretDetails = ({
     enabled: Boolean(projectSlug && environmentSlug && path && name),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
-        dynamicSecret: TDynamicSecret & { inputs: unknown };
+        dynamicSecret: TDynamicSecretDetails;
       }>(`/api/v1/dynamic-secrets/${name}`, {
         params: {
           projectSlug,

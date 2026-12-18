@@ -489,6 +489,11 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.LIST_DYNAMIC_SECRET_LEASES]: "List Dynamic Secret Leases",
   [EventType.GET_DYNAMIC_SECRET_LEASE]: "Get Dynamic Secret Lease",
 
+  [EventType.CREATE_DYNAMIC_SECRET_OAUTH_CONNECTION]: "Create Dynamic Secret OAuth Connection",
+  [EventType.DELETE_DYNAMIC_SECRET_OAUTH_CONNECTION]: "Delete Dynamic Secret OAuth Connection",
+  [EventType.GET_DYNAMIC_SECRET_OAUTH_CONNECTION]: "Get Dynamic Secret OAuth Connection",
+  [EventType.LIST_DYNAMIC_SECRET_OAUTH_CONNECTIONS]: "List Dynamic Secret OAuth Connections",
+
   [EventType.SECRET_VALIDATION_RULE_CREATE]: "Create Secret Validation Rule",
   [EventType.SECRET_VALIDATION_RULE_UPDATE]: "Update Secret Validation Rule",
   [EventType.SECRET_VALIDATION_RULE_DELETE]: "Delete Secret Validation Rule",

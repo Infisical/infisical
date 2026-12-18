@@ -1411,7 +1411,7 @@ export const registerSecretManagerTools = ({
     "secrets-management.create-dynamic-secret-lease",
     {
       description:
-        "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once. It's revoked when the lease expires. Needs a plan that includes dynamic secrets.",
+        "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once. Most providers revoke it when the lease expires; an OAuth 2.0 token that acts as a user stays valid until it expires. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
         dynamicSecretName: DynamicSecretNameSchema,
         ttl: TtlSchema.optional().describe(

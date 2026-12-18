@@ -180,9 +180,8 @@ export function DynamicSecretLeaseList({
     </TableHeader>
   );
   let body;
-  if (leaseBlock)
-    body = <EmptyState icon="lock" title="Access restricted" description={`${leaseBlock}.`} />;
-  else if (loading)
+  // loading comes first: the grant type is still resolving, and an OAuth 2.0 dynamic secret may show its users instead
+  if (loading)
     body = (
       <>
         <span role="status" className="sr-only">
@@ -209,6 +208,8 @@ export function DynamicSecretLeaseList({
         </Table>
       </>
     );
+  else if (leaseBlock)
+    body = <EmptyState icon="lock" title="Access restricted" description={`${leaseBlock}.`} />;
   else if (leases.length === 0)
     body = (
       <EmptyState

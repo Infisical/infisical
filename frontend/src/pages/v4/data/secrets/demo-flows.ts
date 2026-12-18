@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ms from "ms";
 
 import type { FolderMoveBlockingType } from "@app/hooks/api/dashboard/types";
+import { OAuth2GrantType } from "@app/hooks/api/dynamicSecret/types";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { type SecretVersions, SecretType } from "@app/hooks/api/secrets/types";
 
@@ -12,6 +13,11 @@ import { recordDemoCommit, secretsCommitsDemo } from "./demo-commits";
 import { fakeLeaseData } from "./demo-leases";
 import { secretsManagedDemo } from "./demo-managed";
 import {
+  assertDemoOAuthConnection,
+  isDemoAuthorizationCode,
+  secretsOAuthConnectionsDemo
+} from "./demo-oauth-connections";
+import {
   deleteReminderAlert,
   saveReminderAlert,
   useReminderAlertStore
@@ -20,6 +26,7 @@ import {
   childPath,
   demoMutation,
   type DemoStore,
+  dynamicAt,
   now,
   sanitize,
   secretAt,
@@ -173,14 +180,6 @@ const removeEnvironment = (state: SecretsFixtures, projectId: string, slug: stri
   };
 };
 
-const dynamicAt =
-  (projectSlug: string, environmentSlug: string, path: string, name: string) =>
-  (entry: SecretsFixtures["dynamicSecrets"][number]) =>
-    entry.projectId === projectSlug &&
-    entry.environment === environmentSlug &&
-    entry.path === path &&
-    entry.name === name;
-
 const folderMoveBlocker = (
   state: SecretsFixtures,
   folder: SecretsFixtures["folders"][number]
@@ -221,12 +220,19 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
   ...secretsManagedDemo,
   ...secretsCommitsDemo,
   ...secretsAccessDemo,
+  ...secretsOAuthConnectionsDemo,
   useDynamicSecretDetails: ({ projectSlug, environmentSlug, path, name }) => {
     const entry = useStore()
       .use()
       .dynamicSecrets.find(dynamicAt(projectSlug, environmentSlug, path, name));
     return {
-      data: entry ? { ...entry, inputs: entry.inputs ?? {} } : undefined,
+      data: entry
+        ? {
+            ...entry,
+            inputs: entry.inputs ?? {},
+            grantType: isDemoAuthorizationCode(entry) ? OAuth2GrantType.AuthorizationCode : null
+          }
+        : undefined,
       isPending: !entry,
       error: null
     };
@@ -311,6 +317,7 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
         dynamicAt(dto.projectSlug, dto.environmentSlug, dto.path, dto.dynamicSecretName)
       );
     if (!entry) throw new Error("Dynamic secret not found");
+    if (isDemoAuthorizationCode(entry)) assertDemoOAuthConnection(entry);
     const expireAt = new Date(
       Date.now() + (ms(dto.ttl ?? entry.defaultTTL) || 3600000)
     ).toISOString();

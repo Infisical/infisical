@@ -1,5 +1,6 @@
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import type { TDynamicSecretOAuthConnectionServiceFactory } from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { SnowflakeProvider } from "@app/ee/services/dynamic-secret/providers/snowflake";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -41,13 +42,18 @@ type TBuildDynamicSecretProviderDTO = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   instanceConfigService: TInstanceConfigService;
+  dynamicSecretOAuthConnectionService: Pick<
+    TDynamicSecretOAuthConnectionServiceFactory,
+    "issueAccessToken" | "hasConnections"
+  >;
 };
 
 export const buildDynamicSecretProviders = ({
   gatewayConnectionService,
   gatewayRoutingService,
   projectDAL,
-  instanceConfigService
+  instanceConfigService,
+  dynamicSecretOAuthConnectionService
 }: TBuildDynamicSecretProviderDTO): Record<DynamicSecretProviders, TDynamicProviderFns> => ({
   [DynamicSecretProviders.SqlDatabase]: SqlDatabaseProvider({ gatewayConnectionService, gatewayRoutingService }),
   [DynamicSecretProviders.Clickhouse]: ClickhouseProvider({ gatewayConnectionService, gatewayRoutingService }),
@@ -79,7 +85,7 @@ export const buildDynamicSecretProviders = ({
   [DynamicSecretProviders.Ssh]: SshProvider(),
   [DynamicSecretProviders.IbmApiConnect]: IbmApiConnectProvider(),
   [DynamicSecretProviders.Tailscale]: TailscaleProvider(),
-  [DynamicSecretProviders.OAuth2]: OAuth2Provider(),
+  [DynamicSecretProviders.OAuth2]: OAuth2Provider({ dynamicSecretOAuthConnectionService }),
   [DynamicSecretProviders.Kafka]: KafkaProvider(),
   [DynamicSecretProviders.OpenRouter]: OpenRouterProvider(),
   [DynamicSecretProviders.Neon]: NeonProvider(),

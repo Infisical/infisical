@@ -47,6 +47,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { followRowLink } from "@app/helpers/rowLink";
+import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 import type { SecretRotation } from "@app/hooks/api/secretRotationsV2";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
 
@@ -193,7 +194,11 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
       const item = entry as Of<"dynamic">;
       const run = (action: "leases" | "edit" | "delete" | "force-delete") => () =>
         ctx.onAction({ kind: "dynamic", action, entry: item });
-      const scope = { environment: item.environment, secretPath: item.path };
+      const scope = {
+        environment: item.environment,
+        secretPath: item.path,
+        metadata: item.metadata
+      };
       const dynamicGate = (action: ProjectPermissionDynamicSecretActions, verb: string) =>
         gate(ctx, ProjectPermissionSub.DynamicSecrets, action, scope, verb) ??
         (item.status === "deleting" ? "Dynamic secret is being revoked" : undefined);
@@ -201,6 +206,15 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionDynamicSecretActions.Lease,
         "lease this dynamic secret"
       );
+      // whoever manages user credentials opens an OAuth 2.0 dynamic secret's leases to see its users
+      const leasesBlock =
+        item.providerType === DynamicSecretProviders.OAuth2
+          ? leaseBlock &&
+            dynamicGate(
+              ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+              "lease this dynamic secret"
+            )
+          : leaseBlock;
       const editBlock = dynamicGate(
         ProjectPermissionDynamicSecretActions.EditRootCredential,
         "edit this dynamic secret"
@@ -225,7 +239,7 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
           {
             label: "Leases",
             icon: FileKeyIcon,
-            disabledReason: leaseBlock,
+            disabledReason: leasesBlock,
             onSelect: run("leases")
           }
         ],

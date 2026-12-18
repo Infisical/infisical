@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import { DynamicSecretProviders } from "../dynamicSecret/types";
+import { DynamicSecretOAuthLeaseError } from "../dynamicSecretOAuthConnection/types";
 import { dynamicSecretLeaseKeys } from "./queries";
 import {
   TCreateDynamicSecretLeaseDTO,
@@ -19,6 +20,13 @@ export const useCreateDynamicSecretLease = () => {
     object,
     TCreateDynamicSecretLeaseDTO
   >({
+    // the lease form sends the user through the connect step instead
+    meta: {
+      handledErrorCodes: [
+        DynamicSecretOAuthLeaseError.ConnectionRequired,
+        DynamicSecretOAuthLeaseError.ReauthorizationRequired
+      ]
+    },
     mutationFn: async (dto) => {
       if (dto.provider === DynamicSecretProviders.Kubernetes) {
         const { data } = await apiRequest.post<{ lease: TDynamicSecretLease; data: unknown }>(

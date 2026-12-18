@@ -7,7 +7,7 @@ import { ResourceMetadataDTO } from "@app/services/resource-metadata/resource-me
 import { SecretsOrderBy } from "@app/services/secret/secret-types";
 
 import { TApiConnectApp, TApiConnectResource, TIbmApiConnectBaseCredentials } from "./providers/ibm-api-connect";
-import { DynamicSecretProviderSchema } from "./providers/models";
+import { DynamicSecretProviderSchema, OAuth2GrantType } from "./providers/models";
 
 // various status for dynamic secret that happens in background
 export enum DynamicSecretStatus {
@@ -109,9 +109,15 @@ export type TDynamicSecretServiceFactory = {
   deleteByName: (
     arg: TDeleteDynamicSecretDTO
   ) => Promise<TDynamicSecrets & { projectId: string; environment: string; secretPath: string }>;
-  getDetails: (
-    arg: TDetailsDynamicSecretDTO
-  ) => Promise<TDynamicSecretWithMetadata & { projectId: string; environment: string; secretPath: string }>;
+  getDetails: (arg: TDetailsDynamicSecretDTO) => Promise<
+    TDynamicSecretWithMetadata & {
+      inputs: unknown;
+      grantType: OAuth2GrantType | null;
+      projectId: string;
+      environment: string;
+      secretPath: string;
+    }
+  >;
   listDynamicSecretsByEnv: (arg: TListDynamicSecretsDTO) => Promise<{
     dynamicSecrets: Array<TDynamicSecretWithMetadata>;
     environment: string;

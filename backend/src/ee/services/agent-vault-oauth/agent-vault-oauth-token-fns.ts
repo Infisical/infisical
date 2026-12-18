@@ -6,7 +6,7 @@ import RE2 from "re2";
 import { computePkceChallenge, OauthGrantType } from "@app/lib/auth/oauth";
 import { BadRequestError } from "@app/lib/errors";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
-import { clientSecretBasicCredentials, formUrlEncode } from "@app/lib/oauth";
+import { clientSecretBasicCredentials, DEAD_REFRESH_TOKEN_ERROR_CODES, formUrlEncode } from "@app/lib/oauth";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE } from "@app/lib/validator";
 
 import {
@@ -442,19 +442,11 @@ const CLIENT_REFUSED_ERROR_CODES = new Set([
   "bad_client_secret", // Slack's invalid_client
   "invalid_client_id" // Slack's invalid_client
 ]);
-const DEAD_TOKEN_ERROR_CODES = new Set([
-  "invalid_grant",
-  "bad_refresh_token", // GitHub
-  "invalid_refresh_token", // Slack
-  "token_revoked", // Slack
-  "token_expired" // Slack
-]);
-
 export const isClientRefusedError = (errorCode: string | null) =>
   errorCode !== null && CLIENT_REFUSED_ERROR_CODES.has(errorCode);
 
 export const isDeadLoginError = (errorCode: string | null) =>
-  errorCode !== null && (DEAD_TOKEN_ERROR_CODES.has(errorCode) || CLIENT_REFUSED_ERROR_CODES.has(errorCode));
+  errorCode !== null && (DEAD_REFRESH_TOKEN_ERROR_CODES.has(errorCode) || CLIENT_REFUSED_ERROR_CODES.has(errorCode));
 
 export const exchangeAuthorizationCode = (
   args: Omit<Parameters<typeof requestToken>[0], "params"> & { code: string; codeVerifier: string; redirectUri: string }

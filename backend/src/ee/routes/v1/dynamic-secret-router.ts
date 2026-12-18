@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
+import { DynamicSecretProviderSchema, OAuth2GrantType } from "@app/ee/services/dynamic-secret/providers/models";
 import { ApiDocsTags, DYNAMIC_SECRETS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
@@ -302,7 +302,8 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       response: {
         200: z.object({
           dynamicSecret: SanitizedDynamicSecretSchema.extend({
-            inputs: z.unknown()
+            inputs: z.unknown().describe(DYNAMIC_SECRETS.GET_BY_NAME_RESPONSE.inputs),
+            grantType: z.nativeEnum(OAuth2GrantType).nullable().describe(DYNAMIC_SECRETS.GET_BY_NAME_RESPONSE.grantType)
           })
         })
       }
