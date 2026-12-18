@@ -3,7 +3,8 @@ import RE2 from "re2";
 import { CLASSIFICATION_RULES } from "./classification-rules";
 import { TSecretClassificationRule } from "./secret-classification-types";
 
-const MAX_VALUE_LENGTH = 1000;
+// Fits a 4096-bit PEM private key and a GCP service account JSON holding one (about 3,900 characters).
+const MAX_VALUE_LENGTH = 5000;
 const TEST_KEY_PREFIXES = ["sk_test_", "rk_test_"];
 
 let compiledRules: (Omit<TSecretClassificationRule, "regex"> & { pattern: RE2 })[] | undefined;

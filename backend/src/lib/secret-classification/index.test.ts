@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import RE2 from "re2";
 import { describe, expect, test } from "vitest";
 
@@ -54,6 +56,32 @@ describe("classifySecretValue", () => {
   ])("should classify %s as %s", (value, type) => {
     expect(classifySecretValue(value)).toBe(type);
   });
+
+  test("should classify a full-size 4096-bit private key, alone and inside a GCP service account JSON", () => {
+    const privateKey = generateKeyPairSync("rsa", { modulusLength: 4096 })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const serviceAccount = JSON.stringify(
+      {
+        type: "service_account",
+        project_id: "acme-prod-123456",
+        private_key_id: "0f".repeat(20),
+        private_key: privateKey,
+        client_email: "deployer@acme-prod-123456.iam.gserviceaccount.com",
+        client_id: "109876543210987654321",
+        auth_uri: "https://accounts.google.com/o/oauth2/auth",
+        token_uri: "https://oauth2.googleapis.com/token",
+        auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs",
+        client_x509_cert_url:
+          "https://www.googleapis.com/robot/v1/metadata/x509/deployer%40acme-prod-123456.iam.gserviceaccount.com"
+      },
+      null,
+      2
+    );
+
+    expect(classifySecretValue(privateKey)).toBe("private-key");
+    expect(classifySecretValue(serviceAccount)).toBe("gcp-service-account");
+  }, 30_000);
 
   test.each([
     ["an empty value", ""],
