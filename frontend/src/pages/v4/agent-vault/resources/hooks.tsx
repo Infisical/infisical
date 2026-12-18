@@ -34,7 +34,6 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Link } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
-import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -273,97 +272,62 @@ export const HookViewSheet = ({
   orgId,
   projectId,
   hook,
-  loading,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
-  hook?: TAgentVaultHook;
-  loading: boolean;
+  hook: TAgentVaultHook;
   onOpenChange: (open: boolean) => void;
-}) => {
-  const renderBody = () => {
-    if (loading)
-      return (
-        <SheetBody>
-          <Loader label="Loading hook" />
-        </SheetBody>
-      );
-    if (!hook)
-      return (
-        <>
-          <SheetHeader>
-            <SheetTitle>Hook</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="Hook not found"
-              description="It doesn't exist, or you don't have access to it."
-            />
-          </SheetBody>
-        </>
-      );
-    return (
-      <>
-        <SheetHeader>
-          <SheetTitle>{hook.name}</SheetTitle>
-          {hook.description && <SheetDescription>{hook.description}</SheetDescription>}
-        </SheetHeader>
-        <SheetBody>
-          <DataList
-            variant="props"
-            items={[
-              ["URL", <span title={hook.url}>{hook.url}</span>],
-              [
-                "Used by",
-                hook.usedBy.length ? (
-                  <Stack gap={4}>
-                    {hook.usedBy.map((service) => (
-                      <Inline key={service.id} gap={8} align="center">
-                        <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
-                        <Link
-                          link={{
-                            to: servicesRoute,
-                            params: { orgId, projectId },
-                            search: allResourcesSearch
-                          }}
-                        >
-                          {service.name}
-                        </Link>
-                      </Inline>
-                    ))}
-                  </Stack>
-                ) : (
-                  <Meta>Unused</Meta>
-                )
-              ]
-            ]}
-          />
-        </SheetBody>
-      </>
-    );
-  };
-
-  return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>{renderBody()}</SheetContent>
-    </Sheet>
-  );
-};
+}) => (
+  <Sheet open onOpenChange={onOpenChange}>
+    <SheetContent>
+      <SheetHeader>
+        <SheetTitle>{hook.name}</SheetTitle>
+        {hook.description && <SheetDescription>{hook.description}</SheetDescription>}
+      </SheetHeader>
+      <SheetBody>
+        <DataList
+          variant="props"
+          items={[
+            ["URL", <span title={hook.url}>{hook.url}</span>],
+            [
+              "Used by",
+              hook.usedBy.length ? (
+                <Stack gap={4}>
+                  {hook.usedBy.map((service) => (
+                    <Inline key={service.id} gap={8} align="center">
+                      <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
+                      <Link
+                        link={{
+                          to: servicesRoute,
+                          params: { orgId, projectId },
+                          search: allResourcesSearch
+                        }}
+                      >
+                        {service.name}
+                      </Link>
+                    </Inline>
+                  ))}
+                </Stack>
+              ) : (
+                <Meta>Unused</Meta>
+              )
+            ]
+          ]}
+        />
+      </SheetBody>
+    </SheetContent>
+  </Sheet>
+);
 
 export const DeleteHookDialog = ({
   projectId,
   hook,
-  onOpenChange,
-  onDeleted
+  onOpenChange
 }: {
   projectId: string;
   hook?: TAgentVaultHook;
   onOpenChange: (open: boolean) => void;
-  onDeleted?: () => void;
 }) => {
   const remove = useV4Adapter("agentVaultResources").useDeleteHook(projectId);
   const usedBy = hook?.usedBy ?? [];
@@ -391,7 +355,6 @@ export const DeleteHookDialog = ({
                 await remove.mutateAsync(hook.id);
                 saved(`Hook ${hook.name} deleted`);
                 onOpenChange(false);
-                onDeleted?.();
               } catch (error) {
                 failed("Couldn't delete the hook", error);
               }
@@ -407,19 +370,7 @@ export const DeleteHookDialog = ({
 
 const HOOKS_PER_PAGE = 10;
 
-// Hooks are picked, created and edited on each service's Hook step; this list is for finding a hook's services and
-// removing hooks nothing uses, so it has no Create.
-export const ManageHooksDialog = ({
-  orgId,
-  projectId,
-  open,
-  onOpenChange
-}: {
-  orgId: string;
-  projectId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
+const ManageHooksDialogBody = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
   const { permission } = useProjectPermission(projectId);
   const canEdit = permission.can(
@@ -442,15 +393,11 @@ export const ManageHooksDialog = ({
     isPending,
     error: loadError,
     refetch
-  } = resources.useHooks(
-    projectId,
-    {
-      search: searchTerm || undefined,
-      limit: HOOKS_PER_PAGE,
-      offset: (page - 1) * HOOKS_PER_PAGE
-    },
-    { enabled: open }
-  );
+  } = resources.useHooks(projectId, {
+    search: searchTerm || undefined,
+    limit: HOOKS_PER_PAGE,
+    offset: (page - 1) * HOOKS_PER_PAGE
+  });
   const hooks = data?.hooks ?? [];
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * HOOKS_PER_PAGE, setPage });
@@ -503,14 +450,7 @@ export const ManageHooksDialog = ({
   };
 
   let empty = (
-    <EmptyState
-      ghost={false}
-      size="sm"
-      media="bare"
-      icon="webhook"
-      title="No hooks yet"
-      description="Add a hook to a service from its Hook step."
-    />
+    <EmptyState ghost={false} size="sm" media="bare" icon="webhook" title="No hooks yet" />
   );
   if (loadError && !data)
     empty = (
@@ -533,59 +473,55 @@ export const ManageHooksDialog = ({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}>
-              Hooks
-            </DialogTitle>
-            <DialogDescription>
-              A hook is a server of yours that allows or refuses requests before the proxy sends
-              them. Add one to a service from its Hook step.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <Stack gap={16}>
-              <Input
-                icon="search"
-                aria-label="Search hooks"
-                placeholder="Search hooks..."
-                maxLength={255}
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-              />
-              <DataTable
-                label="Hooks"
-                ghost={false}
-                rows={hooks}
-                columns={columns}
-                loading={isPending}
-                getRowId={(hook) => hook.id}
-                rowLabel={(hook) => hook.name}
-                rowActions={rowActions}
-                focusedRowId={opened?.id}
-                stackBelow={640}
-                empty={empty}
-                pagination={
-                  totalCount > HOOKS_PER_PAGE ? (
-                    <Pagination
-                      label="Hook pages"
-                      variant="compact"
-                      page={page}
-                      onPageChange={setPage}
-                      total={totalCount}
-                      pageSize={HOOKS_PER_PAGE}
-                    />
-                  ) : undefined
-                }
-              />
-            </Stack>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <DialogHeader>
+        <DialogTitle badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}>
+          Hooks
+        </DialogTitle>
+        <DialogDescription>
+          A hook is a server of yours that allows or refuses requests before the proxy sends them.
+          Add one to a service from its Hook step.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <Stack gap={16}>
+          <Input
+            icon="search"
+            aria-label="Search hooks"
+            placeholder="Search hooks..."
+            maxLength={255}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+          <DataTable
+            label="Hooks"
+            ghost={false}
+            rows={hooks}
+            columns={columns}
+            loading={isPending}
+            getRowId={(hook) => hook.id}
+            rowLabel={(hook) => hook.name}
+            rowActions={rowActions}
+            focusedRowId={opened?.id}
+            stackBelow={640}
+            empty={empty}
+            pagination={
+              totalCount > HOOKS_PER_PAGE ? (
+                <Pagination
+                  label="Hook pages"
+                  variant="compact"
+                  page={page}
+                  onPageChange={setPage}
+                  total={totalCount}
+                  pageSize={HOOKS_PER_PAGE}
+                />
+              ) : undefined
+            }
+          />
+        </Stack>
+      </DialogBody>
       {opened &&
         (canEdit ? (
           <HookFormSheet
@@ -599,7 +535,6 @@ export const ManageHooksDialog = ({
             orgId={orgId}
             projectId={projectId}
             hook={opened}
-            loading={false}
             onOpenChange={(next) => !next && setOpened(undefined)}
           />
         ))}
@@ -611,3 +546,22 @@ export const ManageHooksDialog = ({
     </>
   );
 };
+
+// Hooks are picked and created on each service's Hook step, so this list has no Create.
+export const ManageHooksDialog = ({
+  orgId,
+  projectId,
+  open,
+  onOpenChange
+}: {
+  orgId: string;
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent size="lg">
+      <ManageHooksDialogBody orgId={orgId} projectId={projectId} />
+    </DialogContent>
+  </Dialog>
+);

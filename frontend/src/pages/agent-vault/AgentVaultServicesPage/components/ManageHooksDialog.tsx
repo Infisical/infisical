@@ -131,11 +131,7 @@ const HooksTable = () => {
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>{hasHooks ? "No hooks match your search" : "No hooks yet"}</EmptyTitle>
-            <EmptyDescription>
-              {hasHooks
-                ? "Try a different search term."
-                : "Add a hook to a service from its Hook step."}
-            </EmptyDescription>
+            {hasHooks && <EmptyDescription>Try a different search term.</EmptyDescription>}
           </EmptyHeader>
         </Empty>
       ) : (
