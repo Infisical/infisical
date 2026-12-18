@@ -8,35 +8,31 @@ export const reminderKeys = {
   getReminder: (secretId: string) => ["get-reminder", secretId] as const
 };
 
-export const createReminder = async ({
-  secretId,
-  message,
-  repeatDays,
-  nextReminderDate,
-  recipients,
-  fromDate,
-  channels,
-  onlyIfAbsent
-}: CreateReminderDTO) => {
-  const { data } = await apiRequest.post<{ reminder: Reminder }>(
-    `/api/v1/reminders/secrets/${secretId}`,
-    { message, repeatDays, nextReminderDate, recipients, fromDate, channels, onlyIfAbsent }
-  );
-  return data.reminder;
-};
-
-export const fetchReminder = async (secretId: string) => {
-  const { data } = await apiRequest.get<{ reminder?: Reminder | null }>(
-    `/api/v1/reminders/secrets/${secretId}`
-  );
-  return data.reminder ?? null;
-};
-
 export const useCreateReminder = (secretId: string) => {
   const queryClient = useQueryClient();
 
   return useMutation<Reminder, object, CreateReminderDTO>({
-    mutationFn: (dto) => createReminder({ ...dto, secretId }),
+    mutationFn: async ({
+      message,
+      repeatDays,
+      nextReminderDate,
+      recipients,
+      fromDate,
+      channels
+    }) => {
+      const { data } = await apiRequest.post<{ reminder: Reminder }>(
+        `/api/v1/reminders/secrets/${secretId}`,
+        {
+          message,
+          repeatDays,
+          nextReminderDate,
+          recipients,
+          fromDate,
+          channels
+        }
+      );
+      return data.reminder;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: reminderKeys.getReminder(secretId) });
     }
@@ -70,4 +66,9 @@ export const useGetReminder = (secretId: string) => {
     },
     enabled: Boolean(secretId)
   });
+};
+
+export const createReminderIfAbsent = async (dto: CreateReminderDTO) => {
+  const { data } = await apiRequest.post<{ reminder: Reminder }>("/api/v1/reminders/secrets", dto);
+  return data.reminder;
 };

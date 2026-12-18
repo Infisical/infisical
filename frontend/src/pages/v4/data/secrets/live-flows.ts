@@ -23,8 +23,7 @@ import { useGetDynamicSecretLeases } from "@app/hooks/api/dynamicSecretLease/que
 import { useDeleteWsEnvironment } from "@app/hooks/api/projects/queries";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
 import {
-  createReminder,
-  fetchReminder,
+  createReminderIfAbsent,
   reminderKeys,
   useCreateReminder,
   useDeleteReminder
@@ -89,12 +88,15 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useAddReminderIfAbsent: () => {
     const queryClient = useQueryClient();
     return async (dto) => {
-      if (await fetchReminder(dto.secretId)) return "exists";
       try {
-        await createReminder({ ...dto, onlyIfAbsent: true });
+        await createReminderIfAbsent(dto);
       } catch (error) {
         if (isAxiosError(error) && error.response?.data?.error === ApiErrorTypes.ConflictError)
           return "exists";
+        if (isAxiosError(error) && error.response?.data?.error === "Not Found")
+          throw new Error(
+            "This server can't add reminders across environments yet. Try again later."
+          );
         throw error;
       }
       await queryClient.invalidateQueries({ queryKey: reminderKeys.getReminder(dto.secretId) });

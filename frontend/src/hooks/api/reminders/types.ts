@@ -8,7 +8,6 @@ export type CreateReminderDTO = {
   secretId: string;
   recipients?: string[];
   channels?: TAlertChannelInput[];
-  onlyIfAbsent?: boolean;
 };
 
 export type DeleteReminderDTO = {
@@ -16,4 +15,4 @@ export type DeleteReminderDTO = {
   reminderId: string;
 };
 
-export type Reminder = { id: string } & Omit<CreateReminderDTO, "channels" | "onlyIfAbsent">;
+export type Reminder = { id: string } & Omit<CreateReminderDTO, "channels">;
