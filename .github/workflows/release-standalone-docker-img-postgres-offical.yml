@@ -29,6 +29,8 @@ jobs:
         permissions:
             id-token: write # OIDC, to assume the ECR Public publish role
             contents: read
+        outputs:
+            digest: ${{ steps.build.outputs.digest }}
         env:
             # Surfaced so the ECR mirror steps can be skipped when the role is
             # not configured, decoupling them from the Docker Hub release.
@@ -154,6 +156,8 @@ jobs:
         needs: [freeze-check]
         permissions:
             contents: read
+        outputs:
+            digest: ${{ steps.build_fips.outputs.digest }}
         steps:
             - name: Extract version from tag
               id: extract_version
@@ -235,6 +239,31 @@ jobs:
             - name: Flag an incomplete Trivy scan of infisical/infisical-fips
               if: steps.trivy_infisical_fips.outcome == 'failure'
               run: echo "::warning::Trivy did not report on infisical/infisical-fips for this release. No report does not mean no findings."
+    sign-images:
+        name: Sign images
+        runs-on: ubuntu-latest
+        needs: [infisical-standalone, infisical-fips-standalone]
+        permissions:
+            id-token: write # OIDC, for keyless cosign signing
+            contents: read
+        steps:
+            - name: ☁️ Checkout source
+              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
+            - name: 🐋 Login to Docker Hub
+              uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+              with:
+                  username: ${{ secrets.DOCKERHUB_USERNAME }}
+                  password: ${{ secrets.DOCKERHUB_TOKEN }}
+            - name: Sign infisical/infisical
+              uses: ./.github/actions/sign-image
+              with:
+                  image: docker.io/infisical/infisical
+                  digest: ${{ needs.infisical-standalone.outputs.digest }}
+            - name: Sign infisical/infisical-fips
+              uses: ./.github/actions/sign-image
+              with:
+                  image: docker.io/infisical/infisical-fips
+                  digest: ${{ needs.infisical-fips-standalone.outputs.digest }}
     trigger-binary-release:
       runs-on: ubuntu-latest
       needs: [freeze-check]

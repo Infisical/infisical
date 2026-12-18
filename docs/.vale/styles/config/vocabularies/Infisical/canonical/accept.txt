@@ -316,6 +316,8 @@ apksigner
 keytool
 Cosign
 Sigstore
+SBOM
+SPDX
 Fortanix
 Thales
 Luna
