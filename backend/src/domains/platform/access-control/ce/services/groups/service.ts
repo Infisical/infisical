@@ -10,7 +10,7 @@ import {
 } from "../dependencies";
 
 export type TGroupService = {
-  findGroupsByIds(input: { ids: string[] }): Promise<Group[]>;
+  findGroupsByIds(input: { ids: string[] }, options?: TReadOptions): Promise<Group[]>;
   // Callers authorize first.
   listGroupMemberships(
     scope: TGroupMembershipScope,
@@ -27,8 +27,8 @@ export class GroupService implements TGroupService {
     private readonly membershipStore: TMembershipStore
   ) {}
 
-  findGroupsByIds({ ids }: { ids: string[] }) {
-    return this.grantStore.findGroupsByIds(ids);
+  findGroupsByIds({ ids }: { ids: string[] }, options?: TReadOptions) {
+    return this.grantStore.findGroupsByIds(ids, options);
   }
 
   listGroupMemberships(scope: TGroupMembershipScope, filter: TGroupMembershipFilter) {

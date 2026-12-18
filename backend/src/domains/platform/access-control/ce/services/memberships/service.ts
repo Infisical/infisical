@@ -195,6 +195,13 @@ export type TMembershipService = {
   // users. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless options
   // say otherwise.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Of these users and groups, those in the project: a user through its own project row or a group's it is in, a group
+  // through its own. Unlike findPrincipalsInScopes, any status or active flag counts and the org row is not read.
+  // Reads the replica unless options say otherwise.
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -432,6 +439,13 @@ export class MembershipService implements TMembershipService {
   ): Promise<TPrincipalReach[]> {
     if (!scopes.length) return [];
     return this.membershipStore.findPrincipalsInScopes(scopes, options);
+  }
+
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    return this.membershipStore.findProjectMemberIds(input, options);
   }
 
   async resolveRoles({

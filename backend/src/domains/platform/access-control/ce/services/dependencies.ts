@@ -246,6 +246,12 @@ export type TMembershipStore = {
   // org scope, or hold a project row at a project. Roles, temporary access and project deletion are not read. One entry
   // per scope, in order.
   findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Of these users and groups, those in the project: a user through its own project row or a project row of a group it
+  // is in, a group through its own project row. Any status or active flag; the org is not read.
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }>;
   // The users' own org rows in the org, whatever their status or active flag. Groups are not followed.
   findOwnUserOrgMemberships(
     input: { orgId: string; userIds: string[] },
