@@ -26,6 +26,7 @@ import { TPamAccountServiceFactory } from "@app/ee/services/pam-account/pam-acco
 import { TPamProjectResolverFactory } from "@app/ee/services/pam-project/pam-project-resolver";
 import { SESSION_HANDLERS } from "@app/ee/services/pam-web-access/pam-session-handlers";
 import { PamAccessType, PamAccountType } from "@app/ee/services/pam/pam-enums";
+import { resolveAccessControls } from "@app/ee/services/pam/pam-policies";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -463,7 +464,11 @@ export const pamSlackRequestServiceFactory = ({
       const withUser = { ...state, userId: resolved.userId };
       const actor = await $actorFor(resolved.userId, orgId);
       if (!actor || !(await $isPamMember(actor, await pamProjectResolver.resolve(orgId)))) {
-        await $updateModal(state, viewId, messageModal(state, "You aren't a member of PAM in this organization."));
+        await $updateModal(
+          state,
+          viewId,
+          messageModal(state, "You aren't a member of PAM in this organization. Ask a PAM admin to add you.")
+        );
         return;
       }
       if (!accountId) {
@@ -542,7 +547,8 @@ export const pamSlackRequestServiceFactory = ({
       folderName: account?.folderName ?? null,
       duration: durationLabel(data.duration),
       reason: data.reason ?? null,
-      links: links(card.orgId, account ?? undefined)
+      links: links(card.orgId, account ?? undefined),
+      requireReason: account ? resolveAccessControls(account.templatePolicies).requireReason : false
     };
 
     if (cardState === PamSlackCardState.Approved || cardState === PamSlackCardState.Denied) {

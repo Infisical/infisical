@@ -220,6 +220,11 @@ describe("requestCard", () => {
     expect(context).toContain("x".repeat(999));
   });
 
+  test("the CLI command asks for a reason when the account requires one", () => {
+    const message = requestCard(card({ state: PamSlackCardState.Approved, requireReason: true }));
+    expect(JSON.stringify(message.blocks)).toContain('infisical pam access databases/prod-db --reason \\"<reason>\\"');
+  });
+
   test("quotes account paths with spaces in the CLI command", () => {
     const message = requestCard(
       card({ state: PamSlackCardState.Approved, folderName: "Team A", accountName: "prod db" })

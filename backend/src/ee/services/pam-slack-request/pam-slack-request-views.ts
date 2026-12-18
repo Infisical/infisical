@@ -67,9 +67,10 @@ export const escapeSlack = (text: string) =>
 export const accountPath = (account: { folderName: string | null; name: string }) =>
   account.folderName ? `${account.folderName}/${account.name}` : account.name;
 
-const cliCommand = (path: string) => {
+const cliCommand = (path: string, requireReason: boolean) => {
   const clean = path.replaceAll("`", "").replaceAll('"', "");
-  return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean}\``;
+  const reason = requireReason ? ' --reason "<reason>"' : "";
+  return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean}${reason}\``;
 };
 
 export const durationOptions = (maxSeconds: number | null) => {
@@ -165,7 +166,7 @@ export const accountDetailsModal = ({
     return { ...baseModal(state), close: plain("Close"), blocks };
   };
 
-  const command = cliCommand(escapeSlack(accountPath(account)));
+  const command = cliCommand(escapeSlack(accountPath(account)), account.requireReason);
   const connectNote = (text: string) =>
     !account.requireDevicePosture && links.connect
       ? note(text, linkButton("Connect", links.connect, "primary"))
@@ -240,6 +241,7 @@ export type TPamSlackCard = {
   comment?: string | null;
   breakGlass?: boolean;
   grantExpiresAt?: Date | null;
+  requireReason?: boolean;
 };
 
 const decisionText = (verb: string, card: TPamSlackCard) => {
@@ -303,7 +305,10 @@ export const requestCard = (card: TPamSlackCard): TSlackMessage => {
     if (card.links.connect) {
       blocks.push({ type: "actions", elements: [linkButton("Connect in Browser", card.links.connect, "primary")] });
     }
-    blocks.push({ type: "context", elements: [markdown(`From a terminal: ${cliCommand(escapeSlack(path))}`)] });
+    blocks.push({
+      type: "context",
+      elements: [markdown(`From a terminal: ${cliCommand(escapeSlack(path), Boolean(card.requireReason))}`)]
+    });
   } else if (card.state === PamSlackCardState.Denied) {
     blocks.push(
       { type: "context", elements: [markdown(decisionText("Denied", card))] },
