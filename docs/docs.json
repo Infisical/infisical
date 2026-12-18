@@ -1359,7 +1359,8 @@
                     "icon": "/images/integrations/logos/docker.png",
                     "pages": [
                       "self-hosting/deployment-options/standalone-infisical",
-                      "self-hosting/deployment-options/docker-compose"
+                      "self-hosting/deployment-options/docker-compose",
+                      "self-hosting/deployment-options/weeny-cloud"
                     ]
                   },
                   {
