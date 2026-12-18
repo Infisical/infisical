@@ -316,10 +316,15 @@ export const useSessionConnection = (
   owner: string,
   fallback: { name: string; services: string[] }
 ): TSessionConnection => {
+  const tokens = useAccessTokens();
   // The demo's sessions and the prototype's tokens share IDs loosely, so the owner has to match too.
-  const token = useAccessTokens().find(
+  const exact = tokens.find(
     (entry) => entry.owner === owner && entry.sessions.some((session) => session.id === sessionId)
   );
+  // Prototype: any other session of someone who holds tokens is pinned to one of theirs, picked from its ID.
+  const owned = tokens.filter((entry) => entry.owner === owner);
+  const seed = [...sessionId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const token = exact ?? (owned.length ? owned[seed % owned.length] : undefined);
   if (!token) return fallback;
   return { name: token.name, services: token.services, tokenId: token.id };
 };

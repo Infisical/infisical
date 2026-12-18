@@ -207,7 +207,7 @@ const columns: DataTableColumn<TRow>[] = [
 
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const navigate = useNavigate();
-  const { connect, selectedTab, token: tokenFromUrl } = useSearch({ from: route });
+  const { connect, selectedTab, token: tokenFromUrl, app: appFromUrl } = useSearch({ from: route });
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
   const { permission } = useProjectPermission(projectId);
   const canSeeAll = permission.can(
@@ -246,7 +246,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     columnId: "lastUsed",
     direction: "desc"
   });
-  const [openAppId, setOpenAppId] = useState<string>();
+  const [openAppId, setOpenAppId] = useState<string | undefined>(appFromUrl);
   const openApp = appRows.find((session) => session.id === openAppId);
   const [disconnecting, setDisconnecting] = useState<TAgentVaultSession>();
   const [revoking, setRevoking] = useState<TAccessToken>();

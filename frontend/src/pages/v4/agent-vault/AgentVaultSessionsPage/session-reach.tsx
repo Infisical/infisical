@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
@@ -5,12 +6,13 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Link } from "@tanstack/react-router";
 
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
 import { v4Path } from "../../links";
 import { ServiceChips, useSessionConnection } from "../resources/agent-connections";
-import { actorName, sessionNamedServices } from "./sessions";
+import { actorName, appOf, sessionNamedServices } from "./sessions";
 
 // A machine identity's code creates a token per run; a person's token is named after them here.
 export const fallbackConnectionName = (session: TAgentVaultSession) =>
@@ -46,36 +48,80 @@ export const SessionConnectionDetail = ({
         <Stack gap={4} align="start">
           <Inline gap={8} align="center" wrap={false}>
             <Icon name="key" />
-            <span className="truncate">{connection.name}</span>
+            {connection.tokenId ? (
+              <ConnectionLink orgId={orgId} projectId={projectId} search={{ token: connection.tokenId }}>
+                {connection.name}
+              </ConnectionLink>
+            ) : (
+              <span className="truncate">{connection.name}</span>
+            )}
             {/* A running session's token can't be revoked, so the badge is only for ended ones. */}
             {!connection.tokenId && session.status !== AgentVaultSessionStatus.Active && (
               <Badge tone="soft">Revoked</Badge>
             )}
           </Inline>
-          {connection.tokenId && (
-            <Button variant="link" underline="hover" asChild>
-              <Link
-                to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps")}
-                params={{ orgId, projectId }}
-                search={{ token: connection.tokenId }}
-              >
-                View connection
-              </Link>
-            </Button>
-          )}
         </Stack>
       </DetailValue>
     </Detail>
   );
 };
 
+// Opens the connection's panel on Agent connections. It sits inside clickable rows, so the click stops here.
+const ConnectionLink = ({
+  orgId,
+  projectId,
+  search,
+  children
+}: {
+  orgId: string;
+  projectId: string;
+  search: { token?: string; app?: string };
+  children: ReactNode;
+}) => (
+  <Button variant="link" underline="hover" asChild style={{ maxWidth: "100%" }}>
+    <Link
+      to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps")}
+      params={{ orgId, projectId }}
+      search={search}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <span className="truncate">{children}</span>
+    </Link>
+  </Button>
+);
+
 // The Sessions table's Connection column.
-export const SessionConnectionCell = ({ session }: { session: TAgentVaultSession }) => {
+export const SessionConnectionCell = ({
+  orgId,
+  projectId,
+  session
+}: {
+  orgId: string;
+  projectId: string;
+  session: TAgentVaultSession;
+}) => {
   const connection = useConnection(session);
+  const app = appOf(session);
+  if (app)
+    return (
+      <Inline gap={8} align="center" wrap={false}>
+        <Icon name="globe" />
+        {/* In the demo, an MCP app's connection is its app session. */}
+        <ConnectionLink orgId={orgId} projectId={projectId} search={{ app: session.id }}>
+          {mcpAppLabel(app)}
+        </ConnectionLink>
+      </Inline>
+    );
   return (
     <Inline gap={8} align="center" wrap={false}>
       <Icon name="key" />
-      <span className="truncate">{connection.name}</span>
+      {connection.tokenId ? (
+        <ConnectionLink orgId={orgId} projectId={projectId} search={{ token: connection.tokenId }}>
+          {connection.name}
+        </ConnectionLink>
+      ) : (
+        <span className="truncate">{connection.name}</span>
+      )}
     </Inline>
   );
 };

@@ -557,8 +557,7 @@ const sessionColumns = ({
     id: "connection",
     header: "Connection",
     width: 264,
-    render: (row) =>
-      appOf(row) ? <Meta mono={false}>MCP gateway</Meta> : <SessionConnectionCell session={row} />
+    render: (row) => <SessionConnectionCell orgId={orgId} projectId={projectId} session={row} />
   },
   {
     id: "created",
