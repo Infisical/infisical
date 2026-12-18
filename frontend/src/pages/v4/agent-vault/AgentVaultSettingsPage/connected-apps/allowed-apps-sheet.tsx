@@ -42,6 +42,7 @@ import { RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
 import { McpAppMedia } from "../../resources/mcp-app";
+import { connectionsLink, connectionsText, CountLink, useConnectionCounts } from "../../resources/cross-links";
 
 const OTHER_APPS = { name: "Other apps", host: null, key: null };
 
@@ -92,6 +93,8 @@ export const AllowedAppsSheet = ({
     );
   const { data, isPending, error } = settings.useAllowedApps(orgId, projectId);
   const update = settings.useUpdateAllowedApps(orgId, projectId);
+  // Who an app switch affects, so an admin sees it before turning the app off.
+  const counts = useConnectionCounts(orgId, projectId);
   const [turningOff, setTurningOff] = useState<TTurningOff>();
 
   // The demo builds a new object on every read, so the stored value is keyed by its contents to keep it stable.
@@ -156,6 +159,15 @@ export const AllowedAppsSheet = ({
                     <NameLine media={<McpAppMedia app={{ ...app, host: null }} size="md" />}>
                       {app.name}
                     </NameLine>
+                  }
+                  description={
+                    inline ? (
+                      <CountLink
+                        link={connectionsLink(orgId, projectId, { through: "app", q: app.name })}
+                      >
+                        {connectionsText(counts.byApp(app.name))}
+                      </CountLink>
+                    ) : undefined
                   }
                   checked={value.apps[app.key] ?? app.allowed}
                   disabled={pending}

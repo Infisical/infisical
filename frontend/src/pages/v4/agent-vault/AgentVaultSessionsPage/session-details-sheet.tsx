@@ -32,6 +32,7 @@ import { readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { McpAppLine } from "../resources/mcp-app";
 import { NameList, ServiceIcon } from "../resources/shared";
+import { IdentityLink } from "../resources/cross-links";
 import { AppSessionAccess } from "./app-session";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
@@ -62,7 +63,7 @@ const ActorValue = ({ actor }: { actor: TAgentVaultSessionActor }) => {
     <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
       <Icon name={actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"} />
       <Stack gap={0} style={{ minWidth: 0 }}>
-        <span>{isDeleted ? `${actorName(actor)} (deleted)` : actorName(actor)}</span>
+        {isDeleted ? <span>{`${actorName(actor)} (deleted)`}</span> : <IdentityLink name={actorName(actor)} />}
         {subtitle && !isDeleted && subtitle !== actorName(actor) && (
           <Meta mono={false}>{subtitle}</Meta>
         )}

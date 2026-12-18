@@ -26,6 +26,7 @@ import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
 import { useProjectPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
@@ -63,7 +64,15 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
-  const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
+  // The details panel lives in the URL as ?serviceId=, so other pages can link to a service.
+  const serviceSheet = useAgentVaultSheetState("serviceId");
+  const [openedTab, setOpenedTab] = useState<ServiceDetailsTab>();
+  const opened = serviceSheet.id ? { id: serviceSheet.id, tab: openedTab } : undefined;
+  const setOpened = (next?: { id: string; tab?: ServiceDetailsTab }) => {
+    setOpenedTab(next?.tab);
+    if (next) serviceSheet.openSheet(next.id);
+    else serviceSheet.closeSheet();
+  };
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const oauthSignIn = usePersonalOAuthSignIn(projectId, {
     onFailed: (message, service) =>

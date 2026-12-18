@@ -73,6 +73,7 @@ import { ResourceViewToggle } from "../resources/resource-view-toggle";
 import { memberColumn } from "../AgentVaultSettingsPage/connected-apps/connected-apps-tab";
 import { appOfRow, loadFailed, useConnections } from "./connections";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
+import { IdentityLink } from "../resources/cross-links";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections");
 
@@ -91,6 +92,16 @@ const FILTER_THROUGH = "through";
 const FILTER_MEMBER = "member";
 const FILTER_SERVICE = "service";
 const FILTER_LAST_USED = "lastUsed";
+const FILTER_SKILL = "skill";
+
+// Each filter field and the URL param that carries it; values are comma-separated.
+const URL_FILTERS: [field: string, param: "identity" | "service" | "skill" | "through" | "lastUsed"][] = [
+  [FILTER_MEMBER, "identity"],
+  [FILTER_SERVICE, "service"],
+  [FILTER_SKILL, "skill"],
+  [FILTER_THROUGH, "through"],
+  [FILTER_LAST_USED, "lastUsed"]
+];
 const LAST_USED_OPTIONS = [
   { value: "week", label: "Used in the last 7 days" },
   { value: "stale", label: "Not used in 30 days" },
@@ -137,10 +148,12 @@ const memberCol: DataTableColumn<TRow> = {
   render: (row) =>
     row.kind === "token" ? (
       <Owner isMachine={row.token.ownerIsMachine} onBehalfOf={row.token.onBehalfOf}>
-        {row.token.owner}
+        <IdentityLink name={row.token.owner} />
       </Owner>
     ) : (
-      <Owner>{memberColumn.render?.(row.session, 0)}</Owner>
+      <Owner>
+        <IdentityLink name={row.member} />
+      </Owner>
     )
 };
 
@@ -208,7 +221,8 @@ const columns: DataTableColumn<TRow>[] = [
 
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const navigate = useNavigate();
-  const { connect, selectedTab, token: legacyTokenId, app: legacyAppId } = useSearch({ from: route });
+  const urlSearch = useSearch({ from: route });
+  const { connect, selectedTab, token: legacyTokenId, app: legacyAppId } = urlSearch;
   // A connection's panel lives in the URL as ?connectionId=, like sessionId on Sessions, so it can be shared.
   const connectionSheet = useAgentVaultSheetState("connectionId");
   const openConnectionId = connectionSheet.id;
@@ -245,13 +259,37 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   const tokens = isAll ? allTokens : allTokens.filter((token) => token.owner === PROTOTYPE_ME);
   const appAccess = useAppAccess();
   const resources = useV4Adapter("agentVaultResources");
+  const { data: projectSkills } = resources.useSkills(projectId, { limit: 100 });
   const { data: projectServices } = resources.useServices(projectId, {
     orderBy: "name",
     orderDirection: "asc",
     limit: 100
   });
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  const [search, setSearch] = useState(urlSearch.q ?? "");
+  const [filters, setFiltersState] = useState<FilterBarFilter[]>(() =>
+    URL_FILTERS.flatMap(([field, param]) => {
+      const value = urlSearch[param];
+      return value ? [{ field, values: value.split(",") }] : [];
+    })
+  );
+  // Writes the filters back to the URL, so the filtered list can be shared or linked to.
+  const setFilters = (next: FilterBarFilter[]) => {
+    setFiltersState(next);
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({
+        ...prev,
+        ...Object.fromEntries(
+          URL_FILTERS.map(([field, param]) => {
+            const values = next.find((filter) => filter.field === field)?.values ?? [];
+            return [param, values.length ? values.join(",") : undefined];
+          })
+        )
+      }),
+      replace: true
+    });
+  };
   // From a connection's panel: close it and show everything that identity has connected.
   const showIdentity = (identity: string) => {
     openConnection(undefined);
@@ -316,6 +354,14 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       );
     })
     .filter((row) => {
+      const skills = valuesOf(FILTER_SKILL);
+      return (
+        !skills.length ||
+        row.access.allSkills ||
+        skills.some((skill) => row.access.skills.includes(skill))
+      );
+    })
+    .filter((row) => {
       const lastUsed = valuesOf(FILTER_LAST_USED);
       return !lastUsed.length || lastUsed.some((value) => matchesLastUsed(row, value));
     })
@@ -354,6 +400,12 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       options: [...new Set((projectServices?.services ?? []).map((service) => service.name))].map(
         (name) => ({ value: name, label: name })
       )
+    },
+    {
+      key: FILTER_SKILL,
+      label: "Has skill",
+      type: "multi-select",
+      options: (projectSkills?.skills ?? []).map((skill) => ({ value: skill.name, label: skill.name }))
     },
     { key: FILTER_LAST_USED, label: "Last used", type: "multi-select", options: LAST_USED_OPTIONS }
   ];
@@ -419,7 +471,15 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
               slashShortcut
               maxLength={255}
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                navigate({
+                  to: route,
+                  params: { orgId, projectId },
+                  search: (prev) => ({ ...prev, q: event.target.value || undefined }),
+                  replace: true
+                });
+              }}
             />
           }
           actions={

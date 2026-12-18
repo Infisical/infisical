@@ -75,7 +75,8 @@ import {
   useCanStartSession
 } from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
-import { useAccessTokens, useConnectionSessions } from "../resources/agent-connections";
+import { tokenOfSession, useAccessTokens } from "../resources/agent-connections";
+import { IdentityLink } from "../resources/cross-links";
 import { SessionConnectionCell, sessionDuration } from "./session-reach";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
@@ -105,6 +106,10 @@ import {
 
 const METADATA_FIELD = "metadata";
 const CONNECTION_FIELD = "connection";
+const IDENTITY_FIELD = "identity";
+const SERVICE_FIELD = "service";
+// Filters that travel in the URL; a link from another page can land here with any of them set.
+const URL_FIELDS = [CONNECTION_FIELD, IDENTITY_FIELD, SERVICE_FIELD] as const;
 
 const FILTER_FIELDS: FilterBarField[] = [
   {
@@ -157,7 +162,9 @@ const identityName = (session: TAgentVaultSession) => {
   if (app) return <span title={mcpAppLabel(app)}>{app.name}</span>;
   return (
     <Tooltip content={describeActor(session.actor)}>
-      <span>{displayName(session.actor)}</span>
+      <span>
+        <IdentityLink name={displayName(session.actor)} />
+      </span>
     </Tooltip>
   );
 };
@@ -591,7 +598,8 @@ const sessionColumns = ({
 const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const agentVault = useV4Adapter("agentVault");
   const navigate = useNavigate();
-  const { sessionId, connection: connectionFromUrl } = useSearch({ from: route });
+  const urlSearch = useSearch({ from: route });
+  const { sessionId } = urlSearch;
   const [focusLabel, setFocusLabel] = useState(false);
   const [sessionToRevoke, setSessionToRevoke] = useState<TAgentVaultSession | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -619,10 +627,14 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const [debouncedSearch] = useDebounce(search);
   // "View all sessions" on a connection lands here with its ID, which starts out as an applied filter.
   const [filters, setFilters] = useState<FilterBarFilter[]>(() =>
-    connectionFromUrl ? [{ field: CONNECTION_FIELD, values: [connectionFromUrl] }] : []
+    URL_FIELDS.flatMap((field) => {
+      const value = urlSearch[field];
+      return value ? [{ field, values: value.split(",") }] : [];
+    })
   );
   const connection = filters.find((filter) => filter.field === CONNECTION_FIELD)?.values[0];
-  const connectionSessions = useConnectionSessions(connection);
+  const identities = filters.find((filter) => filter.field === IDENTITY_FIELD)?.values ?? [];
+  const serviceNames = filters.find((filter) => filter.field === SERVICE_FIELD)?.values ?? [];
   const tokens = useAccessTokens();
   const [scope, setScope] = useState(() => {
     const stored = getUserTablePreference(
@@ -652,19 +664,48 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const canStartSession = useCanStartSession(orgId, projectId);
 
   // Prototype: the connection filter narrows the loaded page on the client.
-  const sessions = (data?.sessions ?? []).filter((session) => {
-    if (!connection) return true;
-    const app = appOf(session);
-    // An MCP app's connection is its app session in the demo data.
-    if (app) return session.id === connection;
-    return (
-      connectionSessions?.owner === displayName(session.actor) &&
-      connectionSessions.ids.has(session.id)
-    );
-  });
+  const tokenOf = (session: TAgentVaultSession) =>
+    appOf(session) ? undefined : tokenOfSession(tokens, session.id, displayName(session.actor));
+  const sessions = (data?.sessions ?? [])
+    .filter((session) => {
+      if (!connection) return true;
+      // An MCP app's connection is its app session in the demo data.
+      if (appOf(session)) return session.id === connection;
+      return tokenOf(session)?.id === connection;
+    })
+    .filter((session) => !identities.length || identities.includes(displayName(session.actor)))
+    .filter((session) => {
+      if (!serviceNames.length) return true;
+      const token = tokenOf(session);
+      const used = session.services.map((service) => service.name);
+      return serviceNames.some(
+        (name) => used.includes(name) || Boolean(token?.allServices || token?.services.includes(name))
+      );
+    });
   // Options are keyed by ID, since two connections can share a name; the owner tells them apart in the list.
   const filterFields: FilterBarField[] = [
     ...FILTER_FIELDS,
+    {
+      key: IDENTITY_FIELD,
+      label: "Identity",
+      type: "multi-select",
+      options: [...new Set((data?.sessions ?? []).map((session) => displayName(session.actor)))]
+        .sort()
+        .map((name) => ({ value: name, label: name }))
+    },
+    {
+      key: SERVICE_FIELD,
+      label: "Service",
+      type: "multi-select",
+      options: [
+        ...new Set([
+          ...tokens.flatMap((token) => token.services),
+          ...(data?.sessions ?? []).flatMap((session) => session.services.map(({ name }) => name))
+        ])
+      ]
+        .sort()
+        .map((name) => ({ value: name, label: name }))
+    },
     {
       key: CONNECTION_FIELD,
       label: "Connection",
@@ -692,7 +733,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   }, [totalCount, page, perPage, isPending]);
 
   const isFiltered =
-    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter) || Boolean(connection);
+    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter) || Boolean(connection) || identities.length > 0 || serviceNames.length > 0;
   useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 
   const columns = sessionColumns({ orgId, projectId, onOpen: (id) => setSessionId(id) });
@@ -735,7 +776,12 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
               params: { orgId, projectId },
               search: (prev) => ({
                 ...prev,
-                connection: next.find((filter) => filter.field === CONNECTION_FIELD)?.values[0]
+                ...Object.fromEntries(
+                  URL_FIELDS.map((field) => {
+                    const values = next.find((filter) => filter.field === field)?.values ?? [];
+                    return [field, values.length ? values.join(",") : undefined];
+                  })
+                )
               }),
               replace: true
             });

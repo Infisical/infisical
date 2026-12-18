@@ -15,6 +15,13 @@ export const Route = createFileRoute(
   validateSearch: zodValidator(
     agentVaultResourceViewSearchParams.merge(agentVaultConnectionSheetSearchParams).extend({
       connect: z.enum(["mcp", "token"]).optional().catch(undefined),
+      // The list's filters, so other pages can link to it already filtered.
+      identity: z.string().optional().catch(undefined),
+      service: z.string().optional().catch(undefined),
+      skill: z.string().optional().catch(undefined),
+      through: z.enum(["app", "token"]).optional().catch(undefined),
+      lastUsed: z.string().optional().catch(undefined),
+      q: z.string().optional().catch(undefined),
       // Links shared before the panel moved to ?connectionId=.
       token: z.string().optional().catch(undefined),
       app: z.string().optional().catch(undefined)

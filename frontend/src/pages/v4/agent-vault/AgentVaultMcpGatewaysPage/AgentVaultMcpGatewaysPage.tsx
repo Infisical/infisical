@@ -87,6 +87,7 @@ import { ProxyStatus } from "../resources/proxy-status";
 import { DateCell, descriptionLine } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
+import { connectionsLink } from "../resources/cross-links";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways");
 const TABLE = "agentVaultMcpGatewaysTable";
@@ -727,7 +728,11 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           title="MCP gateways"
           description={
             <>
-              The MCP URLs that apps such as Claude and ChatGPT connect to.
+              The MCP URLs that apps such as Claude and ChatGPT connect to.{" "}
+              <Link link={connectionsLink(orgId, projectId, { through: "app" })}>
+                See the apps connected through them
+              </Link>
+              .
               {canReadConnectedApps && (
                 <>
                   {" "}

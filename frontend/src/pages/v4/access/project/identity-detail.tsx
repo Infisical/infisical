@@ -48,6 +48,7 @@ import { ProviderLabel } from "../../components/provider-label";
 import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
+import { IdentityAgentVaultCard } from "../../agent-vault/resources/cross-links";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgPermission, useProjectPermission } from "../permissions";
@@ -517,7 +518,17 @@ export const ProjectIdentityDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
+          <Stack gap={16}>
+            <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
+            {/* Prototype: what this machine identity connected, and its runs. */}
+            {scope.projectType === ProjectType.AgentVault && (
+              <IdentityAgentVaultCard
+                orgId={scope.orgId}
+                projectId={scope.projectId}
+                name={identity.name}
+              />
+            )}
+          </Stack>
         }
       >
         <Stack gap={24}>

@@ -34,7 +34,7 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Heading, Meta, Text } from "@infisical/cipher/ui/text";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
 import type { TAgentVaultProjectService, TAgentVaultSkill } from "@app/hooks/api/agentVault/types";
 
@@ -46,6 +46,7 @@ import { ServicesField, SkillsField } from "../AgentVaultSessionsPage/create-ses
 import { AgentSetup } from "./agent-setup";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
 import { serviceMedia } from "./shared";
+import { connectionsText, IdentityLink, useConnectionCounts } from "./cross-links";
 
 // Prototype only: access tokens live in memory until the backend has them.
 export const PROTOTYPE_ME = "Sarah Lin";
@@ -203,20 +204,24 @@ export const useAccessTokens = () => useSyncExternalStore(subscribe, () => token
 // reads the session, so the session can't just link to it. `tokenId` is set only while the token still exists.
 export type TSessionConnection = { name: string; services: string[]; tokenId?: string };
 
+// Prototype: which token a demo session ran under. The demo's sessions and the prototype's tokens share IDs
+// loosely, so the owner has to match too, and any other session of someone who holds tokens is pinned to one of
+// theirs, picked from its ID. The Sessions list, its filters and the session panel all use this one rule.
+export const tokenOfSession = (all: TAccessToken[], sessionId: string, owner: string) => {
+  const exact = all.find(
+    (entry) => entry.owner === owner && entry.sessions.some((session) => session.id === sessionId)
+  );
+  const owned = all.filter((entry) => entry.owner === owner);
+  const seed = [...sessionId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return exact ?? (owned.length ? owned[seed % owned.length] : undefined);
+};
+
 export const useSessionConnection = (
   sessionId: string,
   owner: string,
   fallback: { name: string; services: string[] }
 ): TSessionConnection => {
-  const tokens = useAccessTokens();
-  // The demo's sessions and the prototype's tokens share IDs loosely, so the owner has to match too.
-  const exact = tokens.find(
-    (entry) => entry.owner === owner && entry.sessions.some((session) => session.id === sessionId)
-  );
-  // Prototype: any other session of someone who holds tokens is pinned to one of theirs, picked from its ID.
-  const owned = tokens.filter((entry) => entry.owner === owner);
-  const seed = [...sessionId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const token = exact ?? (owned.length ? owned[seed % owned.length] : undefined);
+  const token = tokenOfSession(useAccessTokens(), sessionId, owner);
   if (!token) return fallback;
   return { name: token.name, services: token.services, tokenId: token.id };
 };
@@ -647,13 +652,16 @@ const AccessList = ({
   names,
   icon,
   noun,
-  mediaOf
+  mediaOf,
+  linkOf
 }: {
   isAll: boolean;
   names: string[];
   icon: "proxy" | "book";
   noun: string;
   mediaOf?: (name: string) => ReactNode;
+  // Where a chip goes: the service or skill it names.
+  linkOf?: (name: string) => { to: string; params: Record<string, string>; search: Record<string, string> } | undefined;
 }) => {
   if (isAll) return <Text muted>{`All your ${noun}, including ones you're given later.`}</Text>;
   if (!names.length) return <Text muted>{`No ${noun}.`}</Text>;
@@ -664,9 +672,14 @@ const AccessList = ({
           key={name}
           tone="soft"
           size="md"
+          asChild={Boolean(linkOf?.(name))}
           {...(mediaOf?.(name) ? { media: mediaOf(name) } : { icon })}
         >
-          {name}
+          {linkOf?.(name) ? (
+            <Link {...(linkOf(name) as Parameters<typeof Link>[0])}>{name}</Link>
+          ) : (
+            name
+          )}
         </Badge>
       ))}
     </Inline>
@@ -675,13 +688,16 @@ const AccessList = ({
 
 // The same service chips the connection sheet shows, for a session's copy of its access.
 export const ServiceChips = ({ projectId, names }: { projectId: string; names: string[] }) => {
-  const resolved = useResolvedAccess(projectId, { allServices: false, allSkills: false, services: names, skills: [] });
+  const chipAccess = { allServices: false, allSkills: false, services: names, skills: [] };
+  const resolved = useResolvedAccess(projectId, chipAccess);
+  const chipLinks = useChipLinks(projectId, chipAccess);
   return (
     <AccessList
       isAll={false}
       names={names}
       icon="proxy"
       noun="services"
+      linkOf={chipLinks.service}
       mediaOf={(name) => {
         const service = resolved.services.find((entry) => entry.name === name);
         return service ? serviceMedia(service) : undefined;
@@ -693,6 +709,33 @@ export const ServiceChips = ({ projectId, names }: { projectId: string; names: s
 type TSessionRow = TAccessToken["sessions"][number];
 
 type TConnectionDetail = { label: string; value: ReactNode };
+
+const useChipLinks = (projectId: string, access: TAccess) => {
+  const { orgId = "" } = useParams({ strict: false }) as { orgId?: string };
+  const resolved = useResolvedAccess(projectId, access);
+  return {
+    service: (name: string) => {
+      const service = resolved.services.find((entry) => entry.name === name);
+      return service
+        ? {
+            to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services"),
+            params: { orgId, projectId },
+            search: { serviceId: service.id }
+          }
+        : undefined;
+    },
+    skill: (name: string) => {
+      const skill = resolved.skills.find((entry) => entry.name === name);
+      return skill
+        ? {
+            to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/skills"),
+            params: { orgId, projectId },
+            search: { skillId: skill.id }
+          }
+        : undefined;
+    }
+  };
+};
 
 const IdentityValue = ({
   name,
@@ -709,22 +752,26 @@ const IdentityValue = ({
   <Inline gap={8} align="center" wrap={false}>
     <Icon name={isMachine ? "machine" : "user"} label={isMachine ? "Machine identity" : "User"} />
     <Stack gap={0} align="start">
-      {onShowConnections ? (
-        <Button
-          variant="link"
-          underline="hover"
-          title={`Show all of ${name}'s connections`}
-          onClick={onShowConnections}
-        >
-          {name}
-        </Button>
-      ) : (
-        <span>{name}</span>
-      )}
+      <IdentityLink name={name} />
       {onBehalfOf && <Text muted>On behalf of {onBehalfOf}</Text>}
+      {onShowConnections && <IdentityConnectionsCount name={name} onShow={onShowConnections} />}
     </Stack>
   </Inline>
 );
+
+// Under an identity in a connection's panel: how many connections they have, narrowing the list to them.
+const IdentityConnectionsCount = ({ name, onShow }: { name: string; onShow: () => void }) => {
+  const { orgId = "", projectId = "" } = useParams({ strict: false }) as {
+    orgId?: string;
+    projectId?: string;
+  };
+  const counts = useConnectionCounts(orgId, projectId);
+  return (
+    <Button variant="link" underline="hover" size="sm" onClick={onShow}>
+      {connectionsText(counts.byIdentity(name))}
+    </Button>
+  );
+};
 
 const dateTimeText = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
@@ -772,6 +819,7 @@ const ConnectionSheet = ({
 }) => {
   const [editing, setEditing] = useState(false);
   const resolved = useResolvedAccess(projectId, access);
+  const chipLinks = useChipLinks(projectId, access);
   const serviceMediaOf = (serviceName: string) => {
     const service = resolved.services.find(({ name }) => name === serviceName);
     return service ? serviceMedia(service) : undefined;
@@ -823,11 +871,18 @@ const ConnectionSheet = ({
                     icon="proxy"
                     noun="services"
                     mediaOf={serviceMediaOf}
+                    linkOf={chipLinks.service}
                   />
                 </Stack>
                 <Stack gap={6}>
                   <Text muted>Skills</Text>
-                  <AccessList isAll={access.allSkills} names={access.skills} icon="book" noun="skills" />
+                  <AccessList
+                    isAll={access.allSkills}
+                    names={access.skills}
+                    icon="book"
+                    noun="skills"
+                    linkOf={chipLinks.skill}
+                  />
                 </Stack>
               </Stack>
               <Stack gap={8}>
@@ -938,17 +993,6 @@ const useViewAllSessions = (projectId: string, connection: string) => {
   };
 };
 
-// Prototype: which sessions a connection started, for the Sessions page's connection filter.
-export const useConnectionSessions = (connectionId?: string) => {
-  const token = useAccessTokens().find((entry) => entry.id === connectionId);
-  return token
-    ? {
-        name: token.name,
-        owner: token.owner,
-        ids: new Set(token.sessions.map((session) => session.id))
-      }
-    : undefined;
-};
 
 export const AccessTokenSheet = ({
   projectId,
