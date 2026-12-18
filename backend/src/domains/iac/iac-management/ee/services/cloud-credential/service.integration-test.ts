@@ -102,6 +102,17 @@ describe("IaC cloud credentials", () => {
     expect(found?.region).toBe("ap-southeast-2");
   });
 
+  test("should hand a plan job no credentials, never the apply connection, once the plan connection is deleted", async () => {
+    const { iac, save, claim, connection } = await setup();
+    const planConnectionId = await connection("plan");
+    await save(null, { planAppConnectionId: planConnectionId });
+    const { token } = await claim();
+
+    await h.db(TableName.AppConnection).where({ id: planConnectionId }).delete();
+
+    expect(await iac.iacExecutorService.getCloudCredential(token)).toBeNull();
+  });
+
   test("should fall back to the project's credentials when the stack's own are removed", async () => {
     const { iac, save, claim, admin, projectId, stackId } = await setup();
     await save(null);

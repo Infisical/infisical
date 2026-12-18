@@ -17,9 +17,10 @@ export async function up(knex: Knex): Promise<void> {
     t.uuid("appConnectionId").notNullable();
     t.foreign("appConnectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
     t.index("appConnectionId");
-    // Null plans with the same connection as applies.
+    // Null plans with the same connection as applies. Deleting the plan connection removes the credentials rather
+    // than clearing this, which would hand plans the apply role.
     t.uuid("planAppConnectionId");
-    t.foreign("planAppConnectionId").references("id").inTable(TableName.AppConnection).onDelete("SET NULL");
+    t.foreign("planAppConnectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
     t.index("planAppConnectionId");
     t.string("region", 32).notNullable();
     t.integer("sessionDurationSeconds").notNullable();
