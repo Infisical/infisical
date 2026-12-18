@@ -92,8 +92,6 @@ export const InfraStacksPage = () => {
                 <TableHead className="w-1/4">Stack</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-1/4">Last Run</TableHead>
-                <TableHead>Folder</TableHead>
-                <TableHead>Branch</TableHead>
                 <TableHead>Engine</TableHead>
               </TableRow>
             </TableHeader>
@@ -136,15 +134,6 @@ export const InfraStacksPage = () => {
                       </span>
                     ) : (
                       <span className="text-sm text-muted">-</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">
-                    {stack.workingDirectory || "/"}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {stack.branch || "-"}
-                    {stack.branch && stack.isBranchInherited && (
-                      <span className="text-muted"> (project)</span>
                     )}
                   </TableCell>
                   <TableCell className="text-sm text-muted">{stack.engineLabel}</TableCell>

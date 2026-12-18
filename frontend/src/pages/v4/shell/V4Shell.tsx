@@ -25,6 +25,7 @@ import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupC
 import {
   useCertManagerAdminAccess,
   useCertManagerProjectId,
+  useHasProjectApprovalPolicies,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -54,6 +55,7 @@ import {
 import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
+import { useProductUpgradeGate } from "./product-gate";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -73,7 +75,15 @@ const RoutePageEndMarks = () => {
   return shown ? <PageEndMarks /> : null;
 };
 
-const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
+const adminOnlyPkiPages = [
+  "authorities",
+  "policies",
+  "profiles",
+  "approval-policies",
+  "access",
+  "audit",
+  "settings"
+];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");
@@ -240,8 +250,13 @@ export const V4Shell = ({
   const needsPkiNav = located.level === "pki" || paletteOpen;
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
   const certManagerAdmin = useCertManagerAdminAccess(orgId, needsPkiNav);
+  const hasLegacyApprovalPolicies = useHasProjectApprovalPolicies(
+    orgId,
+    needsPkiNav && !certManagerAdmin.isPending && !certManagerAdmin.denied
+  );
   const pkiHidden = [
     ...(hasCertificateSyncs ? [] : ["syncs"]),
+    ...(hasLegacyApprovalPolicies ? [] : ["approval-policies"]),
     ...(certManagerAdmin.denied
       ? ["dashboard", "inventory", "discovery", ...adminOnlyPkiPages]
       : [])
@@ -280,6 +295,7 @@ export const V4Shell = ({
   );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blockedProducts = useBlockedProducts(orgId);
+  const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
   const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
@@ -497,6 +513,7 @@ export const V4Shell = ({
       </AppShell>
       <PageFrame scope={banners} />
       {subOrgSwitcher.dialog}
+      {productUpgradeGate}
     </div>
   );
 };

@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Approval policy emails come from alerts
+description: Secret access and change policies email their approvers through the policy's alerts. The upgrade adds these alerts to existing policies, but a policy created afterwards through the API or Terraform emails no approver until it has one.
+action: Wherever scripts or Terraform create access or change policies, also create an alert for the policy's requested and bypassed events with an email channel whose recipient is `approvers`.

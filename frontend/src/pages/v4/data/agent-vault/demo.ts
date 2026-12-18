@@ -49,7 +49,9 @@ import {
   agentVaultDemoStore,
   demoBundleListItem,
   demoProject,
+  isDemoAppAllowed,
   seedDemoProject,
+  type TDemoAllowedApps,
   type TDemoProject,
   updateDemoProject
 } from "../agent-vault-demo-store";
@@ -1042,6 +1044,15 @@ const demoMcpServices = (project: TDemoProject): TAgentVaultMcpAuthorizationServ
       : []
   );
 
+const DEMO_UNRECOGNIZED_APP = { name: "Acme Agent", host: "agent.example.dev" };
+
+const demoAppNotAllowed = (app: { name: string; host: string | null; key: string | null }) =>
+  app.key
+    ? `Project ${DEMO_MCP_PROJECT.name} doesn't allow ${app.name}. Ask a project admin if you need it.`
+    : `Project ${DEMO_MCP_PROJECT.name} doesn't allow apps Infisical doesn't recognize, such as ${app.name}${
+        app.host ? ` (${app.host})` : ""
+      }. Ask a project admin if you need it.`;
+
 // The backend's exact refusal messages (agent-vault-mcp-endpoint-service.ts), so the demo reads like the product.
 const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotInOrg]:
@@ -1052,19 +1063,24 @@ const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotAMember]:
     "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
-    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
+    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue.",
+  [AgentVaultMcpAuthorizationRefusal.AppNotAllowed]: demoAppNotAllowed({
+    ...DEMO_UNRECOGNIZED_APP,
+    key: null
+  })
 };
 
 // The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that
-// code, and anything else names itself.
+// code, and anything else names itself. An app turned off in Connected apps is refused too.
 const demoMcpAuthorizationRequest = (
   { clientId, orgId }: TGetAgentVaultMcpAuthorizationRequestDTO,
-  services: TAgentVaultMcpAuthorizationService[]
+  services: TAgentVaultMcpAuthorizationService[],
+  allowedApps: TDemoAllowedApps | null
 ): TAgentVaultMcpAuthorizationRequest => {
   const app =
     clientId === "claude"
       ? { id: clientId, name: "Claude", host: "claude.ai", key: "claude" }
-      : { id: clientId, name: "Acme Agent", host: "agent.example.dev", key: null };
+      : { id: clientId, ...DEMO_UNRECOGNIZED_APP, key: null };
   const code = Object.values(AgentVaultMcpAuthorizationRefusal).find(
     (refusal) => clientId === `demo-${refusal}`
   );
@@ -1080,6 +1096,15 @@ const demoMcpAuthorizationRequest = (
       app,
       organization: code === AgentVaultMcpAuthorizationRefusal.NotInOrg ? null : DEMO_MCP_ORG,
       refusal: { code, message: DEMO_MCP_REFUSALS[code] }
+    };
+  if (!isDemoAppAllowed(allowedApps, app.key))
+    return {
+      app,
+      organization: DEMO_MCP_ORG,
+      refusal: {
+        code: AgentVaultMcpAuthorizationRefusal.AppNotAllowed,
+        message: demoAppNotAllowed(app)
+      }
     };
   return {
     app,
@@ -1651,12 +1676,17 @@ export const agentVaultDemo: AgentVaultAdapter = {
     })
   ),
   useMcpAuthorizationRequest: (_, params) => {
-    const project = demoProject(agentVaultDemoStore.use(), DEMO_MCP_PROJECT.id);
+    const requestOf = (project: TDemoProject) =>
+      params
+        ? demoMcpAuthorizationRequest(params, demoMcpServices(project), project.allowedApps)
+        : undefined;
     return {
-      data: params ? demoMcpAuthorizationRequest(params, demoMcpServices(project)) : undefined,
+      data: requestOf(demoProject(agentVaultDemoStore.use(), DEMO_MCP_PROJECT.id)),
       isPending: false,
       error: null,
-      refetch: async () => undefined
+      refetch: async () => ({
+        data: requestOf(demoProject(agentVaultDemoStore.get(), DEMO_MCP_PROJECT.id))
+      })
     };
   },
   useCreateMcpAuthorization: fixtureMutation(() => ({ callbackUrl: "" })),

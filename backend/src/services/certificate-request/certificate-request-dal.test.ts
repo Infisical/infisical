@@ -43,7 +43,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({});
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),
@@ -56,7 +56,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({ onlyIfMetadataPath: { path: "gcpCas.claimedBy", is: null } });
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) IS NULL returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) IS NULL returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),
@@ -70,7 +70,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({ onlyIfMetadataPath: { path: "gcpCas.claimedBy", is: RUN_ID } });
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) = ? returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) = ? returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),

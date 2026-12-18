@@ -12962,6 +12962,141 @@ describe("Agent Vault V1 Router", async () => {
     });
   });
 
+  describe("allowed apps", async () => {
+    const ALLOWED_APPS_URL = "/api/v1/agent-vault/settings/allowed-apps";
+    const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+    const CHATGPT = "https://chatgpt.com/oauth/abc/client.json";
+    const MYBOT = "https://mybot.dev/client.json";
+    const ALL_KNOWN = { claude: true, "claude-code": true, chatgpt: true, codex: true, vscode: true };
+
+    const tokenSessionIds: string[] = [];
+
+    beforeEach(async () => {
+      await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).del();
+    });
+
+    // Later tests list the project's sessions, so the app sessions made here go with their sign-ins.
+    afterAll(async () => {
+      await testDb("agent_vault_sessions").whereIn("oauthTokenSessionId", tokenSessionIds).del();
+      await testDb("auth_token_sessions").whereIn("id", tokenSessionIds).del();
+      await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).del();
+    });
+
+    // An app's sign-in as the OAuth Server and recordSignIn leave it, without going through an app.
+    const connectApp = async (oauthClientId: string) => {
+      const [tokenSession] = (await testDb("auth_token_sessions")
+        .insert({ userId: seedData1.id, ip: "127.0.0.1", lastUsed: new Date() })
+        .returning("id")) as { id: string }[];
+      tokenSessionIds.push(tokenSession.id);
+      const [session] = (await testDb("agent_vault_sessions")
+        .insert({
+          projectId: agentVaultProjectId,
+          userId: seedData1.id,
+          actorType: "user",
+          actorName: "e2e",
+          source: "app",
+          tokenHash: null,
+          oauthTokenSessionId: tokenSession.id,
+          oauthClientId,
+          oauthClientName: "App",
+          serviceScope: "all"
+        })
+        .returning("id")) as { id: string }[];
+      return session.id;
+    };
+    const isRevoked = async (id: string) =>
+      Boolean(((await testDb("agent_vault_sessions").where({ id }).first()) as { revokedAt: Date | null }).revokedAt);
+
+    test("with nothing saved, every app is allowed", async () => {
+      const res = await inject("GET", ALLOWED_APPS_URL);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.json()).toEqual({
+        allowedApps: {
+          apps: [
+            { key: "claude", name: "Claude", allowed: true },
+            { key: "claude-code", name: "Claude Code", allowed: true },
+            { key: "chatgpt", name: "ChatGPT", allowed: true },
+            { key: "codex", name: "Codex", allowed: true },
+            { key: "vscode", name: "VS Code", allowed: true }
+          ],
+          allowOtherApps: true
+        }
+      });
+    });
+
+    test("the first save stores every recognized app, and turns off only what it names", async () => {
+      const res = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false } });
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.json().allowedApps.apps).toContainEqual({ key: "chatgpt", name: "ChatGPT", allowed: false });
+      const row = (await testDb("agent_vault_allowed_app_configs")
+        .where({ projectId: agentVaultProjectId })
+        .first()) as {
+        apps: Record<string, boolean>;
+        allowOtherApps: boolean;
+      };
+      expect(row.apps).toEqual({ ...ALL_KNOWN, chatgpt: false });
+      expect(row.allowOtherApps).toBe(true);
+    });
+
+    test("turning apps off revokes their connections and leaves the rest, and is audited with what it changed and disconnected", async () => {
+      const { auditLog } = (
+        globalThis as unknown as {
+          testServices: { auditLog: { createAuditLog: (dto: { event: unknown }) => Promise<void> } };
+        }
+      ).testServices;
+      const claude = await connectApp(CLAUDE);
+      const chatgpt = await connectApp(CHATGPT);
+      const mybot = await connectApp(MYBOT);
+
+      const auditLogs = vi.spyOn(auditLog, "createAuditLog");
+      try {
+        const res = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false }, allowOtherApps: false });
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(auditLogs).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: {
+              type: "agent-vault-allowed-apps-update",
+              metadata: { apps: { chatgpt: false }, allowOtherApps: false, disconnectedAppSessionCount: 2 }
+            }
+          })
+        );
+
+        auditLogs.mockClear();
+        const again = await inject("PATCH", ALLOWED_APPS_URL, { apps: { chatgpt: false }, allowOtherApps: false });
+        expect(again.statusCode, again.payload).toBe(200);
+        expect(auditLogs).not.toHaveBeenCalledWith(
+          expect.objectContaining({ event: expect.objectContaining({ type: "agent-vault-allowed-apps-update" }) })
+        );
+      } finally {
+        auditLogs.mockRestore();
+      }
+
+      expect(await isRevoked(chatgpt)).toBe(true);
+      expect(await isRevoked(mybot)).toBe(true);
+      expect(await isRevoked(claude)).toBe(false);
+    });
+
+    test("a body with no switch, an empty apps map or an app it doesn't recognize is refused", async () => {
+      for (const body of [{}, { apps: {} }, { apps: { copilot: false } }, { apps: { claude: "no" } }]) {
+        const res = await inject("PATCH", ALLOWED_APPS_URL, body);
+        expect(res.statusCode, JSON.stringify(body)).toBe(422);
+      }
+      expect(await testDb("agent_vault_allowed_app_configs").where({ projectId: agentVaultProjectId }).first()).toBe(
+        undefined
+      );
+    });
+
+    test("a member can neither read nor change allowed apps", async () => {
+      const member = await createMemberIdentity(`allowed-apps-member-${Date.now()}`);
+      try {
+        expect((await member.as("GET", ALLOWED_APPS_URL)).statusCode).toBe(403);
+        expect((await member.as("PATCH", ALLOWED_APPS_URL, { allowOtherApps: false })).statusCode).toBe(403);
+      } finally {
+        await member.cleanup();
+      }
+    });
+  });
+
   describe("roles", async () => {
     test("the predefined roles are admin and member only", async () => {
       const projectId = await getProjectId();

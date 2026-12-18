@@ -783,8 +783,11 @@ export const secretScanningV2ServiceFactory = ({
         message: `Secret Scanning Data Source with ID "${dataSourceId}" is not configured for ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]}`
       });
 
-    let connection: TAppConnection | null = null;
-    if (dataSource.connection) connection = await connectionAccessService.revealStored(dataSource.connection);
+    // The scans would be queued and then each fail in the worker, which can't reach the provider either.
+    if (dataSource.isDisconnected)
+      throw new BadRequestError({
+        message: `Data Source "${dataSource.name}" is disconnected from ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]}, so it can't be scanned. Delete it and connect ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]} again.`
+      });
 
     let resourceExternalId: string | undefined;
 
@@ -798,17 +801,11 @@ export const secretScanningV2ServiceFactory = ({
       resourceExternalId = resource.externalId;
     }
 
-    await secretScanningV2Queue.queueDataSourceFullScan(
-      {
-        ...dataSource,
-        connection
-      } as TSecretScanningDataSourceWithConnection,
-      {
-        trigger: SecretScanningScanTrigger.Manual,
-        resourceExternalId,
-        triggeredByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
-      }
-    );
+    await secretScanningV2Queue.queueDataSourceFullScan(dataSource, {
+      trigger: SecretScanningScanTrigger.Manual,
+      resourceExternalId,
+      triggeredByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined
+    });
 
     return dataSource as TSecretScanningDataSource;
   };

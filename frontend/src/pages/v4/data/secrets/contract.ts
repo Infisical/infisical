@@ -19,6 +19,8 @@ import type {
   TGetSecretReferencesDTO,
   TGetSecretReferenceTreeDTO,
   TSecretDependencyTreeNode,
+  SecretV3RawResponse,
+  TGetProjectSecretsDTO,
   TSecretReferenceTraceNode,
   TUpdateSecretsV3DTO
 } from "@app/hooks/api/secrets/types";
@@ -77,7 +79,11 @@ export type SecretsAdapter = SecretsFlowsAdapter &
           state: { data?: { imports?: { isReplicationRunning?: boolean }[] } };
         }) => number | false;
       }
-    ) => V4QueryResult<DashboardProjectSecretsOverview> & { refetch: () => unknown };
+    ) => V4QueryResult<DashboardProjectSecretsOverview> & {
+      refetch: () => unknown;
+      isPlaceholderData?: boolean;
+      isFetching?: boolean;
+    };
     useSecretValue: (
       dto: TGetSecretValueDTO,
       options?: { enabled?: boolean }
@@ -97,6 +103,12 @@ export type SecretsAdapter = SecretsFlowsAdapter &
     useExpandedSecretValue: (
       dto: TGetExpandedSecretValueDTO
     ) => V4QueryResult<{ secretValue: string; secretValueHidden: boolean }>;
+    useSecretsExportPreflight: (dto: {
+      projectId: string;
+      environments: string[];
+      secretPath: string;
+    }) => Record<string, V4QueryResult<SecretV3RawResponse>>;
+    useFetchSecretsExport: () => (dto: TGetProjectSecretsDTO) => Promise<SecretV3RawResponse>;
     useCreateSecret: V4Mutation<TCreateSecretsV3DTO>;
     useUpdateSecret: V4Mutation<TUpdateSecretsV3DTO>;
     useDeleteSecret: V4Mutation<TDeleteSecretsV3DTO>;

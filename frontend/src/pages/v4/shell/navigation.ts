@@ -499,6 +499,13 @@ export const pkiSections: readonly ShellNavSection[] = [
         label: "Certificate profiles",
         icon: "file-badge",
         path: `${pki}/certificate-profiles`
+      },
+      {
+        id: "approval-policies",
+        label: "Approval policies",
+        icon: "list-checks",
+        path: `${pki}/approvals`,
+        search: { selectedTab: "policies" }
       }
     ]
   },
@@ -623,6 +630,12 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         icon: "braces",
         path: `${base}/variables`,
         search: { selectedTab: AgentVaultVariableScope.Personal }
+      },
+      {
+        id: "my-connected-apps",
+        label: "Connected apps",
+        icon: "cable",
+        path: `${base}/connected-apps`
       }
     ]
   },
@@ -697,6 +710,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
+        tab("connected-apps-settings", "Connected apps", "cable", "tab-connected-apps"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]
