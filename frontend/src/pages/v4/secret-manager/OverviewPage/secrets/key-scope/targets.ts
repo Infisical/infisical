@@ -7,7 +7,7 @@ import {
 import type { Secret } from "../../secrets-model";
 import type { EnvironmentOption, RowContext } from "../overview-cells";
 
-export type KeyAction = "delete" | "comment" | "tags";
+export type KeyAction = "delete" | "comment" | "tags" | "metadata";
 
 export type KeyTarget = {
   environment: EnvironmentOption;
