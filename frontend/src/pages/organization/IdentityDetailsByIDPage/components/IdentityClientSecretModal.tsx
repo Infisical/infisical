@@ -21,7 +21,10 @@ import {
   Input
 } from "@app/components/v3";
 import { useScopeVariant, useTimedReset } from "@app/hooks";
-import { useCreateIdentityUniversalAuthClientSecret } from "@app/hooks/api";
+import {
+  useCreateIdentityUniversalAuthClientSecret,
+  useGetIdentityUniversalAuth
+} from "@app/hooks/api";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 const schema = z
@@ -48,6 +51,9 @@ export const IdentityClientSecretModal = ({ popUp, handlePopUpToggle }: Props) =
   const [, isCopyingToken, setCopyTextToken] = useTimedReset<string>({
     initialState: "Copy to clipboard"
   });
+  const [, isCopyingClientId, setCopyTextClientId] = useTimedReset<string>({
+    initialState: "Copy to clipboard"
+  });
   const hasToken = Boolean(token);
 
   const {
@@ -67,6 +73,9 @@ export const IdentityClientSecretModal = ({ popUp, handlePopUpToggle }: Props) =
   const popUpData = popUp?.clientSecret?.data as {
     identityId: string;
   };
+  const { data: universalAuth } = useGetIdentityUniversalAuth(popUpData?.identityId ?? "", {
+    enabled: Boolean(popUpData?.identityId) && hasToken
+  });
 
   const handleOpenChange = (isOpen: boolean) => {
     handlePopUpToggle("clientSecret", isOpen);
@@ -99,7 +108,11 @@ export const IdentityClientSecretModal = ({ popUp, handlePopUpToggle }: Props) =
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Create Client Secret</DialogTitle>
-          {hasToken && <DialogDescription>We will only show this secret once</DialogDescription>}
+          {hasToken && (
+            <DialogDescription>
+              Copy the client secret now. You won&apos;t be able to see it again.
+            </DialogDescription>
+          )}
         </DialogHeader>
         {!hasToken ? (
           <form onSubmit={handleSubmit(onFormSubmit)} className="flex flex-col gap-4">
@@ -175,26 +188,52 @@ export const IdentityClientSecretModal = ({ popUp, handlePopUpToggle }: Props) =
             </DialogFooter>
           </form>
         ) : (
-          <>
-            <ButtonGroup className="w-full">
-              <Input value={token} readOnly aria-label="Client secret" className="font-mono" />
-              <IconButton
-                variant="outline"
-                aria-label="Copy to clipboard"
-                onClick={async () => {
-                  if (!(await copyToClipboardOrNotify(token))) return;
-                  setCopyTextToken("Copied");
-                }}
-              >
-                {isCopyingToken ? <ClipboardCheck /> : <Copy />}
-              </IconButton>
-            </ButtonGroup>
+          <div className="flex flex-col gap-4">
+            {universalAuth?.clientId && (
+              <Field>
+                <FieldLabel htmlFor="created-client-id">Client ID</FieldLabel>
+                <ButtonGroup className="w-full">
+                  <Input
+                    id="created-client-id"
+                    value={universalAuth.clientId}
+                    readOnly
+                    className="font-mono"
+                  />
+                  <IconButton
+                    variant="outline"
+                    aria-label="Copy client ID"
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(universalAuth.clientId))) return;
+                      setCopyTextClientId("Copied");
+                    }}
+                  >
+                    {isCopyingClientId ? <ClipboardCheck /> : <Copy />}
+                  </IconButton>
+                </ButtonGroup>
+              </Field>
+            )}
+            <Field>
+              <FieldLabel htmlFor="created-client-secret">Client secret</FieldLabel>
+              <ButtonGroup className="w-full">
+                <Input id="created-client-secret" value={token} readOnly className="font-mono" />
+                <IconButton
+                  variant="outline"
+                  aria-label="Copy client secret"
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(token))) return;
+                    setCopyTextToken("Copied");
+                  }}
+                >
+                  {isCopyingToken ? <ClipboardCheck /> : <Copy />}
+                </IconButton>
+              </ButtonGroup>
+            </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
                 Close
               </Button>
             </DialogFooter>
-          </>
+          </div>
         )}
       </DialogContent>
     </Dialog>
