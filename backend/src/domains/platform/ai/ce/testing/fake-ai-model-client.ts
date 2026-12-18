@@ -6,9 +6,17 @@ import type {
 
 import { TAiModelCallError, TAiModelClient } from "../services/dependencies";
 
-// Answers the queued responses in order; a queued Error is thrown. Lists the models the test set.
+export type TAiFakeResponse =
+  | TAnthropicMessageResponse
+  | ((body: TAnthropicMessageRequest, options: { signal?: AbortSignal }) => Promise<TAnthropicMessageResponse>);
+
+// Answers the queued responses in order; a queued Error is thrown and a queued function decides, e.g. to wait for the abort signal. Lists the models the test set.
 export class FakeAiModelClient implements TAiModelClient {
-  readonly messages: { connectionId: string; body: TAnthropicMessageRequest; timeoutMs: number }[] = [];
+  readonly messages: {
+    connectionId: string;
+    body: TAnthropicMessageRequest;
+    timeoutMs: number;
+  }[] = [];
 
   readonly modelListings: string[] = [];
 
@@ -16,7 +24,7 @@ export class FakeAiModelClient implements TAiModelClient {
 
   private listModelsError: Error | null = null;
 
-  private readonly responses: (TAnthropicMessageResponse | Error)[] = [];
+  private readonly responses: (TAiFakeResponse | Error)[] = [];
 
   offerModels(...modelIds: string[]): this {
     this.modelIds = modelIds;
@@ -28,7 +36,7 @@ export class FakeAiModelClient implements TAiModelClient {
     return this;
   }
 
-  respond(...responses: (TAnthropicMessageResponse | Error)[]): this {
+  respond(...responses: (TAiFakeResponse | Error)[]): this {
     this.responses.push(...responses);
     return this;
   }
@@ -42,17 +50,20 @@ export class FakeAiModelClient implements TAiModelClient {
   async createMessage(
     connection: TAnthropicConnection,
     body: TAnthropicMessageRequest,
-    { timeoutMs }: { signal?: AbortSignal; timeoutMs: number }
+    { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs: number }
   ): Promise<TAnthropicMessageResponse> {
     this.messages.push({ connectionId: connection.id, body, timeoutMs });
     const next = this.responses.shift();
     if (!next) throw new Error("No response queued");
     if (next instanceof Error) throw next;
+    if (typeof next === "function") return next(body, { signal });
     return next;
   }
 
   // eslint-disable-next-line class-methods-use-this
   describeError(error: unknown): TAiModelCallError {
-    return { message: error instanceof Error ? error.message : "Couldn't reach Anthropic" };
+    return {
+      message: error instanceof Error ? error.message : "Couldn't reach Anthropic"
+    };
   }
 }
