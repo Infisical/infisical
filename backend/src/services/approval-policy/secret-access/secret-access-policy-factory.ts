@@ -23,7 +23,7 @@ import {
 } from "./secret-access-policy-types";
 
 type TSecretAccessApprovalGlobalResourceDep = {
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create" | "findOne">;
+  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create" | "find" | "findOne">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember" | "lockUserProjectMemberships" | "transaction">;
 };
 
@@ -65,17 +65,21 @@ export const secretAccessApprovalGlobalResourceFactory = ({
       });
 
       const now = new Date();
-
-      return (
-        grants.find(
-          (grant) =>
-            (!grant.expiresAt || new Date(grant.expiresAt) > now) &&
-            hasSameAccessCriteria(
-              SecretAccessPolicyRequestDataSchema.safeParse(grant.attributes).data ?? null,
-              inputs as TSecretAccessPolicyInputs
-            )
-        ) ?? null
+      const matching = grants.filter(
+        (grant) =>
+          (!grant.expiresAt || new Date(grant.expiresAt) > now) &&
+          hasSameAccessCriteria(
+            SecretAccessPolicyRequestDataSchema.safeParse(grant.attributes).data ?? null,
+            inputs as TSecretAccessPolicyInputs
+          )
       );
+      if (!matching.length) return null;
+
+      // Deleting a privilege revokes its grant through an outbox event, so a grant can still read as active for a
+      // moment after its privilege is gone. Only a grant whose privilege still exists blocks a new request.
+      const privileges = await additionalPrivilegeDAL.find({ $in: { grantId: matching.map((grant) => grant.id) } });
+      const withPrivilege = new Set(privileges.map((privilege) => privilege.grantId));
+      return matching.find((grant) => withPrivilege.has(grant.id)) ?? null;
     },
 
     validateConstraints: (policy, requestData) =>

@@ -33,15 +33,19 @@ const issuedGrant = {
 
 const buildResource = ({
   isRequesterProjectMember = true,
-  existingPrivilege
-}: { isRequesterProjectMember?: boolean; existingPrivilege?: { id: string } } = {}) => {
+  existingPrivilege,
+  privilegeGrantIds = []
+}: { isRequesterProjectMember?: boolean; existingPrivilege?: { id: string }; privilegeGrantIds?: string[] } = {}) => {
   const isUserProjectMember = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const lockUserProjectMemberships = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const createPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
   const findPrivilege = vi.fn().mockResolvedValue(existingPrivilege);
+  const findPrivileges = vi
+    .fn()
+    .mockResolvedValue(privilegeGrantIds.map((grantId) => ({ id: `p-${grantId}`, grantId })));
 
   const resource = secretAccessApprovalGlobalResourceFactory({
-    additionalPrivilegeDAL: { create: createPrivilege, findOne: findPrivilege },
+    additionalPrivilegeDAL: { create: createPrivilege, find: findPrivileges, findOne: findPrivilege },
     membershipDAL: {
       isUserProjectMember,
       lockUserProjectMemberships,
@@ -49,7 +53,7 @@ const buildResource = ({
     }
   } as never);
 
-  return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege };
+  return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege, findPrivileges };
 };
 
 describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
@@ -153,5 +157,45 @@ describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
     await expect(
       resource.matchPolicy(reads, "project-1", { envId: "env-1", secretPath: "/", permissions: [], isTemporary: false })
     ).resolves.toBeNull();
+  });
+});
+
+describe("secretAccessApprovalGlobalResource.canAccess", () => {
+  const permissions = [["read", "secrets", { environment: "dev", secretPath: { $glob: "/app" } }]];
+  const inputs = { envId: "env-1", secretPath: "/app", permissions, isTemporary: false };
+  const grant = (id: string) =>
+    ({ id, expiresAt: null, attributes: { permissions, isTemporary: false, temporaryRange: null } }) as never;
+  const readsWith = (grants: unknown[]) =>
+    ({ listActiveGrants: vi.fn().mockResolvedValue(grants) }) as unknown as TApprovalReads;
+
+  test("should return the matching grant whose privilege still exists", async () => {
+    const { resource, findPrivileges } = buildResource({ privilegeGrantIds: ["grant-live"] });
+
+    const active = await resource.canAccess(
+      readsWith([grant("grant-gone"), grant("grant-live")]),
+      "project-1",
+      "user-1",
+      inputs
+    );
+
+    expect(findPrivileges).toHaveBeenCalledWith({ $in: { grantId: ["grant-gone", "grant-live"] } });
+    expect(active).toMatchObject({ id: "grant-live" });
+  });
+
+  test("should not count a grant whose privilege was deleted before its revocation ran", async () => {
+    const { resource } = buildResource();
+
+    await expect(
+      resource.canAccess(readsWith([grant("grant-gone")]), "project-1", "user-1", inputs)
+    ).resolves.toBeNull();
+  });
+
+  test("should not look up privileges when no grant matches", async () => {
+    const { resource, findPrivileges } = buildResource();
+
+    await expect(
+      resource.canAccess(readsWith([grant("grant-1")]), "project-1", "user-1", { ...inputs, isTemporary: true })
+    ).resolves.toBeNull();
+    expect(findPrivileges).not.toHaveBeenCalled();
   });
 });
