@@ -18,9 +18,11 @@ import {
 import { useScopeVariant } from "@app/hooks";
 import {
   ALERT_CHANNEL_TYPE_LABELS,
+  ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS,
   ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES,
   ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS,
   AlertChannelType,
+  isWebhookUrlChanged,
   SLACK_CHANNEL_TYPES,
   TAlertChannelRecipient,
   TChannelsForm,
@@ -53,6 +55,7 @@ type Props = {
   onRemove: () => void;
   canRemove: boolean;
   renderRecipients?: (props: TChannelRecipientsRenderProps) => ReactElement;
+  allowsOneEmailToAllRecipients?: boolean;
   // A getter, not a form path: forms that embed alert channels in another resource's form use
   // `description` for that resource, and their alerts have none.
   getAlertDescription?: () => string | undefined;
@@ -69,6 +72,7 @@ export const ChannelCard = ({
   onRemove,
   canRemove,
   renderRecipients,
+  allowsOneEmailToAllRecipients,
   getAlertDescription,
   validateAlertDescription
 }: Props) => {
@@ -209,6 +213,9 @@ export const ChannelCard = ({
                     allowProjectRecipients={ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS.includes(
                       resourceType
                     )}
+                    allowApproverRecipients={ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS.includes(
+                      resourceType
+                    )}
                     value={field.value ?? []}
                     onChange={field.onChange}
                     isError={Boolean(channelErrors?.recipients)}
@@ -224,6 +231,32 @@ export const ChannelCard = ({
             <FieldError errors={[channelErrors?.recipients as { message?: string } | undefined]} />
           </FieldContent>
         </Field>
+      )}
+
+      {channelType === AlertChannelType.Email && allowsOneEmailToAllRecipients && (
+        <Controller
+          control={control}
+          name={`${channelPath}.sendOneEmailToAllRecipients`}
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor={`${channelPath}-sendOneEmailToAllRecipients`}>
+                  Send one email to all recipients
+                </FieldLabel>
+                <FieldDescription id={`${channelPath}-sendOneEmailToAllRecipients-description`}>
+                  Recipients can see each other&apos;s addresses.
+                </FieldDescription>
+              </FieldContent>
+              <Toggle
+                id={`${channelPath}-sendOneEmailToAllRecipients`}
+                aria-describedby={`${channelPath}-sendOneEmailToAllRecipients-description`}
+                variant={scopeVariant}
+                checked={Boolean(field.value)}
+                onCheckedChange={field.onChange}
+              />
+            </Field>
+          )}
+        />
       )}
 
       {SLACK_CHANNEL_TYPES.includes(channelType) && <SlackMethodSwitch index={index} />}
@@ -301,6 +334,39 @@ export const ChannelCard = ({
             <FieldError errors={[channelErrors?.integrationKey]} />
           </FieldContent>
         </Field>
+      )}
+
+      {channelType === AlertChannelType.IncidentIo && (
+        <>
+          <Field>
+            <FieldLabel htmlFor={`${channelPath}-url`}>URL</FieldLabel>
+            <FieldContent>
+              <Input
+                id={`${channelPath}-url`}
+                placeholder="https://api.incident.io/v2/alert_events/http/..."
+                isError={Boolean(channelErrors?.url)}
+                {...register(`${channelPath}.url`)}
+              />
+              <FieldError errors={[channelErrors?.url]} />
+            </FieldContent>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${channelPath}-token`}>Token</FieldLabel>
+            <FieldContent>
+              <ChannelSecretInput
+                id={`${channelPath}-token`}
+                placeholder={
+                  isExisting && channel?.hasToken && !isWebhookUrlChanged(channel ?? {})
+                    ? KEEP_PLACEHOLDER
+                    : "Alert source token"
+                }
+                isError={Boolean(channelErrors?.token)}
+                registration={register(`${channelPath}.token`)}
+              />
+              <FieldError errors={[channelErrors?.token]} />
+            </FieldContent>
+          </Field>
+        </>
       )}
     </div>
   );

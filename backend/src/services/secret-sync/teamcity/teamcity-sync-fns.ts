@@ -1,5 +1,5 @@
+import { TeamCityClient } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator";
-import { getTeamCityInstanceUrl } from "@app/services/app-connection/teamcity";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -95,7 +95,7 @@ export const TeamCitySyncFns = {
       destinationConfig: { project, buildConfig }
     } = secretSync;
 
-    const instanceUrl = await getTeamCityInstanceUrl(connection);
+    const instanceUrl = await new TeamCityClient(connection).resolveInstanceUrl();
     const { accessToken } = connection.credentials;
 
     for await (const entry of Object.entries(secretMap)) {
@@ -155,7 +155,7 @@ export const TeamCitySyncFns = {
       destinationConfig: { project, buildConfig }
     } = secretSync;
 
-    const instanceUrl = await getTeamCityInstanceUrl(connection);
+    const instanceUrl = await new TeamCityClient(connection).resolveInstanceUrl();
     const { accessToken } = connection.credentials;
 
     const variables = await listTeamCityVariables({ instanceUrl, accessToken, project, buildConfig });
@@ -185,7 +185,7 @@ export const TeamCitySyncFns = {
       destinationConfig: { project, buildConfig }
     } = secretSync;
 
-    const instanceUrl = await getTeamCityInstanceUrl(connection);
+    const instanceUrl = await new TeamCityClient(connection).resolveInstanceUrl();
     const { accessToken } = connection.credentials;
 
     return listTeamCityVariables({ instanceUrl, accessToken, project, buildConfig });

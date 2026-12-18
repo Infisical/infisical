@@ -3,17 +3,18 @@ import https from "node:https";
 import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
+import { convertVaultValueToString, JsonValue } from "@app/domains/platform/app-connections/ce/module";
 import {
   GatewayProxyProtocol,
   getMissingGatewayMessage,
   TGatewayConnectionService
 } from "@app/domains/platform/gateway/ce/module";
+import { DEFAULT_MAX_RESPONSE_BYTES, isResponseTooLargeError, withReadableLimitError } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, isValidFolderName } from "@app/lib/validator";
 
-import { convertVaultValueToString, JsonValue } from "../../app-connection/hc-vault";
 import { InfisicalImportData, KvVersion, VaultMappingType } from "../external-migration-types";
 
 type VaultData = {
@@ -234,7 +235,17 @@ const vaultFactory = (
           ...(hostHeader ? { Host: hostHeader } : {})
         },
         maxRedirects: 0,
+        maxContentLength: DEFAULT_MAX_RESPONSE_BYTES,
         httpsAgent
+      });
+
+      request.interceptors.response.use(undefined, (err: unknown) => {
+        if (isResponseTooLargeError(err)) {
+          throw new BadRequestError({
+            message: `Failed to import from Vault: ${(withReadableLimitError(err) as Error).message}`
+          });
+        }
+        throw err;
       });
 
       // Get all mounts in this namespace

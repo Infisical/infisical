@@ -87,6 +87,7 @@ export type {
   WinRmTestResult,
   WinRmTransportParams
 } from "./services/dependencies";
+export { GatewayConfigNotFoundError } from "./models/gateway-config-not-found-error";
 export { GatewayTransport } from "./models/gateway-transport";
 export {
   ADCS_DISPOSITION_ISSUED,

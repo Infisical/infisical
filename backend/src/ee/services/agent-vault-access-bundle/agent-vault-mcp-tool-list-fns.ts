@@ -60,6 +60,8 @@ const agentVaultMcpHttpClient: TMcpHttpClient = {
       signal,
       "axios-retry": { retries: 0 },
       responseType: "stream",
+      // An MCP session stream stays open, so a cap would count the whole session; readText caps each message.
+      maxContentLength: -1,
       validateStatus: () => true
     });
     return {

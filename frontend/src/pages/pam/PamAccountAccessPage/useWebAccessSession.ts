@@ -4,8 +4,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { type ITheme, Terminal } from "@xterm/xterm";
 import { Readline } from "xterm-readline";
 
-import { type ResolvedTheme, useTheme } from "@app/components/v3/platform/ThemeProvider";
 import { apiRequest } from "@app/config/request";
+import { type ResolvedTheme, useTheme } from "@app/context/ThemeContext";
 import { MfaSessionStatus, TMfaSessionStatusResponse } from "@app/hooks/api/mfaSession/types";
 import { PamAccountType } from "@app/hooks/api/pam";
 import {

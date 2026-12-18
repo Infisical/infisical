@@ -1,11 +1,14 @@
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import type { WsTag } from "@app/hooks/api/tags/types";
 
 export type ResourceApplyOptions = {
   shouldOverwrite?: boolean;
   quiet?: boolean;
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
+  knownTags?: readonly WsTag[];
+  onApplied?: (outcome: { approvalOnly: boolean }) => void;
 };
 
 export type ResourceKind =
@@ -72,11 +75,11 @@ export type Resource =
       resyncRequestedAt?: number;
       sourceMissing?: boolean;
       importedCount?: number;
-      hasNestedImports?: boolean;
     })
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      providerType: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";
@@ -123,14 +126,6 @@ export type Resource =
         enabled: boolean;
         channels: TChannelForm[];
       };
-      events?: {
-        id: string;
-        createdAt: string;
-        eventName?: string;
-        awsRegion?: string;
-        sourceIp?: string;
-        userAgent?: string;
-      }[];
     })
   | (ResourceBase & {
       kind: "proxy";

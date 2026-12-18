@@ -66,6 +66,8 @@ export const buildProjectManagement = ({
     licenseService,
     organizationsService,
     secretsEnvironmentService,
+    secretsPermissionService,
+    projectManagementTransactionRunner: transactionRunner,
     projectManagementService,
     projectMembershipService,
     projectRoleService

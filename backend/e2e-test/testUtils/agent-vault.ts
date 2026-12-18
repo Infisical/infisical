@@ -49,6 +49,44 @@ export const keepVariablesInUse = async (projectId: string) => {
     .ignore();
 };
 
+export const OAUTH_VARIABLE_IN_USE_KEY = "OAUTH_IN_USE";
+
+// Only a project that already has an OAuth variable can add more. OAuth variables are always global, so this one shows
+// in the project's global list; it is never signed in. Returns a function that deletes it again. Safe to repeat.
+export const keepOAuthVariablesInUse = async (projectId: string) => {
+  await testDb("agent_vault_variables")
+    .insert({
+      projectId,
+      key: OAUTH_VARIABLE_IN_USE_KEY,
+      type: "oauth",
+      oauthConfig: JSON.stringify({
+        settings: {
+          registration: "manual",
+          serverUrl: null,
+          authorizationEndpoint: "https://auth.example.com/authorize",
+          tokenEndpoint: "https://auth.example.com/token",
+          issuer: null,
+          clientId: "in-use",
+          clientName: null,
+          scopes: [],
+          redirectUri: null,
+          resource: null,
+          tokenEndpointAuthMethod: null
+        },
+        connection: null
+      })
+    })
+    .onConflict()
+    .ignore();
+  return async () => {
+    await testDb("agent_vault_variables")
+      .where({ projectId, key: OAUTH_VARIABLE_IN_USE_KEY, type: "oauth" })
+      .whereNull("userId")
+      .whereNull("identityId")
+      .delete();
+  };
+};
+
 // The routes that act on a whole project rather than on one row, so they name the project themselves.
 const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/access-bundles",
@@ -64,12 +102,17 @@ const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/members/available",
   "/api/v1/agent-vault/settings/session-logs",
   "/api/v1/agent-vault/settings/session-logs/health",
-  "/api/v1/agent-vault/settings/session-logs/cors-probe"
+  "/api/v1/agent-vault/settings/session-logs/cors-probe",
+  "/api/v1/agent-vault/settings/allowed-apps"
 ]);
 
-// Session log settings and delegations take the project in the query string on every method. A delegation is
-// addressed by its machine identity, which can belong to several projects.
-const QUERY_ON_EVERY_METHOD = ["/api/v1/agent-vault/settings/session-logs", "/api/v1/agent-vault/delegations"];
+// Settings and delegations take the project in the query string on every method. A delegation is addressed by its
+// machine identity, which can belong to several projects.
+const QUERY_ON_EVERY_METHOD = [
+  "/api/v1/agent-vault/settings/session-logs",
+  "/api/v1/agent-vault/settings/allowed-apps",
+  "/api/v1/agent-vault/delegations"
+];
 
 // Adds projectId to a project-level request that does not already carry one, in the query for reads and the
 // settings routes and in the body for other writes. By-id routes take the project from the row and pass through.

@@ -1,6 +1,6 @@
 import { TCertificateAuthoritySecret } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 

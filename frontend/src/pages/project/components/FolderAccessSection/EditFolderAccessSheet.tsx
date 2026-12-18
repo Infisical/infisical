@@ -10,6 +10,10 @@ import {
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import {
+  folderAccessChangeSourceOf,
+  TFolderAccessSectionActor
+} from "@app/helpers/folderAccessSectionActor";
+import {
   TFolderAccess,
   useUpdateIdentityFolderAccess,
   useUpdateUserFolderAccess
@@ -19,7 +23,6 @@ import { FolderPathBreadcrumb } from "@app/pages/secret-manager/OverviewPage/com
 
 import { ActorSummary } from "./ActorSummary";
 import { FolderGrantFields, useFolderGrantDraft } from "./FolderGrantFields";
-import { folderAccessChangeSourceOf, TFolderAccessSectionActor } from "./types";
 
 type Props = {
   access: TFolderAccess | null;
@@ -81,7 +84,7 @@ const EditFolderAccessForm = ({ access, actor, environmentName, onClose }: FormP
       </div>
 
       <SheetFooter className="justify-end border-t">
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <Button

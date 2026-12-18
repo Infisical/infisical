@@ -3,13 +3,13 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TCertificates } from "@app/db/schemas";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { TCertificateAuthorityCrossSignedCertDALFactory } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { TActorInput } from "@app/lib/types";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { TAltNameEntry } from "@app/services/certificate-v3/certificate-v3-types";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -256,6 +256,7 @@ type TIssueCertFromCaBaseDTO = {
   customExtensions?: TResolvedCustomExtension[];
   // Runs inside the transaction that writes the certificate rows; throwing rolls the certificate back.
   onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+  enforceCertificateQuota?: boolean;
 };
 
 export type TIssueCertFromCaDTO =
@@ -325,6 +326,7 @@ export type TSignCertFromCaDTO =
       customExtensions?: TResolvedCustomExtension[];
       /** See the `onPersisted` note on the internal variant above. */
       onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+      enforceCertificateQuota?: boolean;
     } & TActorInput);
 
 export type TGetCaCertificateTemplatesDTO = {

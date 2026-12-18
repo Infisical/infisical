@@ -2,9 +2,10 @@ import { z } from "zod";
 
 import { IAC_MANAGEMENT } from "@app/lib/api-docs";
 
-import { IacEngine, IacProjectSettings } from "../models/iac-project-settings";
+import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
+import { IacEngine, IacStack } from "../models/iac-stack";
 import { IacStateVersion } from "../models/iac-state-version";
 import { IacVariableCategory } from "../models/iac-variable";
 import { IacVcsConnection, IacVcsProvider, vcsSourceLinks } from "../models/iac-vcs-connection";
@@ -27,7 +28,7 @@ export const IacStateLockSchema = z
   .nullable()
   .describe(IAC_MANAGEMENT.LOCK.lock);
 
-export const serializeLock = ({ lock }: IacProjectSettings): z.infer<typeof IacStateLockSchema> => {
+export const serializeLock = ({ lock }: IacStack): z.infer<typeof IacStateLockSchema> => {
   if (lock?.kind === "run") return { kind: "run", runId: lock.runId, lockedAt: lock.lockedAt };
   if (lock?.kind === "user") {
     return { kind: "user", userId: lock.userId, reason: lock.reason, lockedAt: lock.lockedAt };
@@ -37,38 +38,58 @@ export const serializeLock = ({ lock }: IacProjectSettings): z.infer<typeof IacS
 
 export const IacSettingsSchema = z.object({
   projectId: z.string().describe(IAC_MANAGEMENT.SETTINGS.projectId),
-  engine: z.nativeEnum(IacEngine).describe(IAC_MANAGEMENT.SETTINGS.engine),
-  engineVersion: z.string().describe(IAC_MANAGEMENT.SETTINGS.engineVersion),
-  customImage: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.customImage),
-  customCommand: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.customCommand),
-  workingDirectory: z.string().describe(IAC_MANAGEMENT.SETTINGS.workingDirectory),
-  autoApply: z.boolean().describe(IAC_MANAGEMENT.SETTINGS.autoApply),
   gatewayId: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.gatewayId),
-  gatewayPoolId: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.gatewayPoolId),
-  currentStateVersionId: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.currentStateVersionId),
-  lock: IacStateLockSchema
+  gatewayPoolId: z.string().nullable().describe(IAC_MANAGEMENT.SETTINGS.gatewayPoolId)
 });
 
 export const serializeSettings = (projectSettings: IacProjectSettings): z.infer<typeof IacSettingsSchema> => {
-  const record = projectSettings.toJSON();
+  const { projectId, gatewayId, gatewayPoolId } = projectSettings.toJSON();
+  return { projectId, gatewayId, gatewayPoolId };
+};
+
+export const IacStackSchema = z.object({
+  id: z.string().describe(IAC_MANAGEMENT.STACK.id),
+  projectId: z.string().describe(IAC_MANAGEMENT.STACK.projectId),
+  name: z.string().describe(IAC_MANAGEMENT.STACK.name),
+  description: z.string().describe(IAC_MANAGEMENT.STACK.description),
+  engine: z.nativeEnum(IacEngine).describe(IAC_MANAGEMENT.STACK.engine),
+  engineVersion: z.string().describe(IAC_MANAGEMENT.STACK.engineVersion),
+  customImage: z.string().nullable().describe(IAC_MANAGEMENT.STACK.customImage),
+  customCommand: z.string().nullable().describe(IAC_MANAGEMENT.STACK.customCommand),
+  workingDirectory: z.string().describe(IAC_MANAGEMENT.STACK.workingDirectory),
+  autoApply: z.boolean().describe(IAC_MANAGEMENT.STACK.autoApply),
+  branch: z.string().nullable().describe(IAC_MANAGEMENT.STACK.branch),
+  triggerPaths: z.string().array().describe(IAC_MANAGEMENT.STACK.triggerPaths),
+  currentStateVersionId: z.string().nullable().describe(IAC_MANAGEMENT.STACK.currentStateVersionId),
+  lock: IacStateLockSchema,
+  createdAt: z.date().describe(IAC_MANAGEMENT.STACK.createdAt)
+});
+
+export const serializeStack = (stack: IacStack): z.infer<typeof IacStackSchema> => {
+  const record = stack.toJSON();
   return {
+    id: record.id,
     projectId: record.projectId,
+    name: record.name,
+    description: record.description,
     engine: record.engine,
     engineVersion: record.engineVersion,
     customImage: record.customImage,
     customCommand: record.customCommand,
     workingDirectory: record.workingDirectory,
     autoApply: record.autoApply,
-    gatewayId: record.gatewayId,
-    gatewayPoolId: record.gatewayPoolId,
+    branch: record.branch,
+    triggerPaths: record.triggerPaths,
     currentStateVersionId: record.currentStateVersionId,
-    lock: serializeLock(projectSettings)
+    lock: serializeLock(stack),
+    createdAt: record.createdAt
   };
 };
 
 export const IacVariableSchema = z.object({
   id: z.string().describe(IAC_MANAGEMENT.VARIABLE.id),
   projectId: z.string().describe(IAC_MANAGEMENT.VARIABLE.projectId),
+  stackId: z.string().nullable().describe(IAC_MANAGEMENT.VARIABLE.stackId),
   key: z.string().describe(IAC_MANAGEMENT.VARIABLE.key),
   category: z.nativeEnum(IacVariableCategory).describe(IAC_MANAGEMENT.VARIABLE.category),
   value: z.string().nullable().describe(IAC_MANAGEMENT.VARIABLE.responseValue),
@@ -86,6 +107,7 @@ export const serializeVariable = ({ variable, value }: TIacVariableView): z.infe
 export const IacRunSchema = z.object({
   id: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.id),
   projectId: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.projectId),
+  stackId: z.string().describe(IAC_MANAGEMENT.RUN_RESPONSE.stackId),
   status: z.nativeEnum(IacRunStatus).describe(IAC_MANAGEMENT.RUN_RESPONSE.status),
   kind: z.nativeEnum(IacRunKind).describe(IAC_MANAGEMENT.RUN_RESPONSE.kind),
   trigger: z.nativeEnum(IacRunTrigger).describe(IAC_MANAGEMENT.RUN_RESPONSE.trigger),
@@ -123,6 +145,10 @@ export const serializeRun = (run: IacRun): z.infer<typeof IacRunSchema> => {
   return { ...record, links: vcsSourceLinks({ ...record, provider: record.vcsProvider }) };
 };
 
+export const IacStackOverviewSchema = IacStackSchema.extend({
+  latestRun: IacRunSchema.nullable().describe(IAC_MANAGEMENT.STACK.latestRun)
+});
+
 export const IacRunJobSchema = z.object({
   id: z.string().describe(IAC_MANAGEMENT.RUN_JOB.id),
   type: z.nativeEnum(IacRunJobType).describe(IAC_MANAGEMENT.RUN_JOB.type),
@@ -155,6 +181,7 @@ export const serializeRunJob = (job: IacRunJob): z.infer<typeof IacRunJobSchema>
 export const IacStateVersionSchema = z.object({
   id: z.string().describe(IAC_MANAGEMENT.STATE_VERSION.id),
   projectId: z.string().describe(IAC_MANAGEMENT.STATE_VERSION.projectId),
+  stackId: z.string().describe(IAC_MANAGEMENT.STATE_VERSION.stackId),
   version: z.number().describe(IAC_MANAGEMENT.STATE_VERSION.version),
   runId: z.string().nullable().describe(IAC_MANAGEMENT.STATE_VERSION.runId),
   createdByUserId: z.string().nullable().describe(IAC_MANAGEMENT.STATE_VERSION.createdByUserId),
@@ -199,7 +226,6 @@ export const IacVcsConnectionSchema = z.object({
   appConnectionId: z.string().describe(IAC_MANAGEMENT.VCS_CONNECTION.appConnectionId),
   repository: z.string().describe(IAC_MANAGEMENT.VCS_CONNECTION.repository),
   branch: z.string().describe(IAC_MANAGEMENT.VCS_CONNECTION.branch),
-  triggerPaths: z.string().array().describe(IAC_MANAGEMENT.VCS_CONNECTION.triggerPaths),
   speculativePlansEnabled: z.boolean().describe(IAC_MANAGEMENT.VCS_CONNECTION.speculativePlansEnabled),
   postPlanComments: z.boolean().describe(IAC_MANAGEMENT.VCS_CONNECTION.postPlanComments)
 });

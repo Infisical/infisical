@@ -1,0 +1,361 @@
+import { AxiosError } from "axios";
+
+/* eslint-disable no-await-in-loop */
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { delay } from "@app/lib/delay";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
+
+import {
+  TAzureClientSecretCredentialRotationCredentials,
+  TAzureClientSecretGeneratedCredential,
+  TAzureClientSecretStrategyConfig
+} from "../../../models/credential-rotation/azure-client-secret-credential-rotation-types";
+import {
+  TCredentialRotationCreateCredential,
+  TCredentialRotationIssueInitialCredentials,
+  TCredentialRotationMergeCredentials,
+  TCredentialRotationProviderFactory,
+  TCredentialRotationRevokeCredential
+} from "../../../services/dependencies";
+import { AzureTokenClient } from "../../shared-azure/client";
+import { AzureGraphClient } from "../../shared-azure/graph-client";
+import { isAzureConcurrentRequestError, isInvalidClientSecretError, parseAzureError } from "./errors";
+
+type TCreateAzureClientSecretDTO = {
+  accessToken: string;
+  connectionName: string;
+  config: TAzureClientSecretStrategyConfig;
+  rotationInterval: number;
+  activeIndex: number;
+  attempt?: number;
+};
+
+const EXPIRY_PADDING_IN_DAYS = 3;
+const GRAPH_TOKEN_MAX_RETRIES = 3;
+const GRAPH_TOKEN_BASE_RETRY_DELAY_MS = 2000;
+
+const getGraphApiToken = async (
+  credentials: {
+    clientId: string;
+    clientSecret: string;
+    tenantId: string;
+  },
+  attempt = 0
+): Promise<string> => {
+  const { clientId, clientSecret, tenantId } = credentials;
+
+  try {
+    const { data } = await new AzureTokenClient(tenantId).withClientSecretForm<{ access_token: string }>({
+      scope: "https://graph.microsoft.com/.default",
+      clientId,
+      clientSecret
+    });
+
+    return data.access_token;
+  } catch (error: unknown) {
+    // Retry on AADSTS7000215 (invalid client secret): this can happen when a newly created
+    // secret hasn't propagated in Azure AD yet.
+    if (isInvalidClientSecretError(error) && attempt < GRAPH_TOKEN_MAX_RETRIES) {
+      const retryDelayMs = GRAPH_TOKEN_BASE_RETRY_DELAY_MS * 2 ** attempt;
+      logger.info(
+        `credentialRotation: Graph API token auth failed (secret not propagated?), retrying in ${retryDelayMs}ms (attempt ${attempt + 1}/${GRAPH_TOKEN_MAX_RETRIES})`
+      );
+      await delay(retryDelayMs);
+      return getGraphApiToken(credentials, attempt + 1);
+    }
+
+    if (error instanceof AxiosError) {
+      throw new RuleViolationError({
+        message: `Failed to obtain Graph API token for self-rotation: ${
+          (error.response?.data as { error_description?: string })?.error_description ||
+          error?.message ||
+          "Unknown error"
+        }`
+      });
+    }
+    throw new RuleViolationError({
+      message: "Failed to obtain Graph API token for self-rotation"
+    });
+  }
+};
+
+/**
+ * Looks up the Azure AD application object ID from a client ID
+ */
+const getApplicationObjectId = async (
+  credentials: Pick<TAzureClientSecretCredentialRotationCredentials, "clientId">,
+  accessToken: string
+): Promise<string> => {
+  try {
+    const { data } = await new AzureGraphClient(accessToken).findApplicationsByClientId(credentials.clientId);
+
+    if (!data.value?.length) {
+      throw new RuleViolationError({
+        message: `Could not find Azure AD application for clientId ${credentials.clientId}. Ensure the app registration has Application.ReadWrite.OwnedBy permission.`
+      });
+    }
+
+    return data.value[0].id;
+  } catch (error: unknown) {
+    if (isBadRequestError(error)) throw error;
+    return parseAzureError(
+      error,
+      `Failed to look up Azure AD application object ID for clientId ${credentials.clientId}`
+    );
+  }
+};
+
+// Validates the strategy config by checking the app's objectId is accessible via Graph API.
+const validateAzureClientSecretRotationConfig = async (
+  config: TAzureClientSecretStrategyConfig,
+  accessToken: string
+) => {
+  try {
+    await new AzureGraphClient(accessToken).getApplication(config.objectId);
+  } catch (error: unknown) {
+    parseAzureError(error, `Failed to access Azure AD application ${config.objectId}`);
+  }
+};
+
+const AZURE_CONCURRENT_REQUEST_MAX_RETRIES = 3;
+const AZURE_CONCURRENT_REQUEST_BASE_DELAY_MS = 2000;
+
+/**
+ * Creates a new client secret on the Azure AD application.
+ * Retries on Azure's transient "concurrent requests" error with exponential backoff.
+ */
+const createAzureClientSecret = async (
+  dto: TCreateAzureClientSecretDTO
+): Promise<TAzureClientSecretGeneratedCredential> => {
+  const { connectionName, config, accessToken, rotationInterval, activeIndex } = dto;
+  const attempt = dto.attempt ?? 0;
+
+  const now = new Date();
+  const formattedDate = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(
+    2,
+    "0"
+  )}-${now.getFullYear()}`;
+
+  const endDateTime = new Date();
+  endDateTime.setDate(now.getDate() + rotationInterval * 2 + EXPIRY_PADDING_IN_DAYS);
+
+  try {
+    const { data } = await new AzureGraphClient(accessToken).addPassword(config.objectId, {
+      displayName: `Infisical Managed Credential (${formattedDate}) [${activeIndex + 1}] - ${connectionName}`,
+      endDateTime: endDateTime.toISOString()
+    });
+
+    if (!data?.secretText || !data?.keyId) {
+      throw new RuleViolationError({
+        message: "Invalid response from Azure: missing secretText or keyId."
+      });
+    }
+
+    return {
+      keyId: data.keyId,
+      clientSecret: data.secretText,
+      createdAt: now.toISOString()
+    };
+  } catch (error: unknown) {
+    if (isAzureConcurrentRequestError(error) && attempt < AZURE_CONCURRENT_REQUEST_MAX_RETRIES) {
+      const retryDelayMs = AZURE_CONCURRENT_REQUEST_BASE_DELAY_MS * 2 ** attempt;
+      logger.info(
+        `credentialRotation: Azure concurrent request error, retrying in ${retryDelayMs}ms (attempt ${attempt + 1}/${AZURE_CONCURRENT_REQUEST_MAX_RETRIES})`
+      );
+      await delay(retryDelayMs);
+      return createAzureClientSecret({ ...dto, attempt: attempt + 1 });
+    }
+
+    if (isBadRequestError(error)) throw error;
+    return parseAzureError(error, `Failed to create client secret on Azure AD app ${config.objectId}`);
+  }
+};
+
+/**
+ * Lists all password credentials on the Azure AD application.
+ */
+const listAzurePasswordCredentials = async (
+  config: TAzureClientSecretStrategyConfig,
+  accessToken: string
+): Promise<Array<{ keyId: string; displayName: string }>> => {
+  try {
+    const { data } = await new AzureGraphClient(accessToken).getApplicationPasswordCredentials(config.objectId);
+
+    return data.passwordCredentials || [];
+  } catch (error: unknown) {
+    logger.warn(error, `Failed to list password credentials on app ${config.objectId}`);
+    return [];
+  }
+};
+
+/**
+ * Checks if a credential with the given keyId exists on the Azure AD application.
+ */
+const azureCredentialExists = async (
+  keyId: string,
+  config: TAzureClientSecretStrategyConfig,
+  accessToken: string
+): Promise<boolean> => {
+  const passwordCredentials = await listAzurePasswordCredentials(config, accessToken);
+  return passwordCredentials.some((credential) => credential.keyId === keyId);
+};
+
+/**
+ * Revokes a client secret from the Azure AD application.
+ * Retries on Azure's transient "concurrent requests" error with exponential backoff.
+ */
+const revokeAzureClientSecret = async (
+  keyId: string,
+  config: TAzureClientSecretStrategyConfig,
+  accessToken: string,
+  attempt = 0
+): Promise<void> => {
+  const exists = await azureCredentialExists(keyId, config, accessToken);
+  if (!exists) {
+    logger.info(`Credential keyId=${keyId} does not exist on app ${config.objectId}, skipping revocation`);
+    return;
+  }
+
+  try {
+    await new AzureGraphClient(accessToken).removePassword(config.objectId, keyId);
+  } catch (error: unknown) {
+    if (isAzureConcurrentRequestError(error) && attempt < AZURE_CONCURRENT_REQUEST_MAX_RETRIES) {
+      const retryDelayMs = AZURE_CONCURRENT_REQUEST_BASE_DELAY_MS * 2 ** attempt;
+      logger.info(
+        `credentialRotation: Azure concurrent request error on revoke, retrying in ${retryDelayMs}ms (attempt ${attempt + 1}/${AZURE_CONCURRENT_REQUEST_MAX_RETRIES})`
+      );
+      await delay(retryDelayMs);
+      await revokeAzureClientSecret(keyId, config, accessToken, attempt + 1);
+      return;
+    }
+
+    parseAzureError(error, `Failed to revoke client secret keyId=${keyId} from app ${config.objectId}`);
+  }
+};
+
+export const azureClientSecretRotationProviderFactory: TCredentialRotationProviderFactory<
+  TAzureClientSecretStrategyConfig,
+  TAzureClientSecretGeneratedCredential
+> = (
+  connection,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _services
+) => {
+  const issueInitialCredentials: TCredentialRotationIssueInitialCredentials<
+    TAzureClientSecretStrategyConfig,
+    TAzureClientSecretGeneratedCredential
+  > = async (credentials, rotationInterval) => {
+    const azureCredentials = credentials as {
+      clientId: string;
+      clientSecret: string;
+      tenantId: string;
+      applicationObjectId?: string;
+      clientSecretKeyId?: string;
+    };
+
+    if (!azureCredentials.clientSecretKeyId) {
+      throw new RuleViolationError({
+        message: "Client Secret Key ID is required when enabling credential rotation."
+      });
+    }
+
+    const originalKeyId = azureCredentials.clientSecretKeyId;
+
+    const accessToken = await getGraphApiToken(azureCredentials);
+
+    let { applicationObjectId } = azureCredentials;
+    if (!applicationObjectId) {
+      applicationObjectId = await getApplicationObjectId(azureCredentials, accessToken);
+    }
+
+    const strategyConfig: TAzureClientSecretStrategyConfig = { objectId: applicationObjectId };
+    await validateAzureClientSecretRotationConfig(strategyConfig, accessToken);
+
+    const newCredential = await createAzureClientSecret({
+      accessToken,
+      connectionName: connection.name,
+      config: strategyConfig,
+      rotationInterval,
+      activeIndex: 0,
+      attempt: 0
+    });
+
+    const updatedCredentials = {
+      ...azureCredentials,
+      clientSecret: newCredential.clientSecret,
+      applicationObjectId
+    };
+
+    // Verify the new credential works by obtaining a fresh Graph API token with it.
+    // getGraphApiToken has built-in retry logic for propagation delays (AADSTS7000215).
+    const freshAccessToken = await getGraphApiToken(updatedCredentials);
+
+    const generatedCredentials: (TAzureClientSecretGeneratedCredential | null)[] = [newCredential, null];
+
+    // Revoke the original user-provided secret AFTER the DB transaction commits,
+    // so we don't end up with a dead connection if the transaction fails.
+    const postCommitCallback = async () => {
+      try {
+        await revokeAzureClientSecret(originalKeyId, strategyConfig, freshAccessToken);
+        logger.info(
+          `credentialRotation: Revoked original client secret keyId=${originalKeyId} [connection=${connection.name}]`
+        );
+      } catch (e) {
+        logger.warn(
+          e,
+          `credentialRotation: Failed to revoke original client secret keyId=${originalKeyId} [connection=${connection.name}]; it will need to be removed manually or will expire naturally`
+        );
+      }
+    };
+
+    return {
+      strategyConfig,
+      generatedCredentials,
+      updatedCredentials,
+      postCommitCallback
+    };
+  };
+
+  const createCredential: TCredentialRotationCreateCredential<
+    TAzureClientSecretStrategyConfig,
+    TAzureClientSecretGeneratedCredential
+  > = async (strategyConfig, credentials, rotationInterval, activeIndex) => {
+    const azureCredentials = credentials as TAzureClientSecretCredentialRotationCredentials;
+    const accessToken = await getGraphApiToken(azureCredentials);
+
+    return createAzureClientSecret({
+      accessToken,
+      activeIndex,
+      config: strategyConfig,
+      connectionName: connection.name,
+      rotationInterval
+    });
+  };
+
+  const mergeCredentials: TCredentialRotationMergeCredentials<TAzureClientSecretGeneratedCredential> = (
+    currentCredentials,
+    newCredential
+  ) => {
+    return { ...currentCredentials, clientSecret: newCredential.clientSecret };
+  };
+
+  const revokeCredential: TCredentialRotationRevokeCredential<
+    TAzureClientSecretStrategyConfig,
+    TAzureClientSecretGeneratedCredential
+  > = async (inactiveCredential, strategyConfig, credentials) => {
+    if (!inactiveCredential?.keyId) return;
+
+    const azureCredentials = credentials as TAzureClientSecretCredentialRotationCredentials;
+    const accessToken = await getGraphApiToken(azureCredentials);
+
+    await revokeAzureClientSecret(inactiveCredential.keyId, strategyConfig, accessToken);
+  };
+
+  return {
+    issueInitialCredentials,
+    createCredential,
+    mergeCredentials,
+    revokeCredential
+  };
+};

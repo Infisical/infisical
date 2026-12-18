@@ -227,9 +227,6 @@ const GitHubAppsDialog = ({
           <DialogFooter>
             {creating ? (
               <>
-                <Button key="continue" type="submit" form={FORM_ID} loading={isSubmitting}>
-                  Continue to GitHub
-                </Button>
                 <Button
                   variant="outline"
                   onClick={() => request(back)}
@@ -237,9 +234,15 @@ const GitHubAppsDialog = ({
                 >
                   Back
                 </Button>
+                <Button key="continue" type="submit" form={FORM_ID} loading={isSubmitting}>
+                  Continue to GitHub
+                </Button>
               </>
             ) : (
               <>
+                <Button variant="outline" onClick={onClose}>
+                  Close
+                </Button>
                 <Button
                   key="create"
                   variant="primary"
@@ -247,9 +250,6 @@ const GitHubAppsDialog = ({
                   onClick={() => setCreating(true)}
                 >
                   Create GitHub App
-                </Button>
-                <Button variant="outline" onClick={onClose}>
-                  Close
                 </Button>
               </>
             )}

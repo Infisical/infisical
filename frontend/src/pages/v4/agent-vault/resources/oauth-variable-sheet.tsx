@@ -1,21 +1,13 @@
 import { type ReactNode, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger
-} from "@infisical/cipher/ui/accordion";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Item } from "@infisical/cipher/ui/item";
-import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep, type MultiStepResult } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
-import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import axios from "axios";
 
@@ -24,10 +16,8 @@ import {
   BLANK_OAUTH_VARIABLE_FORM,
   buildOAuthVariableSettings,
   buildOAuthVariableSettingsUpdate,
-  hasCommaSeparatedScope,
   isOAuthClientSecretRequired,
   isOAuthVariableSignInChanged,
-  OAUTH_AUTH_METHOD_LABELS,
   OAUTH_CLIENT_SECRET_REQUIRED_MESSAGE,
   oauthVariableFormIssues,
   oauthVariableFormValuesOf,
@@ -49,7 +39,6 @@ import {
   VARIABLE_KEY_RE
 } from "@app/helpers/agentVaultVariables";
 import {
-  AgentVaultOauthClientAuthMethod,
   AgentVaultOauthStatus,
   AgentVaultVariableScope,
   AgentVaultVariableType
@@ -66,15 +55,18 @@ import { readableFailure, saved as savedToast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { OAUTH_STATUS_TEXT } from "./agent-vault-utils";
 import { useOAuthAuthorize } from "./oauth";
+import {
+  AUTOMATIC_SETUP_CLEARED,
+  OAUTH_SETTINGS_ADVANCED,
+  OAuthSettingsFields
+} from "./oauth-settings-fields";
 
 type TDraft = TOAuthVariableFormValues & { key: string };
 type TErrors = Partial<Record<keyof TDraft, string>>;
 type TNotice = "registration" | "manual";
 type TTone = "ok" | "warn" | "bad";
 
-const ADVANCED = "advanced";
-const AUTOMATIC = "automatic";
-const OWN_APP = "own";
+const ADVANCED = OAUTH_SETTINGS_ADVANCED;
 const STATUS_ICON = { ok: "check-c", warn: "alert", bad: "alert-c" } as const;
 const ADVANCED_FIELDS: (keyof TDraft)[] = [
   "authorizationEndpoint",
@@ -451,239 +443,23 @@ export const OAuthVariableSheet = ({
           onChange={(event) => set("key", normalizeVariableKey(event.target.value))}
         />
       </Field>
-      <Field
-        label="Server URL"
-        name="serverUrl"
-        description="The server to sign in to. Infisical finds its sign-in endpoints from it."
-        error={errors.serverUrl}
-      >
-        <Input
-          value={draft.serverUrl}
-          placeholder="https://mcp.example.com/mcp"
-          autoComplete="off"
-          spellCheck={false}
-          invalid={Boolean(errors.serverUrl)}
-          disabled={isWaiting}
-          onChange={(event) => set("serverUrl", event.target.value)}
-        />
-      </Field>
-      <Field
-        label="Scopes"
-        name="scopes"
-        optional
-        description={
-          hasCommaSeparatedScope(draft.scopes)
-            ? "Separate scopes with spaces, not commas."
-            : "Separate scopes with spaces. Leave empty to use the server's default scopes."
-        }
-        error={errors.scopes}
-      >
-        <Input
-          value={draft.scopes}
-          placeholder="read write"
-          autoComplete="off"
-          spellCheck={false}
-          invalid={Boolean(errors.scopes)}
-          disabled={isWaiting}
-          onChange={(event) => set("scopes", event.target.value)}
-        />
-      </Field>
-      <Field
-        label="OAuth app"
-        description={
-          hasManualEndpoint
-            ? "Clear the authorization and token URLs to use automatic setup."
-            : undefined
-        }
-      >
-        <Select
-          label="OAuth app"
-          value={isOwnApp ? OWN_APP : AUTOMATIC}
-          disabled={isWaiting}
-          options={[
-            { value: AUTOMATIC, label: "Automatic setup", disabled: hasManualEndpoint },
-            { value: OWN_APP, label: "Your own OAuth app" }
-          ]}
-          onChange={(value) => {
-            if (value === OWN_APP) {
-              setIsOwnApp(true);
-              return;
-            }
-            setIsOwnApp(false);
-            setDraft((current) => ({
-              ...current,
-              clientId: "",
-              clientSecret: "",
-              tokenEndpointAuthMethod: ""
-            }));
-          }}
-        />
-      </Field>
-      {isOwnApp && (
-        <>
-          <Field label="Redirect URI" description="Add this as a redirect URI in your OAuth app.">
-            <Inline gap={8}>
-              <InlineGrow>
-                <Input mono readOnly value={registerUri} aria-label="Redirect URI" />
-              </InlineGrow>
-              <CopyButton value={registerUri} label="Copy redirect URI" iconOnly />
-            </Inline>
-          </Field>
-          <Inline gap={12} align="start" wrap>
-            <InlineGrow>
-              <Field label="Client ID" name="clientId" error={errors.clientId}>
-                <Input
-                  mono
-                  maxLength={2048}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft.clientId}
-                  invalid={Boolean(errors.clientId)}
-                  disabled={isWaiting}
-                  onChange={(event) => set("clientId", event.target.value)}
-                />
-              </Field>
-            </InlineGrow>
-            <InlineGrow>
-              <Field label="Client secret" name="clientSecret" optional error={errors.clientSecret}>
-                <Input
-                  type="password"
-                  maxLength={4096}
-                  autoComplete="new-password"
-                  placeholder={hasStoredSecret ? "Leave blank to keep the saved secret" : undefined}
-                  value={draft.clientSecret}
-                  invalid={Boolean(errors.clientSecret)}
-                  disabledReason={
-                    isAppRedirect
-                      ? "Send the client secret when you start the sign-in through the API."
-                      : undefined
-                  }
-                  disabled={isWaiting}
-                  onChange={(event) => set("clientSecret", event.target.value)}
-                />
-              </Field>
-            </InlineGrow>
-          </Inline>
-        </>
-      )}
-      <Accordion type="single" collapsible value={advanced} onValueChange={setAdvanced}>
-        <AccordionItem value={ADVANCED}>
-          <AccordionTrigger>Advanced options</AccordionTrigger>
-          <AccordionContent>
-            <Stack gap={16}>
-              <SmallText muted>
-                Set the authorization and token URLs only for a server Infisical can&apos;t
-                discover. Both are then required, with a client ID and at least one scope.
-              </SmallText>
-              <Field
-                label="Authorization URL"
-                name="authorizationEndpoint"
-                error={errors.authorizationEndpoint}
-              >
-                <Input
-                  value={draft.authorizationEndpoint}
-                  placeholder="https://auth.example.com/authorize"
-                  autoComplete="off"
-                  spellCheck={false}
-                  invalid={Boolean(errors.authorizationEndpoint)}
-                  disabled={isWaiting}
-                  onChange={(event) => set("authorizationEndpoint", event.target.value)}
-                />
-              </Field>
-              <Field label="Token URL" name="tokenEndpoint" error={errors.tokenEndpoint}>
-                <Input
-                  value={draft.tokenEndpoint}
-                  placeholder="https://auth.example.com/token"
-                  autoComplete="off"
-                  spellCheck={false}
-                  invalid={Boolean(errors.tokenEndpoint)}
-                  disabled={isWaiting}
-                  onChange={(event) => set("tokenEndpoint", event.target.value)}
-                />
-              </Field>
-              <Field
-                label="Issuer"
-                name="issuer"
-                optional
-                description="Defaults to the authorization URL's origin."
-                error={errors.issuer}
-              >
-                <Input
-                  value={draft.issuer}
-                  placeholder="https://auth.example.com"
-                  autoComplete="off"
-                  spellCheck={false}
-                  invalid={Boolean(errors.issuer)}
-                  disabled={isWaiting}
-                  onChange={(event) => set("issuer", event.target.value)}
-                />
-              </Field>
-              {isOwnApp ? (
-                <Field
-                  label="Token auth method"
-                  name="tokenEndpointAuthMethod"
-                  description="How the client authenticates to the token URL."
-                  error={errors.tokenEndpointAuthMethod}
-                >
-                  <Select
-                    label="Token auth method"
-                    value={draft.tokenEndpointAuthMethod || AUTOMATIC}
-                    invalid={Boolean(errors.tokenEndpointAuthMethod)}
-                    disabled={isWaiting}
-                    options={[
-                      { value: AUTOMATIC, label: "Automatic" },
-                      ...Object.values(AgentVaultOauthClientAuthMethod).map((method) => ({
-                        value: method,
-                        label: OAUTH_AUTH_METHOD_LABELS[method]
-                      }))
-                    ]}
-                    onChange={(value) =>
-                      set(
-                        "tokenEndpointAuthMethod",
-                        value === AUTOMATIC ? "" : (value as AgentVaultOauthClientAuthMethod)
-                      )
-                    }
-                  />
-                </Field>
-              ) : (
-                <Field
-                  label="Client name"
-                  name="clientName"
-                  optional
-                  description="The name the server shows when it asks to approve the sign-in. Defaults to the project's name."
-                  error={errors.clientName}
-                >
-                  <Input
-                    value={draft.clientName}
-                    maxLength={128}
-                    autoComplete="off"
-                    invalid={Boolean(errors.clientName)}
-                    disabled={isWaiting}
-                    onChange={(event) => set("clientName", event.target.value)}
-                  />
-                </Field>
-              )}
-              <Field
-                label="Custom redirect URI"
-                name="redirectUri"
-                optional
-                description="Only for a sign-in your own app finishes. It can't then be started from here."
-                error={errors.redirectUri}
-              >
-                <Input
-                  value={draft.redirectUri}
-                  placeholder="https://app.example.com/oauth/callback"
-                  autoComplete="off"
-                  spellCheck={false}
-                  invalid={Boolean(errors.redirectUri)}
-                  disabled={isWaiting}
-                  onChange={(event) => set("redirectUri", event.target.value)}
-                />
-              </Field>
-            </Stack>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+      <OAuthSettingsFields
+        values={draft}
+        errors={errors}
+        onChange={(field, value) => set(field, value as TDraft[typeof field])}
+        isOwnApp={isOwnApp}
+        onOwnAppChange={(own) => {
+          setIsOwnApp(own);
+          if (!own) setDraft((current) => ({ ...current, ...AUTOMATIC_SETUP_CLEARED }));
+        }}
+        advanced={advanced}
+        onAdvancedChange={setAdvanced}
+        disabled={isWaiting}
+        registerUri={registerUri}
+        hasStoredSecret={hasStoredSecret}
+        serverUrlPlaceholder="https://mcp.example.com/mcp"
+        serverUrlDescription="The server to sign in to. Infisical finds its sign-in endpoints from it."
+      />
       <Field label="Authorization">
         <Stack gap={12}>
           {notice === "registration" && !isWaiting && (
@@ -694,8 +470,8 @@ export const OAuthVariableSheet = ({
           )}
           {notice === "manual" && !isWaiting && (
             <Alert tone="warn" title={`Check ${host}'s sign-in endpoints`}>
-              Infisical couldn&apos;t confirm them, so they are filled in under Advanced options for
-              you to check. Enter your OAuth app&apos;s client ID, then authorize again.
+              Infisical couldn&apos;t confirm them, so they are filled in under Advanced OAuth
+              options for you to check. Enter your OAuth app&apos;s client ID, then authorize again.
             </Alert>
           )}
           <Item

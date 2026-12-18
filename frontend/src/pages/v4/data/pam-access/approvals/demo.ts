@@ -16,16 +16,21 @@ import {
   PamAccessRequestStatus,
   PamApproverType,
   PamNotificationEvent,
+  SlackDirectMessageReadiness,
   type TPamApprovalConfig
 } from "@app/hooks/api/pam";
 
 import { createFixtureStore } from "../../fixture-store";
 import { demoConnectionStore } from "../../integrations/demo";
 import { accessRequestStore } from "../../pam/demo";
+import { workflowIntegrations } from "../../project-integrations/demo";
 import type { PamAccessApprovalsAdapter } from "./contract";
 
 const JIRA_CONNECTION_ID = "c0000000-0000-4000-8000-000000000001";
 const DEMO_FOLDER_ID = "f0000000-0000-4000-8000-000000000001";
+const RECONNECT_SLACK_INTEGRATION_ID = "wf-slack-contractors";
+const SLACK_UNMATCHED_USER_ID = "u-marcus";
+const DEMO_GROUP_SIZE = 4;
 
 const seededCatalog: TAutoApprovalCatalog = {
   apps: [AppConnection.Jira],
@@ -352,7 +357,8 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       breakGlassUsers,
       notificationConfigs,
       autoApproval,
-      emailApproversOnRequest
+      emailApproversOnRequest,
+      slackApprovers
     }) => {
       configStore.update((all) => {
         const current = all[folderId] ?? emptyConfig;
@@ -362,7 +368,15 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
             steps,
             breakGlassUsers: breakGlassUsers ?? current.breakGlassUsers,
             emailApproversOnRequest: emailApproversOnRequest ?? current.emailApproversOnRequest,
-            slackApprovers: current.slackApprovers,
+            slackApprovers: slackApprovers
+              ? {
+                  ...slackApprovers,
+                  integrationSlug:
+                    workflowIntegrations.find(
+                      ({ id }) => id === slackApprovers.workflowIntegrationId
+                    )?.slug ?? null
+                }
+              : current.slackApprovers,
             notificationConfigs: notificationConfigs
               ? current.notificationConfigs.filter((saved) =>
                   notificationConfigs.some(
@@ -394,6 +408,25 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       return {};
     }
   }),
+  useSlackApproverMatches: ({ workflowIntegrationId, approvers }) => ({
+    data: workflowIntegrationId
+      ? {
+          readiness:
+            workflowIntegrationId === RECONNECT_SLACK_INTEGRATION_ID
+              ? SlackDirectMessageReadiness.NeedsReconnect
+              : SlackDirectMessageReadiness.Ready,
+          approvers: approvers.map(({ type, id }) => {
+            const total = type === PamApproverType.Group ? DEMO_GROUP_SIZE : 1;
+            const matched =
+              type === PamApproverType.Group ? total - 1 : Number(id !== SLACK_UNMATCHED_USER_ID);
+            return { type, id, matched, total, checked: true, slackHandle: null };
+          })
+        }
+      : undefined,
+    isPending: false,
+    error: null
+  }),
+  fetchSlackReinstallUrl: async () => "",
   useFolderAccessRequests: (params) => {
     const all = accessRequestStore.use();
     const matching = all.filter(

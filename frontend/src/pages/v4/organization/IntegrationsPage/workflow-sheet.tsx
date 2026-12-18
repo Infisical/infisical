@@ -264,6 +264,15 @@ const WorkflowForm = ({
           </SheetBody>
           <SheetFooter>
             <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={
+                isSubmitting ? `Wait for the ${isAdd ? "connection" : "save"} to finish` : undefined
+              }
+            >
+              Cancel
+            </Button>
+            <Button
               variant="primary"
               type="submit"
               form={formId}
@@ -271,15 +280,6 @@ const WorkflowForm = ({
               disabledReason={blocked}
             >
               {isAdd ? `Connect ${name}` : "Save changes"}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={requestDiscard}
-              disabledReason={
-                isSubmitting ? `Wait for the ${isAdd ? "connection" : "save"} to finish` : undefined
-              }
-            >
-              Cancel
             </Button>
           </SheetFooter>
         </SheetContent>

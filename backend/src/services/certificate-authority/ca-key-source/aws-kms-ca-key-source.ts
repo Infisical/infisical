@@ -15,8 +15,14 @@ import { SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import RE2 from "re2";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  AwsClient,
+  TAwsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
@@ -34,12 +40,6 @@ import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { retryWithBackoff } from "@app/lib/retry";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -67,9 +67,7 @@ const KEY_RELEASE_RETRIES = 2;
 const KEY_RELEASE_RETRY_DELAY_MS = 500;
 
 type TAwsKmsCaKeySourceDep = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject" | "reveal">;
   instanceConfigService: TInstanceConfigService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   licenseService: TLicenseService;
@@ -85,9 +83,7 @@ const requireAwsKmsInput = (input: TExternalCaKeyInput) => {
 };
 
 export const awsKmsCaKeySourceFactory = ({
-  appConnectionDAL,
-  appConnectionService,
-  kmsDataKeyService,
+  connectionAccessService,
   instanceConfigService,
   projectDAL,
   licenseService
@@ -95,20 +91,23 @@ export const awsKmsCaKeySourceFactory = ({
   const ephemeralKeys = createEphemeralKeyCache();
 
   const $getKmsClient = async (appConnectionId: string, region: string) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const summary = await connectionAccessService.findById(appConnectionId);
+    if (!summary) {
+      throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
+    }
+    if (summary.app !== AppConnectionProvider.AWS) {
+      throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
+    }
+    const appConnection = await connectionAccessService.reveal(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
     }
-    if (appConnection.app !== AppConnection.AWS) {
-      throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
-    }
 
-    const decryptedConnection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TAwsConnection;
-    const awsConfig = await getAwsConnectionConfig(
+    const decryptedConnection = appConnection as TAwsConnection;
+    const awsConfig = await new AwsClient(
       { ...decryptedConnection, projectType: ProjectType.CertificateManager },
-      instanceConfigService,
-      region as AWSRegion
-    );
+      instanceConfigService
+    ).getConfig(region as AWSRegion);
 
     return new KMSClient({
       sha256: CustomAWSHasher,
@@ -214,8 +213,8 @@ export const awsKmsCaKeySourceFactory = ({
 
     assertCanUse: async ({ actor, projectId, input }) => {
       const { appConnectionId } = requireAwsKmsInput(input);
-      await appConnectionService.validateAppConnectionUsageById(
-        AppConnection.AWS,
+      await connectionAccessService.connectForProject(
+        AppConnectionProvider.AWS,
         { connectionId: appConnectionId, projectId },
         actor
       );
@@ -363,7 +362,7 @@ export const awsKmsCaKeySourceFactory = ({
 
     describeKey: async ({ reference }) => {
       const { appConnectionId, externalKeyId: keyArn } = reference;
-      const appConnection = appConnectionId ? await appConnectionDAL.findById(appConnectionId) : undefined;
+      const appConnection = appConnectionId ? await connectionAccessService.findById(appConnectionId) : undefined;
       return {
         appConnectionId: appConnectionId ?? undefined,
         appConnectionName: appConnection?.name,

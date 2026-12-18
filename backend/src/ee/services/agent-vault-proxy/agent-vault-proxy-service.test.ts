@@ -70,6 +70,7 @@ const serviceRow = (overrides: Partial<TResolveServiceRow> = {}): TResolveServic
   allowedMethods: null,
   allowedPathPrefixes: null,
   allowedTools: null,
+  responseMasking: null,
   memberProvidedFields: null,
   hookId: null,
   hookMethods: null,
@@ -248,7 +249,7 @@ const setup = (
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
-    identityDAL: { findById: async () => undefined as never },
+    machineIdentityService: { findById: async () => undefined as never },
     projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
@@ -755,7 +756,7 @@ describe("resolve for a session on a user's behalf", () => {
         findEffectiveOrgMembership: async ({ actorId }: { actorId: string }) =>
           ({ isActive: actor(actorId).isActive ?? true }) as never
       },
-      identityDAL: { findById: async () => undefined as never },
+      machineIdentityService: { findById: async () => undefined as never },
       projectPermissionService: { getProjectPermission: async () => undefined as never },
       actorContextService: {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
@@ -1543,6 +1544,29 @@ describe("OAuth variables on resolve", () => {
       credentialNotConnected: true
     });
     expect(services[0].credentialRemoved).toBeUndefined();
+  });
+
+  test("a service not signed in to OAuth yet is flagged the same way, and never refreshed", async () => {
+    const { service, refreshServiceToken } = setup(noRefresh, [
+      variableService({
+        credentialConfig: {
+          type: AgentVaultCredentialType.OAuth,
+          status: "not-connected",
+          settings: { serverUrl: "https://accounts.google.com", scopes: [] }
+        },
+        // The sealed client secret of the service's own OAuth app, never a token.
+        encryptedCredential: Buffer.from("sealed-client-secret")
+      })
+    ]);
+
+    const { services } = await resolve(service);
+
+    expect(services[0]).toMatchObject({
+      credential: { type: AgentVaultCredentialType.Passthrough },
+      personalValuesMissing: true,
+      credentialNotConnected: true
+    });
+    expect(refreshServiceToken).not.toHaveBeenCalled();
   });
 
   test("a session's own service whose variable isn't connected is flagged, but not as removed", async () => {

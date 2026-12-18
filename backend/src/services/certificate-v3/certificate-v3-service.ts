@@ -10,6 +10,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
@@ -24,6 +25,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -45,7 +47,11 @@ import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
-import { recordNewCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  recordNewCertificateQuotaKey,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import {
   describePolicyViolations,
@@ -81,7 +87,6 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import {
@@ -197,6 +202,7 @@ type TCertificateV3ServiceFactoryDep = {
     TCertificateDALFactory,
     | "findOne"
     | "findById"
+    | "primaryNode"
     | "findByIdForUpdate"
     | "findByIdForShare"
     | "updateById"
@@ -207,6 +213,8 @@ type TCertificateV3ServiceFactoryDep = {
     | "getOriginatingRequestByCertId"
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -238,10 +246,16 @@ type TCertificateV3ServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "create" | "transaction" | "attachCertificate" | "transitionFromPending"
+    | "updateById"
+    | "findById"
+    | "create"
+    | "transaction"
+    | "attachCertificate"
+    | "transitionFromPending"
+    | "countPendingInOrgTree"
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -397,7 +411,7 @@ export const certificateV3ServiceFactory = ({
   approvalPolicyDAL,
   certificateRequestDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   approvalPolicyService,
   resourceMetadataDAL,
   pkiAlertV2Queue,
@@ -556,8 +570,8 @@ export const certificateV3ServiceFactory = ({
         };
       }
     } else if (actor === ActorType.IDENTITY) {
-      const identity = await requestMemoize(requestMemoKeys.identityFindById(actorId), () =>
-        identityDAL.findById(actorId)
+      const identity = await requestMemoize(requestMemoKeys.identityFindById(actorId), async () =>
+        (await machineIdentityService.findById(actorId))?.toJSON()
       );
       if (identity) {
         return {
@@ -700,7 +714,10 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
     });
 
     const profileCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
@@ -760,6 +777,7 @@ export const certificateV3ServiceFactory = ({
       }
 
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
@@ -862,6 +880,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate issuance request for ${certificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -1500,7 +1519,11 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     // When notAfter is explicitly provided, validate using date range (notAfter overrides TTL in cert generation).
@@ -1588,6 +1611,7 @@ export const certificateV3ServiceFactory = ({
 
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, enrollmentType);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const {
         certificateRequestId: certRequestId,
@@ -1693,6 +1717,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate signing request for ${mappedCertificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         );
@@ -2061,7 +2086,7 @@ export const certificateV3ServiceFactory = ({
     const orderCsrHasKeyCertSign = certificateRequest.keyUsages?.includes(CertKeyUsageType.KEY_CERT_SIGN) ?? false;
     const orderWantsCaCertificate = certificateRequest.basicConstraints?.isCA || orderCsrHasKeyCertSign;
     if (orderWantsCaCertificate) {
-      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA) {
+      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA && preflightCa?.externalCa?.type !== CaType.GCP_CAS) {
         throw new BadRequestError({
           message: "CA certificate issuance is not supported for this external certificate authority."
         });
@@ -2099,7 +2124,10 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
     });
 
     assertKeyIssuable({
@@ -2171,6 +2199,7 @@ export const certificateV3ServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
     );
+    const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
@@ -2268,6 +2297,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate order request for ${certificateOrder.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -2336,6 +2366,8 @@ export const certificateV3ServiceFactory = ({
       }
 
       const orderId = randomUUID();
+
+      await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: actorOrgId });
 
       const certRequest = await certificateRequestService.createCertificateRequest({
         internal: true,
@@ -2515,7 +2547,7 @@ export const certificateV3ServiceFactory = ({
     approvalPolicyService,
     approvalPolicyDAL,
     userDAL,
-    identityDAL
+    machineIdentityService
   });
 
   const issueCertificateFromProfile = async (dto: TIssueCertificateFromProfileDTO) => {

@@ -52,7 +52,6 @@ docs/integrations/app-connections/railway.mdx:generic-api-key:156
 .github/workflows/validate-db-schemas.yml:generic-api-key:21
 k8-operator/config/samples/universalAuthIdentitySecret.yaml:generic-api-key:8
 docs/integrations/app-connections/redis.mdx:generic-api-key:80
-backend/src/ee/services/app-connections/chef/chef-connection-fns.ts:private-key:42
 docs/documentation/platform/pki/enrollment-methods/api.mdx:generic-api-key:93
 docs/documentation/platform/pki/enrollment-methods/api.mdx:private-key:139
 docs/documentation/platform/pki/certificate-syncs/aws-secrets-manager.mdx:private-key:62
@@ -82,7 +81,7 @@ frontend/src/pages/organization/BillingPage/billing-offline-usage.ts:generic-api
 tests/suites/sso/scim/tokens_test.go:jwt:342
 frontend/src/hooks/api/appConnections/types/app-options.ts:atlassian-api-token:386
 backend/src/ee/services/dynamic-secret/providers/sap-ase.test.ts:generic-password:18
-backend/src/services/app-connection/servicenow/servicenow-connection-fns.test.ts:generic-password:29
+backend/src/domains/platform/app-connections/ce/clients/servicenow/client.test.ts:generic-password:29
 tests/fakes/oauth/google_signon.go:private-key:18
 backend/src/ee/services/dynamic-secret/providers/sql-database.test.ts:generic-password:44
 backend/src/ee/services/agent-vault/agent-vault-service-type-fns.test.ts:private-key:351
@@ -124,6 +123,13 @@ docs/self-hosting/guides/monitoring-telemetry.mdx:generic-password:160
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:118
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:142
 backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:176
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:77
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:97
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:305
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:315
+backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:352
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:166
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:256
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:1060
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:1263
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:303
@@ -248,7 +254,10 @@ backend/src/domains/platform/gateway/ee/clients/gateway-agent/client.test.ts:gen
 backend/src/domains/platform/user-accounts/ce/services/credentials/service.integration-test.ts:generic-password:54
 backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-test.ts:generic-password:190
 backend/src/domains/platform/user-federation/ee/clients/ldap/client.integration-test.ts:generic-password:203
-backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-password:105
-backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:132
+backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-password:102
+backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:127
+backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:generic-password:314
 tests/fakes/github/app.go:private-key:27
 backend/src/domains/iac/iac-management/ee/models/iac-plan-document.test.ts:generic-credential-uri:123
+backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:generic-password:314
+backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.ts:generic-password:110

@@ -28,7 +28,17 @@ export enum ResourceLimit {
   PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrg",
   PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSource",
   PamDependenciesPerAccount = "pamDependenciesPerAccount",
-  PamCliSessionsPerUser = "pamCliSessionsPerUser"
+  PamCliSessionsPerUser = "pamCliSessionsPerUser",
+  PkiApplicationsPerOrg = "pkiApplicationsPerOrg",
+  PkiCertificateProfilesPerOrg = "pkiCertificateProfilesPerOrg",
+  PkiCertificatePoliciesPerOrg = "pkiCertificatePoliciesPerOrg",
+  PkiSyncsPerOrg = "pkiSyncsPerOrg",
+  PkiSignersPerOrg = "pkiSignersPerOrg",
+  PkiDiscoveryJobsPerOrg = "pkiDiscoveryJobsPerOrg",
+  PkiApprovalPoliciesPerOrg = "pkiApprovalPoliciesPerOrg",
+  PkiMembersPerApplication = "pkiMembersPerApplication",
+  PkiPendingCertificateRequestsPerOrg = "pkiPendingCertificateRequestsPerOrg",
+  PkiCertificatesPerApplication = "pkiCertificatesPerApplication"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -55,7 +65,17 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.PamActivePostgresRecordingSessionsPerOrg]: PlanLimit.PamActivePostgresRecordingSessionsPerOrg,
   [ResourceLimit.PamDiscoveredAccountsPerSource]: PlanLimit.PamDiscoveredAccountsPerSource,
   [ResourceLimit.PamDependenciesPerAccount]: PlanLimit.PamDependenciesPerAccount,
-  [ResourceLimit.PamCliSessionsPerUser]: PlanLimit.PamCliSessionsPerUser
+  [ResourceLimit.PamCliSessionsPerUser]: PlanLimit.PamCliSessionsPerUser,
+  [ResourceLimit.PkiApplicationsPerOrg]: PlanLimit.PkiApplicationsPerOrg,
+  [ResourceLimit.PkiCertificateProfilesPerOrg]: PlanLimit.PkiCertificateProfilesPerOrg,
+  [ResourceLimit.PkiCertificatePoliciesPerOrg]: PlanLimit.PkiCertificatePoliciesPerOrg,
+  [ResourceLimit.PkiSyncsPerOrg]: PlanLimit.PkiSyncsPerOrg,
+  [ResourceLimit.PkiSignersPerOrg]: PlanLimit.PkiSignersPerOrg,
+  [ResourceLimit.PkiDiscoveryJobsPerOrg]: PlanLimit.PkiDiscoveryJobsPerOrg,
+  [ResourceLimit.PkiApprovalPoliciesPerOrg]: PlanLimit.PkiApprovalPoliciesPerOrg,
+  [ResourceLimit.PkiMembersPerApplication]: PlanLimit.PkiMembersPerApplication,
+  [ResourceLimit.PkiPendingCertificateRequestsPerOrg]: PlanLimit.PkiPendingCertificateRequestsPerOrg,
+  [ResourceLimit.PkiCertificatesPerApplication]: PlanLimit.PkiCertificatesPerApplication
 };
 
 export type TResourceLimits = {

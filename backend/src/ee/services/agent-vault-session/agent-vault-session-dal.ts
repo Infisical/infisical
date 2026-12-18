@@ -521,6 +521,43 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     }
   };
 
+  // The apps with a live MCP session in the project, one row per client ID however many members connected it.
+  const findActiveAppClientIds = async (projectId: string, tx: Knex) => {
+    try {
+      const rows = (await tx(TableName.AgentVaultSession)
+        .where({ projectId, source: AgentVaultSessionSource.App })
+        .whereNull("revokedAt")
+        .whereNotNull("userId")
+        .whereNotNull("oauthTokenSessionId")
+        .whereNotNull("oauthClientId")
+        .distinct("oauthClientId")) as { oauthClientId: string }[];
+      return rows.map((row) => row.oauthClientId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find connected apps in agent vault project" });
+    }
+  };
+
+  // Same guards and same reasoning as revokeActiveByMcpGatewayId: only the rows, and only sessions still live.
+  const revokeActiveByOauthClientIds = async (
+    { projectId, oauthClientIds }: { projectId: string; oauthClientIds: string[] },
+    revokedAt: Date,
+    tx: Knex
+  ) => {
+    if (!oauthClientIds.length) return 0;
+    try {
+      const rows = (await tx(TableName.AgentVaultSession)
+        .where({ projectId, source: AgentVaultSessionSource.App })
+        .whereIn("oauthClientId", oauthClientIds)
+        .whereNull("revokedAt")
+        .whereNotNull("userId")
+        .whereNotNull("oauthTokenSessionId")
+        .update({ revokedAt }, ["id"])) as { id: string }[];
+      return rows.length;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Revoke apps' agent vault sessions" });
+    }
+  };
+
   // One statement on the primary: the row is locked, then rewritten only if it still has an owner (and, on a
   // user's behalf, its user; for an MCP session, its sign-in), and its label
   // before the write comes back. So two quick edits can't both read a stale label, the caller audits what
@@ -614,6 +651,8 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     findForList,
     revokeIfActive,
     revokeActiveByMcpGatewayId,
+    findActiveAppClientIds,
+    revokeActiveByOauthClientIds,
     updateLabel,
     lockForEdit,
     findByIdOnPrimary,

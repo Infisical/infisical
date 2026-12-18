@@ -1,8 +1,5 @@
+import { getCertificateDisplayStatus, getCertSourceLabel } from "@app/helpers/certificateTable";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import {
-  getCertificateDisplayStatus,
-  getCertSourceLabel
-} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 const columns: [string, (cert: TCertificate) => string | null | undefined][] = [
   ["Common Name", (cert) => cert.commonName],

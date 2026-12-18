@@ -13,7 +13,6 @@ import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ChangeRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
 
@@ -27,7 +26,7 @@ import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.test" }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const TX = { isTx: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
+const TX = { isTransaction: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
 
 // A caller's transaction the test commits or rolls back.
 const controlledTx = () => {
@@ -186,12 +185,16 @@ const buildFns = ({
     { id: "user-3", firstName: "Eve", email: null }
   ]
 } = {}) => {
+  const findIdentityById = vi.fn().mockResolvedValue(identity);
   const deps = {
     userDAL: {
       findById: vi.fn().mockResolvedValue(user),
       find: vi.fn().mockResolvedValue(approvers)
     },
-    identityDAL: { findById: vi.fn().mockResolvedValue(identity) },
+    machineIdentityService: {
+      findById: findIdentityById,
+      within: vi.fn(() => ({ findById: findIdentityById }))
+    },
     projectDAL: {
       findById: vi.fn(),
       findProjectWithOrg: vi
@@ -200,7 +203,6 @@ const buildFns = ({
     },
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", name: "Development", slug: "dev" }) },
     secretsChatNotificationService: new FakeSecretsChatNotificationService(),
-    smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) },
     inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
     telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) }
@@ -242,7 +244,8 @@ describe("resolveRequester", () => {
       requesterName: "ci-bot",
       requesterEmail: ""
     });
-    expect(deps.identityDAL.findById).toHaveBeenCalledWith("identity-1", TX);
+    expect(deps.machineIdentityService.within).toHaveBeenCalledTimes(1);
+    expect(deps.machineIdentityService.findById).toHaveBeenCalledWith("identity-1");
   });
 
   test("rejects a missing user and an unsupported actor type", async () => {
@@ -343,18 +346,6 @@ describe("runSecretChangeRequestSideEffects", () => {
       expect.objectContaining({ userId: "user-2", type: NotificationType.SECRET_CHANGE_REQUEST }),
       expect.objectContaining({ userId: "user-3", type: NotificationType.SECRET_CHANGE_REQUEST })
     ]);
-    expect(deps.smtpService.sendMail).toHaveBeenCalledTimes(1);
-    expect(deps.smtpService.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        recipients: ["bob@example.com"],
-        template: SmtpTemplates.SecretApprovalRequestNeedsReview,
-        substitutions: expect.objectContaining({
-          firstName: "Bob",
-          projectName: "Project",
-          organizationName: "Org"
-        }) as object
-      })
-    );
 
     expect(deps.queueService.queue).toHaveBeenCalledWith(
       QueueName.SecretWebhook,
@@ -442,7 +433,7 @@ describe("runSecretChangeRequestSideEffects", () => {
     expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
   });
 
-  test("skips the user lookup and emails for a machine identity requester", async () => {
+  test("skips the user lookup for a machine identity requester", async () => {
     const { fns, deps } = buildFns({ approvers: [] });
 
     await fns.runSecretChangeRequestSideEffects({
@@ -455,7 +446,6 @@ describe("runSecretChangeRequestSideEffects", () => {
 
     expect(deps.userDAL.findById).not.toHaveBeenCalled();
     expect(deps.userDAL.find).not.toHaveBeenCalled();
-    expect(deps.smtpService.sendMail).not.toHaveBeenCalled();
     expect(deps.queueService.queue).toHaveBeenCalledWith(
       QueueName.SecretWebhook,
       QueueJobs.SecWebhook,
@@ -472,30 +462,5 @@ describe("runSecretChangeRequestSideEffects", () => {
         properties: expect.objectContaining({ actorType: "identity" }) as object
       })
     );
-  });
-
-  const twoMailableApprovers = [
-    { id: "user-2", firstName: "Bob", email: "bob@example.com" },
-    { id: "user-3", firstName: "Eve", email: "eve@example.com" }
-  ];
-
-  test("keeps going when an approver email fails: next approver, webhook and telemetry still run", async () => {
-    const { fns, deps } = buildFns({ approvers: twoMailableApprovers });
-    deps.smtpService.sendMail.mockRejectedValueOnce(new Error("Invalid login: 535 Authentication Credentials Invalid"));
-
-    await expect(fns.runSecretChangeRequestSideEffects(input)).resolves.toBeUndefined();
-
-    expect(deps.smtpService.sendMail).toHaveBeenCalledTimes(2);
-    expect(deps.smtpService.sendMail).toHaveBeenLastCalledWith(
-      expect.objectContaining({ recipients: ["eve@example.com"] })
-    );
-    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalled();
-    expect(deps.queueService.queue).toHaveBeenCalledWith(
-      QueueName.SecretWebhook,
-      QueueJobs.SecWebhook,
-      expect.anything(),
-      expect.anything()
-    );
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
   });
 });
