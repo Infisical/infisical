@@ -79,17 +79,26 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
     projectEnvDAL: { find: vi.fn().mockResolvedValue([{ id: "env-1", slug: "dev" }]) },
     userDAL: { find: vi.fn().mockResolvedValue([]) },
     groupDAL: { find: vi.fn().mockResolvedValue([{ id: "group-1" }]) },
-    approvalPolicySecretEnvironmentDAL: {
+    secretAccessApprovalPolicyDAL: {
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(TX)),
-      findPolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(undefined),
-      findByPolicyIdForUpdate: vi.fn().mockResolvedValue([]),
-      insertMany: vi.fn().mockResolvedValue([]),
-      delete: vi.fn().mockResolvedValue([])
+      findSecretAccessPolicies: vi.fn().mockResolvedValue([policy])
     },
-    secretAccessApprovalPolicyDAL: { findSecretAccessPolicies: vi.fn().mockResolvedValue([policy]) },
     additionalPrivilegeDAL: { delete: deletePrivileges },
     delegatedApprovalService: { assertPlanAllowsPolicyEdit: vi.fn().mockResolvedValue(undefined) },
-    approvalPolicyService: { within: () => ({ createScopePolicy, lockForShare, lockForUpdate, changePolicy }) },
+    approvalPolicyService: {
+      findSecretAccessPolicyForPath: vi.fn().mockResolvedValue(null),
+      within: () => ({
+        createScopePolicy,
+        lockForShare,
+        lockForUpdate,
+        changePolicy,
+        findSecretAccessPolicyForPath: vi.fn().mockResolvedValue(null),
+        lockSecretEnvironments: vi.fn(),
+        removeSecretEnvironments: vi.fn(),
+        addSecretEnvironments: vi.fn(),
+        countPoliciesByEnvIds: vi.fn().mockResolvedValue({})
+      })
+    },
     approvalRequestService: { within: () => ({ lockPendingRequests, resnapshotPendingSteps }) },
     approvalLifecycleService: { within: () => ({ deletePolicy }) }
   } as never);

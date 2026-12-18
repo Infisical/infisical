@@ -136,7 +136,10 @@ const buildService = ({
     }),
     changePolicy: vi
       .fn<(id: string, changes: Record<string, unknown>, options?: unknown) => Promise<void>>()
-      .mockResolvedValue()
+      .mockResolvedValue(),
+    addSecretEnvironments: vi.fn().mockResolvedValue([]),
+    removeSecretEnvironments: vi.fn().mockResolvedValue(undefined),
+    countPoliciesByEnvIds: vi.fn().mockResolvedValue(envPolicyCounts)
   };
   const lifecycle = { deletePolicy: vi.fn().mockResolvedValue([]) };
   const deps = {
@@ -144,14 +147,9 @@ const buildService = ({
     policies,
     approvalLifecycleService: { within: vi.fn(() => lifecycle) },
     lifecycle,
-    approvalPolicySecretEnvironmentDAL: {
-      insertMany: vi.fn((rows_: unknown[]) => Promise.resolve(rows_)),
-      delete: vi.fn().mockResolvedValue([]),
-      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy),
-      countPoliciesByEnvIds: vi.fn().mockResolvedValue(envPolicyCounts),
-      transaction: vi.fn((cb: (tx: unknown) => unknown) => Promise.resolve(cb(TX)))
-    },
     secretChangePolicyDAL: {
+      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy),
+      transaction: vi.fn((cb: (tx: unknown) => unknown) => Promise.resolve(cb(TX))),
       findSecretChangePolicies: vi.fn<(filter: TFindFilter, tx?: Knex) => Promise<TSecretChangePolicyRow[]>>(
         ({ policyId, projectId, envId, organizationId }) =>
           Promise.resolve(
@@ -230,7 +228,7 @@ const remove = (service: TService) => service.deleteSecretApprovalPolicy({ ...ct
 
 const expectNoWrites = (deps: ReturnType<typeof buildService>["deps"]) => {
   expect(deps.policies.changePolicy).not.toHaveBeenCalled();
-  expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
+  expect(deps.policies.removeSecretEnvironments).not.toHaveBeenCalled();
 };
 
 const create = (service: TService, overrides: Partial<TCreateInput> = {}) =>
@@ -257,14 +255,14 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       create(service, { delegatedApproval: { type: DelegatedApprovalPolicyType.ServiceNow, connectionId: "conn-1" } })
     ).rejects.toThrow("Only secret access policies can be handled by a delegated approval system");
     expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects approvals greater than the number of user approvers", async () => {
     const { service, deps } = buildService();
 
     await expect(create(service, { approvals: 2 })).rejects.toThrow("Approvals cannot be greater than approvers");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("skips the approvals count check when a group approver is present", async () => {
@@ -282,14 +280,14 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     const { service, deps } = buildService({ permission: denyAll });
 
     await expect(create(service)).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects when the plan does not include secret approvals", async () => {
     const { service, deps } = buildService({ plan: { secretApproval: false } });
 
     await expect(create(service)).rejects.toThrow("plan restriction");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects a project that has not been upgraded to the latest secrets version", async () => {
@@ -300,7 +298,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     await expect(result).rejects.toThrow("upgraded to the latest secrets version");
     expect(deps.projectDAL.findById).toHaveBeenCalledWith(PROJECT_ID);
     expect(deps.licenseService.getPlan).not.toHaveBeenCalled();
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("reports a missing project as not found", async () => {
@@ -309,7 +307,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     const result = create(service);
     await expect(result).rejects.toBeInstanceOf(NotFoundError);
     await expect(result).rejects.toThrow(`Project with ID '${PROJECT_ID}' not found`);
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects when no environment is provided", async () => {
@@ -334,11 +332,11 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     });
 
     await expect(create(service)).rejects.toThrow("A policy for secret path '/' already exists in environment 'dev'");
-    expect(deps.approvalPolicySecretEnvironmentDAL.findSecretChangePolicyByEnvIdsAndSecretPath).toHaveBeenCalledWith(
+    expect(deps.secretChangePolicyDAL.findSecretChangePolicyByEnvIdsAndSecretPath).toHaveBeenCalledWith(
       { envIds: [ENV_DEV.id], secretPath: "/" },
       undefined
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects a bypasser username that matches no user", async () => {
@@ -361,7 +359,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     const { service, deps } = buildService({ memberships: [{ effectiveUserIds: [], effectiveGroupIds: [] }] });
 
     await expect(create(service)).rejects.toThrow("Some users are not members of the project: user-1");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects an approver group that is not a project member", async () => {
@@ -383,7 +381,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     await expect(create(service, { bypassers: [{ type: BypasserType.User, id: "u-3" }] })).rejects.toThrow(
       "Some users are not members of the project: u-3"
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("writes the policy, one step, approvers, bypassers and environment rows in one transaction", async () => {
@@ -442,13 +440,10 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       },
       { skipCompletionCheck: true }
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
-      [
-        { policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/" },
-        { policyId: "policy-1", envId: ENV_PROD.id, secretPath: "/" }
-      ],
-      TX
-    );
+    expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
+      { envId: ENV_DEV.id, secretPath: "/" },
+      { envId: ENV_PROD.id, secretPath: "/" }
+    ]);
     expect(deps.projectDAL.findEffectiveProjectSubjectsMembership).toHaveBeenNthCalledWith(1, {
       orgId: ORG_ID,
       projectId: PROJECT_ID,
@@ -465,10 +460,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       const result = create(service, { environment: undefined, environments: ["dev", "prod"] });
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
-      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(
-        ["env-dev", "env-prod"],
-        TX
-      );
+      expect(deps.policies.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-dev", "env-prod"]);
       expect(deps.policies.createScopePolicy).not.toHaveBeenCalled();
     } finally {
       mockConfig.isCloud = false;
@@ -526,7 +518,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     const result = update(service);
     await expect(result).rejects.toBeInstanceOf(NotFoundError);
     await expect(result).rejects.toThrow("Secret approval policy with ID 'policy-1' not found");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("looks the policy up within the actor's organization", async () => {
@@ -543,7 +535,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     const { service, deps } = buildService({ permission: denyAll });
 
     await expect(update(service)).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects when the plan does not include secret approvals", async () => {
@@ -552,7 +544,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     await expect(update(service)).rejects.toThrow(
       "Failed to update secret approval policy due to plan restriction. Upgrade plan to update secret approval policy."
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects approvals greater than the number of user approvers", async () => {
@@ -568,14 +560,14 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     const result = update(service, { environments: ["dev", "staging"] });
     await expect(result).rejects.toBeInstanceOf(NotFoundError);
     await expect(result).rejects.toThrow("One or more environments not found: staging");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects an empty environment list", async () => {
     const { service, deps } = buildService({ permission: allowEdit });
 
     await expect(update(service, { environments: [] })).rejects.toThrow("At least one environment must be provided");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("rejects moving onto a path another global approval system policy already governs, excluding itself", async () => {
@@ -587,7 +579,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     await expect(update(service, { secretPath: "/shared" })).rejects.toThrow(
       "A policy for secret path '/shared' already exists in environment 'dev'"
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.findSecretChangePolicyByEnvIdsAndSecretPath).toHaveBeenCalledWith(
+    expect(deps.secretChangePolicyDAL.findSecretChangePolicyByEnvIdsAndSecretPath).toHaveBeenCalledWith(
       { envIds: [ENV_DEV.id], secretPath: "/shared", excludePolicyId: "policy-1" },
       TX
     );
@@ -601,7 +593,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     });
 
     await expect(update(service)).rejects.toThrow("Some users are not members of the project: user-1");
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
   test("locks the policy row before reading its state and rewriting it", async () => {
@@ -620,7 +612,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       deps.secretChangePolicyDAL.findSecretChangePolicies.mock.invocationCallOrder[stateRead]
     );
     expect(lockOrder).toBeLessThan(
-      deps.approvalPolicySecretEnvironmentDAL.findSecretChangePolicyByEnvIdsAndSecretPath.mock.invocationCallOrder[0]
+      deps.secretChangePolicyDAL.findSecretChangePolicyByEnvIdsAndSecretPath.mock.invocationCallOrder[0]
     );
     expect(lockOrder).toBeLessThan(deps.policies.changePolicy.mock.invocationCallOrder[0]);
   });
@@ -638,8 +630,8 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
 
     const policy = await update(service);
 
-    expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
-    expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).not.toHaveBeenCalled();
+    expect(deps.policies.removeSecretEnvironments).not.toHaveBeenCalled();
+    expect(deps.policies.addSecretEnvironments).not.toHaveBeenCalled();
     expect(deps.policies.changePolicy).toHaveBeenCalledWith(
       "policy-1",
       {
@@ -749,14 +741,11 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       },
       { skipCompletionCheck: true }
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.delete).toHaveBeenCalledWith({ policyId: "policy-1" }, TX);
-    expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
-      [
-        { policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/new" },
-        { policyId: "policy-1", envId: ENV_PROD.id, secretPath: "/new" }
-      ],
-      TX
-    );
+    expect(deps.policies.removeSecretEnvironments).toHaveBeenCalledWith("policy-1");
+    expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
+      { envId: ENV_DEV.id, secretPath: "/new" },
+      { envId: ENV_PROD.id, secretPath: "/new" }
+    ]);
     expect(deps.secretChangePolicyDAL.findSecretChangePolicies).toHaveBeenLastCalledWith({ policyId: "policy-1" }, TX);
     expect(policy).toEqual({ ...toSecretChangePolicy(updatedRow), autoApproval: { inputs: [], rules: [] } });
   });
@@ -770,13 +759,10 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     await update(service, { secretPath: "/moved" });
 
     expect(deps.projectEnvDAL.find).not.toHaveBeenCalled();
-    expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
-      [
-        { policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/moved" },
-        { policyId: "policy-1", envId: ENV_PROD.id, secretPath: "/moved" }
-      ],
-      TX
-    );
+    expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
+      { envId: ENV_DEV.id, secretPath: "/moved" },
+      { envId: ENV_PROD.id, secretPath: "/moved" }
+    ]);
   });
 
   test("refuses moving a policy into an environment at the Infisical Cloud cap", async () => {
@@ -790,8 +776,8 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       const result = update(service, { environments: ["prod"], secretPath: "/other" });
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
-      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-prod"], TX);
-      expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
+      expect(deps.policies.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-prod"]);
+      expect(deps.policies.removeSecretEnvironments).not.toHaveBeenCalled();
     } finally {
       mockConfig.isCloud = false;
     }
@@ -807,11 +793,10 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
 
       await update(service, { environments: ["dev"], secretPath: "/moved" });
 
-      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).not.toHaveBeenCalled();
-      expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
-        [{ policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/moved" }],
-        TX
-      );
+      expect(deps.policies.countPoliciesByEnvIds).not.toHaveBeenCalled();
+      expect(deps.policies.addSecretEnvironments).toHaveBeenCalledWith("policy-1", [
+        { envId: ENV_DEV.id, secretPath: "/moved" }
+      ]);
     } finally {
       mockConfig.isCloud = false;
     }
@@ -1058,7 +1043,7 @@ describe("secretChangePolicy auto-approval", () => {
     await expect(create(service, { autoApproval: autoApprovalConfig })).rejects.toThrow(
       "can't be used for auto-approval on this type of policy"
     );
-    expect(deps.approvalPolicySecretEnvironmentDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
     expect(deps.autoApprovalService.replaceConfig).not.toHaveBeenCalled();
   });
 

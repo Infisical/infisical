@@ -244,10 +244,7 @@ import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { announcementServiceFactory } from "@app/services/announcement/announcement-service";
-import {
-  approvalPolicyDALFactory,
-  approvalPolicySecretEnvironmentDALFactory
-} from "@app/services/approval-policy/approval-policy-dal";
+import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
 import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
@@ -697,7 +694,6 @@ export const registerRoutes = async (
   const folderPermissionDAL = folderPermissionDALFactory(db);
   const membershipRoleDAL = membershipRoleDALFactory(db);
   const approvalPolicyDAL = approvalPolicyDALFactory(db);
-  const approvalPolicySecretEnvironmentDAL = approvalPolicySecretEnvironmentDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
   const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
@@ -1835,7 +1831,6 @@ export const registerRoutes = async (
     secretsPermissionService,
     approvalPolicyService: domains.approvals.approvalPolicyService,
     approvalLifecycleService: domains.approvals.approvalLifecycleService,
-    approvalPolicySecretEnvironmentDAL,
     secretChangePolicyDAL,
     projectEnvDAL,
     projectDAL,
@@ -2094,7 +2089,7 @@ export const registerRoutes = async (
     keyStore,
     licenseService,
     folderDAL,
-    approvalPolicySecretEnvironmentDAL
+    approvalPolicyService: domains.approvals.approvalPolicyService
   });
 
   const secretTagService = secretTagServiceFactory({
@@ -2271,7 +2266,6 @@ export const registerRoutes = async (
   });
 
   const secretAccessApprovalGlobalResource = secretAccessApprovalGlobalResourceFactory({
-    approvalPolicySecretEnvironmentDAL,
     additionalPrivilegeDAL,
     membershipDAL
   });
@@ -2598,7 +2592,6 @@ export const registerRoutes = async (
     projectEnvDAL,
     userDAL,
     groupDAL,
-    approvalPolicySecretEnvironmentDAL,
     secretAccessApprovalPolicyDAL,
     additionalPrivilegeDAL,
     delegatedApprovalService,

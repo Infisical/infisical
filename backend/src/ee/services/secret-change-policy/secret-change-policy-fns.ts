@@ -15,7 +15,6 @@ import { canonicalizeSecretPath, canonicalizeSecretPathPattern } from "@app/lib/
 import { containsGlobPatterns } from "@app/lib/picomatch";
 import { TResourceLimits } from "@app/lib/resource-limits";
 import { EnforcementLevel } from "@app/lib/types";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApproverType as PolicyApproverType,
   EnforcementLevel as PolicyEnforcementLevel
@@ -36,11 +35,10 @@ import {
 
 type TSecretChangePolicyFnsFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyService, "within">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete" | "countPoliciesByEnvIds" | "transaction"
+  secretChangePolicyDAL: Pick<
+    TSecretChangePolicyDALFactory,
+    "findSecretChangePolicies" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "transaction"
   >;
-  secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
   autoApprovalService: Pick<TAutoApprovalService, "within" | "findByPolicyIds" | "toPolicyResponse">;
@@ -203,7 +201,6 @@ export const toPolicyEnforcementLevel = (level: EnforcementLevel) =>
 
 export const secretChangePolicyFnsFactory = ({
   approvalPolicyService,
-  approvalPolicySecretEnvironmentDAL,
   secretChangePolicyDAL,
   projectDAL,
   userDAL,
@@ -251,7 +248,7 @@ export const secretChangePolicyFnsFactory = ({
     tx?: Knex
   ) => {
     const envIds = envs.map((env) => env.id);
-    const existingPolicy = await approvalPolicySecretEnvironmentDAL.findSecretChangePolicyByEnvIdsAndSecretPath(
+    const existingPolicy = await secretChangePolicyDAL.findSecretChangePolicyByEnvIdsAndSecretPath(
       { envIds, secretPath, excludePolicyId },
       tx
     );
@@ -409,7 +406,7 @@ export const secretChangePolicyFnsFactory = ({
     groupBypassers,
     autoApproval
   }: TUpdatePolicyInput) =>
-    approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
+    secretChangePolicyDAL.transaction(async (tx) => {
       const policies = approvalPolicyService.within(sealKnexTransaction(tx));
       // Lock the policy row so concurrent updates serialize; the collision check and the
       // delete-then-insert rewrites below are only safe against the state read under that lock.
@@ -456,21 +453,18 @@ export const secretChangePolicyFnsFactory = ({
       );
 
       if (requestedEnvs || secretPath !== undefined) {
-        await assertApprovalPolicyEnvironmentCapacity(
-          {
-            approvalPolicySecretEnvironmentDAL,
-            resourceLimits,
-            envs,
-            currentEnvIds: current.envs.map((env) => env.id),
-            describe: (envSlug, max) =>
-              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
-          },
-          tx
-        );
-        await approvalPolicySecretEnvironmentDAL.delete({ policyId: policy.id }, tx);
-        await approvalPolicySecretEnvironmentDAL.insertMany(
-          envs.map((env) => ({ policyId: policy.id, envId: env.id, secretPath: nextSecretPath })),
-          tx
+        await assertApprovalPolicyEnvironmentCapacity({
+          approvalPolicies: policies,
+          resourceLimits,
+          envs,
+          currentEnvIds: current.envs.map((env) => env.id),
+          describe: (envSlug, max) =>
+            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+        });
+        await policies.removeSecretEnvironments(policy.id);
+        await policies.addSecretEnvironments(
+          policy.id,
+          envs.map((env) => ({ envId: env.id, secretPath: nextSecretPath }))
         );
       }
 

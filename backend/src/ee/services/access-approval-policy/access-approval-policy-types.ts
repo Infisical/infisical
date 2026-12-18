@@ -9,7 +9,6 @@ import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -97,22 +96,16 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
   userDAL: Pick<TUserDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    | "insertMany"
-    | "delete"
-    | "findPolicyByEnvIdsAndSecretPath"
-    | "findByPolicyIdForUpdate"
-    | "countPoliciesByEnvIds"
-    | "transaction"
-  >;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  secretAccessApprovalPolicyDAL: Pick<TSecretAccessApprovalPolicyDALFactory, "findSecretAccessPolicies">;
+  secretAccessApprovalPolicyDAL: Pick<
+    TSecretAccessApprovalPolicyDALFactory,
+    "findSecretAccessPolicies" | "transaction"
+  >;
   delegatedApprovalService: Pick<
     TDelegatedApprovalService,
     "validateConnection" | "assertPlanAllowsPolicyEdit" | "within"
   >;
-  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within" | "findSecretAccessPolicyForPath">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
 };

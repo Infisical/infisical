@@ -12,7 +12,6 @@ import {
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -148,11 +147,10 @@ export type TSecretChangePolicyMethods = {
 export type TSecretChangePolicyServiceFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "countPoliciesByEnvIds" | "transaction"
+  secretChangePolicyDAL: Pick<
+    TSecretChangePolicyDALFactory,
+    "findSecretChangePolicies" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "transaction"
   >;
-  secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;

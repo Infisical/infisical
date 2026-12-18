@@ -4,7 +4,6 @@ import { logger } from "@app/lib/logger";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
-import { TApprovalPolicySecretEnvironmentDALFactory } from "../approval-policy-dal";
 import {
   createSecretAccessPrivilege,
   getSecretAccessAllowedSelfApprovals,
@@ -23,7 +22,6 @@ import {
 } from "./secret-access-policy-types";
 
 type TSecretAccessApprovalGlobalResourceDep = {
-  approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "find">;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create" | "findOne">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember" | "lockUserProjectMemberships" | "transaction">;
 };
@@ -31,7 +29,6 @@ type TSecretAccessApprovalGlobalResourceDep = {
 export type TSecretAccessApprovalGlobalResource = ReturnType<typeof secretAccessApprovalGlobalResourceFactory>;
 
 export const secretAccessApprovalGlobalResourceFactory = ({
-  approvalPolicySecretEnvironmentDAL,
   additionalPrivilegeDAL,
   membershipDAL
 }: TSecretAccessApprovalGlobalResourceDep) =>
@@ -49,10 +46,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
       if (!policies.length) return null;
 
       const policiesById = new Map(policies.map((policy) => [policy.id, policy]));
-      const environments = await approvalPolicySecretEnvironmentDAL.find({
-        envId,
-        $in: { policyId: [...policiesById.keys()] }
-      });
+      const environments = await reads.listSecretEnvironments({ envId, policyIds: [...policiesById.keys()] });
       const candidates = environments.flatMap((environment) => {
         const policy = policiesById.get(environment.policyId);
         return policy ? [{ ...policy, secretPath: environment.secretPath }] : [];

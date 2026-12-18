@@ -1,8 +1,8 @@
 import { Knex } from "knex";
 
+import { TApprovalPolicyTransaction } from "@app/domains/platform/approvals/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { approverKey, assertStepsCanComplete } from "@app/services/approval-policy/approval-policy-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -65,25 +65,15 @@ export const approvalPolicyMembershipVerifierFactory = ({
 };
 
 type TSecretAccessApprovalGlobalPolicyExistsDep = {
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "findPolicyByEnvIdsAndSecretPath"
-  >;
+  // The policy service itself reads the replica; its within(tx) form reads the caller's transaction.
+  approvalPolicies: Pick<TApprovalPolicyTransaction, "findSecretAccessPolicyForPath">;
 };
 
 export const secretAccessApprovalGlobalPolicyExists = async (
   { envIds, secretPath, excludePolicyId }: { envIds: string[]; secretPath: string; excludePolicyId?: string },
-  { approvalPolicySecretEnvironmentDAL }: TSecretAccessApprovalGlobalPolicyExistsDep,
-  tx?: Knex
+  { approvalPolicies }: TSecretAccessApprovalGlobalPolicyExistsDep
 ) => {
-  const policy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvIdsAndSecretPath(
-    {
-      envIds,
-      secretPath,
-      excludePolicyId
-    },
-    tx
-  );
+  const policy = await approvalPolicies.findSecretAccessPolicyForPath({ envIds, secretPath, excludePolicyId });
   return policy?.envId;
 };
 

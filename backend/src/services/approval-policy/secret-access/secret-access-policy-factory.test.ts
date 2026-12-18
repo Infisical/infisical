@@ -39,10 +39,8 @@ const buildResource = ({
   const lockUserProjectMemberships = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const createPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
   const findPrivilege = vi.fn().mockResolvedValue(existingPrivilege);
-  const findEnvironments = vi.fn();
 
   const resource = secretAccessApprovalGlobalResourceFactory({
-    approvalPolicySecretEnvironmentDAL: { find: findEnvironments },
     additionalPrivilegeDAL: { create: createPrivilege, findOne: findPrivilege },
     membershipDAL: {
       isUserProjectMember,
@@ -51,7 +49,7 @@ const buildResource = ({
     }
   } as never);
 
-  return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege, findEnvironments };
+  return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege };
 };
 
 describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
@@ -124,14 +122,14 @@ describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
     ({ id, createdAt: new Date(createdAt), steps: [], bypassers: [] }) as unknown as TApprovalPolicyView;
 
   test("matches only policies attached to the environment, most specific path first", async () => {
-    const { resource, findEnvironments } = buildResource();
+    const { resource } = buildResource();
     const policies = [policy("p-root", "2026-01-01"), policy("p-app", "2026-01-02"), policy("p-other", "2026-01-03")];
     const listPolicies = vi.fn().mockResolvedValue(policies);
-    const reads = { listPolicies } as unknown as TApprovalReads;
-    findEnvironments.mockResolvedValue([
+    const listSecretEnvironments = vi.fn().mockResolvedValue([
       { policyId: "p-root", envId: "env-1", secretPath: "/**" },
       { policyId: "p-app", envId: "env-1", secretPath: "/app/**" }
     ]);
+    const reads = { listPolicies, listSecretEnvironments } as unknown as TApprovalReads;
 
     const match = await resource.matchPolicy(reads, "project-1", {
       envId: "env-1",
@@ -141,17 +139,16 @@ describe("secretAccessApprovalGlobalResource.matchPolicy", () => {
     });
 
     expect(listPolicies).toHaveBeenCalledWith({ type: "secret-access", projectId: "project-1" });
-    expect(findEnvironments).toHaveBeenCalledWith({
-      envId: "env-1",
-      $in: { policyId: ["p-root", "p-app", "p-other"] }
-    });
+    expect(listSecretEnvironments).toHaveBeenCalledWith({ envId: "env-1", policyIds: ["p-root", "p-app", "p-other"] });
     expect(match).toBe(policies[1]);
   });
 
   test("returns null when no policy is attached to the environment", async () => {
-    const { resource, findEnvironments } = buildResource();
-    const reads = { listPolicies: vi.fn().mockResolvedValue([policy("p-root", "2026-01-01")]) } as never;
-    findEnvironments.mockResolvedValue([]);
+    const { resource } = buildResource();
+    const reads = {
+      listPolicies: vi.fn().mockResolvedValue([policy("p-root", "2026-01-01")]),
+      listSecretEnvironments: vi.fn().mockResolvedValue([])
+    } as never;
 
     await expect(
       resource.matchPolicy(reads, "project-1", { envId: "env-1", secretPath: "/", permissions: [], isTemporary: false })

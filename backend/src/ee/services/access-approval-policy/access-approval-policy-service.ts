@@ -61,7 +61,6 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   projectEnvDAL,
   userDAL,
   groupDAL,
-  approvalPolicySecretEnvironmentDAL,
   secretAccessApprovalPolicyDAL,
   additionalPrivilegeDAL,
   delegatedApprovalService,
@@ -325,8 +324,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
 
     const conflictingEnvId = await secretAccessApprovalGlobalPolicyExists(
       { envIds: envs.map((env) => env.id), secretPath, excludePolicyId },
-      { approvalPolicySecretEnvironmentDAL },
-      tx
+      { approvalPolicies: tx ? approvalPolicyService.within(sealKnexTransaction(tx)) : approvalPolicyService }
     );
     if (!conflictingEnvId) return;
 
@@ -342,12 +340,13 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     { policyId, envs, secretPath }: { policyId: string; envs: { id: string; slug: string }[]; secretPath: string },
     tx: Knex
   ) => {
-    await approvalPolicySecretEnvironmentDAL.findByPolicyIdForUpdate(policyId, tx);
+    const approvalPolicies = approvalPolicyService.within(sealKnexTransaction(tx));
+    await approvalPolicies.lockSecretEnvironments(policyId);
     await $assertNoConflictingPolicy({ envs, secretPath, excludePolicyId: policyId }, tx);
-    await approvalPolicySecretEnvironmentDAL.delete({ policyId }, tx);
-    await approvalPolicySecretEnvironmentDAL.insertMany(
-      envs.map((env) => ({ policyId, envId: env.id, secretPath })),
-      tx
+    await approvalPolicies.removeSecretEnvironments(policyId);
+    await approvalPolicies.addSecretEnvironments(
+      policyId,
+      envs.map((env) => ({ envId: env.id, secretPath }))
     );
     await approvalRequestService.within(sealKnexTransaction(tx)).resnapshotPendingSteps(policyId);
   };
@@ -444,19 +443,16 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     await $assertNoConflictingPolicy({ envs, secretPath });
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    const policy = await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
-      await assertApprovalPolicyEnvironmentCapacity(
-        {
-          approvalPolicySecretEnvironmentDAL,
-          resourceLimits,
-          envs,
-          describe: (envSlug, max) =>
-            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
-        },
-        tx
-      );
-
+    const policy = await secretAccessApprovalPolicyDAL.transaction(async (tx) => {
       const sealed = sealKnexTransaction(tx);
+      await assertApprovalPolicyEnvironmentCapacity({
+        approvalPolicies: approvalPolicyService.within(sealed),
+        resourceLimits,
+        envs,
+        describe: (envSlug, max) =>
+          `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
+      });
+
       const doc = await approvalPolicyService.within(sealed).createScopePolicy({
         projectId: project.id,
         organizationId: project.orgId,
@@ -477,9 +473,9 @@ export const secretAccessApprovalPolicyServiceFactory = ({
         bypassers: $toPolicyBypassers(reviewers)
       });
 
-      await approvalPolicySecretEnvironmentDAL.insertMany(
-        envs.map((env) => ({ policyId: doc.id, envId: env.id, secretPath })),
-        tx
+      await approvalPolicyService.within(sealed).addSecretEnvironments(
+        doc.id,
+        envs.map((env) => ({ envId: env.id, secretPath }))
       );
 
       if (delegatedApproval) {
@@ -577,7 +573,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     }
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    return approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
+    return secretAccessApprovalPolicyDAL.transaction(async (tx) => {
       const sealed = sealKnexTransaction(tx);
       const lockedPolicy = await approvalPolicyService.within(sealed).lockForUpdate(policy.id);
       if (!lockedPolicy) {
@@ -625,17 +621,14 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       });
 
       if (scopeChanged) {
-        await assertApprovalPolicyEnvironmentCapacity(
-          {
-            approvalPolicySecretEnvironmentDAL,
-            resourceLimits,
-            envs,
-            currentEnvIds: current.environments.map((env) => env.id),
-            describe: (envSlug, max) =>
-              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
-          },
-          tx
-        );
+        await assertApprovalPolicyEnvironmentCapacity({
+          approvalPolicies: approvalPolicyService.within(sealed),
+          resourceLimits,
+          envs,
+          currentEnvIds: current.environments.map((env) => env.id),
+          describe: (envSlug, max) =>
+            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+        });
         await $replacePolicyScope({ policyId: policy.id, envs, secretPath: nextSecretPath }, tx);
       }
 
@@ -662,7 +655,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
     });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.SecretApproval });
 
-    await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
+    await secretAccessApprovalPolicyDAL.transaction(async (tx) => {
       const revokedGrants = await approvalLifecycleService.within(sealKnexTransaction(tx)).deletePolicy(policy.id, {
         revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
       });

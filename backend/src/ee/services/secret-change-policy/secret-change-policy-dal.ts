@@ -3,7 +3,8 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { ApprovalPoliciesSchema, TableName, TUsers } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { canonicalizeSecretPathPattern } from "@app/lib/fn";
+import { selectAllTableCols, sqlNestRelationships, withTransaction } from "@app/lib/knex";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
@@ -166,5 +167,56 @@ export const secretChangePolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findSecretChangePolicies };
+  const findSecretChangePolicyByEnvIdsAndSecretPath = async (
+    { envIds, secretPath, excludePolicyId }: { envIds: string[]; secretPath: string; excludePolicyId?: string },
+    tx?: Knex
+  ) => {
+    try {
+      const docs = await (tx || db.replicaNode())(TableName.ApprovalPolicies)
+        .join(
+          TableName.ApprovalPolicySecretEnvironment,
+          `${TableName.ApprovalPolicySecretEnvironment}.policyId`,
+          `${TableName.ApprovalPolicies}.id`
+        )
+        .join(TableName.Environment, function joinActiveEnvForSecretChangePolicy() {
+          this.on(`${TableName.ApprovalPolicySecretEnvironment}.envId`, `${TableName.Environment}.id`).andOnNull(
+            `${TableName.Environment}.deleteAfter`
+          );
+        })
+        .where(`${TableName.ApprovalPolicies}.type`, ApprovalPolicyType.SecretChange)
+        .whereIn(`${TableName.ApprovalPolicySecretEnvironment}.envId`, envIds)
+        .where((qb) => {
+          if (excludePolicyId) void qb.whereNot(`${TableName.ApprovalPolicies}.id`, excludePolicyId);
+        })
+        .select(selectAllTableCols(TableName.ApprovalPolicies))
+        .select(db.ref("secretPath").withSchema(TableName.ApprovalPolicySecretEnvironment).as("policySecretPath"))
+        .select(db.ref("name").withSchema(TableName.Environment).as("envName"))
+        .select(db.ref("slug").withSchema(TableName.Environment).as("envSlug"))
+        .select(db.ref("id").withSchema(TableName.Environment).as("environmentId"));
+
+      // Compared in code because a policy stored as "prod" governs the same folder as "/prod".
+      const canonicalSecretPath = canonicalizeSecretPathPattern(secretPath);
+      const formattedDocs = sqlNestRelationships({
+        data: docs.filter((doc) => canonicalizeSecretPathPattern(doc.policySecretPath) === canonicalSecretPath),
+        key: "id",
+        parentMapper: (data) => ApprovalPoliciesSchema.parse(data),
+        childrenMapper: [
+          {
+            key: "environmentId",
+            label: "environments" as const,
+            mapper: ({ environmentId: id, envName, envSlug }) => ({
+              id,
+              name: envName,
+              slug: envSlug
+            })
+          }
+        ]
+      });
+      return formattedDocs?.[0];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find secret change approval policy by env ids and secret path" });
+    }
+  };
+
+  return withTransaction(db, { findSecretChangePolicies, findSecretChangePolicyByEnvIdsAndSecretPath });
 };

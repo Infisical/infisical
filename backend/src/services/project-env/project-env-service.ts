@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -10,7 +11,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ResourceLimit, resourceLimitsForPlan, TResourceLimits } from "@app/lib/resource-limits";
-import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -36,7 +36,7 @@ type TProjectEnvServiceFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "waitTillReady" | "deleteItem">;
-  approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "findPolicyByEnvId">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
 };
 
 export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFactory>;
@@ -50,7 +50,7 @@ export const projectEnvServiceFactory = ({
   licenseService,
   keyStore,
   folderDAL,
-  approvalPolicySecretEnvironmentDAL
+  approvalPolicyService
 }: TProjectEnvServiceFactoryDep) => {
   const createEnvironment = async ({ projectId, actor, position, name, slug }: TCreateEnvDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
@@ -229,7 +229,7 @@ export const projectEnvServiceFactory = ({
       }
 
       const env = await projectEnvDAL.transaction(async (tx) => {
-        const approvalPolicy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvId(id, tx);
+        const approvalPolicy = await approvalPolicyService.within(sealKnexTransaction(tx)).findPolicyInEnvironment(id);
         if (approvalPolicy) {
           throw new BadRequestError({
             message: `Environment is in use by ${approvalPolicy.policyType === ApprovalPolicyType.SecretAccess ? "a secret access approval policy" : "an approval policy"}`,

@@ -38,7 +38,6 @@ export type TSecretChangePolicyServiceFactory = ReturnType<typeof secretChangePo
 export const secretChangePolicyServiceFactory = ({
   approvalPolicyService,
   approvalLifecycleService,
-  approvalPolicySecretEnvironmentDAL,
   secretChangePolicyDAL,
   projectEnvDAL,
   projectDAL,
@@ -61,7 +60,6 @@ export const secretChangePolicyServiceFactory = ({
     withAutoApproval
   } = secretChangePolicyFnsFactory({
     approvalPolicyService,
-    approvalPolicySecretEnvironmentDAL,
     secretChangePolicyDAL,
     projectDAL,
     userDAL,
@@ -164,19 +162,17 @@ export const secretChangePolicyServiceFactory = ({
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const autoApprovalConfig = await $validateAutoApproval(projectId, actor, autoApproval);
 
-    const policy = await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
-      await assertApprovalPolicyEnvironmentCapacity(
-        {
-          approvalPolicySecretEnvironmentDAL,
-          resourceLimits,
-          envs,
-          describe: (envSlug, max) =>
-            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
-        },
-        tx
-      );
+    const policy = await secretChangePolicyDAL.transaction(async (tx) => {
+      const approvalPolicies = approvalPolicyService.within(sealKnexTransaction(tx));
+      await assertApprovalPolicyEnvironmentCapacity({
+        approvalPolicies,
+        resourceLimits,
+        envs,
+        describe: (envSlug, max) =>
+          `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use before creating another.`
+      });
 
-      const doc = await approvalPolicyService.within(sealKnexTransaction(tx)).createScopePolicy(
+      const doc = await approvalPolicies.createScopePolicy(
         {
           projectId,
           organizationId: actor.org.id,
@@ -201,9 +197,9 @@ export const secretChangePolicyServiceFactory = ({
         { skipCompletionCheck: true }
       );
 
-      await approvalPolicySecretEnvironmentDAL.insertMany(
-        envs.map((env) => ({ policyId: doc.id, envId: env.id, secretPath })),
-        tx
+      await approvalPolicies.addSecretEnvironments(
+        doc.id,
+        envs.map((env) => ({ envId: env.id, secretPath }))
       );
 
       if (autoApprovalConfig) {
@@ -308,7 +304,7 @@ export const secretChangePolicyServiceFactory = ({
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.SecretApproval });
 
-    await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
+    await secretChangePolicyDAL.transaction(async (tx) => {
       const sealed = sealKnexTransaction(tx);
       const lockedPolicy = await approvalPolicyService.within(sealed).lockForUpdate(policy.id);
       if (!lockedPolicy) {

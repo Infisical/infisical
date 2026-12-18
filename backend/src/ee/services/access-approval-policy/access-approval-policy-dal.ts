@@ -5,7 +5,7 @@ import { TDbClient } from "@app/db";
 import { TableName, TUsers } from "@app/db/schemas";
 import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { selectAllTableCols, sqlNestRelationships, withTransaction } from "@app/lib/knex";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { SecretAccessPolicyConstraintsSchema } from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
 
@@ -191,5 +191,5 @@ export const secretAccessApprovalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findSecretAccessPolicies };
+  return withTransaction(db, { findSecretAccessPolicies });
 };
