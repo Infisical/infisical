@@ -751,7 +751,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       <Stack gap={24}>
         <PageHeader
           title="Sessions"
-          description="Every run of every agent in this project. Access comes from the agent's connection."
+          description="Every run of every agent in this project."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
         />
         <AgentVaultIntro />
