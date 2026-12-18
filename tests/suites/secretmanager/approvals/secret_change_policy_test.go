@@ -461,7 +461,7 @@ func TestSecretApprovalPolicy_Create(t *testing.T) {
 		require.Nil(t, policyAt(t, proj, "dev", "/"))
 	})
 
-	t.Run("should refuse replacing the approvers with a user entry that names no user and keep the policy's approvers", func(t *testing.T) {
+	t.Run("should refuse an approver list padded with a user entry that names no user and keep the policy's approvers", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -475,12 +475,15 @@ func TestSecretApprovalPolicy_Create(t *testing.T) {
 
 		// Action
 		res, err := tn.Admin.API.UpdateSecretApprovalPolicyWithResponse(t.Context(), policyID.String(),
-			api.UpdateSecretApprovalPolicyJSONRequestBody{Approvers: []api.UpdateSecretApprovalPolicyJSONBody_Approvers_Item{empty}})
+			api.UpdateSecretApprovalPolicyJSONRequestBody{
+				Approvals: new(float32(2)),
+				Approvers: append(updateApproverItems(t, []policyMember{userMember(reviewer)}), empty),
+			})
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "updating returned %s", apierr.Body(res.Body))
-		require.Equal(t, "Step 1 has no approvers. Add at least one approver to the step.", apierr.Message(res.Body))
+		require.Equal(t, "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.", apierr.Message(res.Body))
 		require.Equal(t, before, policyApproverIDs(t, proj, policyID))
 	})
 
