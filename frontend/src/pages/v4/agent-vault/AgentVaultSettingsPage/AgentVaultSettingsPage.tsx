@@ -43,13 +43,25 @@ export const AgentVaultSettingsPage = () => {
   return (
     <ProjectSettingsLayout
       tabs={[
-        { key: "tab-project-general", name: "General", Body: AgentVaultGeneral },
+        {
+          key: "tab-project-general",
+          name: "General",
+          description: "The project's name and description, and who can delete or leave it.",
+          Body: AgentVaultGeneral
+        },
         {
           key: "tab-hooks",
           name: "Hooks",
           description: "Let your own server allow or refuse requests from an agent.",
           hidden: !canManageAgentVaultHooks(permission),
           Body: AgentVaultHooksTab
+        },
+        {
+          key: "tab-connected-apps",
+          name: "Allowed MCP apps",
+          description: "Choose which apps members can connect through MCP gateways.",
+          hidden: !canReadConnectedApps,
+          Body: AllowedAppsTab
         },
         {
           key: "tab-session-logs",
@@ -59,13 +71,11 @@ export const AgentVaultSettingsPage = () => {
           Body: SessionLogsTab
         },
         {
-          key: "tab-connected-apps",
-          name: "Allowed MCP apps",
-          description: "Choose which apps members can connect through MCP gateways.",
-          hidden: !canReadConnectedApps,
-          Body: AllowedAppsTab
-        },
-        { key: "tab-audit-logs", name: "Audit logs", Body: ProjectAuditLogSettings }
+          key: "tab-audit-logs",
+          name: "Audit logs",
+          description: "Choose which events this project records and how long it keeps them.",
+          Body: ProjectAuditLogSettings
+        }
       ]}
       selectedTab={selectedTab}
       generalHref={orgHref(orgId, `/projects/agent-vault/${projectId}/settings`)}

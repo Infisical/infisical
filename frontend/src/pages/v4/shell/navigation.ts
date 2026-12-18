@@ -660,8 +660,8 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("hooks", "Hooks", "webhook", "tab-hooks"),
-        tab("session-logs", "Session logs", "history", "tab-session-logs"),
         tab("connected-apps-settings", "Allowed MCP apps", "cable", "tab-connected-apps"),
+        tab("session-logs", "Session logs", "history", "tab-session-logs"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]

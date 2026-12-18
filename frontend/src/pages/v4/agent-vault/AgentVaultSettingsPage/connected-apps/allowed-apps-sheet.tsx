@@ -13,7 +13,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { NameLine } from "@infisical/cipher/ui/name-line";
-import { useAutosave } from "@infisical/cipher/ui/settings-card";
+import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import {
   Sheet,
   SheetBody,
@@ -216,7 +216,14 @@ export const AllowedAppsSheet = ({
   if (inline)
     return (
       <>
-        <div style={{ maxWidth: 640 }}>{list}</div>
+        <SettingsCard
+          title="Apps members can connect"
+          description="Turning an app off also stops its existing connections at the MCP gateway's next poll."
+          loading={isPending}
+          locked={locked}
+        >
+          {list}
+        </SettingsCard>
         {confirmTurnOff}
       </>
     );
