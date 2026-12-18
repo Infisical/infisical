@@ -392,6 +392,7 @@ export const registerSlackRoutes = async (
         rateLimit: slackInteractionLimit
       },
       schema: {
+        operationId: "receiveSlackInteraction",
         hide: true,
         body: z.string().max(64 * 1024),
         headers: z.object({
@@ -424,6 +425,7 @@ export const registerSlackRoutes = async (
         rateLimit: slackInteractionLimit
       },
       schema: {
+        operationId: "receiveSlackCommand",
         hide: true,
         body: z.string().max(16 * 1024),
         headers: z.object({

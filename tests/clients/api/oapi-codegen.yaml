@@ -809,6 +809,8 @@ output-options:
     - getSlackInstallUrl
     - getSlackReinstallUrl
     - handleSlackOAuthCallback
+    - receiveSlackCommand
+    - receiveSlackInteraction
     - listSlackIntegrations
     - getSlackIntegration
     - updateSlackIntegration
