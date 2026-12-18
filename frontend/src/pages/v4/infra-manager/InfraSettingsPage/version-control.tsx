@@ -208,7 +208,7 @@ export const RunBehaviorSettingsForm = () => {
       <Switch
         layout="row"
         label="Auto-apply"
-        description="Apply a successful plan without waiting for someone to confirm it. Pull request plans are never applied, and destroy runs always wait."
+        description="Apply a successful plan without waiting for someone to confirm it, including the run a merged pull request starts. A plan on an open pull request is never applied, and destroy runs always wait."
         checked={autoApply}
         onCheckedChange={setAutoApply}
       />
