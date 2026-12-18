@@ -3214,9 +3214,10 @@ export const KMS = {
     projectId: "The ID of the project to create the key in.",
     name: "The name of the key to be created. Must be slug-friendly.",
     description: "An optional description of the key.",
-    algorithm: "The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256).",
+    algorithm:
+      "The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256, ML_KEM_768). Preferred over encryptionAlgorithm; specify an ML-KEM algorithm in algorithm or encryptionAlgorithm when keyUsage is encapsulate-decapsulate.",
     encryptionAlgorithm: "Deprecated: use 'algorithm' instead. Retained as an alias for backwards compatibility.",
-    type: "The type of key to be created, either encrypt-decrypt or sign-verify, based on your intended use for the key.",
+    type: "The intended usage of the key: encrypt-decrypt, sign-verify, generate-verify-mac, or encapsulate-decapsulate.",
     isExportable:
       "Whether the raw key material can be exported after creation. When set to false, the key can never be exported regardless of permissions. This cannot be changed after creation.",
     hasDeleteProtection: "Prevents deletion of the key when enabled.",
@@ -3267,7 +3268,8 @@ export const KMS = {
   },
 
   GET_PUBLIC_KEY: {
-    keyId: "The ID of the key to get the public key for. The key must be for signing and verifying."
+    keyId:
+      "The ID of the key to get the public key for. The key must be an asymmetric key (sign-verify or encapsulate-decapsulate)."
   },
 
   GET_JWKS: {
@@ -3319,6 +3321,30 @@ export const KMS = {
     keyId: "The ID of the key to verify the MAC with. The key must be for generating and verifying MACs.",
     data: "The data in string format the MAC was generated for (base64 encoded).",
     mac: "The MAC to be verified (base64 encoded)."
+  },
+  ENCAPSULATE: {
+    keyId: "The ID of the ML-KEM key to encapsulate a shared secret with.",
+    ciphertext: "The base64-encoded ML-KEM ciphertext.",
+    sharedSecret: "The base64-encoded 32-byte shared secret.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  DECAPSULATE: {
+    keyId: "The ID of the ML-KEM key to decapsulate the ciphertext with.",
+    ciphertext: "The base64-encoded ML-KEM ciphertext to decapsulate.",
+    sharedSecret: "The base64-encoded 32-byte decapsulated shared secret.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  WRAP_KEY: {
+    keyId: "The ID of the ML-KEM key to wrap the data key with.",
+    plaintext: "The base64-encoded key material to wrap (1 byte to 64 KB).",
+    wrappedKey: "The base64-encoded versioned hybrid wrapped key envelope.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
+  },
+  UNWRAP_KEY: {
+    keyId: "The ID of the ML-KEM key to unwrap the wrapped key with.",
+    wrappedKey: "The base64-encoded hybrid wrapped key envelope to unwrap.",
+    plaintext: "The base64-encoded unwrapped key material.",
+    kemAlgorithm: "The ML-KEM parameter set used for the operation."
   }
 };
 

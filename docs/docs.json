@@ -929,6 +929,7 @@
                   "documentation/platform/kms/encrypt-decrypt",
                   "documentation/platform/kms/sign-verify",
                   "documentation/platform/kms/mac",
+                  "documentation/platform/kms/encapsulate-decapsulate",
                   "documentation/platform/kms/key-rotation",
                   "documentation/platform/kms/export-import"
                 ]
@@ -5235,6 +5236,15 @@
                     "pages": [
                       "api-reference/endpoints/kms/mac/generate-mac",
                       "api-reference/endpoints/kms/mac/verify-mac"
+                    ]
+                  },
+                  {
+                    "group": "Key encapsulation",
+                    "pages": [
+                      "api-reference/endpoints/kms/kem/encapsulate",
+                      "api-reference/endpoints/kms/kem/decapsulate",
+                      "api-reference/endpoints/kms/kem/wrap-key",
+                      "api-reference/endpoints/kms/kem/unwrap-key"
                     ]
                   }
                 ]

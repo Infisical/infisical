@@ -21,6 +21,13 @@ type CmekExportEntry =
       keyType: "generate-verify-mac";
       algorithm: string;
       keyMaterial: string;
+    }
+  | {
+      name: string;
+      keyType: "encapsulate-decapsulate";
+      algorithm: string;
+      privateKey: string;
+      publicKey: string;
     };
 
 export const cmekKeysToExportJSON = (keys: TCmekBulkExportedKey[]): CmekExportEntry[] => {
@@ -29,6 +36,16 @@ export const cmekKeysToExportJSON = (keys: TCmekBulkExportedKey[]): CmekExportEn
       return {
         name: key.name,
         keyType: "sign-verify" as const,
+        algorithm: key.algorithm,
+        privateKey: key.privateKey,
+        publicKey: key.publicKey ?? ""
+      };
+    }
+
+    if (key.keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      return {
+        name: key.name,
+        keyType: "encapsulate-decapsulate" as const,
         algorithm: key.algorithm,
         privateKey: key.privateKey,
         publicKey: key.publicKey ?? ""

@@ -13,6 +13,7 @@ import {
   ImportIcon,
   InfoIcon,
   KeyIcon,
+  KeyRoundIcon,
   LinkIcon,
   LockIcon,
   PencilIcon,
@@ -72,7 +73,7 @@ import {
   useProjectPermission
 } from "@app/context";
 import { copyToClipboard } from "@app/helpers/clipboard";
-import { formatKmsKeyAlgorithm, kmsKeyUsageOptions } from "@app/helpers/kms";
+import { formatKmsKeyAlgorithm, isAsymmetricKmsKey, kmsKeyUsageOptions } from "@app/helpers/kms";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -90,23 +91,22 @@ import {
   useGetCmeksByProjectId,
   useUpdateCmek
 } from "@app/hooks/api/cmeks";
-import {
-  AsymmetricKeyAlgorithm,
-  CmekOrderBy,
-  KmsKeyUsage,
-  TCmek
-} from "@app/hooks/api/cmeks/types";
+import { CmekOrderBy, KmsKeyUsage, TCmek } from "@app/hooks/api/cmeks/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 
 import { CmekBulkImportModal } from "./CmekBulkImportModal";
+import { CmekDecapsulateModal } from "./CmekDecapsulateModal";
 import { CmekDecryptModal } from "./CmekDecryptModal";
+import { CmekEncapsulateModal } from "./CmekEncapsulateModal";
 import { CmekEncryptModal } from "./CmekEncryptModal";
 import { CmekExportKeyModal } from "./CmekExportKeyModal";
 import { CmekGenerateMacModal } from "./CmekGenerateMacModal";
 import { CmekModal } from "./CmekModal";
 import { CmekSignModal } from "./CmekSignModal";
+import { CmekUnwrapKeyModal } from "./CmekUnwrapKeyModal";
 import { CmekVerifyMacModal } from "./CmekVerifyMacModal";
 import { CmekVerifyModal } from "./CmekVerifyModal";
+import { CmekWrapKeyModal } from "./CmekWrapKeyModal";
 import { DeleteCmekModal } from "./DeleteCmekModal";
 import { cmekKeysToExportJSON, downloadJSON } from "./jsonExport";
 import { RotateCmekModal } from "./RotateCmekModal";
@@ -227,6 +227,10 @@ export const CmekTable = () => {
     "verifyData",
     "generateMac",
     "verifyMac",
+    "encapsulateKey",
+    "decapsulateKey",
+    "wrapKey",
+    "unwrapKey",
     "exportKey",
     "importKeys"
   ] as const);
@@ -320,6 +324,14 @@ export const CmekTable = () => {
   );
   const cannotVerifyMac = permission.cannot(
     ProjectPermissionCmekActions.VerifyMac,
+    ProjectPermissionSub.Cmek
+  );
+  const cannotEncapsulate = permission.cannot(
+    ProjectPermissionCmekActions.Encapsulate,
+    ProjectPermissionSub.Cmek
+  );
+  const cannotDecapsulate = permission.cannot(
+    ProjectPermissionCmekActions.Decapsulate,
     ProjectPermissionSub.Cmek
   );
   const cannotRotateKey = permission.cannot(
@@ -551,9 +563,7 @@ export const CmekTable = () => {
                     const { variant, label } = getStatusBadgeProps(isDisabled);
                     const isSelected = selectedKeyIds.includes(id);
 
-                    const isAsymmetricKey = Object.values(AsymmetricKeyAlgorithm).includes(
-                      algorithm as AsymmetricKeyAlgorithm
-                    );
+                    const isAsymmetricKey = isAsymmetricKmsKey(algorithm);
                     // unexportable asymmetric keys can still surface their public key in the export modal
                     const cannotExportKey = isAsymmetricKey
                       ? (cannotExportPrivateKey || !isExportable) && cannotReadKey
@@ -803,6 +813,46 @@ export const CmekTable = () => {
                                     </KeyAction>
                                   </>
                                 )}
+                                {keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE && (
+                                  <>
+                                    <KeyAction
+                                      onClick={() => handlePopUpOpen("encapsulateKey", cmek)}
+                                      disabledReason={
+                                        cannotEncapsulate ? "Access Restricted" : disabledKeyReason
+                                      }
+                                    >
+                                      <KeyRoundIcon className="mr-2 size-4" />
+                                      Encapsulate
+                                    </KeyAction>
+                                    <KeyAction
+                                      onClick={() => handlePopUpOpen("decapsulateKey", cmek)}
+                                      disabledReason={
+                                        cannotDecapsulate ? "Access Restricted" : disabledKeyReason
+                                      }
+                                    >
+                                      <KeyRoundIcon className="mr-2 size-4" />
+                                      Decapsulate
+                                    </KeyAction>
+                                    <KeyAction
+                                      onClick={() => handlePopUpOpen("wrapKey", cmek)}
+                                      disabledReason={
+                                        cannotEncapsulate ? "Access Restricted" : disabledKeyReason
+                                      }
+                                    >
+                                      <LockIcon className="mr-2 size-4" />
+                                      Wrap Key
+                                    </KeyAction>
+                                    <KeyAction
+                                      onClick={() => handlePopUpOpen("unwrapKey", cmek)}
+                                      disabledReason={
+                                        cannotDecapsulate ? "Access Restricted" : disabledKeyReason
+                                      }
+                                    >
+                                      <UnlockIcon className="mr-2 size-4" />
+                                      Unwrap Key
+                                    </KeyAction>
+                                  </>
+                                )}
                                 <KeyAction
                                   onClick={() => handlePopUpOpen("exportKey", cmek)}
                                   disabledReason={exportDisabledReason}
@@ -918,6 +968,26 @@ export const CmekTable = () => {
         isOpen={popUp.verifyMac.isOpen}
         onOpenChange={(isOpen) => handlePopUpToggle("verifyMac", isOpen)}
         cmek={popUp.verifyMac.data as TCmek}
+      />
+      <CmekEncapsulateModal
+        isOpen={popUp.encapsulateKey.isOpen}
+        onOpenChange={(isOpen) => handlePopUpToggle("encapsulateKey", isOpen)}
+        cmek={popUp.encapsulateKey.data as TCmek}
+      />
+      <CmekDecapsulateModal
+        isOpen={popUp.decapsulateKey.isOpen}
+        onOpenChange={(isOpen) => handlePopUpToggle("decapsulateKey", isOpen)}
+        cmek={popUp.decapsulateKey.data as TCmek}
+      />
+      <CmekWrapKeyModal
+        isOpen={popUp.wrapKey.isOpen}
+        onOpenChange={(isOpen) => handlePopUpToggle("wrapKey", isOpen)}
+        cmek={popUp.wrapKey.data as TCmek}
+      />
+      <CmekUnwrapKeyModal
+        isOpen={popUp.unwrapKey.isOpen}
+        onOpenChange={(isOpen) => handlePopUpToggle("unwrapKey", isOpen)}
+        cmek={popUp.unwrapKey.data as TCmek}
       />
       <CmekExportKeyModal
         isOpen={popUp.exportKey.isOpen}

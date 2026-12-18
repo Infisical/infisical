@@ -1,0 +1,225 @@
+---
+title: "Encapsulate and decapsulate"
+description: "Establish post-quantum shared secrets and wrap data keys with ML-KEM."
+---
+
+A key encapsulation mechanism (KEM) lets two parties establish a shared 32-byte secret using an asymmetric key pair, without sending the secret in plain text. You can use an Encapsulate/Decapsulate key to run raw ML-KEM encapsulation and decapsulation, or to wrap and unwrap data keys directly with ML-KEM, HKDF-SHA256, and AES-256-GCM.
+
+ML-KEM is standardized in [NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). Creating or importing an ML-KEM key requires the [Enterprise](https://infisical.com/pricing) plan (see [Choosing an algorithm](/documentation/platform/kms/keys#choosing-an-algorithm)). Existing ML-KEM keys continue to work after a plan downgrade.
+
+## Prerequisites
+
+- An enabled [Encapsulate/Decapsulate key](/documentation/platform/kms/keys#create-a-key)
+- The **Encapsulate** permission to encapsulate shared secrets or wrap data keys, and the **Decapsulate** permission to decapsulate ciphertexts or unwrap data keys
+- The **Read** permission to open the key in the UI, or a valid access token to call the API
+
+The built-in **Admin**, **Member**, and **Cryptographic Operator** roles include both **Encapsulate** and **Decapsulate** permissions (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key)).
+
+## Encapsulate a shared secret
+
+Encapsulation uses the key's public key to generate a fresh 32-byte shared secret and a ciphertext. Send the ciphertext to the party that decapsulates it, and use the shared secret to derive or act as a symmetric encryption key.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Encapsulate**.
+      </Step>
+      <Step>
+        Select **Encapsulate**, then copy **Ciphertext (Base64)** and **Shared Secret (Base64)** before closing the dialog.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Encapsulate](/api-reference/endpoints/kms/kem/encapsulate) endpoint with the key's ID:
+
+    ```bash
+    curl --request POST \
+      --url 'https://app.infisical.com/api/v1/kms/keys/<key-id>/encapsulate' \
+      --header 'Authorization: Bearer <access-token>'
+    ```
+
+    <Note>
+      If you use EU Cloud or self-host Infisical, replace `https://app.infisical.com` with `https://eu.infisical.com` or the address of your instance.
+    </Note>
+
+    The response contains the Base64-encoded ciphertext and 32-byte shared secret:
+
+    ```json
+    {
+      "ciphertext": "<base64-encoded-ciphertext>",
+      "sharedSecret": "<base64-encoded-32-byte-secret>",
+      "keyId": "<key-id>",
+      "kemAlgorithm": "ML_KEM_768"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+You can also fetch the public key through the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint and run encapsulation offline with OpenSSL 3.5 or any FIPS 203 library.
+
+## Decapsulate a shared secret
+
+Decapsulation uses the key's private key to compute a 32-byte shared secret from a ciphertext.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Decapsulate**.
+      </Step>
+      <Step>
+        Paste the Base64-encoded ciphertext in **Ciphertext (Base64)** and select **Decapsulate**.
+      </Step>
+      <Step>
+        Copy the secret from **Shared Secret (Base64)**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Decapsulate](/api-reference/endpoints/kms/kem/decapsulate) endpoint with the key's ID and the Base64-encoded ciphertext:
+
+    ```bash
+    curl --request POST \
+      --url 'https://app.infisical.com/api/v1/kms/keys/<key-id>/decapsulate' \
+      --header 'Authorization: Bearer <access-token>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "ciphertext": "<base64-encoded-ciphertext>"
+      }'
+    ```
+
+    <Note>
+      If you use EU Cloud or self-host Infisical, replace `https://app.infisical.com` with `https://eu.infisical.com` or the address of your instance.
+    </Note>
+
+    The response contains the 32-byte shared secret:
+
+    ```json
+    {
+      "sharedSecret": "<base64-encoded-32-byte-secret>",
+      "keyId": "<key-id>",
+      "kemAlgorithm": "ML_KEM_768"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  Once a valid-length ciphertext (768 bytes for ML-KEM-512, 1088 bytes for ML-KEM-768, or 1568 bytes for ML-KEM-1024) reaches ML-KEM, NIST FIPS 203 implicit rejection returns a deterministic pseudorandom 32-byte secret if the ciphertext was modified or came from a different key pair. A `200` response alone doesn't prove the peer derived the same secret: verify it with authenticated encryption (such as AES-256-GCM) or use [Wrap a data key](#wrap-a-data-key). Requests that fail permission, disabled-key, key-usage, or input-size checks are rejected before decapsulation runs (including `413` for oversized HTTP request bodies).
+</Note>
+
+## Wrap a data key
+
+Wrapping protects a data key (1 byte to 64 KB) in one call by combining ML-KEM encapsulation, HKDF-SHA256 key derivation, and AES-256-GCM authenticated encryption.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Wrap Key**.
+      </Step>
+      <Step>
+        Enter the key material in **Key Material**. If the value is already Base64 encoded, turn on **Data is Base64 encoded**.
+      </Step>
+      <Step>
+        Select **Wrap Key**, then copy the result from **Wrapped Key (Base64)**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    With `jq` and `curl` installed, put the raw data key bytes in a local file (for example, `data-key.bin`), then stream the JSON request body containing the Base64-encoded key material in `plaintext` on standard input so the key doesn't appear in shell history, shell variables, or process arguments when calling the [Wrap key](/api-reference/endpoints/kms/kem/wrap-key) endpoint:
+
+    ```bash
+    base64 < data-key.bin | tr -d '\n' | \
+      jq -Rs '{plaintext: .}' | \
+      curl --request POST \
+        --url 'https://app.infisical.com/api/v1/kms/keys/<key-id>/wrap-key' \
+        --header 'Authorization: Bearer <access-token>' \
+        --header 'Content-Type: application/json' \
+        --data-binary @-
+    ```
+
+    <Note>
+      If you use EU Cloud or self-host Infisical, replace `https://app.infisical.com` with `https://eu.infisical.com` or the address of your instance.
+    </Note>
+
+    The response contains the Base64-encoded wrapped key envelope:
+
+    ```json
+    {
+      "wrappedKey": "<base64-encoded-wrapped-key>",
+      "keyId": "<key-id>",
+      "kemAlgorithm": "ML_KEM_768"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Unwrap a data key
+
+Unwrapping verifies the envelope version, algorithm, and AES-256-GCM authentication tag before returning the Base64-encoded plaintext. Invalid Base64 or a payload exceeding the 67,134-byte shared decoded limit returns `422` (requests exceeding the HTTP body limit return `413`). If a well-formed envelope exceeds the selected algorithm's limit, was modified, or was wrapped with a different key pair, unwrap fails with `400`.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Unwrap Key**.
+      </Step>
+      <Step>
+        Paste the Base64-encoded envelope in **Wrapped Key (Base64)** and select **Unwrap Key**.
+      </Step>
+      <Step>
+        Copy the Base64-encoded key material from **Unwrapped Key Material (Base64)** (or **Key material (Base64)**).
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint with the wrapped key envelope:
+
+    ```bash
+    curl --request POST \
+      --url 'https://app.infisical.com/api/v1/kms/keys/<key-id>/unwrap-key' \
+      --header 'Authorization: Bearer <access-token>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "wrappedKey": "<base64-encoded-wrapped-key>"
+      }'
+    ```
+
+    <Note>
+      If you use EU Cloud or self-host Infisical, replace `https://app.infisical.com` with `https://eu.infisical.com` or the address of your instance.
+    </Note>
+
+    The response contains the Base64-encoded plaintext:
+
+    ```json
+    {
+      "plaintext": "<base64-encoded-data-key>",
+      "keyId": "<key-id>",
+      "kemAlgorithm": "ML_KEM_768"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Wrapped key format
+
+Authentication binds the envelope to the cryptographic key pair and ML-KEM parameter set. To wrap data keys offline and unwrap them later through the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint:
+
+1. Fetch `publicKey` from the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint and Base64 decode it to get the SubjectPublicKeyInfo (SPKI) DER public key
+2. Run ML-KEM encapsulation with that public key to obtain the raw KEM ciphertext and 32-byte shared secret
+3. Derive a 32-byte AES-256-GCM key with HKDF-SHA256 using the 32-byte ML-KEM shared secret as input keying material, the raw KEM ciphertext as the salt, and `infisical-kms-ml-kem-wrap-v1:<algorithm>` (for example, `infisical-kms-ml-kem-wrap-v1:ML_KEM_768`) as the info string
+4. Encrypt the data key (1 byte to 64 KB) with AES-256-GCM using a random 12-byte IV and the 2-byte header concatenated with the raw KEM ciphertext as additional authenticated data (AAD)
+5. Concatenate the raw binary fields in this order:
+
+| Field | Length | Description |
+| --- | --- | --- |
+| Version | 1 byte | `0x01` |
+| Algorithm ID | 1 byte | `0x01` for `ML_KEM_512`, `0x02` for `ML_KEM_768`, `0x03` for `ML_KEM_1024` |
+| KEM ciphertext | 768, 1088, or 1568 bytes | Raw ML-KEM ciphertext for the algorithm |
+| IV | 12 bytes | Random AES-256-GCM nonce |
+| Auth tag | 16 bytes | AES-256-GCM authentication tag |
+| Ciphertext | 1 byte to 64 KB | AES-256-GCM encrypted plaintext |
+
+6. Base64 encode the concatenated bytes and pass the string as `wrappedKey` to the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint to recover the Base64-encoded plaintext

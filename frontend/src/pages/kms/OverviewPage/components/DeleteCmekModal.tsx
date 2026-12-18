@@ -1,6 +1,6 @@
 import { createNotification } from "@app/components/notifications";
 import { ConfirmationAlertDialog } from "@app/components/v3";
-import { TCmek, useDeleteCmek } from "@app/hooks/api/cmeks";
+import { KmsKeyUsage, TCmek, useDeleteCmek } from "@app/hooks/api/cmeks";
 
 type Props = {
   cmek: TCmek;
@@ -35,7 +35,11 @@ export const DeleteCmekModal = ({ isOpen, onOpenChange, cmek, onDeleted }: Props
     <ConfirmationAlertDialog
       isOpen={isOpen}
       title={`Are you sure you want to delete ${name}?`}
-      description="This action is irreversible."
+      description={
+        cmek.keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+          ? "Infisical can no longer decapsulate ciphertexts or unwrap data keys with this key. This action is irreversible."
+          : "This action is irreversible."
+      }
       onOpenChange={onOpenChange}
       confirmKey="confirm"
       onConfirm={handleDeleteCmek}

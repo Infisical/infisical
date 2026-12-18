@@ -19,9 +19,10 @@ import {
   ProjectPermissionSub,
   useProjectPermission
 } from "@app/context";
+import { isAsymmetricKmsKey } from "@app/helpers/kms";
 import { useTimedReset } from "@app/hooks";
 import { useGetCmekPrivateKey, useGetCmekPublicKey } from "@app/hooks/api/cmeks/queries";
-import { AsymmetricKeyAlgorithm, TCmek } from "@app/hooks/api/cmeks/types";
+import { TCmek } from "@app/hooks/api/cmeks/types";
 
 type Props = {
   isOpen: boolean;
@@ -33,9 +34,7 @@ type FormProps = Pick<Props, "cmek">;
 
 const ExportKeyForm = ({ cmek }: FormProps) => {
   const { permission } = useProjectPermission();
-  const isAsymmetricKey = Object.values(AsymmetricKeyAlgorithm).includes(
-    cmek?.algorithm as AsymmetricKeyAlgorithm
-  );
+  const isAsymmetricKey = isAsymmetricKmsKey(cmek?.algorithm ?? "");
 
   const canReadPublicKey = permission.can(
     ProjectPermissionCmekActions.Read,

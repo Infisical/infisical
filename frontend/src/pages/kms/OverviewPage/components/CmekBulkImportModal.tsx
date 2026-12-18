@@ -34,10 +34,11 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { kmsKeyUsageOptions } from "@app/helpers/kms";
+import { decodeBase64ByteLength, kmsKeyUsageOptions } from "@app/helpers/kms";
 import {
   AsymmetricKeyAlgorithm,
   HmacAlgorithm,
+  KemAlgorithm,
   KmsKeyUsage,
   SymmetricKeyAlgorithm,
   useBulkImportCmekKeys
@@ -69,22 +70,9 @@ const SYMMETRIC_KEY_BYTE_LENGTHS: Record<SymmetricKeyAlgorithm, number> = {
   [SymmetricKeyAlgorithm.AES_GCM_256]: 32
 };
 
-const BASE64_REGEX =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
+const getBase64ByteLength = (value: string) => decodeBase64ByteLength(value);
 
-const isBase64 = (value: string) =>
-  value.length > 0 && value.length % 4 === 0 && BASE64_REGEX.test(value);
-
-const getBase64PaddingLength = (value: string) => {
-  if (value.endsWith("==")) return 2;
-  if (value.endsWith("=")) return 1;
-  return 0;
-};
-
-const getBase64ByteLength = (value: string) => {
-  if (!isBase64(value)) return null;
-  return (value.length * 3) / 4 - getBase64PaddingLength(value);
-};
+const isBase64 = (value: string) => getBase64ByteLength(value) !== null;
 
 const validateEntry = (entry: unknown, index: number): ValidationError | null => {
   if (typeof entry !== "object" || entry === null) {
@@ -110,11 +98,13 @@ const validateEntry = (entry: unknown, index: number): ValidationError | null =>
   if (
     e.keyType !== KmsKeyUsage.ENCRYPT_DECRYPT &&
     e.keyType !== KmsKeyUsage.SIGN_VERIFY &&
-    e.keyType !== KmsKeyUsage.GENERATE_VERIFY_MAC
+    e.keyType !== KmsKeyUsage.GENERATE_VERIFY_MAC &&
+    e.keyType !== KmsKeyUsage.ENCAPSULATE_DECAPSULATE
   ) {
     return {
       index,
-      message: '"keyType" must be "encrypt-decrypt", "sign-verify" or "generate-verify-mac"'
+      message:
+        '"keyType" must be "encrypt-decrypt", "sign-verify", "generate-verify-mac", or "encapsulate-decapsulate"'
     };
   }
   if (!e.algorithm || typeof e.algorithm !== "string") {
@@ -197,6 +187,24 @@ const validateEntry = (entry: unknown, index: number): ValidationError | null =>
         index,
         message: `"keyMaterial" must decode to between ${MIN_HMAC_KEY_BYTE_LENGTH} and ${MAX_HMAC_KEY_BYTE_LENGTH} bytes (got ${actualLength ?? "invalid"})`
       };
+    }
+  }
+  if (e.keyType === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+    const validKem = Object.values(KemAlgorithm) as string[];
+    if (!validKem.includes(e.algorithm)) {
+      return {
+        index,
+        message: `"algorithm" must be one of ${validKem.join(", ")} for encapsulate-decapsulate keys`
+      };
+    }
+    if (!e.privateKey || typeof e.privateKey !== "string") {
+      return {
+        index,
+        message: '"privateKey" is required for encapsulate-decapsulate keys'
+      };
+    }
+    if (!isBase64(e.privateKey)) {
+      return { index, message: '"privateKey" must be base64 encoded' };
     }
   }
   return null;
@@ -285,7 +293,10 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
           keyUsage: k.keyType,
           algorithm: k.algorithm as never,
           keyMaterial:
-            k.keyType === KmsKeyUsage.SIGN_VERIFY ? (k.privateKey ?? "") : (k.keyMaterial ?? ""),
+            k.keyType === KmsKeyUsage.SIGN_VERIFY ||
+            k.keyType === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+              ? (k.privateKey ?? "")
+              : (k.keyMaterial ?? ""),
           isExportable: k.isExportable,
           hasDeleteProtection: k.hasDeleteProtection
         }))
@@ -310,6 +321,8 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
   const signCount = parsedKeys?.filter((k) => k?.keyType === KmsKeyUsage.SIGN_VERIFY).length ?? 0;
   const macCount =
     parsedKeys?.filter((k) => k?.keyType === KmsKeyUsage.GENERATE_VERIFY_MAC).length ?? 0;
+  const kemCount =
+    parsedKeys?.filter((k) => k?.keyType === KmsKeyUsage.ENCAPSULATE_DECAPSULATE).length ?? 0;
   const errorByIndex = new Map(validationErrors.map((err) => [err.index, err.message]));
   const hasErrors = validationErrors.length > 0;
 
@@ -425,6 +438,15 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
   "keyType": "generate-verify-mac",
   "algorithm": "HMAC_SHA_256",
   "keyMaterial": "<base64>",
+  "isExportable": true  // optional, default: true
+}
+
+// Encapsulate/Decapsulate (ML-KEM) key (public key is derived on import)
+{
+  "name": "...",
+  "keyType": "encapsulate-decapsulate",
+  "algorithm": "ML_KEM_768",
+  "privateKey": "<base64-pkcs8-der>",
   "isExportable": true  // optional, default: true
 }`}</pre>
                 <p className="mt-2">
@@ -560,7 +582,7 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
     if (parsedKeys) {
       return {
         title: "Review & Import Keys",
-        description: `${parsedKeys.length} key${parsedKeys.length !== 1 ? "s" : ""} found — ${encryptCount} encrypt/decrypt, ${signCount} sign/verify, ${macCount} generate/verify MAC.`
+        description: `${parsedKeys.length} key${parsedKeys.length !== 1 ? "s" : ""} found: ${encryptCount} encrypt/decrypt, ${signCount} sign/verify, ${macCount} generate/verify MAC, ${kemCount} encapsulate/decapsulate.`
       };
     }
     return {

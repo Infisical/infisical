@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { KmsPqcUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import {
   Badge,
@@ -29,11 +31,17 @@ import {
   Toggle
 } from "@app/components/v3";
 import { useProject, useSubscription } from "@app/context";
-import { formatKmsKeyAlgorithm, keyUsageDefaultOption, kmsKeyUsageOptions } from "@app/helpers/kms";
+import {
+  formatKmsKeyAlgorithm,
+  isPqcKmsAlgorithm,
+  keyUsageDefaultOption,
+  kmsKeyUsageOptions
+} from "@app/helpers/kms";
 import {
   AllowedEncryptionKeyAlgorithms,
   AsymmetricKeyAlgorithm,
   HmacAlgorithm,
+  KemAlgorithm,
   KmsKeyUsage,
   SymmetricKeyAlgorithm,
   TCmek,
@@ -70,6 +78,7 @@ const CmekForm = ({ onComplete, cmek }: FormProps) => {
   const projectId = currentProject.id;
   const isUpdate = !!cmek;
   const { subscription } = useSubscription();
+  const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
 
   const {
     control,
@@ -111,7 +120,11 @@ const CmekForm = ({ onComplete, cmek }: FormProps) => {
           name,
           description,
           keyUsage,
-          algorithm: algorithm as AsymmetricKeyAlgorithm | SymmetricKeyAlgorithm | HmacAlgorithm,
+          algorithm: algorithm as
+            | AsymmetricKeyAlgorithm
+            | SymmetricKeyAlgorithm
+            | HmacAlgorithm
+            | KemAlgorithm,
           isExportable,
           hasDeleteProtection
         });
@@ -125,9 +138,22 @@ const CmekForm = ({ onComplete, cmek }: FormProps) => {
   };
 
   const selectedKeyUsage = watch("keyUsage");
+  const selectedAlgorithm = watch("algorithm");
+  const isSelectedAlgorithmLocked =
+    !isUpdate && isPqcKmsAlgorithm(selectedAlgorithm) && !subscription?.kmsPqc;
 
   return (
-    <form onSubmit={handleSubmit(handleCreateCmek)} className="flex min-h-0 flex-1 flex-col">
+    <form
+      onSubmit={(event) => {
+        if (isSelectedAlgorithmLocked) {
+          event.preventDefault();
+          setIsUpgradeOpen(true);
+          return;
+        }
+        handleSubmit(handleCreateCmek)(event);
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="thin-scrollbar flex-1 space-y-4 overflow-y-auto p-4">
         <Field data-invalid={Boolean(errors.name)}>
           <FieldLabel htmlFor="cmek-name">
@@ -222,25 +248,26 @@ const CmekForm = ({ onComplete, cmek }: FormProps) => {
                                 value as unknown as HmacAlgorithm
                               );
                             }
+                            if (selectedKeyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+                              return Object.values(KemAlgorithm).includes(
+                                value as unknown as KemAlgorithm
+                              );
+                            }
 
                             return false;
                           })
                           // eslint-disable-next-line @typescript-eslint/no-unused-vars
                           .map(([_, value]) => {
-                            const isPqc = value.startsWith("ML_DSA");
-                            const isDisabled = isPqc && !subscription?.kmsPqc;
+                            const isPqc = isPqcKmsAlgorithm(value);
+                            const isEnterpriseLocked = isPqc && !subscription?.kmsPqc;
                             const isLegacyHmac =
                               value === HmacAlgorithm.HMAC_SHA_1 ||
                               value === HmacAlgorithm.HMAC_SHA_224;
                             return (
-                              <SelectItem
-                                value={value}
-                                key={`encryption-algorithm-${value}`}
-                                disabled={isDisabled}
-                              >
+                              <SelectItem value={value} key={`encryption-algorithm-${value}`}>
                                 <div className="flex items-center gap-2">
                                   <span>{formatKmsKeyAlgorithm(value)}</span>
-                                  {isDisabled && <Badge variant="info">Enterprise</Badge>}
+                                  {isEnterpriseLocked && <Badge variant="info">Enterprise</Badge>}
                                   {isLegacyHmac && <Badge variant="warning">Legacy</Badge>}
                                 </div>
                               </SelectItem>
@@ -320,6 +347,12 @@ const CmekForm = ({ onComplete, cmek }: FormProps) => {
           {isUpdate ? "Update" : "Add"} Key
         </Button>
       </SheetFooter>
+      <UpgradeGate
+        paywallKey="kms.pqc-key"
+        isOpen={isUpgradeOpen}
+        onOpenChange={setIsUpgradeOpen}
+        intent={KmsPqcUpgradeIntent}
+      />
     </form>
   );
 };
