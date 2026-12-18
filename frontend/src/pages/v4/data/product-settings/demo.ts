@@ -10,6 +10,7 @@ import {
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, type TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import type {
+  TProjectTemplateLink,
   TProjectTemplateV2,
   TProjectTemplateV2Input,
   TProjectTemplateV2Summary
@@ -423,6 +424,21 @@ const templatesV2 = createFixtureStore<TemplateV2Fixture[]>([
 
 const conflictPending = new Set(["template-v2-mobile-apps"]);
 
+const DEMO_LINKED_PROJECT_ID = "payments-api";
+const DEMO_LINKED_TEMPLATE_ID = "template-v2-production-services";
+
+// payments-api was created from production-services: two of its environments, the deploy reviewer role, a user, a
+// group, an org identity and the ledger-exporter identity the template created are read-only there.
+const demoProjectLink: Omit<TProjectTemplateLink, "templateName"> = {
+  templateId: DEMO_LINKED_TEMPLATE_ID,
+  appliedRevision: 1,
+  appliedAt: at(30),
+  environmentIds: ["payments-api-dev", "payments-api-prod"],
+  roleIds: ["p-deploy-reviewer"],
+  membershipIds: ["pm-priya", "pg-platform", "pi-k8s", "pi-ledger"],
+  identityIds: ["6c1e8f42-b7d3-4a95-8e20-5f3a9d1c7b64"]
+};
+
 const summaryOf = ({
   environments: _environments,
   accessControl: _accessControl,
@@ -621,6 +637,11 @@ export const productSettingsDemo: ProductSettingsAdapter = {
       ...legacy.map(legacySummaryOf).sort((a, b) => a.name.localeCompare(b.name))
     ];
     return ok({ projectTemplates: rows, totalCount: rows.length });
+  },
+  useProjectTemplateLink: (projectId) => {
+    const template = templatesV2.use().find((item) => item.id === DEMO_LINKED_TEMPLATE_ID);
+    if (projectId !== DEMO_LINKED_PROJECT_ID || !template) return ok(null);
+    return ok({ ...demoProjectLink, templateName: template.name });
   },
   useProjectTemplateV2: (templateId) => {
     const found = templatesV2.use().find((item) => item.id === templateId);

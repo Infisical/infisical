@@ -14,6 +14,7 @@ import {
 import {
   useCreateProjectTemplateV2,
   useDeleteProjectTemplateV2,
+  useGetProjectTemplateLink,
   useGetProjectTemplateV2ById,
   useListProjectTemplatesV2,
   useUpdateProjectTemplateV2
@@ -30,6 +31,7 @@ export const productSettingsLive: ProductSettingsAdapter = {
   useDeleteProjectTemplate,
   useProjectTemplatesV2: useListProjectTemplatesV2,
   useProjectTemplateV2: useGetProjectTemplateV2ById,
+  useProjectTemplateLink: useGetProjectTemplateLink,
   useCreateProjectTemplateV2,
   useUpdateProjectTemplateV2,
   useDeleteProjectTemplateV2,

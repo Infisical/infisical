@@ -6,7 +6,7 @@ import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-p
 import { FakeSecretsEnvironmentService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-environment-service";
 import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
-import { TProjectManagementStores } from "../services/dependencies";
+import { TProjectManagementStores, TTemplateManagedResources } from "../services/dependencies";
 import { ProjectMembershipService } from "../services/project-membership/service";
 import { ProjectRoleService } from "../services/project-roles/service";
 import { ProjectManagementService } from "../services/projects/service";
@@ -15,11 +15,13 @@ import { ProjectManagementService } from "../services/projects/service";
 export const buildProjectManagement = ({
   projectRoles = [],
   onProjectAccess,
-  licenseService = new FakeLicenseService()
+  licenseService = new FakeLicenseService(),
+  templateManagedResources = { assertNotManaged: async () => undefined }
 }: {
   projectRoles?: TProjectRoles[];
   onProjectAccess?: TProjectAccessListener;
   licenseService?: FakeLicenseService;
+  templateManagedResources?: TTemplateManagedResources;
 } = {}) => {
   const projects = buildProjects({ projectRoles, onProjectAccess });
   const transactionRunner = new InMemoryTransactionRunner<TProjectManagementStores>(
@@ -40,7 +42,8 @@ export const buildProjectManagement = ({
     transactionRunner,
     projects.projectPermissionService,
     licenseService,
-    secretsPermissionService
+    secretsPermissionService,
+    templateManagedResources
   );
   const organizationsService = new FakeOrganizationsService();
   const secretsEnvironmentService = new FakeSecretsEnvironmentService();
@@ -59,7 +62,8 @@ export const buildProjectManagement = ({
     projects.projectPermissionService,
     licenseService,
     projects.roleService,
-    projects.projectsService
+    projects.projectsService,
+    templateManagedResources
   );
   return {
     ...projects,

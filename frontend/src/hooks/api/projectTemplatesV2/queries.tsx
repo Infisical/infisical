@@ -4,6 +4,7 @@ import { apiRequest } from "@app/config/request";
 
 import {
   TListProjectTemplatesV2DTO,
+  TProjectTemplateLink,
   TListProjectTemplatesV2Response,
   TProjectTemplateV2,
   TProjectTemplateV2Response
@@ -13,7 +14,8 @@ export const projectTemplateV2Keys = {
   all: ["project-template-v2"] as const,
   list: (params: TListProjectTemplatesV2DTO = {}) =>
     [...projectTemplateV2Keys.all, "list", params] as const,
-  byId: (templateId: string) => [...projectTemplateV2Keys.all, "by-id", templateId] as const
+  byId: (templateId: string) => [...projectTemplateV2Keys.all, "by-id", templateId] as const,
+  link: (projectId: string) => [...projectTemplateV2Keys.all, "link", projectId] as const
 };
 
 export const fetchProjectTemplatesV2 = async (params: TListProjectTemplatesV2DTO) => {
@@ -89,5 +91,31 @@ export const useGetProjectTemplateV2ById = (
       return data.projectTemplate;
     },
     ...options
+  });
+};
+
+export const useGetProjectTemplateLink = (
+  projectId: string,
+  options?: Omit<
+    UseQueryOptions<
+      TProjectTemplateLink | null,
+      unknown,
+      TProjectTemplateLink | null,
+      ReturnType<typeof projectTemplateV2Keys.link>
+    >,
+    "queryKey" | "queryFn"
+  >
+) => {
+  return useQuery({
+    queryKey: projectTemplateV2Keys.link(projectId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ templateLink: TProjectTemplateLink | null }>(
+        `/api/v2/projects/${projectId}/template-link`
+      );
+
+      return data.templateLink;
+    },
+    ...options,
+    enabled: Boolean(projectId) && (options?.enabled ?? true)
   });
 };

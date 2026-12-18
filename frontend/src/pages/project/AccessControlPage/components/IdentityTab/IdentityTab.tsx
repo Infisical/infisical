@@ -15,6 +15,7 @@ import { twMerge } from "tailwind-merge";
 import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Badge,
   Blur,
@@ -104,6 +105,7 @@ export const IdentityTab = withProjectPermission(
     const scopeVariant = useScopeVariant();
     const { currentProject, projectId } = useProject();
     const { isSubOrganization, currentOrg } = useOrganization();
+    const { isMembershipManaged, isIdentityManaged, lockMessage } = useProjectTemplateLink();
     const productLabel = getProjectLabel(currentProject?.type);
     const projectsHidden = hidesProjects(currentProject?.type);
 
@@ -381,6 +383,8 @@ export const IdentityTab = withProjectPermission(
                             },
                             roles
                           } = identityMember;
+                          const isManaged =
+                            isMembershipManaged(identityMember.id) || isIdentityManaged(id);
                           return (
                             <TableRow linked key={`st-v3-${id}`}>
                               <TableCell isTruncatable>
@@ -401,6 +405,11 @@ export const IdentityTab = withProjectPermission(
                                 >
                                   {name}
                                 </RowLink>
+                                {isManaged && (
+                                  <span className="ml-2 inline-flex">
+                                    <ManagedBadge message={lockMessage} />
+                                  </span>
+                                )}
                               </TableCell>
                               <TableCell>
                                 <IdentityRoleBadges roles={roles} />
@@ -567,7 +576,7 @@ export const IdentityTab = withProjectPermission(
                                         {(isAllowed) => (
                                           <DropdownMenuItem
                                             variant="danger"
-                                            isDisabled={!isAllowed}
+                                            isDisabled={!isAllowed || isManaged}
                                             onClick={(evt) => {
                                               evt.stopPropagation();
                                               evt.preventDefault();

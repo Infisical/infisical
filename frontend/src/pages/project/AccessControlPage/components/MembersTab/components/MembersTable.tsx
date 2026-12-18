@@ -15,6 +15,7 @@ import {
 import { twMerge } from "tailwind-merge";
 
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Alert,
   AlertDescription,
@@ -110,6 +111,7 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
   const projectsHidden = hidesProjects(currentProject?.type);
   const userId = user?.id || "";
   const projectId = currentProject?.id || "";
+  const { isMembershipManaged, lockMessage } = useProjectTemplateLink();
   const {
     data: projectRoles,
     isPending: isProjectRolesLoading,
@@ -380,6 +382,7 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                       u.firstName || u.lastName ? `${u.firstName} ${u.lastName || ""}` : null;
                     const email = u?.email || inviteEmail;
                     const detailKey = isCertManager ? u.id : membershipId;
+                    const isManaged = isMembershipManaged(membershipId);
 
                     return (
                       <TableRow key={`membership-${membershipId}`} linked>
@@ -405,6 +408,11 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                           >
                             {email}
                           </RowLink>
+                          {isManaged && (
+                            <span className="ml-2 inline-flex">
+                              <ManagedBadge message={lockMessage} />
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
@@ -564,7 +572,7 @@ export const MembersTable = ({ handlePopUpOpen }: Props) => {
                                 {(isAllowed) => (
                                   <DropdownMenuItem
                                     variant="danger"
-                                    isDisabled={!isAllowed}
+                                    isDisabled={!isAllowed || isManaged}
                                     onClick={(evt) => {
                                       evt.preventDefault();
                                       evt.stopPropagation();

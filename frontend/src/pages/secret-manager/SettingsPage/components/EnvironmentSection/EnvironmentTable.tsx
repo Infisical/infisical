@@ -12,6 +12,7 @@ import {
 
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Badge,
   DropdownMenu,
@@ -86,6 +87,7 @@ export const EnvironmentTable = ({
 }: Props) => {
   const { currentProject } = useProject();
   const { subscription } = useSubscription();
+  const { isEnvironmentManaged, lockMessage } = useProjectTemplateLink();
 
   const updateEnvironment = useUpdateWsEnvironment();
   const [pendingAction, setPendingAction] = useState<
@@ -154,106 +156,120 @@ export const EnvironmentTable = ({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {activeEnvironments.map(({ name, slug, id }, pos) => (
-          <TableRow key={id}>
-            <TableCell>{name}</TableCell>
-            <TableCell>{slug}</TableCell>
-            <TableCell>
-              <div className="flex items-center justify-end gap-1">
-                <ProjectPermissionCan
-                  I={ProjectPermissionActions.Edit}
-                  a={ProjectPermissionSub.Environments}
-                >
-                  {(isAllowed) => (
-                    <IconButton
-                      aria-label="Move down"
-                      variant="ghost-muted"
-                      onClick={() =>
-                        handleReorderEnv(id, Math.min(activeEnvironments.length, pos + 2), "down")
-                      }
-                      isPending={pendingAction?.id === id && pendingAction.direction === "down"}
-                      isDisabled={
-                        pos === activeEnvironments.length - 1 || !isAllowed || isMutationPending
-                      }
-                    >
-                      <ArrowDownIcon />
-                    </IconButton>
-                  )}
-                </ProjectPermissionCan>
-                <ProjectPermissionCan
-                  I={ProjectPermissionActions.Edit}
-                  a={ProjectPermissionSub.Environments}
-                >
-                  {(isAllowed) => (
-                    <IconButton
-                      aria-label="Move up"
-                      variant="ghost-muted"
-                      onClick={() => handleReorderEnv(id, Math.max(1, pos), "up")}
-                      isPending={pendingAction?.id === id && pendingAction.direction === "up"}
-                      isDisabled={pos === 0 || !isAllowed || isMutationPending}
-                    >
-                      <ArrowUpIcon />
-                    </IconButton>
-                  )}
-                </ProjectPermissionCan>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <IconButton
-                      aria-label="Environment options"
-                      variant="ghost-muted"
-                      isDisabled={isMutationPending}
-                    >
-                      <Ellipsis />
-                    </IconButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <ProjectPermissionCan
-                      I={ProjectPermissionActions.Edit}
-                      a={ProjectPermissionSub.Environments}
-                    >
-                      {(isAllowed) => (
-                        <Tooltip open={!isMoreEnvironmentsAllowed ? undefined : false}>
-                          <TooltipTrigger asChild>
-                            <DropdownMenuItem
-                              isDisabled={
-                                !isAllowed || !isMoreEnvironmentsAllowed || isMutationPending
-                              }
-                              onClick={() => handlePopUpOpen("updateEnv", { name, slug, id })}
-                            >
-                              <PencilIcon />
-                              Edit environment
-                            </DropdownMenuItem>
-                          </TooltipTrigger>
-                          <TooltipContent side="left">
-                            You have exceeded the number of environments allowed by your plan. To
-                            edit an existing environment, either upgrade your plan or remove at
-                            least {environmentsOverPlanLimit} environment
-                            {environmentsOverPlanLimit === 1 ? "" : "s"}.
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-                    </ProjectPermissionCan>
-                    <ProjectPermissionCan
-                      I={ProjectPermissionActions.Delete}
-                      a={ProjectPermissionSub.Environments}
-                    >
-                      {(isAllowed) => (
-                        <DropdownMenuItem
-                          variant="danger"
-                          isDisabled={!isAllowed || isMutationPending}
-                          onClick={() => handlePopUpOpen("deleteEnv", { name, slug, id })}
-                        >
-                          <Trash2Icon />
-                          Delete environment
-                        </DropdownMenuItem>
-                      )}
-                    </ProjectPermissionCan>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
+        {activeEnvironments.map(({ name, slug, id }, pos) => {
+          const isManaged = isEnvironmentManaged(id);
+          return (
+            <TableRow key={id}>
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  {name}
+                  {isManaged && <ManagedBadge message={lockMessage} />}
+                </div>
+              </TableCell>
+              <TableCell>{slug}</TableCell>
+              <TableCell>
+                <div className="flex items-center justify-end gap-1">
+                  <ProjectPermissionCan
+                    I={ProjectPermissionActions.Edit}
+                    a={ProjectPermissionSub.Environments}
+                  >
+                    {(isAllowed) => (
+                      <IconButton
+                        aria-label="Move down"
+                        variant="ghost-muted"
+                        onClick={() =>
+                          handleReorderEnv(id, Math.min(activeEnvironments.length, pos + 2), "down")
+                        }
+                        isPending={pendingAction?.id === id && pendingAction.direction === "down"}
+                        isDisabled={
+                          pos === activeEnvironments.length - 1 ||
+                          !isAllowed ||
+                          isMutationPending ||
+                          isManaged
+                        }
+                      >
+                        <ArrowDownIcon />
+                      </IconButton>
+                    )}
+                  </ProjectPermissionCan>
+                  <ProjectPermissionCan
+                    I={ProjectPermissionActions.Edit}
+                    a={ProjectPermissionSub.Environments}
+                  >
+                    {(isAllowed) => (
+                      <IconButton
+                        aria-label="Move up"
+                        variant="ghost-muted"
+                        onClick={() => handleReorderEnv(id, Math.max(1, pos), "up")}
+                        isPending={pendingAction?.id === id && pendingAction.direction === "up"}
+                        isDisabled={pos === 0 || !isAllowed || isMutationPending || isManaged}
+                      >
+                        <ArrowUpIcon />
+                      </IconButton>
+                    )}
+                  </ProjectPermissionCan>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        aria-label="Environment options"
+                        variant="ghost-muted"
+                        isDisabled={isMutationPending}
+                      >
+                        <Ellipsis />
+                      </IconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <ProjectPermissionCan
+                        I={ProjectPermissionActions.Edit}
+                        a={ProjectPermissionSub.Environments}
+                      >
+                        {(isAllowed) => (
+                          <Tooltip open={!isMoreEnvironmentsAllowed ? undefined : false}>
+                            <TooltipTrigger asChild>
+                              <DropdownMenuItem
+                                isDisabled={
+                                  !isAllowed ||
+                                  !isMoreEnvironmentsAllowed ||
+                                  isMutationPending ||
+                                  isManaged
+                                }
+                                onClick={() => handlePopUpOpen("updateEnv", { name, slug, id })}
+                              >
+                                <PencilIcon />
+                                Edit environment
+                              </DropdownMenuItem>
+                            </TooltipTrigger>
+                            <TooltipContent side="left">
+                              You have exceeded the number of environments allowed by your plan. To
+                              edit an existing environment, either upgrade your plan or remove at
+                              least {environmentsOverPlanLimit} environment
+                              {environmentsOverPlanLimit === 1 ? "" : "s"}.
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </ProjectPermissionCan>
+                      <ProjectPermissionCan
+                        I={ProjectPermissionActions.Delete}
+                        a={ProjectPermissionSub.Environments}
+                      >
+                        {(isAllowed) => (
+                          <DropdownMenuItem
+                            variant="danger"
+                            isDisabled={!isAllowed || isMutationPending || isManaged}
+                            onClick={() => handlePopUpOpen("deleteEnv", { name, slug, id })}
+                          >
+                            <Trash2Icon />
+                            Delete environment
+                          </DropdownMenuItem>
+                        )}
+                      </ProjectPermissionCan>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </TableCell>
+            </TableRow>
+          );
+        })}
         {deletedEnvironments.map(({ name, slug, id, deleteAfter, softDeletedAt, deletedBy }) => {
           const deleteAfterDate = new Date(deleteAfter);
           const remaining = formatRemainingDuration(deleteAfterDate);

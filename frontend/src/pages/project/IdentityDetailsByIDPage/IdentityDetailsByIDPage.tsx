@@ -19,6 +19,7 @@ import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan, ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Alert,
   AlertDescription,
@@ -104,6 +105,10 @@ const Page = () => {
   const { mutateAsync: revokeAgentVaultMembers } = useRevokeAgentVaultMembers(projectId);
 
   const isProjectIdentity = Boolean(identityMembershipDetails?.identity.projectId);
+  const { isMembershipManaged, isIdentityManaged, lockMessage } = useProjectTemplateLink();
+  const isManaged =
+    isMembershipManaged(identityMembershipDetails?.id) ||
+    isIdentityManaged(identityMembershipDetails?.identity.id);
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
   const isPam = currentProject?.type === ProjectType.PAM;
   const isAgentVault = currentProject?.type === ProjectType.AgentVault;
@@ -251,6 +256,7 @@ const Page = () => {
             }
           >
             <div className="flex items-center gap-2">
+              {isManaged && <ManagedBadge message={lockMessage} />}
               {isProjectIdentity ? (
                 <ProjectIdentityAlertAction
                   identityId={identityMembershipDetails.identity.id}
@@ -327,7 +333,7 @@ const Page = () => {
                     {(isAllowed) => (
                       <DropdownMenuItem
                         variant="danger"
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || isManaged}
                         onClick={() =>
                           isProjectIdentity
                             ? handlePopUpOpen("deleteIdentity")

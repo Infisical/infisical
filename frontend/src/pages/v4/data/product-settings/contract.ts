@@ -16,6 +16,7 @@ import type {
   TDeleteProjectTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TListProjectTemplatesV2Response,
+  TProjectTemplateLink,
   TProjectTemplateV2,
   TUpdateProjectTemplateV2DTO
 } from "@app/hooks/api/projectTemplatesV2";
@@ -62,6 +63,10 @@ export type ProductSettingsAdapter = {
   useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
   useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
   useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
+  useProjectTemplateLink: (
+    projectId: string,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateLink | null>;
   useHoneyTokenConfig: (type: HoneyTokenType) => V4QueryResult<THoneyTokenConfig | null>;
   useUpsertHoneyTokenConfig: V4Mutation<TUpsertHoneyTokenConfigDTO>;
   useTestHoneyTokenConnection: V4Mutation<HoneyTokenType, HoneyTokenConnectionTest>;

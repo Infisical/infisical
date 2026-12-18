@@ -22,6 +22,7 @@ import {
 } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Badge,
   Button,
@@ -129,6 +130,7 @@ export const ProjectRoleList = () => {
 
   const { mutateAsync: deleteRole, isPending: isDeletingRole } = useDeleteProjectRole();
   const defaultRole = findProjectDefaultRole(roles ?? [], currentProject);
+  const { isRoleManaged, lockMessage } = useProjectTemplateLink();
   const { mutateAsync: updateProject } = useUpdateProject();
 
   const handleSetRoleAsDefault = async (defaultMembershipRoleSlug: string) => {
@@ -371,6 +373,8 @@ export const ProjectRoleList = () => {
                       slug as ProjectMembershipRole
                     );
                     const isDefaultProjectRole = defaultRole?.id === id;
+                    const isManaged = isRoleManaged(id);
+                    const isReadOnly = isNonMutatable || isManaged;
 
                     const roleLink =
                       getInstancePinningLink(currentOrg.id, currentProject, `roles/${slug}`) ??
@@ -388,6 +392,7 @@ export const ProjectRoleList = () => {
                         <TableCell isTruncatable>
                           <div className="flex gap-x-1.5">
                             <RowLink {...roleLink}>{name}</RowLink>
+                            {isManaged && <ManagedBadge message={lockMessage} />}
                             {isDefaultProjectRole && (
                               <Tooltip>
                                 <TooltipTrigger asChild data-row-interactive>
@@ -437,8 +442,8 @@ export const ProjectRoleList = () => {
                                 {(isAllowed) => (
                                   <DropdownMenuItem asChild isDisabled={!isAllowed}>
                                     <Link {...roleLink}>
-                                      {isNonMutatable ? <EyeIcon /> : <PencilIcon />}
-                                      {`${isNonMutatable ? "View" : "Edit"} Role`}
+                                      {isReadOnly ? <EyeIcon /> : <PencilIcon />}
+                                      {`${isReadOnly ? "View" : "Edit"} Role`}
                                     </Link>
                                   </DropdownMenuItem>
                                 )}
@@ -489,7 +494,9 @@ export const ProjectRoleList = () => {
                                               event.stopPropagation();
                                               handlePopUpOpen("deleteRole", role);
                                             }}
-                                            isDisabled={!isAllowed || isDefaultProjectRole}
+                                            isDisabled={
+                                              !isAllowed || isDefaultProjectRole || isManaged
+                                            }
                                           >
                                             <TrashIcon />
                                             Delete Role
@@ -498,7 +505,12 @@ export const ProjectRoleList = () => {
                                       </ProjectPermissionCan>
                                     </div>
                                   </TooltipTrigger>
-                                  {isDefaultProjectRole && (
+                                  {isManaged && (
+                                    <TooltipContent side="left" className="max-w-xs">
+                                      {lockMessage}
+                                    </TooltipContent>
+                                  )}
+                                  {!isManaged && isDefaultProjectRole && (
                                     <TooltipContent side="left">
                                       Cannot delete the project&apos;s default role. Set a different
                                       default role to allow deletion.

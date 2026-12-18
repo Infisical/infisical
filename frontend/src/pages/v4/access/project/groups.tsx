@@ -21,6 +21,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import type { TGroupMembership } from "@app/hooks/api/groups/types";
 
+import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -33,6 +34,8 @@ import { GroupRoles } from "./group-roles";
 import { accessLabel, accessNoun } from "./product";
 import { useProjectScope } from "./scope";
 
+import accessStyles from "../access.module.css";
+
 export const ProjectGroupsTab = () => {
   const go = useGo();
   const scope = useProjectScope();
@@ -40,6 +43,9 @@ export const ProjectGroupsTab = () => {
   const { permission } = useProjectPermission(projectId);
   const groups = useV4Adapter("access").useProjectGroups(projectId, scope.projectType);
   const gates = useProjectPlanGates();
+  const managed = useTemplateManaged(projectId);
+  const lockReasonOf = (row: TGroupMembership) =>
+    managed.isMembership(row.id) ? managed.reason : undefined;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TGroupMembership>();
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Groups);
@@ -65,6 +71,11 @@ export const ProjectGroupsTab = () => {
       render: (row) => (
         <RowLink link={go.link(accessLinks.projectGroup(scope, row.group.id))}>
           {row.group.name}
+          {managed.isMembership(row.id) && (
+            <span className={accessStyles.linkBadges}>
+              <ManagedBadge />
+            </span>
+          )}
         </RowLink>
       )
     },
@@ -77,6 +88,7 @@ export const ProjectGroupsTab = () => {
           groupId={row.group.id}
           groupName={row.group.name}
           roles={row.roles}
+          lockReason={lockReasonOf(row)}
         />
       )
     },
@@ -91,7 +103,7 @@ export const ProjectGroupsTab = () => {
     renderMenu: (group) => (
       <DropdownMenuItem
         variant="destructive"
-        disabledReason={canDelete ? undefined : RESTRICTED}
+        disabledReason={lockReasonOf(group) ?? (canDelete ? undefined : RESTRICTED)}
         onSelect={() => setRemoving(group)}
       >
         <Icon icon={UserRoundXIcon} />

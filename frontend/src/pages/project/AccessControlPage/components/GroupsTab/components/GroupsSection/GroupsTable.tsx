@@ -4,6 +4,7 @@ import { ChevronDownIcon, MoreHorizontalIcon, SearchIcon, UserRoundXIcon } from 
 import { twMerge } from "tailwind-merge";
 
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +68,7 @@ enum GroupsOrderBy {
 
 export const GroupTable = ({ handlePopUpOpen }: Props) => {
   const { currentOrg } = useOrganization();
+  const { isMembershipManaged, lockMessage } = useProjectTemplateLink();
   const { currentProject } = useProject();
   const productLabel = getProjectLabel(currentProject?.type);
   const projectsHidden = hidesProjects(currentProject?.type);
@@ -198,9 +200,15 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                 ))}
               {!isPending &&
                 filteredGroupMembershipsPage.map(
-                  ({ group: { id, name, orgId: groupOrgId }, roles, createdAt }) => {
+                  ({
+                    id: membershipId,
+                    group: { id, name, orgId: groupOrgId },
+                    roles,
+                    createdAt
+                  }) => {
                     const isLinkedGroup =
                       groupOrgId != null && currentOrg != null && groupOrgId !== currentOrg.id;
+                    const isManaged = isMembershipManaged(membershipId);
                     return (
                       <TableRow linked key={`st-v3-${id}`}>
                         <TableCell isTruncatable>
@@ -221,6 +229,11 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                           >
                             {name}
                           </RowLink>
+                          {isManaged && (
+                            <span className="ml-2 inline-flex">
+                              <ManagedBadge message={lockMessage} />
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <ProjectPermissionCan
@@ -230,7 +243,7 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                             {(isAllowed) => (
                               <GroupRoles
                                 roles={roles}
-                                disableEdit={!isAllowed || isLinkedGroup}
+                                disableEdit={!isAllowed || isLinkedGroup || isManaged}
                                 groupId={id}
                                 groupName={name}
                               />
@@ -259,7 +272,7 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                                   {(isAllowed) => (
                                     <DropdownMenuItem
                                       variant="danger"
-                                      isDisabled={!isAllowed}
+                                      isDisabled={!isAllowed || isManaged}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handlePopUpOpen("deleteGroup", {

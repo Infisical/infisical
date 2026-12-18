@@ -132,3 +132,16 @@ export type TUpdateProjectTemplateV2DTO = {
 export type TDeleteProjectTemplateV2DTO = {
   templateId: string;
 };
+
+// What a project's template manages is read-only in the project; null when the project isn't linked to a template.
+export type TProjectTemplateLink = {
+  templateId: string;
+  templateName: string;
+  appliedRevision: number | null;
+  appliedAt: string;
+  environmentIds: string[];
+  roleIds: string[];
+  // Includes the memberships of the machine identities the template created.
+  membershipIds: string[];
+  identityIds: string[];
+};

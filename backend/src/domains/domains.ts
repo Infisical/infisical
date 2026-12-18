@@ -44,7 +44,8 @@ import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import {
   ProjectManagementModule,
   ProjectMemberRules,
-  ProjectProductPolicy
+  ProjectProductPolicy,
+  TTemplateManagedResources
 } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
@@ -121,6 +122,8 @@ export type TDomainDeps = {
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
   onProjectAccess?: TProjectAccessListener;
+  // Refuses changes to what a project's template created; built from the legacy template tables.
+  templateManagedResources: TTemplateManagedResources;
 };
 
 const kmsCoreEnv = (envConfig: TKmsCoreEnvConfig) => ({
@@ -582,6 +585,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     gatewayRoutingService: gatewayEe.gatewayRoutingService,
     gatewayAttachService: gatewayEe.gatewayAttachService,
     ldapClient: userFederationEe.ldapClient,
+    templateManagedIdentities: deps.templateManagedResources,
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
       maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,
@@ -697,7 +701,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     secretsPermissionService: secrets.secretsPermissionService,
     keyStore: deps.keyStore,
     identityService: machineIdentities.identityService,
-    usageMeteringService: license.usageMeteringService
+    usageMeteringService: license.usageMeteringService,
+    templateManagedResources: deps.templateManagedResources
   });
   const projectManagementEe = new ProjectManagementEeModule({
     db: deps.db,

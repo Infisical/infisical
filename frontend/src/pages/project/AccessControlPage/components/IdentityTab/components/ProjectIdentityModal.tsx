@@ -38,9 +38,11 @@ export type FormData = z.infer<typeof schema>;
 type ContentProps = {
   onClose: () => void;
   identity: TProjectIdentity;
+  // A project template's identity: its name and delete protection come from the template.
+  lockMessage?: string;
 };
 
-export const ProjectIdentityModal = ({ onClose, identity }: ContentProps) => {
+export const ProjectIdentityModal = ({ onClose, identity, lockMessage }: ContentProps) => {
   const { currentProject } = useProject();
   let accentVariant: "av" | "ss" | "project" = "project";
   if (currentProject.type === ProjectType.AgentVault) accentVariant = "av";
@@ -107,7 +109,9 @@ export const ProjectIdentityModal = ({ onClose, identity }: ContentProps) => {
                 isError={Boolean(error)}
                 autoComplete="off"
                 name="project-identity-name"
+                disabled={Boolean(lockMessage)}
               />
+              {lockMessage && <FieldDescription>{lockMessage}</FieldDescription>}
             </FieldContent>
             {error && <FieldError>{error.message}</FieldError>}
           </Field>
@@ -123,6 +127,7 @@ export const ProjectIdentityModal = ({ onClose, identity }: ContentProps) => {
               variant={accentVariant}
               checked={value}
               onCheckedChange={onChange}
+              disabled={Boolean(lockMessage)}
             />
             <FieldContent>
               <Label htmlFor="delete-protection-enabled">Delete Protection</Label>

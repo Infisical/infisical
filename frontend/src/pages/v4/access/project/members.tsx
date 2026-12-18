@@ -25,6 +25,7 @@ import {
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
+import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
@@ -69,6 +70,7 @@ export const ProjectMembersTab = () => {
     roleFilter.length ? roleFilter : undefined
   );
   const removeUsers = access.useRemoveProjectUsers();
+  const managed = useTemplateManaged(projectId);
 
   const canCreate = permission.can(
     ProjectPermissionMemberActions.Create,
@@ -125,9 +127,10 @@ export const ProjectMembersTab = () => {
           )}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
-          {member.user.isOrgMembershipPending && (
+          {(member.user.isOrgMembershipPending || managed.isMembership(member.id)) && (
             <span className={accessStyles.linkBadges}>
-              <Badge>Pending</Badge>
+              {member.user.isOrgMembershipPending && <Badge>Pending</Badge>}
+              {managed.isMembership(member.id) && <ManagedBadge />}
             </span>
           )}
         </RowLink>
@@ -165,7 +168,10 @@ export const ProjectMembersTab = () => {
         )}
         <DropdownMenuItem
           variant="destructive"
-          disabledReason={canDelete ? undefined : RESTRICTED}
+          disabledReason={
+            (managed.isMembership(member.id) && managed.reason) ||
+            (canDelete ? undefined : RESTRICTED)
+          }
           onSelect={() => setRemoving(member)}
         >
           <Icon icon={UserXIcon} />

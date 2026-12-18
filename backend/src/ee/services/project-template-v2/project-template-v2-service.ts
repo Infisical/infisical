@@ -15,6 +15,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { getPredefinedProjectRoles, ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -30,14 +31,17 @@ import {
 import { DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS, resolveProjectTemplateV2 } from "./project-template-v2-fns";
 import {
   ProjectTemplateV2LinkStatus,
+  ProjectTemplateV2ResourceType,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
   TGetProjectTemplateV2DTO,
   TGetProjectTemplateV2ForProjectDTO,
+  TGetProjectTemplateV2LinkDTO,
   TLinkProjectToTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TProjectTemplateV2Definition,
   TProjectTemplateV2Input,
+  TProjectTemplateV2Link,
   TProjectTemplateV2Summary,
   TProjectTemplateV2View,
   TUpdateProjectTemplateV2DTO
@@ -106,6 +110,7 @@ type TProjectTemplateV2ServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
   orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "primaryNode">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
 };
 
 export type TProjectTemplateV2ServiceFactory = ReturnType<typeof projectTemplateV2ServiceFactory>;
@@ -116,7 +121,8 @@ export const projectTemplateV2ServiceFactory = ({
   projectTemplateV2DAL,
   groupDAL,
   orgDAL,
-  machineIdentityService
+  machineIdentityService,
+  projectPermissionService
 }: TProjectTemplateV2ServiceFactoryDep) => {
   const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update" | "use") => {
     const plan = await licenseService.getPlan(actor.org.id);
@@ -536,16 +542,71 @@ export const projectTemplateV2ServiceFactory = ({
 
   // Records what a project created from a template got from it, so a later apply can find each item's resource.
   const linkProjectToTemplate = async (
-    { templateId, revision, projectId, resources }: TLinkProjectToTemplateV2DTO,
+    { templateId, revision, projectId, resources, members }: TLinkProjectToTemplateV2DTO,
     tx: Knex
-  ) =>
-    projectTemplateV2DAL.createProjectLink(
-      { templateId, projectId, status: ProjectTemplateV2LinkStatus.Applied, appliedRevision: revision, resources },
+  ) => {
+    const memberships = members.length ? await projectTemplateV2DAL.findProjectMemberships(projectId, tx) : [];
+    const membershipIdOf = ({ userId, groupId, identityId }: TLinkProjectToTemplateV2DTO["members"][number]) =>
+      memberships.find(
+        (membership) =>
+          (userId && membership.actorUserId === userId) ||
+          (groupId && membership.actorGroupId === groupId) ||
+          (identityId && membership.actorIdentityId === identityId)
+      )?.id;
+    const membershipResources = members.flatMap((member) => {
+      const resourceId = membershipIdOf(member);
+      return resourceId
+        ? [
+            {
+              resourceType: ProjectTemplateV2ResourceType.Membership,
+              resourceId,
+              templateItemId: member.templateItemId
+            }
+          ]
+        : [];
+    });
+
+    return projectTemplateV2DAL.createProjectLink(
+      {
+        templateId,
+        projectId,
+        status: ProjectTemplateV2LinkStatus.Applied,
+        appliedRevision: revision,
+        resources: [...resources, ...membershipResources]
+      },
       tx
     );
+  };
+
+  // Any project member may read it: it only says which of the project's resources are read-only.
+  const getProjectTemplateLink = async ({
+    actor,
+    projectId
+  }: TGetProjectTemplateV2LinkDTO): Promise<TProjectTemplateV2Link | null> => {
+    await projectPermissionService.getProjectPermission({ actor, projectId });
+
+    const link = await projectTemplateV2DAL.findProjectLink(projectId);
+    if (!link) return null;
+
+    const [resources, identityMembershipIds] = await Promise.all([
+      projectTemplateV2DAL.findProjectResourceLinks(projectId),
+      projectTemplateV2DAL.findIdentityLinkedMembershipIds(projectId)
+    ]);
+    const idsOf = (type: ProjectTemplateV2ResourceType) =>
+      resources.filter((resource) => resource.resourceType === type).map((resource) => resource.resourceId);
+
+    return {
+      ...link,
+      environmentIds: idsOf(ProjectTemplateV2ResourceType.Environment),
+      roleIds: idsOf(ProjectTemplateV2ResourceType.Role),
+      membershipIds: [...idsOf(ProjectTemplateV2ResourceType.Membership), ...identityMembershipIds],
+      identityIds: idsOf(ProjectTemplateV2ResourceType.Identity)
+    };
+  };
 
   return {
     getTemplateForProject,
+    getProjectTemplateLink,
     linkProjectToTemplate,
     listTemplates,
     getTemplateById,

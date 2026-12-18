@@ -85,6 +85,7 @@ import {
   TTokenAuthService,
   TTokenUsesCache,
   TTrustedIpCache,
+  TTemplateManagedIdentities,
   TTrustedIpsReaders,
   TUniversalAuthService
 } from "./services/dependencies";
@@ -186,6 +187,7 @@ export type {
   TOidcAuthService,
   TSpiffeAuthService,
   TTlsCertAuthService,
+  TTemplateManagedIdentities,
   TTokenAuthService,
   TUniversalAuthService,
   TValidatedAccessToken,
@@ -257,6 +259,7 @@ export type TMachineIdentitiesDeps = {
   gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   // Binds to an identity's LDAP server, filled by User Federation's LDAP client.
   ldapClient: TIdentityLdapClient;
+  templateManagedIdentities: TTemplateManagedIdentities;
   config: TMachineIdentitiesConfig;
 };
 
@@ -390,7 +393,8 @@ export class MachineIdentitiesModule {
       projectMemberPolicy: this.dependents.projectMemberPolicy,
       projectsService: deps.projectsService,
       roleService: deps.roleService,
-      licenseService: deps.licenseService
+      licenseService: deps.licenseService,
+      templateManagedIdentities: deps.templateManagedIdentities
     });
 
     this.identityLoginService = new IdentityLoginService({

@@ -6,6 +6,8 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
+import { ProjectTemplateV2ResourceType } from "./project-template-v2-types";
+
 export type TProjectTemplateV2DALFactory = ReturnType<typeof projectTemplateV2DALFactory>;
 
 // v1 and v2 templates share project_templates. v1 rows belong to the Project Management domain's ProjectTemplateStore;
@@ -278,6 +280,107 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // The project's own memberships, to link the ones a template created.
+  const findProjectMemberships = async (projectId: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.Membership)
+        .where({ scope: AccessScope.Project, scopeProjectId: projectId })
+        .select("id", "actorUserId", "actorGroupId", "actorIdentityId")) as {
+        id: string;
+        actorUserId: string | null;
+        actorGroupId: string | null;
+        actorIdentityId: string | null;
+      }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project memberships" });
+    }
+  };
+
+  // Reads the primary: a resource created with the project must be read-only from the first request after it.
+  const findProjectLink = async (projectId: string) => {
+    try {
+      return (await db
+        .primaryNode()(TableName.ProjectTemplateV2ProjectLink)
+        .join(
+          TableName.ProjectTemplates,
+          `${TableName.ProjectTemplates}.id`,
+          `${TableName.ProjectTemplateV2ProjectLink}.templateId`
+        )
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, projectId)
+        .select(
+          db.ref("templateId").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("appliedRevision").withSchema(TableName.ProjectTemplateV2ProjectLink),
+          db.ref("updatedAt").withSchema(TableName.ProjectTemplateV2ProjectLink).as("appliedAt"),
+          db.ref("name").withSchema(TableName.ProjectTemplates).as("templateName")
+        )
+        .first()) as
+        | { templateId: string; appliedRevision: number | null; appliedAt: Date; templateName: string }
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project template v2 link" });
+    }
+  };
+
+  const findProjectResourceLinks = async (projectId: string) => {
+    try {
+      return (await db
+        .primaryNode()(TableName.ProjectTemplateV2ResourceLink)
+        .where({ projectId })
+        .select("resourceType", "resourceId")) as { resourceType: string; resourceId: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project template v2 resource links" });
+    }
+  };
+
+  // A project-managed identity's own membership is managed with the identity, so it counts too.
+  const findIdentityLinkedMembershipIds = async (projectId: string, membershipIds?: string[]) => {
+    try {
+      const rows = await db
+        .primaryNode()(TableName.Membership)
+        .join(TableName.ProjectTemplateV2ResourceLink, (join) => {
+          void join
+            .on(`${TableName.ProjectTemplateV2ResourceLink}.resourceId`, `${TableName.Membership}.actorIdentityId`)
+            .andOn(`${TableName.ProjectTemplateV2ResourceLink}.projectId`, `${TableName.Membership}.scopeProjectId`);
+        })
+        .where(`${TableName.ProjectTemplateV2ResourceLink}.resourceType`, ProjectTemplateV2ResourceType.Identity)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where((qb) => {
+          if (membershipIds) void qb.whereIn(`${TableName.Membership}.id`, membershipIds);
+        })
+        .select(db.ref("id").withSchema(TableName.Membership));
+      return (rows as { id: string }[]).map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find identity-linked project memberships" });
+    }
+  };
+
+  const findManagedResourceIds = async ({
+    projectId,
+    resourceType,
+    resourceIds
+  }: {
+    projectId: string;
+    resourceType: ProjectTemplateV2ResourceType;
+    resourceIds: string[];
+  }) => {
+    if (!resourceIds.length) return [];
+    try {
+      const linked = (await db
+        .primaryNode()(TableName.ProjectTemplateV2ResourceLink)
+        .where({ projectId, resourceType })
+        .whereIn("resourceId", resourceIds)
+        .select("resourceId")) as { resourceId: string }[];
+      const ids = linked.map((row) => row.resourceId);
+      if (resourceType === ProjectTemplateV2ResourceType.Membership)
+        ids.push(...(await findIdentityLinkedMembershipIds(projectId, resourceIds)));
+      return ids;
+    } catch (error) {
+      if (error instanceof DatabaseError) throw error;
+      throw new DatabaseError({ error, name: "Find template-managed project resources" });
+    }
+  };
+
   const createProjectLink = async (
     {
       templateId,
@@ -306,6 +409,11 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   };
 
   return {
+    findProjectMemberships,
+    findProjectLink,
+    findProjectResourceLinks,
+    findIdentityLinkedMembershipIds,
+    findManagedResourceIds,
     transaction,
     create,
     deleteById,

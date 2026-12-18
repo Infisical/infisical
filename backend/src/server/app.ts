@@ -16,6 +16,8 @@ import { Cluster, Redis } from "ioredis";
 import { Knex } from "knex";
 
 import { createDomains } from "@app/domains/domains";
+import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
+import { projectTemplateV2ManagedResourcesFactory } from "@app/ee/services/project-template-v2/project-template-v2-managed-resources";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig, IS_PACKAGED, TEnvConfig } from "@app/lib/config/env";
 import { cronJobFactory } from "@app/lib/cron/cron-job";
@@ -195,7 +197,10 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       queueService: queue,
       cronJob,
       envConfig,
-      onProjectAccess: recordProjectAccess
+      onProjectAccess: recordProjectAccess,
+      templateManagedResources: projectTemplateV2ManagedResourcesFactory({
+        projectTemplateV2DAL: projectTemplateV2DALFactory(db)
+      })
     });
     domains.license.start();
     domains.userAccounts.start();

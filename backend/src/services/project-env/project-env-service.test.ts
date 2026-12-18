@@ -72,6 +72,7 @@ const createService = ({
     countByEnvId: vi.fn().mockResolvedValue(restore.rotationsInEnv ?? 0),
     countByProject: vi.fn().mockResolvedValue(restore.projectRotations ?? 0)
   };
+  const projectTemplateV2ManagedResources = { assertNotManaged: vi.fn().mockResolvedValue(undefined) };
   const secretImportDAL = {
     findFolderPastLimitOnSourceRestore: vi.fn().mockResolvedValue(restore.importPastLimit)
   };
@@ -94,14 +95,23 @@ const createService = ({
       waitTillReady: vi.fn(),
       deleteItem: vi.fn()
     } as never,
-    approvalPolicySecretEnvironmentDAL: { findPolicyByEnvId: vi.fn() } as never
+    approvalPolicySecretEnvironmentDAL: { findPolicyByEnvId: vi.fn() } as never,
+    projectTemplateV2ManagedResources
   });
 
   const createEnvironment = () =>
     service.createEnvironment({ projectId: PROJECT_ID, actor, name: "Staging", slug: "staging" });
   const restoreEnvironment = () => service.restoreEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID });
 
-  return { createEnvironment, restoreEnvironment, projectEnvDAL, webhookDAL, secretImportDAL };
+  return {
+    service,
+    createEnvironment,
+    restoreEnvironment,
+    projectEnvDAL,
+    webhookDAL,
+    secretImportDAL,
+    projectTemplateV2ManagedResources
+  };
 };
 
 describe("createEnvironment plan limit", () => {
@@ -195,5 +205,47 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
     // Assert
     expect(webhookDAL.countByEnvId).not.toHaveBeenCalled();
     expect(projectEnvDAL.restoreById).toHaveBeenCalledOnce();
+  });
+});
+
+describe("environments a project template manages", () => {
+  const MANAGED_ENV = { id: "managed-env", projectId: PROJECT_ID, name: "Production", slug: "prod", position: 1 };
+  const refusal = new Error("managed by the project template");
+
+  test("refuses to delete one, before touching it", async () => {
+    const { service, projectEnvDAL, projectTemplateV2ManagedResources } = createService();
+    projectTemplateV2ManagedResources.assertNotManaged.mockRejectedValueOnce(refusal);
+
+    const result = service.deleteEnvironment({ projectId: PROJECT_ID, actor, id: MANAGED_ENV.id });
+
+    await expect(result).rejects.toBe(refusal);
+    expect(projectTemplateV2ManagedResources.assertNotManaged).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      resourceType: "environment",
+      resourceIds: [MANAGED_ENV.id]
+    });
+    expect(projectEnvDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("refuses to rename one", async () => {
+    const { service, projectEnvDAL, projectTemplateV2ManagedResources } = createService();
+    projectEnvDAL.findOne.mockResolvedValueOnce(MANAGED_ENV);
+    projectTemplateV2ManagedResources.assertNotManaged.mockRejectedValueOnce(refusal);
+
+    const result = service.updateEnvironment({ projectId: PROJECT_ID, actor, id: MANAGED_ENV.id, name: "Prod" });
+
+    await expect(result).rejects.toBe(refusal);
+    expect(projectEnvDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("skips the check when an update changes nothing", async () => {
+    const { service, projectEnvDAL, projectTemplateV2ManagedResources } = createService();
+    projectEnvDAL.findOne.mockResolvedValueOnce(MANAGED_ENV);
+
+    await service
+      .updateEnvironment({ projectId: PROJECT_ID, actor, id: MANAGED_ENV.id, name: "Production", position: 1 })
+      .catch(() => undefined);
+
+    expect(projectTemplateV2ManagedResources.assertNotManaged).not.toHaveBeenCalled();
   });
 });

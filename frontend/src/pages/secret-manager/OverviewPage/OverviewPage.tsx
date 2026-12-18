@@ -67,6 +67,7 @@ import {
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   AgentProxyMovedModal,
   DeleteProxiedServiceModal,
@@ -1364,6 +1365,7 @@ const OverviewPageContent = () => {
   const { mutate: updateSecretImport } = useUpdateSecretImport();
   const { mutateAsync: deleteWsEnvironment, isPending: isDeleteEnvironmentPending } =
     useDeleteWsEnvironment();
+  const { isEnvironmentManaged, lockMessage } = useProjectTemplateLink();
   const { mutateAsync: checkSecretRotationCredentials } = useCheckSecretRotationV2Credentials();
 
   useEffect(() => {
@@ -4880,11 +4882,15 @@ const OverviewPageContent = () => {
                                     a={ProjectPermissionSub.Environments}
                                   >
                                     {(isAllowed) => (
-                                      <Tooltip open={!isAllowed ? undefined : false}>
+                                      <Tooltip
+                                        open={
+                                          !isAllowed || isEnvironmentManaged(id) ? undefined : false
+                                        }
+                                      >
                                         <TooltipTrigger className="block w-full">
                                           <DropdownMenuItem
                                             variant="danger"
-                                            isDisabled={!isAllowed}
+                                            isDisabled={!isAllowed || isEnvironmentManaged(id)}
                                             onClick={() =>
                                               handlePopUpOpen("deleteEnv", {
                                                 name,
@@ -4897,8 +4903,10 @@ const OverviewPageContent = () => {
                                             Delete Environment
                                           </DropdownMenuItem>
                                         </TooltipTrigger>
-                                        <TooltipContent side="left">
-                                          Access Restricted
+                                        <TooltipContent side="left" className="max-w-xs">
+                                          {isAllowed && isEnvironmentManaged(id)
+                                            ? lockMessage
+                                            : "Access Restricted"}
                                         </TooltipContent>
                                       </Tooltip>
                                     )}

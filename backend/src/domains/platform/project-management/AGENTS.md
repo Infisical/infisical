@@ -81,7 +81,12 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `project_templates` also holds v2 templates (`version = 2`), which legacy `ee/services/project-template-v2` reads
   and writes until it moves into this domain: keep every `ProjectTemplateStore` read and write filtered to
   `version = 1` so the v1 API never returns or changes a v2 template, but check names (`isNameTaken`) and the plan's
-  template cap across both versions, since they are listed together and share the cap. The
+  template cap across both versions, since they are listed together and share the cap. What a v2 template created in
+  a project (environments, custom roles, memberships, project-managed identities) is read-only there for every
+  actor: `projectRoleService`, `authorizeUpdate` / `authorizeRemoval` / `authorizeRemovals`, Machine Identities'
+  `ProjectIdentityService` and legacy `project-env-service` call `TTemplateManagedResources.assertNotManaged` before
+  changing one. A new path that changes or removes one of these from a project calls it too; cascades (a member
+  leaving, org removal, project delete) and the org admin grant deliberately don't. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,

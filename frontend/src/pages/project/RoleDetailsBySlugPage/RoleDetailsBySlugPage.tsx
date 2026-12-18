@@ -5,6 +5,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   InfoIcon,
+  LockIcon,
   PencilIcon,
   TrashIcon
 } from "lucide-react";
@@ -12,6 +13,7 @@ import {
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Alert,
   AlertDescription,
@@ -95,6 +97,8 @@ const Page = () => {
     (data?.slug ?? "") as ProjectMembershipRole
   );
   const canEditRole = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Role);
+  const { isRoleManaged, lockMessage } = useProjectTemplateLink();
+  const isManaged = isRoleManaged(data?.id);
 
   return (
     <div className="mx-auto flex flex-col justify-between text-foreground">
@@ -168,7 +172,7 @@ const Page = () => {
                             roleSlug
                           })
                         }
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || isManaged}
                       >
                         <PencilIcon />
                         Edit Role
@@ -199,7 +203,7 @@ const Page = () => {
                       <DropdownMenuItem
                         variant="danger"
                         onClick={() => handlePopUpOpen("deleteRole")}
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || isManaged}
                       >
                         <TrashIcon />
                         Delete Role
@@ -211,6 +215,13 @@ const Page = () => {
             )}
           </PageHeader>
           <div className="flex flex-col gap-4">
+            {isManaged && (
+              <Alert variant="info">
+                <LockIcon />
+                <AlertTitle>Managed role</AlertTitle>
+                <AlertDescription>{lockMessage}</AlertDescription>
+              </Alert>
+            )}
             {isCertManager && isCustomRole && (
               <Alert variant="info">
                 <InfoIcon />
@@ -225,7 +236,7 @@ const Page = () => {
             )}
             <RolePermissionsSection
               roleSlug={roleSlug}
-              isDisabled={!isCustomRole || !canEditRole}
+              isDisabled={!isCustomRole || !canEditRole || isManaged}
             />
           </div>
         </div>

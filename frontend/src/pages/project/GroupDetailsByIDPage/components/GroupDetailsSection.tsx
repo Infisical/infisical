@@ -3,6 +3,7 @@ import { CheckIcon, ClipboardListIcon } from "lucide-react";
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Card,
   CardContent,
@@ -32,6 +33,7 @@ export const GroupDetailsSection = ({ groupMembership }: Props) => {
   const { group } = groupMembership;
   const { currentProject } = useProject();
   const projectLabel = getProjectLabel(currentProject?.type);
+  const { isMembershipManaged } = useProjectTemplateLink();
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_, isCopyingId, setCopyTextId] = useTimedReset<string>({
@@ -84,7 +86,7 @@ export const GroupDetailsSection = ({ groupMembership }: Props) => {
                     roles={groupMembership.roles}
                     groupId={groupMembership.group.id}
                     groupName={groupMembership.group.name}
-                    disableEdit={!isAllowed}
+                    disableEdit={!isAllowed || isMembershipManaged(groupMembership.id)}
                   />
                 )}
               </ProjectPermissionCan>

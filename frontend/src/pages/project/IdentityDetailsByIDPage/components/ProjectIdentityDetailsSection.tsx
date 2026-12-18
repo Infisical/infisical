@@ -4,6 +4,7 @@ import { BanIcon, CheckIcon, ClipboardListIcon, PencilIcon, VaultIcon } from "lu
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Badge,
   ButtonGroup,
@@ -77,6 +78,7 @@ export const ProjectIdentityDetailsSection = ({
   });
 
   const { popUp, handlePopUpToggle, handlePopUpOpen } = usePopUp(["editIdentity"] as const);
+  const { isIdentityManaged, lockMessage } = useProjectTemplateLink();
 
   return (
     <>
@@ -240,6 +242,7 @@ export const ProjectIdentityDetailsSection = ({
           <ProjectIdentityModal
             identity={identity}
             onClose={() => handlePopUpToggle("editIdentity", false)}
+            lockMessage={isIdentityManaged(identity.id) ? lockMessage : undefined}
           />
         </DialogContent>
       </Dialog>

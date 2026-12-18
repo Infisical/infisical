@@ -5,6 +5,7 @@ import { ClockAlertIcon, ClockIcon, EllipsisIcon, PencilIcon } from "lucide-reac
 
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Badge,
   Button,
@@ -95,16 +96,21 @@ export const IdentityRoleDetailsSection = ({
     [permission]
   );
 
+  const { isMembershipManaged, isIdentityManaged } = useProjectTemplateLink();
+  const isManaged =
+    isMembershipManaged(identityMembershipDetails?.id) ||
+    isIdentityManaged(identityMembershipDetails?.identity?.id);
+
   const canModifyIdentityRoles = useMemo(() => {
     const targetIdentityId = identityMembershipDetails?.identity?.id;
-    if (!targetIdentityId) return false;
+    if (!targetIdentityId || isManaged) return false;
 
     return canModifyByGrantConditions({
       targetValue: targetIdentityId,
       allowed: assignRoleConditions?.identityIds,
       forbidden: assignRoleConditions?.forbiddenIdentityIds
     });
-  }, [assignRoleConditions, identityMembershipDetails?.identity?.id]);
+  }, [assignRoleConditions, identityMembershipDetails?.identity?.id, isManaged]);
 
   const handleRoleDelete = async () => {
     const { id } = popUp.deleteRole.data as TProjectRole;

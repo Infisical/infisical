@@ -9,6 +9,7 @@ import {
 } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import { PermissionDeniedBanner, ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedByTemplateBanner } from "@app/components/projects/ManagedByTemplate";
 import {
   Alert,
   AlertDescription,
@@ -197,6 +198,7 @@ export const EnvironmentSection = () => {
         </CardAction>
       </CardHeader>
       <CardContent>
+        <ManagedByTemplateBanner className="mb-4" />
         {permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Environments) ? (
           <EnvironmentTable
             handlePopUpOpen={handlePopUpOpen}

@@ -4,6 +4,7 @@ import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Button,
   ConfirmationAlertDialog,
@@ -47,6 +48,9 @@ const Page = () => {
     groupId,
     currentProject.type
   );
+
+  const { isMembershipManaged, lockMessage } = useProjectTemplateLink();
+  const isManaged = isMembershipManaged(groupMembership?.id);
 
   const { mutateAsync: deleteMutateAsync, isPending: isRemovingGroup } =
     useDeleteGroupFromWorkspace();
@@ -138,6 +142,7 @@ const Page = () => {
               </Link>
             }
           >
+            {isManaged && <ManagedBadge message={lockMessage} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline">
@@ -165,7 +170,7 @@ const Page = () => {
                   {(isAllowed) => (
                     <DropdownMenuItem
                       variant="danger"
-                      isDisabled={!isAllowed}
+                      isDisabled={!isAllowed || isManaged}
                       onClick={() => handlePopUpOpen("deleteGroup")}
                     >
                       Remove From {productLabel}

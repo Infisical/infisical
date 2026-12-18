@@ -5,6 +5,7 @@ import picomatch from "picomatch";
 
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import { ConfirmationAlertDialog, PageLoader } from "@app/components/v3";
 import {
   Alert,
@@ -86,6 +87,9 @@ export const MemberRoleDetailsSection = ({
   const { projectId, currentProject } = useProject();
   const { permission } = useProjectPermission();
 
+  const { isMembershipManaged } = useProjectTemplateLink();
+  const isManaged = isMembershipManaged(membershipDetails?.id);
+
   const assignRoleConditions = useMemo(
     () => getMemberAssignRoleConditions(permission),
     [permission]
@@ -93,7 +97,7 @@ export const MemberRoleDetailsSection = ({
 
   const canModifyMemberRoles = useMemo(() => {
     const memberEmail = membershipDetails?.user?.email;
-    if (!memberEmail) return false;
+    if (!memberEmail || isManaged) return false;
 
     return canModifyByGrantConditions({
       targetValue: memberEmail,
@@ -101,7 +105,7 @@ export const MemberRoleDetailsSection = ({
       forbidden: assignRoleConditions?.forbiddenEmails,
       isMatch: (value, pattern) => picomatch.isMatch(value, pattern)
     });
-  }, [assignRoleConditions, membershipDetails?.user?.email]);
+  }, [assignRoleConditions, membershipDetails?.user?.email, isManaged]);
 
   const { popUp, handlePopUpOpen, handlePopUpToggle, handlePopUpClose } = usePopUp([
     "deleteRole",

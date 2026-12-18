@@ -29,6 +29,7 @@ import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
 
 import { ProviderLabel } from "../../components/provider-label";
+import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
@@ -135,6 +136,9 @@ export const ProjectIdentitiesTab = () => {
   );
   const can = (action: ProjectPermissionIdentityActions, identityId: string) =>
     permission.can(action, identitySubject(identityId));
+  const managed = useTemplateManaged(projectId);
+  const isManaged = (row: ProjectIdentityMembership) =>
+    managed.isMembership(row.id) || managed.isIdentity(row.identity.id);
 
   const columns: DataTableColumn<IdentityRow>[] = [
     {
@@ -148,9 +152,10 @@ export const ProjectIdentitiesTab = () => {
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {lockout && (
+            {(lockout || isManaged(row)) && (
               <span className={accessStyles.linkBadges}>
-                <LockedBadge label={lockout} />
+                {lockout && <LockedBadge label={lockout} />}
+                {isManaged(row) && <ManagedBadge />}
               </span>
             )}
           </RowLink>
@@ -175,7 +180,9 @@ export const ProjectIdentitiesTab = () => {
       if (isRestricted(row)) return null;
       const { identity } = row;
       let removeReason: string | undefined;
-      if (!can(ProjectPermissionIdentityActions.Delete, identity.id)) removeReason = RESTRICTED;
+      if (isManaged(row)) removeReason = managed.reason;
+      else if (!can(ProjectPermissionIdentityActions.Delete, identity.id))
+        removeReason = RESTRICTED;
       else if (isProjectManaged(identity) && identity.hasDeleteProtection)
         removeReason = DELETE_PROTECTED;
       return (

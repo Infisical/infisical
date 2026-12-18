@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { ManagedByTemplateBanner } from "@app/components/projects/ManagedByTemplate";
 import {
   LookingForOrgPageLink,
   PageHeader,
@@ -86,6 +87,7 @@ const Page = () => {
         >
           <LookingForOrgPageLink page="accessControl" />
         </PageHeader>
+        <ManagedByTemplateBanner className="mb-4" />
         {hasTabs ? (
           <Tabs value={selectedTab} onValueChange={updateSelectedTab}>
             <TabsList variant={scopeVariant} aria-label="Project access control sections">

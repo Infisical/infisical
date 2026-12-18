@@ -3364,6 +3364,16 @@ export const ProjectTemplates = {
 };
 
 export const ProjectTemplatesV2 = {
+  LINK: {
+    projectId: "The ID of the project.",
+    templateLink:
+      "The project template the project is linked to, or null when the project isn't linked to one. Resources it manages can't be changed in the project, only in the template.",
+    environmentIds: "The IDs of the project's environments the template manages.",
+    roleIds: "The IDs of the project's custom roles the template manages.",
+    membershipIds:
+      "The IDs of the project memberships of users, groups and machine identities the template manages, including the memberships of machine identities it created.",
+    identityIds: "The IDs of the machine identities the template created in the project."
+  },
   LIST: {
     offset: "The number of project templates to skip.",
     limit: "The maximum number of project templates to return.",

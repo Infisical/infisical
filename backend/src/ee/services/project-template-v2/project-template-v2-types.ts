@@ -149,6 +149,9 @@ export enum ProjectTemplateV2LinkStatus {
 export enum ProjectTemplateV2ResourceType {
   Environment = "environment",
   Role = "role",
+  // A project membership (memberships.id) of a user, group or org identity the template added.
+  Membership = "membership",
+  // A project-managed identity the template created; its own project membership is managed with it.
   Identity = "identity"
 }
 
@@ -158,9 +161,27 @@ export type TGetProjectTemplateV2ForProjectDTO = {
   type: ProjectType;
 };
 
+export type TGetProjectTemplateV2LinkDTO = {
+  actor: TActorContext;
+  projectId: string;
+};
+
+export type TProjectTemplateV2Link = {
+  templateId: string;
+  templateName: string;
+  appliedRevision: number | null;
+  appliedAt: Date;
+  environmentIds: string[];
+  roleIds: string[];
+  membershipIds: string[];
+  identityIds: string[];
+};
+
 export type TLinkProjectToTemplateV2DTO = {
   templateId: string;
   revision: number;
   projectId: string;
   resources: { resourceType: ProjectTemplateV2ResourceType; resourceId: string; templateItemId: string }[];
+  // The users, groups and org identities the template added; their memberships are linked once they exist.
+  members: { templateItemId: string; userId?: string; groupId?: string; identityId?: string }[];
 };

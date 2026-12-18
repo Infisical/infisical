@@ -16,6 +16,7 @@ import { CustomRolesUpgradeIntent, UpgradeGate } from "@app/components/license/U
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { ManagedBadge, useProjectTemplateLink } from "@app/components/projects/ManagedByTemplate";
 import {
   Alert,
   AlertDescription,
@@ -87,6 +88,9 @@ export const Page = () => {
     isError: isMembershipDetailsError,
     refetch: refetchMembershipDetails
   } = useGetWorkspaceUserDetails(projectId, membershipId, currentProject?.type);
+
+  const { isMembershipManaged, lockMessage } = useProjectTemplateLink();
+  const isManaged = isMembershipManaged(membershipDetails?.id);
 
   const removeUserMutation = useDeleteUserFromWorkspace();
 
@@ -193,6 +197,7 @@ export const Page = () => {
             }
           >
             <div className="flex items-center gap-2">
+              {isManaged && <ManagedBadge message={lockMessage} />}
               {!isCertManager && (
                 <Button variant="outline" onClick={() => setIsPermissionAuditOpen(true)}>
                   <ShieldIcon />
@@ -272,7 +277,7 @@ export const Page = () => {
                       {(isAllowed) => (
                         <DropdownMenuItem
                           variant="danger"
-                          isDisabled={!isAllowed}
+                          isDisabled={!isAllowed || isManaged}
                           onClick={() => handlePopUpOpen("removeMember")}
                         >
                           {`Remove User From ${projectLabel}`}

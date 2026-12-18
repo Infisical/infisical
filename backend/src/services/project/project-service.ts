@@ -451,6 +451,8 @@ export const projectServiceFactory = ({
       }
 
       // v2 templates store members by id, already narrowed to the ones with active org access.
+      const templateV2Members: { templateItemId: string; userId?: string; groupId?: string; identityId?: string }[] =
+        [];
       if (templateV2) {
         const templateHasAdmin = templateV2.users.some((user) => user.roles.includes(ProjectMembershipRole.Admin));
         templateV2.users.forEach((user) => {
@@ -459,13 +461,16 @@ export const projectServiceFactory = ({
             creatorAddedViaTemplate = true;
           }
           templateMembers.push({ actor: Actor.user(user.userId), roles: user.roles });
+          templateV2Members.push({ templateItemId: user.id, userId: user.userId });
         });
-        templateV2.groups.forEach((group) =>
-          templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles })
-        );
-        templateV2.identities.forEach((identity) =>
-          templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles })
-        );
+        templateV2.groups.forEach((group) => {
+          templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles });
+          templateV2Members.push({ templateItemId: group.id, groupId: group.groupId });
+        });
+        templateV2.identities.forEach((identity) => {
+          templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles });
+          templateV2Members.push({ templateItemId: identity.id, identityId: identity.identityId });
+        });
       }
 
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
@@ -595,7 +600,8 @@ export const projectServiceFactory = ({
                 ...[...createdIdentityIdsByItemId].flatMap(([itemId, identityId]) =>
                   resource(ProjectTemplateV2ResourceType.Identity, itemId, identityId)
                 )
-              ]
+              ],
+              members: templateV2Members
             },
             tx
           );
