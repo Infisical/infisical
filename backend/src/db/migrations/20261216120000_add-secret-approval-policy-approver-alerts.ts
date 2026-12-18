@@ -136,7 +136,7 @@ export async function up(knex: Knex): Promise<void> {
           if (!isExternal) throw error;
           skippedProjectIds.add(projectId);
           logger.warn(
-            `add-secret-approval-policy-approver-alerts: skipped project [projectId=${projectId}], whose external KMS key could not be used, so its approval policies get no approver alerts: ${error instanceof Error ? error.message : String(error)}`
+            `add-secret-approval-policy-approver-alerts: skipped project [projectId=${projectId}] [orgId=${orgId}], whose external KMS key could not be used, so its approval policies get no approver alerts: ${error instanceof Error ? error.message : String(error)}`
           );
           continue;
         }
