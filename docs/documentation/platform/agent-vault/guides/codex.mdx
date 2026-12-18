@@ -1,48 +1,114 @@
 ---
-title: "Agent Vault with Codex"
+title: "Connect Codex to Agent Vault"
 sidebarTitle: "Codex"
-icon: "/images/agent-vault-agents/OpenAI.png"
-description: "Launch Codex with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
+description: "Let Codex use your Agent Vault services without holding their credentials."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
+import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
+import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
+import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
-import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import ProxyCreate from "/snippets/agent-vault/ProxyCreate.mdx";
+import ProxySession from "/snippets/agent-vault/ProxySession.mdx";
 import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
 import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
+import ProxyTroubleshooting from "/snippets/agent-vault/ProxyTroubleshooting.mdx";
+import ProxyNextSteps from "/snippets/agent-vault/ProxyNextSteps.mdx";
 
-This guide walks you through using Agent Vault to launch Codex so it can call HTTP APIs and MCP servers without having access to their credentials.
-
-## Prerequisites
-
-<ul>
-  <QuickstartPrereqs />
-  <li>[Codex](https://github.com/openai/codex#installing-and-running-codex-cli), with a ChatGPT account or an OpenAI API key</li>
-</ul>
-
-<QuickstartSetup />
-
-## Step 2: Launch your agent
-
-Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+Codex can use your Agent Vault [services](/documentation/platform/agent-vault/services) without holding their credentials.
 
 <Tabs>
-  <Tab title="Shell">
-    Log in to Codex with a placeholder API key, which the proxy replaces with the key from your access bundle's OpenAI service:
+  <Tab title="MCP gateway (recommended)" id="mcp-gateway">
+    Add the [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) to Codex as an MCP server, then sign in to Infisical.
+
+    <Tip>
+      The MCP gateway connects Codex to your MCP services only. If Codex also needs an HTTP API, a database, or an SSH server, use the [proxy](#proxy) instead.
+    </Tip>
+
+    ## Prerequisites
+
+    <ul>
+      <AppPrereqs />
+      <li>[Codex](https://github.com/openai/codex#installing-and-running-codex-cli) installed</li>
+    </ul>
+
+    ## Step 1: Copy the MCP URL
+
+    <AppCopyMcpUrl />
+
+    ## Step 2: Add the MCP URL to Codex
+
+    Add the MCP gateway as an MCP server named `agent-vault`, then sign in. Replace `<mcp-url>` with the MCP URL you copied:
+
+    ```bash
+    codex mcp add agent-vault --url <mcp-url>
+    codex mcp login agent-vault
+    ```
+
+    The second command opens Infisical in your browser. Learn more in [Codex's MCP guide](https://developers.openai.com/codex/mcp).
+
+    ## Step 3: Allow Codex
+
+    <AppAllow />
+
+    ## Step 4: Verify it works
+
+    <AppVerify />
+
+    ## Troubleshooting
+
+    <AppTroubleshooting />
+
+    ## Next steps
+
+    <AppNextSteps />
+  </Tab>
+  <Tab title="Proxy" id="proxy">
+    Run an Agent Vault [proxy](/documentation/platform/agent-vault/proxies), then launch Codex through it with a session. The proxy brokers credentials for every kind of service, including HTTP APIs, databases, and SSH servers.
+
+    ## Prerequisites
+
+    <ul>
+      <QuickstartPrereqs />
+      <li>[Codex](https://github.com/openai/codex#installing-and-running-codex-cli), with a ChatGPT account or an OpenAI API key</li>
+    </ul>
+
+    ## Step 1: Create a proxy
+
+    <ProxyCreate />
+
+    ## Step 2: Create a session
+
+    <ProxySession />
+
+    ## Step 3: Launch Codex
+
+    Start Codex with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends Codex's HTTP traffic through the proxy. When Codex calls one of the session's services, the proxy attaches the real credential.
+
+    ### Run in your shell
+
+    Log in to Codex with a placeholder API key, which the proxy replaces with the key from your OpenAI service:
 
     ```bash
     echo agent-vault | codex login --with-api-key
     ```
 
-    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `codex`:
+    Then paste the command you copied when you created the session. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `codex`:
 
     ```bash
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- codex
     ```
 
     <QuickstartShellNotes />
-  </Tab>
-  <Tab title="Docker">
-    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and Codex, so you don't need to install them on that machine.
+
+    ### Run in a Docker container
+
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run Codex. The image includes the Infisical CLI and Codex, so you don't need to install them on that machine.
+
     <Steps>
       <Step>
         In a new directory, create a `Dockerfile` with the Infisical CLI and Codex. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
@@ -65,7 +131,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
         ```
       </Step>
       <Step>
-        Log in to Codex with a placeholder API key, which the proxy replaces with the key from your access bundle's OpenAI service:
+        Log in to Codex with a placeholder API key, which the proxy replaces with the key from your OpenAI service:
 
         ```bash
         echo agent-vault | docker run -i --rm \
@@ -87,11 +153,21 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
     </Steps>
 
     The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+
+    <Note>
+      Codex first tries to reach the OpenAI API over a WebSocket, which [fails through the proxy](/documentation/platform/agent-vault/proxies#supported-connections). You may see a few connection errors before Codex switches to HTTPS and responds.
+    </Note>
+
+    ## Step 4: Verify it works
+
+    <QuickstartVerify />
+
+    ## Troubleshooting
+
+    <ProxyTroubleshooting />
+
+    ## Next steps
+
+    <ProxyNextSteps />
   </Tab>
 </Tabs>
-
-<Note>
-  Codex first tries to reach the OpenAI API over a WebSocket, which [fails through the proxy](/documentation/platform/agent-vault/proxies#supported-connections). You may see a few connection errors before Codex switches to HTTPS and responds.
-</Note>
-
-<QuickstartVerify />

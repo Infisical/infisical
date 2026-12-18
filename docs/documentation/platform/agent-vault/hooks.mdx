@@ -1,9 +1,9 @@
 ---
 title: "Hooks"
-description: "Let your own server allow or refuse the requests and connections an agent makes to a service before the proxy attaches the credential."
+description: "Let your own server allow or refuse the requests and connections an agent makes to a service before Agent Vault attaches the credential."
 ---
 
-A hook makes the [proxy](/documentation/platform/agent-vault/proxies) ask a server you own before it uses a [service's](/documentation/platform/agent-vault/services) credential. The proxy sends your server a signed description of what the agent is about to do, and your server answers `allow` or `deny` within 3 seconds. The proxy continues only if your server answers `allow`.
+A hook makes Agent Vault ask a server you own before it uses a [service's](/documentation/platform/agent-vault/services) credential, whether the agent connects through a [proxy](/documentation/platform/agent-vault/proxies) or an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). Agent Vault sends your server a signed description of what the agent is about to do, and your server answers `allow` or `deny` within 3 seconds. Agent Vault continues only if your server answers `allow`.
 
 You save a hook in your Agent Vault project with a name, a URL, and a signing secret, then [pick it on each service](#attach-a-hook-to-a-service) it should check. A service can have one hook, and one hook can check many services. The proxy asks a service's hook about the service's requests in every [session](/documentation/platform/agent-vault/sessions) that uses the service.
 

@@ -6,7 +6,7 @@ description: "The pieces of an Agent Vault setup and how a session gives an agen
 
 import { Tip } from "/snippets/Tip.jsx";
 
-Agent Vault lets an AI agent call APIs and MCP servers, and reach databases and SSH servers, without having access to the real credentials. Instead, the agent connects through an Agent Vault proxy, which attaches the credentials to the agent's requests or logs in with them.
+Agent Vault lets an AI agent call APIs and MCP servers, and reach databases and SSH servers, without having access to the real credentials. Instead, the agent connects through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) or [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), which attaches the credentials to the agent's requests or logs in with them.
 
 ## Architecture
 
@@ -104,7 +104,7 @@ You [create the proxy in Infisical](/documentation/platform/agent-vault/proxies#
 
 ### Apps you don't run
 
-The setup on this page is for agents that you run, which send their requests through the proxy with a session token. Apps that you don't run, such as Claude, ChatGPT, or VS Code, can't do that. Instead, they connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) as an MCP server, and each member signs in to Infisical from the app. The app can then use the member's MCP services, while the MCP gateway keeps the services' credentials. To set this up, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
+The setup on this page is for agents that you run, which send their requests through the proxy with a session token. Apps that you don't run, such as Claude, ChatGPT, or VS Code, can't do that. Instead, they connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) as an MCP server, and each member signs in to Infisical from the app. The app can then use the member's MCP services, while the MCP gateway keeps the services' credentials. To set this up, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude), or the steps for [any MCP client](/documentation/platform/agent-vault/guides/apps). If an agent that you run, such as Claude Code, only needs MCP services, it can [connect to an MCP gateway](/documentation/platform/agent-vault/guides/claude-code) the same way.
 
 ## Access model
 

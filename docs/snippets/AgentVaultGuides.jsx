@@ -1,6 +1,6 @@
 export const AgentVaultGuides = ({ children }) => {
   const AXES = {
-    agent: { order: ["Claude Code", "Codex", "OpenCode", "OpenClaw", "Hermes", "Cursor"] },
+    agent: { order: ["Claude", "ChatGPT", "Claude Code", "Codex", "VS Code", "OpenCode", "OpenClaw", "Hermes", "Cursor"] },
     compute: { order: ["Docker", "VM", "Kubernetes", "AWS Nitro Sandboxes", "Modal", "Daytona", "E2B", "Vercel"] }
   };
 
@@ -19,7 +19,8 @@ export const AgentVaultGuides = ({ children }) => {
     Modal: "/images/agent-vault-agents/modal.svg",
     Daytona: "/images/agent-vault-agents/daytona.svg",
     E2B: "/images/agent-vault-agents/e2b.svg",
-    Vercel: "/images/agent-vault-agents/vercel.svg"
+    Vercel: "/images/agent-vault-agents/vercel.svg",
+    "VS Code": "/images/agent-vault-agents/vs-code.svg"
   };
 
   const DARK_LOGOS = {
@@ -41,8 +42,7 @@ export const AgentVaultGuides = ({ children }) => {
   };
 
   const LABELS = { VM: "Virtual machine" };
-  // A guide for apps you don't run has no agent or compute to take logos from, and naming them as agents would add them to
-  // the agent filter.
+  // The guide for any MCP client names no agent, so naming its example apps as agents would add them to the agent filter.
   const CARD_LOGOS = { "/documentation/platform/agent-vault/guides/apps": ["Claude", "ChatGPT"] };
 
   const [guides, setGuides] = useState(null);
@@ -302,7 +302,7 @@ export const AgentVaultGuides = ({ children }) => {
           <div ref={filtersRef} className="ifx-catalog__filters" role="group" aria-label="Filter guides">
             {filterMenu(
               "agent",
-              "Agent",
+              "Tool",
               agentOptions.map((name) => ({ id: name, label: label(name), chip: chipIcon(name) })),
               agent,
               setAgent
