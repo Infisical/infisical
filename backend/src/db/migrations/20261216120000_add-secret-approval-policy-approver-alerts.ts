@@ -119,19 +119,24 @@ export async function up(knex: Knex): Promise<void> {
     if (pending.length === 0) continue;
 
     const encryptedEmptyConfigByProject = new Map<string, Buffer>();
-    for (const projectId of new Set(pending.map(({ policy }) => policy.projectId))) {
+    const orgIdByProject = new Map(pending.map(({ policy }) => [policy.projectId, policy.orgId]));
+    for (const [projectId, orgId] of orgIdByProject) {
       if (skippedProjectIds.has(projectId)) continue;
       let cipher = cipherCache.getItem(projectId);
       if (!cipher) {
+        const isExternal = await usesExternalKms(knex, projectId);
+        // The org's data key is internal and seals the external key's credentials. Opening it outside the catch
+        // keeps a database or internal key failure fatal, so only the external KMS step below can skip a project.
+        if (isExternal) await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
         try {
           cipher = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
         } catch (error) {
           // An external KMS key this instance can't use (revoked access, a role that trusts another account) would
           // otherwise stop every API pod from booting. Nothing in the project decrypts until the key is fixed anyway.
-          if (!(await usesExternalKms(knex, projectId))) throw error;
+          if (!isExternal) throw error;
           skippedProjectIds.add(projectId);
           logger.warn(
-            `add-secret-approval-policy-approver-alerts: skipped project ${projectId}, whose external KMS key could not be used, so its approval policies get no approver alerts: ${error instanceof Error ? error.message : String(error)}`
+            `add-secret-approval-policy-approver-alerts: skipped project [projectId=${projectId}], whose external KMS key could not be used, so its approval policies get no approver alerts: ${error instanceof Error ? error.message : String(error)}`
           );
           continue;
         }
