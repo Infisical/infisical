@@ -144,9 +144,21 @@ export class WorkflowIntegration {
     return this.installation as MicrosoftTeamsInstallation;
   }
 
+  // The slash command setting belongs to the integration, not the install, so a reinstall keeps it.
   reinstallSlack(installation: SlackInstallation): void {
-    this.assertProvider(WorkflowIntegrationProvider.Slack);
-    this.installation = installation;
+    const current = this.slackInstallation();
+    this.installation = installation.withSlashCommands(current.slashCommandsEnabled);
+  }
+
+  changeSlashCommands(enabled: boolean): void {
+    const current = this.slackInstallation();
+    if (enabled && !current.canReceiveCommands()) {
+      throw new RuleViolationError({
+        message:
+          "Reconnect this Slack integration to turn on slash commands. It was installed before Infisical asked Slack for the commands permission."
+      });
+    }
+    this.installation = current.withSlashCommands(enabled);
   }
 
   changeMicrosoftTeamsInstallation(change: (installation: MicrosoftTeamsInstallation) => MicrosoftTeamsInstallation) {

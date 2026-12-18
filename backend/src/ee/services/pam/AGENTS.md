@@ -190,6 +190,11 @@ folder list, the approver queue and count, the approver roster, and the folder n
 The older per-folder Slack configs (`pam_folder_notification_configs`) are legacy: they still post and can be
 removed, never added or edited.
 
+**Slack requests** (`pam-slack-request/`) act for a Slack member matched by verified email, outside any session, so
+every entry point (command, picker, submit, Cancel, Request Again) re-checks active org membership, the blocklist, that
+the click came from the Slack user the modal or card belongs to, and both slash command switches. Keep those checks
+when adding another Slack action.
+
 ## Policies & Settings
 
 **Policies** are governance controls on a template (MFA, reason, session duration, command-blocking),

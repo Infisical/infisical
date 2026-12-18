@@ -7,18 +7,26 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
+import { Switch } from "@infisical/cipher/ui/switch";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { PageTitle } from "@app/components/PageTitle";
 import type { AdminIntegrationsConfig } from "@app/hooks/api/admin/types";
 
 import { failed, toast } from "../../access/toast";
+import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+
+const slackInteractivityUrl = () =>
+  `${window.origin}/api/v1/workflow-integrations/slack/interactions`;
 
 const noop = () => {};
 
 const TEAMS_DOCS =
   "https://infisical.com/docs/documentation/platform/workflow-integrations/microsoft-teams-integration";
+
+const slackCommandsUrl = () => `${window.origin}/api/v1/workflow-integrations/slack/commands`;
 
 const slackAppCreationUrl = () =>
   `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(
@@ -44,7 +52,16 @@ const slackAppCreationUrl = () =>
         bot_user: {
           display_name: "Infisical",
           always_online: true
-        }
+        },
+        slash_commands: [
+          {
+            command: "/infisical",
+            url: slackCommandsUrl(),
+            description: "Request access to a PAM account",
+            usage_hint: "pam",
+            should_escape: false
+          }
+        ]
       },
       oauth_config: {
         redirect_urls: [`${window.origin}/api/v1/workflow-integrations/slack/oauth_redirect`],
@@ -56,14 +73,16 @@ const slackAppCreationUrl = () =>
             "groups:read",
             "im:write",
             "users:read",
-            "users:read.email"
+            "users:read.email",
+            "commands"
           ]
         }
       },
       settings: {
         interactivity: {
           is_enabled: true,
-          request_url: `${window.origin}/api/v1/workflow-integrations/slack/interactions`
+          request_url: slackInteractivityUrl(),
+          message_menu_options_url: slackInteractivityUrl()
         },
         org_deploy_enabled: false,
         socket_mode_enabled: false,
@@ -73,10 +92,40 @@ const slackAppCreationUrl = () =>
   )}`;
 
 const SLACK = { name: "Slack", image: "Slack.svg" };
-const MICROSOFT_TEAMS = { name: "Microsoft Teams", image: "Microsoft Teams.svg" };
+const MICROSOFT_TEAMS = {
+  name: "Microsoft Teams",
+  image: "Microsoft Teams.svg"
+};
 
-const changed = <T extends Record<string, string>>(draft: T, saved: T) =>
+const changed = <T extends Record<string, string | boolean>>(draft: T, saved: T) =>
   Object.keys(draft).some((key) => draft[key] !== saved[key]);
+
+const CopyField = ({ label, value }: { label: string; value: string }) => (
+  <Field label={label}>
+    <Input
+      mono
+      disabledReason="Set by this instance's address"
+      value={value}
+      trailing={
+        <Tooltip content={`Copy ${label}`} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            icon="copy"
+            iconOnly
+            onClick={async () => {
+              if (await copyText(value))
+                toast({ tone: "neutral", title: `${label} copied to clipboard` });
+            }}
+          >
+            {`Copy ${label}`}
+          </Button>
+        </Tooltip>
+      }
+    />
+  </Field>
+);
 
 const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] }) => {
   const updateServerConfig = useV4Adapter("admin").useUpdateServerConfig();
@@ -100,7 +149,8 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
           .mutateAsync({
             slackClientId: draft.clientId,
             slackClientSecret: draft.clientSecret,
-            slackSigningSecret: draft.signingSecret.trim() || undefined
+            slackSigningSecret: draft.signingSecret.trim() || undefined,
+            slackCommandsEnabled: draft.commandsEnabled
           })
           .catch((error: unknown) => {
             failed("Slack settings not saved", error);
@@ -136,6 +186,19 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
             onChange={(signingSecret) => setDraft({ ...draft, signingSecret })}
           />
         </Field>
+        <Switch
+          layout="row"
+          label="Slash commands"
+          description="Lets members run /infisical in Slack. Add the command, the commands bot scope and these URLs to your Slack app before you save, or new Slack installs fail."
+          checked={draft.commandsEnabled}
+          onCheckedChange={(commandsEnabled) => setDraft({ ...draft, commandsEnabled })}
+        />
+        {draft.commandsEnabled && (
+          <>
+            <CopyField label="Command Request URL" value={slackCommandsUrl()} />
+            <CopyField label="Options Load URL" value={slackInteractivityUrl()} />
+          </>
+        )}
       </Stack>
     </SettingsCard>
   );

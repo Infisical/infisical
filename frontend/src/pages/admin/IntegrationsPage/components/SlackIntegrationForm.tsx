@@ -15,12 +15,19 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  CopyButton,
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
+  FieldTitle,
   Input,
-  SecretInput
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  SecretInput,
+  Toggle
 } from "@app/components/v3";
 import { useUpdateServerConfig } from "@app/hooks/api";
 import { AdminIntegrationsConfig } from "@app/hooks/api/admin/types";
@@ -32,9 +39,12 @@ const SLACK_CHANNEL_BOT_SCOPES = [
   "groups:read"
 ];
 const SLACK_DIRECT_MESSAGE_BOT_SCOPES = ["im:write", "users:read", "users:read.email"];
+const SLACK_COMMAND_BOT_SCOPES = ["commands"];
 
 const getSlackInteractivityUrl = () =>
   `${window.origin}/api/v1/workflow-integrations/slack/interactions`;
+
+const getSlackCommandsUrl = () => `${window.origin}/api/v1/workflow-integrations/slack/commands`;
 
 const getCustomSlackAppCreationUrl = () =>
   `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(
@@ -59,18 +69,32 @@ const getCustomSlackAppCreationUrl = () =>
         bot_user: {
           display_name: "Infisical",
           always_online: true
-        }
+        },
+        slash_commands: [
+          {
+            command: "/infisical",
+            url: getSlackCommandsUrl(),
+            description: "Request access to a PAM account",
+            usage_hint: "pam",
+            should_escape: false
+          }
+        ]
       },
       oauth_config: {
         redirect_urls: [`${window.origin}/api/v1/workflow-integrations/slack/oauth_redirect`],
         scopes: {
-          bot: [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
+          bot: [
+            ...SLACK_CHANNEL_BOT_SCOPES,
+            ...SLACK_DIRECT_MESSAGE_BOT_SCOPES,
+            ...SLACK_COMMAND_BOT_SCOPES
+          ]
         }
       },
       settings: {
         interactivity: {
           is_enabled: true,
-          request_url: getSlackInteractivityUrl()
+          request_url: getSlackInteractivityUrl(),
+          message_menu_options_url: getSlackInteractivityUrl()
         },
         org_deploy_enabled: false,
         socket_mode_enabled: false,
@@ -82,7 +106,8 @@ const getCustomSlackAppCreationUrl = () =>
 const slackFormSchema = z.object({
   clientId: z.string(),
   clientSecret: z.string(),
-  signingSecret: z.string().trim().max(256)
+  signingSecret: z.string().trim().max(256),
+  commandsEnabled: z.boolean()
 });
 
 type TSlackForm = z.infer<typeof slackFormSchema>;
@@ -97,16 +122,19 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
     control,
     handleSubmit,
     setValue,
+    watch,
     formState: { isSubmitting, isDirty }
   } = useForm<TSlackForm>({
     resolver: zodResolver(slackFormSchema)
   });
+  const commandsEnabled = watch("commandsEnabled");
 
   const onSubmit = async (data: TSlackForm) => {
     await updateAdminServerConfig({
       slackClientId: data.clientId,
       slackClientSecret: data.clientSecret,
-      slackSigningSecret: data.signingSecret || undefined
+      slackSigningSecret: data.signingSecret || undefined,
+      slackCommandsEnabled: data.commandsEnabled
     });
 
     createNotification({
@@ -120,6 +148,7 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
       setValue("clientId", adminIntegrationsConfig.slack.clientId);
       setValue("clientSecret", adminIntegrationsConfig.slack.clientSecret);
       setValue("signingSecret", adminIntegrationsConfig.slack.signingSecret);
+      setValue("commandsEnabled", adminIntegrationsConfig.slack.commandsEnabled);
     }
   }, [adminIntegrationsConfig]);
 
@@ -218,6 +247,65 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                   </Field>
                 )}
               />
+              <Controller
+                control={control}
+                name="commandsEnabled"
+                render={({ field }) => (
+                  <Field orientation="horizontal" className="max-w-lg">
+                    <FieldContent>
+                      <FieldTitle>Slash Commands</FieldTitle>
+                      <FieldDescription>
+                        Lets members run /infisical in Slack. Add the command, the commands bot
+                        scope and these URLs to your Slack app before you save, or new Slack
+                        installs fail.
+                      </FieldDescription>
+                    </FieldContent>
+                    <Toggle
+                      id="slack-commands-enabled"
+                      variant="neutral"
+                      checked={Boolean(field.value)}
+                      onCheckedChange={field.onChange}
+                      aria-label="Slash commands"
+                    />
+                  </Field>
+                )}
+              />
+              {commandsEnabled && (
+                <>
+                  <Field className="max-w-lg">
+                    <FieldLabel htmlFor="slack-commands-url">Command Request URL</FieldLabel>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="slack-commands-url"
+                        value={getSlackCommandsUrl()}
+                        readOnly
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <CopyButton
+                          value={getSlackCommandsUrl()}
+                          ariaLabel="Copy Command Request URL"
+                        />
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                  <Field className="max-w-lg">
+                    <FieldLabel htmlFor="slack-options-load-url">Options Load URL</FieldLabel>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="slack-options-load-url"
+                        value={getSlackInteractivityUrl()}
+                        readOnly
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <CopyButton
+                          value={getSlackInteractivityUrl()}
+                          ariaLabel="Copy Options Load URL"
+                        />
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                </>
+              )}
               <div>
                 <Button
                   variant="neutral"

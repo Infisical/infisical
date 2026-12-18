@@ -114,6 +114,7 @@ export type TUpdateServerConfigDTO = {
   slackClientId?: string;
   slackClientSecret?: string;
   slackSigningSecret?: string;
+  slackCommandsEnabled?: boolean;
   microsoftTeamsAppId?: string;
   microsoftTeamsClientSecret?: string;
   microsoftTeamsBotId?: string;
@@ -186,6 +187,7 @@ export type AdminIntegrationsConfig = {
     clientId: string;
     clientSecret: string;
     signingSecret: string;
+    commandsEnabled: boolean;
   };
   microsoftTeams: {
     appId: string;

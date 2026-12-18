@@ -21688,6 +21688,54 @@ const (
 	ListMicrosoftTeamsIntegrations200JSONResponseBodyStatusPending   ListMicrosoftTeamsIntegrations200JSONResponseBodyStatus = "pending"
 )
 
+// Defines values for ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness.
+const (
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessNeedsReconnect        ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessReady                 ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for ReceiveSlackCommand200JSONResponseBody1ResponseType.
+const (
+	ReceiveSlackCommand200JSONResponseBody1ResponseTypeEphemeral ReceiveSlackCommand200JSONResponseBody1ResponseType = "ephemeral"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody1ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody1ResponseActionErrors ReceiveSlackInteraction200JSONResponseBody1ResponseAction = "errors"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody2ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody2ResponseActionUpdate ReceiveSlackInteraction200JSONResponseBody2ResponseAction = "update"
+)
+
+// Defines values for ReceiveSlackInteraction200JSONResponseBody3ResponseAction.
+const (
+	ReceiveSlackInteraction200JSONResponseBody3ResponseActionClear ReceiveSlackInteraction200JSONResponseBody3ResponseAction = "clear"
+)
+
+// Defines values for DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for GetSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
 // Defines values for VerifyMfaJSONBodyMfaMethod.
 const (
 	VerifyMfaJSONBodyMfaMethodEmail    VerifyMfaJSONBodyMfaMethod = "email"
@@ -22994,8 +23042,11 @@ type UpdateAdminConfigJSONBody struct {
 	PageFrameContent                *string `json:"pageFrameContent,omitempty"`
 	SlackClientId                   *string `json:"slackClientId,omitempty"`
 	SlackClientSecret               *string `json:"slackClientSecret,omitempty"`
-	SlackSigningSecret              *string `json:"slackSigningSecret,omitempty"`
-	TrustLdapEmails                 *bool   `json:"trustLdapEmails,omitempty"`
+
+	// SlackCommandsEnabled Turn on after adding the /infisical slash command to the instance's Slack app. Needs the signing secret.
+	SlackCommandsEnabled *bool   `json:"slackCommandsEnabled,omitempty"`
+	SlackSigningSecret   *string `json:"slackSigningSecret,omitempty"`
+	TrustLdapEmails      *bool   `json:"trustLdapEmails,omitempty"`
 }
 
 // UpdateAdminConfigJSONBodyEnabledLoginMethods defines parameters for UpdateAdminConfig.
@@ -65296,10 +65347,92 @@ type CompleteMicrosoftTeamsIntegrationJSONBody struct {
 	TenantId    openapi_types.UUID `json:"tenantId"`
 }
 
+// ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness defines parameters for ListSlackIntegrations.
+type ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness string
+
+// ReceiveSlackCommandJSONBody defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommandJSONBody = string
+
+// ReceiveSlackCommandParams defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommandParams struct {
+	XSlackRequestTimestamp *string `json:"x-slack-request-timestamp,omitempty"`
+	XSlackSignature        *string `json:"x-slack-signature,omitempty"`
+}
+
+// ReceiveSlackCommand200JSONResponseBody0 defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody0 = string
+
+// ReceiveSlackCommand200JSONResponseBody1 defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody1 struct {
+	ResponseType ReceiveSlackCommand200JSONResponseBody1ResponseType `json:"response_type"`
+	Text         string                                              `json:"text"`
+}
+
+// ReceiveSlackCommand200JSONResponseBody1ResponseType defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody1ResponseType string
+
+// ReceiveSlackCommand200JSONResponseBody defines parameters for ReceiveSlackCommand.
+type ReceiveSlackCommand200JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetSlackInstallUrlParams defines parameters for GetSlackInstallUrl.
 type GetSlackInstallUrlParams struct {
 	Slug        string  `form:"slug" json:"slug"`
 	Description *string `form:"description,omitempty" json:"description,omitempty"`
+}
+
+// ReceiveSlackInteractionJSONBody defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteractionJSONBody = string
+
+// ReceiveSlackInteractionParams defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteractionParams struct {
+	XSlackRequestTimestamp *string `json:"x-slack-request-timestamp,omitempty"`
+	XSlackSignature        *string `json:"x-slack-signature,omitempty"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody0 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody0 = string
+
+// ReceiveSlackInteraction200JSONResponseBody1 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody1 struct {
+	Errors         map[string]string                                         `json:"errors"`
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody1ResponseAction `json:"response_action"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody1ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody1ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody2 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody2 struct {
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody2ResponseAction `json:"response_action"`
+	View           map[string]interface{}                                    `json:"view"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody2ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody2ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody3 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody3 struct {
+	ResponseAction ReceiveSlackInteraction200JSONResponseBody3ResponseAction `json:"response_action"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody3ResponseAction defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody3ResponseAction string
+
+// ReceiveSlackInteraction200JSONResponseBody4 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody4 struct {
+	Options []map[string]interface{} `json:"options"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody5 defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody5 struct {
+	OptionGroups []map[string]interface{} `json:"option_groups"`
+}
+
+// ReceiveSlackInteraction200JSONResponseBody defines parameters for ReceiveSlackInteraction.
+type ReceiveSlackInteraction200JSONResponseBody struct {
+	union json.RawMessage
 }
 
 // HandleSlackOAuthCallbackParams defines parameters for HandleSlackOAuthCallback.
@@ -65317,11 +65450,23 @@ type GetSlackReinstallUrlParams struct {
 	ReturnTo *string `form:"returnTo,omitempty" json:"returnTo,omitempty"`
 }
 
+// DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for DeleteSlackIntegration.
+type DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
+// GetSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for GetSlackIntegration.
+type GetSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
 // UpdateSlackIntegrationJSONBody defines parameters for UpdateSlackIntegration.
 type UpdateSlackIntegrationJSONBody struct {
 	Description *string `json:"description,omitempty"`
-	Slug        *string `json:"slug,omitempty"`
+
+	// SlashCommandsEnabled Answer the /infisical slash command in this Slack workspace. Only one integration per workspace can, across organizations.
+	SlashCommandsEnabled *bool   `json:"slashCommandsEnabled,omitempty"`
+	Slug                 *string `json:"slug,omitempty"`
 }
+
+// UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for UpdateSlackIntegration.
+type UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness string
 
 // VerifyMfaJSONBody defines parameters for VerifyMfa.
 type VerifyMfaJSONBody struct {
@@ -69429,6 +69574,12 @@ type UpdateWebhookJSONRequestBody UpdateWebhookJSONBody
 
 // CompleteMicrosoftTeamsIntegrationJSONRequestBody defines body for CompleteMicrosoftTeamsIntegration for application/json ContentType.
 type CompleteMicrosoftTeamsIntegrationJSONRequestBody CompleteMicrosoftTeamsIntegrationJSONBody
+
+// ReceiveSlackCommandJSONRequestBody defines body for ReceiveSlackCommand for application/json ContentType.
+type ReceiveSlackCommandJSONRequestBody = ReceiveSlackCommandJSONBody
+
+// ReceiveSlackInteractionJSONRequestBody defines body for ReceiveSlackInteraction for application/json ContentType.
+type ReceiveSlackInteractionJSONRequestBody = ReceiveSlackInteractionJSONBody
 
 // UpdateSlackIntegrationJSONRequestBody defines body for UpdateSlackIntegration for application/json ContentType.
 type UpdateSlackIntegrationJSONRequestBody UpdateSlackIntegrationJSONBody
@@ -107679,6 +107830,234 @@ func (t UpdateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permis
 }
 
 func (t *UpdateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsReceiveSlackCommand200JSONResponseBody0 returns the union data inside the ReceiveSlackCommand200JSONResponseBody as a ReceiveSlackCommand200JSONResponseBody0
+func (t ReceiveSlackCommand200JSONResponseBody) AsReceiveSlackCommand200JSONResponseBody0() (ReceiveSlackCommand200JSONResponseBody0, error) {
+	var body ReceiveSlackCommand200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackCommand200JSONResponseBody0 overwrites any union data inside the ReceiveSlackCommand200JSONResponseBody as the provided ReceiveSlackCommand200JSONResponseBody0
+func (t *ReceiveSlackCommand200JSONResponseBody) FromReceiveSlackCommand200JSONResponseBody0(v ReceiveSlackCommand200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackCommand200JSONResponseBody0 performs a merge with any union data inside the ReceiveSlackCommand200JSONResponseBody, using the provided ReceiveSlackCommand200JSONResponseBody0
+func (t *ReceiveSlackCommand200JSONResponseBody) MergeReceiveSlackCommand200JSONResponseBody0(v ReceiveSlackCommand200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackCommand200JSONResponseBody1 returns the union data inside the ReceiveSlackCommand200JSONResponseBody as a ReceiveSlackCommand200JSONResponseBody1
+func (t ReceiveSlackCommand200JSONResponseBody) AsReceiveSlackCommand200JSONResponseBody1() (ReceiveSlackCommand200JSONResponseBody1, error) {
+	var body ReceiveSlackCommand200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackCommand200JSONResponseBody1 overwrites any union data inside the ReceiveSlackCommand200JSONResponseBody as the provided ReceiveSlackCommand200JSONResponseBody1
+func (t *ReceiveSlackCommand200JSONResponseBody) FromReceiveSlackCommand200JSONResponseBody1(v ReceiveSlackCommand200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackCommand200JSONResponseBody1 performs a merge with any union data inside the ReceiveSlackCommand200JSONResponseBody, using the provided ReceiveSlackCommand200JSONResponseBody1
+func (t *ReceiveSlackCommand200JSONResponseBody) MergeReceiveSlackCommand200JSONResponseBody1(v ReceiveSlackCommand200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ReceiveSlackCommand200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ReceiveSlackCommand200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody0 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody0
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody0() (ReceiveSlackInteraction200JSONResponseBody0, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody0 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody0
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody0(v ReceiveSlackInteraction200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody0 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody0
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody0(v ReceiveSlackInteraction200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody1 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody1
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody1() (ReceiveSlackInteraction200JSONResponseBody1, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody1 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody1
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody1(v ReceiveSlackInteraction200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody1 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody1
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody1(v ReceiveSlackInteraction200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody2 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody2
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody2() (ReceiveSlackInteraction200JSONResponseBody2, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody2 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody2
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody2(v ReceiveSlackInteraction200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody2 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody2
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody2(v ReceiveSlackInteraction200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody3 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody3
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody3() (ReceiveSlackInteraction200JSONResponseBody3, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody3 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody3
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody3(v ReceiveSlackInteraction200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody3 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody3
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody3(v ReceiveSlackInteraction200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody4 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody4
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody4() (ReceiveSlackInteraction200JSONResponseBody4, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody4 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody4
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody4(v ReceiveSlackInteraction200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody4 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody4
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody4(v ReceiveSlackInteraction200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReceiveSlackInteraction200JSONResponseBody5 returns the union data inside the ReceiveSlackInteraction200JSONResponseBody as a ReceiveSlackInteraction200JSONResponseBody5
+func (t ReceiveSlackInteraction200JSONResponseBody) AsReceiveSlackInteraction200JSONResponseBody5() (ReceiveSlackInteraction200JSONResponseBody5, error) {
+	var body ReceiveSlackInteraction200JSONResponseBody5
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReceiveSlackInteraction200JSONResponseBody5 overwrites any union data inside the ReceiveSlackInteraction200JSONResponseBody as the provided ReceiveSlackInteraction200JSONResponseBody5
+func (t *ReceiveSlackInteraction200JSONResponseBody) FromReceiveSlackInteraction200JSONResponseBody5(v ReceiveSlackInteraction200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReceiveSlackInteraction200JSONResponseBody5 performs a merge with any union data inside the ReceiveSlackInteraction200JSONResponseBody, using the provided ReceiveSlackInteraction200JSONResponseBody5
+func (t *ReceiveSlackInteraction200JSONResponseBody) MergeReceiveSlackInteraction200JSONResponseBody5(v ReceiveSlackInteraction200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ReceiveSlackInteraction200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ReceiveSlackInteraction200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -150118,8 +150497,14 @@ type ListSlackIntegrationsResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                         `json:"slug"`
+		TeamName               string                                                         `json:"teamName"`
 	}
 }
 
@@ -150127,6 +150512,29 @@ type ListSlackIntegrationsResponse struct {
 func (c *ClientWithResponses) ListSlackIntegrationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSlackIntegrationsResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v1/workflow-integrations/slack")
 	res := new(ListSlackIntegrationsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReceiveSlackCommandResponse is the answer to ReceiveSlackCommand.
+type ReceiveSlackCommandResponse struct {
+	Response
+	JSON200 *ReceiveSlackCommand200JSONResponseBody
+}
+
+// ReceiveSlackCommandWithResponse calls POST /api/v1/workflow-integrations/slack/commands with a typed body.
+func (c *ClientWithResponses) ReceiveSlackCommandWithResponse(ctx context.Context, params *ReceiveSlackCommandParams, body ReceiveSlackCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveSlackCommandResponse, error) {
+	return c.ReceiveSlackCommandWithBodyWithResponse(ctx, params, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReceiveSlackCommandWithBodyWithResponse calls POST /api/v1/workflow-integrations/slack/commands.
+func (c *ClientWithResponses) ReceiveSlackCommandWithBodyWithResponse(ctx context.Context, params *ReceiveSlackCommandParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveSlackCommandResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/slack/commands")
+	if params != nil {
+		req.headerParam("x-slack-request-timestamp", params.XSlackRequestTimestamp)
+		req.headerParam("x-slack-signature", params.XSlackSignature)
+	}
+	req.setBody(contentType, body)
+	res := new(ReceiveSlackCommandResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -150144,6 +150552,29 @@ func (c *ClientWithResponses) GetSlackInstallUrlWithResponse(ctx context.Context
 		req.queryParam("description", params.Description)
 	}
 	res := new(GetSlackInstallUrlResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ReceiveSlackInteractionResponse is the answer to ReceiveSlackInteraction.
+type ReceiveSlackInteractionResponse struct {
+	Response
+	JSON200 *ReceiveSlackInteraction200JSONResponseBody
+}
+
+// ReceiveSlackInteractionWithResponse calls POST /api/v1/workflow-integrations/slack/interactions with a typed body.
+func (c *ClientWithResponses) ReceiveSlackInteractionWithResponse(ctx context.Context, params *ReceiveSlackInteractionParams, body ReceiveSlackInteractionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReceiveSlackInteractionResponse, error) {
+	return c.ReceiveSlackInteractionWithBodyWithResponse(ctx, params, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ReceiveSlackInteractionWithBodyWithResponse calls POST /api/v1/workflow-integrations/slack/interactions.
+func (c *ClientWithResponses) ReceiveSlackInteractionWithBodyWithResponse(ctx context.Context, params *ReceiveSlackInteractionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReceiveSlackInteractionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/workflow-integrations/slack/interactions")
+	if params != nil {
+		req.headerParam("x-slack-request-timestamp", params.XSlackRequestTimestamp)
+		req.headerParam("x-slack-signature", params.XSlackSignature)
+	}
+	req.setBody(contentType, body)
+	res := new(ReceiveSlackInteractionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -150188,8 +150619,14 @@ type DeleteSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 
@@ -150208,8 +150645,14 @@ type GetSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness GetSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                       `json:"slug"`
+		TeamName               string                                                       `json:"teamName"`
 	}
 }
 
@@ -150228,8 +150671,14 @@ type UpdateSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 

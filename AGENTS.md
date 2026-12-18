@@ -167,7 +167,7 @@ until one succeeds and enforces nothing until then). The check is `blocklistServ
 `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
 identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
 there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
-repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`), PAM's Slack requests (`pamSlackRequestService`) and app tokens
 at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
@@ -184,8 +184,9 @@ channels" settings keyed by an integration id, renders the message itself, and c
 with `workflowIntegrationService.findInOrg`. Never read `workflow_integrations`, `slack_integrations` or
 `microsoft_teams_integrations`, or decrypt a bot token, outside the domain. Slack DMs, ephemeral replies and modals go
 through `chatDeliveryService` too, and Slack's button clicks arrive at the domain's `POST /slack/interactions`, which
-checks Slack's signature and hands the body to the one handler registered with `slackInteractionService.registerHandler`
-(Approvals). See its `AGENTS.md`.
+checks Slack's signature and hands the body to the handler whose `prefix` matches the action or view id
+(`slackInteractionService.registerHandler`: Approvals `approval_`, PAM's Slack requests `pam_`). Slash commands arrive at
+`POST /slack/commands` and go to the handler registered for the subcommand with `registerCommand`. See its `AGENTS.md`.
 
 ### Alerting
 

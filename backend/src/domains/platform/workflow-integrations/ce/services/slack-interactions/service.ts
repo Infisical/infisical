@@ -1,42 +1,133 @@
 import crypto from "node:crypto";
 
+import RE2 from "re2";
+import { z } from "zod";
+
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { logger } from "@app/lib/logger";
+
+import { TWorkflowIntegrationStore } from "../dependencies";
+
+const WHITESPACE = new RE2("[\\s\\p{Zs}]+", "u");
 
 // Slack's own replay window for signed requests.
 const SLACK_SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 
-// What Slack accepts back from a modal submission to show errors beside its fields.
-export type TSlackInteractionResponse = { response_action: "errors"; errors: Record<string, string> };
+export type TSlackOption = {
+  text: { type: "plain_text"; text: string };
+  value: string;
+  description?: { type: "plain_text"; text: string };
+};
 
-// The product that answers Slack's button clicks and modal submissions. The domain has verified the request came from
-// Slack before calling it; the body is Slack's form body as sent.
+export type TSlackInteractionResponse =
+  | { response_action: "errors"; errors: Record<string, string> }
+  | { response_action: "update"; view: Record<string, unknown> }
+  | { response_action: "clear" }
+  | { options: TSlackOption[] }
+  | { option_groups: { label: { type: "plain_text"; text: string }; options: TSlackOption[] }[] };
+
+// The domain verifies Slack's signature before calling a handler.
 export type TSlackInteractionHandler = {
-  // Runs before the acknowledgement: its answer is Slack's response body, and the interaction ends there.
-  immediateResponse(formBody: string): TSlackInteractionResponse | null;
+  // Matched against the start of action_id or callback_id.
+  prefix: string;
+  // Runs within Slack's 3 seconds; its answer is Slack's response body.
+  immediateResponse(formBody: string): TSlackInteractionResponse | null | Promise<TSlackInteractionResponse | null>;
   // Runs after the acknowledgement, because Slack drops an interaction it hasn't heard back about within 3 seconds.
   handle(formBody: string): Promise<void>;
 };
 
-export type TSlackInteractionService = {
-  // Once, at boot. Interactions that arrive before a handler is registered are acknowledged and dropped.
-  registerHandler(handler: TSlackInteractionHandler): void;
-  isSignatureValid(input: { rawBody: string; timestamp?: string; signature?: string }): Promise<boolean>;
-  // Returns what to answer Slack with now; the handler's follow-up runs in the background.
-  acknowledge(formBody: string): TSlackInteractionResponse | "";
+export type TSlackCommandInvocation = {
+  orgId: string;
+  integrationId: string;
+  slackUserId: string;
+  slackTeamId: string;
+  triggerId: string;
+  text: string;
 };
 
+export type TSlackCommandHandler = {
+  subcommand: string;
+  description: string;
+  // Runs after the acknowledgement; open a modal with triggerId at once, since it expires 3 seconds after the command.
+  handle(invocation: TSlackCommandInvocation): Promise<void>;
+};
+
+export type TSlackCommandResponse = { response_type: "ephemeral"; text: string };
+
+export type TSlackInteractionService = {
+  // Interactions for an unregistered prefix are acknowledged and dropped.
+  registerHandler(handler: TSlackInteractionHandler): void;
+  registerCommand(handler: TSlackCommandHandler): void;
+  isSignatureValid(input: { rawBody: string; timestamp?: string; signature?: string }): Promise<boolean>;
+  // Returns what to answer Slack with now; the handler's follow-up runs in the background.
+  acknowledge(formBody: string): Promise<TSlackInteractionResponse | "">;
+  acknowledgeCommand(formBody: string): Promise<TSlackCommandResponse | "">;
+};
+
+const RoutingPayloadSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("block_actions"),
+    actions: z
+      .array(z.object({ action_id: z.string().max(255) }))
+      .min(1)
+      .max(10)
+  }),
+  z.object({ type: z.literal("block_suggestion"), action_id: z.string().max(255) }),
+  z.object({ type: z.literal("view_submission"), view: z.object({ callback_id: z.string().max(255) }) }),
+  z.object({ type: z.literal("view_closed"), view: z.object({ callback_id: z.string().max(255) }) })
+]);
+
+const routingKeyOf = (formBody: string): string | null => {
+  const rawPayload = new URLSearchParams(formBody).get("payload");
+  if (!rawPayload) return null;
+  try {
+    const parsed = RoutingPayloadSchema.safeParse(JSON.parse(rawPayload));
+    if (!parsed.success) return null;
+    const payload = parsed.data;
+    if (payload.type === "block_actions") return payload.actions[0].action_id;
+    if (payload.type === "block_suggestion") return payload.action_id;
+    return payload.view.callback_id;
+  } catch {
+    return null;
+  }
+};
+
+const CommandFormSchema = z.object({
+  command: z.string().min(1).max(64),
+  text: z.string().max(4000).default(""),
+  team_id: z.string().min(1).max(64),
+  user_id: z.string().min(1).max(64),
+  trigger_id: z.string().min(1).max(256),
+  api_app_id: z.string().max(64).default("")
+});
+
+const ephemeral = (text: string): TSlackCommandResponse => ({ response_type: "ephemeral", text });
+
 export class SlackInteractionService implements TSlackInteractionService {
-  private handler: TSlackInteractionHandler | null = null;
+  private readonly handlers: TSlackInteractionHandler[] = [];
+
+  private readonly commands = new Map<string, TSlackCommandHandler>();
 
   constructor(
     private readonly instanceConfigService: TInstanceConfigService,
+    private readonly workflowIntegrationStore: TWorkflowIntegrationStore,
     private readonly now: () => Date
   ) {}
 
   registerHandler(handler: TSlackInteractionHandler): void {
-    if (this.handler) throw new Error("A Slack interaction handler is already registered");
-    this.handler = handler;
+    const overlapping = this.handlers.find(
+      (registered) => registered.prefix.startsWith(handler.prefix) || handler.prefix.startsWith(registered.prefix)
+    );
+    if (overlapping) {
+      throw new Error(`A Slack interaction handler for the prefix '${overlapping.prefix}' is already registered`);
+    }
+    this.handlers.push(handler);
+  }
+
+  registerCommand(handler: TSlackCommandHandler): void {
+    const subcommand = handler.subcommand.toLowerCase();
+    if (this.commands.has(subcommand)) throw new Error(`The Slack subcommand '${subcommand}' is already registered`);
+    this.commands.set(subcommand, handler);
   }
 
   async isSignatureValid({
@@ -63,16 +154,66 @@ export class SlackInteractionService implements TSlackInteractionService {
     return expected.length === received.length && crypto.timingSafeEqual(expected, received);
   }
 
-  acknowledge(formBody: string): TSlackInteractionResponse | "" {
-    const { handler } = this;
+  async acknowledge(formBody: string): Promise<TSlackInteractionResponse | ""> {
+    const key = routingKeyOf(formBody);
+    const handler = key ? this.handlers.find((registered) => key.startsWith(registered.prefix)) : undefined;
     if (!handler) return "";
 
-    const immediate = handler.immediateResponse(formBody);
+    const immediate = await handler.immediateResponse(formBody);
     if (immediate) return immediate;
 
     void handler.handle(formBody).catch((err: unknown) => {
       logger.error(err, "Failed to handle a Slack interaction");
     });
     return "";
+  }
+
+  async acknowledgeCommand(formBody: string): Promise<TSlackCommandResponse | ""> {
+    const parsed = CommandFormSchema.safeParse(Object.fromEntries(new URLSearchParams(formBody)));
+    if (!parsed.success) return "";
+    const form = parsed.data;
+    if (!(await this.instanceConfigService.getSettings()).slackCommandsEnabled) {
+      return ephemeral(
+        `${form.command} isn't turned on for this Infisical instance. An Infisical instance admin can turn on Slash Commands under Server Console > Integrations > Slack.`
+      );
+    }
+
+    const [first = "", ...rest] = form.text.split(WHITESPACE).filter(Boolean);
+    const handler = this.commands.get(first.toLowerCase());
+    if (!handler) return ephemeral(this.helpText(form.command));
+
+    const integration = await this.workflowIntegrationStore.findSlackWithSlashCommandsByTeamId(form.team_id);
+    const installation = integration?.isInstalled() ? integration.slackInstallation() : null;
+    if (!integration || !installation || (form.api_app_id && installation.appId !== form.api_app_id)) {
+      return ephemeral(
+        `${form.command} isn't turned on for this Slack workspace. An Infisical organization admin can turn on Slash Commands for the Slack integration under Integrations > Workflow Integrations.`
+      );
+    }
+    if (!installation.canReceiveCommands()) {
+      return ephemeral(
+        `${form.command} needs the Slack integration to be reconnected. Ask an Infisical organization admin to reconnect it under Integrations > Workflow Integrations.`
+      );
+    }
+
+    void handler
+      .handle({
+        orgId: integration.orgId,
+        integrationId: integration.id,
+        slackUserId: form.user_id,
+        slackTeamId: form.team_id,
+        triggerId: form.trigger_id,
+        text: rest.join(" ")
+      })
+      .catch((err: unknown) => {
+        logger.error(err, `Failed to handle a Slack command [subcommand=${handler.subcommand}]`);
+      });
+    return "";
+  }
+
+  private helpText(command: string): string {
+    const lines = [...this.commands.values()].map(
+      (handler) => `• \`${command} ${handler.subcommand}\`: ${handler.description}`
+    );
+    return lines.length ? [`*Infisical commands*`, ...lines].join("\n") : `${command} has no commands yet.`;
   }
 }

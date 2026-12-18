@@ -9,7 +9,9 @@ import { WorkflowIntegration } from "../models/workflow-integration";
 
 const suffix = () => randomUUID().slice(0, 8);
 
-export const slackInstallation = (overrides: { teamId?: string; teamName?: string; botScopes?: string[] } = {}) =>
+export const slackInstallation = (
+  overrides: { teamId?: string; teamName?: string; botScopes?: string[]; slashCommandsEnabled?: boolean } = {}
+) =>
   SlackInstallation.restore({
     teamId: overrides.teamId ?? `T${suffix()}`,
     teamName: overrides.teamName ?? `team-${suffix()}`,
@@ -18,7 +20,8 @@ export const slackInstallation = (overrides: { teamId?: string; teamName?: strin
     slackBotId: `B${suffix()}`,
     slackBotUserId: `U${suffix()}`,
     botScopes: overrides.botScopes ?? [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES],
-    encryptedBotAccessToken: randomBytes(32)
+    encryptedBotAccessToken: randomBytes(32),
+    slashCommandsEnabled: overrides.slashCommandsEnabled ?? false
   });
 
 export const slackIntegration = (input: {

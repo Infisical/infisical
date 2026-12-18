@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
@@ -19,10 +19,15 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { z } from "zod";
 
-import { WorkflowIntegrationPlatform } from "@app/hooks/api/workflowIntegrations/types";
+import {
+  SlackIntegration,
+  SlackSlashCommandReadiness,
+  WorkflowIntegrationPlatform
+} from "@app/hooks/api/workflowIntegrations/types";
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import { useOrgId } from "../../access/permissions";
@@ -39,7 +44,12 @@ export type WorkflowSheetState =
   | { mode: "add"; platform: WorkflowIntegrationPlatform }
   | { mode: "edit"; platform: WorkflowIntegrationPlatform; id: string };
 
-type Draft = { slug: string; description: string; tenantId: string };
+type Draft = {
+  slug: string;
+  description: string;
+  tenantId: string;
+  slashCommandsEnabled: boolean;
+};
 
 const aliasSchema = slugSchema({ min: 1, field: "Alias" });
 const tenantSchema = z
@@ -52,7 +62,8 @@ const draftSchema = (needsTenant: boolean) =>
   z.object({
     slug: aliasSchema,
     description: z.string(),
-    tenantId: needsTenant ? tenantSchema : z.string()
+    tenantId: needsTenant ? tenantSchema : z.string(),
+    slashCommandsEnabled: z.boolean()
   });
 
 const hex = (bytes: number) =>
@@ -81,7 +92,14 @@ const redirectToMicrosoft = ({
     response_type: "code",
     response_mode: "query",
     scope: "https://graph.microsoft.com/.default",
-    state: JSON.stringify({ redirectUri, tenantId, slug, description, csrfToken, clientId }),
+    state: JSON.stringify({
+      redirectUri,
+      tenantId,
+      slug,
+      description,
+      csrfToken,
+      clientId
+    }),
     prompt: "consent",
     admin_consent: "true"
   }).toString();
@@ -95,9 +113,16 @@ const useConnect = (platform: WorkflowIntegrationPlatform, onClose: () => void) 
   const createTeams = integrations.useCreateMicrosoftTeamsIntegration();
   const clientId = integrations.useMicrosoftTeamsClientId();
   const isTeams = platform === WorkflowIntegrationPlatform.MICROSOFT_TEAMS;
-  const connect = async ({ slug, description, tenantId }: Draft) => {
+  const connect = async ({
+    slug,
+    description,
+    tenantId
+  }: Pick<Draft, "slug" | "description" | "tenantId">) => {
     if (!isTeams) {
-      const url = await integrations.fetchSlackInstallUrl({ slug, description });
+      const url = await integrations.fetchSlackInstallUrl({
+        slug,
+        description
+      });
       if (url) {
         window.location.assign(url);
         return;
@@ -120,9 +145,17 @@ const useConnect = (platform: WorkflowIntegrationPlatform, onClose: () => void) 
       return;
     }
     if (clientId.data?.clientId)
-      redirectToMicrosoft({ clientId: clientId.data.clientId, tenantId, slug, description });
+      redirectToMicrosoft({
+        clientId: clientId.data.clientId,
+        tenantId,
+        slug,
+        description
+      });
   };
-  return { connect, teamsUnconfigured: isTeams && !clientId.isPending && !clientId.data?.clientId };
+  return {
+    connect,
+    teamsUnconfigured: isTeams && !clientId.isPending && !clientId.data?.clientId
+  };
 };
 
 const blockedReason = ({
@@ -142,16 +175,72 @@ const blockedReason = ({
   return undefined;
 };
 
+const SlashCommandsReadinessAlert = ({
+  id,
+  slack,
+  disabledReason
+}: {
+  id: string;
+  slack: SlackIntegration;
+  disabledReason?: string;
+}) => {
+  const integrations = useV4Adapter("integrations");
+  const [reconnecting, setReconnecting] = useState(false);
+  if (slack.slashCommandsReadiness === SlackSlashCommandReadiness.InstanceNotConfigured)
+    return (
+      <Alert tone="warn" title="Slash commands aren't set up on this instance">
+        An instance admin has to add the /infisical command to the Slack app under Server Console
+        &gt; Integrations &gt; Slack.
+      </Alert>
+    );
+  if (slack.slashCommandsReadiness !== SlackSlashCommandReadiness.NeedsReconnect) return null;
+  const reconnect = async () => {
+    setReconnecting(true);
+    try {
+      const url = await integrations.fetchSlackReinstallUrl({
+        id,
+        returnTo: `${window.location.pathname}${window.location.search}`
+      });
+      if (url) window.location.assign(url);
+      else setReconnecting(false);
+    } catch (error) {
+      setReconnecting(false);
+      failed("Couldn't start reconnecting Slack", error);
+    }
+  };
+  return (
+    <Alert
+      tone="warn"
+      title="Reconnect Slack to use slash commands"
+      actions={
+        <Button
+          size="sm"
+          variant="outline"
+          loading={reconnecting}
+          disabledReason={disabledReason}
+          onClick={reconnect}
+        >
+          Reconnect
+        </Button>
+      }
+    >
+      Slack needs a new permission. Existing alerts keep working.
+    </Alert>
+  );
+};
+
 const WorkflowForm = ({
   state,
   initial,
   connected,
+  slack,
   canEdit,
   onClose
 }: {
   state: WorkflowSheetState;
   initial: Draft;
   connected?: readonly [string, string];
+  slack?: SlackIntegration;
   canEdit: boolean;
   onClose: () => void;
 }) => {
@@ -186,8 +275,24 @@ const WorkflowForm = ({
         await connect({ slug, description, tenantId: draft.tenantId.trim() });
         return;
       }
-      const update = isTeams ? updateTeams : updateSlack;
-      await update.mutateAsync({ id: state.id, orgId, slug, description });
+      if (isTeams)
+        await updateTeams.mutateAsync({
+          id: state.id,
+          orgId,
+          slug,
+          description
+        });
+      else
+        await updateSlack.mutateAsync({
+          id: state.id,
+          orgId,
+          slug,
+          description,
+          slashCommandsEnabled:
+            draft.slashCommandsEnabled === initial.slashCommandsEnabled
+              ? undefined
+              : draft.slashCommandsEnabled
+        });
       saved(`${name} integration ${slug} updated`);
       onClose();
     } catch (error) {
@@ -195,7 +300,15 @@ const WorkflowForm = ({
     }
   });
 
-  const blocked = blockedReason({ isAdd, canEdit, dirty: isDirty, teamsUnconfigured });
+  const blocked = blockedReason({
+    isAdd,
+    canEdit,
+    dirty: isDirty,
+    teamsUnconfigured
+  });
+  let reconnectBlockedReason: string | undefined;
+  if (!canEdit) reconnectBlockedReason = RESTRICTED;
+  else if (isDirty) reconnectBlockedReason = "Save or discard your changes first";
 
   return (
     <>
@@ -259,6 +372,34 @@ const WorkflowForm = ({
                   )}
                 />
                 {connected && <DataList variant="props" items={[connected]} />}
+                {slack && state.mode === "edit" && (
+                  <>
+                    <Controller
+                      control={control}
+                      name="slashCommandsEnabled"
+                      render={({ field }) => (
+                        <Switch
+                          layout="row"
+                          label="Slash commands"
+                          description="Members can request PAM account access with /infisical pam in this workspace."
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          disabledReason={
+                            slack.slashCommandsReadiness === SlackSlashCommandReadiness.Ready ||
+                            slack.slashCommandsEnabled
+                              ? undefined
+                              : "Slash commands aren't available for this integration yet"
+                          }
+                        />
+                      )}
+                    />
+                    <SlashCommandsReadinessAlert
+                      id={state.id}
+                      slack={slack}
+                      disabledReason={reconnectBlockedReason}
+                    />
+                  </>
+                )}
               </Stack>
             </form>
           </SheetBody>
@@ -343,8 +484,14 @@ const EditLoader = ({
   return (
     <WorkflowForm
       state={state}
-      initial={{ slug: query.data.slug, description: query.data.description ?? "", tenantId: "" }}
+      initial={{
+        slug: query.data.slug,
+        description: query.data.description ?? "",
+        tenantId: "",
+        slashCommandsEnabled: slack.data?.slashCommandsEnabled ?? false
+      }}
       connected={connected}
+      slack={isTeams ? undefined : slack.data}
       canEdit={canEdit}
       onClose={onClose}
     />
@@ -367,7 +514,12 @@ export const WorkflowSheet = ({
     <WorkflowForm
       key={state.platform}
       state={state}
-      initial={{ slug: "", description: "", tenantId: "" }}
+      initial={{
+        slug: "",
+        description: "",
+        tenantId: "",
+        slashCommandsEnabled: false
+      }}
       canEdit={canEdit}
       onClose={onClose}
     />

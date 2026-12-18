@@ -116,6 +116,28 @@ This guide will provide step by step instructions on how to configure Slack inte
       </Step>
     </Steps>
 
+    ### Add the /infisical command to your Slack app
+
+    Members [request PAM access from Slack](/documentation/platform/pam/access-requests/overview#request-access-from-slack) with the `/infisical pam` command. If you created your Slack app with **Create Slack app** after slash commands were added, the app already has the command. Do only the last two steps. Otherwise, start from the first step. Your Slack app needs the [approver direct message](#update-a-slack-app-created-before-approver-direct-messages) settings first.
+
+    <Steps>
+      <Step>
+        On api.slack.com, open your Infisical app, go to **Slash Commands**, and select **Create New Command**. Set **Command** to `/infisical` and **Request URL** to `https://<your-infisical-domain>/api/v1/workflow-integrations/slack/commands`.
+      </Step>
+      <Step>
+        Go to **Interactivity & Shortcuts**. Under **Select Menus**, set **Options Load URL** to `https://<your-infisical-domain>/api/v1/workflow-integrations/slack/interactions`.
+      </Step>
+      <Step>
+        Go to **OAuth & Permissions**. Under **Bot Token Scopes**, add `commands`.
+      </Step>
+      <Step>
+        In Infisical, select **Server Console**, go to **Integrations**, expand **Slack**, turn on **Slash Commands**, and select **Save**.
+      </Step>
+      <Step>
+        Ask organization admins to reconnect their Slack integrations and [turn on slash commands](#turn-on-slash-commands).
+      </Step>
+    </Steps>
+
     ### Create Slack workflow integration
 
     <Steps>
@@ -167,6 +189,24 @@ This guide will provide step by step instructions on how to configure Slack inte
 
   </Tab>
 </Tabs>
+
+## Turn on slash commands
+
+Turn on slash commands to let members of your Slack workspace [request PAM access](/documentation/platform/pam/access-requests/overview#request-access-from-slack) with `/infisical pam`. Each Slack workspace can have slash commands turned on for only one Slack integration, across every Infisical organization.
+
+<Steps>
+  <Step>
+    In your organization, go to **Integrations** and select the **Workflow Integrations** tab.
+  </Step>
+  <Step>
+    Open the Slack integration's menu and select **View details**. Turn on **Slash Commands** and select **Save**.
+  </Step>
+</Steps>
+
+If the switch is off and a notice shows under it, the notice says what's missing:
+
+- **Reconnect Slack to use slash commands**: select **Reconnect** to give the integration permission to receive commands
+- **Slash commands aren't set up on this instance**: ask your instance admin to [add the /infisical command](#add-the-infisical-command-to-your-slack-app) to the Slack app. On Infisical Cloud, contact Infisical support
 
 ## Using the Slack integration in your private channels
 
