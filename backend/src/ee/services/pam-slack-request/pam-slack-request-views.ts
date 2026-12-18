@@ -213,7 +213,7 @@ export const accountDetailsModal = ({
         initial_option: { text: plain(initial.label), value: initial.value }
       },
       ...(account.maxAccessDurationSeconds
-        ? { hint: plain(`This account allows up to ${describeDuration(account.maxAccessDurationSeconds).label}.`) }
+        ? { hint: plain(`You can request up to ${describeDuration(account.maxAccessDurationSeconds).label}.`) }
         : {})
     },
     {

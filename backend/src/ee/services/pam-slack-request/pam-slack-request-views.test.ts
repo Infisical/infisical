@@ -107,12 +107,12 @@ describe("accountDetailsModal", () => {
       links,
       approvers: null
     });
-    expect(blockText(view)).toContain('"hint":{"type":"plain_text","text":"This account allows up to 4 hours."');
+    expect(blockText(view)).toContain('"hint":{"type":"plain_text","text":"You can request up to 4 hours."');
   });
 
   test("has no duration hint without a maximum", () => {
     const view = accountDetailsModal({ state, account: account(), links, approvers: null });
-    expect(blockText(view)).not.toContain("allows up to");
+    expect(blockText(view)).not.toContain("You can request up to");
   });
 
   test("makes the reason required when the template does", () => {
