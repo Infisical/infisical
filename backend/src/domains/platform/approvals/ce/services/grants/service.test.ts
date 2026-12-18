@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
+import { ApprovalGrant } from "../../models/approval-grant";
+import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
 import { FakeApprovalType } from "../../testing/fake-approval-type";
@@ -125,5 +126,49 @@ describe("ApprovalGrantService.revokeGrant", () => {
 
     // Assert
     await expect(revoked).rejects.toThrow("Grant type mismatch: expected cert-request, got pam-access");
+  });
+});
+
+describe("ApprovalGrantService reads", () => {
+  const NOW = new Date("2026-12-17T10:00:00Z");
+
+  test("should report an active grant past its expiry as expired before the cleanup marks it", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    type.canReadScope = async () => true;
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const policy = await h.seed.policy();
+    const request = await h.seed.request(policy);
+    const grant = await h.stores.approvalGrantStore.create(
+      ApprovalGrant.issue({ attributes: request.payload, expiresAt: new Date(NOW.getTime() - 60_000) }, request)
+    );
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    const { grant: fetched } = await h.grants.getGrantById(grant.id, actor);
+    const { grants: listed } = await h.grants.listGrants(
+      ApprovalPolicyType.PamAccess,
+      ApprovalPolicyScope.Project,
+      policy.projectId,
+      actor
+    );
+
+    // Assert
+    expect(fetched.status).toBe(ApprovalRequestGrantStatus.Expired);
+    expect(listed.map((row) => [row.id, row.status])).toEqual([[grant.id, ApprovalRequestGrantStatus.Expired]]);
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+  });
+
+  test("should refuse a reader the type says can't read the grant's scope", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    type.canReadScope = async () => false;
+    const { h, grant, actor } = await setup(type);
+
+    // Action
+    const fetched = h.grants.getGrantById(grant.id, actor);
+
+    // Assert
+    await expect(fetched).rejects.toThrow(new PermissionDeniedError({ message: "User has insufficient privileges" }));
   });
 });

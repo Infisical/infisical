@@ -33,11 +33,20 @@ describe("PrivilegeStore on Postgres", () => {
     };
   };
 
+  const insertGrant = async (projectId: string, status: ApprovalRequestGrantStatus, requestId?: string) => {
+    const [grant] = await h
+      .db(TableName.ApprovalRequestGrants)
+      .insert({ projectId, status, type: ApprovalPolicyType.SecretAccess, attributes: JSON.stringify({}), requestId })
+      .returning("id");
+    return grant.id as string;
+  };
+
   privilegeStoreContract("PrivilegeStore", async () => ({
     store: store(),
     seed: new KnexGrantSeeder(h.db),
     newProject,
     newUser: async () => (await h.factories.user()).id,
+    newGrantId: (projectId) => insertGrant(projectId, ApprovalRequestGrantStatus.Active),
     addFolderGrant: async ({ projectId, actor, name }) => {
       const [environment] = await h.db(TableName.Environment).where({ projectId }).select("id");
       const [folder] = await h
@@ -59,14 +68,6 @@ describe("PrivilegeStore on Postgres", () => {
       return row.id as string;
     }
   }));
-
-  const insertGrant = async (projectId: string, status: ApprovalRequestGrantStatus, requestId?: string) => {
-    const [grant] = await h
-      .db(TableName.ApprovalRequestGrants)
-      .insert({ projectId, status, type: ApprovalPolicyType.SecretAccess, attributes: JSON.stringify({}), requestId })
-      .returning("id");
-    return grant.id as string;
-  };
 
   test("should report the approval grants behind deleted privileges and leave the grant rows to Approvals", async () => {
     // Setup

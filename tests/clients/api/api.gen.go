@@ -115985,7 +115985,7 @@ type ListCertCodeSigningApprovalPoliciesResponse struct {
 			BypassForMachineIdentities *bool                                                                             `json:"bypassForMachineIdentities,omitempty"`
 			Bypassers                  *[]ListCertCodeSigningApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item `json:"bypassers,omitempty"`
 			Conditions                 struct {
-				Conditions []map[string]interface{}                                                        `json:"conditions"`
+				Conditions *[]map[string]interface{}                                                       `json:"conditions,omitempty"`
 				Version    ListCertCodeSigningApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
@@ -116059,7 +116059,7 @@ type CreateCertCodeSigningApprovalPolicyResponse struct {
 			BypassForMachineIdentities *bool                                                                           `json:"bypassForMachineIdentities,omitempty"`
 			Bypassers                  *[]CreateCertCodeSigningApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
 			Conditions                 struct {
-				Conditions []map[string]interface{}                                                      `json:"conditions"`
+				Conditions *[]map[string]interface{}                                                     `json:"conditions,omitempty"`
 				Version    CreateCertCodeSigningApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
@@ -117003,7 +117003,7 @@ type GetCertCodeSigningApprovalPolicyResponse struct {
 			BypassForMachineIdentities *bool                                                                        `json:"bypassForMachineIdentities,omitempty"`
 			Bypassers                  *[]GetCertCodeSigningApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
 			Conditions                 struct {
-				Conditions []map[string]interface{}                                                   `json:"conditions"`
+				Conditions *[]map[string]interface{}                                                  `json:"conditions,omitempty"`
 				Version    GetCertCodeSigningApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
@@ -117074,7 +117074,7 @@ type UpdateCertCodeSigningApprovalPolicyResponse struct {
 			BypassForMachineIdentities *bool                                                                           `json:"bypassForMachineIdentities,omitempty"`
 			Bypassers                  *[]UpdateCertCodeSigningApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
 			Conditions                 struct {
-				Conditions []map[string]interface{}                                                      `json:"conditions"`
+				Conditions *[]map[string]interface{}                                                     `json:"conditions,omitempty"`
 				Version    UpdateCertCodeSigningApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {

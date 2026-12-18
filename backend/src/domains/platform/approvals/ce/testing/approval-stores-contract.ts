@@ -117,6 +117,55 @@ export const describeApprovalStoresContract = (name: string, setup: () => Promis
       expect(listed.map((grant) => grant.id)).toEqual([active.id]);
     });
 
+    test("should find a record only in an approved request of the same policy, by stable id or record id", async () => {
+      // Setup
+      const { requests, project, requesterId, createPolicy, createRevisableRequest } = await scenario();
+      const [policy, otherPolicy] = [await createPolicy(), await createPolicy()];
+      const evidence = (stableId: string, id: string) => ({
+        approvedByRuleId: "rule-1",
+        inputs: [{ connectionId: "jira-connection", subject: "jira-ticket", stableId, id }]
+      });
+      const approvedLinking = (linkedPolicy: ApprovalPolicy, stableId: string, id: string) =>
+        requests.create(
+          ApprovalRequest.openApproved({
+            projectId: project.projectId,
+            organizationId: project.orgId,
+            policy: {
+              id: linkedPolicy.id,
+              type: linkedPolicy.type,
+              scopeType: linkedPolicy.scopeType,
+              scopeId: linkedPolicy.scopeId,
+              steps: linkedPolicy.snapshotSteps()
+            },
+            requester: Requester.user(requesterId, { name: "Rae", email: "rae@example.com" }),
+            payload: {},
+            autoApprovalEvidence: evidence(stableId, id)
+          })
+        );
+      await approvedLinking(policy, "10001", "PROJ-1");
+      await approvedLinking(otherPolicy, "10002", "PROJ-2");
+      const open = await createRevisableRequest(policy);
+      open.recordAutoApproval(evidence("10003", "PROJ-3"));
+      await requests.save(open);
+      const linked = (stableId: string, recordId: string, connectionId = "jira-connection") =>
+        requests.hasApprovedRequestLinkingRecord(
+          { policyId: policy.id, connectionId, subject: "jira-ticket", stableId, recordId },
+          primary
+        );
+
+      // Action
+      const found = await Promise.all([
+        linked("10001", "renamed"),
+        linked("moved", "PROJ-1"),
+        linked("10002", "PROJ-2"),
+        linked("10003", "PROJ-3"),
+        linked("10001", "PROJ-1", "other-connection")
+      ]);
+
+      // Assert
+      expect(found).toEqual([true, true, false, false, false]);
+    });
+
     test("should record a revisable review without moving the request's updatedAt", async () => {
       // Setup
       const { requests, approverId, createPolicy, createRevisableRequest } = await scenario();

@@ -324,6 +324,33 @@ func TestCertificateRevocationApproval_Request(t *testing.T) {
 		require.Equal(t, "active", g.certificateStatus(t, cert.ID))
 	})
 
+	t.Run("should show the request as undecidable and not reviewable once its only approver is demoted to Auditor", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newActionGraph(t, tn)
+		g.revocationPolicy(t)
+		cert, requestID := g.heldRevocation(t)
+		demoted, err := tn.Admin.API.UpdatePkiApplicationUserMemberRoleWithResponse(t.Context(), g.App.ID, g.approver.ID,
+			api.UpdatePkiApplicationUserMemberRoleJSONRequestBody{Role: "auditor"})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, demoted.StatusCode(), "demoting the approver: %s", apierr.Body(demoted.Body))
+
+		// Action
+		res, err := g.approver.API.GetCertRevocationApprovalRequestWithResponse(t.Context(), requestID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "reading the request as the demoted approver returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.Request.CanReview)
+		require.False(t, *res.JSON200.Request.CanReview)
+		require.NotNil(t, res.JSON200.Request.ApproversCanNoLongerApprove)
+		require.True(t, *res.JSON200.Request.ApproversCanNoLongerApprove)
+		require.Equal(t, "pending", res.JSON200.Request.Status)
+		require.Equal(t, "active", g.certificateStatus(t, cert.ID))
+	})
+
 	t.Run("should refuse breaking glass on a revocation and keep it pending", func(t *testing.T) {
 		t.Parallel()
 

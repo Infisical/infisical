@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
-import { ChatPostFailure, SlackDirectMessageReadiness } from "@app/domains/platform/workflow-integrations/ce/module";
+import {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 
 import { ApprovalRequestStatus } from "../../models/enums";
@@ -118,6 +122,47 @@ describe("ApprovalSlackDirectMessageService.send", () => {
     expect(await stored()).toEqual([]);
   });
 
+  it("should send nothing through an integration that is gone", async () => {
+    // Setup
+    const { chatDelivery, send, stored } = await arrange([{ name: "Ada" }]);
+    chatDelivery.addSlackMember("ada@example.com", "U-ada").markMissing(INTEGRATION_ID);
+
+    // Action
+    await send();
+
+    // Assert
+    expect(chatDelivery.directMessages).toEqual([]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("should skip an approver with no Slack account and DM the rest", async () => {
+    // Setup
+    const { chatDelivery, send, stored, ids } = await arrange([{ name: "Ada" }, { name: "Bob" }]);
+    chatDelivery.addSlackMember("bob@example.com", "U-bob");
+
+    // Action
+    await send();
+
+    // Assert
+    expect(chatDelivery.directMessages.map((message) => message.email)).toEqual(["bob@example.com"]);
+    expect((await stored()).map((message) => message.userId)).toEqual([ids[1]]);
+  });
+
+  it("should send nothing for a request that closed before the first DM", async () => {
+    // Setup
+    const { chatDelivery, send, stored, stores, request, onClose } = await arrange([{ name: "Ada" }]);
+    chatDelivery.addSlackMember("ada@example.com", "U-ada");
+    await stores.approvalRequestStore.closePending({ ids: [request.id] }, ApprovalRequestStatus.Cancelled);
+
+    // Action
+    await send();
+
+    // Assert
+    expect(chatDelivery.directMessages).toEqual([]);
+    expect(await stored()).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("should keep going past an approver Slack refuses", async () => {
     // Setup
     const { chatDelivery, send, stored, ids } = await arrange([{ name: "Ada" }, { name: "Bob" }]);
@@ -187,6 +232,52 @@ describe("ApprovalSlackDirectMessageService.rewriteClosed", () => {
     expect(chatDelivery.updates).toHaveLength(1);
     expect(JSON.stringify(chatDelivery.updates[0].message)).not.toContain(SLACK_DECISION_BLOCK_ID);
     expect(await stored()).toEqual([]);
+  });
+
+  it("should mark the rewritten DM with the outcome the type's message resolver reports", async () => {
+    // Setup
+    const { rewrite, chatDelivery } = await arrangeSent();
+
+    // Action
+    await rewrite();
+
+    // Assert
+    const rewritten = chatDelivery.updates[0].message.toJSON();
+    expect(rewritten.provider === WorkflowIntegrationProvider.Slack && rewritten.slack.text).toBe(
+      "✅ Approved: PAM access request"
+    );
+    expect(chatDelivery.updates[0]).toEqual(
+      expect.objectContaining({ integrationId: INTEGRATION_ID, channelId: "DU-ada" })
+    );
+  });
+
+  it("should forget a DM Slack can no longer update", async () => {
+    // Setup
+    const { rewrite, chatDelivery, stored } = await arrangeSent();
+    chatDelivery.refuse("DU-ada", { failure: ChatPostFailure.Other, providerError: "message_not_found" });
+
+    // Action
+    const errors = await rewrite();
+
+    // Assert
+    expect(errors).toEqual([]);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("should leave a DM whose request the message resolver does not report closed", async () => {
+    // Setup
+    const { rewrite, chatDelivery, stored, alertProviders } = await arrangeSent();
+    alertProviders.set("pam.access-request", {
+      messageResolver: { openingEvents: [], closingEvents: [], resolveTargets: async () => new Map() }
+    });
+
+    // Action
+    const errors = await rewrite();
+
+    // Assert
+    expect(errors).toEqual([]);
+    expect(chatDelivery.updates).toEqual([]);
+    expect(await stored()).toHaveLength(1);
   });
 
   it("should leave the DMs alone for a resource type with no message resolver", async () => {

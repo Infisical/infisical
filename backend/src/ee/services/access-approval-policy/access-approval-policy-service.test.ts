@@ -5,6 +5,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ConflictError } from "@app/lib/errors";
 import { EnforcementLevel } from "@app/lib/types";
 import {
   ApprovalPolicyType,
@@ -59,6 +60,8 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
   const resnapshotPendingSteps = vi.fn().mockResolvedValue(undefined);
   const deletePolicy = vi.fn().mockResolvedValue([{ id: "grant-1" }, { id: "grant-2" }]);
   const deletePrivileges = vi.fn().mockResolvedValue([]);
+  const validateConnection = vi.fn().mockResolvedValue(undefined);
+  const createDelegatedPolicy = vi.fn().mockResolvedValue(undefined);
 
   const service = secretAccessApprovalPolicyServiceFactory({
     projectDAL: {
@@ -84,7 +87,11 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
       findSecretAccessPolicies: vi.fn().mockResolvedValue([policy])
     },
     additionalPrivilegeDAL: { delete: deletePrivileges },
-    delegatedApprovalService: { assertPlanAllowsPolicyEdit: vi.fn().mockResolvedValue(undefined) },
+    delegatedApprovalService: {
+      assertPlanAllowsPolicyEdit: vi.fn().mockResolvedValue(undefined),
+      validateConnection,
+      within: () => ({ createPolicy: createDelegatedPolicy, updatePolicy: vi.fn(), deletePolicy: vi.fn() })
+    },
     approvalPolicyService: {
       findSecretAccessPolicyForPath: vi.fn().mockResolvedValue(null),
       within: () => ({
@@ -110,9 +117,13 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
     lockPendingRequests,
     resnapshotPendingSteps,
     deletePolicy,
-    deletePrivileges
+    deletePrivileges,
+    validateConnection,
+    createDelegatedPolicy
   };
 };
+
+const SERVICE_NOW_APPROVAL = { type: "servicenow", connectionId: "connection-1" };
 
 describe("secretAccessApprovalPolicyService.createAccessApprovalPolicy", () => {
   test("creates the policy with its steps and bypassers through Approvals", async () => {
@@ -174,6 +185,77 @@ describe("secretAccessApprovalPolicyService.createAccessApprovalPolicy", () => {
     });
     expect(result).toMatchObject({ id: POLICY_ID, createdAt: CREATED_AT, enforcementLevel: "hard" });
   });
+  test("should create a delegated policy with no steps, no bypassers and self approval off by default", async () => {
+    const { service, createScopePolicy, validateConnection, createDelegatedPolicy } = createService();
+
+    const result = await service.createAccessApprovalPolicy({
+      actor,
+      name: "Prod access",
+      projectSlug: "project",
+      secretPath: "/app",
+      environments: ["dev"],
+      enforcementLevel: EnforcementLevel.Hard,
+      approvers: [],
+      delegatedApproval: SERVICE_NOW_APPROVAL
+    } as never);
+
+    expect(validateConnection).toHaveBeenCalledWith({ ...SERVICE_NOW_APPROVAL, projectId: PROJECT_ID }, actor);
+    expect(createScopePolicy.mock.calls[0][0]).toMatchObject({
+      steps: [],
+      bypassers: [],
+      constraints: { allowedSelfApprovals: false }
+    });
+    expect(createDelegatedPolicy).toHaveBeenCalledWith({ policyId: POLICY_ID, ...SERVICE_NOW_APPROVAL });
+    expect(result).toMatchObject({ allowedSelfApprovals: false, delegatedApproval: SERVICE_NOW_APPROVAL });
+  });
+
+  test.each([
+    [
+      "approvers",
+      { approvers: [{ type: ApproverType.User, id: "user-1" }] },
+      "Policies handled by a delegated approval system cannot have approvers"
+    ],
+    [
+      "self approval",
+      { allowedSelfApprovals: true },
+      "Policies handled by a delegated approval system cannot allow self approvals"
+    ]
+  ])("should refuse a delegated policy with %s before writing anything", async (_, overrides, message) => {
+    const { service, createScopePolicy, createDelegatedPolicy } = createService();
+
+    await expect(
+      service.createAccessApprovalPolicy({
+        actor,
+        name: "Prod access",
+        projectSlug: "project",
+        secretPath: "/app",
+        environments: ["dev"],
+        enforcementLevel: EnforcementLevel.Hard,
+        approvers: [],
+        delegatedApproval: SERVICE_NOW_APPROVAL,
+        ...overrides
+      } as never)
+    ).rejects.toThrow(message);
+    expect(createScopePolicy).not.toHaveBeenCalled();
+    expect(createDelegatedPolicy).not.toHaveBeenCalled();
+  });
+
+  test("should refuse a policy reviewed in Infisical without approvers", async () => {
+    const { service, createScopePolicy } = createService();
+
+    await expect(
+      service.createAccessApprovalPolicy({
+        actor,
+        name: "Prod access",
+        projectSlug: "project",
+        secretPath: "/app",
+        environments: ["dev"],
+        enforcementLevel: EnforcementLevel.Hard,
+        approvers: []
+      } as never)
+    ).rejects.toThrow(new BadRequestError({ message: "At least one approver should be provided" }));
+    expect(createScopePolicy).not.toHaveBeenCalled();
+  });
 });
 
 describe("secretAccessApprovalPolicyService.updateAccessApprovalPolicy", () => {
@@ -217,9 +299,40 @@ describe("secretAccessApprovalPolicyService.updateAccessApprovalPolicy", () => {
     await expect(
       service.updateAccessApprovalPolicy({ actor, policyId: POLICY_ID, approvers: [], name: "Renamed" } as never)
     ).rejects.toThrow(
-      "Policy 'Prod access' is handled by a delegated approval system and has 2 pending request(s). Resolve or cancel them before updating the policy."
+      new ConflictError({
+        message:
+          "Policy 'Prod access' is handled by a delegated approval system and has 2 pending request(s). Resolve or cancel them before updating the policy."
+      })
     );
     expect(changePolicy).not.toHaveBeenCalled();
+  });
+
+  test("should refuse handing a policy with pending requests to a delegated approval system", async () => {
+    const { service, changePolicy, createDelegatedPolicy } = createService({ pendingCount: 1 });
+
+    await expect(
+      service.updateAccessApprovalPolicy({
+        actor,
+        policyId: POLICY_ID,
+        approvers: [],
+        delegatedApproval: SERVICE_NOW_APPROVAL
+      } as never)
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(changePolicy).not.toHaveBeenCalled();
+    expect(createDelegatedPolicy).not.toHaveBeenCalled();
+  });
+
+  test("should update a policy reviewed in Infisical while it has pending requests", async () => {
+    const { service, changePolicy } = createService({ pendingCount: 2 });
+
+    await service.updateAccessApprovalPolicy({
+      actor,
+      policyId: POLICY_ID,
+      name: "Renamed",
+      approvers: [{ type: ApproverType.User, id: "user-1" }]
+    } as never);
+
+    expect(changePolicy).toHaveBeenCalledWith(POLICY_ID, expect.objectContaining({ name: "Renamed" }));
   });
 });
 

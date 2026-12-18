@@ -1,3 +1,4 @@
+import { TemporaryPermissionMode } from "@app/db/schemas";
 import type {
   TApprovalGrantView,
   TApprovalPolicyView,
@@ -23,6 +24,19 @@ const approvedRequest = {
       temporaryRange: "1h"
     }
   }
+} as unknown as TApprovalRequestView;
+
+const requestedPermissions = [["read", "secrets", { environment: "dev", secretPath: { $glob: "/app" } }]];
+
+const permanentRequestData = {
+  permissions: requestedPermissions,
+  isTemporary: false,
+  temporaryRange: null
+};
+
+const permanentRequest = {
+  ...approvedRequest,
+  requestData: { version: 1, requestData: permanentRequestData }
 } as unknown as TApprovalRequestView;
 
 const issuedGrant = {
@@ -67,6 +81,28 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
     expect(spec.expiresAt).toBeInstanceOf(Date);
   });
 
+  test("should expire the grant of a temporary request after its range", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-01T10:00:00.000Z"));
+    try {
+      const { resource } = buildResource();
+
+      const spec = await resource.prepareGrant(approvedRequest);
+
+      expect(spec.expiresAt).toEqual(new Date("2026-03-01T11:00:00.000Z"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("should leave the grant of a permanent request without an expiry", async () => {
+    const { resource } = buildResource();
+
+    const spec = await resource.prepareGrant(permanentRequest);
+
+    expect(spec).toEqual({ attributes: permanentRequestData, expiresAt: null });
+  });
+
   test("refuses a requester who is no longer a member of the project", async () => {
     const { resource } = buildResource({ isRequesterProjectMember: false });
 
@@ -102,6 +138,38 @@ describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
       }),
       TX
     );
+  });
+
+  test("should write a relative temporary privilege carrying the requested permissions and range", async () => {
+    const { resource, createPrivilege } = buildResource();
+
+    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant });
+
+    expect(createPrivilege).toHaveBeenCalledWith(
+      expect.objectContaining({
+        permissions: JSON.stringify(requestedPermissions),
+        temporaryMode: TemporaryPermissionMode.Relative,
+        temporaryRange: "1h"
+      }),
+      TX
+    );
+  });
+
+  test("should write a permanent privilege for a permanent request", async () => {
+    const { resource, createPrivilege } = buildResource();
+
+    await resource.afterGrantIssued({ request: permanentRequest, grant: { ...issuedGrant, expiresAt: null } });
+
+    expect(createPrivilege).toHaveBeenCalledTimes(1);
+    const [privilege] = createPrivilege.mock.calls[0] as [Record<string, unknown>];
+    expect(privilege).toMatchObject({
+      actorUserId: "user-1",
+      projectId: "project-1",
+      grantId: "grant-1",
+      permissions: JSON.stringify(requestedPermissions)
+    });
+    expect(privilege).not.toHaveProperty("isTemporary");
+    expect(privilege).not.toHaveProperty("temporaryAccessEndTime");
   });
 
   test("writes nothing for a requester who is no longer a member of the project", async () => {
@@ -188,6 +256,14 @@ describe("secretAccessApprovalGlobalResource.canAccess", () => {
     await expect(
       resource.canAccess(readsWith([grant("grant-gone")]), "project-1", "user-1", inputs)
     ).resolves.toBeNull();
+  });
+
+  test("should not count a grant whose window has already ended", async () => {
+    const { resource, findPrivileges } = buildResource({ privilegeGrantIds: ["grant-ended"] });
+    const ended = { ...(grant("grant-ended") as object), expiresAt: new Date("2020-01-01T00:00:00.000Z") };
+
+    await expect(resource.canAccess(readsWith([ended]), "project-1", "user-1", inputs)).resolves.toBeNull();
+    expect(findPrivileges).not.toHaveBeenCalled();
   });
 
   test("should not look up privileges when no grant matches", async () => {

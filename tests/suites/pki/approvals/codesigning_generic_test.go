@@ -10,6 +10,7 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -38,10 +39,12 @@ func newGatedSigner(t *testing.T, tn *harness.Tenant) gatedSigner {
 // request asks to sign once as the operator and returns the approval request.
 func (g gatedSigner) request(t *testing.T) uuid.UUID {
 	t.Helper()
-	res, err := g.operator.API.RequestToSignWithResponse(t.Context(), g.signer.ID, api.RequestToSignJSONRequestBody{
-		Justification:     "release 1.2.0",
-		RequestedSignings: new(1),
-	})
+	return g.requestWith(t, api.RequestToSignJSONRequestBody{Justification: "release 1.2.0", RequestedSignings: new(1)})
+}
+
+func (g gatedSigner) requestWith(t *testing.T, body api.RequestToSignJSONRequestBody) uuid.UUID {
+	t.Helper()
+	res, err := g.operator.API.RequestToSignWithResponse(t.Context(), g.signer.ID, body)
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "requesting to sign: %s", apierr.Body(res.Body))
 	var out struct {
@@ -144,6 +147,35 @@ func TestCodeSigningApproval_Generic(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, res.StatusCode())
 		require.Equal(t, "You are not the requester of this request", apierr.Message(res.Body))
 		require.Equal(t, "pending", g.status(t, requestID))
+	})
+
+	t.Run("should return the pending request again when the same signing is requested twice", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "Only a request that declares a scope is matched against the requester's pending ones.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGatedSigner(t, tn)
+		var body api.RequestToSignJSONRequestBody
+		require.NoError(t, json.Unmarshal([]byte(`{"justification": "release 1.2.0", "requestedSignings": 1, "scope": {"command": "make release"}}`), &body))
+		first := g.requestWith(t, body)
+
+		// Action
+		second := g.requestWith(t, body)
+
+		// Assert
+		require.Equal(t, first, second)
+		list, err := tn.Admin.API.ListSignerRequestsWithResponse(t.Context(), g.signer.ID, &api.ListSignerRequestsParams{Statuses: new("pending")})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, list.StatusCode(), "listing requests: %s", apierr.Body(list.Body))
+		var pending struct {
+			Requests []struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"requests"`
+		}
+		require.NoError(t, json.Unmarshal(list.Body, &pending))
+		require.Len(t, pending.Requests, 1)
+		require.Equal(t, first, pending.Requests[0].ID)
 	})
 
 	t.Run("should refuse breaking glass on a signing request and keep it pending", func(t *testing.T) {

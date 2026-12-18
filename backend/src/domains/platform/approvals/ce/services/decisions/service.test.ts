@@ -4,10 +4,12 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 
 import { ApproverIdentity } from "../../models/approver-identity";
 import {
+  ApprovalNotificationEvent,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
-  ApprovalRequestStatus
+  ApprovalRequestStatus,
+  EnforcementLevel
 } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
 import { groupApprover, step, userApprover } from "../../testing/approvals-fixture";
@@ -254,6 +256,403 @@ describe("ApprovalDecisionService.rejectRequest", () => {
 
     // Assert
     await expect(rejected).rejects.toThrow("You are not an eligible approver for this step");
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+  });
+});
+
+describe("ApprovalDecisionService review checks", () => {
+  const decisions = [
+    ["approval", "approveRequest"],
+    ["rejection", "rejectRequest"]
+  ] as const;
+
+  test.each(decisions)(
+    "should refuse the %s the type's review check refuses, recording nothing",
+    async (_label, method) => {
+      // Setup
+      const { h, type, policy, approvers } = await setup();
+      const request = await h.seed.request(policy);
+      const asked: ApprovalRequestApprovalDecision[] = [];
+      type.assertCanReview = async ({ decision }) => {
+        asked.push(decision);
+        throw new PermissionDeniedError({
+          message:
+            "You can't review this request because you no longer have a role in its Application that can approve requests."
+        });
+      };
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow(
+        "You can't review this request because you no longer have a role in its Application that can approve requests."
+      );
+      expect(asked).toEqual([
+        method === "approveRequest"
+          ? ApprovalRequestApprovalDecision.Approved
+          : ApprovalRequestApprovalDecision.Rejected
+      ]);
+      const stored = await h.stores.approvalRequestStore.findById(request.id);
+      expect([stored?.status, stored?.steps[0].approvals]).toEqual([ApprovalRequestStatus.Pending, []]);
+      expect(type.calls).toEqual([]);
+      expect(h.events.emitted).toEqual([]);
+    }
+  );
+
+  test.each(decisions)(
+    "should refuse the %s from an approver named only on a later step while an earlier step is in progress",
+    async (_label, method) => {
+      // Setup
+      const type = new FakeApprovalType();
+      const h = buildApprovals({ types: [type], now: () => NOW });
+      const orgId = randomUUID();
+      const [first, later] = [approvalUser({ orgId }), approvalUser({ orgId })];
+      const policy = await h.seed.policy({
+        organizationId: orgId,
+        steps: [step([userApprover(first.id)]), step([userApprover(later.id)])]
+      });
+      const request = await h.seed.request(policy);
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, later, ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow("You are not an eligible approver for this step");
+      const stored = await h.stores.approvalRequestStore.findById(request.id);
+      expect([stored?.status, stored?.currentStepNumber]).toEqual([ApprovalRequestStatus.Pending, 1]);
+    }
+  );
+
+  test("should refuse the requester's own approval for a type that forbids self-approval", async () => {
+    // Setup
+    const type = new FakeApprovalType(ApprovalPolicyType.CertCodeSigning);
+    type.selfApprovalMessage = "You cannot approve your own signing request";
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const requester = approvalUser({ orgId });
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      type: ApprovalPolicyType.CertCodeSigning,
+      steps: [step([userApprover(requester.id)])]
+    });
+    const request = await h.seed.request(policy, { requesterId: requester.id });
+
+    // Action
+    const approved = h.decisions.approveRequest(request.id, {}, requester, ApprovalPolicyType.CertCodeSigning);
+
+    // Assert
+    await expect(approved).rejects.toThrow(
+      new PermissionDeniedError({ message: "You cannot approve your own signing request" })
+    );
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+  });
+
+  test("should expire an overdue request and refuse the rejection", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy, { expiresAt: new Date(NOW.getTime() - HOUR) });
+
+    // Action
+    const rejected = h.decisions.rejectRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(rejected).rejects.toThrow(new RuleViolationError({ message: "Request has expired" }));
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Expired);
+    expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
+      "approvals.request.expired"
+    ]);
+    expect(type.calls).toEqual([]);
+  });
+
+  test("should refuse a decision on a request that is no longer pending", async () => {
+    // Setup
+    const { h, policy, approvers } = await setup({ approverCount: 2 });
+    const request = await h.seed.request(policy);
+    await h.decisions.approveRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Action
+    const rejected = h.decisions.rejectRequest(request.id, {}, approvers[1], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(rejected).rejects.toThrow(new RuleViolationError({ message: "Request is not pending" }));
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Approved);
+  });
+});
+
+describe("ApprovalDecisionService step progression", () => {
+  test("should ask the next step's approvers once the first step completes, and keep the request pending", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const [first, second] = [approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      steps: [step([userApprover(first.id)]), step([userApprover(second.id)])]
+    });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, first, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    const stored = await h.stores.approvalRequestStore.findById(request.id);
+    expect([stored?.status, stored?.currentStepNumber]).toEqual([ApprovalRequestStatus.Pending, 2]);
+    expect(h.notifier.notifications.map(({ event, approvers }) => [event, approvers])).toEqual([
+      [ApprovalNotificationEvent.Requested, [userApprover(second.id)]]
+    ]);
+    expect(type.calls).toEqual([]);
+    expect(await grantsFor(h, request.id)).toEqual([]);
+  });
+
+  test("should approve the request once the last step's approver approves", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const [first, second] = [approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      steps: [step([userApprover(first.id)]), step([userApprover(second.id)])]
+    });
+    const request = await h.seed.request(policy);
+    await h.decisions.approveRequest(request.id, {}, first, ApprovalPolicyType.PamAccess);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, second, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Approved);
+    expect(await grantsFor(h, request.id)).toHaveLength(1);
+  });
+});
+
+describe("ApprovalDecisionService requester notice", () => {
+  const hang = () => new Promise<void>(() => {});
+
+  test("should tell the requester who approved their request", async () => {
+    // Setup
+    const { h, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, { comment: "ok" }, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(
+      h.notifier.notifications.map(({ event, request: noticed, actorId, comment }) => [
+        event,
+        noticed.status,
+        actorId,
+        comment
+      ])
+    ).toEqual([[ApprovalNotificationEvent.Approved, ApprovalRequestStatus.Approved, approvers[0].id, "ok"]]);
+  });
+
+  test("should run the approval routine and return while the requester's notice never settles", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    h.notifier.notify = hang;
+
+    // Action
+    const { request: approved } = await h.decisions.approveRequest(
+      request.id,
+      {},
+      approvers[0],
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    expect(approved.status).toBe(ApprovalRequestStatus.Approved);
+    expect(type.hooks("postApprovalRoutine")).toHaveLength(1);
+  });
+
+  test("should tell the requester their request was approved when the approval routine fails", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    type.postApprovalRoutine = async () => {
+      throw new Error("connection terminated");
+    };
+
+    // Action
+    const approved = h.decisions.approveRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(approved).rejects.toThrow("connection terminated");
+    expect(h.notifier.eventsFor(request.id)).toEqual([ApprovalNotificationEvent.Approved]);
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Approved);
+  });
+
+  test("should run the rejection routine and return while the requester's notice never settles", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    h.notifier.notify = hang;
+
+    // Action
+    const { request: rejected } = await h.decisions.rejectRequest(
+      request.id,
+      {},
+      approvers[0],
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    expect(rejected.status).toBe(ApprovalRequestStatus.Rejected);
+    expect(type.hooks("postRejectionRoutine")).toHaveLength(1);
+  });
+
+  test("should tell the requester their request was rejected when the rejection routine fails", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    type.postRejectionRoutine = async () => {
+      throw new Error("connection terminated");
+    };
+
+    // Action
+    const rejected = h.decisions.rejectRequest(
+      request.id,
+      { comment: "No" },
+      approvers[0],
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(rejected).rejects.toThrow("connection terminated");
+    expect(h.notifier.notifications.map(({ event, actorId, comment }) => [event, actorId, comment])).toEqual([
+      [ApprovalNotificationEvent.Rejected, approvers[0].id, "No"]
+    ]);
+  });
+});
+
+describe("ApprovalDecisionService break-glass", () => {
+  const setupBreakGlass = async ({ enforcementLevel = EnforcementLevel.Soft } = {}) => {
+    const type = new FakeApprovalType();
+    type.isBreakGlassEligible = async ({ policy }) => policy.enforcementLevel === EnforcementLevel.Soft;
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const [requester, first, second] = [approvalUser({ orgId }), approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      enforcementLevel,
+      steps: [step([userApprover(first.id)]), step([userApprover(second.id), userApprover(first.id)])]
+    });
+    const request = await h.seed.request(policy, { requesterId: requester.id });
+    return { h, type, policy, request, requester, approvers: [first, second] };
+  };
+
+  test("should approve the requester's bypass with a break-glass grant and tell every approver", async () => {
+    // Setup
+    const { h, type, request, requester, approvers } = await setupBreakGlass();
+
+    // Action
+    const result = await h.decisions.approveRequest(
+      request.id,
+      { bypassReason: "  Production is down  " },
+      requester,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    const [grant] = await grantsFor(h, request.id);
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Approved);
+    expect([grant.isBreakGlass, grant.bypassReason]).toEqual([true, "Production is down"]);
+    expect(result.bypassMetadata).toEqual({ grantId: grant.id, bypassReason: "Production is down", approverCount: 2 });
+    expect(type.hooks("prepareGrant")).toEqual([
+      { hook: "prepareGrant", requestId: request.id, bypassReason: "Production is down" }
+    ]);
+    expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
+      "approvals.request.bypassed"
+    ]);
+    const [notice] = h.notifier.notifications;
+    expect([notice.event, notice.actorId, notice.bypassReason]).toEqual([
+      ApprovalNotificationEvent.Bypassed,
+      requester.id,
+      "Production is down"
+    ]);
+    expect(notice.approvers).toEqual(
+      expect.arrayContaining([userApprover(approvers[0].id), userApprover(approvers[1].id)])
+    );
+  });
+
+  test("should refuse a bypass reason shorter than ten characters", async () => {
+    // Setup
+    const { h, request, requester } = await setupBreakGlass();
+
+    // Action
+    const approved = h.decisions.approveRequest(
+      request.id,
+      { bypassReason: " urgent  " },
+      requester,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(approved).rejects.toThrow(
+      new RuleViolationError({ message: "A bypass reason of at least 10 characters is required to bypass approvals" })
+    );
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+    expect(await grantsFor(h, request.id)).toEqual([]);
+  });
+
+  test("should refuse a bypass by anyone but the requester, approvers included", async () => {
+    // Setup
+    const { h, request, approvers } = await setupBreakGlass();
+
+    // Action
+    const approved = h.decisions.approveRequest(
+      request.id,
+      { bypassReason: "Production is down" },
+      approvers[0],
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(approved).rejects.toThrow(
+      new PermissionDeniedError({ message: "You are not permitted to bypass approval on this request" })
+    );
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+  });
+
+  test("should refuse a bypass the type does not allow on the policy", async () => {
+    // Setup
+    const { h, request, requester } = await setupBreakGlass({ enforcementLevel: EnforcementLevel.Hard });
+
+    // Action
+    const approved = h.decisions.approveRequest(
+      request.id,
+      { bypassReason: "Production is down" },
+      requester,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(approved).rejects.toThrow("You are not permitted to bypass approval on this request");
+    expect(await grantsFor(h, request.id)).toEqual([]);
+  });
+
+  test("should refuse a bypass for a type without break-glass", async () => {
+    // Setup
+    const { h, policy } = await setup();
+    const requester = approvalUser({ orgId: policy.organizationId });
+    const request = await h.seed.request(policy, { requesterId: requester.id });
+
+    // Action
+    const approved = h.decisions.approveRequest(
+      request.id,
+      { bypassReason: "Production is down" },
+      requester,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(approved).rejects.toThrow(
+      new RuleViolationError({ message: "Bypassing approval is not supported for pam-access requests" })
+    );
     expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
   });
 });

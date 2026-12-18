@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { PolicyManagementAction } from "@app/domains/platform/approvals/ce/module";
+import { ProjectPermissionCodeSigningActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
@@ -189,5 +190,89 @@ describe("codeSigningApprovalResourceFactory.assertCanManagePolicy", () => {
         action: PolicyManagementAction.Read
       })
     ).rejects.toThrow("User has insufficient privileges");
+  });
+});
+
+describe("codeSigningApprovalResourceFactory request rules", () => {
+  const build = (permission: unknown = {}) =>
+    codeSigningApprovalResourceFactory({
+      projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue(permission) } as never
+    });
+  const policy = (constraints: { maxWindowDuration?: string | null; maxSignings?: number | null }) =>
+    ({ constraints: { version: 1, constraints } }) as never;
+
+  it("refuses the requester approving their own signing request", () => {
+    expect(build().selfApprovalMessage).toBe("You cannot approve your own signing request");
+  });
+
+  it("asks for permission to sign with code signers before a request is opened", async () => {
+    const assert = vi.fn(() => {
+      throw new Error("User has insufficient privileges");
+    });
+
+    const submitting = build({ assert }).assertCanSubmit!({ projectId: "project-1", actor: { id: "user-1" } as never });
+
+    await expect(submitting).rejects.toThrow("User has insufficient privileges");
+    expect(assert).toHaveBeenCalledWith({
+      action: ProjectPermissionCodeSigningActions.Sign,
+      subject: ProjectPermissionSub.CodeSigners
+    });
+  });
+
+  it("matches only the active policy the request names", async () => {
+    const reads = {
+      listPolicies: vi.fn().mockResolvedValue([
+        { id: "policy-1", isActive: false },
+        { id: "policy-2", isActive: true }
+      ])
+    } as never;
+
+    const [inactive, active, missing] = await Promise.all(
+      ["policy-1", "policy-2", "policy-3"].map((approvalPolicyId) =>
+        build().matchPolicy(reads, "project-1", { approvalPolicyId })
+      )
+    );
+
+    expect([inactive, active?.id, missing]).toEqual([null, "policy-2", null]);
+  });
+
+  it("accepts a request inside the policy's window and signing caps", () => {
+    expect(
+      build().validateConstraints(policy({ maxWindowDuration: "2h", maxSignings: 5 }), {
+        requestedWindowDuration: "1h",
+        requestedSignings: 5
+      })
+    ).toEqual({ valid: true, errors: undefined });
+  });
+
+  it("refuses a request that asks for no window or count when the policy caps them", () => {
+    expect(build().validateConstraints(policy({ maxWindowDuration: "2h", maxSignings: 5 }), {})).toEqual({
+      valid: false,
+      errors: [
+        "This policy caps the signing window at 2h, so a request must ask for one",
+        "This policy caps signatures per approval at 5, so a request must ask for a count"
+      ]
+    });
+  });
+
+  it("refuses a request over the policy's window and signing caps, naming each", () => {
+    expect(
+      build().validateConstraints(policy({ maxWindowDuration: "2h", maxSignings: 5 }), {
+        requestedWindowDuration: "3h",
+        requestedSignings: 6
+      })
+    ).toEqual({
+      valid: false,
+      errors: ["Requested window duration exceeds maximum of 2h", "Requested signings (6) exceeds maximum of 5"]
+    });
+  });
+
+  it("accepts any window and count when the policy caps neither", () => {
+    expect(
+      build().validateConstraints(policy({ maxWindowDuration: null, maxSignings: null }), {
+        requestedWindowDuration: "30d",
+        requestedSignings: 1000
+      }).valid
+    ).toBe(true);
   });
 });

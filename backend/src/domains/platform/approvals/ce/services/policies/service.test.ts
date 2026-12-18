@@ -334,3 +334,103 @@ describe("ApprovalPolicyService.listPoliciesNamingApprover", () => {
     expect(policies).toEqual([{ id: named.id, name: named.name }]);
   });
 });
+
+describe("ApprovalPolicyService step shortfall", () => {
+  const shortfall =
+    "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals.";
+
+  test("should refuse to create a policy whose step needs more approvals than it has approvers, saving nothing", async () => {
+    // Setup
+    const h = buildApprovals();
+    const projectId = randomUUID();
+    const actor = approvalUser({ orgId: randomUUID() });
+
+    // Action
+    const created = h.policies.create(
+      ApprovalPolicyType.PamAccess,
+      createInput(projectId, { steps: [{ requiredApprovals: 2, approvers: [userApprover(randomUUID())] }] }),
+      actor
+    );
+
+    // Assert
+    await expect(created).rejects.toThrow(new RuleViolationError({ message: shortfall }));
+    expect(await h.stores.approvalPolicyStore.listByScope({ type: ApprovalPolicyType.PamAccess, projectId })).toEqual(
+      []
+    );
+  });
+
+  test("should refuse an update whose step needs more approvals than it has approvers, keeping the stored steps", async () => {
+    // Setup
+    const h = buildApprovals();
+    const approverId = randomUUID();
+    const policy = await h.seed.policy({ steps: [step([userApprover(approverId)])] });
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    const updated = h.policies.updateById(
+      policy.id,
+      { steps: [{ requiredApprovals: 2, approvers: [userApprover(approverId)] }] },
+      actor,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(updated).rejects.toThrow(new RuleViolationError({ message: shortfall }));
+    const stored = await h.stores.approvalPolicyStore.findById(policy.id);
+    expect(stored?.steps.map((policyStep) => policyStep.requiredApprovals)).toEqual([1]);
+  });
+});
+
+describe("ApprovalPolicyService.updateById constraints", () => {
+  test("should store what the type's update rule makes of the stored and sent constraints", async () => {
+    // Setup
+    const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
+    type.updateConstraints = (stored, update) => ({ ...(update as object), ...(stored as object) });
+    const h = buildApprovals({ types: [type] });
+    const policy = await h.seed.policy({ type: ApprovalPolicyType.CertRequest, constraints: { operation: "renewal" } });
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    await h.policies.updateById(policy.id, { constraints: {} }, actor, ApprovalPolicyType.CertRequest);
+
+    // Assert
+    expect((await h.stores.approvalPolicyStore.findById(policy.id))?.constraints).toEqual({ operation: "renewal" });
+  });
+
+  test("should refuse an update the type's update rule refuses, keeping the stored constraints", async () => {
+    // Setup
+    const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
+    type.updateConstraints = () => {
+      throw new RuleViolationError({ message: "constraints.operation can't be changed after a policy is created" });
+    };
+    const h = buildApprovals({ types: [type] });
+    const policy = await h.seed.policy({ type: ApprovalPolicyType.CertRequest, constraints: { operation: "renewal" } });
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    const updated = h.policies.updateById(
+      policy.id,
+      { constraints: { operation: "issuance" } },
+      actor,
+      ApprovalPolicyType.CertRequest
+    );
+
+    // Assert
+    await expect(updated).rejects.toThrow("constraints.operation can't be changed after a policy is created");
+    expect((await h.stores.approvalPolicyStore.findById(policy.id))?.constraints).toEqual({ operation: "renewal" });
+  });
+
+  test("should replace the constraints of a type without its own update rule", async () => {
+    // Setup
+    const type = new FakeApprovalType(ApprovalPolicyType.CertRevocation);
+    const h = buildApprovals({ types: [type] });
+    const policy = await h.seed.policy({ type: ApprovalPolicyType.CertRevocation, constraints: { stale: true } });
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    await h.policies.updateById(policy.id, { constraints: {} }, actor, ApprovalPolicyType.CertRevocation);
+
+    // Assert
+    expect((await h.stores.approvalPolicyStore.findById(policy.id))?.constraints).toEqual({});
+  });
+});

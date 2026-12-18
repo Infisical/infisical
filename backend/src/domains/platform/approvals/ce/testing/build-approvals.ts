@@ -137,6 +137,7 @@ export const buildApprovals = ({
     delegatedPorts,
     projects,
     kms,
+    organizations,
     workflowIntegrations,
     chatDelivery,
     slackDecisionPorts,

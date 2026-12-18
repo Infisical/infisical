@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ApprovalGrant } from "../../models/approval-grant";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -7,6 +8,7 @@ import {
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../../models/enums";
+import { approvalUser } from "../../testing/approval-actor-fixture";
 import { step, userApprover } from "../../testing/approvals-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
 import { FakeApprovalType } from "../../testing/fake-approval-type";
@@ -78,6 +80,99 @@ describe("ApprovalLifecycleService.expireOverdueRequests", () => {
   });
 });
 
+describe("ApprovalLifecycleService.expireOverdueRequests when its closures can't be written", () => {
+  test("should fail and leave the requests pending, so the next run retries both", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const overdue = await h.seed.request(await h.seed.policy(), { expiresAt: PAST });
+    h.events.within = () => ({
+      emit: async () => {
+        throw new Error("outbox unavailable");
+      }
+    });
+
+    // Action
+    const expired = h.lifecycle.expireOverdueRequests();
+
+    // Assert
+    await expect(expired).rejects.toThrow("outbox unavailable");
+    expect((await h.stores.approvalRequestStore.findById(overdue.id))?.status).toBe(ApprovalRequestStatus.Pending);
+  });
+});
+
+describe("ApprovalLifecycleService.expireOverdueGrants", () => {
+  test("should mark only active grants past their expiry as expired", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const policy = await h.seed.policy();
+    const issue = async (expiresAt: Date | null) => {
+      const request = await h.seed.request(policy);
+      return h.stores.approvalGrantStore.create(ApprovalGrant.issue({ attributes: {}, expiresAt }, request));
+    };
+    const [overdue, current, unbounded] = await Promise.all([issue(PAST), issue(FUTURE), issue(null)]);
+    const revoked = await issue(PAST);
+    revoked.revoke("admin", "Rotated", NOW);
+    await h.stores.approvalGrantStore.save(revoked);
+
+    // Action
+    const count = await h.lifecycle.expireOverdueGrants();
+
+    // Assert
+    const statuses = await Promise.all(
+      [overdue, current, unbounded, revoked].map(
+        async (grant) => (await h.stores.approvalGrantStore.findById(grant.id))?.status
+      )
+    );
+    expect(count).toBe(1);
+    expect(statuses).toEqual([
+      ApprovalRequestGrantStatus.Expired,
+      ApprovalRequestGrantStatus.Active,
+      ApprovalRequestGrantStatus.Active,
+      ApprovalRequestGrantStatus.Revoked
+    ]);
+  });
+});
+
+describe("ApprovalLifecycleService.within(tx).reapScope", () => {
+  test("should delete the scope's policy and cancel only its pending requests, leaving grants, emitting the closures in the transaction", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const folderId = randomUUID();
+    const scope = { scopeType: ApprovalPolicyScope.PamFolder, scopeId: folderId };
+    const policy = await h.seed.policy(scope);
+    const elsewhere = await h.seed.policy({ ...scope, scopeId: randomUUID() });
+    const pending = [await h.seed.request(policy), await h.seed.request(policy)];
+    const withdrawn = await h.seed.request(policy);
+    withdrawn.cancel();
+    await h.stores.approvalRequestStore.save(withdrawn);
+    const otherScope = await h.seed.request(elsewhere);
+    const grant = await h.seed.grant(pending[0]);
+
+    // Action
+    await h.memory.transactionRunner.run(({ tx }) =>
+      h.lifecycle.within(tx).reapScope(ApprovalPolicyType.PamAccess, scope.scopeType, folderId)
+    );
+
+    // Assert
+    const statusOf = async (id: string) => (await h.stores.approvalRequestStore.findById(id))?.status;
+    expect(await h.stores.approvalPolicyStore.listByIds([policy.id, elsewhere.id])).toEqual([
+      expect.objectContaining({ id: elsewhere.id })
+    ]);
+    expect(await Promise.all([...pending, withdrawn, otherScope].map((request) => statusOf(request.id)))).toEqual([
+      ApprovalRequestStatus.Cancelled,
+      ApprovalRequestStatus.Cancelled,
+      ApprovalRequestStatus.Cancelled,
+      ApprovalRequestStatus.Pending
+    ]);
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+    const closures = h.events.emittedInTransaction.flatMap(({ events }) => events);
+    expect(closures.map((event) => event.type)).toEqual(["approvals.request.cancelled", "approvals.request.cancelled"]);
+    expect(closures.map((event) => (event.data as { requestId: string }).requestId).sort()).toEqual(
+      pending.map((request) => request.id).sort()
+    );
+  });
+});
+
 describe("ApprovalLifecycleService.within(tx).reapSubject", () => {
   const reap = async (h: ReturnType<typeof buildApprovals>, projectId: string, resourceId: string) =>
     h.memory.transactionRunner.run(({ tx }) =>
@@ -110,6 +205,35 @@ describe("ApprovalLifecycleService.within(tx).reapSubject", () => {
         revocationReason: "Account deleted"
       })
     );
+  });
+
+  test("should emit a cancellation in the caller's transaction for each pending request, leaving decided ones alone", async () => {
+    // Setup
+    const h = buildApprovals();
+    const approverId = randomUUID();
+    const policy = await h.seed.policy({ steps: [step([userApprover(approverId)])] });
+    const pending = await h.seed.request(policy, { payload: { resourceId: "db-1" } });
+    const decided = await h.seed.request(policy, { payload: { resourceId: "db-1" } });
+    await h.decisions.rejectRequest(
+      decided.id,
+      {},
+      approvalUser({ orgId: policy.organizationId, id: approverId }),
+      ApprovalPolicyType.PamAccess
+    );
+    h.events.emittedInTransaction = [];
+
+    // Action
+    await reap(h, policy.projectId, "db-1");
+
+    // Assert
+    const [reaped, untouched] = await h.stores.approvalRequestStore.listByIds([pending.id, decided.id]);
+    expect([reaped.status, untouched.status]).toEqual([
+      ApprovalRequestStatus.Cancelled,
+      ApprovalRequestStatus.Rejected
+    ]);
+    expect(h.events.emittedInTransaction.map(({ events }) => events.map((event) => [event.type, event.data]))).toEqual([
+      [["approvals.request.cancelled", { requestId: pending.id }]]
+    ]);
   });
 
   test("should leave the revocation hook to the follow-up it returns", async () => {
@@ -169,6 +293,22 @@ describe("ApprovalLifecycleService.notifyApprovedActionFailed", () => {
     // Assert
     expect(h.notifier.notifications.map((notice) => [notice.event, notice.approvers, notice.failureReason])).toEqual([
       [ApprovalNotificationEvent.ApprovedActionFailed, [userApprover(approverId)], "CA unreachable"]
+    ]);
+  });
+
+  test("should tell the approvers of every step", async () => {
+    // Setup
+    const h = buildApprovals();
+    const [first, second] = [randomUUID(), randomUUID()];
+    const policy = await h.seed.policy({ steps: [step([userApprover(first)]), step([userApprover(second)])] });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.lifecycle.notifyApprovedActionFailed({ id: request.id, type: request.type }, "CA unreachable");
+
+    // Assert
+    expect(h.notifier.notifications.map((notice) => notice.approvers)).toEqual([
+      [userApprover(first), userApprover(second)]
     ]);
   });
 

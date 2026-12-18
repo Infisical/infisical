@@ -146,6 +146,92 @@ describe("ApprovalRevisableReviewService", () => {
     expect([stored?.autoApprovedAt, stored?.hasRejection()]).toEqual([null, true]);
   });
 
+  test("should keep an auto-approval when a reviewer approves", async () => {
+    // Setup
+    const reviewerId = randomUUID();
+    const { h, open, inTx } = await setup([userApprover(reviewerId)]);
+    const request = await open();
+    await inTx((tx) => h.revisableReviews.within(tx).recordAutoApproval(request.id, evidence("rule-1")));
+
+    // Action
+    await inTx((tx) =>
+      h.revisableReviews
+        .within(tx)
+        .review(request.id, { userId: reviewerId, decision: ApprovalRequestApprovalDecision.Approved })
+    );
+
+    // Assert
+    const stored = await h.stores.approvalRequestStore.findById(request.id);
+    expect([stored?.autoApprovedAt, stored?.status]).toEqual([NOW, ApprovalRequestStatus.Open]);
+  });
+
+  test("should judge a step with enough approvals satisfied even when another reviewer rejected", async () => {
+    // Setup
+    const approverId = randomUUID();
+    const rejecterId = randomUUID();
+    const { h, open, inTx } = await setup([userApprover(approverId), userApprover(rejecterId)]);
+    const request = await open();
+    for (const [userId, decision] of [
+      [approverId, ApprovalRequestApprovalDecision.Approved],
+      [rejecterId, ApprovalRequestApprovalDecision.Rejected]
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      await inTx((tx) => h.revisableReviews.within(tx).review(request.id, { userId, decision }));
+    }
+
+    // Action
+    const reviewed = (await h.stores.approvalRequestStore.findById(request.id))!.toJSON();
+    const shortfall = h.revisableReviews.reviewShortfall(reviewed, await h.revisableReviews.liveApproversOf(reviewed));
+
+    // Assert
+    expect(shortfall).toBeNull();
+    expect(reviewed.status).toBe(ApprovalRequestStatus.Open);
+  });
+
+  test("should stop counting an approval its reviewer changed to a rejection", async () => {
+    // Setup
+    const reviewerId = randomUUID();
+    const { h, open, inTx } = await setup([userApprover(reviewerId)]);
+    const request = await open();
+    for (const decision of [ApprovalRequestApprovalDecision.Approved, ApprovalRequestApprovalDecision.Rejected]) {
+      // eslint-disable-next-line no-await-in-loop
+      await inTx((tx) => h.revisableReviews.within(tx).review(request.id, { userId: reviewerId, decision }));
+    }
+
+    // Action
+    const reviewed = (await h.stores.approvalRequestStore.findById(request.id))!.toJSON();
+    const shortfall = h.revisableReviews.reviewShortfall(reviewed, await h.revisableReviews.liveApproversOf(reviewed));
+
+    // Assert
+    expect(shortfall).toEqual({ stepNumber: 1, requiredApprovals: 1, approvedCount: 0 });
+  });
+
+  test("should judge the reviews against the approvers and count the request was opened with, not the policy's current ones", async () => {
+    // Setup
+    const originalId = randomUUID();
+    const addedId = randomUUID();
+    const { h, policy, open, inTx } = await setup([userApprover(originalId)]);
+    const request = await open();
+    await inTx((tx) =>
+      h.policies.within(tx).changePolicy(policy.id, {
+        steps: [step([userApprover(addedId), userApprover(randomUUID())], 2)]
+      })
+    );
+    await inTx((tx) =>
+      h.revisableReviews
+        .within(tx)
+        .review(request.id, { userId: originalId, decision: ApprovalRequestApprovalDecision.Approved })
+    );
+
+    // Action
+    const reviewed = (await h.stores.approvalRequestStore.findById(request.id))!.toJSON();
+    const liveApprovers = await h.revisableReviews.liveApproversOf(reviewed);
+
+    // Assert
+    expect(h.revisableReviews.reviewShortfall(reviewed, liveApprovers)).toBeNull();
+    expect([...liveApprovers.values()]).toEqual([new Set([originalId])]);
+  });
+
   test("should count only approvals from approvers still eligible when judging the reviews", async () => {
     // Setup
     const leaverId = randomUUID();

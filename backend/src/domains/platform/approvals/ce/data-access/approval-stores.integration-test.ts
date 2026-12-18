@@ -216,6 +216,96 @@ describe("Approval stores", () => {
     await expect(ctx.grants.save(stale)).rejects.toThrow(StateConflictError);
   });
 
+  test("should revoke only the active grants named, with no revoker, for privileges Access Control deleted", async () => {
+    const ctx = await setup();
+    const policy = await ctx.policies.create(newPolicy(ctx));
+    const issue = async () =>
+      ctx.grants.create(
+        ApprovalGrant.issue({ attributes: {}, expiresAt: null }, await ctx.requests.create(openRequest(ctx, policy)))
+      );
+    const [active, expired, untouched] = [await issue(), await issue(), await issue()];
+    await h.db("approval_request_grants").where({ id: expired.id }).update({ status: "expired" });
+    const now = new Date();
+
+    const revoked = await ctx.grants.revokeActiveByIds([active.id, expired.id, randomUUID()], now);
+
+    const read = async (id: string) => (await ctx.grants.findById(id, primary))?.toJSON();
+    expect(revoked).toBe(1);
+    expect(await read(active.id)).toMatchObject({
+      status: ApprovalRequestGrantStatus.Revoked,
+      revokedAt: now,
+      revokedByUserId: null,
+      revocationReason: null
+    });
+    expect(await read(expired.id)).toMatchObject({ status: ApprovalRequestGrantStatus.Expired, revokedAt: null });
+    expect((await read(untouched.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+  });
+
+  test("should expire only active grants past their expiry", async () => {
+    const ctx = await setup();
+    const policy = await ctx.policies.create(newPolicy(ctx));
+    const issue = async (expiresAt: Date | null) =>
+      ctx.grants.create(
+        ApprovalGrant.issue({ attributes: {}, expiresAt }, await ctx.requests.create(openRequest(ctx, policy)))
+      );
+    const past = new Date(Date.now() - 60_000);
+    const [overdue, current, unbounded, revokedOverdue] = [
+      await issue(past),
+      await issue(new Date(Date.now() + 60_000)),
+      await issue(null),
+      await issue(past)
+    ];
+    await h.db("approval_request_grants").where({ id: revokedOverdue.id }).update({ status: "revoked" });
+
+    const expired = await ctx.grants.expireOverdue(new Date());
+
+    const statusOf = async (id: string) => (await ctx.grants.findById(id, primary))?.status;
+    expect(expired).toBe(1);
+    expect(await Promise.all([overdue, current, unbounded, revokedOverdue].map((grant) => statusOf(grant.id)))).toEqual(
+      [
+        ApprovalRequestGrantStatus.Expired,
+        ApprovalRequestGrantStatus.Active,
+        ApprovalRequestGrantStatus.Active,
+        ApprovalRequestGrantStatus.Revoked
+      ]
+    );
+  });
+
+  test("should delete a scope's requests and policies of every type when no type is given, and no other scope's", async () => {
+    const ctx = await setup();
+    const scopeId = randomUUID();
+    const inScope = async (type: string, id: string) => {
+      const policy = await ctx.policies.create(
+        ApprovalPolicy.restore({ ...newPolicy(ctx).toJSON(), type, scopeType: "pki-application", scopeId: id })
+      );
+      const request = await ctx.requests.create(
+        ApprovalRequest.open({
+          projectId: ctx.project.id,
+          organizationId: ctx.org.id,
+          policy: { id: policy.id, type, scopeType: "pki-application", scopeId: id, steps: policy.snapshotSteps() },
+          requester: Requester.user(ctx.requester.id, { name: "Rae", email: "rae@example.com" }),
+          payload: {}
+        })
+      );
+      return { policy, request };
+    };
+    const issuance = await inScope("cert-request", scopeId);
+    const revocation = await inScope("cert-revocation", scopeId);
+    const elsewhere = await inScope("cert-request", randomUUID());
+
+    await ctx.requests.deleteInScope({ scopeType: "pki-application", scopeId });
+    await ctx.policies.deleteInScope({ scopeType: "pki-application", scopeId });
+
+    for (const { policy, request } of [issuance, revocation]) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await ctx.requests.findById(request.id, primary)).toBeNull();
+      // eslint-disable-next-line no-await-in-loop
+      expect(await ctx.policies.findById(policy.id, primary)).toBeNull();
+    }
+    expect(await ctx.requests.findById(elsewhere.request.id, primary)).not.toBeNull();
+    expect(await ctx.policies.findById(elsewhere.policy.id, primary)).not.toBeNull();
+  });
+
   test("should read its own uncommitted rows inside a transaction", async () => {
     const ctx = await setup();
 

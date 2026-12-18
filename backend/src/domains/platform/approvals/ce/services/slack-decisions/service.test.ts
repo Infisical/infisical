@@ -23,6 +23,7 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 
 const arrange = async ({
   isActiveMember = true,
+  isMember = true,
   isBlocked = false,
   allowsSlackDecisions = true,
   reviewError = undefined as Error | undefined,
@@ -42,7 +43,7 @@ const arrange = async ({
   const policy = await h.seed.policy({
     steps: [step([userApprover(approverId), userApprover(otherApproverId)], requiredApprovals)]
   });
-  h.directory.addOrgMember(policy.organizationId, approverId, { isActive: isActiveMember });
+  if (isMember) h.directory.addOrgMember(policy.organizationId, approverId, { isActive: isActiveMember });
   if (isBlocked) h.blocked.add(approverId);
   const request = await h.seed.request(policy);
   const integration = slackIntegration({
@@ -82,11 +83,11 @@ const arrange = async ({
         actions: [{ action_id: action, value }]
       })
     )}`;
-  const denySubmit = (reason: string) =>
+  const denySubmit = (reason: string, { slackUserId = "U1" }: { slackUserId?: string } = {}) =>
     `payload=${encodeURIComponent(
       JSON.stringify({
         type: "view_submission",
-        user: { id: "U1" },
+        user: { id: slackUserId },
         team: { id: "T1" },
         view: {
           callback_id: "approval_deny",
@@ -110,6 +111,8 @@ const arrange = async ({
     replies: () => h.chatDelivery.ephemerals.map(({ text }) => text)
   };
 };
+
+type TArranged = Awaited<ReturnType<typeof arrange>>;
 
 describe("ApprovalSlackDecisionService.handle", () => {
   it("should approve as the approver the DM was sent to", async () => {
@@ -226,6 +229,84 @@ describe("ApprovalSlackDecisionService.handle", () => {
     // Assert
     expect(await statusOf()).toBe(ApprovalRequestStatus.Pending);
     expect(replies()).toEqual([reply]);
+  });
+
+  it.each([
+    ["an approver with no membership in the org", { isMember: false }, () => {}],
+    ["an approver whose org is blocked", {}, (h: TArranged) => h.blocked.add(h.request.organizationId)],
+    [
+      "a sub-org approver whose root org membership is inactive",
+      {},
+      (h: TArranged) => {
+        const rootOrgId = randomUUID();
+        h.organizations.setRoot(h.request.organizationId, rootOrgId).setRoot(rootOrgId, rootOrgId);
+        h.directory.addOrgMember(rootOrgId, h.approverId, { isActive: false });
+      }
+    ],
+    [
+      "a sub-org approver whose root org is blocked",
+      {},
+      (h: TArranged) => {
+        const rootOrgId = randomUUID();
+        h.organizations.setRoot(h.request.organizationId, rootOrgId).setRoot(rootOrgId, rootOrgId);
+        h.directory.addOrgMember(rootOrgId, h.approverId);
+        h.blocked.add(rootOrgId);
+      }
+    ]
+  ])("should refuse a click from %s", async (_, setup, prepare) => {
+    // Setup
+    const h = await arrange(setup);
+    prepare(h);
+
+    // Action
+    await h.service.handle(h.click(SlackApprovalAction.Approve));
+
+    // Assert
+    expect(await h.statusOf()).toBe(ApprovalRequestStatus.Pending);
+    expect(h.replies()).toEqual(["Your Infisical account can't review requests in this organization."]);
+  });
+
+  it("should not open the deny dialog for a click it refuses", async () => {
+    // Setup
+    const { service, click, chatDelivery, replies } = await arrange({ allowsSlackDecisions: false });
+
+    // Action
+    await service.handle(click(SlackApprovalAction.Deny));
+
+    // Assert
+    expect(chatDelivery.modals).toEqual([]);
+    expect(replies()).toEqual([
+      "Approving and denying from Slack is turned off for this request. Use View in Infisical to review it."
+    ]);
+  });
+
+  it("should check Slack decisions again when the deny dialog is submitted", async () => {
+    // Setup
+    const { service, click, denySubmit, statusOf, chatDelivery, type, replies } = await arrange();
+    await service.handle(click(SlackApprovalAction.Deny));
+    type.allowsSlackDecisions = async () => false;
+
+    // Action
+    await service.handle(denySubmit("Not now"));
+
+    // Assert
+    expect(chatDelivery.modals).toHaveLength(1);
+    expect(await statusOf()).toBe(ApprovalRequestStatus.Pending);
+    expect(replies()).toEqual([
+      "Approving and denying from Slack is turned off for this request. Use View in Infisical to review it."
+    ]);
+  });
+
+  it("should ignore a deny submitted by a Slack user the DM was not sent to", async () => {
+    // Setup
+    const { service, denySubmit, statusOf, replies } = await arrange();
+
+    // Action
+    await service.handle(denySubmit("Not now", { slackUserId: "U2" }));
+
+    // Assert
+    expect(await statusOf()).toBe(ApprovalRequestStatus.Pending);
+    expect(replies()).toEqual([]);
   });
 
   it("should refuse a click on a request that is already closed", async () => {

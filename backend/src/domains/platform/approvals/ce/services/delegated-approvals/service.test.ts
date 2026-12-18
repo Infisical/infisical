@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
@@ -222,6 +222,29 @@ describe("DelegatedApprovalService.retryDispatch", () => {
     const [first, second] = approvals.events.emitted;
     expect(approvals.events.emitted).toHaveLength(2);
     expect(first.id).not.toBe(second.id);
+  });
+
+  test("should refuse a resend when the request left failed_dispatch before it landed", async () => {
+    // Setup
+    const approvals = await setup();
+    await failDispatch(approvals);
+    const store = approvals.stores.delegatedApprovalRequestStore;
+    const failed = await store.findByRequestId(approvals.approvalRequest.id);
+    await store.apply(
+      approvals.delegatedRequest.id,
+      DelegatedRequestTransition.reopenDispatch(approvals.delegatedRequest.dispatchEventId)
+    );
+    const staleRead = vi.spyOn(store, "findByRequestId").mockResolvedValueOnce(failed);
+    const before = await approvals.readDelegated(approvals.delegatedRequest.id);
+
+    // Action
+    const retrying = approvals.service.retryDispatch({ approvalRequest: await pendingView(approvals) });
+
+    // Assert
+    await expect(retrying).rejects.toThrow("Only requests that failed to reach ServiceNow can be sent again");
+    expect(staleRead).toHaveBeenCalledTimes(1);
+    expect(await approvals.readDelegated(approvals.delegatedRequest.id)).toEqual(before);
+    expect(approvals.events.emitted).toHaveLength(0);
   });
 
   test("refuses a request without a delegated approval", async () => {

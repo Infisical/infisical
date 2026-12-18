@@ -13,6 +13,7 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { BadRequestError } from "@app/lib/errors";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
@@ -94,6 +95,9 @@ const createService = ({
     );
   const approveRequest = vi.fn();
   const rejectRequest = vi.fn();
+  const retryDispatch = vi
+    .fn()
+    .mockResolvedValue({ delegatedPolicy: { policyId: "policy-1", type: "servicenow", connectionId: "connection-1" } });
   const findSecretAccessPolicies = vi.fn().mockResolvedValue(policy ? [policy] : []);
   const grants = {
     active: () =>
@@ -116,11 +120,11 @@ const createService = ({
     },
     secretAccessApprovalPolicyDAL: { findSecretAccessPolicies },
     secretsPermissionService: { getSecretsPermission },
-    delegatedApprovalService: { findRequest: vi.fn().mockResolvedValue(delegated), cancelRequest },
+    delegatedApprovalService: { findRequest: vi.fn().mockResolvedValue(delegated), cancelRequest, retryDispatch },
     approvalDecisionService: { approveRequest, rejectRequest }
   } as never);
 
-  return { service, cancelRequest, approveRequest, rejectRequest, findSecretAccessPolicies };
+  return { service, cancelRequest, approveRequest, rejectRequest, retryDispatch, findSecretAccessPolicies };
 };
 
 const cancelAs = (service: ReturnType<typeof createService>["service"], actorId: string) =>
@@ -173,6 +177,46 @@ describe("secretAccessApprovalRequestService.cancelAccessRequest", () => {
     const { service } = createService({ stillPending: false });
 
     await expect(cancelAs(service, "requester")).rejects.toThrow("Only pending requests can be cancelled");
+  });
+});
+
+describe("secretAccessApprovalRequestService.retryDelegatedApprovalDispatch", () => {
+  const canReadRequests = Permission.fromRules({
+    rules: [{ action: ProjectPermissionApprovalRequestActions.Read, subject: ProjectPermissionSub.ApprovalRequests }]
+  });
+
+  const retryAs = (service: ReturnType<typeof createService>["service"], actorId: string) =>
+    service.retryDelegatedApprovalDispatch({ requestId: "req-1", actor: actorOf(actorId) });
+
+  test("should let the requester resend their own request without reading other requests", async () => {
+    const { service, retryDispatch } = createService();
+
+    const result = await retryAs(service, "requester");
+
+    expect(retryDispatch).toHaveBeenCalledWith({ approvalRequest: pendingRequest });
+    expect(result).toMatchObject({
+      projectId: "project-1",
+      delegatedApprovalType: "servicenow",
+      policyName: "Prod access",
+      environment: "dev",
+      secretPath: "/app",
+      request: { id: "req-1", policyId: "policy-1" }
+    });
+  });
+
+  test("should let a user who can read approval requests resend someone else's request", async () => {
+    const { service, retryDispatch } = createService({ permission: canReadRequests });
+
+    await retryAs(service, "reader");
+
+    expect(retryDispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test("should refuse someone else's request when the actor cannot read approval requests", async () => {
+    const { service, retryDispatch } = createService({ permission: canEditPolicies });
+
+    await expect(retryAs(service, "bystander")).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(retryDispatch).not.toHaveBeenCalled();
   });
 });
 
@@ -467,7 +511,13 @@ const snapshotPolicy = {
 
 const TX = { executionPromise: Promise.resolve() };
 
-const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requireJustification = false } = {}) => {
+const createRequestService = ({
+  lockedUpdatedAt = snapshotPolicy.updatedAt,
+  requireJustification = false,
+  activeGrant = null as unknown,
+  pendingRequests = [] as unknown[],
+  delegatedApprover = { policyId: "policy-1" } as unknown
+} = {}) => {
   const lockForShare = vi.fn().mockResolvedValue({
     id: "policy-1",
     type: ApprovalPolicyType.SecretAccess,
@@ -482,7 +532,7 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
   const createRequest = vi.fn().mockResolvedValue({ id: "delegated-1" });
   const policyWithin = vi.fn(() => ({ lockForShare }));
   const delegatedWithin = vi.fn(() => ({
-    findPolicy: vi.fn().mockResolvedValue({ policyId: "policy-1" }),
+    findPolicy: vi.fn().mockResolvedValue(delegatedApprover),
     createRequest
   }));
 
@@ -502,10 +552,10 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
         }
       }),
       validateConstraints: vi.fn().mockReturnValue({ valid: true }),
-      canAccess: vi.fn().mockResolvedValue(null)
+      canAccess: vi.fn().mockResolvedValue(activeGrant)
     },
     secretAccessApprovalRequestDAL: {
-      findPendingRequests: vi.fn().mockResolvedValue([]),
+      findPendingRequests: vi.fn().mockResolvedValue(pendingRequests),
       findSecretAccessRequestById: vi.fn().mockResolvedValue(pendingRequest)
     },
     userDAL: {
@@ -611,6 +661,59 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
     expect(createRequestFromPolicy).toHaveBeenCalledWith(
       expect.objectContaining({ justification: "Investigating the billing outage" })
     );
+  });
+
+  test("should refuse a temporary request without a range", async () => {
+    const { service, lockForShare } = createRequestService();
+
+    await expect(submitAccessRequest(service, { isTemporary: true })).rejects.toThrow(
+      new BadRequestError({ message: "A temporary range is required for temporary requests" })
+    );
+    expect(lockForShare).not.toHaveBeenCalled();
+  });
+
+  test("should refuse a request when the requester already holds an active grant for the same access", async () => {
+    const { service, lockForShare } = createRequestService({ activeGrant: { id: "grant-1" } });
+
+    await expect(submitAccessRequest(service)).rejects.toThrow(
+      new BadRequestError({ message: "You already have an active privilege with the same criteria" })
+    );
+    expect(lockForShare).not.toHaveBeenCalled();
+  });
+
+  test("should refuse a request that repeats one of the requester's pending requests", async () => {
+    const { service, lockForShare } = createRequestService({
+      pendingRequests: [{ requestData: pendingRequest.requestData }]
+    });
+
+    await expect(submitAccessRequest(service)).rejects.toThrow(
+      new BadRequestError({ message: "You already have a pending access request with the same criteria" })
+    );
+    expect(lockForShare).not.toHaveBeenCalled();
+  });
+
+  test("should accept a request that differs from a pending one only in being temporary", async () => {
+    const { service, createRequestFromPolicy } = createRequestService({
+      pendingRequests: [{ requestData: pendingRequest.requestData }]
+    });
+
+    await submitAccessRequest(service, { isTemporary: true, temporaryRange: "1h" });
+
+    expect(createRequestFromPolicy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestData: { permissions: REQUEST_PERMISSIONS, isTemporary: true, temporaryRange: "1h" }
+      })
+    );
+  });
+
+  test("should refuse a policy that has neither approvers nor a delegated approver", async () => {
+    const { service, createRequestFromPolicy, createRequest } = createRequestService({ delegatedApprover: null });
+
+    await expect(submitAccessRequest(service)).rejects.toThrow(
+      new BadRequestError({ message: "Policy 'Prod access' has no approvers configured" })
+    );
+    expect(createRequestFromPolicy).not.toHaveBeenCalled();
+    expect(createRequest).not.toHaveBeenCalled();
   });
 
   test("creates a request without a note when the policy does not require a justification", async () => {

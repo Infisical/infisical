@@ -9,7 +9,7 @@ import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrat
 
 import { ApprovalNotificationEvent, ApproverType } from "../../models/enums";
 import { FakeApproverDirectory } from "../../testing/fake-approver-directory";
-import { TApprovalNotification, TApprovalRequestView, TApprovalType } from "../dependencies";
+import { TApprovalApprover, TApprovalNotification, TApprovalRequestView, TApprovalType } from "../dependencies";
 import { ApprovalNotificationService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -66,8 +66,12 @@ const setup = ({
 
   const notify = (
     event: ApprovalNotificationEvent,
-    { decision = request, actorId }: { decision?: TApprovalRequestView; actorId?: string } = {}
-  ) => service.notify({ type, event, request: decision, approvers, actorId });
+    {
+      decision = request,
+      actorId,
+      typeOverrides = {}
+    }: { decision?: TApprovalRequestView; actorId?: string; typeOverrides?: Partial<TApprovalType> } = {}
+  ) => service.notify({ type: { ...type, ...typeOverrides }, event, request: decision, approvers, actorId });
   const recipients = () => inApp.sent.map((notification) => notification.userId).sort();
 
   return { directory, inApp, mailer, chat, slackDirectMessages, buildNotification, notify, recipients };
@@ -163,6 +167,24 @@ describe("ApprovalNotificationService recipients", () => {
     await notify(ApprovalNotificationEvent.ApprovedActionFailed);
 
     expect(recipients()).toEqual(["approver-1", "group-member"]);
+  });
+
+  it("should leave out of a failed approved action the approvers the type's filterActiveApprovers drops", async () => {
+    const { notify, recipients, inApp } = setup();
+    const filterActiveApprovers = vi.fn(async (_request: TApprovalRequestView, approvers: TApprovalApprover[]) =>
+      approvers.filter((approver) => approver.type === ApproverType.User)
+    );
+
+    await notify(ApprovalNotificationEvent.ApprovedActionFailed, {
+      typeOverrides: { filterActiveApprovers }
+    });
+
+    expect(filterActiveApprovers).toHaveBeenCalledWith(request, [
+      { type: ApproverType.User, id: "approver-1" },
+      expect.objectContaining({ type: ApproverType.Group })
+    ]);
+    expect(recipients()).toEqual(["approver-1", "requester"]);
+    expect(inApp.sent).toHaveLength(2);
   });
 
   it("leaves the user who acted and, for a type that blocks self approval, the requester out of a new request", async () => {

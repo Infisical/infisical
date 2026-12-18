@@ -7,6 +7,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { buildAccessControl } from "../../testing/build-access-control";
 import { ORG_MEMBERSHIP_REMOVED_EVENT, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
+import { PrivilegeGrantsDeletedEvent } from "../helpers/privilege-events";
 
 const ORG_ROLES = Object.values(OrgMembershipRole);
 const PROJECT_ROLES = Object.values(ProjectMembershipRole);
@@ -268,6 +269,28 @@ describe("MembershipService.removeMembers", () => {
     expect(eventEmitterService.emitted.map((event) => event.type)).toEqual([ScopedMembershipRemovedEvent.type]);
   });
 
+  test("should report the approval grants behind the privileges it deletes, in the removal's transaction", async () => {
+    // Setup
+    const { membershipService, projectScope, orgId, projectId, seed, eventEmitterService } = arrange();
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+    await seed.privilege({ actor: { userId }, projectId });
+
+    // Action
+    await membershipService.removeMembers({ scope: projectScope, actors: [Actor.user(userId)] });
+
+    // Assert
+    expect(
+      eventEmitterService.emittedInTransaction
+        .flatMap((entry) => entry.events)
+        .filter((event) => event.type === PrivilegeGrantsDeletedEvent.type)
+        .map((event) => event.data)
+    ).toEqual([{ grantIds: [grantId] }]);
+  });
+
   test("should let a change that touches no live admin through in a project with none", async () => {
     // Setup
     const { membershipService, projectScope, orgId, projectId, seed, retainProjectAdmin } = arrange();
@@ -379,6 +402,52 @@ describe("MembershipService.within", () => {
     // Assert
     await expect(result).rejects.toThrow("caller failed");
     expect(await membershipService.getMember(projectScope, actor)).toBeNull();
+  });
+
+  test("should report the approval grants behind the privileges a project access revocation deletes", async () => {
+    // Setup
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, eventEmitterService } =
+      arrange();
+    privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+
+    // Action
+    await transactionRunner.run(({ tx }) =>
+      membershipService.within(tx).revokeProjectAccessInOrgs({ orgIds: [orgId], userIds: [userId], identityIds: [] })
+    );
+
+    // Assert
+    expect(eventEmitterService.emittedInTransaction.flatMap((entry) => entry.events)).toEqual([
+      expect.objectContaining({ type: PrivilegeGrantsDeletedEvent.type, data: { grantIds: [grantId] } })
+    ]);
+  });
+
+  test("should report the approval grants behind the unreachable privileges it reaps", async () => {
+    // Setup
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, eventEmitterService } =
+      arrange();
+    privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
+    const userId = randomUUID();
+    const grantId = randomUUID();
+    const granted = await seed.privilege({ actor: { userId }, projectId });
+    granted.grantId = grantId;
+
+    // Action
+    const reaped = await transactionRunner.run(({ tx }) =>
+      membershipService
+        .within(tx)
+        .reapUnreachablePrivilegesInOrgs({ orgIds: [orgId], userIds: [userId], identityIds: [] })
+    );
+
+    // Assert
+    expect(reaped).toBe(1);
+    expect(eventEmitterService.emittedInTransaction.flatMap((entry) => entry.events)).toEqual([
+      expect.objectContaining({ type: PrivilegeGrantsDeletedEvent.type, data: { grantIds: [grantId] } })
+    ]);
   });
 
   test("should find the scope's user members by id, ordered by id, with those added in its transaction", async () => {
