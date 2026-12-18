@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ProjectTemplatesV2Schema } from "@app/db/schemas";
 import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -88,66 +89,37 @@ const descriptionSchema = auditSafeText(z.string().trim().max(255), { allowMulti
   .nullish()
   .describe(TEMPLATE.description);
 
-const ProjectTemplateV2Schema = z.object({
-  id: z.string().uuid(),
-  orgId: z.string().uuid(),
-  name: z.string(),
+// Responses aren't held to the input rules, so a value stored before a rule tightened still reads back. The sections
+// live in the definition jsonb, which the generated schema leaves untyped.
+const responseSection = <T extends z.ZodRawShape>(fields: T) =>
+  z.object({ strict: z.boolean(), items: z.object({ id: z.string().uuid(), ...fields }).array() });
+
+const ProjectTemplateV2Schema = ProjectTemplatesV2Schema.pick({
+  id: true,
+  orgId: true,
+  name: true,
+  revision: true,
+  createdAt: true,
+  updatedAt: true
+}).extend({
   description: z.string().nullable(),
   isDefault: z.boolean().describe(ProjectTemplatesV2.LIST.isDefault),
-  revision: z.number(),
   lastAppliedRevision: z.number().nullable(),
   lastAppliedAt: z.date().nullable(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-  environments: z.object({
-    strict: z.boolean(),
-    items: z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), position: z.number() }).array()
-  }),
+  environments: responseSection({ name: z.string(), slug: z.string(), position: z.number() }),
   accessControl: z.object({
-    roles: z.object({
-      strict: z.boolean(),
-      items: z
-        .object({
-          id: z.string().uuid(),
-          name: z.string(),
-          slug: z.string(),
-          permissions: ProjectPermissionV2Schema.array()
-        })
-        .array()
+    roles: responseSection({ name: z.string(), slug: z.string(), permissions: ProjectPermissionV2Schema.array() }),
+    users: responseSection({ userId: z.string().uuid(), username: z.string().nullable(), roles: z.string().array() }),
+    groups: responseSection({
+      groupId: z.string().uuid(),
+      slug: z.string().nullable(),
+      name: z.string().nullable(),
+      roles: z.string().array()
     }),
-    users: z.object({
-      strict: z.boolean(),
-      items: z
-        .object({
-          id: z.string().uuid(),
-          userId: z.string().uuid(),
-          username: z.string().nullable(),
-          roles: z.string().array()
-        })
-        .array()
-    }),
-    groups: z.object({
-      strict: z.boolean(),
-      items: z
-        .object({
-          id: z.string().uuid(),
-          groupId: z.string().uuid(),
-          slug: z.string().nullable(),
-          name: z.string().nullable(),
-          roles: z.string().array()
-        })
-        .array()
-    }),
-    identities: z.object({
-      strict: z.boolean(),
-      items: z
-        .object({
-          id: z.string().uuid(),
-          identityId: z.string().uuid().nullable(),
-          identityName: z.string().nullable(),
-          roles: z.string().array()
-        })
-        .array()
+    identities: responseSection({
+      identityId: z.string().uuid().nullable(),
+      identityName: z.string().nullable(),
+      roles: z.string().array()
     })
   })
 });
@@ -214,10 +186,10 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
         event: {
-          type: EventType.GET_PROJECT_TEMPLATES_V2,
+          type: EventType.GET_PROJECT_TEMPLATES,
           metadata: {
             count: auditTemplates.length,
-            templates: auditTemplates.map((template) => ({ templateId: template.id, templateName: template.name }))
+            templateIds: auditTemplates.map((template) => template.id)
           }
         }
       });
@@ -257,7 +229,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
         event: {
-          type: EventType.GET_PROJECT_TEMPLATE_V2,
+          type: EventType.GET_PROJECT_TEMPLATE,
           metadata: { templateId: projectTemplate.id, templateName: projectTemplate.name }
         }
       });
@@ -290,7 +262,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req, res) => {
       const { name, description, environments, accessControl } = req.body;
       const empty = EMPTY_PROJECT_TEMPLATE_V2;
@@ -314,7 +286,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
         event: {
-          type: EventType.CREATE_PROJECT_TEMPLATE_V2,
+          type: EventType.CREATE_PROJECT_TEMPLATE,
           metadata: toAuditTemplate(projectTemplate)
         }
       });
@@ -350,7 +322,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const { revision, name, description, environments, accessControl } = req.body;
 
@@ -367,7 +339,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
         event: {
-          type: EventType.UPDATE_PROJECT_TEMPLATE_V2,
+          type: EventType.UPDATE_PROJECT_TEMPLATE,
           metadata: toAuditTemplate(projectTemplate)
         }
       });
@@ -397,7 +369,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const projectTemplate = await server.services.projectTemplateV2.deleteTemplate({
         actor: req.actor,
@@ -408,7 +380,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
         event: {
-          type: EventType.DELETE_PROJECT_TEMPLATE_V2,
+          type: EventType.DELETE_PROJECT_TEMPLATE,
           metadata: { templateId: projectTemplate.id, templateName: projectTemplate.name }
         }
       });

@@ -318,54 +318,22 @@ export interface GetProjectTemplateEvent {
   };
 }
 
+// v1 and v2 templates share these events; a v2 template's create and update carry its whole definition.
 export interface CreateProjectTemplateEvent {
   type: EventType.CREATE_PROJECT_TEMPLATE;
-  metadata: TAuditLogProjectTemplate;
+  metadata: TAuditLogProjectTemplate | TAuditLogProjectTemplateV2;
 }
 
 export interface UpdateProjectTemplateEvent {
   type: EventType.UPDATE_PROJECT_TEMPLATE;
-  metadata: Partial<TAuditLogProjectTemplate> & { templateId: string };
+  metadata: (Partial<TAuditLogProjectTemplate> & { templateId: string }) | TAuditLogProjectTemplateV2;
 }
 
 export interface DeleteProjectTemplateEvent {
   type: EventType.DELETE_PROJECT_TEMPLATE;
   metadata: {
     templateId: string;
-  };
-}
-
-export interface GetProjectTemplatesV2Event {
-  type: EventType.GET_PROJECT_TEMPLATES_V2;
-  metadata: {
-    count: number;
-    templates: { templateId: string; templateName: string }[];
-  };
-}
-
-export interface GetProjectTemplateV2Event {
-  type: EventType.GET_PROJECT_TEMPLATE_V2;
-  metadata: {
-    templateId: string;
-    templateName: string;
-  };
-}
-
-export interface CreateProjectTemplateV2Event {
-  type: EventType.CREATE_PROJECT_TEMPLATE_V2;
-  metadata: TAuditLogProjectTemplateV2;
-}
-
-export interface UpdateProjectTemplateV2Event {
-  type: EventType.UPDATE_PROJECT_TEMPLATE_V2;
-  metadata: TAuditLogProjectTemplateV2;
-}
-
-export interface DeleteProjectTemplateV2Event {
-  type: EventType.DELETE_PROJECT_TEMPLATE_V2;
-  metadata: {
-    templateId: string;
-    templateName: string;
+    templateName?: string;
   };
 }
 
@@ -832,11 +800,6 @@ export type TProjectAuditLogEvent =
   | CreateProjectTemplateEvent
   | UpdateProjectTemplateEvent
   | DeleteProjectTemplateEvent
-  | GetProjectTemplatesV2Event
-  | GetProjectTemplateV2Event
-  | CreateProjectTemplateV2Event
-  | UpdateProjectTemplateV2Event
-  | DeleteProjectTemplateV2Event
   | GetProjectPitCommitsEvent
   | GetProjectPitCommitAuthorsEvent
   | GetProjectPitCommitChangesEvent
