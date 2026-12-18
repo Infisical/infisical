@@ -7,7 +7,7 @@ import {
 import type { Secret } from "../../secrets-model";
 import type { EnvironmentOption, RowContext } from "../overview-cells";
 
-export type KeyAction = "delete" | "comment" | "tags" | "metadata";
+export type KeyAction = "delete" | "comment" | "tags" | "metadata" | "reminder";
 
 export type KeyTarget = {
   environment: EnvironmentOption;
@@ -25,9 +25,12 @@ const permissionScope = (secret: Secret) => ({
 const blockOf = (
   secret: Secret,
   action: KeyAction,
-  ctx: Pick<RowContext, "writeBlock" | "blockFor">
+  ctx: Pick<RowContext, "writeBlock" | "blockFor" | "pending">
 ) => {
   if (ctx.writeBlock) return ctx.writeBlock;
+  if (action === "reminder" && ctx.pending?.[secret.id] === "create")
+    return "Commit the secret to add a reminder";
+  if (action === "reminder" && secret.reminder) return "Already has a reminder";
   if (secret.honeyToken)
     return action === "delete"
       ? "Cannot delete honey token secret"
@@ -71,7 +74,7 @@ export const keyTargets = ({
   entries: readonly Secret[];
   environments: readonly EnvironmentOption[];
   action: KeyAction;
-  ctx: Pick<RowContext, "writeBlock" | "blockFor">;
+  ctx: Pick<RowContext, "writeBlock" | "blockFor" | "pending">;
   importedFrom: (environment: string) => string | undefined;
 }): KeyTarget[] =>
   environments.map((environment) => {

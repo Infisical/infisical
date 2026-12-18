@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+
 import {
   useGetFoldersMoveDestinationEligibility,
   useGetFoldersMoveEligibility
@@ -19,7 +21,13 @@ import {
 import { useGetDynamicSecretLeases } from "@app/hooks/api/dynamicSecretLease/queries";
 import { useDeleteWsEnvironment } from "@app/hooks/api/projects/queries";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
-import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders/queries";
+import {
+  createReminder,
+  fetchReminder,
+  reminderKeys,
+  useCreateReminder,
+  useDeleteReminder
+} from "@app/hooks/api/reminders/queries";
 import {
   useListProjectEnvironmentsFolders,
   useMoveFolder
@@ -76,6 +84,15 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useCreateSharedSecret,
   useCreateReminder,
   useDeleteReminder,
+  useAddReminderIfAbsent: () => {
+    const queryClient = useQueryClient();
+    return async (dto) => {
+      if (await fetchReminder(dto.secretId)) return "exists";
+      await createReminder(dto);
+      await queryClient.invalidateQueries({ queryKey: reminderKeys.getReminder(dto.secretId) });
+      return "created";
+    };
+  },
   useProjectFolders: useListProjectEnvironmentsFolders,
   useSecretsAt: useGetProjectSecrets,
   useSecretsBelow: useGetProjectSecretsBelow,

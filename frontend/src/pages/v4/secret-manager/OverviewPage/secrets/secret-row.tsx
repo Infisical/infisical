@@ -91,6 +91,7 @@ import {
 } from "./batch/unsaved-edits";
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
+import { KeyReminderDialog } from "./key-scope/key-reminder-dialog";
 import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
 import { annotationChange, type FlowSession, useOverviewAnalytics } from "./overview-analytics";
@@ -1870,7 +1871,7 @@ function KeyAnnotate({
   handlers,
   onClose
 }: {
-  kind: KeyAnnotation;
+  kind: KeyAnnotation | "reminder";
   entries: Secret[];
   ctx: RowContext;
   handlers: SecretRowHandlers;
@@ -1885,6 +1886,29 @@ function KeyAnnotate({
   const [opened, setOpened] = useState(false);
   if (!opened && (scoped.entries || scoped.failed)) setOpened(true);
   if (!opened && !scoped.entries && !scoped.failed) return null;
+  const targets = keyTargets({
+    entries: scoped.entries ?? [],
+    environments: ctx.columns,
+    action: kind,
+    ctx,
+    importedFrom: (environment) => handlers.importedFrom(environment, first.name)
+  });
+  if (kind === "reminder")
+    return (
+      <KeyReminderDialog
+        name={first.name}
+        projectId={first.project}
+        path={first.path}
+        targets={targets}
+        lookup={scoped}
+        labelOf={environmentLabel}
+        onRefresh={() => {
+          handlers.onRefresh();
+          if (handlers.tagFiltered) scoped.retry();
+        }}
+        onClose={onClose}
+      />
+    );
   return (
     <KeyAnnotateDialog
       kind={kind}
@@ -1892,13 +1916,7 @@ function KeyAnnotate({
       name={first.name}
       projectId={first.project}
       path={first.path}
-      targets={keyTargets({
-        entries: scoped.entries ?? [],
-        environments: ctx.columns,
-        action: kind,
-        ctx,
-        importedFrom: (environment) => handlers.importedFrom(environment, first.name)
-      })}
+      targets={targets}
       tagOptions={handlers.tagOptions}
       canCreateTags={
         !ctx.blockFor?.(
@@ -1939,7 +1957,7 @@ function SecretRowView({
   const overlayFor = (environment: string) => (next: Overlay | undefined, origin?: HTMLElement) =>
     setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
-  const [annotating, setAnnotating] = useState<KeyAnnotation>();
+  const [annotating, setAnnotating] = useState<KeyAnnotation | "reminder">();
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const first = entries[0];
   const { name } = first;
@@ -1993,6 +2011,22 @@ function SecretRowView({
       ? ctx.writeBlock
       : (visibleDeleteTargets.find((target) => target.secret)?.block ??
         "No environment can delete this secret");
+  const visibleReminderTargets = keyTargets({
+    entries,
+    environments: ctx.columns,
+    action: "reminder",
+    ctx,
+    importedFrom: (environment) => handlers.importedFrom(environment, name)
+  });
+  let reminderKeyBlock: string | undefined;
+  if (handlers.tagFiltered || eligibleTargets(visibleReminderTargets).length)
+    reminderKeyBlock = undefined;
+  else if (entries.every((entry) => entry.reminder))
+    reminderKeyBlock = "Every environment already has a reminder";
+  else
+    reminderKeyBlock =
+      visibleReminderTargets.find((target) => target.secret)?.block ??
+      "No environment can take a reminder";
   const groupActions: RowActionProps = {
     label: name,
     menu: (
@@ -2036,6 +2070,13 @@ function SecretRowView({
             <DropdownMenuItem onSelect={() => setAnnotating("metadata")}>
               <Icon icon={CodeXmlIcon} />
               {entries.some((entry) => entry.metadata.length) ? "Edit metadata" : "Add metadata"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabledReason={reminderKeyBlock}
+              onSelect={() => setAnnotating("reminder")}
+            >
+              <Icon icon={BellIcon} />
+              Add reminder
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

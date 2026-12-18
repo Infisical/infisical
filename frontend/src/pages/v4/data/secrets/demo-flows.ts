@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ms from "ms";
 
 import type { FolderMoveBlockingType } from "@app/hooks/api/dashboard/types";
+import type { CreateReminderDTO } from "@app/hooks/api/reminders/types";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { type SecretVersions, SecretType } from "@app/hooks/api/secrets/types";
 
@@ -217,6 +218,31 @@ const folderMoveBlocker = (
 
 const DEMO_ACCESS_TOKEN = "demo-token";
 
+const useDemoReminderSave = () => {
+  const store = useStore();
+  const alertStore = useReminderAlertStore();
+  return async (dto: CreateReminderDTO) => {
+    const { secretId } = dto;
+    const reminder = {
+      id: crypto.randomUUID(),
+      secretId,
+      message: dto.message,
+      repeatDays: dto.repeatDays,
+      nextReminderDate: dto.nextReminderDate,
+      fromDate: dto.fromDate,
+      recipients: dto.recipients
+    };
+    updateSecrets(
+      store,
+      (secret) => secret.id === secretId,
+      (secret) => ({ ...secret, reminder })
+    );
+    const projectId = store.get().secrets.find((secret) => secret.id === secretId)?.projectId;
+    if (projectId && dto.channels) saveReminderAlert(alertStore, secretId, projectId, dto.channels);
+    return reminder;
+  };
+};
+
 export const secretsFlowsDemo: SecretsFlowsAdapter = {
   ...secretsManagedDemo,
   ...secretsCommitsDemo,
@@ -407,30 +433,17 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
   useSecretAccessList: useDemoSecretAccessList,
   useCreateSharedSecret: demoMutation(() => ({ id: crypto.randomUUID() })),
   useCreateReminder: (secretId) => {
+    const save = useDemoReminderSave();
+    return { isPending: false, mutateAsync: (dto) => save({ ...dto, secretId }) };
+  },
+  useAddReminderIfAbsent: () => {
     const store = useStore();
-    const alertStore = useReminderAlertStore();
-    return {
-      isPending: false,
-      mutateAsync: async (dto) => {
-        const reminder = {
-          id: crypto.randomUUID(),
-          secretId,
-          message: dto.message,
-          repeatDays: dto.repeatDays,
-          nextReminderDate: dto.nextReminderDate,
-          fromDate: dto.fromDate,
-          recipients: dto.recipients
-        };
-        updateSecrets(
-          store,
-          (secret) => secret.id === secretId,
-          (secret) => ({ ...secret, reminder })
-        );
-        const projectId = store.get().secrets.find((secret) => secret.id === secretId)?.projectId;
-        if (projectId && dto.channels)
-          saveReminderAlert(alertStore, secretId, projectId, dto.channels);
-        return reminder;
-      }
+    const save = useDemoReminderSave();
+    return async (dto) => {
+      if (store.get().secrets.find((secret) => secret.id === dto.secretId)?.reminder)
+        return "exists";
+      await save(dto);
+      return "created";
     };
   },
   useDeleteReminder: (secretId) => {
