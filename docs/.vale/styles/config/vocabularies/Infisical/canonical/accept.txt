@@ -478,6 +478,7 @@ AMI(?:s)?
 Auto Mode
 Nitro Sandbox(?:es)?
 Nitro Enclaves
+AWS Nitro
 ELB
 ALB
 EST

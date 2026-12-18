@@ -9,7 +9,7 @@ description: "Sign in to an OAuth provider once and use the sign-in as the crede
 
 An OAuth variable is a [global variable](/documentation/platform/agent-vault/variables) that holds an OAuth sign-in instead of a value. You sign in once to a provider, such as Google or the provider behind an MCP server, and any [HTTP API](/documentation/platform/agent-vault/http-apis) or [MCP server](/documentation/platform/agent-vault/mcp-servers) service in the project can use the sign-in as its credential.
 
-Infisical stores the tokens the provider returns and renews the access token before it expires. The [proxy](/documentation/platform/agent-vault/proxies) sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
+Infisical stores the tokens the provider returns and renews the access token before it expires. Agent Vault sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
 
 Use an OAuth variable when several services need the same sign-in. You can create OAuth variables in the Infisical dashboard or [through the API](#manage-oauth-variables-through-the-api).
 

@@ -1,14 +1,15 @@
 ---
 title: "Connect ChatGPT to Agent Vault"
 sidebarTitle: "ChatGPT"
-icon: "/images/agent-vault-agents/OpenAI.png"
 description: "Let ChatGPT use your Agent Vault MCP services without holding their credentials."
 ---
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
 import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllowAndVerify from "/snippets/agent-vault/AppAllowAndVerify.mdx";
+import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
+import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
 ChatGPT can use your Agent Vault [MCP services](/documentation/platform/agent-vault/mcp-servers) through your project's [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). You add the MCP gateway to ChatGPT as a custom MCP server, then sign in to Infisical. The MCP gateway attaches each service's credential to ChatGPT's requests, so ChatGPT never holds the credentials.
 
@@ -18,6 +19,8 @@ ChatGPT can use your Agent Vault [MCP services](/documentation/platform/agent-va
   <AppPrereqs />
   <li>A [ChatGPT](https://chatgpt.com) account (on a Business, Enterprise, or Edu plan, only admins and owners can add a custom MCP server)</li>
 </ul>
+
+## Step 1: Copy the MCP URL
 
 <AppCopyMcpUrl />
 
@@ -43,6 +46,18 @@ ChatGPT can use your Agent Vault [MCP services](/documentation/platform/agent-va
 
 Learn more in [OpenAI's guide to custom MCP connectors](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt).
 
-<AppAllowAndVerify />
+## Step 3: Allow the app
+
+<AppAllow />
+
+## Step 4: Verify it works
+
+<AppVerify />
+
+## Troubleshooting
 
 <AppTroubleshooting />
+
+## Next steps
+
+<AppNextSteps />
