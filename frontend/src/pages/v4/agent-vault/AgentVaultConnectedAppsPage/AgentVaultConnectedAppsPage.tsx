@@ -29,7 +29,7 @@ import { Media } from "@infisical/cipher/ui/item";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { UnplugIcon } from "lucide-react";
 
@@ -38,7 +38,7 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
@@ -72,13 +72,14 @@ import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ResourceViewToggle } from "../resources/resource-view-toggle";
 import { memberColumn } from "../AgentVaultSettingsPage/connected-apps/connected-apps-tab";
 import { appOfRow, loadFailed, useConnections } from "./connections";
-import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
+import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { IdentityLink } from "../resources/cross-links";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections");
 
 type TRowMeta = {
   member: string;
+  createdAt: string;
   lastUsedAt: string | null;
   access: TAccess;
 };
@@ -113,6 +114,15 @@ const matchesLastUsed = (row: TRow, value: string) => {
   if (value === "never") return age === null;
   if (value === "week") return age !== null && age <= 7 * DAY;
   return age === null || age > 30 * DAY;
+};
+
+const createdText = (iso: string) => {
+  const date = new Date(iso);
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" })
+  });
 };
 
 const nameOf = (row: TRow) =>
@@ -173,12 +183,18 @@ const columns: DataTableColumn<TRow>[] = [
         <McpAppMedia app={appOfRow(row.session)} />
       ),
     render: (row) => (row.kind === "token" ? row.token.name : appOfRow(row.session).name),
-    badges: (row) => (row.kind === "app" ? <McpAppHost app={appOfRow(row.session)} /> : null)
+    // A self-reported app's host goes on its own line, so the name never gets squeezed out.
+    badges: (row) =>
+      row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session)) ? <SelfReportedBadge /> : null,
+    secondary: (row) =>
+      row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session))
+        ? appOfRow(row.session).host
+        : undefined
   },
   {
     id: "through",
     header: "Connected through",
-    width: 180,
+    width: 156,
     render: (row) => (
       <Badge
         tone={row.kind === "token" ? "ok" : "info"}
@@ -191,11 +207,23 @@ const columns: DataTableColumn<TRow>[] = [
   {
     id: "access",
     header: "Can access",
-    width: 180,
+    width: 168,
     render: (row) =>
       row.kind === "token"
         ? accessText(row.token)
         : accessText(row.access)
+  },
+  {
+    // Tells apart two connections that look the same, such as Claude signed in from two places.
+    id: "created",
+    header: "Created",
+    width: 96,
+    sortable: true,
+    render: (row) => (
+      <Tooltip content={new Date(row.createdAt).toLocaleString()}>
+        <span>{createdText(row.createdAt)}</span>
+      </Tooltip>
+    )
   },
   {
     id: "lastUsed",
@@ -321,6 +349,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       id: token.id,
       token,
       member: token.owner,
+      createdAt: token.createdAt,
       lastUsedAt: token.lastUsedAt,
       access: token
     })),
@@ -329,6 +358,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       id: session.id,
       session,
       member: memberColumn.text?.(session) ?? "",
+      createdAt: session.createdAt,
       lastUsedAt: appLastUsedAt,
       access: appAccessOf(appAccess, session.id, appOfRow(session).name)
     }))
@@ -368,6 +398,8 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     .sort((a, b) => {
       const direction = sort.direction === "asc" ? 1 : -1;
       if (sort.columnId === "agent") return nameOf(a).localeCompare(nameOf(b)) * direction;
+      if (sort.columnId === "created")
+        return (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * direction;
       const time = (row: TRow) => (row.lastUsedAt ? new Date(row.lastUsedAt).getTime() : 0);
       return (time(a) - time(b)) * direction;
     });
