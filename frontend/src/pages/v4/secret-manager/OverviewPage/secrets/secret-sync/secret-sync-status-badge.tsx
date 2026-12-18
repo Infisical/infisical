@@ -13,12 +13,13 @@ import {
   TableHeader,
   TableRow
 } from "@infisical/cipher/ui/table";
-import { format } from "date-fns";
 import { HourglassIcon } from "lucide-react";
 
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 
+import { Dash } from "../../../../access/org/detail-parts";
+import { RelativeTime } from "../../../../components/relative-time";
 import { useV4Session } from "../../../../data/session/contract";
 import { useGo } from "../../../../links";
 import { syncHref } from "../../../IntegrationsPage/secret-syncs/model";
@@ -62,11 +63,7 @@ export function SecretSyncRowStatusBadge({ sync }: { sync: LocalSecretSync }) {
     </Badge>
   );
   const failureMessage = failureMessageOf(sync);
-  if (
-    !(sync.status === "succeeded" || sync.status === "failed") ||
-    (!sync.lastSyncedAt && !failureMessage)
-  )
-    return badge;
+  if (!failureMessage) return badge;
   return (
     <HoverCard openDelay={150} closeDelay={150}>
       <HoverCardTrigger asChild>
@@ -75,31 +72,15 @@ export function SecretSyncRowStatusBadge({ sync }: { sync: LocalSecretSync }) {
         </button>
       </HoverCardTrigger>
       <HoverCardContent side="left" className={styles.statusCard}>
-        {sync.lastSyncedAt && (
-          <div className={styles.statusBlock}>
-            <span
-              className={styles.statusLabel}
-              data-tone={sync.status === "failed" ? "warn" : "ok"}
-            >
-              <Icon name="calendar" size="var(--cipher-size-icon-xs)" />
-              Last synced
-            </span>
-            <span className={styles.statusValue}>
-              {format(new Date(sync.lastSyncedAt), "yyyy-MM-dd, hh:mm aaa")}
-            </span>
-          </div>
-        )}
-        {failureMessage && (
-          <div className={styles.statusBlock}>
-            <span className={styles.statusLabel} data-tone="bad">
-              <Icon name="x" size="var(--cipher-size-icon-xs)" />
-              Failure reason
-            </span>
-            <span className={styles.statusValue} data-message>
-              {failureMessage}
-            </span>
-          </div>
-        )}
+        <div className={styles.statusBlock}>
+          <span className={styles.statusLabel} data-tone="bad">
+            <Icon name="x" size="var(--cipher-size-icon-xs)" />
+            Failure reason
+          </span>
+          <span className={styles.statusValue} data-message>
+            {failureMessage}
+          </span>
+        </div>
       </HoverCardContent>
     </HoverCard>
   );
@@ -166,6 +147,7 @@ export function SecretSyncStatusBadge({
                 <TableHead className={styles.logoCell} />
                 <TableHead>Name</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Last synced</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -191,6 +173,9 @@ export function SecretSyncStatusBadge({
                     </TableCell>
                     <TableCell>
                       <SecretSyncRowStatusBadge sync={sync} />
+                    </TableCell>
+                    <TableCell className={styles.timeCell}>
+                      {sync.lastSyncedAt ? <RelativeTime date={sync.lastSyncedAt} /> : <Dash />}
                     </TableCell>
                   </TableRow>
                 );

@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { format } from "date-fns";
 import { BanIcon, RefreshCwIcon } from "lucide-react";
 
 import { SecretSyncStatusBadge } from "@app/components/secret-syncs";
+import { RelativeTime } from "@app/components/utilities/RelativeTime";
 import { Badge, Detail, DetailLabel, DetailValue } from "@app/components/v3";
 import { SecretSyncStatus, TSecretSync } from "@app/hooks/api/secretSyncs";
 
@@ -56,7 +56,9 @@ export const SecretSyncDetailsSection = ({ secretSync }: Props) => {
       {lastSyncedAt && (
         <Detail>
           <DetailLabel>Last Synced</DetailLabel>
-          <DetailValue>{format(new Date(lastSyncedAt), "yyyy-MM-dd, hh:mm aaa")}</DetailValue>
+          <DetailValue>
+            <RelativeTime date={lastSyncedAt} />
+          </DetailValue>
         </Detail>
       )}
       {syncStatus === SecretSyncStatus.Failed && failureMessage && (

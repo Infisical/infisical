@@ -29,11 +29,12 @@ type Props = {
   filter: TGetAuditLogsFilter;
   refetchInterval?: number;
   timezone: Timezone;
+  relativeTimestamps?: boolean;
 };
 
 const AUDIT_LOG_LIMIT = 30;
 
-export const LogsTable = ({ filter, refetchInterval, timezone }: Props) => {
+export const LogsTable = ({ filter, refetchInterval, timezone, relativeTimestamps }: Props) => {
   const { data: status } = useFetchServerStatus();
   const { subscription } = useSubscription();
   const isOnPlan = subscription.auditLogs;
@@ -114,6 +115,7 @@ export const LogsTable = ({ filter, refetchInterval, timezone }: Props) => {
                     auditLog={auditLog}
                     key={`audit-log-${auditLog.id}`}
                     timezone={timezone}
+                    relativeTimestamp={relativeTimestamps}
                     onClick={(log) => handlePopUpOpen("logDetails", log)}
                   />
                 ))}

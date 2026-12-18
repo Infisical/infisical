@@ -95,6 +95,7 @@ export const SecretSyncAuditLogsSection = ({ secretSync }: Props) => {
           <LogsSection
             refetchInterval={15_000}
             showFilters={false}
+            relativeTimestamps
             project={currentProject}
             presets={{
               eventMetadata: { syncId: secretSync.id },
