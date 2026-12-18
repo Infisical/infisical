@@ -9,7 +9,8 @@ export enum RootKeyEncryptionStrategy {
 }
 
 export enum InternalRootKeyStatus {
-  Preparing = "preparing",
+  // Created and waiting for a boot to promote it. Has encrypted nothing yet.
+  Staged = "staged",
   Active = "active",
   // Replaced as the write key, still used to decrypt until re-encryption finishes.
   Retiring = "retiring",
@@ -145,7 +146,8 @@ export class RootKeyConfig {
     encryptedRootKey: Buffer;
     kekLabel: string;
     kekName?: string | null;
-    // The root key's, carried over from the row whose key is being rewrapped.
+    // The write key's: a staged KEK wraps the root key that encrypts new values.
+    internalRootKeyVersion: number;
     internalRootKeyActivatedAt: Date | null;
   }): RootKeyConfig {
     const now = new Date();
@@ -160,8 +162,7 @@ export class RootKeyConfig {
       null,
       now,
       now,
-      // A staged KEK wraps the root key the pod holds, which is root key 1 until root key rotation can stage another.
-      FIRST_INTERNAL_ROOT_KEY_VERSION,
+      input.internalRootKeyVersion,
       InternalRootKeyStatus.Active,
       input.internalRootKeyActivatedAt,
       null

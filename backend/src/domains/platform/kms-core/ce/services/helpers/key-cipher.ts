@@ -3,7 +3,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey } from "../../models/kms-key";
-import { RootKey } from "../../models/root-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { TExternalKmsHook, TKmsCoreStores, TKmsKeyStore } from "../dependencies";
 
 export type TAsyncEncryptor = (input: { plainText: Buffer }) => Promise<{ cipherTextBlob: Buffer<ArrayBuffer> }>;
@@ -34,7 +34,7 @@ const requireExternalKms = (externalKms: TExternalKmsHook | undefined): TExterna
 export class KeyCipher {
   constructor(
     private readonly stores: TKeyCipherStores,
-    private readonly rootKey: RootKey,
+    private readonly rootKeys: LoadedRootKeys,
     private readonly externalKms: TExternalKmsHook | undefined,
     // Set for stores bound to a caller's transaction: a decryptor called after it ends cannot use them, so archived
     // versions load when the decryptor is made instead of on the first ciphertext the current material can't open.
@@ -42,14 +42,14 @@ export class KeyCipher {
   ) {}
 
   joined(stores: TKeyCipherStores): KeyCipher {
-    return new KeyCipher(stores, this.rootKey, this.externalKms, true);
+    return new KeyCipher(stores, this.rootKeys, this.externalKms, true);
   }
 
   // The provider call runs when the encryptor is called, after every database read here has returned.
   async encryptor(key: KmsKey, options?: TReadOptions): Promise<TAsyncEncryptor> {
     const ref = key.externalRef();
     if (!ref) {
-      const encrypt = key.encryptor(this.rootKey);
+      const encrypt = key.encryptor(this.rootKeys);
       return ({ plainText }) => Promise.resolve(encrypt({ plainText }));
     }
     const provider = requireExternalKms(this.externalKms);
@@ -61,7 +61,7 @@ export class KeyCipher {
   async decryptor(key: KmsKey): Promise<TAsyncDecryptor> {
     if (!key.externalRef() && this.loadArchivedNow) {
       const archived = await this.listArchived(key);
-      return key.decryptor(this.rootKey, () => Promise.resolve(archived));
+      return key.decryptor(this.rootKeys, () => Promise.resolve(archived));
     }
     return this.decryptorNow(key);
   }
@@ -80,7 +80,7 @@ export class KeyCipher {
   // For a decryptor used before this call returns, so archived versions can load lazily even on joined stores.
   private async decryptorNow(key: KmsKey, options?: TReadOptions): Promise<TAsyncDecryptor> {
     const ref = key.externalRef();
-    if (!ref) return key.decryptor(this.rootKey, () => this.listArchived(key, options));
+    if (!ref) return key.decryptor(this.rootKeys, () => this.listArchived(key, options));
     const provider = requireExternalKms(this.externalKms);
     const orgCipher = await this.existingOrgCipher(key.orgId, options);
     await provider.assertInputsAllowed(ref, orgCipher, this.stores);

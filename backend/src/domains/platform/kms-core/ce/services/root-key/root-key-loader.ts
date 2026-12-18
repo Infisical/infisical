@@ -6,6 +6,7 @@ import { logger } from "@app/lib/logger";
 
 import { KekHistoryEntry } from "../../models/kek-history-entry";
 import { LegacyEncryptionKey } from "../../models/legacy-encryption-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KMS_ROOT_CONFIG_UUID, RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
 import { RootKeyRing } from "../../models/root-key-ring";
@@ -13,6 +14,13 @@ import { TKmsCoreStores } from "../dependencies";
 import { removeRootKeyConfig } from "./root-key-helpers";
 import { RootKeyWrappings } from "./root-key-wrappings";
 import type { TKmsCoreEnv } from "./service";
+
+const missingOlderKeyError = (version: number, writeVersion: number, errors: unknown[]) => {
+  logger?.error({ err: errors[0] }, `KMS: No stored copy of root key version ${version} could be decrypted`);
+  return new ExternalSystemError({
+    message: `The configured encryption key opens root key version ${writeVersion} but not version ${version}, which still decrypts values stored before the root key rotation finished. Set an encryption key that opens both and restart.`
+  });
+};
 
 // The one place a pod learns the root key (bootstrapping it on an empty instance), plus the rotation bookkeeping a
 // boot owns. Reads the primary: a lagging replica could miss the key this pod holds, or show a stale view to promote
@@ -30,7 +38,7 @@ export class RootKeyLoader {
     private readonly skipRotationState = false
   ) {}
 
-  async load(): Promise<RootKey> {
+  async load(): Promise<LoadedRootKeys> {
     const active = await this.stores.rootKeyConfigStore
       .findById(KMS_ROOT_CONFIG_UUID, { readFrom: ReadFrom.Primary })
       .catch(() => null);
@@ -41,22 +49,49 @@ export class RootKeyLoader {
     if (strategy) this.rootKeyWrappings.for(strategy).assertCanBoot();
     else if (!isHsmConfigured) this.rootKeyWrappings.for(RootKeyEncryptionStrategy.Software).assertCanBoot();
 
-    const rootKey = await this.resolve(isHsmConfigured);
-    logger?.info("KMS: Loading ROOT Key into Memory.");
+    const rootKeys = await this.resolve(isHsmConfigured);
+    logger?.info(`KMS: Loading ROOT Key into Memory [versions=${rootKeys.versions.join(",")}]`);
 
-    if (this.skipRotationState) return rootKey;
-    await this.ensureLegacyKeyMaterial(rootKey);
+    if (this.skipRotationState) return rootKeys;
+    await this.ensureLegacyKeyMaterial(rootKeys);
     await this.ensureKekHistory();
-    return rootKey;
+    return rootKeys;
   }
 
-  private async resolve(isHsmConfigured: boolean): Promise<RootKey> {
+  // The active and retiring root keys, since values encrypted with either may still be stored. The write key opens
+  // first, and only its copy gets the KEK bookkeeping a boot owns.
+  private async resolve(isHsmConfigured: boolean): Promise<LoadedRootKeys> {
     const ring = RootKeyRing.of(await this.stores.rootKeyConfigStore.findAll({ readFrom: ReadFrom.Primary }));
-    if (ring.isEmpty) return this.rootKeyWrappings.unwrap(await this.bootstrap(isHsmConfigured));
+    if (ring.isEmpty)
+      return LoadedRootKeys.single(await this.rootKeyWrappings.unwrap(await this.bootstrap(isHsmConfigured)));
 
+    const writeVersion = ring.writeVersion();
+    const versions = [writeVersion, ...ring.liveVersions().filter((version) => version !== writeVersion)];
+    const keys: { version: number; rootKey: RootKey }[] = [];
+    for (const version of versions) {
+      // eslint-disable-next-line no-await-in-loop -- one unwrap per root key, each an HSM round trip under HSM
+      const unwrapped = await this.unwrapVersion(ring, version);
+      if (!unwrapped.rootKey) {
+        // eslint-disable-next-line no-await-in-loop -- throws, so it runs once
+        if (version === writeVersion) throw await this.undecryptableError(unwrapped.errors);
+        throw missingOlderKeyError(version, writeVersion, unwrapped.errors);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      if (version === writeVersion && !this.skipRotationState) await this.recordResolution(unwrapped.row);
+      keys.push({ version, rootKey: unwrapped.rootKey });
+    }
+    return LoadedRootKeys.of(keys, writeVersion);
+  }
+
+  // Root key `version`, from the first of its KEK copies the configured KEK or HSM unwraps. Several copies exist
+  // while a KEK rotation is staged or its previous key is retained.
+  private async unwrapVersion(
+    ring: RootKeyRing,
+    version: number
+  ): Promise<{ rootKey: RootKey; row: RootKeyConfig; errors: unknown[] } | { rootKey: null; errors: unknown[] }> {
     const errors: unknown[] = [];
-    for (const row of ring.resolutionOrder()) {
-      // eslint-disable-next-line no-await-in-loop -- at most three rows, and the first hit returns
+    for (const row of ring.resolutionOrderFor(version)) {
+      // eslint-disable-next-line no-await-in-loop -- at most three copies, and the first hit returns
       const rootKey = await this.rootKeyWrappings.unwrap(row).then(
         (key) => key,
         (err: unknown) => {
@@ -65,20 +100,19 @@ export class RootKeyLoader {
           return null;
         }
       );
-      if (rootKey) {
-        // eslint-disable-next-line no-await-in-loop
-        if (!this.skipRotationState) await this.recordResolution(row);
-        return rootKey;
-      }
+      if (rootKey) return { rootKey, row, errors };
     }
+    return { rootKey: null, errors };
+  }
 
+  private async undecryptableError(errors: unknown[]) {
     const label = this.rootKeyWrappings.currentKekLabel;
     const history = await this.stores.kekHistoryStore.findPage({ offset: 0, limit: 5 }).catch(() => []);
     const known = history
       .map((entry) => (entry.kekName ? `${entry.kekName} (${entry.kekLabel})` : entry.kekLabel))
       .join(", ");
     logger?.error({ err: errors[0] }, "KMS: No stored root key could be decrypted with the configured encryption key");
-    throw new ExternalSystemError({
+    return new ExternalSystemError({
       message: `The configured encryption key (label ${label ?? "unknown"}) does not decrypt this database's root key. ${
         known
           ? `This database was last written with encryption key label(s): ${known}. Set the matching key and restart.`
@@ -185,12 +219,12 @@ export class RootKeyLoader {
   }
 
   // Snapshots the legacy tier's env keys under the root key, which survives an env key rotation.
-  private async ensureLegacyKeyMaterial(rootKey: RootKey) {
+  private async ensureLegacyKeyMaterial(rootKeys: LoadedRootKeys) {
     const findExisting = () => this.stores.legacyEncryptionKeyStore.find({ readFrom: ReadFrom.Primary });
 
     const existing = await findExisting();
     if (existing) {
-      setLegacyKeyMaterial(existing.open(rootKey));
+      setLegacyKeyMaterial(existing.open(rootKeys));
       return;
     }
 
@@ -203,12 +237,12 @@ export class RootKeyLoader {
     await this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.rootKey();
       if (await stores.legacyEncryptionKeyStore.find()) return;
-      await stores.legacyEncryptionKeyStore.insert(LegacyEncryptionKey.create(material, rootKey));
+      await stores.legacyEncryptionKeyStore.insert(LegacyEncryptionKey.create(material, rootKeys));
     });
 
     // Re-read so every pod lands on the row that won the race, not its own candidate.
     const seeded = await findExisting();
-    setLegacyKeyMaterial(seeded ? seeded.open(rootKey) : material);
+    setLegacyKeyMaterial(seeded ? seeded.open(rootKeys) : material);
   }
 
   // Backfills the key an instance already runs with, so a pre-rotation dump has a label to match an archived key.

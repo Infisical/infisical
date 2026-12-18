@@ -2,6 +2,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
 import { KekHistoryEntry } from "../../models/kek-history-entry";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
 import {
   KMS_ROOT_CONFIG_UUID,
@@ -57,7 +58,7 @@ const buildCleanup = async ({
   const service = new KmsRootKeyService(
     memory.transactionRunner,
     memory.stores,
-    RootKey.generate(),
+    LoadedRootKeys.single(RootKey.generate()),
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
     rootKeyWrappingsFor(rootKeyTestEnv())
   );
@@ -165,7 +166,7 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     expect(active?.strategy).toBe(RootKeyEncryptionStrategy.Software);
     expect(active?.kekLabel).toMatch(/^[0-9a-f]{32}$/);
     expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
-    expect(rebooted.equals(rootKey)).toBe(true);
+    expect(rebooted.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rebooted.decrypt(blob).toString()).toBe("kept");
   });
 
@@ -267,7 +268,7 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
     const service = new KmsRootKeyService(
       memory.transactionRunner,
       memory.stores,
-      RootKey.generate(),
+      LoadedRootKeys.single(RootKey.generate()),
       rootKeyTestEnv(),
       rootKeyWrappingsFor(rootKeyTestEnv())
     );

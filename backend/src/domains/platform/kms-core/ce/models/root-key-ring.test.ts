@@ -1,8 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { StateConflictError } from "@app/domains/lib/errors";
+import { ExternalSystemError, StateConflictError } from "@app/domains/lib/errors";
 
 import {
+  InternalRootKeyStatus,
   KMS_ROOT_CONFIG_UUID,
   RootKeyConfig,
   RootKeyEncryptionStrategy,
@@ -273,5 +274,91 @@ describe("RootKeyRing.status", () => {
 
     // Assert
     expect(status.active.activatedAt).toEqual(daysAgo(7));
+  });
+});
+
+describe("RootKeyRing root key versions", () => {
+  const version = (internalRootKeyVersion: number, internalRootKeyStatus: InternalRootKeyStatus) =>
+    RootKeyConfig.restore(record({ activatedAt: daysAgo(1), internalRootKeyVersion, internalRootKeyStatus }));
+
+  test("should take the write version from the row marked active, not from the fixed-id row", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring }),
+      version(2, InternalRootKeyStatus.Active)
+    ]);
+
+    // Action
+    const writeVersion = ring.writeVersion();
+
+    // Assert
+    expect(writeVersion).toBe(2);
+  });
+
+  test("should treat KEK copies of the active root key as one write version", () => {
+    // Setup
+    const ring = RootKeyRing.of([active(), staged(), retained(3)]);
+
+    // Action
+    const writeVersion = ring.writeVersion();
+
+    // Assert
+    expect(writeVersion).toBe(1);
+  });
+
+  test("should refuse a table with no active root key or with two", () => {
+    // Setup
+    const none = RootKeyRing.of([active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring })]);
+    const two = RootKeyRing.of([active(), version(2, InternalRootKeyStatus.Active)]);
+
+    // Action
+    const noneResult = () => none.writeVersion();
+    const twoResult = () => two.writeVersion();
+
+    // Assert
+    expect(noneResult).toThrow(ExternalSystemError);
+    expect(noneResult).toThrow("No root key is marked active");
+    expect(twoResult).toThrow("Root key versions 1 and 2 are both marked active");
+  });
+
+  test("should list the active and retiring root keys once each, leaving out retired ones", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retired }),
+      version(2, InternalRootKeyStatus.Retiring),
+      version(2, InternalRootKeyStatus.Retiring),
+      version(3, InternalRootKeyStatus.Active)
+    ]);
+
+    // Action
+    const live = ring.liveVersions();
+
+    // Assert
+    expect(live).toEqual([2, 3]);
+  });
+
+  test("should leave out a staged root key, which has encrypted nothing yet", () => {
+    // Setup
+    const ring = RootKeyRing.of([active(), staged(), version(2, InternalRootKeyStatus.Staged)]);
+
+    // Action
+    const live = ring.liveVersions();
+
+    // Assert
+    expect(live).toEqual([1]);
+  });
+
+  test("should order one version's KEK copies the way the whole ring is ordered", () => {
+    // Setup
+    const current = active();
+    const next = staged();
+    const other = version(2, InternalRootKeyStatus.Staged);
+    const ring = RootKeyRing.of([other, next, current]);
+
+    // Action
+    const order = ring.resolutionOrderFor(1).map((config) => config.id);
+
+    // Assert
+    expect(order).toEqual([current.id, next.id]);
   });
 });

@@ -164,7 +164,7 @@ describe("KmsKeyStore on Postgres", () => {
     test("should restore a key with the defaults a historical migration relies on", async () => {
       // Setup
       const tn = await h.newTenant();
-      const key = KmsKey.createReserved({ orgId: tn.org.id, rootKey: rootKeyForTests });
+      const key = KmsKey.createReserved({ orgId: tn.org.id, rootKeys: rootKeyForTests });
       await new KmsKeyStore(poolStoreConnection(h.db)).insert(key);
       const trx = await h.db.transaction();
       onTestFinished(async () => {
@@ -204,7 +204,7 @@ describe("KmsKeyStore on Postgres", () => {
         t.dropColumn("hasDeleteProtection");
         t.dropColumn("isPublicKeyPublished");
       });
-      const key = KmsKey.createReserved({ orgId: tn.org.id, rootKey: rootKeyForTests });
+      const key = KmsKey.createReserved({ orgId: tn.org.id, rootKeys: rootKeyForTests });
 
       // Action
       await new KmsKeyStore(singleStoreConnection(trx)).insert(key);

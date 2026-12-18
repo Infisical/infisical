@@ -1,10 +1,19 @@
+import { randomUUID } from "node:crypto";
+
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { getLegacyDecryptionCandidates, resetLegacyKeyMaterial } from "@app/lib/crypto/legacy-key";
 
+import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
-import { KMS_ROOT_CONFIG_UUID, RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
+import {
+  InternalRootKeyStatus,
+  KMS_ROOT_CONFIG_UUID,
+  RootKeyConfig,
+  RootKeyEncryptionStrategy
+} from "../../models/root-key-config";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
 import {
   fakeHsm,
@@ -40,8 +49,44 @@ const depsFor = (
   ...overrides
 });
 
-const serviceFor = (memory: InMemoryKmsCoreStores, rootKey: RootKey, env = rootKeyTestEnv()) =>
+const serviceFor = (memory: InMemoryKmsCoreStores, rootKey: LoadedRootKeys, env = rootKeyTestEnv()) =>
   new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, rootKeyWrappingsFor(env));
+
+// Adds root key `version` wrapped under the env's KEK and makes it the one that encrypts; root key 1 starts retiring.
+const addRootKeyVersion = async (
+  memory: InMemoryKmsCoreStores,
+  {
+    version,
+    status,
+    env = rootKeyTestEnv(),
+    rootKey = RootKey.generate()
+  }: { version: number; status: InternalRootKeyStatus; env?: ReturnType<typeof rootKeyTestEnv>; rootKey?: RootKey }
+) => {
+  const at = new Date();
+  await memory.stores.rootKeyConfigStore.insert(
+    RootKeyConfig.restore({
+      id: randomUUID(),
+      encryptedRootKey: InstanceEncryptionKey.fromEnv(env).wrapRootKey(rootKey),
+      encryptionStrategy: RootKeyEncryptionStrategy.Software,
+      kekLabel: null,
+      activatedAt: at,
+      createdAt: at,
+      updatedAt: at,
+      internalRootKeyVersion: version,
+      internalRootKeyStatus: status,
+      internalRootKeyActivatedAt: status === InternalRootKeyStatus.Staged ? null : at
+    })
+  );
+  if (status === InternalRootKeyStatus.Active) {
+    const first = await memory.stores.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
+    if (first) {
+      await memory.stores.rootKeyConfigStore.save(
+        RootKeyConfig.restore({ ...first.toJSON(), internalRootKeyStatus: InternalRootKeyStatus.Retiring })
+      );
+    }
+  }
+  return rootKey;
+};
 
 const FIPS_KEY = Buffer.alloc(32, 5).toString("base64");
 
@@ -51,7 +96,7 @@ const fipsEnv = (rootEncryptionKey = FIPS_KEY) =>
 const fipsDepsFor = (memory: InMemoryKmsCoreStores, rootEncryptionKey = FIPS_KEY) =>
   depsFor(memory, { env: fipsEnv(rootEncryptionKey), isFipsEnabled: () => true });
 
-const fipsServiceFor = (memory: InMemoryKmsCoreStores, rootKey: RootKey) =>
+const fipsServiceFor = (memory: InMemoryKmsCoreStores, rootKey: LoadedRootKeys) =>
   new KmsRootKeyService(
     memory.transactionRunner,
     memory.stores,
@@ -196,7 +241,7 @@ describe("RootKeyLoader", () => {
     // Assert
     const [row] = await memory.stores.rootKeyConfigStore.findAll();
     expect(row.strategy).toBe(RootKeyEncryptionStrategy.HSM);
-    expect(rootKey.equals(RootKey.fromBytes(Buffer.alloc(32, 7)))).toBe(true);
+    expect(rootKey.writeKey.equals(RootKey.fromBytes(Buffer.alloc(32, 7)))).toBe(true);
   });
 
   test("should resolve the same root key on restart", async () => {
@@ -208,7 +253,7 @@ describe("RootKeyLoader", () => {
     const second = await loadRootKeyWith(depsFor(memory));
 
     // Assert
-    expect(second.equals(first)).toBe(true);
+    expect(second.writeKey.equals(first.writeKey)).toBe(true);
   });
 
   test("should name the labels it knows when the configured key does not open the stored root key", async () => {
@@ -237,7 +282,7 @@ describe("RootKeyLoader", () => {
     const rows = await memory.stores.rootKeyConfigStore.findAll();
     const active = rows.find((row) => row.isActive);
     const retained = rows.filter((row) => row.isRetained);
-    expect(rotated.equals(rootKey)).toBe(true);
+    expect(rotated.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rows).toHaveLength(2);
     expect(active?.kekLabel).toBe(label);
     expect(retained).toHaveLength(1);
@@ -259,7 +304,7 @@ describe("RootKeyLoader", () => {
     const active = (await memory.stores.rootKeyConfigStore.findAll()).find((row) => row.isActive);
     expect(bootEnv.ENCRYPTION_KEY).toBeUndefined();
     expect(bootEnv.ROOT_ENCRYPTION_KEY).toBe(key);
-    expect(rotated.equals(rootKey)).toBe(true);
+    expect(rotated.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(active?.kekLabel).toBe(label);
     expect(getLegacyDecryptionCandidates()[0].ENCRYPTION_KEY).toBe(ROOT_KEY_TEST_ENCRYPTION_KEY);
   });
@@ -292,7 +337,7 @@ describe("RootKeyLoader", () => {
 
     // Assert
     const retained = (await memory.stores.rootKeyConfigStore.findAll()).find((row) => row.isRetained);
-    expect(straggler.equals(rootKey)).toBe(true);
+    expect(straggler.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(retained?.lastResolvedAt).toBeTruthy();
   });
 
@@ -393,6 +438,119 @@ describe("RootKeyLoader", () => {
     expect(byLabel(first.label)?.supersededAt).toBeTruthy();
     expect(byLabel(second.label)?.supersededAt).toBeNull();
   });
+
+  test("should hold the active and retiring root keys and encrypt with the active one", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    const before = first.encrypt(Buffer.from("old"));
+    const second = await addRootKeyVersion(memory, { version: 2, status: InternalRootKeyStatus.Active });
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect(rootKeys.versions).toEqual([1, 2]);
+    expect(rootKeys.writeVersion).toBe(2);
+    expect(rootKeys.writeKey.equals(second)).toBe(true);
+    expect(rootKeys.decrypt(before).toString()).toBe("old");
+    expect(rootKeys.decrypt(rootKeys.encrypt(Buffer.from("new"))).toString()).toBe("new");
+  });
+
+  test("should not unwrap a staged root key, which has encrypted nothing yet", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    await loadRootKeyWith(depsFor(memory));
+    await memory.stores.rootKeyConfigStore.insert(
+      RootKeyConfig.restore({
+        id: randomUUID(),
+        encryptedRootKey: Buffer.from("not a wrapped key, and never unwrapped"),
+        encryptionStrategy: RootKeyEncryptionStrategy.Software,
+        activatedAt: now(),
+        createdAt: now(),
+        updatedAt: now(),
+        internalRootKeyVersion: 2,
+        internalRootKeyStatus: InternalRootKeyStatus.Staged
+      })
+    );
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect(rootKeys.versions).toEqual([1]);
+    expect(rootKeys.writeVersion).toBe(1);
+  });
+
+  test("should not unwrap a retired root key", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    // No legacy snapshot under root key 1: retiring a key comes after re-encryption has moved every value off it.
+    await loadRootKeyWith(depsFor(memory, { skipRotationState: true }));
+    const second = await addRootKeyVersion(memory, { version: 2, status: InternalRootKeyStatus.Active });
+    const first = (await memory.stores.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID)) as RootKeyConfig;
+    await memory.stores.rootKeyConfigStore.save(
+      RootKeyConfig.restore({
+        ...first.toJSON(),
+        encryptedRootKey: Buffer.from("not a wrapped key, and never unwrapped"),
+        internalRootKeyStatus: InternalRootKeyStatus.Retired
+      })
+    );
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect(rootKeys.versions).toEqual([2]);
+    expect(rootKeys.writeKey.equals(second)).toBe(true);
+  });
+
+  test("should refuse to boot when the configured key opens the active root key but not an older live one", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    await loadRootKeyWith(depsFor(memory, { env: rootKeyTestEnv({ ENCRYPTION_KEY: OTHER_KEY }) }));
+    await addRootKeyVersion(memory, { version: 2, status: InternalRootKeyStatus.Active });
+
+    // Action
+    const result = loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    await expect(result).rejects.toThrow(ExternalSystemError);
+    await expect(result).rejects.toThrow("opens root key version 2 but not version 1");
+  });
+
+  test("should name the labels it knows when the configured key does not open the active root key", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    await loadRootKeyWith(depsFor(memory));
+    await addRootKeyVersion(memory, {
+      version: 2,
+      status: InternalRootKeyStatus.Active,
+      env: rootKeyTestEnv({ ENCRYPTION_KEY: OTHER_KEY })
+    });
+
+    // Action
+    const result = loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    await expect(result).rejects.toThrow("does not decrypt this database's root key");
+  });
+
+  test("should stage a KEK rotation as a copy of the root key that encrypts", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    await loadRootKeyWith(depsFor(memory));
+    await addRootKeyVersion(memory, { version: 2, status: InternalRootKeyStatus.Active });
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Action
+    await serviceFor(memory, rootKeys).createRotation({});
+
+    // Assert
+    const staged = (await memory.stores.rootKeyConfigStore.findAll()).find((row) => row.isStaged);
+    expect(staged?.internalRootKeyVersion).toBe(2);
+    expect(staged?.internalRootKeyStatus).toBe(InternalRootKeyStatus.Active);
+  });
 });
 
 describe("RootKeyLoader under FIPS", () => {
@@ -411,7 +569,7 @@ describe("RootKeyLoader under FIPS", () => {
 
     // Assert
     const rows = await memory.stores.rootKeyConfigStore.findAll();
-    expect(rotated.equals(rootKey)).toBe(true);
+    expect(rotated.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rows.find((row) => row.isActive)?.kekLabel).toBe(label);
     expect(rows.filter((row) => row.isRetained)).toHaveLength(1);
     expect(rows.filter((row) => row.isStaged)).toHaveLength(0);
@@ -430,7 +588,7 @@ describe("RootKeyLoader under FIPS", () => {
 
     // Assert
     const rows = await memory.stores.rootKeyConfigStore.findAll();
-    expect(straggler.equals(rootKey)).toBe(true);
+    expect(straggler.writeKey.equals(rootKey.writeKey)).toBe(true);
     expect(rows.find((row) => row.isRetained)?.lastResolvedAt).toBeTruthy();
     expect(rows.find((row) => row.isActive)?.kekLabel).toBe(label);
   });

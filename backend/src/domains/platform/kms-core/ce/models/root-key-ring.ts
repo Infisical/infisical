@@ -5,7 +5,7 @@ import {
   StateConflictError
 } from "@app/domains/lib/errors";
 
-import { RootKeyConfig, RootKeyEncryptionStrategy } from "./root-key-config";
+import { InternalRootKeyStatus, RootKeyConfig, RootKeyEncryptionStrategy } from "./root-key-config";
 
 const ROTATION_IN_PROGRESS =
   "An encryption key rotation is still in progress. Complete or discard it before changing the root key encryption strategy.";
@@ -43,6 +43,42 @@ export class RootKeyRing {
     return this.configs
       .filter((config) => config.isRetained)
       .sort((a, b) => (b.supersededAt as Date).getTime() - (a.supersededAt as Date).getTime());
+  }
+
+  // The root key that encrypts new values. Exactly one version is active: the write switch changes it in one
+  // transaction under the root key lock.
+  writeVersion(): number {
+    const versions = new Set(
+      this.configs
+        .filter((config) => config.internalRootKeyStatus === InternalRootKeyStatus.Active)
+        .map((config) => config.internalRootKeyVersion)
+    );
+    if (versions.size !== 1) {
+      throw new ExternalSystemError({
+        message: versions.size
+          ? `Root key versions ${[...versions].sort((a, b) => a - b).join(" and ")} are both marked active, so the instance cannot tell which one encrypts new values.`
+          : "No root key is marked active, so the instance has no key to encrypt new values with."
+      });
+    }
+    return [...versions][0];
+  }
+
+  // Every root key a stored value may need. A staged key has encrypted nothing yet and a retired one no longer
+  // decrypts anything; listed explicitly so a status added later is not loaded by accident.
+  liveVersions(): number[] {
+    const versions = this.configs
+      .filter(
+        (config) =>
+          config.internalRootKeyStatus === InternalRootKeyStatus.Active ||
+          config.internalRootKeyStatus === InternalRootKeyStatus.Retiring
+      )
+      .map((config) => config.internalRootKeyVersion);
+    return [...new Set(versions)].sort((a, b) => a - b);
+  }
+
+  // The KEK copies of one root key, in the order a booting pod tries them.
+  resolutionOrderFor(version: number): RootKeyConfig[] {
+    return this.resolutionOrder().filter((config) => config.internalRootKeyVersion === version);
   }
 
   requireActive(): RootKeyConfig {

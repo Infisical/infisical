@@ -9,7 +9,7 @@ import type { TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
 import { buildKmsCoreStoreAccess } from "./data-access/kms-core-stores";
 import { ProjectDataKeyCache } from "./data-access/project-data-key-cache";
-import { RootKey } from "./models/root-key";
+import { LoadedRootKeys } from "./models/loaded-root-keys";
 import { KmsDataKeyService, TKmsDataKeyService } from "./services/data-key/service";
 import { TKmsCoreHooks, TKmsCoreStores } from "./services/dependencies";
 import { KeyCipher } from "./services/helpers/key-cipher";
@@ -82,7 +82,7 @@ export class KmsCoreModule {
     const { rootKeyWrapper, externalKms } = deps.hooks;
     const rootKeyWrappings = new RootKeyWrappings(deps.env, isFipsEnabled, rootKeyWrapper);
 
-    const rootKey: RootKey = await new RootKeyLoader(
+    const rootKeys: LoadedRootKeys = await new RootKeyLoader(
       transactionRunner,
       stores,
       deps.env,
@@ -91,11 +91,11 @@ export class KmsCoreModule {
       deps.skipRotationState
     ).load();
 
-    const kmsRootKeyService = new KmsRootKeyService(transactionRunner, stores, rootKey, deps.env, rootKeyWrappings);
+    const kmsRootKeyService = new KmsRootKeyService(transactionRunner, stores, rootKeys, deps.env, rootKeyWrappings);
     const cache = deps.keyStore ? new ProjectDataKeyCache(deps.keyStore) : undefined;
-    const keyCipher = new KeyCipher(stores, rootKey, externalKms);
-    const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKey, keyCipher, cache);
-    const kmsKeyService = new KmsKeyService(transactionRunner, stores, rootKey, keyCipher);
+    const keyCipher = new KeyCipher(stores, rootKeys, externalKms);
+    const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKeys, keyCipher, cache);
+    const kmsKeyService = new KmsKeyService(transactionRunner, stores, rootKeys, keyCipher);
     return new KmsCoreModule(kmsRootKeyService, kmsKeyService, kmsDataKeyService);
   }
 

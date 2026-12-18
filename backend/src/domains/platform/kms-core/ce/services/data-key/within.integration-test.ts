@@ -3,6 +3,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
+import { LoadedRootKeys } from "../../models/loaded-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey } from "./service";
@@ -14,9 +15,9 @@ vi.mock("@app/lib/logger", () => ({
 describe("KmsDataKeyService.within on Postgres", () => {
   const h = setupIntegration();
 
-  const newService = (rootKey = RootKey.generate()) => {
+  const newService = (rootKeys = LoadedRootKeys.single(RootKey.generate())) => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
-    return new KmsDataKeyService(transactionRunner, stores, rootKey, new KeyCipher(stores, rootKey, undefined));
+    return new KmsDataKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
   };
 
   const kmsKeyCount = async (orgId: string) => {
@@ -94,8 +95,8 @@ describe("KmsDataKeyService.within on Postgres", () => {
   test("should see a project the caller created in the same uncommitted transaction", async () => {
     // Setup
     const tn = await h.newTenant();
-    const rootKey = RootKey.generate();
-    const service = newService(rootKey);
+    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    const service = newService(rootKeys);
     const suffix = crypto.randomUUID();
 
     // Action
@@ -121,7 +122,7 @@ describe("KmsDataKeyService.within on Postgres", () => {
     // Assert
     const stored = await h.db(TableName.Project).where({ id: projectId }).first();
     expect(stored?.kmsSecretManagerKeyId && stored.kmsSecretManagerEncryptedDataKey).toBeTruthy();
-    const outside = await newService(rootKey).createCipherPairWithDataKey({
+    const outside = await newService(rootKeys).createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
     });

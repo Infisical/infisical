@@ -16,6 +16,7 @@ const activeConfig = () =>
 
 const stagedConfig = () =>
   RootKeyConfig.stage({
+    internalRootKeyVersion: 1,
     encryptedRootKey: randomBytes(60),
     kekLabel: "staged-label",
     internalRootKeyActivatedAt: null

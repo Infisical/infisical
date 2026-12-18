@@ -123,6 +123,7 @@ describe("RootKeyConfig.stage", () => {
 
     // Action
     const staged = RootKeyConfig.stage({
+      internalRootKeyVersion: 1,
       encryptedRootKey,
       kekLabel: "next",
       internalRootKeyActivatedAt: daysAgo(400)
@@ -149,6 +150,7 @@ describe("RootKeyConfig.promote", () => {
     const current = active({ kekLabel: "old" });
     const oldKey = current.encryptedRootKey;
     const staged = RootKeyConfig.stage({
+      internalRootKeyVersion: 1,
       encryptedRootKey: randomBytes(60),
       kekLabel: "next",
       internalRootKeyActivatedAt: null
@@ -168,6 +170,7 @@ describe("RootKeyConfig.promote", () => {
     // Setup
     const current = active({ internalRootKeyActivatedAt: daysAgo(400) });
     const staged = RootKeyConfig.stage({
+      internalRootKeyVersion: 1,
       encryptedRootKey: randomBytes(60),
       kekLabel: "next",
       internalRootKeyActivatedAt: daysAgo(400)
@@ -209,6 +212,7 @@ describe("RootKeyConfig.promote", () => {
   test("should refuse to promote into a row that is not the active one", () => {
     // Setup
     const staged = RootKeyConfig.stage({
+      internalRootKeyVersion: 1,
       encryptedRootKey: randomBytes(60),
       kekLabel: "next",
       internalRootKeyActivatedAt: null
@@ -683,6 +687,7 @@ describe("RootKeyConfig.rename", () => {
     // Setup
     const current = active({ kekLabel: "old", kekName: "Old Key" });
     const staged = RootKeyConfig.stage({
+      internalRootKeyVersion: 1,
       encryptedRootKey: randomBytes(60),
       kekLabel: "next",
       kekName: "New Key",

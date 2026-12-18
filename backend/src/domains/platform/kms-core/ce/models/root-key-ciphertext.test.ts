@@ -75,7 +75,7 @@ describe("RootKeyCiphertext.readings", () => {
     expect(readings[1].cipherText).toEqual(encoded);
   });
 
-  test("should ignore a trailer naming version 0 or 1, which root key 1 never writes", () => {
+  test("should take the version from any trailer, even 0 or 1, and still end with the whole value as root key 1", () => {
     // Setup
     const blob = RootKey.generate().encrypt(PLAIN_TEXT);
     const withTrailer = (version: number) => {
@@ -88,7 +88,11 @@ describe("RootKeyCiphertext.readings", () => {
     const readings = [0, 1].map((version) => RootKeyCiphertext.readings(withTrailer(version)));
 
     // Assert
-    readings.forEach((reading) => expect(reading.map((candidate) => candidate.keyVersion)).toEqual([1]));
+    expect(readings.map((reading) => reading.map((candidate) => candidate.keyVersion))).toEqual([
+      [0, 1],
+      [1, 1]
+    ]);
+    readings.forEach((reading) => expect(reading[1].cipherText).toEqual(withTrailer(reading[0].keyVersion)));
   });
 
   test("should ignore a marker on a value too short to hold AES-GCM output and a trailer", () => {
