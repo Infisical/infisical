@@ -22,7 +22,7 @@ permissions:
 jobs:
   lint-and-unit:
     name: Lint and unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-firewall
     timeout-minutes: 25
     defaults:
       run:

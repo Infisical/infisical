@@ -10,10 +10,14 @@ on:
       - "backend/.oxlintrc.json"
       - "backend/.oxfmtrc.json"
 
+# contents: read lets the egress firewall load .github/egress-firewall.yaml; without it no policy applies and nothing warns.
+permissions:
+  contents: read
+
 jobs:
   type-check:
     name: Type Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-firewall
     timeout-minutes: 15
 
     steps:
@@ -48,7 +52,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-firewall
     timeout-minutes: 15
 
     steps:

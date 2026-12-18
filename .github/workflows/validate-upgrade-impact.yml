@@ -8,9 +8,13 @@ on:
       - ".github/workflows/validate-upgrade-impact.yml"
       - ".github/workflows/bump-helm-infisical-core-app-version.yml"
 
+# contents: read lets the egress firewall load .github/egress-firewall.yaml; without it no policy applies and nothing warns.
+permissions:
+  contents: read
+
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-firewall
     steps:
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
