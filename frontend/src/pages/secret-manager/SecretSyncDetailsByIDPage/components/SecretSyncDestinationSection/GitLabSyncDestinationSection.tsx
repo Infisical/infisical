@@ -11,7 +11,8 @@ export const GitLabSyncDestinationSection = ({ secretSync }: Props) => {
       targetEnvironment,
       shouldProtectSecrets,
       shouldMaskSecrets,
-      shouldHideSecrets
+      shouldHideSecrets,
+      shouldExpandVariableReferences
     }
   } = secretSync;
 
@@ -58,6 +59,10 @@ export const GitLabSyncDestinationSection = ({ secretSync }: Props) => {
       <Detail>
         <DetailLabel>Hide Secrets</DetailLabel>
         <DetailValue>{shouldHideSecrets ? "Yes" : "No"}</DetailValue>
+      </Detail>
+      <Detail>
+        <DetailLabel>Expand Variable References</DetailLabel>
+        <DetailValue>{shouldExpandVariableReferences !== false ? "Yes" : "No"}</DetailValue>
       </Detail>
     </>
   );

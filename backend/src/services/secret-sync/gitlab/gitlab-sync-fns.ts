@@ -26,6 +26,7 @@ interface TGitLabVariablePayload {
   protected?: boolean;
   masked?: boolean;
   masked_and_hidden?: boolean;
+  raw?: boolean;
   description?: string;
 }
 
@@ -134,7 +135,7 @@ const createGitLabVariable = async ({
       protected: variable.protected || false,
       masked: variable.masked || false,
       masked_and_hidden: variable.masked_and_hidden || false,
-      raw: false
+      raw: variable.raw || false
     };
 
     if (scope === GitLabSyncScope.Project) {
@@ -144,7 +145,7 @@ const createGitLabVariable = async ({
         protected: payload.protected,
         masked: payload.masked,
         masked_and_hidden: payload.masked_and_hidden,
-        raw: false
+        raw: payload.raw
       });
     } else {
       await client.GroupVariables.create(resourceId, payload.key, payload.value, {
@@ -153,7 +154,7 @@ const createGitLabVariable = async ({
         protected: payload.protected,
         masked: payload.masked,
         ...(payload.masked_and_hidden && { masked_and_hidden: payload.masked_and_hidden }),
-        raw: false
+        raw: payload.raw
       });
     }
   } catch (error) {
@@ -199,7 +200,8 @@ const updateGitLabVariable = async ({
     const options = {
       ...(variable.environment_scope && { environmentScope: variable.environment_scope }),
       ...(variable.protected !== undefined && { protected: variable.protected }),
-      ...(variable.masked !== undefined && { masked: variable.masked })
+      ...(variable.masked !== undefined && { masked: variable.masked }),
+      ...(variable.raw !== undefined && { raw: variable.raw })
     };
 
     if (targetEnvironment) {
@@ -310,6 +312,11 @@ export const GitLabSyncFns = {
       });
 
       const currentVariableMap = new Map(currentVariables.map((v) => [v.key, v]));
+      // Syncs created before this option existed leave it unset, so their existing variables keep their setting.
+      const raw =
+        destinationConfig.shouldExpandVariableReferences === undefined
+          ? undefined
+          : !destinationConfig.shouldExpandVariableReferences;
 
       for (const [key, { value }] of Object.entries(secretMap)) {
         if (value?.length < 8 && destinationConfig.shouldMaskSecrets) {
@@ -326,7 +333,8 @@ export const GitLabSyncFns = {
               existingVariable.value !== value ||
               existingVariable.environmentScope !== targetEnvironment ||
               existingVariable.protected !== destinationConfig.shouldProtectSecrets ||
-              existingVariable.masked !== destinationConfig.shouldMaskSecrets
+              existingVariable.masked !== destinationConfig.shouldMaskSecrets ||
+              (raw !== undefined && existingVariable.raw !== raw)
             ) {
               await updateGitLabVariable({
                 accessToken,
@@ -338,7 +346,8 @@ export const GitLabSyncFns = {
                   value,
                   environment_scope: targetEnvironment,
                   protected: destinationConfig.shouldProtectSecrets,
-                  masked: destinationConfig.shouldMaskSecrets || existingVariable.hidden
+                  masked: destinationConfig.shouldMaskSecrets || existingVariable.hidden,
+                  raw
                 },
                 targetEnvironment
               });
@@ -356,7 +365,8 @@ export const GitLabSyncFns = {
                 environment_scope: targetEnvironment || "*",
                 protected: destinationConfig.shouldProtectSecrets || false,
                 masked: destinationConfig.shouldMaskSecrets || false,
-                masked_and_hidden: destinationConfig.shouldHideSecrets || false
+                masked_and_hidden: destinationConfig.shouldHideSecrets || false,
+                raw
               }
             });
           }

@@ -117,12 +117,14 @@ function GitLabSwitch({
   label,
   description,
   disabledReason,
+  checkedWhenUnset = false,
   onChange
 }: {
   name: string;
   label: string;
   description: string;
   disabledReason?: string;
+  checkedWhenUnset?: boolean;
   onChange?: (checked: boolean) => void;
 }) {
   const { control } = useSyncForm();
@@ -137,7 +139,7 @@ function GitLabSwitch({
           label={label}
           description={description}
           disabledReason={disabledReason}
-          checked={Boolean(field.value)}
+          checked={Boolean(field.value ?? checkedWhenUnset)}
           onCheckedChange={(checked) => {
             field.onChange(checked);
             onChange?.(checked);
@@ -310,6 +312,12 @@ function GitLabDestination() {
         label="Mark secrets as hidden"
         description="Hides the value in the GitLab UI. Once enabled, Infisical can't unhide or unmask it."
         disabledReason={shouldMask ? undefined : "Turn on masking first."}
+      />
+      <GitLabSwitch
+        name="destinationConfig.shouldExpandVariableReferences"
+        label="Expand variable references"
+        description="GitLab treats $ in a value as a reference to another variable. Turn off for values with a literal $."
+        checkedWhenUnset
       />
     </Stack>
   );
@@ -713,7 +721,8 @@ const gitlabReview = (config: FieldValues): ReviewItems => [
   ...(config.targetEnvironment ? [["Environment scope", config.targetEnvironment] as const] : []),
   ["Protect secrets", yesNo(config.shouldProtectSecrets)],
   ["Mask secrets", yesNo(config.shouldMaskSecrets)],
-  ["Hide secrets", yesNo(config.shouldHideSecrets)]
+  ["Hide secrets", yesNo(config.shouldHideSecrets)],
+  ["Expand variable references", yesNo(config.shouldExpandVariableReferences !== false)]
 ];
 
 export const GIT_SYNC_VIEWS: Record<
@@ -735,7 +744,8 @@ export const GIT_SYNC_VIEWS: Record<
         targetEnvironment: "",
         shouldProtectSecrets: false,
         shouldMaskSecrets: false,
-        shouldHideSecrets: false
+        shouldHideSecrets: false,
+        shouldExpandVariableReferences: true
       }
     },
     destinationReview: (config) => [

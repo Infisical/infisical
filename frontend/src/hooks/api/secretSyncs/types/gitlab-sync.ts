@@ -18,6 +18,7 @@ export type TGitLabSync = TRootSecretSync & {
         shouldProtectSecrets?: boolean;
         shouldMaskSecrets?: boolean;
         shouldHideSecrets?: boolean;
+        shouldExpandVariableReferences?: boolean;
       }
     | {
         scope: GitLabSyncScope.Group;
@@ -27,6 +28,7 @@ export type TGitLabSync = TRootSecretSync & {
         shouldProtectSecrets?: boolean;
         shouldMaskSecrets?: boolean;
         shouldHideSecrets?: boolean;
+        shouldExpandVariableReferences?: boolean;
       };
   connection: {
     app: AppConnection.GitLab;

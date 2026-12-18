@@ -40,7 +40,11 @@ const GitLabSyncDestinationConfigSchema = z.discriminatedUnion("scope", [
       .boolean()
       .optional()
       .default(false)
-      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldHideSecrets)
+      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldHideSecrets),
+    shouldExpandVariableReferences: z
+      .boolean()
+      .optional()
+      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldExpandVariableReferences)
   }),
   z.object({
     scope: z.literal(GitLabSyncScope.Group).describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.scope),
@@ -65,7 +69,11 @@ const GitLabSyncDestinationConfigSchema = z.discriminatedUnion("scope", [
       .boolean()
       .optional()
       .default(false)
-      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldHideSecrets)
+      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldHideSecrets),
+    shouldExpandVariableReferences: z
+      .boolean()
+      .optional()
+      .describe(SecretSyncs.DESTINATION_CONFIG.GITLAB.shouldExpandVariableReferences)
   })
 ]);
 

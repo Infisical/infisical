@@ -219,6 +219,7 @@ export const SECRET_SYNC_SKIP_FIELDS_MAP: Record<SecretSync, string[]> = {
     "shouldProtectSecrets",
     "shouldMaskSecrets",
     "shouldHideSecrets",
+    "shouldExpandVariableReferences",
     "targetEnvironment",
     "groupName",
     "groupId",
