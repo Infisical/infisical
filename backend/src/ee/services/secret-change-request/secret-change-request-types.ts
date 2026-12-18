@@ -444,7 +444,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "findImportVersionSummariesBySecretChangeIds"
     | "findOpenBySecretImportId"
   >;
-  secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "updateById">;
+  secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "update" | "updateById">;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
     "findPinsByImportId" | "upsertNewerPins" | "delete" | "findTagsBySecretIds"

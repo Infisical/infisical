@@ -15,7 +15,11 @@ import {
   ApprovalRequestStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import { ImportPinLineOp } from "@app/services/secret-import-version/secret-import-version-types";
+import {
+  ImportPinLineOp,
+  PINS_AWAITING_APPROVAL_STATUS,
+  PINS_CHANGE_REQUEST_CLOSED_STATUS
+} from "@app/services/secret-import-version/secret-import-version-types";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
@@ -348,6 +352,7 @@ const buildService = ({
     },
     secretImportDAL: {
       findOne: vi.fn().mockResolvedValue(PINNED_IMPORT),
+      update: vi.fn().mockResolvedValue([PINNED_IMPORT]),
       updateById: vi.fn().mockResolvedValue(PINNED_IMPORT)
     },
     secretImportVersionDAL: {
@@ -2767,6 +2772,18 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       [{ ...newerLine, secretChangeId: "change-1" }],
       CALLER_TX
     );
+    expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: ChangeRequestWebhookAction.Closed,
+        approvalRequest: expect.objectContaining({
+          id: "request-open",
+          status: ApprovalRequestStatus.Closed
+        }) as unknown,
+        environment: "dev",
+        environmentName: "Development",
+        secretPath: "/app"
+      })
+    );
   });
 
   test("closes the open request and opens nothing when the import matches its source again", async () => {
@@ -2782,6 +2799,26 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       CALLER_TX
     );
     expect(deps.secretChangeRequestDAL.create).not.toHaveBeenCalled();
+    expect(queueChangeRequestWebhook).toHaveBeenCalledTimes(1);
+    expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ action: ChangeRequestWebhookAction.Closed })
+    );
+  });
+
+  test("sends the Closed webhook of a request it closes only once the caller's transaction commits", async () => {
+    const { service, deps } = buildService();
+    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
+    let commit: () => void = () => undefined;
+    const committedTx = {
+      executionPromise: new Promise<void>((resolve) => {
+        commit = resolve;
+      })
+    } as unknown as Knex;
+
+    await sync(service, [], committedTx);
+    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
+    commit();
+    await vi.waitFor(() => expect(queueChangeRequestWebhook).toHaveBeenCalledTimes(1));
   });
 
   test("does nothing when there is no difference and no open request", async () => {
@@ -2791,6 +2828,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
 
     expect(result).toEqual({ outcome: ImportPinChangeRequestOutcome.Unchanged });
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
 
   test("refuses with a readable reason, instead of throwing, when the policy has no approvers", async () => {
@@ -2833,6 +2871,9 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       "change-open",
       { statusChangedByUserId: "user-9" },
       CALLER_TX
+    );
+    expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ action: ChangeRequestWebhookAction.Closed })
     );
   });
 
@@ -2901,11 +2942,12 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
         { type: ProjectEvents.SecretImportMutation, projectId: "project-1", secretPath: "/app", environment: "dev" }
       ]
     });
-    expect(deps.secretImportDAL.updateById).toHaveBeenCalledWith("import-1", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: null,
-      isReplicationSuccess: true
-    });
+    expect(deps.secretImportDAL.updateById).toHaveBeenCalledWith(
+      "import-1",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      OWN_TX
+    );
+    expect(deps.secretImportDAL.updateById).toHaveBeenCalledTimes(1);
     expect(result.mergedImport).toEqual({
       secretImportId: "import-1",
       environment: "dev",
@@ -2942,14 +2984,17 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
-  const reopen = (service: ReturnType<typeof buildService>["service"]) =>
+  const setImportRequestStatus = (
+    service: ReturnType<typeof buildService>["service"],
+    status: RequestState.Open | RequestState.Closed
+  ) =>
     service.updateApprovalStatus(
       asActorContext({
         approvalId: "request-1",
         actor: ActorType.USER,
         actorId: "approver-1",
         actorOrgId: "org-1",
-        status: RequestState.Open
+        status
       }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["updateApprovalStatus"]>[0]
     );
   const buildReopenService = () => {
@@ -2960,42 +3005,56 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
     return built;
   };
+  const buildCloseService = () => {
+    const built = buildService();
+    built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
+    return built;
+  };
 
-  test("reopening is refused while a newer request is open for the same import", async () => {
+  test("reopening a request that updates a secret import is refused, with nothing written", async () => {
     const { service, deps } = buildReopenService();
-    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
 
-    await expect(reopen(service)).rejects.toThrow(
-      "This change request cannot be reopened because a newer change request is already open for the same secret import. Review that one instead."
-    );
-    expect(deps.folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.secretChangeRequestDAL.findOpenBySecretImportId.mock.invocationCallOrder[0]
-    );
+    await expect(setImportRequestStatus(service, RequestState.Open)).rejects.toMatchObject({
+      name: "ReopenImportChangeRequest"
+    });
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.secretImportDAL.update).not.toHaveBeenCalled();
+    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
   });
 
-  test("reopening is refused once the import no longer exists", async () => {
-    const { service, deps } = buildReopenService();
-    deps.secretImportDAL.findOne.mockResolvedValue(undefined);
+  test("closing the import's request, under the folder lock taken first, tells the import it was closed", async () => {
+    const { service, deps } = buildCloseService();
 
-    await expect(reopen(service)).rejects.toThrow(
-      "This change request cannot be reopened because its secret import no longer exists."
+    await setImportRequestStatus(service, RequestState.Closed);
+
+    expect(deps.folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-1"], OWN_TX);
+    expect(deps.folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]
     );
-  });
-
-  test("reopening works when it is the only request of the import", async () => {
-    const { service, deps } = buildReopenService();
-    deps.folderDAL.findSecretPathByFolderIds.mockResolvedValue([
-      { id: "folder-1", environmentSlug: "dev", environmentName: "Development", path: "/app" }
-    ]);
-
-    await reopen(service);
-
     expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
       "request-1",
-      { status: ApprovalRequestStatus.Open },
+      { status: ApprovalRequestStatus.Closed },
       OWN_TX
     );
+    expect(deps.secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-1", replicationStatus: PINS_AWAITING_APPROVAL_STATUS },
+      {
+        lastReplicated: expect.any(Date) as Date,
+        replicationStatus: PINS_CHANGE_REQUEST_CLOSED_STATUS,
+        isReplicationSuccess: false
+      },
+      OWN_TX
+    );
+  });
+
+  test("closing the import's request leaves its status alone while another request is still open", async () => {
+    const { service, deps } = buildCloseService();
+    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
+
+    await setImportRequestStatus(service, RequestState.Closed);
+
+    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalled();
+    expect(deps.secretImportDAL.update).not.toHaveBeenCalled();
   });
 
   const details = (service: ReturnType<typeof buildService>["service"], actorId = "approver-1") =>

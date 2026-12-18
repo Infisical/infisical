@@ -10,7 +10,12 @@ import { runAfterCommit } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { applyImportPinLines, toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
-import { ImportPinLineOp } from "@app/services/secret-import-version/secret-import-version-types";
+import {
+  ImportPinLineOp,
+  PINS_AWAITING_APPROVAL_STATUS,
+  PINS_CHANGE_REQUEST_CLOSED_STATUS
+} from "@app/services/secret-import-version/secret-import-version-types";
+import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
 import {
   buildSecretApprovalCommitValueAccess,
@@ -40,6 +45,7 @@ type TSecretChangeRequestSecretImportsFnsFactoryDep = Pick<
   | "auditLogService"
   | "secretQueueService"
 > & {
+  folderDAL: Pick<TSecretChangeRequestServiceFactoryDep["folderDAL"], "findSecretPathByFolderIds">;
   writeSecretChangeRequest: (
     input: TWriteSecretChangeRequestInput,
     tx: Knex
@@ -49,6 +55,7 @@ type TSecretChangeRequestSecretImportsFnsFactoryDep = Pick<
     policy: TSecretChangePolicy;
   }>;
   runSecretChangeRequestSideEffects: TSecretChangeRequestFnsFactory["runSecretChangeRequestSideEffects"];
+  queueChangeRequestWebhook: TSecretChangeRequestFnsFactory["queueChangeRequestWebhook"];
 };
 
 type TOpenImportPinRequest = { secretChangeId: string; approvalRequestId: string };
@@ -86,16 +93,66 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   secretImportVersionDAL,
   auditLogService,
   secretQueueService,
+  folderDAL,
   writeSecretChangeRequest,
-  runSecretChangeRequestSideEffects
+  runSecretChangeRequestSideEffects,
+  queueChangeRequestWebhook
 }: TSecretChangeRequestSecretImportsFnsFactoryDep) => {
+  const queueClosedWebhook = async (approvalRequest: TApprovalRequests, secretChangeRequest: TSecretChangeRequests) => {
+    try {
+      const project = await projectDAL.findById(approvalRequest.projectId);
+      const policy = await secretChangePolicyService.findSecretChangePolicyById(approvalRequest.policyId);
+      const [folder] = await folderDAL.findSecretPathByFolderIds(approvalRequest.projectId, [
+        secretChangeRequest.folderId
+      ]);
+      if (!project || !policy || !folder) {
+        logger.warn(
+          `Skipping change request webhook, project, policy or folder not found [requestId=${approvalRequest.id}] [action=${ChangeRequestWebhookAction.Closed}]`
+        );
+        return;
+      }
+      await queueChangeRequestWebhook({
+        action: ChangeRequestWebhookAction.Closed,
+        approvalRequest,
+        secretChangeRequest,
+        policy,
+        project,
+        environment: folder.environmentSlug,
+        environmentName: folder.environmentName,
+        secretPath: folder.path
+      });
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to queue change request webhook [requestId=${approvalRequest.id}] [action=${ChangeRequestWebhookAction.Closed}]`
+      );
+    }
+  };
+
   const closeOpenRequests = async (openRequests: TOpenImportPinRequest[], closedByUserId: string | null, tx: Knex) => {
+    const closed: { approvalRequest: TApprovalRequests; secretChangeRequest: TSecretChangeRequests }[] = [];
     for (const { secretChangeId, approvalRequestId } of openRequests) {
       // eslint-disable-next-line no-await-in-loop
-      await approvalRequestDAL.updateById(approvalRequestId, { status: ApprovalRequestStatus.Closed }, tx);
+      const approvalRequest = await approvalRequestDAL.updateById(
+        approvalRequestId,
+        { status: ApprovalRequestStatus.Closed },
+        tx
+      );
       // eslint-disable-next-line no-await-in-loop
-      await secretChangeRequestDAL.updateById(secretChangeId, { statusChangedByUserId: closedByUserId }, tx);
+      const secretChangeRequest = await secretChangeRequestDAL.updateById(
+        secretChangeId,
+        { statusChangedByUserId: closedByUserId },
+        tx
+      );
+      closed.push({ approvalRequest, secretChangeRequest });
     }
+    if (!closed.length) return;
+    await runAfterCommit(tx, async () => {
+      for (const { approvalRequest, secretChangeRequest } of closed) {
+        // eslint-disable-next-line no-await-in-loop
+        await queueClosedWebhook(approvalRequest, secretChangeRequest);
+      }
+    });
   };
 
   const announceImportPinChangeRequest = async ({
@@ -285,6 +342,11 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
       { secretImportVersionDAL, secretImportId, lines: applicableLines },
       tx
     );
+    await secretImportDAL.updateById(
+      secretImportId,
+      { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true },
+      tx
+    );
     return {
       conflicts: unappliedLines.map(({ id, op }) => ({ secretId: id, op: toCommitOperation(op) })),
       secretKeys: toSecretKeys(lines)
@@ -292,16 +354,12 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   };
 
   const syncMergedImportPins = async ({
-    secretImportId,
-    approvalRequestId,
     projectId,
     actorOrgId,
     actor,
     actorId,
     folder
   }: {
-    secretImportId: string;
-    approvalRequestId: string;
     projectId: string;
     actorOrgId: string;
     actor: ActorType;
@@ -325,34 +383,16 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
         }
       ]
     });
-
-    try {
-      await secretImportDAL.updateById(secretImportId, {
-        lastReplicated: new Date(),
-        replicationStatus: null,
-        isReplicationSuccess: true
-      });
-    } catch (error) {
-      logger.error(
-        error,
-        `Failed to clear the status of a secret import after its change request merged [requestId=${approvalRequestId}] [secretImportId=${secretImportId}]`
-      );
-    }
   };
 
-  const assertImportPinRequestCanReopen = async (
-    { secretImportId, folderId }: { secretImportId: string; folderId: string },
-    tx: Knex
-  ) => {
-    const secretImport = await secretImportDAL.findOne({ id: secretImportId, folderId }, tx);
+  const markImportPinRequestClosed = async ({ secretImportId }: { secretImportId: string }, tx: Knex) => {
     const openRequests = await secretChangeRequestDAL.findOpenBySecretImportId(secretImportId, tx);
-    if (secretImport?.isPinned && !openRequests.length) return;
-    throw new BadRequestError({
-      message: secretImport?.isPinned
-        ? "This change request cannot be reopened because a newer change request is already open for the same secret import. Review that one instead."
-        : "This change request cannot be reopened because its secret import no longer exists.",
-      name: "ReopenImportChangeRequest"
-    });
+    if (openRequests.length) return;
+    await secretImportDAL.update(
+      { id: secretImportId, replicationStatus: PINS_AWAITING_APPROVAL_STATUS },
+      { lastReplicated: new Date(), replicationStatus: PINS_CHANGE_REQUEST_CLOSED_STATUS, isReplicationSuccess: false },
+      tx
+    );
   };
 
   const formatImportPinCommits = async ({
@@ -406,7 +446,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     closeImportPinChangeRequests,
     applyImportPinRequestLines,
     syncMergedImportPins,
-    assertImportPinRequestCanReopen,
+    markImportPinRequestClosed,
     formatImportPinCommits,
     findImportPinCommitsBySecretChangeIds
   };

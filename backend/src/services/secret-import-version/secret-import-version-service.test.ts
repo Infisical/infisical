@@ -7,8 +7,8 @@ import { ProjectEvents } from "@app/ee/services/project-events/project-events-ty
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { PINS_AWAITING_APPROVAL_STATUS, secretImportVersionServiceFactory } from "./secret-import-version-service";
-import { ImportPinLineOp } from "./secret-import-version-types";
+import { secretImportVersionServiceFactory } from "./secret-import-version-service";
+import { ImportPinLineOp, PINS_AWAITING_APPROVAL_STATUS } from "./secret-import-version-types";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ isCloud: false })

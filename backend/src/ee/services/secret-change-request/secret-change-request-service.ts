@@ -490,7 +490,7 @@ export const secretChangeRequestServiceFactory = ({
     closeImportPinChangeRequests,
     applyImportPinRequestLines,
     syncMergedImportPins,
-    assertImportPinRequestCanReopen,
+    markImportPinRequestClosed,
     formatImportPinCommits,
     findImportPinCommitsBySecretChangeIds
   } = secretChangeRequestSecretImportsFnsFactory({
@@ -504,8 +504,10 @@ export const secretChangeRequestServiceFactory = ({
     secretImportVersionDAL,
     auditLogService,
     secretQueueService,
+    folderDAL,
     writeSecretChangeRequest: $writeSecretChangeRequest,
-    runSecretChangeRequestSideEffects
+    runSecretChangeRequestSideEffects,
+    queueChangeRequestWebhook
   });
 
   const mergeSecretApprovalRequest: TSecretChangeRequestMethods["mergeSecretApprovalRequest"] = async ({
@@ -645,8 +647,6 @@ export const secretChangeRequestServiceFactory = ({
 
     if (secretImportId) {
       await syncMergedImportPins({
-        secretImportId,
-        approvalRequestId: approvalRequest.id,
         projectId,
         actorOrgId: actor.org.id,
         actor: actor.principal.type,
@@ -836,15 +836,17 @@ export const secretChangeRequestServiceFactory = ({
     if (approvalRequest.status === status) throw new BadRequestError({ message: alreadyInStatusMessage });
 
     const { secretImportId } = secretChangeRequest;
-    const isReopeningImportRequest = Boolean(secretImportId) && status === RequestState.Open;
+    if (secretImportId && status === RequestState.Open) {
+      throw new BadRequestError({
+        message:
+          "Change requests that update a secret import cannot be reopened. A new request opens the next time the import's source changes.",
+        name: "ReopenImportChangeRequest"
+      });
+    }
     const updated = await approvalRequestDAL.transaction(async (tx) => {
-      if (isReopeningImportRequest) await folderDAL.lockFoldersForUpdate([secretChangeRequest.folderId], tx);
+      if (secretImportId) await folderDAL.lockFoldersForNoKeyUpdate([secretChangeRequest.folderId], tx);
       const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policy.id, tx);
       if (!lockedPolicy) throw new BadRequestError({ message: POLICY_DELETED_MESSAGE });
-
-      if (secretImportId && isReopeningImportRequest) {
-        await assertImportPinRequestCanReopen({ secretImportId, folderId: secretChangeRequest.folderId }, tx);
-      }
 
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== approvalRequest.status) {
@@ -889,6 +891,7 @@ export const secretChangeRequestServiceFactory = ({
         { statusChangedByUserId: actor.principal.id },
         tx
       );
+      if (secretImportId) await markImportPinRequestClosed({ secretImportId }, tx);
       return { approvalRequest: updatedApprovalRequest, secretChangeRequest: updatedChangeRequest };
     });
 

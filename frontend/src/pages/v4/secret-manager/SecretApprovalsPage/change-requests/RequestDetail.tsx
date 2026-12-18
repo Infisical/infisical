@@ -174,7 +174,9 @@ export const RequestDetail = ({
       <Alert
         tone="bad"
         title="Change request closed"
-        actions={<ReopenButton request={request} projectId={projectId} />}
+        actions={
+          request.secretImportId ? undefined : <ReopenButton request={request} projectId={projectId} />
+        }
       >
         {[
           changedBy && `Closed by ${changedBy}.`,

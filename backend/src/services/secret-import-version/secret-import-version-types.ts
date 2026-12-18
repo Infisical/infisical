@@ -60,6 +60,12 @@ export type TReconcileImportPinsResult = {
   deletedCount: number;
 };
 
+export const PINS_AWAITING_APPROVAL_STATUS =
+  "The source has newer secret versions waiting for approval in a secret change request. The import keeps serving its current versions until the request is merged.";
+
+export const PINS_CHANGE_REQUEST_CLOSED_STATUS =
+  "The change request with the source's newer secret versions was closed. The import keeps serving its current versions until its source changes again.";
+
 export enum ImportPinLineOp {
   Add = "add",
   Update = "update",

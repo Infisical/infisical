@@ -55,7 +55,6 @@ export async function up(knex: Knex): Promise<void> {
   if (!(await knex.schema.hasColumn(TableName.SecretChangeRequests, "secretImportId"))) {
     await knex.schema.alterTable(TableName.SecretChangeRequests, (t) => {
       t.uuid("secretImportId").nullable().index();
-      t.foreign("secretImportId").references("id").inTable(TableName.SecretImport).onDelete("CASCADE");
     });
   }
 }

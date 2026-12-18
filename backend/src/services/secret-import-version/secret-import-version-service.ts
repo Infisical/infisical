@@ -46,6 +46,7 @@ import {
   resolveSourcePins
 } from "./secret-import-version-fns";
 import {
+  PINS_AWAITING_APPROVAL_STATUS,
   TCreatePinnedSecretImportDTO,
   THoldImportPinsForApprovalDTO,
   TMovePinsOfUpdatedSecretsDTO,
@@ -115,9 +116,6 @@ type TSecretImportVersionServiceFactoryDep = {
     "syncImportPinChangeRequest" | "closeImportPinChangeRequests"
   >;
 };
-
-export const PINS_AWAITING_APPROVAL_STATUS =
-  "The source has newer secret versions waiting for approval in a secret change request. The import keeps serving its current versions until the request is merged.";
 
 type TPolicyCheckedImport = { id: string; folderId: string; ignoreChangePolicy: boolean };
 

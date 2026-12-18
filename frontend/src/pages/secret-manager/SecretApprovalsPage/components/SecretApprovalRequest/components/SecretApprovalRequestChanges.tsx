@@ -942,6 +942,7 @@ export const SecretApprovalRequestChanges = ({
               bypassReason={secretApprovalRequestDetails.bypassReason}
               environment={secretApprovalRequestDetails.environment}
               secretPath={secretApprovalRequestDetails.secretPath}
+              isImportPinRequest={Boolean(secretApprovalRequestDetails.secretImportId)}
             />
           </SheetFooter>
         )}

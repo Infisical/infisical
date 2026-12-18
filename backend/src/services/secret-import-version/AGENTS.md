@@ -19,13 +19,12 @@ folder.
   | Writer | Lock on the destination folder (`folderDAL`) |
   |---|---|
   | Import create, repoint, reorder and delete, pinned or direct | `lockFoldersForUpdate`, first statement |
-  | Reopen of an import pin change request | `lockFoldersForUpdate`, first statement |
-  | Reconcile worker (`reconcileImportPins`, `holdImportPinsForApproval`) and merge of a request (`applyImportPinLines`) | `lockFoldersForNoKeyUpdate`, first statement |
+  | Reconcile worker (`reconcileImportPins`, `holdImportPinsForApproval`), merge of a request (`applyImportPinLines`) and a user closing one (`updateApprovalStatus`) | `lockFoldersForNoKeyUpdate`, first statement |
   | Folder change (`reconcilePinsOfSourcePaths`) | `tryLockFoldersForNoKeyUpdate` |
   | Secret write (`pinCreatedSecrets`, `movePinsOfUpdatedSecrets`, `removePinsOfDeletedSecrets`) | `tryLockFoldersForShare` |
 
   - A writer that waits for the lock takes it as the first statement of its transaction, on one folder, then the
-    policy, then request rows, so it never waits for the lock while holding another one. Merging or reopening an
+    policy, then request rows, so it never waits for the lock while holding another one. Merging or closing an
     import request therefore locks the folder before the request row, unlike ordinary change requests: the worker
     holds the folder while it closes the request it replaces.
   - A secret write or a folder change already holds locks when it reaches the pins, so it takes a try-lock
@@ -37,8 +36,7 @@ folder.
     destination folder meanwhile.
   - A position change is a key update on `secret_imports` (the unique `folderId`, `position` constraint), which
     blocks the foreign key check of a pin insert. Every reorder and delete of an import, direct ones included, holds
-    `lockFoldersForUpdate` on its folder so it never meets one. Reopen takes that mode too, because the ordinary
-    reopen path locks the same row with it later.
+    `lockFoldersForUpdate` on its folder so it never meets one.
 - **A secret write moves the pins in its own transaction**, from `secretV2BridgeService` (`createSecret`,
   `updateSecret`, `deleteSecret` and the three bulk variants) through `pinCreatedSecrets`, `movePinsOfUpdatedSecrets`
   and `removePinsOfDeletedSecrets`, shared secrets only. A create pins the new secret in the imports that read the
@@ -118,7 +116,14 @@ folder.
   closes it when the difference is empty, and otherwise closes it and opens a new one. The worker runs after every
   write, so without the "same lines" check each run would replace the request. The lines live in
   `secret_change_request_import_versions` and the request's `secretImportId`; `replicationStatus` holds
-  `PINS_AWAITING_APPROVAL_STATUS` while one is open. A line's `op` is an `ImportPinLineOp` (`add`, `update`,
+  `PINS_AWAITING_APPROVAL_STATUS` while one is open. The merge clears it in its own transaction, under the folder lock,
+  so it never hides a request the worker opened since; a user closing the last open request sets
+  `PINS_CHANGE_REQUEST_CLOSED_STATUS`, and only over `PINS_AWAITING_APPROVAL_STATUS`, so a refusal or failure reason
+  stays. Every request the worker or an import delete closes (`closeOpenRequests`) sends the Closed webhook after
+  commit, like a user's close.
+- **An import request is never reopened** (`updateApprovalStatus` refuses with `ReopenImportChangeRequest`, and
+  both frontends hide the button). Its lines were diffed against the source when it opened, so a reopened one could
+  pin versions the source has since deleted; the next source change opens a fresh request instead. A line's `op` is an `ImportPinLineOp` (`add`, `update`,
   `delete`), not a `SecretOperations`: the API maps `add` to `create` through `toCommitOperation` when it lists the
   lines as commits.
 - **The worker also runs for a source path whose folder is gone.** A renamed or deleted source folder leaves imports
@@ -128,8 +133,8 @@ folder.
   other import under the folder lock, once it has checked there that the import still reads the path and the path
   still has no folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
-  transaction, before the row goes: `secret_change_requests.secretImportId` cascades, which would leave the
-  `approval_requests` row open with nothing under it.
+  transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
+  requests stay listed after their import is deleted; code that reads one must handle the import being gone.
 - **`folderCommitService` cannot tell which imports are held**, because the services that know
   (`secretChangePolicyService`, and this one) are built after it. Its rollback and revert entry points take a
   `reconcilePinnedImports` callback instead, which `pitService` builds from `reconcilePinsOfSourcePaths`. That is the

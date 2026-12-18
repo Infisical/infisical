@@ -48,6 +48,7 @@ type Props = {
   bypassReason?: string | null;
   environment: string;
   secretPath: string;
+  isImportPinRequest?: boolean;
 };
 
 export const SecretApprovalRequestAction = ({
@@ -58,6 +59,7 @@ export const SecretApprovalRequestAction = ({
   isAutoApproved,
   approvals,
   statusChangeByEmail,
+  isImportPinRequest,
   enforcementLevel,
   canApprove,
   isCommitter,
@@ -250,16 +252,18 @@ export const SecretApprovalRequestAction = ({
             <AlertDescription>Closed by {statusChangeByEmail}.</AlertDescription>
           )}
         </div>
-        <Button
-          onClick={() => handleSecretApprovalStatusChange("open")}
-          isPending={isStatusChanging}
-          variant="warning"
-          size="sm"
-          className="shrink-0"
-        >
-          <LockOpenIcon />
-          Reopen request
-        </Button>
+        {!isImportPinRequest && (
+          <Button
+            onClick={() => handleSecretApprovalStatusChange("open")}
+            isPending={isStatusChanging}
+            variant="warning"
+            size="sm"
+            className="shrink-0"
+          >
+            <LockOpenIcon />
+            Reopen request
+          </Button>
+        )}
       </div>
     </Alert>
   );
