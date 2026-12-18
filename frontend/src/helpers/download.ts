@@ -84,6 +84,23 @@ export const getSecretEnvFileEntryCount = (
   importedSecrets: SecretEnvFileImport[]
 ) => getSecretEnvFileEntries(localSecrets, importedSecrets).length;
 
+const formatDotEnvValue = (value: string) => {
+  // Single quotes preserve quotes, backslashes, and literal \n/\r verbatim in dotenv
+  if (!value.includes("'")) {
+    return `'${value}'`;
+  }
+
+  if (!value.includes('"') && !/\\[nr]/.test(value)) {
+    return `"${value}"`;
+  }
+
+  if (!value.includes("`")) {
+    return `\`${value}\``;
+  }
+
+  return `'${value}'`;
+};
+
 /**
  * Merges local secrets with imported secrets (local > later imports > earlier imports),
  * and formats them as a .env file string.
@@ -96,8 +113,7 @@ export const formatSecretEnvFile = (
   getSecretEnvFileEntries(localSecrets, importedSecrets)
     .sort((a, b) => a.key.toLowerCase().localeCompare(b.key.toLowerCase()))
     .reduce((prev, { key, comment, value }) => {
-      const escapedValue = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-      const formattedValue = `"${escapedValue}"`;
+      const formattedValue = formatDotEnvValue(value);
 
       if (!comment) return `${prev}${key}=${formattedValue}\n`;
 
