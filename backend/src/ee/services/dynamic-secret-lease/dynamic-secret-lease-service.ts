@@ -138,8 +138,10 @@ export const dynamicSecretLeaseServiceFactory = ({
     projectSlug,
     actor,
     ttl,
-    config
+    config: requestedConfig
   }) => {
+    // connectionId decides who can see the lease ($leaseVisibility), so only a provider may set it
+    const config: typeof requestedConfig = requestedConfig && { ...requestedConfig, connectionId: undefined };
     const appCfg = getConfig();
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });

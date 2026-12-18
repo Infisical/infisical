@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DynamicSecretOAuthCallbackQueryParamsSchema } from "./callbackSchema";
+import { DynamicSecretOAuthCallbackQueryParamsSchema } from "./oauthConnection";
 
 describe("dynamic secret OAuth callback input", () => {
   it("keeps the values of a successful provider redirect", () => {

@@ -297,4 +297,17 @@ describe("leases that hold a user's OAuth token", () => {
     expect(listed).toHaveLength(2);
     expect(dynamicSecretOAuthConnectionDAL.findOne).not.toHaveBeenCalled();
   });
+
+  test("a caller can't mark a lease as holding a user's token", async () => {
+    const { service, provider, dynamicSecretLeaseDAL } = createService();
+
+    await service.create({ ...actor, name: "db", config: { connectionId: "someone-else", namespace: "team-a" } });
+
+    expect(provider.create).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { connectionId: undefined, namespace: "team-a" } })
+    );
+    expect(dynamicSecretLeaseDAL.create).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { connectionId: undefined, namespace: "team-a" } })
+    );
+  });
 });

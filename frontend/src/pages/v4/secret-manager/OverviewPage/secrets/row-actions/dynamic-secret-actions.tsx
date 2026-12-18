@@ -81,7 +81,7 @@ export function DynamicSecretActions({
       ? blockFor(
           ProjectPermissionSub.DynamicSecrets,
           permissionAction,
-          { environment: item.environment, secretPath: item.path },
+          { environment: item.environment, secretPath: item.path, metadata: item.metadata },
           verb
         )
       : undefined;

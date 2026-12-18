@@ -24,7 +24,6 @@ export type TDynamicSecretOAuthConnectionSecrets = {
 export type TDynamicSecretOAuthConnectionOwner = { type: ActorType.USER | ActorType.IDENTITY; id: string };
 
 export type TPendingOAuthAuthorization = {
-  id: string;
   state: string;
   dynamicSecretId: string;
   projectId: string;
@@ -33,8 +32,6 @@ export type TPendingOAuthAuthorization = {
   scope: string | null;
   redirectUri: string;
   encryptedCodeVerifier: string;
-  environment: string;
-  secretPath: string;
   // the code is only exchanged with, and the tokens later revoked at, the server the user started connecting to
   tokenUrl: string;
   clientId: string;

@@ -271,7 +271,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
       operationId: "deleteDynamicSecretOAuthConnection",
       tags: [ApiDocsTags.DynamicSecrets],
       description:
-        "Delete a user's connection to an OAuth 2.0 dynamic secret and end their leases. Without permission to manage user credentials, you can delete only your own. Infisical first asks the authorization server to revoke the user's refresh token; the connection is deleted even if that fails.",
+        "Delete a user's connection to an OAuth 2.0 dynamic secret and end their leases. Without permission to manage user credentials, you can delete only your own. Infisical first asks the authorization server to revoke the user's refresh token and access token; the connection is deleted even if that fails.",
       params: z.object({
         name: DynamicSecretNameParamSchema,
         connectionId: z.string().trim().uuid().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.connectionId)

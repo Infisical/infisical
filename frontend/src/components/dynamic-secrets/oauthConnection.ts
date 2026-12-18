@@ -14,3 +14,9 @@ export const DynamicSecretOAuthCallbackQueryParamsSchema = z.object({
   error: providerText(256),
   error_description: providerText(1024)
 });
+
+// The warning shown when deleting a connection left tokens the provider didn't revoke
+export const unrevokedTokens = (isRefreshTokenRevoked: boolean, isAccessTokenRevoked: boolean) =>
+  !isRefreshTokenRevoked && !isAccessTokenRevoked
+    ? "the refresh and access tokens, so they may still work until they expire"
+    : `the ${isRefreshTokenRevoked ? "access" : "refresh"} token, so it may still work until it expires`;

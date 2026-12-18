@@ -315,6 +315,12 @@ describe("dynamicSecretOAuthConnectionService.issueAccessToken", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  test("doesn't ask the user to connect again when only the order of the scopes changed", async () => {
+    const { service } = createService();
+
+    await expect(issue(service, refresh, { scope: "write read" })).resolves.toMatchObject({ accessToken: "access-1" });
+  });
+
   test("keeps tokens from a reconnect that happened while a refresh was in flight", async () => {
     const { service, rows } = createService({ accessTokenExpiresAt: new Date(Date.now() - 1000) });
     refresh.mockImplementationOnce(async () => {

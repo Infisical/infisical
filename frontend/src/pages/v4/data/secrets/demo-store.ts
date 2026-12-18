@@ -119,3 +119,11 @@ export const secretAt =
     secret.env === environment &&
     secret.path === path &&
     secret.key === key;
+
+export const dynamicAt =
+  (projectSlug: string, environmentSlug: string, path: string, name: string) =>
+  (entry: SecretsFixtures["dynamicSecrets"][number]) =>
+    entry.projectId === projectSlug &&
+    entry.environment === environmentSlug &&
+    entry.path === path &&
+    entry.name === name;

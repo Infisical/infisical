@@ -3,6 +3,7 @@ import { subject } from "@casl/ability";
 import { format, formatDistance } from "date-fns";
 import { CheckIcon, CircleXIcon, SearchIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 
+import { unrevokedTokens } from "@app/components/dynamic-secrets/oauthConnection";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -74,11 +75,6 @@ type Props = {
 const COLUMN_COUNT = 6;
 
 const formatExact = (date: Date) => format(date, "yyyy-MM-dd, hh:mm aaa");
-
-const unrevokedTokens = (isRefreshTokenRevoked: boolean, isAccessTokenRevoked: boolean) =>
-  !isRefreshTokenRevoked && !isAccessTokenRevoked
-    ? "the refresh and access tokens, so they may still work until they expire"
-    : `the ${isRefreshTokenRevoked ? "access" : "refresh"} token, so it may still work until it expires`;
 
 const Timestamp = ({
   value,

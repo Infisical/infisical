@@ -479,6 +479,12 @@ export enum EventType {
   LIST_DYNAMIC_SECRET_LEASES = "list-dynamic-secret-leases",
   GET_DYNAMIC_SECRET_LEASE = "get-dynamic-secret-lease",
 
+  // Dynamic Secret OAuth Connections
+  CREATE_DYNAMIC_SECRET_OAUTH_CONNECTION = "create-dynamic-secret-oauth-connection",
+  DELETE_DYNAMIC_SECRET_OAUTH_CONNECTION = "delete-dynamic-secret-oauth-connection",
+  GET_DYNAMIC_SECRET_OAUTH_CONNECTION = "get-dynamic-secret-oauth-connection",
+  LIST_DYNAMIC_SECRET_OAUTH_CONNECTIONS = "list-dynamic-secret-oauth-connections",
+
   // Secret Validation Rules
   SECRET_VALIDATION_RULE_CREATE = "secret-validation-rule-create",
   SECRET_VALIDATION_RULE_UPDATE = "secret-validation-rule-update",

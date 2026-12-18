@@ -133,7 +133,7 @@ const RESOURCES: { subject: ProjectPermissionSub; label: string; actions: Resour
       {
         value: ProjectPermissionDynamicSecretActions.ManageUserCredentials,
         label: "Manage user tokens",
-        description: "View and delete the accounts users connected to OAuth 2.0 dynamic secrets"
+        description: "View the users connected to OAuth 2.0 dynamic secrets and delete their tokens"
       }
     ]
   },

@@ -47,7 +47,7 @@ export const DynamicSecretOAuthConnectStep = ({
           <AlertTitle>Your connection needs to be renewed</AlertTitle>
           <AlertDescription>
             {prompt.message && <p>{prompt.message}</p>}
-            <p>Connect your {dynamicSecretName} account again to create new leases.</p>
+            <p>Connect your account to {dynamicSecretName} again to create new leases.</p>
           </AlertDescription>
         </Alert>
       ) : (
@@ -55,7 +55,7 @@ export const DynamicSecretOAuthConnectStep = ({
           <Link2Icon />
           <AlertTitle>Connect your account</AlertTitle>
           <AlertDescription>
-            Connect your {dynamicSecretName} account to get tokens that act as you. You approve
+            Connect your account to {dynamicSecretName} to get tokens that act as you. You approve
             access at the provider once, then return to Infisical.
           </AlertDescription>
         </Alert>

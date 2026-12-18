@@ -46,34 +46,18 @@ export const normalizeOAuth2Scope = (scope?: string) =>
 const urlSchema = (label: string) =>
   z.string().trim().min(1, `${label} is required`).max(2048).url(`${label} must be a valid URL`);
 
-const isUrl = (value: string) => {
-  try {
-    return Boolean(new URL(value));
-  } catch {
-    return false;
-  }
-};
-
 const validateAuthorizationUrl = (
   inputs: { grantType: OAuth2GrantType; authorizationUrl?: string },
   context: z.RefinementCtx
 ) => {
   if (inputs.grantType !== OAuth2GrantType.AuthorizationCode) return;
-  if (!inputs.authorizationUrl) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["authorizationUrl"],
-      message: "Authorization URL is required"
-    });
-    return;
-  }
-  if (!isUrl(inputs.authorizationUrl)) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["authorizationUrl"],
-      message: "Authorization URL must be a valid URL"
-    });
-  }
+  const result = urlSchema("Authorization URL").safeParse(inputs.authorizationUrl ?? "");
+  if (result.success) return;
+  context.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ["authorizationUrl"],
+    message: result.error.issues[0].message
+  });
 };
 
 const scopeSchema = z

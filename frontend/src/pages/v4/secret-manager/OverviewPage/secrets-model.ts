@@ -78,6 +78,8 @@ export type Resource =
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";
       statusDetails?: string;
+      // part of the permission subject, as in v3 and the API
+      metadata?: { key: string; value: string }[];
       config?: {
         type: string;
         inputs: unknown;

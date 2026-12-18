@@ -56,7 +56,7 @@ const AUTHORIZATION_TTL_SECONDS = 10 * 60;
 const REFRESH_LOCK_DURATION_MS = 60_000;
 // Waits up to ~35s for a refresh another request is running, then uses the tokens it stored.
 const REFRESH_LOCK_SETTINGS = { retryCount: 70, retryDelay: 500 };
-const SCOPES_CHANGED_REASON = "The scopes this dynamic secret asks for changed since you connected.";
+const SCOPES_CHANGED_REASON = "The scopes of this dynamic secret changed after the account was connected.";
 const REVOKE_BATCH_SIZE = 10;
 
 type TDynamicSecretOAuthConnectionServiceFactoryDep = {
@@ -79,8 +79,14 @@ const ownerOf = (
     ? { type: ActorType.USER, id: connection.userId }
     : { type: ActorType.IDENTITY, id: connection.identityId as string };
 
-const isScopeCurrent = (connection: Pick<TDynamicSecretOauthConnections, "grantedScope">, scope?: string) =>
-  (connection.grantedScope ?? null) === (scope ?? null);
+const scopeSet = (scope?: string | null) => new Set((scope ?? "").split(/\s+/).filter(Boolean));
+
+// Scope order carries no meaning (RFC 6749 section 3.3), so reordering them must not ask users to connect again
+const isScopeCurrent = (connection: Pick<TDynamicSecretOauthConnections, "grantedScope">, scope?: string) => {
+  const granted = scopeSet(connection.grantedScope);
+  const requested = scopeSet(scope);
+  return granted.size === requested.size && [...requested].every((token) => granted.has(token));
+};
 
 export const dynamicSecretOAuthConnectionServiceFactory = ({
   dynamicSecretOAuthConnectionDAL,
@@ -248,8 +254,9 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
   const startAuthorization = async (dto: TStartOAuthAuthorizationDTO) => {
     const owner = $assertUser(dto.actor);
-    const { dynamicSecret, providerInputs, projectId, encryptor, environment, secretPath } =
-      await $resolveDynamicSecret(dto, [ProjectPermissionDynamicSecretActions.Lease]);
+    const { dynamicSecret, providerInputs, projectId, encryptor } = await $resolveDynamicSecret(dto, [
+      ProjectPermissionDynamicSecretActions.Lease
+    ]);
     if (dynamicSecret.status === DynamicSecretStatus.Deleting) throw $beingDeleted(dynamicSecret);
 
     const plan = await licenseService.getPlan(dto.actor.org.id);
@@ -273,7 +280,6 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     const state = generateState(id);
 
     const record: TPendingOAuthAuthorization = {
-      id,
       state,
       dynamicSecretId: dynamicSecret.id,
       projectId,
@@ -281,8 +287,6 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       scope: providerInputs.scope ?? null,
       redirectUri,
       encryptedCodeVerifier: encryptor({ plainText: Buffer.from(codeVerifier) }).cipherTextBlob.toString("base64"),
-      environment,
-      secretPath,
       tokenUrl: providerInputs.tokenUrl,
       clientId: providerInputs.clientId,
       revocationUrl: providerInputs.revocationUrl
@@ -302,11 +306,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
         state,
         resource: null,
         scopes: providerInputs.scope ? providerInputs.scope.split(" ") : []
-      }),
-      dynamicSecret,
-      projectId,
-      environment,
-      secretPath
+      })
     };
   };
 

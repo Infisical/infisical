@@ -674,6 +674,20 @@ describe("refreshOAuth2UserToken", () => {
     expect(result.status === "rejected" && result.reason).toMatch(/invalid_grant: Token \[REDACTED\] has been revoked/);
   });
 
+  test("redacts a refresh token that the length limit would cut in half", async () => {
+    const refreshToken = "rt-0123456789abcdefghijklmnopqrstuvwxyz";
+    // "invalid_grant: " plus this padding puts the limit in the middle of the token
+    const padding = "x".repeat(600 - "invalid_grant: ".length - 10);
+    mockedPost.mockRejectedValueOnce(
+      upstreamError(400, { error: "invalid_grant", error_description: `${padding}${refreshToken}` })
+    );
+
+    const result = await refreshOAuth2UserToken(providerInputs, refreshToken);
+
+    expect(result.status).toBe("rejected");
+    expect(result.status === "rejected" && result.reason).not.toContain(refreshToken.slice(0, 10));
+  });
+
   test("treats GitHub's HTTP 200 bad_refresh_token as rejected", async () => {
     mockedPost.mockResolvedValueOnce(tokenResponse({ error: "bad_refresh_token" }));
     await expect(refreshOAuth2UserToken(providerInputs, "old-refresh")).resolves.toMatchObject({
@@ -752,14 +766,25 @@ describe("revokeOAuth2Token", () => {
 });
 
 describe("OAuth2Provider.validateProviderInputs with leases and connections", () => {
-  test("names both blockers when the dynamic secret has active leases and connected users", async () => {
+  test("asks only to delete the users' connections, which also ends their leases", async () => {
     await expect(
       OAuth2Provider(providerDeps).validateProviderInputs(
         { ...userInputs, clientId: "other-client" },
         { ...metadata, previousInputs: userInputs, hasActiveLeases: true, hasOAuthConnections: true }
       )
     ).rejects.toThrow(
-      "has active leases and connected users, because only the client that issued their tokens can revoke or refresh them. Revoke the active leases and delete the users' connections first, then change the client ID."
+      "has connected users, because only the client that issued their tokens can revoke or refresh them. Delete the users' connections first, which also ends their leases, then change the client ID."
+    );
+  });
+
+  test("asks to revoke the leases when no users are connected", async () => {
+    await expect(
+      OAuth2Provider(providerDeps).validateProviderInputs(
+        { ...baseInputs, clientId: "other-client" },
+        { ...metadata, previousInputs: baseInputs, hasActiveLeases: true }
+      )
+    ).rejects.toThrow(
+      "has active leases, because only the client that issued their tokens can revoke or refresh them. Revoke the active leases first, then change the client ID."
     );
   });
 });

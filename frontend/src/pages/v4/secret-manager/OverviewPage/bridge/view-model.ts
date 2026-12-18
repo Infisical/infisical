@@ -251,6 +251,7 @@ export const buildResources = ({
       maxTTL: entry.maxTTL,
       status: dynamicStatusOf(entry.status),
       statusDetails: entry.statusDetails ?? undefined,
+      metadata: entry.metadata,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt
     })

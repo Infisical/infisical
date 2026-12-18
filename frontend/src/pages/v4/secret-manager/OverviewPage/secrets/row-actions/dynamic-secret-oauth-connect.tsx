@@ -26,14 +26,14 @@ export function DynamicSecretOAuthConnect({
   if (prompt.reason === "reauthorize")
     return (
       <Alert tone="warn" title="Your connection needs to be renewed">
-        {prompt.message ? `${prompt.message} ` : ""}Connect your {name} account again to create new
-        leases.
+        {prompt.message ? `${prompt.message} ` : ""}Connect your account to {name} again to create
+        new leases.
       </Alert>
     );
   return (
     <Alert tone="info" title="Connect your account">
-      Connect your {name} account to get tokens that act as you. You approve access at the provider
-      once, then return to Infisical.
+      Connect your account to {name} to get tokens that act as you. You approve access at the
+      provider once, then return to Infisical.
     </Alert>
   );
 }

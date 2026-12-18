@@ -13,8 +13,9 @@ import { sanitizeString } from "@app/lib/fn";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { clientSecretBasicCredentials, formUrlEncode } from "@app/lib/oauth";
+import { clientSecretBasicCredentials, DEAD_REFRESH_TOKEN_ERROR_CODES, formUrlEncode } from "@app/lib/oauth";
 import { safeRequest } from "@app/lib/validator";
+import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import {
   DynamicSecretOAuth2Schema,
@@ -39,17 +40,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
 // Entra and Google report 3599s for a 1h token, and Entra randomizes lifetimes, so an exact
 // comparison would reject TTLs that match what the admin configured on the server.
 const TTL_TOLERANCE_MS = 60_000;
-const MAX_UPSTREAM_ERROR_LENGTH = 300;
+const MAX_UPSTREAM_ERROR_LENGTH = 600;
 const MIN_LITERAL_IDENTIFIER_REDACTION_LENGTH = 8;
-
-// RFC 6749 calls a dead refresh token invalid_grant; GitHub and Slack use their own codes for the same thing
-const DEAD_REFRESH_TOKEN_ERROR_CODES = new Set([
-  "invalid_grant",
-  "bad_refresh_token",
-  "invalid_refresh_token",
-  "token_revoked",
-  "token_expired"
-]);
 
 const OAuth2TokenResponseSchema = z.object({
   access_token: z.string().min(1),
@@ -125,13 +117,16 @@ const redact = (
   return sanitizeString({ unsanitizedString: literallyRedacted, tokens: [...secretTokens, ...identifierTokens] });
 };
 
+// Providers can echo a token in their error text. The whole text is redacted before it is cut, because a cut first
+// could leave part of a token that the redaction no longer matches.
+const toProviderText = (message: string, targets: Parameters<typeof redact>[1]) =>
+  redact(message, targets).slice(0, MAX_UPSTREAM_ERROR_LENGTH);
+
 const readOAuthErrorBody = (body: unknown): { code: string; message: string } | null => {
   if (!body || typeof body !== "object" || !("error" in body) || typeof body.error !== "string") return null;
-  const code = body.error.slice(0, MAX_UPSTREAM_ERROR_LENGTH);
+  const code = body.error;
   const description =
-    "error_description" in body && typeof body.error_description === "string"
-      ? body.error_description.slice(0, MAX_UPSTREAM_ERROR_LENGTH)
-      : undefined;
+    "error_description" in body && typeof body.error_description === "string" ? body.error_description : undefined;
   return { code, message: description ? `${code}: ${description}` : code };
 };
 
@@ -152,7 +147,7 @@ const assertSecureUrl = (url: string, fieldLabel: string) => {
   throw new BadRequestError({ message: `${fieldLabel} must use https` });
 };
 
-export const resolveOAuth2TokenExpiresAt = (
+const resolveOAuth2TokenExpiresAt = (
   accessToken: string,
   expiresIn: number | string | undefined,
   requestedAt: number
@@ -204,7 +199,7 @@ export const revokeOAuth2Token = async (
     });
   } catch (err) {
     const { code, status, message } = describeUpstreamError(err);
-    const sanitizedMessage = redact(message, getRedactionTargets(providerInputs, token));
+    const sanitizedMessage = toProviderText(message, getRedactionTargets(providerInputs, token));
     const revocationUrl = sanitizeUrlForLog(providerInputs.revocationUrl);
 
     if (code === "unsupported_token_type") {
@@ -243,7 +238,7 @@ const $requestUserTokens = async (
   const rejected = ({ code, message }: { code?: string; message: string }): TUserTokenRequestOutcome => ({
     status: "rejected",
     code,
-    message: redact(message, redactionTargets)
+    message: toProviderText(message, redactionTargets)
   });
 
   // measured before sending so a slow response can't make the token look longer-lived than it is
@@ -303,7 +298,7 @@ export const exchangeOAuth2AuthorizationCode = async (
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
   const outcome = await $requestUserTokens(
     providerInputs,
-    { grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: codeVerifier },
+    { grant_type: OauthGrantType.AuthorizationCode, code, redirect_uri: redirectUri, code_verifier: codeVerifier },
     [code, codeVerifier]
   );
 
@@ -327,7 +322,7 @@ export const refreshOAuth2UserToken = async (
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
   const outcome = await $requestUserTokens(
     providerInputs,
-    { grant_type: "refresh_token", refresh_token: refreshToken },
+    { grant_type: OauthGrantType.RefreshToken, refresh_token: refreshToken },
     [refreshToken]
   );
 
@@ -362,15 +357,10 @@ export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2P
     const previous = previousInputs as
       | { tokenUrl?: unknown; clientId?: unknown; grantType?: unknown; revocationUrl?: unknown }
       | undefined;
-    const issuedTokensLabel = [hasActiveLeases && "active leases", hasOAuthConnections && "connected users"]
-      .filter(Boolean)
-      .join(" and ");
-    const revokeFirstStep = `${[
-      hasActiveLeases && "Revoke the active leases",
-      hasOAuthConnections && (hasActiveLeases ? "delete the users' connections" : "Delete the users' connections")
-    ]
-      .filter(Boolean)
-      .join(" and ")} first`;
+    // deleting a user's connection also ends their leases, so it is the only step when users are connected
+    const [issuedTokensLabel, revokeFirstStep] = hasOAuthConnections
+      ? ["connected users", "Delete the users' connections first, which also ends their leases"]
+      : ["active leases", "Revoke the active leases first"];
 
     if (typeof previous?.grantType === "string" && previous.grantType !== providerInputs.grantType) {
       throw new BadRequestError({
@@ -432,7 +422,7 @@ export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2P
     } catch (err) {
       const { message } = describeUpstreamError(err);
       throw new BadRequestError({
-        message: `The authorization server at ${sanitizeUrlForLog(providerInputs.tokenUrl)} rejected the token request: ${redact(message, getRedactionTargets(providerInputs))}`
+        message: `The authorization server at ${sanitizeUrlForLog(providerInputs.tokenUrl)} rejected the token request: ${toProviderText(message, getRedactionTargets(providerInputs))}`
       });
     }
 

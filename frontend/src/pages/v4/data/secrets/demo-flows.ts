@@ -25,6 +25,7 @@ import {
   childPath,
   demoMutation,
   type DemoStore,
+  dynamicAt,
   now,
   sanitize,
   secretAt,
@@ -177,14 +178,6 @@ const removeEnvironment = (state: SecretsFixtures, projectId: string, slug: stri
     )
   };
 };
-
-const dynamicAt =
-  (projectSlug: string, environmentSlug: string, path: string, name: string) =>
-  (entry: SecretsFixtures["dynamicSecrets"][number]) =>
-    entry.projectId === projectSlug &&
-    entry.environment === environmentSlug &&
-    entry.path === path &&
-    entry.name === name;
 
 export const secretsFlowsDemo: SecretsFlowsAdapter = {
   ...secretsManagedDemo,

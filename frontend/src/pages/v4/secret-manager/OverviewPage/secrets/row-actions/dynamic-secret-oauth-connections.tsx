@@ -22,6 +22,7 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { formatDistance } from "date-fns";
 
+import { unrevokedTokens } from "@app/components/dynamic-secrets/oauthConnection";
 import {
   DynamicSecretOAuthConnectionStatus,
   type TDynamicSecretOAuthConnectionListItem,
@@ -37,11 +38,6 @@ import { useV4Adapter } from "../../../../data/adapters";
 import { useV4Session } from "../../../../data/session/contract";
 
 const PAGE_SIZES = [10, 20, 50];
-
-const unrevokedTokens = (isRefreshTokenRevoked: boolean, isAccessTokenRevoked: boolean) =>
-  !isRefreshTokenRevoked && !isAccessTokenRevoked
-    ? "the refresh and access tokens, so they may still work until they expire"
-    : `the ${isRefreshTokenRevoked ? "access" : "refresh"} token, so it may still work until it expires`;
 
 const Timestamp = ({
   value,

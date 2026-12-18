@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
-import axios from "axios";
 import { CircleAlertIcon } from "lucide-react";
 
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
@@ -16,15 +15,12 @@ import {
   CardHeader,
   CardTitle
 } from "@app/components/v3";
+import { getApiErrorMessage } from "@app/helpers/errors";
 import { useCompleteDynamicSecretOAuthCallback } from "@app/hooks/api";
 
-const failureMessage = (error: unknown) => {
-  if (axios.isAxiosError<{ message?: unknown }>(error)) {
-    const message = error.response?.data?.message;
-    if (typeof message === "string") return message;
-  }
-  return "Couldn't connect your account. Return to the dynamic secret and try again.";
-};
+const failureMessage = (error: unknown) =>
+  getApiErrorMessage(error) ??
+  "Couldn't connect your account. Return to the dynamic secret and try again.";
 
 export const DynamicSecretOAuthCallbackPage = () => {
   const search = useSearch({ from: "/_authenticate/dynamic-secrets/oauth/callback" });

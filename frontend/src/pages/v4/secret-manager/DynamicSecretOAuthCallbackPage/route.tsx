@@ -2,23 +2,12 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
+import { DynamicSecretOAuthCallbackQueryParamsSchema } from "@app/components/dynamic-secrets/oauthConnection";
 import { authenticateSession } from "@app/helpers/routeGuards";
 
 import { DynamicSecretOAuthCallbackPage } from "./DynamicSecretOAuthCallbackPage";
 
-// Provider text is trimmed rather than refused, so an over-long description still shows its error.
-const providerText = (max: number) =>
-  z
-    .string()
-    .transform((value) => value.slice(0, max))
-    .optional()
-    .catch(undefined);
-
-const SearchSchema = z.object({
-  code: z.string().min(1).max(4096).optional().catch(undefined),
-  state: z.string().min(1).max(256).optional().catch(undefined),
-  error: providerText(256),
-  error_description: providerText(1024),
+const SearchSchema = DynamicSecretOAuthCallbackQueryParamsSchema.extend({
   org: z.string().optional().catch(undefined)
 });
 

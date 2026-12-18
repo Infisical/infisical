@@ -397,7 +397,9 @@ export function DynamicSecretFlow({
                 </ProviderLabel>
               </SheetTitle>
               <SheetDescription>
-                Each lease gets its own credentials, revoked when its TTL ends.
+                {definition.provider === DynamicSecretProviders.OAuth2
+                  ? "Each lease gets an access token. A token that acts as a user stays valid until it expires, even after the lease ends."
+                  : "Each lease gets its own credentials, revoked when its TTL ends."}
               </SheetDescription>
             </SheetHeader>
           )}

@@ -5,7 +5,8 @@ import {
   DynamicSecretOAuthConnectionStatus,
   DynamicSecretOAuthLeaseError,
   type TDynamicSecretOAuthConnection,
-  type TDynamicSecretOAuthConnectionListItem
+  type TDynamicSecretOAuthConnectionListItem,
+  type TDynamicSecretOAuthConnectionLocation
 } from "@app/hooks/api/dynamicSecretOAuthConnection/types";
 
 import { v4Path } from "../../links";
@@ -13,16 +14,10 @@ import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoSession } from "../session/demo";
 import type { SecretsFlowsAdapter } from "./contract-flows";
-import { demoMutation, type DemoStore, now, useStore } from "./demo-store";
+import { demoMutation, type DemoStore, dynamicAt, now, useStore } from "./demo-store";
 import type { SecretsFixtures } from "./fixtures";
 
 type DemoDynamicSecret = SecretsFixtures["dynamicSecrets"][number];
-type DemoLocation = {
-  projectSlug: string;
-  environmentSlug: string;
-  path: string;
-  dynamicSecretName: string;
-};
 
 const ACCESS_TOKEN_LIFETIME_MS = 60 * 60 * 1000;
 
@@ -44,15 +39,16 @@ const inputsOf = (entry: DemoDynamicSecret) =>
 const normalizedScope = (scope?: string | null) =>
   (scope ?? "").split(/\s+/).filter(Boolean).sort().join(" ");
 
-const findDynamicSecret = (store: DemoStore, location: DemoLocation) =>
+const findDynamicSecret = (store: DemoStore, location: TDynamicSecretOAuthConnectionLocation) =>
   store
     .get()
     .dynamicSecrets.find(
-      (entry) =>
-        entry.projectId === location.projectSlug &&
-        entry.environment === location.environmentSlug &&
-        entry.path === location.path &&
-        entry.name === location.dynamicSecretName
+      dynamicAt(
+        location.projectSlug,
+        location.environmentSlug,
+        location.path,
+        location.dynamicSecretName
+      )
     );
 
 const withStatus = (entry: DemoDynamicSecret, connection: TDynamicSecretOAuthConnection) =>
