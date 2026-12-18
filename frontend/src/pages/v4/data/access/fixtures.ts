@@ -425,13 +425,13 @@ const identities: Identity[] = [
   ]),
   identity("7b2d6e81-5f3a-4b9c-8e07-1a4c9d2f6b58", "cert-renewer", "2026-10-20", []),
   // Prototype: Agent Vault's machine identities, so links from connections and sessions land on a real page.
-  identity("5c2e8a17-9d43-4b6f-a0e2-7f1b3c9d4e58", "support-triage-bot", "2026-09-14", [
+  identity("a2000000-0000-4000-8000-000000000002", "support-triage-bot", "2026-09-14", [
     IdentityAuthMethod.KUBERNETES_AUTH
   ]),
-  identity("8e4b1d26-3a7c-4f95-b1d8-2c6e9a0f7b31", "nightly-eval-runner", "2026-10-02", [
+  identity("a2000000-0000-4000-8000-000000000003", "nightly-eval-runner", "2026-10-02", [
     IdentityAuthMethod.AWS_AUTH
   ]),
-  identity("d71a5f39-2b84-4e0c-9f63-a4b8c1e2d7f0", "ci-release-agent", "2026-08-19", [
+  identity("a2000000-0000-4000-8000-000000000001", "ci-release-agent", "2026-08-19", [
     IdentityAuthMethod.OIDC_AUTH
   ]),
   identity(EDGE_FLEET, "edge-fleet-agent", "2026-07-08", [
@@ -1778,7 +1778,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "identity",
     id: "avmi-2",
     projectId: "agent-platform",
-    identityId: "5c2e8a17-9d43-4b6f-a0e2-7f1b3c9d4e58",
+    identityId: "a2000000-0000-4000-8000-000000000002",
     roles: [grant("avmi-2", "member")],
     createdAt: day("2026-10-02"),
     lastLoginTime: minutesAgo(6)
@@ -1787,7 +1787,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "identity",
     id: "avmi-3",
     projectId: "agent-platform",
-    identityId: "8e4b1d26-3a7c-4f95-b1d8-2c6e9a0f7b31",
+    identityId: "a2000000-0000-4000-8000-000000000003",
     roles: [grant("avmi-3", "member")],
     createdAt: day("2026-10-03"),
     lastLoginTime: minutesAgo(9)
@@ -1796,7 +1796,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "identity",
     id: "avmi-4",
     projectId: "agent-platform",
-    identityId: "d71a5f39-2b84-4e0c-9f63-a4b8c1e2d7f0",
+    identityId: "a2000000-0000-4000-8000-000000000001",
     roles: [grant("avmi-4", "member")],
     createdAt: day("2026-10-04"),
     lastLoginTime: minutesAgo(12)

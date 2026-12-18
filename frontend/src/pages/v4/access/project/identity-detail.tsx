@@ -48,7 +48,7 @@ import { ProviderLabel } from "../../components/provider-label";
 import { ResourceAlertAction } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
-import { IdentityAgentVaultCard } from "../../agent-vault/resources/cross-links";
+import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgPermission, useProjectPermission } from "../permissions";
@@ -518,17 +518,7 @@ export const ProjectIdentityDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <Stack gap={16}>
-            <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
-            {/* Prototype: what this machine identity connected, and its runs. */}
-            {scope.projectType === ProjectType.AgentVault && (
-              <IdentityAgentVaultCard
-                orgId={scope.orgId}
-                projectId={scope.projectId}
-                name={identity.name}
-              />
-            )}
-          </Stack>
+          <DetailsCard membership={membership} canEdit={canEdit} onEdit={() => setEditing(true)} />
         }
       >
         <Stack gap={24}>
@@ -544,6 +534,15 @@ export const ProjectIdentityDetail = () => {
             />
           ) : (
             <IdentityRoleDetailsSection projectId={projectId} membership={membership} />
+          )}
+          {/* Prototype: what this machine identity can use, what it connected, and its runs. */}
+          {scope.projectType === ProjectType.AgentVault && (
+            <IdentityAgentVaultSections
+              orgId={scope.orgId}
+              projectId={scope.projectId}
+              name={identity.name}
+              isAdmin={membership.roles.some((grant) => grant.role === "admin")}
+            />
           )}
           <ProjectAccessExtras
             projectId={projectId}

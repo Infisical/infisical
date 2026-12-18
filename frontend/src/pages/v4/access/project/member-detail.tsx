@@ -30,7 +30,7 @@ import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { PageLoader } from "../../shell/project-gate";
-import { IdentityAgentVaultCard } from "../../agent-vault/resources/cross-links";
+import { IdentityAgentVaultSections } from "../../agent-vault/resources/identity-sections";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -183,7 +183,6 @@ export const ProjectMemberDetail = () => {
       <DetailLayout
         asideLabel="Details"
         aside={
-          <Stack gap={16}>
           <Card variant="framed">
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -207,15 +206,19 @@ export const ProjectMemberDetail = () => {
               />
             </CardContent>
           </Card>
-          {/* Prototype: what this person connected, and their agents' runs. */}
-          {scope.projectType === ProjectType.AgentVault && name && (
-            <IdentityAgentVaultCard orgId={orgId} projectId={projectId} name={name} />
-          )}
-          </Stack>
         }
       >
         <Stack gap={24}>
           <MemberRolesSection member={member} projectId={projectId} isSelf={isSelf} />
+          {/* Prototype: what this person can use, what they connected, and their agents' runs. */}
+          {scope.projectType === ProjectType.AgentVault && (
+            <IdentityAgentVaultSections
+              orgId={orgId}
+              projectId={projectId}
+              name={name}
+              isAdmin={member.roles.some((grant) => grant.role === "admin")}
+            />
+          )}
           <ProjectAccessExtras
             projectId={projectId}
             projectType={scope.projectType}

@@ -711,6 +711,12 @@ export const ServiceChips = ({ projectId, names }: { projectId: string; names: s
   );
 };
 
+export const SkillChips = ({ projectId, names }: { projectId: string; names: string[] }) => {
+  const chipAccess = { allServices: false, allSkills: false, services: [], skills: names };
+  const chipLinks = useChipLinks(projectId, chipAccess);
+  return <AccessList isAll={false} names={names} icon="book" noun="skills" linkOf={chipLinks.skill} />;
+};
+
 type TSessionRow = TAccessToken["sessions"][number];
 
 type TConnectionDetail = { label: string; value: ReactNode };

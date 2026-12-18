@@ -18,6 +18,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowLink } from "@infisical/cipher/ui/row-link";
 import { useSearch } from "@tanstack/react-router";
 import { UserXIcon } from "lucide-react";
 
@@ -34,6 +35,7 @@ import { useProjectPermission } from "../../permissions";
 import { useProjectScope } from "../../project/scope";
 import { failed, saved } from "../../toast";
 import { RESTRICTED } from "../../ui";
+import { accessPageLink } from "../../../agent-vault/resources/cross-links";
 import { InviteMembersDialog } from "./members-invite-dialog";
 import {
   ChangeRoleDialog,
@@ -48,7 +50,8 @@ type UserMember = TAgentVaultProductMemberOf<AgentVaultMemberType.User>;
 const SELF_REASON = "You cannot modify your own membership";
 
 export const AgentVaultMembersTab = () => {
-  const { projectId } = useProjectScope();
+  const scope = useProjectScope();
+  const { projectId } = scope;
   const session = useV4Session();
   const { permission } = useProjectPermission(projectId);
   const revoke = useV4Adapter("agentVault").useRevokeMembers(projectId);
@@ -74,7 +77,10 @@ export const AgentVaultMembersTab = () => {
       grow: true,
       render: (member) => {
         const name = [member.firstName, member.lastName].filter(Boolean).join(" ");
-        return name ? <span title={name}>{name}</span> : null;
+        if (!name) return null;
+        // Prototype: a user opens their page, the way a machine identity row already does.
+        const link = accessPageLink(scope.orgId, scope.projectId, name);
+        return link ? <RowLink link={link}>{name}</RowLink> : <span title={name}>{name}</span>;
       }
     },
     {

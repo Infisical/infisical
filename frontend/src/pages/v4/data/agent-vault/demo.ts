@@ -935,6 +935,7 @@ const orgGroups = [
 
 const memberStore = createFixtureStore<DemoMember[]>([
   { ...orgUsers[0], role: "admin", projectId: "agent-platform" },
+  { ...orgUsers[1], projectId: "agent-platform" },
   { ...orgUsers[3], projectId: "agent-platform" },
   { ...orgUsers[2], projectId: "agent-platform" },
   { ...orgUsers[4], projectId: "agent-platform" },
@@ -956,6 +957,28 @@ const memberStore = createFixtureStore<DemoMember[]>([
     role: "member",
     isActive: true,
     addedAt: at(-60 * 24 * 20),
+    projectId: "agent-platform"
+  },
+  {
+    type: AgentVaultMemberType.MachineIdentity,
+    id: machines[1].id as string,
+    name: "support-triage-bot",
+    isManagedByAgentVault: true,
+    orgId: null,
+    role: "member",
+    isActive: true,
+    addedAt: at(-60 * 24 * 18),
+    projectId: "agent-platform"
+  },
+  {
+    type: AgentVaultMemberType.MachineIdentity,
+    id: machines[2].id as string,
+    name: "nightly-eval-runner",
+    isManagedByAgentVault: true,
+    orgId: null,
+    role: "member",
+    isActive: true,
+    addedAt: at(-60 * 24 * 17),
     projectId: "agent-platform"
   },
   {
