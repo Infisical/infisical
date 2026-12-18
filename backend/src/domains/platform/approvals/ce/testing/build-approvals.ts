@@ -1,7 +1,9 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
+import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
@@ -87,6 +89,10 @@ export const buildApprovals = ({
     organizationsService: organizations,
     workflowIntegrationService: workflowIntegrations,
     chatDeliveryService: chatDelivery,
+    inAppNotificationService: new FakeInAppNotificationService(),
+    mailer: new FakeMailer(),
+    isSmtpConfigured: true,
+    notificationService: notifier,
     alertProviderRegistry: {
       get: (resourceType) => alertProviders.get(resourceType) as never,
       messageClosingKeys: () => closingEventTypes
@@ -105,7 +111,6 @@ export const buildApprovals = ({
       }
     },
     devicePostureJudge: () => ({ checks: [], error: "buildApprovals has no device posture judge" }),
-    notifier,
     delegatedApproval: delegatedPorts,
     slackDecisions: slackDecisionPorts
   });

@@ -1,6 +1,7 @@
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
+  isApprovalDecisionEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestStatus,
@@ -35,7 +36,6 @@ import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { isDecision } from "../approval-notification-fns";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
@@ -175,7 +175,7 @@ export const certRequestApprovalResourceFactory = ({
       };
     }
 
-    if (isDecision(event)) {
+    if (isApprovalDecisionEvent(event)) {
       return buildPkiDecisionNotification({
         event,
         request,

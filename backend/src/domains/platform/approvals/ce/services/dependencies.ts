@@ -575,21 +575,6 @@ export type TAutoApprovalAiJudge = {
   }): Promise<TAiJudgeResult>;
 };
 
-// Declared exception until approval notifications move into this domain: delivery (in-app, email, chat, Slack DMs)
-// stays in legacy code and comes in through registerLegacyPorts. It catches its own errors.
-export type TApprovalNotifier = {
-  notify(args: {
-    type: TApprovalType;
-    event: ApprovalNotificationEvent;
-    request: TApprovalRequestView;
-    approvers: TApprovalApprover[];
-    actorId?: string;
-    comment?: string;
-    bypassReason?: string;
-    failureReason?: string;
-  }): Promise<void>;
-};
-
 // The approval policy types a delegated approval system may review.
 export type TDelegatedApprovalSupportedPolicyType = ApprovalPolicyType.SecretAccess;
 
@@ -694,7 +679,6 @@ export type TApprovalsLegacyPorts = {
   aiJudge: TAutoApprovalAiJudge;
   // Declared exception until PAM device posture moves into a domain: PAM owns the rules a device is judged by.
   devicePostureJudge: TDevicePostureJudge;
-  notifier: TApprovalNotifier;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;
 };

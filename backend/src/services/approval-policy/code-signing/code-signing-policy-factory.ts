@@ -3,6 +3,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
+  isApprovalDecisionEvent,
   ApprovalPolicyType,
   PolicyManagementAction,
   TApprovalType
@@ -20,7 +21,6 @@ import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fn
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { isDecision } from "../approval-notification-fns";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
@@ -77,7 +77,7 @@ export const codeSigningApprovalResourceFactory = ({
   },
 
   buildNotification: async ({ event, request, decidedBy, comment }) => {
-    if (isDecision(event)) {
+    if (isApprovalDecisionEvent(event)) {
       const { signerName } = (request.requestData as { requestData: TCodeSigningRequestData }).requestData;
       return buildPkiDecisionNotification({
         event,

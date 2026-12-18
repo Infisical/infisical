@@ -61,7 +61,7 @@ the approver gets an error for a request that is one approval from done.
 ## Slack DMs
 
 Approvers of a type whose `buildNotification` returns `slackDirectMessage` get a Slack DM per new request
-(`approvalSlackDirectMessageService.send`, called by the legacy notifier), stored in
+(`approvalSlackDirectMessageService.send`, called by `ApprovalNotificationService`), stored in
 `approval_request_slack_messages` (`ApprovalSlackMessageStore`). Clicks on its buttons reach
 `approvalSlackDecisionService`, registered with Workflow Integrations' `slackInteractionService`, and
 `approvalSlackDmResolutionConsumer` rewrites the DMs when the request closes.
@@ -111,9 +111,8 @@ implementing `TAutoApprovalProvider` in `clients/<name>/client.ts`, and the API 
 ## Legacy ports
 
 The AI judge (`aiJudge`: the organization's model and `runJudge`, with its prompts and tool contract, in
-`services/ai/`), PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), approval notifications
-(`TApprovalNotifier`) and what delegated approval needs from legacy code (`TDelegatedApprovalLegacyPorts`: dispatch
-details builders, decision notifiers, the project membership check and the platform audit log writer, built in
+`services/ai/`), PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), what delegated approval
+needs from legacy code (`TDelegatedApprovalLegacyPorts`: decision notifiers and the platform audit log writer, built in
 `services/approval-policy/delegated-approval-legacy-ports.ts`) and what a Slack decision needs from the top level
 (`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live outside
 the domain, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`), a declared

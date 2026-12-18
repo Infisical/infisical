@@ -1,5 +1,6 @@
 import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import type { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
 import type {
   TGroupMemberService,
@@ -10,6 +11,7 @@ import type { TAlertProviderRegistry } from "@app/domains/platform/alerting/ce/m
 import type { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import type { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
@@ -61,6 +63,7 @@ import { LegacyPorts } from "./services/helpers/legacy-ports";
 import { RequestDecorator } from "./services/helpers/request-decorator";
 import { ReviewChecks } from "./services/helpers/review-checks";
 import { ApprovalLifecycleService, TApprovalLifecycleService } from "./services/lifecycle/service";
+import { ApprovalNotificationService, TApprovalNotificationService } from "./services/notifications/service";
 import { ApprovalPolicyService, TApprovalPolicyService } from "./services/policies/service";
 import { ApprovalRequestService, TApprovalRequestService } from "./services/requests/service";
 import { ApprovalRevisableReviewService, TApprovalRevisableReviewService } from "./services/revisable-reviews/service";
@@ -79,6 +82,7 @@ export {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestClosure,
+  isApprovalDecisionEvent,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
@@ -128,7 +132,6 @@ export type {
 export type { TLiveApprovers, TReviewShortfall } from "./models/approval-request";
 export type { TStepDecisionRecord } from "./models/request-step";
 export type {
-  TApprovalNotifier,
   TApprovalSlackDecisionLegacyPorts,
   TApprovalsLegacyPorts,
   TDelegatedApprovalDecisionNotifier,
@@ -249,8 +252,17 @@ export type TApprovalsDeps = (
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
   chatDeliveryService: Pick<
     TChatDeliveryService,
-    "slackDirectMessageReadiness" | "sendSlackDirectMessage" | "update" | "postSlackEphemeral" | "openSlackModal"
+    | "slackDirectMessageReadiness"
+    | "sendSlackDirectMessage"
+    | "update"
+    | "postSlackEphemeral"
+    | "openSlackModal"
+    | "post"
   >;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  mailer: Pick<TDomainMailer, "sendMail">;
+  // Without SMTP the mailer writes a mail to the log, so notification emails are skipped.
+  isSmtpConfigured: boolean;
   // The close rewrite takes its wording from the request type's alert provider.
   alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
   blocklist: TApprovalsBlocklist;
@@ -261,6 +273,8 @@ export type TApprovalsDeps = (
   // Tests pass fakes for the services auto-approval rules check, or a fake engine.
   autoApprovalProviders?: TAutoApprovalProviderRegistry;
   autoApprovalService?: TAutoApprovalService;
+  // Tests pass a fake that records the notices.
+  notificationService?: TApprovalNotificationService;
   now?: () => Date;
 };
 
@@ -329,7 +343,7 @@ export class ApprovalsModule {
 
   readonly delegatedApprovalDecisionConsumer: TEventConsumer<unknown>;
 
-  // Sends approvers a Slack DM about a new request, for the legacy notifier.
+  // Sends approvers a Slack DM about a new request.
   readonly approvalSlackDirectMessageService: TApprovalSlackDirectMessageService;
 
   // Rewrites approvers' Slack DMs when their request closes.
@@ -364,6 +378,28 @@ export class ApprovalsModule {
         deps.autoApprovalProviders ?? AUTO_APPROVAL_PROVIDER_REGISTRY,
         this.legacyPorts
       );
+    const memberDeps = { membershipService: deps.membershipService, organizationsService: deps.organizationsService };
+    this.approvalSlackDirectMessageService = new ApprovalSlackDirectMessageService(
+      stores,
+      deps.chatDeliveryService,
+      deps.kmsDataKeyService,
+      deps.userService,
+      memberDeps,
+      deps.alertProviderRegistry
+    );
+    const notificationService =
+      deps.notificationService ??
+      new ApprovalNotificationService(
+        deps.groupMemberService,
+        deps.userService,
+        memberDeps,
+        deps.inAppNotificationService,
+        deps.mailer,
+        deps.chatDeliveryService,
+        this.approvalSlackDirectMessageService,
+        deps.eventEmitterService,
+        { isSmtpConfigured: deps.isSmtpConfigured }
+      );
     const context = new ApprovalContext({
       stores,
       registry: this.registry,
@@ -376,6 +412,7 @@ export class ApprovalsModule {
       membershipService: deps.membershipService,
       userService: deps.userService,
       autoApprovalService: this.autoApprovalService,
+      notificationService,
       now: deps.now ?? (() => new Date())
     });
     const decorator = new RequestDecorator(stores, context);
@@ -446,15 +483,6 @@ export class ApprovalsModule {
       )
     );
 
-    const memberDeps = { membershipService: deps.membershipService, organizationsService: deps.organizationsService };
-    this.approvalSlackDirectMessageService = new ApprovalSlackDirectMessageService(
-      stores,
-      deps.chatDeliveryService,
-      deps.kmsDataKeyService,
-      deps.userService,
-      memberDeps,
-      deps.alertProviderRegistry
-    );
     this.approvalSlackDmResolutionConsumer = new ApprovalSlackDmResolutionConsumer(
       this.approvalSlackDirectMessageService,
       deps.alertProviderRegistry

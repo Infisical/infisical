@@ -700,6 +700,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService: organizations.organizationsService,
     workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
     chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    mailer: deps.mailer,
+    isSmtpConfigured: deps.envConfig.isSmtpConfigured,
     alertProviderRegistry: alerting.alertProviderRegistry,
     blocklist: blocklist.blocklistService,
     siteUrl: deps.envConfig.SITE_URL

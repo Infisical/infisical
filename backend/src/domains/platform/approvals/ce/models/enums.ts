@@ -7,6 +7,11 @@ export enum ApprovalNotificationEvent {
   ApprovedActionFailed = "approved-action-failed"
 }
 
+export const isApprovalDecisionEvent = (
+  event: ApprovalNotificationEvent
+): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
+  event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
+
 export enum ApprovalRequestClosure {
   Cancelled = "cancelled",
   Expired = "expired"

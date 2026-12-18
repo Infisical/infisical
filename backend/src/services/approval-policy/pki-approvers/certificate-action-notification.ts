@@ -1,10 +1,13 @@
-import { ApprovalNotificationEvent, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalNotificationEvent,
+  isApprovalDecisionEvent,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
-import { isDecision } from "../approval-notification-fns";
 import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "./pki-decision-notification";
@@ -32,7 +35,7 @@ export const buildCertificateActionNotification =
       };
     }
 
-    if (isDecision(event)) {
+    if (isApprovalDecisionEvent(event)) {
       return buildPkiDecisionNotification({
         event,
         request,

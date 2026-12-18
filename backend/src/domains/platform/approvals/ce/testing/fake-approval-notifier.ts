@@ -1,5 +1,6 @@
 import { ApprovalNotificationEvent } from "../models/enums";
-import { TApprovalApprover, TApprovalNotifier, TApprovalRequestView } from "../services/dependencies";
+import { TApprovalApprover, TApprovalRequestView } from "../services/dependencies";
+import { TApprovalNotificationService } from "../services/notifications/service";
 
 export type TRecordedNotification = {
   event: ApprovalNotificationEvent;
@@ -11,13 +12,13 @@ export type TRecordedNotification = {
   failureReason?: string;
 };
 
-// Records every notice. Set failWith to make delivery throw, which the real notifier never does.
-export class FakeApprovalNotifier implements TApprovalNotifier {
+// Records every notice. Set failWith to make delivery throw, which the real service never does.
+export class FakeApprovalNotifier implements TApprovalNotificationService {
   notifications: TRecordedNotification[] = [];
 
   failWith: Error | null = null;
 
-  notify: TApprovalNotifier["notify"] = async ({ type: _type, ...notice }) => {
+  notify: TApprovalNotificationService["notify"] = async ({ type: _type, ...notice }) => {
     if (this.failWith) throw this.failWith;
     this.notifications.push(notice);
   };

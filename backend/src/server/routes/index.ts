@@ -3146,16 +3146,6 @@ export const registerRoutes = async (
   domains.approvals.registerLegacyPorts(
     buildApprovalsLegacyPorts({
       aiService,
-      notificationDeps: {
-        userGroupMembershipDAL,
-        userDAL,
-        orgDAL,
-        inAppNotificationService,
-        smtpService,
-        chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-        slackDirectMessageService: domains.approvals.approvalSlackDirectMessageService,
-        eventEmitter
-      },
       delegatedApproval: buildDelegatedApprovalLegacyPorts({
         auditLogService,
         secretAccessApprovalRequestService

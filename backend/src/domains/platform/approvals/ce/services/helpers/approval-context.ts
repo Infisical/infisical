@@ -44,6 +44,7 @@ import {
   TDelegatedApprovalRequestStore,
   TPolicySecretEnvironmentStore
 } from "../dependencies";
+import type { TApprovalNotificationService } from "../notifications/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
 export type TApprovalsPoolStores = {
@@ -71,6 +72,7 @@ export type TApprovalsServiceDeps = {
   membershipService: Pick<TMembershipService, "listMembers" | "within">;
   userService: Pick<TUserService, "listUsersByIds">;
   autoApprovalService: TAutoApprovalService;
+  notificationService: TApprovalNotificationService;
   now: () => Date;
 };
 
@@ -327,7 +329,11 @@ export class ApprovalContext {
     bypassReason?: string;
     failureReason?: string;
   }): Promise<void> {
-    return this.ports.notifier.notify({ ...args, approvers: args.approvers ?? [], type: this.type(args.request.type) });
+    return this.deps.notificationService.notify({
+      ...args,
+      approvers: args.approvers ?? [],
+      type: this.type(args.request.type)
+    });
   }
 
   get autoApproval(): TAutoApprovalService {

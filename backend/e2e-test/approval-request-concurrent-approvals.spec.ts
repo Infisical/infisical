@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { OrgMembershipRole, TableName } from "@app/db/schemas";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
@@ -23,6 +24,7 @@ import { FakeDelegatedConnections } from "@app/domains/platform/approvals/ce/tes
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
+import { FakeInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/testing/fake-in-app-notification-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
@@ -120,6 +122,10 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     organizationsService: new FakeOrganizationsService(),
     workflowIntegrationService: new FakeWorkflowIntegrationService(),
     chatDeliveryService: new FakeChatDeliveryService(),
+    inAppNotificationService: new FakeInAppNotificationService(),
+    mailer: new FakeMailer(),
+    isSmtpConfigured: false,
+    notificationService: notifier,
     alertProviderRegistry: { get: () => undefined, messageClosingKeys: () => new Set<string>() },
     blocklist: { findBlock: () => null },
     autoApprovalService: new FakeAutoApprovalService()
@@ -132,7 +138,6 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
       }
     },
     devicePostureJudge: () => ({ checks: [], error: "No device posture judge in this test" }),
-    notifier,
     delegatedApproval: new FakeDelegatedApprovalLegacyPorts(),
     slackDecisions: new FakeApprovalSlackDecisionPorts()
   });
