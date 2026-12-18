@@ -5,9 +5,12 @@ description: "Remote MCP servers that an AI agent can use during a session witho
 
 import { Tip } from "/snippets/Tip.jsx";
 
-An MCP service lets an agent use a remote [MCP server](https://modelcontextprotocol.io/) during a [session](/documentation/platform/agent-vault/sessions).
+An MCP service lets an agent use a remote [MCP server](https://modelcontextprotocol.io/) without holding its credential.
 
-You add the MCP server to your agent with its real URL and no credentials. When the agent connects to the server, the [proxy](/documentation/platform/agent-vault/proxies) attaches the service's credential, so the agent can call the server's tools without ever holding the credential.
+Agents connect to MCP services in one of two ways:
+
+- **[MCP gateway](/documentation/platform/agent-vault/mcp-gateways):** the agent connects to the MCP gateway, which lists the tools of every MCP service the member can use and attaches each service's credential.
+- **[Proxy](/documentation/platform/agent-vault/proxies):** you add the MCP server to the agent with its real URL and no credentials, and the proxy attaches the service's credential during a [session](/documentation/platform/agent-vault/sessions).
 
 ## Prerequisites
 

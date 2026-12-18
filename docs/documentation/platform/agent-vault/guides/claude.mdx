@@ -6,8 +6,10 @@ description: "Let the Claude app use your Agent Vault MCP services without holdi
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
 import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllowAndVerify from "/snippets/agent-vault/AppAllowAndVerify.mdx";
+import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
+import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
 The Claude app can use your Agent Vault [MCP services](/documentation/platform/agent-vault/mcp-servers) through your project's [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). You add the MCP gateway to the Claude app as a custom connector, then sign in to Infisical. The MCP gateway attaches each service's credential to the Claude app's requests, so the Claude app never holds the credentials. To connect Claude Code instead, follow [Claude Code with an MCP gateway](/documentation/platform/agent-vault/guides/claude-code).
 
@@ -17,6 +19,8 @@ The Claude app can use your Agent Vault [MCP services](/documentation/platform/a
   <AppPrereqs />
   <li>A [Claude](https://claude.ai) account</li>
 </ul>
+
+## Step 1: Copy the MCP URL
 
 <AppCopyMcpUrl />
 
@@ -43,6 +47,18 @@ The Claude app can use your Agent Vault [MCP services](/documentation/platform/a
 
 Learn more in [Claude's custom connector guide](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp).
 
-<AppAllowAndVerify />
+## Step 3: Allow the app
+
+<AppAllow />
+
+## Step 4: Verify it works
+
+<AppVerify />
+
+## Troubleshooting
 
 <AppTroubleshooting />
+
+## Next steps
+
+<AppNextSteps />

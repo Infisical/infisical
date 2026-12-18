@@ -1,5 +1,3 @@
-## Troubleshooting
-
 <AccordionGroup>
   <Accordion title="The app can't connect or reports a 404">
     Check that you added the full MCP URL, ending in `/mcp`. If the MCP gateway answers `Not found. The MCP URL is ...`, use the URL in that message.
@@ -20,18 +18,8 @@
   <Accordion title="The app asks you to connect again">
     The connection ended, for example because someone revoked the app's session or the MCP URL changed. Connect the app again.
   </Accordion>
+  {/* Placeholder: check whether the hosted MCP gateway can still report this, and reword the cause if not. */}
   <Accordion title="The app reports that the server is unavailable">
     The MCP gateway can't reach Infisical right now. Try again in a moment.
   </Accordion>
 </AccordionGroup>
-
-## Next steps
-
-<Columns cols={2}>
-  <Card title="Revoke a session" icon="unplug" href="/documentation/platform/agent-vault/revoke-a-session#app-sessions">
-    Disconnect an app by revoking its session.
-  </Card>
-  <Card title="Access bundles" icon="key-round" href="/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values">
-    Set up your personal values for services that use your own account.
-  </Card>
-</Columns>

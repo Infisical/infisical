@@ -19,7 +19,8 @@ export const AgentVaultGuides = ({ children }) => {
     Modal: "/images/agent-vault-agents/modal.svg",
     Daytona: "/images/agent-vault-agents/daytona.svg",
     E2B: "/images/agent-vault-agents/e2b.svg",
-    Vercel: "/images/agent-vault-agents/vercel.svg"
+    Vercel: "/images/agent-vault-agents/vercel.svg",
+    "VS Code": "/images/agent-vault-agents/vs-code.svg"
   };
 
   const DARK_LOGOS = {

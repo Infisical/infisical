@@ -847,39 +847,25 @@
               },
               {
                 "group": "Monitoring",
+                "expanded": false,
                 "pages": [
                   "documentation/platform/agent-vault/session-logs",
                   "documentation/platform/agent-vault/external-log-storage"
                 ]
               },
               {
-                "group": "Guides",
-                "expanded": false,
+                "group": "Agent guides",
+                "expanded": true,
                 "pages": [
-                  "documentation/platform/agent-vault/guides/overview",
-                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
-                  "documentation/platform/agent-vault/guides/chatgpt",
                   {
-                    "group": "Claude",
+                    "group": "Anthropic",
                     "icon": "/images/agent-vault-agents/claude-code.svg",
+                    "root": "documentation/platform/agent-vault/guides/anthropic",
                     "pages": [
-                      "documentation/platform/agent-vault/guides/claude",
                       "documentation/platform/agent-vault/guides/claude-code",
-                      "documentation/platform/agent-vault/guides/claude-code-proxy"
+                      "documentation/platform/agent-vault/guides/claude"
                     ]
                   },
-                  {
-                    "group": "Codex",
-                    "icon": "/images/agent-vault-agents/OpenAI.png",
-                    "pages": [
-                      "documentation/platform/agent-vault/guides/codex",
-                      "documentation/platform/agent-vault/guides/codex-proxy"
-                    ]
-                  },
-                  "documentation/platform/agent-vault/guides/cursor",
-                  "documentation/platform/agent-vault/guides/daytona",
-                  "documentation/platform/agent-vault/guides/docker",
-                  "documentation/platform/agent-vault/guides/e2b",
                   {
                     "group": "Hermes Agent",
                     "icon": "/images/agent-vault-agents/hermes.png",
@@ -890,14 +876,14 @@
                     ]
                   },
                   {
-                    "group": "Kubernetes",
-                    "icon": "/images/stack/kubernetes.png",
-                    "root": "documentation/platform/agent-vault/guides/kubernetes",
+                    "group": "OpenAI",
+                    "icon": "/images/agent-vault-agents/OpenAI.png",
+                    "root": "documentation/platform/agent-vault/guides/openai",
                     "pages": [
-                      "documentation/platform/agent-vault/guides/kubernetes-setup"
+                      "documentation/platform/agent-vault/guides/codex",
+                      "documentation/platform/agent-vault/guides/chatgpt"
                     ]
                   },
-                  "documentation/platform/agent-vault/guides/modal",
                   {
                     "group": "OpenClaw",
                     "icon": "/images/agent-vault-agents/openclaw.svg",
@@ -908,9 +894,28 @@
                     ]
                   },
                   "documentation/platform/agent-vault/guides/opencode",
-                  "documentation/platform/agent-vault/guides/vercel",
-                  "documentation/platform/agent-vault/guides/vs-code",
-                  "documentation/platform/agent-vault/guides/apps"
+                  "documentation/platform/agent-vault/guides/vs-code"
+                ]
+              },
+              {
+                "group": "Infrastructure guides",
+                "expanded": true,
+                "pages": [
+                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
+                  "documentation/platform/agent-vault/guides/cursor",
+                  "documentation/platform/agent-vault/guides/daytona",
+                  "documentation/platform/agent-vault/guides/docker",
+                  "documentation/platform/agent-vault/guides/e2b",
+                  {
+                    "group": "Kubernetes",
+                    "icon": "/images/stack/kubernetes.png",
+                    "root": "documentation/platform/agent-vault/guides/kubernetes",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/kubernetes-setup"
+                    ]
+                  },
+                  "documentation/platform/agent-vault/guides/modal",
+                  "documentation/platform/agent-vault/guides/vercel"
                 ]
               }
             ]
@@ -6097,6 +6102,14 @@
     }
   },
   "redirects": [
+    {
+      "source": "/documentation/platform/agent-vault/guides/claude-code-proxy",
+      "destination": "/documentation/platform/agent-vault/guides/claude-code"
+    },
+    {
+      "source": "/documentation/platform/agent-vault/guides/codex-proxy",
+      "destination": "/documentation/platform/agent-vault/guides/codex"
+    },
     {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"

@@ -7,8 +7,10 @@ description: "Let any MCP client use your Agent Vault MCP services without holdi
 
 import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
 import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
-import AppAllowAndVerify from "/snippets/agent-vault/AppAllowAndVerify.mdx";
+import AppAllow from "/snippets/agent-vault/AppAllow.mdx";
+import AppVerify from "/snippets/agent-vault/AppVerify.mdx";
 import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+import AppNextSteps from "/snippets/agent-vault/AppNextSteps.mdx";
 
 An app or agent that supports remote MCP servers, such as Claude or ChatGPT, can use your Agent Vault [MCP services](/documentation/platform/agent-vault/mcp-servers) through your project's [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). You add the MCP gateway to the app as an MCP server, then sign in to Infisical. The MCP gateway attaches each service's credential to the app's requests, so the app never holds the credentials.
 
@@ -21,6 +23,8 @@ Cursor isn't supported yet, but you can run [Cursor Cloud Agents on Kubernetes](
   <li>An app that can connect to a remote MCP server over HTTP and sign in with OAuth, using a client ID metadata document (CIMD) to identify itself</li>
 </ul>
 
+## Step 1: Copy the MCP URL
+
 <AppCopyMcpUrl />
 
 ## Step 2: Add the MCP URL to your app
@@ -29,6 +33,18 @@ In your app's MCP settings, add a remote MCP server with the MCP URL you copied.
 
 When the app first connects to the server, the app opens Infisical in your browser.
 
-<AppAllowAndVerify />
+## Step 3: Allow the app
+
+<AppAllow />
+
+## Step 4: Verify it works
+
+<AppVerify />
+
+## Troubleshooting
 
 <AppTroubleshooting />
+
+## Next steps
+
+<AppNextSteps />
