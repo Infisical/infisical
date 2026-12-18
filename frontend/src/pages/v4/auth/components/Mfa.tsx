@@ -523,6 +523,7 @@ export const Mfa = ({
           key={showRecoveryCodeInput ? "recovery" : activeMethod}
           label={showRecoveryCodeInput ? "Recovery code" : "Verification code"}
           length={expectedCodeLength}
+          alphanumeric={showRecoveryCodeInput}
           value={mfaCode}
           onChange={setMfaCode}
           onSubmit={verifyMfa}
