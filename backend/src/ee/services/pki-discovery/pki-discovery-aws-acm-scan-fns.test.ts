@@ -523,6 +523,12 @@ describe("writing a region", () => {
 
     await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { inUseBy: [ALB] })]) }));
 
+    expect(upsertCalls().map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        `us-east-1:loadbalancer/app/web/50dc6c495c0c9188 (${ACCOUNT})`,
+        `us-east-1:certificate/a (${ACCOUNT})`
+      ])
+    );
     upsertCalls().forEach((call) => {
       expect(call.name).not.toMatch(/prod-aws/);
       expect(call.isGeneratedName).toBeUndefined();
@@ -539,6 +545,7 @@ describe("planAcmInstallations", () => {
     );
 
     expect(distribution).toMatchObject({
+      name: `us-east-1:distribution/E2QWRUHAPOMQZL (${ACCOUNT})`,
       installationType: PkiInstallationType.Cdn,
       locationDetails: { region: "us-east-1", awsService: "cloudfront", arn: CLOUDFRONT },
       fingerprint: computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, CLOUDFRONT)

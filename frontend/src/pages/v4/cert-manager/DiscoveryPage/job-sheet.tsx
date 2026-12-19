@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { TilePicker } from "@infisical/cipher/patterns/tile-picker";
-import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { Combobox } from "@infisical/cipher/ui/combobox";
@@ -226,7 +225,11 @@ const HostsStep = ({
     errors.connections ??
     (loadError ? `Couldn't load your ${connectionLabel} connections. Try again later.` : undefined);
   let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
-  if (!capability) description = "Each connection is scanned in every region you select.";
+  if (!capability)
+    description =
+      draft.connections.length >= 2
+        ? `One connection per ${unit}. Each connection needs ACM read access in every selected region.`
+        : `One connection per ${unit}.`;
   if (!isPending && !loadError && !connections.length && !create.footer)
     description = `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`;
   return (
@@ -274,28 +277,23 @@ const RegionsStep = ({ draft, errors, set }: StepProps) => {
       .map((region) => ({ value: region, label: region, meta: region }))
   ];
   return (
-    <Stack gap={16}>
-      <Field
+    <Field
+      label="Regions"
+      description="CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
+      error={errors.regions}
+      wide
+    >
+      <Combobox
+        multiple
         label="Regions"
-        description="CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
-        error={errors.regions}
-        wide
-      >
-        <Combobox
-          multiple
-          label="Regions"
-          placeholder="Select regions"
-          emptyText="No regions"
-          invalid={Boolean(errors.regions)}
-          options={options}
-          value={draft.regions}
-          onValueChange={(next) => set("regions", next)}
-        />
-      </Field>
-      {draft.connections.length >= 2 && (
-        <Alert tone="info">Each connection needs ACM read access in every selected region.</Alert>
-      )}
-    </Stack>
+        placeholder="Select regions"
+        emptyText="No regions"
+        invalid={Boolean(errors.regions)}
+        options={options}
+        value={draft.regions}
+        onValueChange={(next) => set("regions", next)}
+      />
+    </Field>
   );
 };
 
@@ -873,7 +871,7 @@ const JobSheet = ({
 
   const title = discovery
     ? `Edit ${discovery.name}`
-    : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name.toLowerCase()} ` : ""}discovery job`;
+    : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name} ` : ""}discovery job`;
 
   const stepClose = useMultiStepClose();
 

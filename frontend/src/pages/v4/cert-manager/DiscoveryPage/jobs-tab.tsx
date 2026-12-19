@@ -122,20 +122,20 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     {
       id: "type",
       header: "Type",
-      width: 160,
+      width: 208,
       render: (discovery) => <DiscoveryTypeLabel type={discovery.discoveryType} size="sm" />
     },
     {
       id: "target",
       header: "Target",
-      width: 240,
+      width: 176,
       render: (discovery) => <BadgeList items={targetItems(discovery)} max={1} mono />
     },
     {
       id: "scope",
       header: "Scope",
-      width: 200,
-      render: (discovery) => <BadgeList items={scopeItems(discovery)} max={2} mono />
+      width: 184,
+      render: (discovery) => <BadgeList items={scopeItems(discovery)} max={1} mono />
     },
     {
       id: "status",

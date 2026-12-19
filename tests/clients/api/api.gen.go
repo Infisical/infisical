@@ -11892,6 +11892,13 @@ const (
 	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest2      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-2"
 )
 
+// Defines values for GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus.
+const (
+	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusComplete GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "complete"
+	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusFailed   GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "failed"
+	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusPartial  GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "partial"
+)
+
 // Defines values for ListSignersParamsOrderBy.
 const (
 	ListSignersParamsOrderByCertificateNotAfter ListSignersParamsOrderBy = "certificateNotAfter"
@@ -46550,6 +46557,9 @@ type UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores string
 
 // UpdatePkiDiscoveryJSONBodyTargetConfigRegions defines parameters for UpdatePkiDiscovery.
 type UpdatePkiDiscoveryJSONBodyTargetConfigRegions string
+
+// GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus defines parameters for GetPkiDiscoveryLatestScan.
+type GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus string
 
 // ListPkiInstallationsParams defines parameters for ListPkiInstallations.
 type ListPkiInstallationsParams struct {
@@ -124113,10 +124123,18 @@ type GetPkiDiscoveryLatestScanResponse struct {
 		Id                        openapi_types.UUID `json:"id"`
 		InstallationsFoundCount   *float32           `json:"installationsFoundCount,omitempty"`
 		InstallationsRemovedCount *float32           `json:"installationsRemovedCount,omitempty"`
-		StartedAt                 time.Time          `json:"startedAt"`
-		Status                    string             `json:"status"`
-		TargetsScannedCount       *float32           `json:"targetsScannedCount,omitempty"`
-		UpdatedAt                 time.Time          `json:"updatedAt"`
+
+		// ScannedTargets The account and region pairs an AWS Certificate Manager scan covered. Null for other scan types.
+		ScannedTargets *[]struct {
+			AccountId      *string                                                          `json:"accountId"`
+			ConnectionName string                                                           `json:"connectionName"`
+			Region         string                                                           `json:"region"`
+			Status         GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus `json:"status"`
+		} `json:"scannedTargets,omitempty"`
+		StartedAt           time.Time `json:"startedAt"`
+		Status              string    `json:"status"`
+		TargetsScannedCount *float32  `json:"targetsScannedCount,omitempty"`
+		UpdatedAt           time.Time `json:"updatedAt"`
 	}
 }
 

@@ -290,7 +290,7 @@ export const BadgeList = ({
   return (
     <Inline gap={4} align="center" wrap={wrap}>
       {items.slice(0, max).map((item) => (
-        <Badge key={item} tone="soft" mono={mono} title={item}>
+        <Badge key={item} tone="soft" mono={mono} title={item} collapse={!wrap}>
           {item}
         </Badge>
       ))}

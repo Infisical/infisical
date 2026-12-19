@@ -114,7 +114,8 @@ export const useListAvailableAppConnectionsForApps = (
     connections: apps.flatMap((app, index) =>
       (results[index].data ?? []).map((connection) => ({ ...connection, app }))
     ),
-    isPending: results.some((result) => result.isPending)
+    isPending: results.some((result) => result.isPending),
+    error: results.find((result) => result.error)?.error ?? null
   };
 };
 

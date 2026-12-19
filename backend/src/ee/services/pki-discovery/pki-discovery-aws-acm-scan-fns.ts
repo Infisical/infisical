@@ -107,7 +107,8 @@ const buildPlan = (
       arn,
       awsService: parsed?.service || "unknown"
     },
-    name: truncateString(`${parsed?.resource || arn} (${snapshot.accountId}, ${region})`, DB_SHORT_VARCHAR_LIMIT),
+    // The region leads so a truncated name in the list still shows it.
+    name: truncateString(`${region}:${parsed?.resource || arn} (${snapshot.accountId})`, DB_SHORT_VARCHAR_LIMIT),
     installationType:
       kind === PkiCloudLocationKind.AwsAcmCertificate ? PkiInstallationType.Unknown : installationTypeForArn(arn),
     certificateIds,

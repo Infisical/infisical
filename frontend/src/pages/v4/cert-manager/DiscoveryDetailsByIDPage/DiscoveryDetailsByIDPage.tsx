@@ -157,19 +157,27 @@ const scannedTargetLabel = ({
   region,
   status
 }: TPkiDiscoveryScannedTarget) =>
-  `${accountId ?? `${connectionName} (account unknown)`}: ${region}${status === "complete" ? "" : ` (${status})`}`;
+  `${connectionName} (${accountId ?? "account unknown"}): ${region}${status === "complete" ? "" : ` (${status})`}`;
 
 const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
   const targets = scan.scannedTargets;
   if (!targets?.length) return scan.targetsScannedCount;
+  const seen = new Map<string, number>();
+  const lines = [...targets]
+    .sort((a, b) => a.connectionName.localeCompare(b.connectionName))
+    .slice(0, MAX_LISTED_REGION_PAIRS)
+    .map((target) => {
+      const label = scannedTargetLabel(target);
+      const occurrence = (seen.get(label) ?? 0) + 1;
+      seen.set(label, occurrence);
+      return { label, key: `${label}#${occurrence}` };
+    });
   return (
     <Tooltip
       content={
         <Stack gap={2}>
-          {targets.slice(0, MAX_LISTED_REGION_PAIRS).map((target) => (
-            <span key={`${target.connectionName}:${target.accountId}:${target.region}`}>
-              {scannedTargetLabel(target)}
-            </span>
+          {lines.map((line) => (
+            <span key={line.key}>{line.label}</span>
           ))}
           {targets.length > MAX_LISTED_REGION_PAIRS && (
             <span>{`and ${targets.length - MAX_LISTED_REGION_PAIRS} more`}</span>
@@ -180,6 +188,13 @@ const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
       <span>{scan.targetsScannedCount}</span>
     </Tooltip>
   );
+};
+
+const formatDuration = (startedAt: string, completedAt: string) => {
+  const seconds = (new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}m ${Math.floor(seconds % 60)}s`;
 };
 
 const ScanRuns = ({
@@ -221,7 +236,7 @@ const ScanRuns = ({
       id: "started",
       header: "Started",
       primary: true,
-      width: 152,
+      width: 148,
       render: (scan) => timestamp(scan.startedAt)
     },
     {
@@ -233,21 +248,21 @@ const ScanRuns = ({
     {
       id: "targets",
       header: isAwsAcm ? "Regions scanned" : "Targets",
-      width: isAwsAcm ? 136 : 88,
+      width: isAwsAcm ? 144 : 88,
       align: "end",
       render: (scan) => <ScannedTargetsCount scan={scan} />
     },
     {
       id: "certs",
       header: "Certs found",
-      width: 128,
+      width: 112,
       align: "end",
       render: (scan) => scan.certificatesFoundCount
     },
     {
       id: "installations",
       header: "Installations",
-      width: 124,
+      width: 120,
       align: "end",
       render: (scan) => scan.installationsFoundCount
     },
@@ -256,7 +271,7 @@ const ScanRuns = ({
           {
             id: "removed",
             header: "Installations removed",
-            width: 176,
+            width: 184,
             align: "end",
             render: (scan) => (
               <Tooltip content={INSTALLATIONS_REMOVED_HINT}>
@@ -269,18 +284,15 @@ const ScanRuns = ({
     {
       id: "duration",
       header: "Duration",
-      width: 92,
+      width: 88,
       align: "end",
-      render: (scan) =>
-        scan.completedAt
-          ? `${((new Date(scan.completedAt).getTime() - new Date(scan.startedAt).getTime()) / 1000).toFixed(1)}s`
-          : null
+      render: (scan) => (scan.completedAt ? formatDuration(scan.startedAt, scan.completedAt) : null)
     },
     {
       id: "message",
       header: "Message",
       grow: true,
-      minWidth: 96,
+      minWidth: 120,
       render: (scan) =>
         scan.errorMessage ? (
           <Tooltip content={scan.errorMessage}>

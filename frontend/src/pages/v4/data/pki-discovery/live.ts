@@ -1,10 +1,7 @@
 import { useEffect, useRef } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
-import {
-  appConnectionKeys,
-  fetchAvailableAppConnections
-} from "@app/hooks/api/appConnections/queries";
+import { useListAvailableAppConnectionsForApps } from "@app/hooks/api/appConnections/queries";
 import {
   useCreatePkiDiscovery,
   useDeletePkiDiscovery,
@@ -46,21 +43,7 @@ export const pkiDiscoveryLive: PkiDiscoveryAdapter = {
   },
   useInstallations: useListPkiInstallations,
   useInstallation: useGetPkiInstallation,
-  useHostConnections: (apps, projectId) => {
-    const results = useQueries({
-      queries: apps.map((app) => ({
-        queryKey: appConnectionKeys.listAvailable(app, projectId),
-        queryFn: () => fetchAvailableAppConnections(app, projectId)
-      }))
-    });
-    return {
-      connections: apps.flatMap((app, index) =>
-        (results[index].data ?? []).map((connection) => ({ ...connection, app }))
-      ),
-      isPending: results.some((result) => result.isPending),
-      error: results.find((result) => result.error)?.error ?? null
-    };
-  },
+  useHostConnections: useListAvailableAppConnectionsForApps,
   useCreateDiscovery: useCreatePkiDiscovery,
   useUpdateDiscovery: useUpdatePkiDiscovery,
   useDeleteDiscovery: useDeletePkiDiscovery,
