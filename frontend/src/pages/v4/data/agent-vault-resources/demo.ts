@@ -1722,8 +1722,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       createdAt: bundle.createdAt,
       updatedAt: bundle.updatedAt,
       services: servicesOf(state, bundle).map((service) => {
-        const { accessBundles, accessCounts } = projectService(state, service);
-        return { ...service, accessBundles, accessCounts };
+        const { accessBundles, accessCounts, directGrantCounts } = projectService(state, service);
+        return { ...service, accessBundles, accessCounts, directGrantCounts };
       })
     };
   }),

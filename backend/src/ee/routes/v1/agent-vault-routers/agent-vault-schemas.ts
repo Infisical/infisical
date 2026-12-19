@@ -2001,7 +2001,7 @@ export const projectServiceAccessBundlesSchema = z
 
 const projectServiceIsGrantedSchema = z.boolean().optional().describe(AGENT_VAULT.SERVICE.isGranted);
 
-const projectServiceDirectGrantsSchema = z
+export const projectServiceDirectGrantsSchema = z
   .object({
     users: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantUsers),
     groups: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantGroups),

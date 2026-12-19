@@ -94,8 +94,14 @@ export const orgConnectionOf = (service: TAgentVaultService): OrgConnection => {
   return OrgConnection.Connected;
 };
 
-// What an admin does about a connection, or what it means when there's nothing to do.
-export const orgConnectionReasonOf = (service: TAgentVaultService, connection: OrgConnection) => {
+// What an admin does about a connection, or what it means when there's nothing to do. Outside All services, where
+// Edit service isn't offered, the steps say where to find it.
+export const orgConnectionReasonOf = (
+  service: TAgentVaultService,
+  connection: OrgConnection,
+  { outsideAllServices = false }: { outsideAllServices?: boolean } = {}
+) => {
+  const editIt = outsideAllServices ? "Edit it under All resources > Services" : "Edit the service";
   if (connection === OrgConnection.EachMember)
     return "Each member connects their own credential from their Services page.";
   if (connection === OrgConnection.Passthrough)
@@ -114,12 +120,12 @@ export const orgConnectionReasonOf = (service: TAgentVaultService, connection: O
       : `Uses the ${credential.variable.key} variable. Authorize it again on the Variables page.`;
   }
   if (connection === OrgConnection.NotConnected)
-    return "No one has signed in for the organization yet. Edit the service to sign in.";
+    return `No one has signed in for the organization yet. ${editIt} to sign in.`;
   if (connection === OrgConnection.MissingScopes)
-    return "The organization's sign-in is missing permissions this service asked for. It works for the rest until someone edits the service and signs in again.";
+    return `The organization's sign-in is missing permissions this service asked for. It works for the rest until someone ${outsideAllServices ? "edits it under All resources > Services" : "edits the service"} and signs in again.`;
   return (
     credential.lastError ??
-    "The provider no longer accepts the organization's sign-in. Edit the service to sign in again."
+    `The provider no longer accepts the organization's sign-in. ${editIt} to sign in again.`
   );
 };
 
@@ -136,7 +142,9 @@ export const compareServiceNames = (a: TAgentVaultService, b: TAgentVaultService
 
 // An admin can fix a shared sign-in themselves, so they get how; anyone else is told to ask one.
 export const unavailableReasonOf = (service: TAgentVaultService, canManage: boolean) =>
-  (canManage && orgConnectionReasonOf(service, orgConnectionOf(service))) || UNAVAILABLE_REASON;
+  (canManage &&
+    orgConnectionReasonOf(service, orgConnectionOf(service), { outsideAllServices: true })) ||
+  UNAVAILABLE_REASON;
 
 // Whether the caller has saved a connection, working or not, so there is one to manage or disconnect.
 export const hasOwnConnection = (service: TAgentVaultService) =>

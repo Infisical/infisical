@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -316,6 +316,15 @@ const AccessBundleDetail = ({
     const ordered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
     return sort.direction === "asc" ? ordered : ordered.reverse();
   }, [accessBundle, search, sort]);
+
+  // A service removed from the bundle in its own sheet would otherwise reopen the sheet when it's added back.
+  const openedLeftBundle =
+    Boolean(opened) &&
+    Boolean(accessBundle) &&
+    !accessBundle?.services.some(({ id }) => id === opened?.id);
+  useEffect(() => {
+    if (openedLeftBundle) setOpened(undefined);
+  }, [openedLeftBundle]);
 
   if (isPending)
     return (

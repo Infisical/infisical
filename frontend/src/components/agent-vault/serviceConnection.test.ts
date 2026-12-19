@@ -14,7 +14,8 @@ import {
   OrgConnection,
   orgConnectionOf,
   orgConnectionReasonOf,
-  serviceTargetText
+  serviceTargetText,
+  unavailableReasonOf
 } from "./serviceConnection";
 
 const base = {
@@ -142,6 +143,20 @@ describe("orgConnectionReasonOf", () => {
   it("explains nothing for a working connection", () => {
     const service = oauthService(AgentVaultOauthStatus.Connected);
     expect(orgConnectionReasonOf(service, orgConnectionOf(service))).toBeUndefined();
+  });
+});
+
+describe("unavailableReasonOf", () => {
+  it("sends an admin to All services, where Edit service is", () => {
+    const service = oauthService(AgentVaultOauthStatus.NotConnected);
+    expect(unavailableReasonOf(service, true)).toBe(
+      "No one has signed in for the organization yet. Edit it under All resources > Services to sign in."
+    );
+  });
+
+  it("gives someone who can't manage services no steps they can't take", () => {
+    const service = oauthService(AgentVaultOauthStatus.NotConnected);
+    expect(unavailableReasonOf(service, false)).not.toMatch(/Edit/);
   });
 });
 

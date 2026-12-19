@@ -440,9 +440,9 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
   servicesRequiringSetup: { id: string; name: string }[];
 };
 
-// A service in an access bundle, with the same bundles and access counts the services list gives it.
+// A service in an access bundle, with the same bundles and counts the services list gives it.
 export type TAgentVaultBundleService = TAgentVaultService &
-  Pick<TAgentVaultProjectService, "accessBundles" | "accessCounts">;
+  Pick<TAgentVaultProjectService, "accessBundles" | "accessCounts" | "directGrantCounts">;
 
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
   projectId: string;

@@ -1763,7 +1763,7 @@ describe("Agent Vault V1 Router", async () => {
           const { service } = res.json() as { service: TReadService };
           // Only the bundle read carries the caller's own personal values and who can reach the service, so the
           // update doesn't echo them.
-          const { personalValues, accessCounts, ...written } = fields;
+          const { personalValues, accessCounts, directGrantCounts, ...written } = fields;
           expect(service).toMatchObject(written);
         })
       );

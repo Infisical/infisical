@@ -1174,7 +1174,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const services = await agentVaultServiceDAL.findByAccessBundleId(bundle.id);
     const serviceIds = services.map((service) => service.id);
     const owner = ownerOrNullOf(dto.ctx);
-    const [transformations, statuses, bundlesByService, accessByService] = await Promise.all([
+    const [transformations, statuses, bundlesByService, grantsByService, accessByService] = await Promise.all([
       loadTransformations(services, undefined, { withVariableReferences: canReadVariables }),
       owner
         ? agentVaultPersonalValueService.findStatusesForOwner({
@@ -1184,6 +1184,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           })
         : [],
       agentVaultServiceDAL.findBundlesForServices(serviceIds, accessBundleIds),
+      canSeeGrants ? agentVaultServiceDAL.countGrantsForServices(dto.projectId, serviceIds) : undefined,
       canSeeGrants ? agentVaultServiceDAL.countAccessForServices(dto.projectId, serviceIds) : undefined
     ]);
 
@@ -1204,6 +1205,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           status: statuses.find((entry) => entry.serviceId === service.id)
         }),
         accessBundles: bundlesByService.get(service.id) ?? [],
+        ...(grantsByService && {
+          directGrantCounts: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+        }),
         ...(accessByService && {
           accessCounts: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
         })

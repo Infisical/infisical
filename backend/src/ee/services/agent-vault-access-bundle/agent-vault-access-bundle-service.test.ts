@@ -605,15 +605,19 @@ describe("getAccessBundleById, the bundle's services", () => {
     built.agentVaultServiceDAL.countAccessForServices.mockResolvedValue(
       new Map([[SERVICE_ID, { users: 3, groups: 1, machineIdentities: 2 }]])
     );
+    built.agentVaultServiceDAL.countGrantsForServices.mockResolvedValue(
+      new Map([[SERVICE_ID, { users: 1, groups: 0, machineIdentities: 1 }]])
+    );
     return built.service.getAccessBundleById({ projectId: PROJECT_ID, ctx, accessBundleId: BUNDLE_ID });
   };
 
-  test("carry every bundle they're in and, for whoever can manage members, the access counts the list gives", async () => {
+  test("carry every bundle they're in and, for whoever can manage members, the access and direct grant counts the list gives", async () => {
     const admin = buildService({ firstRead: plainService(), locked: plainService() });
     const [service] = (await readBundle(admin)).services;
 
     expect(service.accessBundles).toEqual(SERVICE_BUNDLES);
     expect(service.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 2 });
+    expect(service.directGrantCounts).toEqual({ users: 1, groups: 0, machineIdentities: 1 });
   });
 
   test("show a reader who can't manage members only the bundles they reach, and no access counts", async () => {
@@ -622,7 +626,9 @@ describe("getAccessBundleById, the bundle's services", () => {
 
     expect(service.accessBundles).toEqual([{ id: BUNDLE_ID, name: "infra" }]);
     expect(service).not.toHaveProperty("accessCounts");
+    expect(service).not.toHaveProperty("directGrantCounts");
     expect(member.agentVaultServiceDAL.countAccessForServices).not.toHaveBeenCalled();
+    expect(member.agentVaultServiceDAL.countGrantsForServices).not.toHaveBeenCalled();
   });
 });
 

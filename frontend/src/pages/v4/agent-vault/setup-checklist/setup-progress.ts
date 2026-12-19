@@ -121,7 +121,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
 export type TAgentVaultSetupProgress = ReturnType<typeof useAgentVaultSetupProgress>;
 
 // Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams). Setting a project up is
-// admin work, so a bundle step opens the Administration view of the bundles. The proxy step opens MCP gateways when
+// admin work, so a bundle step opens the All resources view of the bundles. The proxy step opens MCP gateways when
 // only a gateway exists.
 export const agentVaultSetupStepLink = (
   step: AgentVaultSetupStep,
@@ -176,7 +176,7 @@ export const useOpenAgentVaultSetupStep = (
   return (step: AgentVaultSetupStep) => {
     const link = agentVaultSetupStepLink(step, orgId, projectId, progress);
     const opensCreate = doesStepOpenCreate(step, progress);
-    // My and All access bundles share a path, so only the search tells them apart.
+    // My and All services share a path, so only the search tells them apart.
     const isHere = Boolean(
       matchRoute({
         to: link.to,

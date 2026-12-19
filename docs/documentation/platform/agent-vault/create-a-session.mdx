@@ -30,7 +30,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
   <Tab title="Dashboard" id="create-a-session-in-the-dashboard">
     <Steps>
       <Step>
-        In your Agent Vault project, go to **My resources** > **Services** and select **Create session**. In the classic UI, go to **Sessions** and select **Create Session**.
+        In your Agent Vault project, go to **My resources** > **Services** and select **Create session**.
       </Step>
       <Step>
         Select **Your Own Sandbox**, then select the **Create Now** tab.
@@ -391,7 +391,7 @@ In your Agent Vault project, go to **Sessions**. If you're an admin of the proje
 
 <AccordionGroup>
   <Accordion title="Creating the session fails with &quot;No access bundle named ... is granted to you&quot;">
-    The user or machine identity doesn't have a grant on the access bundle, the name you sent is wrong, or the access bundle is in a different project from the one you sent. Ask an admin to check the name under **All resources** > **Access bundles** (**Access Bundles** in the classic UI) and to [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to whoever creates the session.
+    The user or machine identity doesn't have a grant on the access bundle, the name you sent is wrong, or the access bundle is in a different project from the one you sent. Ask an admin to check the name under **All resources** > **Access bundles** and to [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to whoever creates the session.
   </Accordion>
   <Accordion title="Creating the session fails with &quot;You can't use a service called ...&quot;">
     Whoever creates the session has no direct grant on the service and no access bundle that holds it, or no service in the project has that name. Check the name on the project's **Services** page, then grant whoever creates the session the [service directly](/documentation/platform/agent-vault/services#grant-a-service-directly) or an [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it.

@@ -32,7 +32,8 @@ import {
   AgentVaultProjectServiceSchema,
   AgentVaultSkippedBundleItemSchema,
   projectServiceAccessBundlesSchema,
-  projectServiceAccessSchema
+  projectServiceAccessSchema,
+  projectServiceDirectGrantsSchema
 } from "./agent-vault-schemas";
 
 const AccessBundleDescriptionSchema = AgentVaultDescriptionSchema.describe(AGENT_VAULT.ACCESS_BUNDLE.description);
@@ -203,6 +204,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
                 accessBundleId: z.string().uuid().describe(openApiHidden()),
                 personalValues: AgentVaultPersonalValuesSchema.nullable(),
                 accessBundles: projectServiceAccessBundlesSchema,
+                directGrantCounts: projectServiceDirectGrantsSchema,
                 accessCounts: projectServiceAccessSchema
               },
               { optionalVariableReferences: true }
