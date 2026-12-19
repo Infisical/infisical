@@ -82,10 +82,16 @@ export type TAuditLogStreamStore = {
   update(id: string, change: TAuditLogStreamChange): Promise<AuditLogStream | null>;
   // Null when the stream is gone.
   deleteById(id: string): Promise<AuditLogStream | null>;
+  // Pass { readFrom: ReadFrom.Primary } where a stale read changes the outcome: an update's session activity check
+  // and delivery, which must use the destination and settings saved together.
   findById(id: string, options?: TReadOptions): Promise<AuditLogStream | null>;
   // Locks the row until the transaction ends.
   findByIdForUpdate(id: string): Promise<AuditLogStream | null>;
+  // The alert provider reads from the primary: its event is emitted in the transaction that flips the stream to
+  // failing, and an empty read is terminal, so a lagging replica would swallow the alert.
   findManyInOrg(input: { ids: string[]; orgId: string }, options?: TReadOptions): Promise<AuditLogStream[]>;
+  // Session activity targets read from the primary, since a chunk skipped on a replica that hasn't seen a stream
+  // turn activity on is never revisited.
   listByOrg(orgId: string, options?: TReadOptions): Promise<AuditLogStream[]>;
   listByOrgIds(orgIds: string[], options?: TReadOptions): Promise<AuditLogStream[]>;
   // Records a failed delivery. Answers failingSince only on the healthy to failing edge, so a stream that stays down

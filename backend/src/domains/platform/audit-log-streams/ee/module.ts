@@ -29,7 +29,6 @@ const IngestionQueue = {
 };
 
 export type TAuditLogStreamsEeDeps = {
-  db: TDbClient;
   // The audit log database when one is configured, else the main one.
   auditLogDb: TDbClient;
   auditLogDrainBuffer: TAuditLogDrainBuffer;
@@ -69,8 +68,8 @@ export class AuditLogStreamsEeModule {
     );
   }
 
-  // Only while wiring, and only for the legacy log stream outbox, which is built after the domains. When log streams
-  // become a domain, it is passed to the constructor instead and this goes away.
+  // Only while wiring, and only for the legacy log stream outbox, which is built after the domains. It goes away when
+  // this domain's own stream delivery replaces the outbox.
   registerConsumer(consumer: TAuditLogConsumer): void {
     if (this.isStarted) {
       throw new Error(`audit-log: consumer '${consumer.name}' registered after start; it would miss stored batches`);

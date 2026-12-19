@@ -18,13 +18,21 @@ export type TStreamFiltersRecord = {
   pamSessionActivity?: TStreamSessionActivity | null;
 };
 
+const deepFreeze = <T>(value: T): T => {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+};
+
 // Which logs a stream receives. No filters, or an empty products list, means every product's logs; session activity
-// is opt-in and never implied.
+// is opt-in and never implied. Keeps the stored JSON as is, frozen, so a write puts back exactly what was read.
 export class StreamFilters {
   private constructor(private readonly record: TStreamFiltersRecord | null) {}
 
   static restore(record: TStreamFiltersRecord | null | undefined): StreamFilters {
-    return new StreamFilters(record ?? null);
+    return new StreamFilters(record ? deepFreeze(structuredClone(record)) : null);
   }
 
   // The product of a log, or null when its project is unknown, which only an unfiltered stream receives.

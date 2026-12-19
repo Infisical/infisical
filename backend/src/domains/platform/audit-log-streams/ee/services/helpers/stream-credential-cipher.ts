@@ -4,7 +4,7 @@ import type { TLogStreamCredentials, TStreamCredentialCipher } from "../dependen
 
 // A stream's credentials are JSON under its org's data key.
 export class StreamCredentialCipher implements TStreamCredentialCipher {
-  constructor(private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">) {}
+  constructor(private readonly kmsDataKeyService: TKmsDataKeyService) {}
 
   async encrypt(orgId: string, credentials: TLogStreamCredentials): Promise<Buffer> {
     const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({

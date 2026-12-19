@@ -62,6 +62,10 @@ export class FakeLogStreamProviderClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return typeof credentials.url === "string" ? new URL(credentials.url).hostname : "";
+    try {
+      return new URL(String(credentials.url)).hostname;
+    } catch {
+      return "";
+    }
   }
 }
