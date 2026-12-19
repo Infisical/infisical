@@ -189,7 +189,7 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
           </Badge>
         );
       return row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session)) ? (
-        <SelfReportedBadge host={appOfRow(row.session).host} />
+        <SelfReportedBadge host={appOfRow(row.session).host ?? undefined} />
       ) : null;
     }
   },
