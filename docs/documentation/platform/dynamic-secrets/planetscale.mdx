@@ -63,8 +63,8 @@ PlanetScale Vitess databases don't support MySQL users and grants, so the [MySQL
       The [role](https://planetscale.com/docs/vitess/security/password-roles) that each password gets: **Read-only**, **Write-only**, **Read/write**, or **Admin**.
     </ParamField>
 
-    <ParamField path="Read Replica" type="boolean" default="false">
-      Makes each password a replica password, which sends queries to the branch's read replicas instead of the primary. Replicas only serve reads, so use it with the **Read-only** role.
+    <ParamField path="replica" type="boolean" default="false">
+      Available only through the API. Set it in the provider inputs when you create or update the dynamic secret. When `true`, each lease's password sends reads to the branch's read replicas instead of the primary. Replicas only serve reads, so use it with the `reader` (**Read-only**) role. Leave it out to keep sending queries to the primary.
     </ParamField>
 
     <ParamField path="Password Name Template" type="string" default="{{randomUsername}}">
