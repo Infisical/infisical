@@ -286,7 +286,9 @@ export class IacExecutorService implements TIacExecutorService {
   }
 
   private async saveIssuedSecrets(job: IacRunJob, jobId: string, secret: string, values: string[]): Promise<boolean> {
-    const stored = (await this.runJobStore.listIssuedSecrets(job.runId, FRESH)).find((entry) => entry.jobId === jobId);
+    const stored = (await this.runJobStore.listIssuedSecrets({ stackId: job.stackId, since: new Date(0) }, FRESH)).find(
+      (entry) => entry.jobId === jobId
+    );
     const earlier = stored
       ? parseIssuedSecrets(await decryptWithProjectKey(this.kmsDataKeyService, job.projectId, stored.encryptedSecrets))
       : [];
@@ -302,17 +304,12 @@ export class IacExecutorService implements TIacExecutorService {
     });
   }
 
-  // Stored sensitive variables and the cloud credentials issued to the run's jobs: what its plan and state must not
-  // show. An apply can carry a value its plan read, so every job of the run counts.
+  // Stored sensitive variables and the cloud credentials issued to the stack's jobs that can still be valid: what a
+  // plan and state must not show. State can carry a value an earlier run read, so every recent job counts.
   private async maskedValuesFor(job: IacRunJob): Promise<string[]> {
     const [variables, issued] = await Promise.all([
       collectSensitiveVariableValues(this.variableStore, this.kmsDataKeyService, refOf(job), FRESH),
-      collectIssuedSecrets(
-        this.runJobStore,
-        this.kmsDataKeyService,
-        { projectId: job.projectId, runId: job.runId },
-        FRESH
-      )
+      collectIssuedSecrets(this.runJobStore, this.kmsDataKeyService, refOf(job), FRESH)
     ]);
     return mergeMaskedValues(variables, ...issued.map(({ values }) => values));
   }

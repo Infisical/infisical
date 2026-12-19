@@ -56,14 +56,16 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
+  // A job's row is updated whenever credentials are issued to it, so `updatedAt` is never before its last session began.
   async listIssuedSecrets(
-    runId: string,
+    { stackId, since }: { stackId: string; since: Date },
     options?: TReadOptions
   ): Promise<{ jobId: string; encryptedSecrets: Buffer }[]> {
     try {
       const rows = await this.connection
         .reader(options)(TableName.IacRunJob)
-        .where({ runId })
+        .where({ stackId })
+        .where("updatedAt", ">=", since)
         .whereNotNull("encryptedIssuedSecrets")
         .select("id", "encryptedIssuedSecrets");
       return rows.map((row) => ({ jobId: row.id, encryptedSecrets: row.encryptedIssuedSecrets as Buffer }));
@@ -85,15 +87,16 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
-  async clearIssuedSecrets(runId: string): Promise<void> {
+  async clearIssuedSecretsBefore(stackId: string, before: Date): Promise<void> {
     try {
       await this.connection
         .writer()(TableName.IacRunJob)
-        .where({ runId })
+        .where({ stackId })
+        .where("updatedAt", "<", before)
         .whereNotNull("encryptedIssuedSecrets")
         .update({ encryptedIssuedSecrets: null });
     } catch (error) {
-      throw new DatabaseError({ error, name: "IacRunJob: clearIssuedSecrets" });
+      throw new DatabaseError({ error, name: "IacRunJob: clearIssuedSecretsBefore" });
     }
   }
 

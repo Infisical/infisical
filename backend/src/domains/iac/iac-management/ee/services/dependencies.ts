@@ -110,9 +110,12 @@ export type TIacRunJobStore = {
   // status or a cancel request another writer saved.
   renewLease(job: IacRunJob, now: Date): Promise<IacRunJob | null>;
   // The encrypted cloud credentials issued to the jobs of a run, one entry per job that was issued any.
-  listIssuedSecrets(runId: string, options?: TReadOptions): Promise<{ jobId: string; encryptedSecrets: Buffer }[]>;
+  listIssuedSecrets(
+    scope: { stackId: string; since: Date },
+    options?: TReadOptions
+  ): Promise<{ jobId: string; encryptedSecrets: Buffer }[]>;
   saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer, previous: Buffer | null): Promise<boolean>;
-  clearIssuedSecrets(runId: string): Promise<void>;
+  clearIssuedSecretsBefore(stackId: string, before: Date): Promise<void>;
 };
 
 export type TIacRunLogChunk = { id: string; jobId: string; encryptedChunk: Buffer };

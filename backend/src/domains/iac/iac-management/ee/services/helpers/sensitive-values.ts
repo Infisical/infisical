@@ -2,6 +2,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { sensitiveStringsOf } from "../../models/helpers/sensitive-strings";
+import { IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS } from "../../models/iac-cloud-credential";
 import { IacVariable } from "../../models/iac-variable";
 import { TIacRunJobStore, TIacStackRef, TIacVariableStore } from "../dependencies";
 import { decryptManyWithProjectKey } from "./project-cipher";
@@ -46,14 +47,20 @@ export const parseIssuedSecrets = (raw: Buffer): string[] => JSON.parse(raw.toSt
 
 export const serializeIssuedSecrets = (values: string[]): Buffer => Buffer.from(JSON.stringify(values), "utf8");
 
-// The cloud credentials issued to each job of a run, decrypted. Decrypts, so call it before opening a transaction.
+// A session outlives the run it was issued to, and state can carry its keys into a later run's plan, so they stay
+// masked for the longest a session can last.
+export const issuedSecretsCutoff = (now: Date): Date =>
+  new Date(now.getTime() - IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS * 1000);
+
+// The cloud credentials issued to the stack's jobs that can still be valid, decrypted. Decrypts, so call it before
+// opening a transaction.
 export const collectIssuedSecrets = async (
   runJobStore: TIacRunJobStore,
   kmsDataKeyService: TKmsDataKeyService,
-  { projectId, runId }: { projectId: string; runId: string },
+  { projectId, stackId }: TIacStackRef,
   options?: TReadOptions
 ): Promise<{ jobId: string; values: string[] }[]> => {
-  const issued = await runJobStore.listIssuedSecrets(runId, options);
+  const issued = await runJobStore.listIssuedSecrets({ stackId, since: issuedSecretsCutoff(new Date()) }, options);
   const decrypted = await decryptManyWithProjectKey(
     kmsDataKeyService,
     projectId,

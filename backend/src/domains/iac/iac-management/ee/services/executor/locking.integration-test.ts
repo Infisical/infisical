@@ -4,6 +4,7 @@ import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { IacRunJobStore } from "../../data-access/iac-run-job-store";
+import { IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS } from "../../models/iac-cloud-credential";
 import { IacRunKind, IacRunStatus } from "../../models/iac-run";
 import { IacRunJobType } from "../../models/iac-run-job";
 import { IacManagementEeModule } from "../../module";
@@ -368,7 +369,7 @@ describe("IaC stack locking", () => {
     expect((await store.findById(plan.spec.jobId))?.isRunning).toBe(false);
   });
 
-  test("should hide credentials issued to a run from its plan review and state, and forget them when it ends", async () => {
+  test("should hide credentials issued to a run from its plan review and state, and from a later run while they can be valid", async () => {
     // Setup
     const { iac, admin, projectId, stackId, start, claim, versions } = await setup({ autoApply: true });
     const planSecret = "issued-plan-secret-access-key";
@@ -412,8 +413,42 @@ describe("IaC stack locking", () => {
       engineLockId: null
     });
     await iac.iacExecutorService.reportResult(apply.token, { exitCode: 0 });
+    const laterRun = await start();
+    const laterPlan = await claim();
+    await iac.iacExecutorService.uploadPlan(laterPlan.token, {
+      planFile: Buffer.from("plan-file-bytes"),
+      planJson: Buffer.from(
+        JSON.stringify({
+          format_version: "1.2",
+          resource_changes: [
+            {
+              address: "null_resource.leak",
+              type: "null_resource",
+              change: {
+                actions: ["update"],
+                before: { triggers: { key: applySecret } },
+                after: { triggers: { key: "replaced" } }
+              }
+            }
+          ]
+        })
+      )
+    });
+    const expired = new Date(Date.now() - (IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS + 60) * 1000);
+    await h.db.raw(`ALTER TABLE ?? DISABLE TRIGGER USER`, [TableName.IacRunJob]);
+    await h.db.raw(`UPDATE ?? SET "updatedAt" = ? WHERE "runId" = ?`, [TableName.IacRunJob, expired, run.id]);
+    await h.db.raw(`ALTER TABLE ?? ENABLE TRIGGER USER`, [TableName.IacRunJob]);
+    await iac.iacExecutorService.reportResult(laterPlan.token, { exitCode: 1 });
 
     // Assert
+    const laterChanges = await iac.iacRunService.getPlanChanges({
+      actor: admin,
+      projectId,
+      stackId,
+      runId: laterRun.id
+    });
+    expect(JSON.stringify(laterChanges)).toContain("replaced");
+    expect(JSON.stringify(laterChanges)).not.toContain(applySecret);
     const changes = await iac.iacRunService.getPlanChanges({ actor: admin, projectId, stackId, runId: run.id });
     expect(JSON.stringify(changes)).not.toContain(planSecret);
     expect(JSON.stringify(changes)).not.toContain("issued-plan-third");
