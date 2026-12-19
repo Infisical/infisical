@@ -34,10 +34,13 @@ Secrets remain encrypted throughout the rotation process. Both the previous and 
     ![Root encryption key panel in the Server Console](/images/self-hosting/guides/rotating-encryption-key/generate-key.png)
   </Step>
   <Step>
-    Copy the key into your secret store before you close the dialog, together with the **Label** shown
+    Copy the key into your secret store before you close the dialog, together with the **Key ID** shown
     with it. The key is shown once and can't be recovered.
 
-    If the key may have been exposed while you copied it, select the discard icon on the generated key's row, or generate another key.
+    Optionally, enter a **Label**, such as `Production Q4 2026`, so you can recognize the key in the key
+    table. Then select **I have stored the key**.
+
+    If the key may have been exposed while you copied it, open the generated key's row menu and select **Discard generated key**, or generate another key.
 
     ![Discard generated encryption key](/images/self-hosting/guides/rotating-encryption-key/discard-key.png)
   </Step>
@@ -59,8 +62,8 @@ Secrets remain encrypted throughout the rotation process. Both the previous and 
     `ENCRYPTION_KEY` reached your instances, then restart one.
   </Step>
   <Step>
-    When every instance has restarted on the new key, select **Deactivate Now** in the rotation banner,
-    or select the deactivate icon on the previous key's row. The confirmation dialog shows when an
+    When every instance has restarted on the new key, select **Deactivate now** in the rotation banner,
+    or open the previous key's row menu and select **Deactivate old key**. The confirmation dialog shows when an
     instance last started on the old key, but Infisical only sees instances that have restarted, so check
     yourself that your rollout is complete.
 
@@ -86,7 +89,7 @@ Secrets remain encrypted throughout the rotation process. Both the previous and 
 Do one of these:
 
 - **Archive the old key:** Keep it in your secret store for at least as long as your oldest restorable
-  backup, tagged with its label from the key table under **Root Encryption Keys** (the table is kept
+  backup, tagged with its key ID from the key table under **Root Encryption Keys** (the table is kept
   permanently, so you can always match a restored backup to the key it needs)
 - **Crypto-shred:** Remove the old key, take a fresh full backup right away, and expire the backups taken
   before the rotation, so no one can decrypt them
@@ -105,7 +108,7 @@ far the rotation got:
 
 | When you revert `ENCRYPTION_KEY` | What happens |
 | --- | --- |
-| Before any instance restarts | Nothing changes (to abandon the rotation, select the discard icon on the generated key's row) |
+| Before any instance restarts | Nothing changes (to abandon the rotation, select **Discard generated key** in the generated key's row menu) |
 | After an instance applied the rotation, before you remove the old key | Instances start on the old key and keep serving, but the new key stays the active one |
 | After you remove the old key | Those instances don't start until you give them the new key |
 
