@@ -5,10 +5,15 @@ Holds usage counting (the `internal_cas`, `active_certs` and `wildcard_certs` co
 roles and permission.
 
 - **Declared exception:** it reads tables no domain owns yet (`certificate_authorities`,
-  `internal_certificate_authorities`, `certificates`, `pki_signers`, `projects`, `organizations`). Those move
-  behind the owning domain's service once it exists.
-- **No in-memory twin:** the counters are pure SQL, so they're only tested against Postgres
+  `internal_certificate_authorities`, `certificates`, `certificate_requests`, `pki_signers`, `projects`,
+  `organizations`). Those move behind the owning domain's service once it exists.
+- **No in-memory twin for the counters:** they're pure SQL, so they're only tested against Postgres
   (`*.integration-test.ts`). License tests its side with `FakeUsageCounter`.
+- **Certificate audit log filter (`CertManagerEeModule`):** `CertificateAuditLogFilter` turns the audit log search's
+  certificate value (ID, serial, thumbprint or common name) into the logs that mention the certificates it finds, their
+  copies and their requests. A common name more than 1,000 certificates use is refused. The metadata keys it matches
+  are checked against the audit event catalog at compile time (`certificate-log-filter.ts`), so a renamed field fails
+  the build.
 - **Every application check** calls `applicationPermissionService.getApplicationPermission`. Projects builds it
   (`getResourcePermission`) from the actor's application memberships, with `ApplicationRoles` saying what each role
   grants. A custom application role is refused (`RuleViolationError`) and any other unknown slug is
