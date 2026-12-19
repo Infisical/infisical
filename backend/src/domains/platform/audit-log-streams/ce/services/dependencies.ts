@@ -52,6 +52,10 @@ export type TStreamActivityTarget = { streamId: string; orgId: string; provider:
 
 export type TStreamEventRow = { streamId: string; orgId: string; provider: string; payload: TStreamEventPayload };
 
+// A stream's flush job payload. Old pods read the provider from it and skip a job without one, so only add optional
+// fields.
+export type TStreamFlushJob = { streamId: string; orgId: string; provider: string };
+
 // For producers that send events straight to streams (PAM session activity).
 export type TStreamEventService = {
   // The org's streams that receive session activity, read from the primary so a stream just turned on is seen.

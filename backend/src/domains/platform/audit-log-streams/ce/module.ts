@@ -14,5 +14,6 @@ export type {
   TStreamActivityTarget,
   TStreamEventPayload,
   TStreamEventRow,
-  TStreamEventService
+  TStreamEventService,
+  TStreamFlushJob
 } from "./services/dependencies";
