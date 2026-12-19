@@ -43,6 +43,7 @@ export type {
   TDeletedProjectView,
   TOrgProjectPage,
   TProjectAccessListener,
+  TProjectLabel,
   TProjectName,
   TProjectSearch,
   TProjectSearchHit,

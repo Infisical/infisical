@@ -34,6 +34,17 @@ export class FakeProjectsService implements TProjectsService {
   findNewestProjectId: TProjectsService["findNewestProjectId"] = async ({ orgId, type }) =>
     [...this.rows.values()].filter((project) => project.orgId === orgId && project.type === type).at(-1)?.id ?? null;
 
+  findNewestLiveProjectId: TProjectsService["findNewestLiveProjectId"] = async ({ orgId, type }) =>
+    [...this.rows.values()]
+      .filter((project) => project.orgId === orgId && project.type === type && !project.deleteAfter)
+      .at(-1)?.id ?? null;
+
+  findProjectLabelsIncludingDeleted: TProjectsService["findProjectLabelsIncludingDeleted"] = async (projectIds) =>
+    projectIds.flatMap((id) => {
+      const row = this.rows.get(id);
+      return row ? [{ id: row.id, name: row.name, type: row.type, orgId: row.orgId }] : [];
+    });
+
   findProjectNames: TProjectsService["findProjectNames"] = async (projectIds) =>
     projectIds.flatMap((id) => {
       const row = this.rows.get(id);

@@ -10,6 +10,7 @@ import { Project } from "../models/project";
 import {
   TDeletedProjectView,
   TOrgProjectPage,
+  TProjectLabel,
   TProjectName,
   TProjectSearch,
   TProjectSearchHit,
@@ -93,6 +94,34 @@ export class ProjectStore implements TProjectStore {
       return row?.id ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find newest project of type" });
+    }
+  }
+  async findNewestLiveIdOfType(
+    { orgId, type }: { orgId: string; type: ProjectType },
+    options?: TReadOptions
+  ): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, type })
+        .whereNull("deleteAfter")
+        .orderBy("createdAt", "desc")
+        .select("id")
+        .first()) as { id: string } | undefined;
+      return row?.id ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find newest live project of type" });
+    }
+  }
+  async findLabelsIncludingDeleted(projectIds: string[], options?: TReadOptions): Promise<TProjectLabel[]> {
+    if (!projectIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Project)
+        .where(inList(knex, "id", projectIds, "text"))
+        .select("id", "name", "type", "orgId")) as TProjectLabel[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project labels" });
     }
   }
 
