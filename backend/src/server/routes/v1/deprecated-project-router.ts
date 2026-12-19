@@ -8,13 +8,13 @@ import {
   SortDirection
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
   microsoftTeamsChannelsResponseSchema,
   microsoftTeamsChannelsSchema,
   slackChannelsSchema
 } from "@app/domains/secrets-manager/secrets/ce/module";
-import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PROJECTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -262,7 +262,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
         workspaceSlug: z.string().trim()
       }),
       body: z.object({
-        auditLogsRetentionDays: z.number().int().min(0).max(MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS)
+        auditLogsRetentionDays: z.number().int().min(0).max(AuditLogPolicy.MAX_PROJECT_RETENTION_DAYS)
       }),
       response: {
         200: z.object({
