@@ -31,12 +31,14 @@ import {
   collectSensitiveVariableValues,
   effectiveVariables,
   mergeMaskedValues,
+  parseIssuedSecrets,
   serializeIssuedSecrets
 } from "../helpers/sensitive-values";
 
 const CLAIM_CANDIDATES = 10;
 const EXPIRED_LEASES_PER_SWEEP = 100;
 const MAX_LOG_CHUNK_BYTES = 256 * 1024;
+const MAX_ISSUED_SECRET_SAVE_ATTEMPTS = 5;
 // A run controls what it prints, so what one job may store is bounded. Past it the run continues unlogged.
 const MAX_JOB_LOG_BYTES = 64 * 1024 * 1024;
 const LOG_LIMIT_NOTICE = `\n[The log reached the ${MAX_JOB_LOG_BYTES / (1024 * 1024)} MB limit. Later output was not kept.]\n`;
@@ -270,19 +272,33 @@ export class IacExecutorService implements TIacExecutorService {
 
   async recordIssuedSecrets(token: string, values: string[]): Promise<void> {
     const job = await this.authenticate(token);
-    const issued = await collectIssuedSecrets(this.runJobStore, this.kmsDataKeyService, job, FRESH);
-    // A job that asks for its variables again was issued new credentials, and may already have used the earlier ones.
-    const earlier = issued.find(({ jobId }) => jobId === job.id)?.values ?? [];
+    const { jobId, secret } = IacExecutorService.parse(token);
+    // A job that asks for its variables again was issued new credentials, and may already have used the earlier ones,
+    // so the list only grows. Two requests of one job can overlap: a save that finds the list changed since it was
+    // read starts over instead of dropping what the other request stored.
+    for (let attempt = 0; attempt < MAX_ISSUED_SECRET_SAVE_ATTEMPTS; attempt += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each attempt reads what the one before it lost to
+      if (await this.saveIssuedSecrets(job, jobId, secret, values)) return;
+    }
+    throw new RuleViolationError({
+      message: "The credentials issued to this run could not be recorded. Start the run again."
+    });
+  }
+
+  private async saveIssuedSecrets(job: IacRunJob, jobId: string, secret: string, values: string[]): Promise<boolean> {
+    const stored = (await this.runJobStore.listIssuedSecrets(job.runId, FRESH)).find((entry) => entry.jobId === jobId);
+    const earlier = stored
+      ? parseIssuedSecrets(await decryptWithProjectKey(this.kmsDataKeyService, job.projectId, stored.encryptedSecrets))
+      : [];
     const encryptedSecrets = await encryptWithProjectKey(
       this.kmsDataKeyService,
       job.projectId,
       serializeIssuedSecrets([...new Set([...earlier, ...values])])
     );
-    const { jobId, secret } = IacExecutorService.parse(token);
-    await this.transactionRunner.run(async ({ stores }) => {
+    return this.transactionRunner.run(async ({ stores }) => {
       await lockStack(stores, refOf(job));
       await this.authenticateWith(stores.runJobStore, jobId, secret);
-      await stores.runJobStore.saveIssuedSecrets(jobId, encryptedSecrets);
+      return stores.runJobStore.saveIssuedSecrets(jobId, encryptedSecrets, stored?.encryptedSecrets ?? null);
     });
   }
 

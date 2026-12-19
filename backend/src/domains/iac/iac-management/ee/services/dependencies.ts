@@ -111,7 +111,7 @@ export type TIacRunJobStore = {
   renewLease(job: IacRunJob, now: Date): Promise<IacRunJob | null>;
   // The encrypted cloud credentials issued to the jobs of a run, one entry per job that was issued any.
   listIssuedSecrets(runId: string, options?: TReadOptions): Promise<{ jobId: string; encryptedSecrets: Buffer }[]>;
-  saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer): Promise<void>;
+  saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer, previous: Buffer | null): Promise<boolean>;
   clearIssuedSecrets(runId: string): Promise<void>;
 };
 

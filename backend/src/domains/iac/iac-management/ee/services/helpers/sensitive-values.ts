@@ -42,7 +42,7 @@ export const collectSensitiveVariableValues = async (
   return [...secrets].sort((a, b) => b.length - a.length);
 };
 
-const parseIssuedSecrets = (raw: Buffer): string[] => JSON.parse(raw.toString("utf8")) as string[];
+export const parseIssuedSecrets = (raw: Buffer): string[] => JSON.parse(raw.toString("utf8")) as string[];
 
 export const serializeIssuedSecrets = (values: string[]): Buffer => Buffer.from(JSON.stringify(values), "utf8");
 

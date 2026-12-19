@@ -375,7 +375,11 @@ describe("IaC stack locking", () => {
     const applySecret = "issued-apply-session-token";
     const run = await start();
     const plan = await claim();
-    await iac.iacExecutorService.recordIssuedSecrets(plan.token, [planSecret]);
+    await Promise.all(
+      [planSecret, "issued-plan-second", "issued-plan-third"].map((value) =>
+        iac.iacExecutorService.recordIssuedSecrets(plan.token, [value])
+      )
+    );
     const jobsHoldingSecrets = async () =>
       (await h.db(TableName.IacRunJob).where({ runId: run.id }).whereNotNull("encryptedIssuedSecrets")).length;
 
@@ -389,7 +393,11 @@ describe("IaC stack locking", () => {
             {
               address: "null_resource.leak",
               type: "null_resource",
-              change: { actions: ["create"], before: null, after: { triggers: { key: `prefix-${planSecret}` } } }
+              change: {
+                actions: ["create"],
+                before: null,
+                after: { triggers: { key: `prefix-${planSecret}`, other: "issued-plan-third" } }
+              }
             }
           ]
         })
@@ -408,6 +416,7 @@ describe("IaC stack locking", () => {
     // Assert
     const changes = await iac.iacRunService.getPlanChanges({ actor: admin, projectId, stackId, runId: run.id });
     expect(JSON.stringify(changes)).not.toContain(planSecret);
+    expect(JSON.stringify(changes)).not.toContain("issued-plan-third");
     const [version] = await versions();
     const summary = await iac.iacStateService.getVersion({
       actor: admin,

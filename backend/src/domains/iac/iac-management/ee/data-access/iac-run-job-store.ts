@@ -72,12 +72,14 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
-  async saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer): Promise<void> {
+  // Saves only while the job still holds `previous`, so two requests of one job cannot overwrite each other.
+  async saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer, previous: Buffer | null): Promise<boolean> {
     try {
-      await this.connection
-        .writer()(TableName.IacRunJob)
-        .where({ id: jobId })
-        .update({ encryptedIssuedSecrets: encryptedSecrets });
+      const query = this.connection.writer()(TableName.IacRunJob).where({ id: jobId });
+      const updated = await (
+        previous ? query.where({ encryptedIssuedSecrets: previous }) : query.whereNull("encryptedIssuedSecrets")
+      ).update({ encryptedIssuedSecrets: encryptedSecrets });
+      return updated > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRunJob: saveIssuedSecrets" });
     }
