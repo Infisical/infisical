@@ -157,7 +157,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
       delegatedRequestId,
       providerRequestId: delegatedRequest.providerRequestId,
       providerRecordNumber: delegatedRequest.details.provider?.recordNumber,
-      policyName: policy?.toJSON().name,
+      policyName: policy?.name,
       permissions,
       approvalRequest,
       delegatedApprovalType: delegatedApprovalName ?? "the delegated approval system"

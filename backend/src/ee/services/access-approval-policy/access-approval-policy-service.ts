@@ -20,11 +20,7 @@ import {
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
 
 import { SECRET_ACCESS_POLICY_RESOURCE_TYPE } from "../access-approval-request/access-approval-request-events";
-import {
-  approvalPolicyMembershipVerifierFactory,
-  buildSecretAccessPolicySteps,
-  secretAccessApprovalGlobalPolicyExists
-} from "./access-approval-policy-fns";
+import { approvalPolicyMembershipVerifierFactory, buildSecretAccessPolicySteps } from "./access-approval-policy-fns";
 import {
   ApproverType,
   BypasserType,
@@ -324,10 +320,15 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   ) => {
     if (!envs.length) return;
 
-    const conflictingEnvId = await secretAccessApprovalGlobalPolicyExists(
-      { envIds: envs.map((env) => env.id), secretPath, excludePolicyId },
-      { approvalPolicies: tx ? approvalPolicyService.within(sealKnexTransaction(tx)) : approvalPolicyService }
-    );
+    // The policy service itself reads the replica; its within(tx) form reads the caller's transaction.
+    const approvalPolicies = tx ? approvalPolicyService.within(sealKnexTransaction(tx)) : approvalPolicyService;
+    const conflictingEnvId = (
+      await approvalPolicies.findSecretAccessPolicyForPath({
+        envIds: envs.map((env) => env.id),
+        secretPath,
+        excludePolicyId
+      })
+    )?.envId;
     if (!conflictingEnvId) return;
 
     const env = envs.find((candidate) => candidate.id === conflictingEnvId);

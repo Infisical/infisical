@@ -96,7 +96,7 @@ export class InMemoryDelegatedApprovalRequestStore implements TDelegatedApproval
     return this.write(row, { decisionReadRequestedAt: now });
   }
 
-  async countCallbackAttempt(id: string) {
+  async incrementCallbackAttempts(id: string) {
     const row = this.rows.get(id);
     if (!row) return null;
     return this.write(row, { callbackAttempts: row.callbackAttempts + 1 });

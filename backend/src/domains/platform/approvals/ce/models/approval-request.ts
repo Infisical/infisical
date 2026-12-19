@@ -59,6 +59,7 @@ export type TReviewShortfall = { stepNumber: number; requiredApprovals: number; 
 const CURRENT_PAYLOAD_VERSION = 1;
 
 const NOT_PENDING = "Request is not pending";
+const EXPIRED = "Request has expired";
 const NOT_OPEN = "You can only review open approval requests";
 
 // A request for something a policy guards, moving through the policy's steps until it is approved, rejected,
@@ -293,6 +294,19 @@ export class ApprovalRequest {
 
   assertPending(): void {
     if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
+  }
+
+  // A decision taken under the request's lock: it may have closed or expired while the decision waited for it.
+  assertDecidable(now: Date): void {
+    this.assertPending();
+    if (this.isExpired(now)) throw new RuleViolationError({ message: EXPIRED });
+  }
+
+  // Whether one more approval on the step in progress approves the whole request.
+  completesWithNextApproval(): boolean {
+    const step = this.stepInProgress();
+    const isLastStep = !this.requestSteps.some((candidate) => candidate.stepNumber > step.stepNumber);
+    return isLastStep && step.completesWithNextApproval();
   }
 
   stepInProgress(): RequestStep {

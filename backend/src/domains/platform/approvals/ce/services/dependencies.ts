@@ -18,6 +18,7 @@ import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
 import { ApprovalSlackMessage } from "../models/approval-slack-message";
+import { TApproverRecord } from "../models/approver";
 import { AutoApprovalConfig } from "../models/auto-approval-config";
 import { TAutoApprovalDeviceCheck, TDevicePostureJudge } from "../models/auto-approval-types";
 import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
@@ -34,7 +35,6 @@ import {
   ApprovalRequestClosure,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
-  ApproverType,
   PolicyManagementAction
 } from "../models/enums";
 import { PolicySecretEnvironment, TPolicySecretEnvironmentRecord } from "../models/policy-secret-environment";
@@ -96,6 +96,7 @@ export type TApprovalPolicyStore = {
     options?: TReadOptions
   ): Promise<boolean>;
   listNamingApprover(filter: TApproverLookup, options?: TReadOptions): Promise<{ id: string; name: string }[]>;
+  // Throws RuleViolationError when the scope already has the one policy its type allows.
   create(policy: ApprovalPolicy): Promise<ApprovalPolicy>;
   // Writes the policy row and replaces its steps and bypassers.
   save(policy: ApprovalPolicy): Promise<ApprovalPolicy>;
@@ -153,6 +154,12 @@ export type TLinkedRecord = {
 
 export type TRequesterFilter = { id: string; isMachineIdentity: boolean };
 
+// Which pending requests a close reaches. Never empty, so a close can't reach every org's requests.
+export type TPendingRequestSelector =
+  | { ids: string[] }
+  | { policyId: string }
+  | { type: string; scopeType: string; scopeId: string };
+
 export type TApprovalRequestStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null>;
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
@@ -181,7 +188,7 @@ export type TApprovalRequestStore = {
   // Moves pending requests to a closed status in one conditional update and returns those it moved. A request
   // another writer already closed is skipped, which is what keeps a rolling deploy with old pods safe.
   closePending(
-    filter: { ids?: string[]; policyId?: string; type?: string; scopeType?: string; scopeId?: string },
+    filter: TPendingRequestSelector,
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ): Promise<ApprovalRequest[]>;
   closeOverdue(limit: number): Promise<ApprovalRequest[]>;
@@ -233,6 +240,8 @@ export type TAutoApprovalConfigInput = {
 export type TAutoApprovalConfigStore = {
   // Only policies with stored inputs or rules are in the map.
   findByPolicyIds(policyIds: string[], options?: TReadOptions): Promise<Map<string, AutoApprovalConfig>>;
+  // Null when the policy stores no inputs or rules.
+  findByPolicyId(policyId: string, options?: TReadOptions): Promise<AutoApprovalConfig | null>;
   // Throws RuleViolationError when a rule checks a request form field the config doesn't declare.
   replace(policyId: string, config: TAutoApprovalConfigInput): Promise<void>;
 };
@@ -281,7 +290,7 @@ export type TDelegatedApprovalRequestStore = {
   // Claims the decision read-back for a waiting request whose claim is missing or older than staleBefore, in one
   // conditional update. Concurrent claims serialize on the row lock and only one gets the row back.
   claimDecisionRead(id: string, input: { staleBefore: Date; now: Date }): Promise<DelegatedApprovalRequest | null>;
-  countCallbackAttempt(id: string): Promise<DelegatedApprovalRequest | null>;
+  incrementCallbackAttempts(id: string): Promise<DelegatedApprovalRequest | null>;
 };
 
 // Owns approval_request_slack_messages.
@@ -321,7 +330,7 @@ export type TApprovalActor = TActorContext & {
   authMethod: string | null;
 };
 
-export type TApprovalApprover = { type: ApproverType; id: string };
+export type TApprovalApprover = TApproverRecord;
 
 export type TPolicyCountFilter = { types: string[]; projectIds: string[]; excludeScopeType?: string };
 

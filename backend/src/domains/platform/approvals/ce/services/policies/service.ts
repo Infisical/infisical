@@ -1,7 +1,6 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { DatabaseError } from "@app/lib/errors";
 
 import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
@@ -22,7 +21,7 @@ import {
 } from "../../models/enums";
 import { PolicySecretEnvironment } from "../../models/policy-secret-environment";
 import { PolicyStep, TPolicyStepRecord } from "../../models/policy-step";
-import { TAutoApprovalCatalog } from "../auto-approval/service";
+import { TAutoApprovalCatalog, TAutoApprovalService } from "../auto-approval/service";
 import {
   TApprovalActor,
   TApprovalApprover,
@@ -195,14 +194,12 @@ const toStepRecord = (step: TPolicyStepInput) => ({
   approvers: step.approvers ?? []
 });
 
-const isUniqueViolation = (error: unknown) =>
-  error instanceof DatabaseError && (error.error as { code?: string } | undefined)?.code === "23505";
-
 export class ApprovalPolicyService implements TApprovalPolicyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TApprovalsStores>,
     private readonly stores: TApprovalsPoolStores,
-    private readonly context: ApprovalContext
+    private readonly context: ApprovalContext,
+    private readonly autoApprovalService: TAutoApprovalService
   ) {}
 
   private assertBypassSupported(
@@ -235,7 +232,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       throw new RuleViolationError({ message: `Device posture checks aren't available for ${policyType} policies` });
     }
     if (!autoApproval) return undefined;
-    return this.context.autoApproval.validateConfig({ projectId, config: autoApproval, actor, policyType });
+    return this.autoApprovalService.validateConfig({ projectId, config: autoApproval, actor, policyType });
   }
 
   private async loadForManagement(
@@ -271,16 +268,11 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         ),
       lockForUpdate: (policyId) =>
         runner.run(async ({ stores }) => Boolean(await stores.approvalPolicyStore.findByIdForUpdate(policyId))),
-      changePolicy: (policyId, { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers }) =>
+      changePolicy: (policyId, changes) =>
         runner.run(async ({ stores }) => {
           const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
           if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
-          if (name !== undefined) policy.rename(name);
-          if (enforcementLevel !== undefined) policy.changeEnforcement(enforcementLevel);
-          if (bypassForMachineIdentities !== undefined) policy.changeMachineIdentityBypass(bypassForMachineIdentities);
-          if (constraints !== undefined) policy.changeConstraints(constraints);
-          if (steps !== undefined) policy.changeSteps(steps);
-          if (bypassers !== undefined) policy.changeBypassers(bypassers);
+          policy.edit(changes);
           await stores.approvalPolicyStore.save(policy);
         }),
       addSecretEnvironments: (policyId, environments) =>
@@ -370,27 +362,18 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     });
     const autoApprovalConfig = await this.validateAutoApproval(policyType, projectId, input.autoApproval, actor);
 
-    try {
-      return await this.transactionRunner.run(async ({ stores }) => {
-        const created = await stores.approvalPolicyStore.create(policy);
-        if (autoApprovalConfig) await stores.autoApprovalConfigStore.replace(created.id, autoApprovalConfig);
-        const config = (await stores.autoApprovalConfigStore.findByPolicyIds([created.id])).get(created.id);
-        return {
-          policy: {
-            ...presentPolicy(created, toAutoApprovalPolicyResponse(config?.toJSON())),
-            steps: input.steps,
-            bypassers
-          }
-        };
-      });
-    } catch (error) {
-      if (onePolicyPerScope && isUniqueViolation(error)) {
-        throw new RuleViolationError({
-          message: "An approval policy already governs this scope. Update it instead of creating another."
-        });
-      }
-      throw error;
-    }
+    return this.transactionRunner.run(async ({ stores }) => {
+      const created = await stores.approvalPolicyStore.create(policy);
+      if (autoApprovalConfig) await stores.autoApprovalConfigStore.replace(created.id, autoApprovalConfig);
+      const config = await stores.autoApprovalConfigStore.findByPolicyId(created.id);
+      return {
+        policy: {
+          ...presentPolicy(created, toAutoApprovalPolicyResponse(config?.toJSON())),
+          steps: input.steps,
+          bypassers
+        }
+      };
+    });
   }
 
   async list(policyType: ApprovalPolicyType, scope: ApprovalPolicyScope, inputScopeId: string, actor: TApprovalActor) {
@@ -414,7 +397,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
 
   async getById(policyId: string, actor: TApprovalActor, policyType: ApprovalPolicyType) {
     const policy = await this.loadForManagement(policyId, actor, PolicyManagementAction.Read, policyType);
-    const config = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
+    const config = await this.stores.autoApprovalConfigStore.findByPolicyId(policy.id);
     return { policy: presentPolicy(policy, toAutoApprovalPolicyResponse(config?.toJSON())) };
   }
 
@@ -445,26 +428,23 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const updated = await this.transactionRunner.run(async ({ stores }) => {
       const locked = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
       if (!locked) throw new EntityNotFoundError({ message: "Policy not found" });
-      if (input.name !== undefined) locked.rename(input.name);
-      if (input.maxRequestTtl !== undefined) locked.changeMaxRequestTtl(input.maxRequestTtl);
-      if (input.conditions !== undefined) locked.changeConditions(input.conditions);
-      if (input.constraints !== undefined) {
-        locked.changeConstraints(
-          type?.updateConstraints
-            ? type.updateConstraints(locked.toJSON().constraints.constraints, input.constraints)
-            : input.constraints
-        );
-      }
-      if (input.bypassForMachineIdentities !== undefined) {
-        locked.changeMachineIdentityBypass(input.bypassForMachineIdentities);
-      }
-      if (input.enforcementLevel !== undefined) locked.changeEnforcement(input.enforcementLevel);
-      if (steps) locked.changeSteps(steps);
-      if (input.bypassers !== undefined) locked.changeBypassers(input.bypassers);
+      locked.edit({
+        name: input.name,
+        maxRequestTtl: input.maxRequestTtl,
+        conditions: input.conditions,
+        constraints:
+          input.constraints !== undefined && type?.updateConstraints
+            ? type.updateConstraints(locked.constraints, input.constraints)
+            : input.constraints,
+        bypassForMachineIdentities: input.bypassForMachineIdentities,
+        enforcementLevel: input.enforcementLevel,
+        steps,
+        bypassers: input.bypassers
+      });
 
       const saved = await stores.approvalPolicyStore.save(locked);
       if (autoApprovalConfig) await stores.autoApprovalConfigStore.replace(policyId, autoApprovalConfig);
-      const config = (await stores.autoApprovalConfigStore.findByPolicyIds([policyId])).get(policyId);
+      const config = await stores.autoApprovalConfigStore.findByPolicyId(policyId);
       return presentPolicy(saved, toAutoApprovalPolicyResponse(config?.toJSON()));
     });
 
@@ -526,10 +506,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     // An omitted config leaves the stored rules in place, so they still count.
     const hasRules = input.autoApproval
       ? input.autoApproval.rules.length > 0
-      : Boolean(
-          existing &&
-          (await this.stores.autoApprovalConfigStore.findByPolicyIds([existing.id])).get(existing.id)?.hasRules
-        );
+      : Boolean(existing && (await this.stores.autoApprovalConfigStore.findByPolicyId(existing.id))?.hasRules);
 
     if (!hasApprovers && !hasRules) {
       if (existing) await this.deleteById(existing.id, actor, policyType);
@@ -603,7 +580,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   ) {
     const resolved = await this.context.resolveScope(scope, inputScopeId, policyType);
     await this.context.assertCanManagePolicy(resolved, actor, PolicyManagementAction.Read, policyType);
-    const catalog = await this.context.autoApproval.getCatalog({
+    const catalog = await this.autoApprovalService.getCatalog({
       projectId: resolved.projectId,
       actor,
       policyType
@@ -619,7 +596,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const { scope, scopeId, ...options } = input;
     const resolved = await this.context.resolveScope(scope, scopeId, policyType);
     await this.context.assertCanManagePolicy(resolved, actor, PolicyManagementAction.Edit, policyType);
-    return this.context.autoApproval.listOptions({
+    return this.autoApprovalService.listOptions({
       projectId: resolved.projectId,
       actor,
       policyType,

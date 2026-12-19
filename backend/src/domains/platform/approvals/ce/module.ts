@@ -61,7 +61,6 @@ import { ApprovalGrantService, TApprovalGrantService } from "./services/grants/s
 import { ApprovalContext, TApprovalsPoolStores } from "./services/helpers/approval-context";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
 import { RequestDecorator } from "./services/helpers/request-decorator";
-import { ReviewChecks } from "./services/helpers/review-checks";
 import { ApprovalLifecycleService, TApprovalLifecycleService } from "./services/lifecycle/service";
 import { ApprovalNotificationService, TApprovalNotificationService } from "./services/notifications/service";
 import { ApprovalPolicyService, TApprovalPolicyService } from "./services/policies/service";
@@ -89,7 +88,8 @@ export {
   ApproverType,
   CertRequestPolicyOperation,
   EnforcementLevel,
-  PolicyManagementAction
+  PolicyManagementAction,
+  StepShortfallKind
 } from "./models/enums";
 export type {
   TApprovalActor,
@@ -131,6 +131,7 @@ export type {
 } from "./services/revisable-reviews/service";
 export type { TLiveApprovers, TReviewShortfall } from "./models/approval-request";
 export type { TStepDecisionRecord } from "./models/request-step";
+export { PolicyStep } from "./models/policy-step";
 export type {
   TApprovalSlackDecisionLegacyPorts,
   TApprovalsLegacyPorts,
@@ -401,7 +402,6 @@ export class ApprovalsModule {
     const context = new ApprovalContext({
       stores,
       registry: this.registry,
-      legacyPorts: this.legacyPorts,
       eventEmitterService: deps.eventEmitterService,
       orgPermissionService: deps.orgPermissionService,
       projectPermissionService: deps.projectPermissionService,
@@ -409,32 +409,40 @@ export class ApprovalsModule {
       groupMemberService: deps.groupMemberService,
       membershipService: deps.membershipService,
       userService: deps.userService,
-      autoApprovalService: this.autoApprovalService,
       notificationService,
       now
     });
     const decorator = new RequestDecorator(stores, context);
-    const reviewChecks = new ReviewChecks(context);
 
     this.reads = context.reads;
-    this.approvalPolicyService = new ApprovalPolicyService(transactionRunner, stores, context);
+    this.approvalPolicyService = new ApprovalPolicyService(
+      transactionRunner,
+      stores,
+      context,
+      this.autoApprovalService
+    );
     this.approvalRequestService = new ApprovalRequestService(
       transactionRunner,
       stores,
       context,
       decorator,
-      reviewChecks
+      deps.projectPermissionService,
+      this.autoApprovalService
     );
-    this.approvalDecisionService = new ApprovalDecisionService(
+    this.approvalDecisionService = new ApprovalDecisionService(transactionRunner, stores, context, decorator);
+    this.approvalGrantService = new ApprovalGrantService(
       transactionRunner,
       stores,
       context,
-      decorator,
-      reviewChecks
+      deps.projectPermissionService
     );
-    this.approvalGrantService = new ApprovalGrantService(transactionRunner, stores, context);
     this.approvalLifecycleService = new ApprovalLifecycleService(transactionRunner, stores, context);
-    this.approvalAccessService = new ApprovalAccessService(stores, context);
+    this.approvalAccessService = new ApprovalAccessService(
+      stores,
+      context,
+      deps.projectPermissionService,
+      this.autoApprovalService
+    );
     this.approvalRevisableReviewService = new ApprovalRevisableReviewService(transactionRunner, stores, context);
     this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
 

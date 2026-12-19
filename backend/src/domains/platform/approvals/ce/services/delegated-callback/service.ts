@@ -68,7 +68,7 @@ export class DelegatedApprovalCallbackService implements TDelegatedApprovalCallb
 
     const { encryptor, decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
-      projectId: approvalRequest.toJSON().projectId
+      projectId: approvalRequest.projectId
     });
 
     if (delegatedRequest.encryptedCallbackToken) {
@@ -147,7 +147,7 @@ export class DelegatedApprovalCallbackService implements TDelegatedApprovalCallb
         return { status: "deduplicated", attempts: current.callbackAttempts } as const;
       }
 
-      const counted = await stores.delegatedApprovalRequestStore.countCallbackAttempt(delegatedRequest.id);
+      const counted = await stores.delegatedApprovalRequestStore.incrementCallbackAttempts(delegatedRequest.id);
       const attempts = counted?.callbackAttempts ?? claimed.callbackAttempts + 1;
       if (attempts > DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS) {
         await failDelegatedApprovalRequest(this.transactionRunner.within(tx), this.approvalLifecycleService, {

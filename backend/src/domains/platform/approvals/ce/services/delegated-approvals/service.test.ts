@@ -110,11 +110,16 @@ describe("DelegatedApprovalService policies", () => {
     // Assert
     expect(created).toMatchObject({ policyId: approvals.policy.id, connectionId: approvals.connection.id });
     expect(updated?.connectionId).toBe(other.id);
-    expect((await approvals.service.findPolicy(approvals.policy.id))?.connectionId).toBe(other.id);
+    expect(
+      (await inTransaction(approvals, (tx) => approvals.service.within(tx).findPolicy(approvals.policy.id)))
+        ?.connectionId
+    ).toBe(other.id);
     expect(
       (await inTransaction(approvals, (tx) => approvals.service.within(tx).deletePolicy(approvals.policy.id)))?.id
     ).toBe(created.id);
-    expect(await approvals.service.findPolicy(approvals.policy.id)).toBeNull();
+    expect(
+      await inTransaction(approvals, (tx) => approvals.service.within(tx).findPolicy(approvals.policy.id))
+    ).toBeNull();
   });
 
   test("refuses a connection from another org as if it did not exist", async () => {

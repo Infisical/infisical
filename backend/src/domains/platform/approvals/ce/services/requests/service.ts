@@ -2,7 +2,8 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionApprovalRequestActions,
-  ProjectPermissionSub
+  ProjectPermissionSub,
+  TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { isBadRequestError, isForbiddenError } from "@app/lib/errors/guards";
@@ -24,6 +25,7 @@ import {
 } from "../../models/enums";
 import { TPolicyStepRecord } from "../../models/policy-step";
 import { Requester } from "../../models/requester";
+import { TAutoApprovalService } from "../auto-approval/service";
 import {
   TApprovalActor,
   TApprovalGrantSpec,
@@ -35,7 +37,7 @@ import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/appro
 import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
-import { ReviewChecks } from "../helpers/review-checks";
+import { assertCanReviewStep } from "../helpers/review-checks";
 
 const POLICY_CHANGED = "This request's approval policy changed while it was being checked. Submit it again.";
 
@@ -115,7 +117,7 @@ export type TApprovalRequestService = {
   cancelRequest(requestId: string, actor: TApprovalActor): Promise<{ request: TDecoratedRequest }>;
 };
 
-type TPolicyCheck = { policy: ApprovalPolicy; storedAutoApproval?: AutoApprovalConfig; expiresAt?: Date };
+type TPolicyCheck = { policy: ApprovalPolicy; storedAutoApproval: AutoApprovalConfig | null; expiresAt?: Date };
 
 export class ApprovalRequestService implements TApprovalRequestService {
   constructor(
@@ -123,8 +125,42 @@ export class ApprovalRequestService implements TApprovalRequestService {
     private readonly stores: TApprovalsPoolStores,
     private readonly context: ApprovalContext,
     private readonly decorator: RequestDecorator,
-    private readonly reviewChecks: ReviewChecks
+    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">,
+    private readonly autoApprovalService: TAutoApprovalService
   ) {}
+
+  private static requesterOf(input: TPreApproveInput | TCreateRequestFromPolicyInput): Requester {
+    return Requester.create({
+      requesterId: input.requesterUserId ?? null,
+      machineIdentityId: input.machineIdentityId ?? null,
+      requesterName: input.requesterName,
+      requesterEmail: input.requesterEmail
+    });
+  }
+
+  // What a submission that passed its policy check opens, approved or pending.
+  private static fromSubmission(
+    projectId: string,
+    check: TPolicyCheck,
+    input: TCreateRequestInput,
+    actor: TApprovalActor,
+    autoApprovalEvidence: TAutoApprovalEvidence | null
+  ): TCreateRequestFromPolicyInput {
+    return {
+      projectId,
+      organizationId: actor.orgId,
+      policy: check.policy,
+      requestData: input.requestData,
+      justification: input.justification,
+      expiresAt: check.expiresAt,
+      requesterUserId: actor.type === ActorType.IDENTITY ? null : actor.id,
+      machineIdentityId: input.machineIdentityId,
+      requesterName: input.requesterName,
+      requesterEmail: input.requesterEmail,
+      skipApproverNotification: input.skipApproverNotification,
+      autoApprovalEvidence
+    };
+  }
 
   private static openRequest(input: TCreateRequestFromPolicyInput, approved: boolean, now: Date): ApprovalRequest {
     const open = approved
@@ -135,12 +171,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
         projectId: input.projectId,
         organizationId: input.organizationId,
         policy: input.policy,
-        requester: Requester.create({
-          requesterId: input.requesterUserId ?? null,
-          machineIdentityId: input.machineIdentityId ?? null,
-          requesterName: input.requesterName,
-          requesterEmail: input.requesterEmail
-        }),
+        requester: ApprovalRequestService.requesterOf(input),
         payload: input.requestData,
         justification: input.justification,
         expiresAt: input.expiresAt,
@@ -184,12 +215,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
         projectId: input.projectId,
         organizationId: input.organizationId,
         policy: input.policy,
-        requester: Requester.create({
-          requesterId: input.requesterUserId ?? null,
-          machineIdentityId: input.machineIdentityId ?? null,
-          requesterName: input.requesterName,
-          requesterEmail: input.requesterEmail
-        }),
+        requester: ApprovalRequestService.requesterOf(input),
         payload: input.requestData,
         justification: input.justification
       },
@@ -244,7 +270,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     ApprovalContext.assertConstraints(type, matched, input.requestData);
     const policy = ApprovalPolicy.restore(matched);
-    const storedAutoApproval = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
+    const storedAutoApproval = await this.stores.autoApprovalConfigStore.findByPolicyId(policy.id);
 
     await type.assertCanCreateRequest?.({
       reads: this.context.reads,
@@ -266,7 +292,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     input: TCreateRequestInput,
     actor: TApprovalActor
   ): Promise<TAutoApprovalEvidence> {
-    const engine = this.context.autoApproval;
+    const engine = this.autoApprovalService;
     const stored = check.storedAutoApproval!.toJSON();
     const parsedInputs = await engine.parseInputValues({
       stored,
@@ -312,25 +338,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     const claimed = getClaimedAutoApprovalRecords(evidence);
     const now = this.context.now();
     const request = ApprovalRequestService.openRequest(
-      {
-        projectId,
-        organizationId: actor.orgId,
-        policy: {
-          id: policy.id,
-          type: policy.type,
-          scopeType: policy.scopeType,
-          scopeId: policy.scopeId,
-          steps: policy.steps
-        },
-        requestData: input.requestData,
-        justification: input.justification,
-        expiresAt: check.expiresAt,
-        requesterUserId: actor.type === ActorType.IDENTITY ? null : actor.id,
-        machineIdentityId: input.machineIdentityId,
-        requesterName: input.requesterName,
-        requesterEmail: input.requesterEmail,
-        autoApprovalEvidence: evidence
-      },
+      ApprovalRequestService.fromSubmission(projectId, check, input, actor, evidence),
       true,
       now
     );
@@ -343,7 +351,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
     const { approved, grant } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const lockedPolicy = await stores.approvalPolicyStore.findByIdForShare(policy.id);
-      const current = (await stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
+      const current = await stores.autoApprovalConfigStore.findByPolicyId(policy.id);
       const isPolicyUnchanged = lockedPolicy?.isUnchangedSince(policy.updatedAt) ?? false;
       if (!isPolicyUnchanged || !evidence.approvedByRuleId || !current?.hasRule(evidence.approvedByRuleId)) {
         throw new RuleViolationError({ message: POLICY_CHANGED });
@@ -391,7 +399,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
       if (type.assertCanSubmit) {
         await type.assertCanSubmit({ projectId, actor });
       } else {
-        const permission = await this.context.projectPermissionService.getProjectPermission({ actor, projectId });
+        const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
         permission.assert({
           action: ProjectPermissionApprovalRequestActions.Create,
           subject: ProjectPermissionSub.ApprovalRequests
@@ -437,27 +445,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
       skipsApproverNotification: Boolean(input.skipApproverNotification)
     });
 
-    const { policy } = check;
-    const created = await this.createRequestFromPolicy({
-      projectId,
-      organizationId: actor.orgId,
-      policy: {
-        id: policy.id,
-        type: policy.type,
-        scopeType: policy.scopeType,
-        scopeId: policy.scopeId,
-        steps: policy.steps
-      },
-      requestData: input.requestData,
-      justification: input.justification,
-      expiresAt: check.expiresAt,
-      requesterUserId: actor.type === ActorType.IDENTITY ? null : actor.id,
-      machineIdentityId: input.machineIdentityId,
-      requesterName: input.requesterName,
-      requesterEmail: input.requesterEmail,
-      skipApproverNotification: input.skipApproverNotification,
-      autoApprovalEvidence: evidence
-    });
+    const created = await this.createRequestFromPolicy(
+      ApprovalRequestService.fromSubmission(projectId, check, input, actor, evidence)
+    );
 
     return { request: await this.decorator.decorate(created.request, actor) };
   }
@@ -501,7 +491,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     if (type?.canReadScope) {
       return type.canReadScope({ projectId: target.projectId, scopeId: target.scopeId, actor });
     }
-    const permission = await this.context.projectPermissionService.getProjectPermission({
+    const permission = await this.projectPermissionService.getProjectPermission({
       actor,
       projectId: target.projectId
     });
@@ -543,7 +533,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
           throw new PermissionDeniedError({ message: "User has insufficient privileges" });
         }
       } else {
-        const permission = await this.context.projectPermissionService.getProjectPermission({
+        const permission = await this.projectPermissionService.getProjectPermission({
           actor,
           projectId: record.projectId
         });
@@ -561,7 +551,9 @@ export class ApprovalRequestService implements TApprovalRequestService {
     let canReview = false;
     if (record.status === ApprovalRequestStatus.Pending && !request.isExpired(this.context.now()) && currentStep) {
       try {
-        await this.reviewChecks.assertCanReviewStep({
+        await assertCanReviewStep({
+          type,
+          reads: this.context.reads,
           request,
           step: currentStep,
           actor,

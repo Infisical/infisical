@@ -32,6 +32,10 @@ type TContextRow = { conditionId: string; connectionId: string };
 export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
   constructor(private readonly connection: TStoreConnection) {}
 
+  async findByPolicyId(policyId: string, options?: TReadOptions): Promise<AutoApprovalConfig | null> {
+    return (await this.findByPolicyIds([policyId], options)).get(policyId) ?? null;
+  }
+
   async findByPolicyIds(policyIds: string[], options?: TReadOptions): Promise<Map<string, AutoApprovalConfig>> {
     const byPolicyId = new Map<string, AutoApprovalConfig>();
     if (!policyIds.length) return byPolicyId;

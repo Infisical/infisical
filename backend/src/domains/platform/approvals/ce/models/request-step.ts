@@ -118,6 +118,10 @@ export class RequestStep {
     return this.decisions.some((decision) => decision.approverUserId === userId);
   }
 
+  completesWithNextApproval(): boolean {
+    return this.decisions.length + 1 >= this.requiredApprovals;
+  }
+
   // Records an approval and says whether the step now has enough of them.
   recordApproval(userId: string, comment: string | null, now: Date): { completesStep: boolean } {
     if (this.hasDecisionFrom(userId)) {

@@ -71,7 +71,6 @@ export type TDelegatedApprovalService = {
   listDelegatedApprovalOptions(): TDelegatedApprovalListItem[];
   validateConnection(input: TValidateDelegatedApprovalConnectionInput, actor: TActorContext): Promise<unknown>;
   assertPlanAllowsPolicyEdit(type: DelegatedApprovalPolicyType, orgId: string): Promise<void>;
-  findPolicy(policyId: string): Promise<TDelegatedApprovalPolicyRecord | null>;
   findRequest(requestId: string): Promise<TDelegatedApprovalRequestRecord | null>;
   listRequests(requestIds: string[]): Promise<TDelegatedApprovalRequestRecord[]>;
   // Sends a request that failed to reach the delegated approval system again, superseding the event still in the
@@ -185,10 +184,6 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
     );
   }
 
-  async findPolicy(policyId: string) {
-    return (await this.stores.delegatedApprovalPolicyStore.findByPolicyId(policyId))?.toJSON() ?? null;
-  }
-
   async findRequest(requestId: string) {
     return (await this.stores.delegatedApprovalRequestStore.findByRequestId(requestId))?.toJSON() ?? null;
   }
@@ -285,7 +280,7 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
     if (!approvalPolicy) {
       throw new EntityNotFoundError({ message: `Approval policy with ID '${policyId}' not found` });
     }
-    const { type: policyType, organizationId } = approvalPolicy.toJSON();
+    const { type: policyType, organizationId } = approvalPolicy;
     assertPolicyTypeSupportsDelegatedApproval(policyType);
 
     const appConnection = await this.connectionAccessService.within(tx).findById(connectionId);

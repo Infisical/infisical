@@ -15,7 +15,6 @@ import {
   ApprovalRequestStatus,
   ReviewOutcomeKind
 } from "../../models/enums";
-import { RequestStep } from "../../models/request-step";
 import {
   TApprovalActor,
   TApprovalGrantSpec,
@@ -26,7 +25,7 @@ import {
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
-import { ReviewChecks } from "../helpers/review-checks";
+import { assertCanReviewStep } from "../helpers/review-checks";
 import { CompletedConcurrentlyError } from "./completed-concurrently-error";
 
 export type TApproveRequestInput = { comment?: string; bypassReason?: string };
@@ -59,13 +58,10 @@ const EXPIRED = "Request has expired";
 // undefined: not prepared, because this approval should leave the request pending. null: the type issues no grant.
 const prepareGrantIfCompleting = async (
   type: TApprovalType,
-  request: ApprovalRequest,
-  currentStep: RequestStep
+  request: ApprovalRequest
 ): Promise<TApprovalGrantSpec | null | undefined> => {
   if (!type.prepareGrant) return null;
-  const isLastStep = !request.steps.some((step) => step.stepNumber > currentStep.stepNumber);
-  const completesStep = currentStep.approvals.length + 1 >= currentStep.requiredApprovals;
-  if (!isLastStep || !completesStep) return undefined;
+  if (!request.completesWithNextApproval()) return undefined;
   return type.prepareGrant(request.toJSON(), null);
 };
 
@@ -74,8 +70,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     private readonly transactionRunner: TTransactionRunner<TApprovalsStores>,
     private readonly stores: TApprovalsPoolStores,
     private readonly context: ApprovalContext,
-    private readonly decorator: RequestDecorator,
-    private readonly reviewChecks: ReviewChecks
+    private readonly decorator: RequestDecorator
   ) {}
 
   async approveRequest(
@@ -158,7 +153,9 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       throw new PermissionDeniedError({ message: selfApprovalMessage });
     }
 
-    await this.reviewChecks.assertCanReviewStep({
+    await assertCanReviewStep({
+      type: this.context.findType(policyType),
+      reads: this.context.reads,
       request,
       step: currentStep,
       actor,
@@ -173,14 +170,12 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     const type = this.context.type(policyType);
     // The grant is read before the transaction, and only when this approval should complete the request, so a type's
     // refusal to grant never blocks an approval that leaves the request pending.
-    const grantSpec = await prepareGrantIfCompleting(type, request, currentStep);
+    const grantSpec = await prepareGrantIfCompleting(type, request);
 
     const { approved, outcome, grant } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
-      locked.assertPending();
-      // The request can expire while this decision waits for the lock or a connection.
-      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
+      locked.assertDecidable(this.context.now());
 
       const reviewOutcome = locked.approve(await this.identityWithin(tx, actor), comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
@@ -248,7 +243,9 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
 
     if (!isSelfRejection) {
       const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
-      await this.reviewChecks.assertCanReviewStep({
+      await assertCanReviewStep({
+        type: this.context.findType(policyType),
+        reads: this.context.reads,
         request,
         step: currentStep,
         actor,
@@ -260,9 +257,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     const rejected = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
-      locked.assertPending();
-      // The request can expire while this decision waits for the lock or a connection.
-      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
+      locked.assertDecidable(this.context.now());
 
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
@@ -352,8 +347,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     const { approved, grant } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(request.id);
       if (!locked) throw new PermissionDeniedError({ message: "Request not found" });
-      locked.assertPending();
-      if (locked.isExpired(this.context.now())) throw new RuleViolationError({ message: EXPIRED });
+      locked.assertDecidable(this.context.now());
 
       locked.bypass(actor.id, this.context.now());
       const saved = await stores.approvalRequestStore.save(locked);

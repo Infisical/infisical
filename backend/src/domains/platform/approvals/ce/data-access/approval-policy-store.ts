@@ -1,8 +1,11 @@
 import { Knex } from "knex";
 
 import { TableName, TApprovalPolicies, TApprovalPoliciesInsert } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
 import { groupBy } from "@app/lib/fn";
 
 import { ApprovalPolicy, TPolicyEnvelope } from "../models/approval-policy";
@@ -24,6 +27,9 @@ const S = TableName.ApprovalPolicySteps;
 const SA = TableName.ApprovalPolicyStepApprovers;
 const B = TableName.ApprovalPolicyBypassers;
 const R = TableName.ApprovalPolicyAutoApprovalRules;
+
+// One PAM access policy per folder (20260928120000_approval-policies-unique-pam-folder-scope).
+const ONE_POLICY_PER_SCOPE_INDEX = "approval_policies_pam_access_scope_unique";
 
 type TStepRow = {
   id: string;
@@ -239,7 +245,7 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
       const knex = this.connection.reader(options);
       const rows = (await knex(P)
         .where({ type: filter.type, scopeType: filter.scopeType })
-        .whereIn("scopeId", filter.scopeIds)) as TApprovalPolicies[];
+        .where(inList(knex, `${P}.scopeId`, filter.scopeIds, "uuid"))) as TApprovalPolicies[];
       return await withRelations(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "List approval policies in scopes" });
@@ -250,7 +256,7 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
     if (!ids.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const rows = (await knex(P).whereIn("id", ids)) as TApprovalPolicies[];
+      const rows = (await knex(P).where(inList(knex, `${P}.id`, ids, "uuid"))) as TApprovalPolicies[];
       return await withRelations(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "List approval policies by ids" });
@@ -271,7 +277,7 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
         });
       }
       const [result] = (await query.count(`${P}.id as count`)) as unknown as [{ count: string }];
-      return Number(result.count);
+      return toCount(result.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count approval policies in projects" });
     }
@@ -293,7 +299,7 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
       const rows = (await knex(P)
         .where(`${P}.type`, filter.type)
         .where(`${P}.scopeType`, filter.scopeType)
-        .whereIn(`${P}.scopeId`, filter.scopeIds)
+        .where(inList(knex, `${P}.scopeId`, filter.scopeIds, "uuid"))
         .where((qb) => {
           void qb.whereExists(hasApprover).orWhereExists((sub) => {
             void sub.select(knex.raw("1")).from(R).whereRaw("??.?? = ??.??", [R, "policyId", P, "id"]);
@@ -384,6 +390,12 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
       await writeBypassers(knex, record.id, record.bypassers);
       return toModel(row, record.steps, record.bypassers);
     } catch (error) {
+      if (hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, ONE_POLICY_PER_SCOPE_INDEX)) {
+        throw new RuleViolationError({
+          message: "An approval policy already governs this scope. Update it instead of creating another.",
+          cause: error
+        });
+      }
       throw new DatabaseError({ error, name: "Create approval policy" });
     }
   }

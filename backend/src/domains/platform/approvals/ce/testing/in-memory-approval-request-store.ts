@@ -2,7 +2,13 @@ import { StateConflictError } from "@app/domains/lib/errors";
 
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
 import { ApprovalRequestStatus, ApprovalReviewMode } from "../models/enums";
-import { TApprovalRequestStore, TLinkedRecord, TRequesterFilter, TRequestFilter } from "../services/dependencies";
+import {
+  TApprovalRequestStore,
+  TLinkedRecord,
+  TPendingRequestSelector,
+  TRequesterFilter,
+  TRequestFilter
+} from "../services/dependencies";
 import { clone, InMemoryApprovalsState } from "./in-memory-approvals-state";
 
 type TStoredRequest = TApprovalRequestRecord & { seq: number };
@@ -174,19 +180,17 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
   }
 
   async closePending(
-    filter: { ids?: string[]; policyId?: string; type?: string; scopeType?: string; scopeId?: string },
+    filter: TPendingRequestSelector,
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ) {
-    if (filter.ids && !filter.ids.length) return [];
-    const closing = this.select(
-      (request) =>
-        request.status === ApprovalRequestStatus.Pending &&
-        (!filter.ids || filter.ids.includes(request.id)) &&
-        (!filter.policyId || request.policyId === filter.policyId) &&
-        (!filter.type || request.type === filter.type) &&
-        (!filter.scopeType || request.scopeType === filter.scopeType) &&
-        (!filter.scopeId || request.scopeId === filter.scopeId)
-    );
+    const selects = (request: TStoredRequest) => {
+      if ("ids" in filter) return filter.ids.includes(request.id);
+      if ("policyId" in filter) return request.policyId === filter.policyId;
+      return (
+        request.type === filter.type && request.scopeType === filter.scopeType && request.scopeId === filter.scopeId
+      );
+    };
+    const closing = this.select((request) => request.status === ApprovalRequestStatus.Pending && selects(request));
     return this.close(closing, status);
   }
 

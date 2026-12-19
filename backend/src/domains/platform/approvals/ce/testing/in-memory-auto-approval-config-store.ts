@@ -18,6 +18,10 @@ export class InMemoryAutoApprovalConfigStore implements TAutoApprovalConfigStore
     return this.state.rows.autoApprovalConfigs;
   }
 
+  async findByPolicyId(policyId: string) {
+    return (await this.findByPolicyIds([policyId])).get(policyId) ?? null;
+  }
+
   async findByPolicyIds(policyIds: string[]) {
     const byPolicyId = new Map<string, AutoApprovalConfig>();
     policyIds.forEach((policyId) => {

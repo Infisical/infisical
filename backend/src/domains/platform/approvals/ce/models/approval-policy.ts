@@ -53,6 +53,18 @@ const CURRENT_ENVELOPE_VERSION = 1;
 
 export type TPolicyChanges = { row: boolean; steps: boolean; bypassers: boolean };
 
+// What an edit sets. A field left out keeps its stored value.
+export type TPolicyEdit = {
+  name?: string;
+  maxRequestTtl?: string | null;
+  conditions?: unknown;
+  constraints?: unknown;
+  bypassForMachineIdentities?: boolean;
+  enforcementLevel?: EnforcementLevel;
+  steps?: TPolicyStepRecord[];
+  bypassers?: TApproverRecord[];
+};
+
 // The rules a scope's requests of one type must pass: ordered approval steps, who may bypass them, and how long
 // an approval may last. Stored across approval_policies, its steps, step approvers and bypassers.
 export class ApprovalPolicy {
@@ -245,6 +257,19 @@ export class ApprovalPolicy {
   // Whether the identity is on the bypass list itself, whatever the enforcement level.
   namesBypasser(identity: ApproverIdentity): boolean {
     return identity.isNamedIn(this.bypassers);
+  }
+
+  edit(changes: TPolicyEdit): void {
+    if (changes.name !== undefined) this.rename(changes.name);
+    if (changes.maxRequestTtl !== undefined) this.changeMaxRequestTtl(changes.maxRequestTtl);
+    if (changes.conditions !== undefined) this.changeConditions(changes.conditions);
+    if (changes.constraints !== undefined) this.changeConstraints(changes.constraints);
+    if (changes.bypassForMachineIdentities !== undefined) {
+      this.changeMachineIdentityBypass(changes.bypassForMachineIdentities);
+    }
+    if (changes.enforcementLevel !== undefined) this.changeEnforcement(changes.enforcementLevel);
+    if (changes.steps !== undefined) this.changeSteps(changes.steps);
+    if (changes.bypassers !== undefined) this.changeBypassers(changes.bypassers);
   }
 
   pendingChanges(): TPolicyChanges {

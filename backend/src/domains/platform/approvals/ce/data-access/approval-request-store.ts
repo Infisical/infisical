@@ -21,7 +21,13 @@ import {
   ApprovalReviewMode
 } from "../models/enums";
 import { TRequestStepRecord } from "../models/request-step";
-import { TApprovalRequestStore, TLinkedRecord, TRequesterFilter, TRequestFilter } from "../services/dependencies";
+import {
+  TApprovalRequestStore,
+  TLinkedRecord,
+  TPendingRequestSelector,
+  TRequesterFilter,
+  TRequestFilter
+} from "../services/dependencies";
 
 const Q = TableName.ApprovalRequests;
 const S = TableName.ApprovalRequestSteps;
@@ -213,7 +219,7 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
     if (!ids.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const rows = (await knex(Q).whereIn("id", ids)) as TApprovalRequests[];
+      const rows = (await knex(Q).where(inList(knex, `${Q}.id`, ids, "uuid"))) as TApprovalRequests[];
       return await withSteps(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "List approval requests by ids" });
@@ -379,18 +385,16 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
   }
 
   async closePending(
-    filter: { ids?: string[]; policyId?: string; type?: string; scopeType?: string; scopeId?: string },
+    filter: TPendingRequestSelector,
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ): Promise<ApprovalRequest[]> {
-    if (filter.ids && !filter.ids.length) return [];
+    if ("ids" in filter && !filter.ids.length) return [];
     try {
       const knex = this.connection.writer();
       const query = knex(Q).where({ status: ApprovalRequestStatus.Pending });
-      if (filter.ids) void query.whereIn("id", filter.ids);
-      if (filter.policyId) void query.where({ policyId: filter.policyId });
-      if (filter.type) void query.where({ type: filter.type });
-      if (filter.scopeType) void query.where({ scopeType: filter.scopeType });
-      if (filter.scopeId) void query.where({ scopeId: filter.scopeId });
+      if ("ids" in filter) void query.where(inList(knex, `${Q}.id`, filter.ids, "uuid"));
+      else if ("policyId" in filter) void query.where({ policyId: filter.policyId });
+      else void query.where({ type: filter.type, scopeType: filter.scopeType, scopeId: filter.scopeId });
       const rows = (await query.update({ status }).returning("*")) as TApprovalRequests[];
       return await withSteps(knex, rows);
     } catch (error) {

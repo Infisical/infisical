@@ -7,7 +7,8 @@ import {
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionApprovalRequestGrantActions,
-  ProjectPermissionSub
+  ProjectPermissionSub,
+  TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
@@ -64,7 +65,8 @@ export class ApprovalGrantService implements TApprovalGrantService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TApprovalsStores>,
     private readonly stores: TApprovalsPoolStores,
-    private readonly context: ApprovalContext
+    private readonly context: ApprovalContext,
+    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">
   ) {}
 
   // An active grant past its expiry reads as expired before the cleanup job marks it.
@@ -73,7 +75,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
   }
 
   private async assertCanReadProjectGrants(projectId: string, actor: TApprovalActor): Promise<void> {
-    const permission = await this.context.projectPermissionService.getProjectPermission({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionApprovalRequestGrantActions.Read,
       subject: ProjectPermissionSub.ApprovalRequestGrants
@@ -251,7 +253,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
     requestScopeId: string | null,
     actor: TApprovalActor
   ): Promise<void> {
-    const permission = await this.context.projectPermissionService.getProjectPermission({
+    const permission = await this.projectPermissionService.getProjectPermission({
       actor,
       projectId: grant.projectId
     });

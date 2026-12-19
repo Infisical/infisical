@@ -54,7 +54,7 @@ const setupDelivered = async ({ callbackAttempts = 0 } = {}) => {
   ]);
   for (let attempt = 0; attempt < callbackAttempts; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop -- one count per attempt
-    await approvals.stores.delegatedApprovalRequestStore.countCallbackAttempt(approvals.delegatedRequest.id);
+    await approvals.stores.delegatedApprovalRequestStore.incrementCallbackAttempts(approvals.delegatedRequest.id);
   }
   const {
     input: {
@@ -195,7 +195,7 @@ describe("DelegatedApprovalCallbackService.handleCallback", () => {
     const approvals = await setupDelivered();
     const lock = vi.spyOn(InMemoryApprovalRequestStore.prototype, "findByIdForUpdate");
     const claim = vi.spyOn(InMemoryDelegatedApprovalRequestStore.prototype, "claimDecisionRead");
-    const count = vi.spyOn(InMemoryDelegatedApprovalRequestStore.prototype, "countCallbackAttempt");
+    const count = vi.spyOn(InMemoryDelegatedApprovalRequestStore.prototype, "incrementCallbackAttempts");
 
     // Action
     await approvals.service.handleCallback(approvals.callback());

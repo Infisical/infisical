@@ -1,5 +1,5 @@
 import { TableName, TApprovalRequestGrants, TApprovalRequestGrantsInsert } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
@@ -98,9 +98,10 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
   async listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<ApprovalGrant[]> {
     if (!requestIds.length) return [];
     try {
-      const rows = (await this.connection
-        .reader(options)(G)
-        .whereIn("requestId", requestIds)) as TApprovalRequestGrants[];
+      const knex = this.connection.reader(options);
+      const rows = (await knex(G).where(
+        inList(knex, `${G}.requestId`, requestIds, "uuid")
+      )) as TApprovalRequestGrants[];
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "List approval grants by request ids" });

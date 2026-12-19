@@ -1,6 +1,7 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
@@ -18,7 +19,7 @@ import {
   ApproverType,
   PolicyManagementAction
 } from "../../models/enums";
-import { TAutoApprovalInputDetails } from "../auto-approval/service";
+import { TAutoApprovalInputDetails, TAutoApprovalService } from "../auto-approval/service";
 import { TApprovalActor, TApprovalApprover, TApprovalRequestView, TApprovalType } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 
@@ -130,7 +131,9 @@ const granteeOf = (actor: TApprovalSubjectActor) => ({
 export class ApprovalAccessService implements TApprovalAccessService {
   constructor(
     private readonly stores: TApprovalsPoolStores,
-    private readonly context: ApprovalContext
+    private readonly context: ApprovalContext,
+    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">,
+    private readonly autoApprovalService: TAutoApprovalService
   ) {}
 
   private async matchingGrants(
@@ -149,7 +152,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
 
   // Whether the policy's auto-approval rules apply to this request, and the inputs its form asks for.
   private async autoApprovalRequestState(type: TApprovalType, projectId: string, policyId: string, data: unknown) {
-    const stored = (await this.stores.autoApprovalConfigStore.findByPolicyIds([policyId])).get(policyId);
+    const stored = await this.stores.autoApprovalConfigStore.findByPolicyId(policyId);
     if (!stored?.hasRules) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };
 
     const allowed = (await type.allowsAutoApproval?.({ projectId, requestData: data })) ?? true;
@@ -158,7 +161,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
     const record = stored.toJSON();
     return {
       applies: true,
-      inputs: record.inputs.length ? await this.context.autoApproval.getInputDetails(record) : []
+      inputs: record.inputs.length ? await this.autoApprovalService.getInputDetails(record) : []
     };
   }
 
@@ -191,7 +194,7 @@ export class ApprovalAccessService implements TApprovalAccessService {
     { projectId, inputs }: { projectId: string; inputs: unknown },
     actor: TApprovalActor
   ) {
-    await this.context.projectPermissionService.getProjectPermission({ actor, projectId });
+    await this.projectPermissionService.getProjectPermission({ actor, projectId });
 
     const type = this.context.type(policyType);
     const policy = await type.matchPolicy(this.context.reads, projectId, inputs);

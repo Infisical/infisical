@@ -1,6 +1,8 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
+
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { TApproverRecord } from "../models/approver";
-import { ApproverType } from "../models/enums";
+import { ApprovalPolicyType, ApproverType } from "../models/enums";
 import {
   TApprovalPolicyStore,
   TApproverLookup,
@@ -164,6 +166,18 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
 
   async create(policy: ApprovalPolicy) {
     if (this.rows.has(policy.id)) throw new Error(`Approval policy ${policy.id} already exists`);
+    const record = policy.toJSON();
+    const scopeTaken =
+      record.type === ApprovalPolicyType.PamAccess &&
+      record.scopeId !== null &&
+      [...this.rows.values()].some(
+        (row) => row.type === record.type && row.scopeType === record.scopeType && row.scopeId === record.scopeId
+      );
+    if (scopeTaken) {
+      throw new RuleViolationError({
+        message: "An approval policy already governs this scope. Update it instead of creating another."
+      });
+    }
     this.rows.set(policy.id, clone(policy.toJSON()));
     return this.read(policy.id) as ApprovalPolicy;
   }

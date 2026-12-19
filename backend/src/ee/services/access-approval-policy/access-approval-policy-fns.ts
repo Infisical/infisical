@@ -1,10 +1,10 @@
 import { Knex } from "knex";
 
-import { TApprovalPolicyTransaction } from "@app/domains/platform/approvals/ce/module";
+import { PolicyStep } from "@app/domains/platform/approvals/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { approverKey, assertStepsCanComplete } from "@app/services/approval-policy/approval-policy-fns";
+import { approverKey } from "@app/services/approval-policy/approval-policy-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 type TApprovalPolicyMembershipVerifierFactoryDep = {
@@ -64,19 +64,6 @@ export const approvalPolicyMembershipVerifierFactory = ({
   return { verifyProjectSubjectsMembership };
 };
 
-type TSecretAccessApprovalGlobalPolicyExistsDep = {
-  // The policy service itself reads the replica; its within(tx) form reads the caller's transaction.
-  approvalPolicies: Pick<TApprovalPolicyTransaction, "findSecretAccessPolicyForPath">;
-};
-
-export const secretAccessApprovalGlobalPolicyExists = async (
-  { envIds, secretPath, excludePolicyId }: { envIds: string[]; secretPath: string; excludePolicyId?: string },
-  { approvalPolicies }: TSecretAccessApprovalGlobalPolicyExistsDep
-) => {
-  const policy = await approvalPolicies.findSecretAccessPolicyForPath({ envIds, secretPath, excludePolicyId });
-  return policy?.envId;
-};
-
 // Reads report `approvals` as the first step's requirement, so that step falls back to it when it has no
 // approvalsRequired entry; otherwise a caller that only sets `approvals` would read back a different value.
 export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id: string; sequence: number }>(
@@ -102,6 +89,6 @@ export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id:
 
       return { requiredApprovals, approvers: stepApprovers };
     });
-  assertStepsCanComplete(steps);
+  PolicyStep.assertCanComplete(steps);
   return steps;
 };

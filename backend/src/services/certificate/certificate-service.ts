@@ -13,6 +13,8 @@ import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/li
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  PolicyStep,
+  StepShortfallKind,
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TApprovalReads,
@@ -49,12 +51,7 @@ import { ms } from "@app/lib/ms";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  formatApproverCount,
-  getStepShortfall,
-  isApprovalRequestExpired,
-  StepShortfallKind
-} from "@app/services/approval-policy/approval-policy-fns";
+import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import {
   getApprovalRequestAuditLabel,
   getApprovalRequestSubjectMetadata
@@ -809,7 +806,7 @@ export const certificateServiceFactory = ({
     const certificateName = getCertificateDisplayName(cert);
 
     policy.steps.forEach((step, index) => {
-      const shortfall = getStepShortfall(step);
+      const shortfall = PolicyStep.shortfall(step);
       if (shortfall?.kind === StepShortfallKind.NoApprovers) {
         throw new BadRequestError({
           message: `${label} approval policy '${policy.name}' has no approvers who can approve on step ${index + 1}, so nobody could approve this request. Ask an Application Admin to add approvers with an Admin or Operator role to the policy.`
@@ -817,7 +814,7 @@ export const certificateServiceFactory = ({
       }
       if (shortfall?.kind === StepShortfallKind.TooFewApprovers) {
         throw new BadRequestError({
-          message: `${label} approval policy '${policy.name}' requires ${shortfall.requiredApprovals} approvals on step ${index + 1} but has only ${formatApproverCount(shortfall.approverCount)} who can approve, so this request could never be approved. Ask an Application Admin to add approvers or lower the step's required approvals.`
+          message: `${label} approval policy '${policy.name}' requires ${shortfall.requiredApprovals} approvals on step ${index + 1} but has only ${PolicyStep.formatApproverCount(shortfall.approverCount)} who can approve, so this request could never be approved. Ask an Application Admin to add approvers or lower the step's required approvals.`
         });
       }
     });

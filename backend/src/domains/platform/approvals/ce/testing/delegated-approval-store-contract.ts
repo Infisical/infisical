@@ -230,9 +230,9 @@ export const describeDelegatedApprovalStoreContract = (
       const harness = await setup();
       const { request } = await newRequest(harness);
 
-      expect((await harness.requests.countCallbackAttempt(request.id))?.callbackAttempts).toBe(1);
-      expect((await harness.requests.countCallbackAttempt(request.id))?.callbackAttempts).toBe(2);
-      expect(await harness.requests.countCallbackAttempt(randomUUID())).toBeNull();
+      expect((await harness.requests.incrementCallbackAttempts(request.id))?.callbackAttempts).toBe(1);
+      expect((await harness.requests.incrementCallbackAttempts(request.id))?.callbackAttempts).toBe(2);
+      expect(await harness.requests.incrementCallbackAttempts(randomUUID())).toBeNull();
     });
 
     test("decides or fails only a request awaiting a decision", async () => {

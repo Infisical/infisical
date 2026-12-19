@@ -1,7 +1,7 @@
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction } from "@app/domains/lib/transactions";
 import type {
   TGroupMemberService,
   TGroupService,
@@ -25,45 +25,24 @@ import {
   ApproverType,
   PolicyManagementAction
 } from "../../models/enums";
-import { TAutoApprovalService } from "../auto-approval/service";
 import {
   TApprovalActor,
   TApprovalApprover,
-  TApprovalGrantStore,
-  TApprovalPolicyStore,
   TApprovalPolicyView,
   TApprovalReads,
-  TApprovalRequestStore,
   TApprovalRequestView,
-  TApprovalsLegacyPorts,
-  TApprovalSlackMessageStore,
   TApprovalsStores,
-  TApprovalType,
-  TAutoApprovalConfigStore,
-  TDelegatedApprovalPolicyStore,
-  TDelegatedApprovalRequestStore,
-  TPolicySecretEnvironmentStore
+  TApprovalType
 } from "../dependencies";
 import type { TApprovalNotificationService } from "../notifications/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
-export type TApprovalsPoolStores = {
-  approvalPolicyStore: TApprovalPolicyStore;
-  approvalRequestStore: TApprovalRequestStore;
-  approvalGrantStore: TApprovalGrantStore;
-  autoApprovalConfigStore: TAutoApprovalConfigStore;
-  delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
-  delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
-  approvalSlackMessageStore: TApprovalSlackMessageStore;
-  policySecretEnvironmentStore: TPolicySecretEnvironmentStore;
-};
+// Outside a transaction: the replica, unless a read passes ReadFrom.Primary. Locks need a transaction.
+export type TApprovalsPoolStores = Omit<TApprovalsStores, "locks">;
 
-export type TApprovalsServiceDeps = {
-  transactionRunner: TTransactionRunner<TApprovalsStores>;
-  // Outside a transaction: the replica, unless a read passes ReadFrom.Primary.
+export type TApprovalContextDeps = {
   stores: TApprovalsPoolStores;
   registry: TApprovalTypeRegistry;
-  legacyPorts: { get(): TApprovalsLegacyPorts };
   eventEmitterService: TEventEmitterService;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
@@ -71,7 +50,6 @@ export type TApprovalsServiceDeps = {
   groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">;
   membershipService: Pick<TMembershipService, "listMembers" | "within">;
   userService: Pick<TUserService, "listUsersByIds">;
-  autoApprovalService: TAutoApprovalService;
   notificationService: TApprovalNotificationService;
   now: () => Date;
 };
@@ -85,7 +63,7 @@ export type TResolvedScope = { projectId: string; scopeType: string | null; scop
 export class ApprovalContext {
   readonly reads: TApprovalReads;
 
-  constructor(private readonly deps: Omit<TApprovalsServiceDeps, "transactionRunner">) {
+  constructor(private readonly deps: TApprovalContextDeps) {
     const { stores } = deps;
     this.reads = {
       listPolicies: async (filter, options) =>
@@ -335,10 +313,6 @@ export class ApprovalContext {
     });
   }
 
-  get autoApproval(): TAutoApprovalService {
-    return this.deps.autoApprovalService;
-  }
-
   async listUserNames(userIds: string[]): Promise<Map<string, string>> {
     const users = userIds.length ? await this.deps.userService.listUsersByIds(userIds) : [];
     return new Map(
@@ -364,9 +338,5 @@ export class ApprovalContext {
     if (!groupIds.length) return new Map();
     const members = await this.deps.groupMemberService.listUserIdsByGroupIds(groupIds);
     return new Map(groupIds.map((groupId) => [groupId, members.get(groupId)?.length ?? 0]));
-  }
-
-  get projectPermissionService(): Pick<TProjectPermissionService, "getProjectPermission"> {
-    return this.deps.projectPermissionService;
   }
 }

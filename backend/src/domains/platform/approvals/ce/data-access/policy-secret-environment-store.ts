@@ -1,5 +1,5 @@
 import { TableName, TApprovalPolicySecretEnvironments } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { ApprovalPolicyType } from "../models/enums";
@@ -108,7 +108,7 @@ export class PolicySecretEnvironmentStore implements TPolicySecretEnvironmentSto
         .groupBy("envId")
         .select("envId")
         .countDistinct({ count: "policyId" })) as { envId: string; count: string | number }[];
-      return Object.fromEntries(rows.map((row) => [row.envId, Number(row.count)]));
+      return Object.fromEntries(rows.map((row) => [row.envId, toCount(row.count)]));
     } catch (error) {
       throw new DatabaseError({ error, name: "Count approval policies by environment" });
     }

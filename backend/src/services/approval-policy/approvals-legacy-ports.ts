@@ -18,10 +18,7 @@ export const buildApprovalsLegacyPorts = ({
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;
 }): TApprovalsLegacyPorts => ({
-  aiJudge: {
-    getOrgAiModel: (orgId) => aiService.getOrgAiModel(orgId),
-    runJudge: (args) => aiService.runJudge(args)
-  },
+  aiJudge: aiService,
   devicePostureJudge: (policy, facts) =>
     evaluateDevicePosture(
       policy as Parameters<typeof evaluateDevicePosture>[0],

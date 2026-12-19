@@ -1,5 +1,5 @@
 import { TableName, TDelegatedApprovalRequests } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -78,9 +78,10 @@ export class DelegatedApprovalRequestStore implements TDelegatedApprovalRequestS
   async listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<DelegatedApprovalRequest[]> {
     if (!requestIds.length) return [];
     try {
-      const rows = (await this.connection
-        .reader(options)(D)
-        .whereIn("requestId", requestIds)) as TDelegatedApprovalRequests[];
+      const knex = this.connection.reader(options);
+      const rows = (await knex(D).where(
+        inList(knex, `${D}.requestId`, requestIds, "uuid")
+      )) as TDelegatedApprovalRequests[];
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "List delegated approval requests by request ids" });
@@ -199,7 +200,7 @@ export class DelegatedApprovalRequestStore implements TDelegatedApprovalRequestS
     }
   }
 
-  async countCallbackAttempt(id: string): Promise<DelegatedApprovalRequest | null> {
+  async incrementCallbackAttempts(id: string): Promise<DelegatedApprovalRequest | null> {
     try {
       const [row] = (await this.connection
         .writer()(D)
