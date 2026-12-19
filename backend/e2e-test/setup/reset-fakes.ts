@@ -1,8 +1,8 @@
-import { auditLogStreamOutboxTuning } from "e2e-test/fakes/audit-log-stream-outbox-constants";
 import { fakeAwsConnection } from "e2e-test/fakes/aws-client";
 import { fakeIamUserSecret } from "e2e-test/fakes/aws-iam-user-secret-rotation-fns";
 import { fakeDefaultStorage } from "e2e-test/fakes/object-storage-default-fns";
 import { fakeS3Bucket } from "e2e-test/fakes/s3";
+import { streamDeliveryLimits } from "e2e-test/fakes/stream-delivery-limits";
 
 // The fakes are module singletons shared with the server booted in this same process, and the
 // suite runs in a single fork with fileParallelism disabled. So a spec that seeds a
@@ -19,5 +19,5 @@ beforeAll(() => {
   fakeS3Bucket.reset();
   fakeDefaultStorage.reset();
   fakeIamUserSecret.reset();
-  auditLogStreamOutboxTuning.reset();
+  streamDeliveryLimits.reset();
 });

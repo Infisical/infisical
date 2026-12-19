@@ -1,4 +1,5 @@
 import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
+import { MAX_ATTEMPTS } from "./stream-delivery-limits";
 
 // Frozen: the outbox table's status CHECK allows exactly these. A dropped delivery is deleted, not stored.
 export enum StreamDeliveryStatus {
@@ -33,9 +34,6 @@ const sizeOf = (payload: TStreamEventPayload) => Buffer.byteLength(JSON.stringif
 
 // One event queued for one stream. No create(): the store inserts rows and a claim restores them.
 export class StreamDelivery {
-  // A delivery that fails this many times is dropped: there is no dead letter queue.
-  static readonly MAX_ATTEMPTS = 5;
-
   // The statuses a claim picks up once nextRetryAt has passed.
   static readonly DUE_STATUSES = [StreamDeliveryStatus.Pending, StreamDeliveryStatus.Retry];
 
@@ -152,7 +150,7 @@ export class StreamDelivery {
   }
 
   private fail(error: string, retryImmediately: boolean): void {
-    const isFinalAttempt = this.attemptsMade + 1 >= StreamDelivery.MAX_ATTEMPTS;
+    const isFinalAttempt = this.attemptsMade + 1 >= MAX_ATTEMPTS;
     this.attemptsMade += 1;
     this.error = error;
     this.retryImmediately = retryImmediately;

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { StreamDelivery, StreamDeliveryOutcome, TLogStreamBatchLimit } from "./stream-delivery";
+import { MAX_ATTEMPTS } from "./stream-delivery-limits";
 
 // padBytes drives the byte cap deterministically.
 const delivery = (index: number, { padBytes = 0, attempts = 0 }: { padBytes?: number; attempts?: number } = {}) =>
@@ -152,7 +153,7 @@ describe("StreamDelivery.recordFailedAttempt", () => {
 
   test("should drop a delivery on its final attempt", () => {
     // Setup
-    const failed = delivery(1, { attempts: StreamDelivery.MAX_ATTEMPTS - 1 });
+    const failed = delivery(1, { attempts: MAX_ATTEMPTS - 1 });
 
     // Action
     failed.recordFailedAttempt("upstream failure");
@@ -192,7 +193,7 @@ describe("StreamDelivery.expireClaim", () => {
 
   test("should drop a stale claim that used its last attempt, with the message the alert shows", () => {
     // Setup
-    const stale = delivery(1, { attempts: StreamDelivery.MAX_ATTEMPTS - 1 });
+    const stale = delivery(1, { attempts: MAX_ATTEMPTS - 1 });
 
     // Action
     stale.expireClaim();

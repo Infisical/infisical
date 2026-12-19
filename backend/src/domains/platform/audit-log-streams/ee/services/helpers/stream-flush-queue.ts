@@ -3,6 +3,7 @@ import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
 import type { TStreamFlushJob } from "../../../ce/services/dependencies";
+import { FLUSH_DEBOUNCE_MS } from "../../models/stream-delivery-limits";
 import type { TStreamFlushDebounceCache } from "../dependencies";
 
 // Don't rename: old pods share this queue during a rolling deploy. Cast, not imported, because the queue module
@@ -11,9 +12,6 @@ export const StreamDeliveryQueues = {
   flush: "audit-log-stream-outbox" as QueueName.AuditLogStreamOutbox,
   flushJob: "audit-log-stream-flush" as QueueJobs.AuditLogStreamFlush
 };
-
-// The first writer for a stream enqueues a flush delayed by this window; writers within it are covered by that job.
-const FLUSH_DEBOUNCE_MS = 5_000;
 
 export class StreamFlushQueue {
   constructor(
