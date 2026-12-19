@@ -101,6 +101,7 @@ export type {
   TOwnGroupsQuery
 } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
+export { PrivilegeGrantsDeletedEvent } from "./services/helpers/privilege-events";
 export type {
   TCreateRoleInput,
   TResolvedRole,
@@ -160,7 +161,11 @@ export class AccessControlModule {
       transactionRunner,
       eventEmitterService
     );
-    this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
+    this.privilegeService = new PrivilegeService(
+      new PrivilegeStore(connection),
+      transactionRunner,
+      eventEmitterService
+    );
     this.membershipService = new MembershipService(
       membershipStore,
       grantStore,

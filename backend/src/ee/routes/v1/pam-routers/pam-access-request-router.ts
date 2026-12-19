@@ -1,6 +1,11 @@
 import z from "zod";
 
 import { ApprovalRequestsSchema } from "@app/db/schemas";
+import {
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/domains/platform/approvals/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
 import { MaxAccessDurationSecondsResponseSchema } from "@app/ee/services/pam/pam-policies";
@@ -14,11 +19,6 @@ import {
   ApprovalPolicyType,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  AutoApprovalInputDetailsSchema,
-  AutoApprovalInputValuesSchema,
-  AutoApprovalOutcomeSchema
-} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -156,9 +156,10 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       }
 
       if (result.request.autoApprovedAt) {
-        const autoApprovedEvent = await server.services.approvalPolicy.buildAuditEvent({
+        const autoApprovedEvent = await server.services.approvals.approvalAccessService.buildAuditEvent({
           action: ApprovalAuditAction.RequestAutoApproved,
           request: result.request,
+          grantId: result.grantId,
           actorId: req.actor.id
         });
         if (autoApprovedEvent) {

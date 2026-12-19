@@ -1,14 +1,24 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  ApprovalNotificationEvent,
+  ApprovalPolicyType,
+  TApprovalPolicyView,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
+import {
+  buildSecretAccessRequestEvent,
+  SecretAccessRequestEvent
+} from "@app/ee/services/access-approval-request/access-approval-request-events";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "../approval-policy-enums";
-import { TApprovalActor, TApprovalResource } from "../approval-policy-types";
-import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
+import { buildSecretAccessDispatchDetails } from "./secret-access-delegated-dispatch";
 import {
-  createSecretAccessGrantWithPrivilege,
+  createSecretAccessPrivilege,
   getSecretAccessAllowedSelfApprovals,
+  getSecretAccessGrantWindow,
   getSecretAccessRequestData,
   hasSameAccessCriteria,
   isSecretAccessBreakGlassEligible,
@@ -16,110 +26,169 @@ import {
   validateSecretAccessConstraints
 } from "./secret-access-policy-fns";
 import { SecretAccessPolicyRequestDataSchema } from "./secret-access-policy-schemas";
-import { TSecretAccessPolicy, TSecretAccessPolicyInputs, TSecretAccessRequestData } from "./secret-access-policy-types";
+import {
+  TSecretAccessPolicyConstraints,
+  TSecretAccessPolicyInputs,
+  TSecretAccessRequestData
+} from "./secret-access-policy-types";
+
+const SECRET_ACCESS_EVENTS: Partial<Record<string, SecretAccessRequestEvent>> = {
+  [ApprovalNotificationEvent.Requested]: SecretAccessRequestEvent.Requested,
+  [ApprovalNotificationEvent.Approved]: SecretAccessRequestEvent.Approved,
+  [ApprovalNotificationEvent.Rejected]: SecretAccessRequestEvent.Denied,
+  [ApprovalNotificationEvent.Bypassed]: SecretAccessRequestEvent.Bypassed
+};
 
 type TSecretAccessApprovalGlobalResourceDep = {
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findSecretAccessPoliciesByEnvId" | "findStepsByPolicyId" | "findBypassersByPolicyId"
-  >;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create">;
-  membershipDAL: Pick<TMembershipDALFactory, "lockUserProjectMemberships">;
+  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create" | "find" | "findOne">;
+  membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember" | "lockUserProjectMemberships" | "transaction">;
 };
 
 export type TSecretAccessApprovalGlobalResource = ReturnType<typeof secretAccessApprovalGlobalResourceFactory>;
 
 export const secretAccessApprovalGlobalResourceFactory = ({
-  approvalPolicyDAL,
-  approvalRequestGrantsDAL,
   additionalPrivilegeDAL,
   membershipDAL
 }: TSecretAccessApprovalGlobalResourceDep) =>
   ({
-    matchPolicy: async (projectId, inputs) => {
-      const policies = await approvalPolicyDAL.findSecretAccessPoliciesByEnvId({ projectId, envId: inputs.envId });
-      const policy = resolveSecretAccessPolicyForPath(policies, inputs.secretPath);
-      if (!policy) return null;
+    type: ApprovalPolicyType.SecretAccess,
 
-      const [steps, bypassers] = await Promise.all([
-        approvalPolicyDAL.findStepsByPolicyId(policy.id),
-        approvalPolicyDAL.findBypassersByPolicyId(policy.id)
-      ]);
+    cancelRefusedMessage: "This is a secret access request. Manage it from the access requests instead.",
+    revokeRefusedMessage: "This grant is for a secret access request. Revoke it from the access request instead.",
 
-      return { ...policy, steps, bypassers } as TSecretAccessPolicy;
+    announcesEachStep: true,
+
+    // The request is created with its approvers' notice skipped, and the access request service emits Requested for it.
+    buildEvent: ({ event, request }) => {
+      const type = SECRET_ACCESS_EVENTS[event];
+      return type && request.policyId
+        ? buildSecretAccessRequestEvent(type, { ...request, policyId: request.policyId })
+        : null;
     },
 
-    canAccess: async (projectId, actorId, inputs) => {
-      const grants = await approvalRequestGrantsDAL.find({
-        granteeUserId: actorId,
+    allowsSelfRejection: true,
+
+    matchPolicy: async (reads, projectId, inputs) => {
+      const { envId, secretPath } = inputs as TSecretAccessPolicyInputs;
+      const policies = await reads.listPolicies({ type: ApprovalPolicyType.SecretAccess, projectId });
+      if (!policies.length) return null;
+
+      const policiesById = new Map(policies.map((policy) => [policy.id, policy]));
+      const environments = await reads.listSecretEnvironments({ envId, policyIds: [...policiesById.keys()] });
+      const candidates = environments.flatMap((environment) => {
+        const policy = policiesById.get(environment.policyId);
+        return policy ? [{ ...policy, secretPath: environment.secretPath }] : [];
+      });
+
+      const match = resolveSecretAccessPolicyForPath(candidates, secretPath);
+      return match ? (policiesById.get(match.id) as TApprovalPolicyView) : null;
+    },
+
+    canAccess: async (reads, projectId, actorId, inputs) => {
+      const grants = await reads.listActiveGrants({
         type: ApprovalPolicyType.SecretAccess,
-        status: ApprovalRequestGrantStatus.Active,
         projectId,
-        revokedAt: null
+        grantee: { id: actorId, isMachineIdentity: false }
       });
 
       const now = new Date();
-
-      return (
-        grants.find(
-          (grant) =>
-            (!grant.expiresAt || new Date(grant.expiresAt) > now) &&
-            hasSameAccessCriteria(SecretAccessPolicyRequestDataSchema.safeParse(grant.attributes).data ?? null, inputs)
-        ) ?? null
+      const matching = grants.filter(
+        (grant) =>
+          (!grant.expiresAt || new Date(grant.expiresAt) > now) &&
+          hasSameAccessCriteria(
+            SecretAccessPolicyRequestDataSchema.safeParse(grant.attributes).data ?? null,
+            inputs as TSecretAccessPolicyInputs
+          )
       );
+      if (!matching.length) return null;
+
+      // Deleting a privilege revokes its grant through an outbox event, so a grant can still read as active for a
+      // moment after its privilege is gone. Only a grant whose privilege still exists blocks a new request.
+      const privileges = await additionalPrivilegeDAL.find({ $in: { grantId: matching.map((grant) => grant.id) } });
+      const withPrivilege = new Set(privileges.map((privilege) => privilege.grantId));
+      return matching.find((grant) => withPrivilege.has(grant.id)) ?? null;
     },
 
     validateConstraints: (policy, requestData) =>
-      validateSecretAccessConstraints(policy.constraints.constraints, requestData),
+      validateSecretAccessConstraints(
+        (policy.constraints as { constraints: TSecretAccessPolicyConstraints }).constraints,
+        requestData as TSecretAccessRequestData
+      ),
 
-    postApprovalTxRoutine: async (request, tx, breakGlass?: { bypassReason: string }) => {
+    prepareGrant: async (request) => {
       const { requesterId } = request;
       if (!requesterId) {
         throw new NotFoundError({ message: "The user who created this access request no longer exists" });
       }
 
-      // Same membership rows removal locks, held across the privilege insert below. A privilege written
-      // after that delete survives and takes effect if the user is added back.
-      if (
-        !(await membershipDAL.lockUserProjectMemberships({ projectId: request.projectId, userId: requesterId }, tx))
-      ) {
+      if (!(await membershipDAL.isUserProjectMember({ projectId: request.projectId, userId: requesterId }))) {
         throw new BadRequestError({
           message:
             "The user who created this access request is no longer a member of this project, so access cannot be granted."
         });
       }
 
-      const grant = await createSecretAccessGrantWithPrivilege(
-        {
-          projectId: request.projectId,
-          requestId: request.id,
-          granteeUserId: requesterId,
-          data: getSecretAccessRequestData(request),
-          breakGlass
-        },
-        { approvalRequestGrantsDAL, additionalPrivilegeDAL },
-        tx
-      );
-
-      return { grantId: grant.id };
+      const data = getSecretAccessRequestData(request);
+      return { attributes: data, expiresAt: getSecretAccessGrantWindow(data)?.endTime ?? null };
     },
 
-    isBreakGlassEligible: async ({
-      policy,
-      bypassers,
-      actor,
-      userGroupIds
-    }: {
-      policy: {
-        enforcementLevel: string;
-        constraints?: unknown;
-        allowedSelfApprovals?: boolean;
-      };
-      bypassers: { type: string; id?: string | null }[];
-      actor: Pick<TApprovalActor, "id">;
-      userGroupIds: Set<string>;
-    }) =>
+    buildDelegatedDispatchDetails: buildSecretAccessDispatchDetails,
+
+    afterGrantIssued: async ({ request, grant, lockActiveGrant }) => {
+      const { requesterId } = request;
+      try {
+        if (!requesterId) {
+          logger.warn(
+            `Secret access grant issued for a deleted requester; no privilege written [requestId=${request.id}] [grantId=${grant.id}]`
+          );
+          return;
+        }
+
+        await membershipDAL.transaction(async (tx) => {
+          // Same membership rows removal locks, held across the privilege insert, so a removal racing this
+          // can't leave a privilege behind that takes effect if the user is added back.
+          if (
+            !(await membershipDAL.lockUserProjectMemberships({ projectId: request.projectId, userId: requesterId }, tx))
+          ) {
+            logger.warn(
+              `Secret access requester is no longer a project member; no privilege written for the grant [requestId=${request.id}] [grantId=${grant.id}] [projectId=${request.projectId}] [userId=${requesterId}]`
+            );
+            return;
+          }
+
+          // The same grant lock revocation takes, so a revocation that committed first is seen here and one that
+          // comes later deletes this privilege.
+          if (!(await lockActiveGrant(sealKnexTransaction(tx), grant.id))) {
+            logger.warn(
+              `Secret access grant was revoked before its privilege was written; no privilege written [requestId=${request.id}] [grantId=${grant.id}]`
+            );
+            return;
+          }
+
+          if (await additionalPrivilegeDAL.findOne({ grantId: grant.id }, tx)) return;
+
+          await createSecretAccessPrivilege(
+            {
+              projectId: request.projectId,
+              granteeUserId: requesterId,
+              grantId: grant.id,
+              data: getSecretAccessRequestData(request),
+              grantedAt: grant.createdAt ?? new Date(),
+              expiresAt: grant.expiresAt
+            },
+            { additionalPrivilegeDAL },
+            tx
+          );
+        });
+      } catch (error) {
+        logger.error(
+          error,
+          `Failed to write the privilege for secret access grant [grantId=${grant.id}] [requestId=${request.id}]`
+        );
+      }
+    },
+
+    isBreakGlassEligible: async ({ policy, bypassers, actor, userGroupIds }) =>
       isSecretAccessBreakGlassEligible({
         enforcementLevel: policy.enforcementLevel,
         allowedSelfApprovals: getSecretAccessAllowedSelfApprovals(policy),
@@ -127,4 +196,4 @@ export const secretAccessApprovalGlobalResourceFactory = ({
         actorUserId: actor.id,
         actorGroupIds: userGroupIds
       })
-  }) satisfies TApprovalResource<TSecretAccessPolicyInputs, TSecretAccessPolicy, TSecretAccessRequestData>;
+  }) satisfies TApprovalType;

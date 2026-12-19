@@ -1,9 +1,11 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
+import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
 
 export type TPrivilegeService = {
   createPrivilege(input: TNewPrivilege): Promise<Privilege>;
@@ -31,7 +33,8 @@ const notFoundById = (privilegeId: string) =>
 export class PrivilegeService implements TPrivilegeService {
   constructor(
     private readonly privilegeStore: TPrivilegeStore,
-    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>
+    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
+    private readonly eventEmitterService: TEventEmitterService
   ) {}
 
   async createPrivilege(input: TNewPrivilege): Promise<Privilege> {
@@ -62,7 +65,12 @@ export class PrivilegeService implements TPrivilegeService {
   async deletePrivilege({ privilegeId, ...scope }: TActorPrivilegeScope & { privilegeId: string }): Promise<Privilege> {
     const privilege = await this.privilegeStore.findForActor({ ...scope, id: privilegeId });
     if (!privilege) throw notFoundById(privilegeId);
-    const deleted = await this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteById(privilege.id));
+    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
+      const row = await stores.privilegeStore.deleteById(privilege.id);
+      const events = buildPrivilegeGrantsDeletedEvents([row?.grantId]);
+      if (events.length) await this.eventEmitterService.within(tx).emit(events);
+      return row;
+    });
     if (!deleted) throw notFoundById(privilegeId);
     return deleted;
   }

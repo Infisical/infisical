@@ -8,6 +8,7 @@ import {
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
+import { TApprovalPolicyService, TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -26,9 +27,7 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
@@ -243,7 +242,6 @@ type TCertificateV3ServiceFactoryDep = {
     "queueCertificateIssuance"
   >;
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
     | "updateById"
@@ -256,7 +254,8 @@ type TCertificateV3ServiceFactoryDep = {
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
   machineIdentityService: Pick<TIdentityService, "findById">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "emit">;
@@ -408,11 +407,11 @@ export const certificateV3ServiceFactory = ({
   projectDAL,
   certificateIssuanceQueue,
   certificateRequestService,
-  approvalPolicyDAL,
   certificateRequestDAL,
   userDAL,
   machineIdentityService,
   approvalPolicyService,
+  approvalRequestService,
   resourceMetadataDAL,
   pkiAlertV2Queue,
   certificateAlertEventEmitter,
@@ -686,7 +685,7 @@ export const certificateV3ServiceFactory = ({
     const applicationName = await $resolveApplicationName(applicationId);
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
+      { approvalPolicyService },
       { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
     );
 
@@ -793,7 +792,7 @@ export const certificateV3ServiceFactory = ({
         notifyApprovers
       } = await certificateRequestDAL.transaction((tx) =>
         holdCertificateRequestForApproval(
-          { certificateRequestDAL, approvalPolicyService },
+          { certificateRequestDAL, approvalRequestService },
           {
             approvalPolicy,
             projectId: profile.projectId,
@@ -1591,7 +1590,7 @@ export const certificateV3ServiceFactory = ({
       : undefined;
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
+      { approvalPolicyService },
       {
         projectId: profile.projectId,
         profileName: profile.slug,
@@ -1628,7 +1627,7 @@ export const certificateV3ServiceFactory = ({
           renewedCertificateName = original ? getRenewedCertificateName(original) : undefined;
         }
         return holdCertificateRequestForApproval(
-          { certificateRequestDAL, approvalPolicyService },
+          { certificateRequestDAL, approvalRequestService },
           {
             approvalPolicy,
             projectId: profile.projectId,
@@ -2196,7 +2195,7 @@ export const certificateV3ServiceFactory = ({
     }
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
+      { approvalPolicyService },
       { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
     );
     const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
@@ -2210,7 +2209,7 @@ export const certificateV3ServiceFactory = ({
         notifyApprovers
       } = await certificateRequestDAL.transaction((tx) =>
         holdCertificateRequestForApproval(
-          { certificateRequestDAL, approvalPolicyService },
+          { certificateRequestDAL, approvalRequestService },
           {
             approvalPolicy,
             projectId: profile.projectId,
@@ -2545,7 +2544,7 @@ export const certificateV3ServiceFactory = ({
     reportCertificateIssued: $reportCertificateIssued,
     resolveRequesterInfo,
     approvalPolicyService,
-    approvalPolicyDAL,
+    approvalRequestService,
     userDAL,
     machineIdentityService
   });

@@ -1,6 +1,10 @@
 package approvals_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"maps"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
@@ -113,4 +117,44 @@ func (g gated) certificateRequest(t *testing.T, requestID string) *api.GetCertif
 func (g gated) waitStatus(t *testing.T, requestID string, want api.GetCertificateRequest200JSONResponseBodyStatus) *api.GetCertificateRequestResponse {
 	t.Helper()
 	return pki.WaitRequest(t, g.tn.Admin, requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{want})
+}
+
+// actionGraph is a graph whose application also has an approver, an Operator who can
+// approve revocation and deletion requests on the profile's certificates.
+type actionGraph struct {
+	*pki.Graph
+	tn       *harness.Tenant
+	approver *harness.Principal
+}
+
+func newActionGraph(t *testing.T, tn *harness.Tenant) actionGraph {
+	t.Helper()
+	g := pki.NewGraph(t, tn)
+	return actionGraph{Graph: g, tn: tn, approver: pki.NewMember(t, g.App, "approver", "operator")}
+}
+
+// policyBody is a revocation or deletion policy on the graph's profile, one approval
+// from the approver, with extra fields merged in.
+func (g actionGraph) policyBody(t *testing.T, extra map[string]any) io.Reader {
+	t.Helper()
+	body := map[string]any{
+		"name":       "policy-" + id.Short(),
+		"scope":      "pki-application",
+		"scopeId":    g.App.ID,
+		"conditions": []map[string]any{{"profileNames": []string{g.Profile.Slug}}},
+		"steps": []map[string]any{{
+			"requiredApprovals": 1,
+			"approvers":         []map[string]any{{"type": "user", "id": g.approver.ID}},
+		}},
+	}
+	maps.Copy(body, extra)
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	return bytes.NewReader(raw)
+}
+
+// certificateStatus is the certificate's status as the tenant admin reads it.
+func (g actionGraph) certificateStatus(t *testing.T, certID uuid.UUID) string {
+	t.Helper()
+	return pki.ReadCertificate(t, g.tn.Admin, certID).JSON200.Certificate.Status
 }

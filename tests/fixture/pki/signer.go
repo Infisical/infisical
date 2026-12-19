@@ -198,3 +198,11 @@ func RequireApproval(tt *testing.T, s Signer, approver uuid.UUID, maxSignings in
 	require.NoError(tt, err, "setting the signer's approval policy")
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "setting the signer's approval policy: %s", apierr.Body(res.Body))
 }
+
+// RequireApprovalRequired checks a signing was refused for want of an active approval.
+func RequireApprovalRequired(tt *testing.T, tn *harness.Tenant, signerID uuid.UUID, res *api.SignDataResponse) {
+	tt.Helper()
+	require.Equalf(tt, http.StatusForbidden, res.StatusCode(), "signing: %s", apierr.Body(res.Body))
+	name := SignerState(tt, tn, signerID).JSON200.Name
+	require.Equal(tt, "Signing with signer '"+name+"' requires approved access, but none is currently active. Access may not have been requested or approved yet, may have expired, or may have reached its signature limit. Request signing access for this signer and try again once it's approved.", apierr.Message(res.Body))
+}

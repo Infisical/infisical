@@ -11,6 +11,7 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
+  ApprovalPolicyType,
   ApprovalRequestStatus,
   ApproverType,
   CertRequestPolicyOperation
@@ -36,9 +37,22 @@ describe("certRequestApprovalResourceFactory.matchPolicy", () => {
   });
 
   const match = (policies: unknown[], operation?: CertRequestPolicyOperation) =>
-    certRequestApprovalResourceFactory({
-      approvalPolicyDAL: { findByProjectId: vi.fn().mockResolvedValue(policies) }
-    } as never).matchPolicy("project-1", { profileName: "web-servers", operation });
+    certRequestApprovalResourceFactory({} as never).matchPolicy(
+      {
+        listPolicies: vi.fn().mockResolvedValue(policies),
+        findPolicy: vi.fn(),
+        listPendingRequests: vi.fn(),
+        listActiveGrants: vi.fn(),
+        findRequest: vi.fn(),
+        listPoliciesByIds: vi.fn(),
+        listRequestsByIds: vi.fn(),
+        listSecretEnvironments: vi.fn(),
+        countPolicies: vi.fn(),
+        listGrantsByRequestIds: vi.fn()
+      },
+      "project-1",
+      { profileName: "web-servers", operation }
+    );
 
   const { Issuance, Renewal } = CertRequestPolicyOperation;
 
@@ -75,39 +89,42 @@ describe("certRequestApprovalResourceFactory.matchPolicy", () => {
     [Renewal, Issuance],
     [undefined, Renewal]
   ])("refuses an update that changes a %s policy's type to %s", (stored, operation) => {
-    const { updateConstraints } = certRequestApprovalResourceFactory({} as never);
-    expect(() => updateConstraints!(stored ? { operation: stored } : {}, { operation })).toThrow(BadRequestError);
+    const resource = certRequestApprovalResourceFactory({} as never);
+    expect(() => resource.updateConstraints!(stored ? { operation: stored } : {}, { operation })).toThrow(
+      BadRequestError
+    );
   });
 
   it.each([
     [Renewal, Renewal],
     [undefined, Issuance]
   ])("accepts an update that sends a %s policy's type back as %s", (stored, operation) => {
-    const { updateConstraints } = certRequestApprovalResourceFactory({} as never);
-    expect(updateConstraints!(stored ? { operation: stored } : {}, { operation })).toEqual({ operation });
+    const resource = certRequestApprovalResourceFactory({} as never);
+    expect(resource.updateConstraints!(stored ? { operation: stored } : {}, { operation })).toEqual({ operation });
   });
 
   it("keeps a policy's type when an update sends none", () => {
-    const { updateConstraints } = certRequestApprovalResourceFactory({} as never);
-    expect(updateConstraints!({ operation: Renewal }, {})).toEqual({ operation: Renewal });
+    const resource = certRequestApprovalResourceFactory({} as never);
+    expect(resource.updateConstraints!({ operation: Renewal }, {})).toEqual({ operation: Renewal });
   });
 });
 
 describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
   const request = {
     id: "approval-1",
+    type: ApprovalPolicyType.CertRequest,
     requestData: { requestData: { certificateRequestId: "cert-req-1" } }
   } as never;
+  const notifiedRequest = { id: "approval-1", type: ApprovalPolicyType.CertRequest };
+
+  const reads = { findPolicy: vi.fn() };
 
   const setup = (issueCertificate: () => Promise<unknown>) => {
+    reads.findPolicy.mockReset().mockResolvedValue({ name: "prod renewals" });
     const failedRequest = { id: "cert-req-1", status: CertificateRequestStatus.FAILED };
     const deps = {
-      approvalPolicyDAL: {
-        findByProjectId: vi.fn(),
-        findById: vi.fn().mockResolvedValue({ name: "prod renewals" }),
-        primaryNode: vi.fn().mockReturnValue("primary")
-      },
-      approvalPolicyService: { notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined) },
+      orgDAL: { primaryNode: vi.fn().mockReturnValue("primary") },
+      approvalLifecycleService: { notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined) },
       auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
       certificateApprovalService: { issueCertificate: vi.fn(issueCertificate) },
       certificateRequestDAL: {
@@ -129,7 +146,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     const error = new Error("CA is disabled");
     const { deps, failedRequest, resource } = setup(() => Promise.reject(error));
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, reads as never);
 
     expect(deps.certificateRequestDAL.transitionFromPending).toHaveBeenCalledWith(
       "cert-req-1",
@@ -137,8 +154,8 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       "CA is disabled"
     );
     expect(deps.certificateRequestService.recordIssuanceFailure).toHaveBeenCalledWith(failedRequest, { error });
-    expect(deps.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-      request,
+    expect(deps.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+      notifiedRequest,
       "An unexpected error stopped the certificate from being issued."
     );
   });
@@ -148,12 +165,16 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     const renewal = { certificateId: "cert-1", renewalKeySource: "new" };
     const certificateRequest = { commonName: "a.example.com", validity: { ttl: "30d" } };
 
-    await resource.postApprovalRoutine!({
-      id: "approval-1",
-      organizationId: "org-1",
-      requesterId: "user-1",
-      requestData: { requestData: { certificateRequestId: "cert-req-1", renewal, certificateRequest } }
-    } as never);
+    await resource.postApprovalRoutine!(
+      {
+        id: "approval-1",
+        organizationId: "org-1",
+        requesterId: "user-1",
+        requestData: { requestData: { certificateRequestId: "cert-req-1", renewal, certificateRequest } }
+      } as never,
+      undefined,
+      reads as never
+    );
 
     expect(deps.certificateRenewalService.renewApprovedCertificate).toHaveBeenCalledWith({
       certificateRequestId: "cert-req-1",
@@ -168,14 +189,18 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
   it("reports the renewal to telemetry once an approved renewal is issued", async () => {
     const { deps, resource } = setup(() => Promise.resolve());
 
-    await resource.postApprovalRoutine!({
-      id: "approval-1",
-      organizationId: "org-1",
-      projectId: "project-1",
-      requesterId: "user-1",
-      requesterEmail: "john.smith@example.com",
-      requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
-    } as never);
+    await resource.postApprovalRoutine!(
+      {
+        id: "approval-1",
+        organizationId: "org-1",
+        projectId: "project-1",
+        requesterId: "user-1",
+        requesterEmail: "john.smith@example.com",
+        requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
+      } as never,
+      undefined,
+      reads as never
+    );
 
     expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -190,13 +215,17 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     const { deps, resource } = setup(() => Promise.resolve());
     deps.certificateRenewalService.renewApprovedCertificate.mockRejectedValue(new Error("CA is disabled"));
 
-    await resource.postApprovalRoutine!({
-      id: "approval-1",
-      organizationId: "org-1",
-      requesterId: "user-1",
-      requesterEmail: "john.smith@example.com",
-      requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
-    } as never);
+    await resource.postApprovalRoutine!(
+      {
+        id: "approval-1",
+        organizationId: "org-1",
+        requesterId: "user-1",
+        requesterEmail: "john.smith@example.com",
+        requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
+      } as never,
+      undefined,
+      reads as never
+    );
 
     expect(deps.telemetryService.sendPostHogEvents).not.toHaveBeenCalled();
   });
@@ -217,15 +246,16 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     deps.certificateRenewalService.renewApprovedCertificate.mockRejectedValue(error);
     const renewalRequest = {
       id: "approval-1",
+      type: ApprovalPolicyType.CertRequest,
       organizationId: "org-1",
       requestData: {
         requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1", caId: "ca-1" } }
       }
     } as never;
 
-    await resource.postApprovalRoutine!(renewalRequest);
+    await resource.postApprovalRoutine!(renewalRequest, undefined, reads as never);
 
-    expect(deps.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(renewalRequest, reason);
+    expect(deps.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(notifiedRequest, reason);
   });
 
   it("reports no failure when the renewal went through before something after it threw", async () => {
@@ -237,18 +267,22 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       status: CertificateRequestStatus.ISSUED
     });
 
-    await resource.postApprovalRoutine!({
-      id: "approval-1",
-      organizationId: "org-1",
-      requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
-    } as never);
+    await resource.postApprovalRoutine!(
+      {
+        id: "approval-1",
+        organizationId: "org-1",
+        requestData: { requestData: { certificateRequestId: "cert-req-1", renewal: { certificateId: "cert-1" } } }
+      } as never,
+      undefined,
+      reads as never
+    );
 
     expect(deps.certificateRequestDAL.updateById).not.toHaveBeenCalledWith(
       "cert-req-1",
       expect.objectContaining({ status: CertificateRequestStatus.FAILED })
     );
     expect(deps.certificateRequestService.recordIssuanceFailure).not.toHaveBeenCalled();
-    expect(deps.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+    expect(deps.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
   });
 
   it("reports a failure the issuance already marked on its request before rethrowing", async () => {
@@ -257,10 +291,13 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     deps.certificateRequestDAL.transitionFromPending.mockResolvedValue(null);
     deps.certificateRequestDAL.findById.mockResolvedValue(failedRequest);
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, reads as never);
 
     expect(deps.certificateRequestService.recordIssuanceFailure).toHaveBeenCalledWith(failedRequest, { error });
-    expect(deps.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(request, "CA is not active.");
+    expect(deps.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+      notifiedRequest,
+      "CA is not active."
+    );
   });
 
   it("reports a failure the issuance already marked while a replica still shows the request pending", async () => {
@@ -271,10 +308,13 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       tx === "primary" ? failedRequest : { ...failedRequest, status: CertificateRequestStatus.PENDING }
     );
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, reads as never);
 
     expect(deps.certificateRequestService.recordIssuanceFailure).toHaveBeenCalledWith(failedRequest, { error });
-    expect(deps.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(request, "CA is not active.");
+    expect(deps.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+      notifiedRequest,
+      "CA is not active."
+    );
   });
 
   it("names a certificate with no common name by its first subject alternative name", async () => {
@@ -580,8 +620,9 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       const { deps, resource } = setup(() => Promise.resolve());
       deps.certificateRenewalService.renewApprovedCertificate.mockResolvedValue(renewedResult);
 
-      await resource.postApprovalRoutine!(approvedRenewal);
+      await resource.postApprovalRoutine!(approvedRenewal, undefined, reads as never);
 
+      expect(reads.findPolicy).toHaveBeenCalledWith("policy-1");
       expect(deps.auditLogService.createAuditLog).toHaveBeenCalledTimes(1);
       expect(deps.auditLogService.createAuditLog.mock.calls[0][0]).toMatchObject({
         projectId: "project-1",
@@ -614,7 +655,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
         serialNumber: ""
       });
 
-      await resource.postApprovalRoutine!(approvedRenewal);
+      await resource.postApprovalRoutine!(approvedRenewal, undefined, reads as never);
 
       const [[{ event }]] = deps.auditLogService.createAuditLog.mock.calls as [[{ event: { metadata: object } }]];
       expect(event.metadata).toMatchObject({
@@ -631,7 +672,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       deps.certificateRenewalService.renewApprovedCertificate.mockResolvedValue(renewedResult);
       deps.auditLogService.createAuditLog.mockRejectedValue(new Error("connection terminated"));
 
-      await expect(resource.postApprovalRoutine!(approvedRenewal)).resolves.toBeUndefined();
+      await expect(resource.postApprovalRoutine!(approvedRenewal, undefined, reads as never)).resolves.toBeUndefined();
       expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
     });
 
@@ -639,7 +680,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       const { deps, resource } = setup(() => Promise.resolve());
       deps.certificateRenewalService.renewApprovedCertificate.mockRejectedValue(new Error("CA is disabled"));
 
-      await resource.postApprovalRoutine!(approvedRenewal);
+      await resource.postApprovalRoutine!(approvedRenewal, undefined, reads as never);
 
       expect(deps.auditLogService.createAuditLog).not.toHaveBeenCalled();
     });
@@ -648,7 +689,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
   it("records nothing when issuance succeeds", async () => {
     const { deps, resource } = setup(() => Promise.resolve());
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, reads as never);
 
     expect(deps.certificateRequestService.recordIssuanceFailure).not.toHaveBeenCalled();
   });
@@ -673,11 +714,7 @@ describe("certRequestApprovalResourceFactory.filterActiveApprovers", () => {
     groupLinks?: { userId: string; groupId: string }[];
   }) => {
     const deps = {
-      approvalPolicyDAL: {
-        findByProjectId: vi.fn(),
-        findById: vi.fn(),
-        primaryNode: vi.fn().mockReturnValue("primary")
-      },
+      orgDAL: { primaryNode: vi.fn().mockReturnValue("primary") },
       membershipDAL: { find: vi.fn().mockResolvedValue(memberships) },
       membershipRoleDAL: { find: vi.fn().mockResolvedValue(roles) },
       userGroupMembershipDAL: {

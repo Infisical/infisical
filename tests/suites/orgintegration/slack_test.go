@@ -429,11 +429,7 @@ func redirectBack(t *testing.T, tn *harness.Tenant, install, code string) *api.H
 func installSlack(t *testing.T, tn *harness.Tenant, slug, teamName string, fragments ...any) (uuid.UUID, *slack.ControlPlane) {
 	t.Helper()
 	ws := newWorkspace(t, tn, teamName, fragments...)
-	res := redirectBack(t, tn, installURL(t, tn, slug), ws.Code)
-	require.Equalf(t, http.StatusFound, res.StatusCode(), "installing Slack returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
-	require.NotNilf(t, created, "no integration named %s after the install", slug)
-	return uuid.MustParse(created.ID), ws
+	return fixture.InstallSlack(t, tn, slug, ws.Code), ws
 }
 
 // createSlackAlert makes an alert on the identity that posts to a channel through the

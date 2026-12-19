@@ -1,13 +1,17 @@
 import { Knex } from "knex";
 
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TApprovalPolicyService,
+  TApprovalPolicyView,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { TResourceLimits } from "@app/lib/resource-limits";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
 import { parseCertRequestPolicyOperation } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestPolicy, TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
 import { assertPendingCertificateRequestsLimit } from "../certificate-common/certificate-quota-fns";
@@ -15,7 +19,7 @@ import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 
 export type TCertificateRequestApprovalPolicy = TCertRequestPolicy & {
-  steps: Awaited<ReturnType<TApprovalPolicyDALFactory["findStepsByPolicyId"]>>;
+  steps: TApprovalPolicyView["steps"];
 };
 
 // The daily auto-renewal job skips a certificate on this error, since the held renewal is waiting on a decision
@@ -40,13 +44,7 @@ export const assertNoRenewalAwaitingApproval = async (
 };
 
 export const matchCertificateRequestApprovalPolicy = async (
-  {
-    approvalPolicyService,
-    approvalPolicyDAL
-  }: {
-    approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy">;
-    approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
-  },
+  { approvalPolicyService }: { approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy"> },
   {
     projectId,
     profileName,
@@ -66,7 +64,7 @@ export const matchCertificateRequestApprovalPolicy = async (
       profileName,
       operation: policyOperation,
       applicationId: applicationId ?? undefined
-    })) as TCertRequestPolicy | null;
+    })) as TCertificateRequestApprovalPolicy | null;
 
   let policy = await findPolicy(operation);
 
@@ -79,19 +77,16 @@ export const matchCertificateRequestApprovalPolicy = async (
     if (!policy || policy.bypassForMachineIdentities === true) return null;
   }
 
-  return {
-    ...policy,
-    steps: await approvalPolicyDAL.findStepsByPolicyId(policy.id)
-  };
+  return policy;
 };
 
 export const holdCertificateRequestForApproval = async (
   {
     certificateRequestDAL,
-    approvalPolicyService
+    approvalRequestService
   }: {
     certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "countPendingInOrgTree">;
-    approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy">;
+    approvalRequestService: Pick<TApprovalRequestService, "within">;
   },
   {
     approvalPolicy,
@@ -119,23 +114,30 @@ export const holdCertificateRequestForApproval = async (
 
   const certificateRequest = await createCertificateRequest();
 
-  const { request: approvalRequest, notifyApprovers } = await approvalPolicyService.createRequestFromPolicy({
-    projectId,
-    organizationId,
-    policy: approvalPolicy,
-    requestData: {
-      ...requestData,
-      certificateRequestId: certificateRequest.id
-    },
-    justification,
-    expiresAt: approvalPolicy.maxRequestTtl ? new Date(Date.now() + ms(approvalPolicy.maxRequestTtl)) : null,
-    requesterUserId: requester.actor === ActorType.USER ? requester.actorId : null,
-    machineIdentityId: requester.actor === ActorType.IDENTITY ? requester.actorId : null,
-    requesterName: requester.name,
-    requesterEmail: requester.email,
-    deferApproverNotification: true,
-    tx
-  });
+  const { request: approvalRequest, notifyApprovers } = await approvalRequestService
+    .within(sealKnexTransaction(tx))
+    .createRequestFromPolicy({
+      projectId,
+      organizationId,
+      policy: {
+        id: approvalPolicy.id,
+        type: approvalPolicy.type,
+        scopeType: approvalPolicy.scopeType ?? null,
+        scopeId: approvalPolicy.scopeId ?? null,
+        steps: approvalPolicy.steps
+      },
+      requestData: {
+        ...requestData,
+        certificateRequestId: certificateRequest.id
+      },
+      justification,
+      expiresAt: approvalPolicy.maxRequestTtl ? new Date(Date.now() + ms(approvalPolicy.maxRequestTtl)) : null,
+      requesterUserId: requester.actor === ActorType.USER ? requester.actorId : null,
+      machineIdentityId: requester.actor === ActorType.IDENTITY ? requester.actorId : null,
+      requesterName: requester.name,
+      requesterEmail: requester.email,
+      deferApproverNotification: true
+    });
 
   await certificateRequestDAL.updateById(certificateRequest.id, { approvalRequestId: approvalRequest.id }, tx);
 

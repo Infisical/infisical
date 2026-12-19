@@ -341,12 +341,12 @@ describe("PAM CLI sessions per user cap", () => {
 describe("PAM pending access requests per user cap", () => {
   const setup = (cap: number | null | undefined, used: number) => {
     const pamAccountDAL = { countPendingAccessRequestsInOrgTree: vi.fn().mockResolvedValue(used) };
-    const { assertCanCreatePendingRequest } = pamAccessApprovalResourceFactory({
+    const resource = pamAccessApprovalResourceFactory({
       pamAccountDAL,
       licenseService: licenseWith({ pamPendingAccessRequestsPerUserLimit: cap })
     } as never);
     const check = (skipsApproverNotification = false) =>
-      assertCanCreatePendingRequest!({
+      resource.assertCanCreatePendingRequest!({
         projectId: PROJECT_ID,
         requestData: {} as never,
         actor: { id: "user-1", type: ActorType.USER, orgId: ORG_ID, org: actor.org } as never,

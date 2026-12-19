@@ -1,13 +1,23 @@
+import { Knex } from "knex";
+
 import { ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE } from "@app/db/schemas/models";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  ApprovalAuditAction,
+  ApprovalPolicyScope,
+  ApproverType,
+  TApprovalPolicyView,
+  TApprovalRequestView,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
-import { ApprovalAuditAction, ApprovalPolicyScope, ApproverType } from "../approval-policy-enums";
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
-import { TApprovalResource } from "../approval-policy-types";
 import {
   findLiveApproverEntries,
   holdsApprovingMembership,
@@ -16,6 +26,8 @@ import {
   TPkiApprovingPeopleDeps
 } from "./application-approver-checks";
 import {
+  buildCertificateApprovalPlanGate,
+  buildPkiApprovalPolicyCap,
   CERTIFICATE_ACTIONS,
   findPeopleWhoCanApprove,
   isCertificateActionRequestUndecidable,
@@ -23,8 +35,9 @@ import {
 } from "./certificate-action-policy-fns";
 
 export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps & {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "primaryNode">;
+  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
   groupDAL: Pick<TGroupDALFactory, "find">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 type TApplicationProfilePolicy = {
@@ -39,47 +52,104 @@ export type TMatchedApplicationPolicy<P extends TApplicationProfilePolicy> = Omi
   steps: (P["steps"][number] & { approverCount: number })[];
 };
 
-type TApplicationApproverChecks<P extends TApplicationProfilePolicy> = Pick<
-  TApprovalResource<TApplicationProfileInputs>,
-  | "scopeType"
-  | "findUndecidableRequestIds"
-  | "canAccess"
-  | "validateConstraints"
-  | "isLiveApprover"
-  | "assertCanReviewReadsThroughTx"
-  | "assertCanReview"
-  | "verifyPolicyActors"
-  | "filterActiveApprovers"
-  | "buildTelemetryEvent"
-> & {
-  matchPolicy: (projectId: string, inputs: TApplicationProfileInputs) => Promise<TMatchedApplicationPolicy<P> | null>;
+type TApplicationApproverChecks = Required<
+  Pick<
+    TApprovalType,
+    | "scopeType"
+    | "matchPolicy"
+    | "findUndecidableRequestIds"
+    | "canAccess"
+    | "validateConstraints"
+    | "isLiveApprover"
+    | "assertCanReview"
+    | "verifyPolicyActors"
+    | "filterActiveApprovers"
+    | "buildTelemetryEvent"
+    | "beforeCreatePolicy"
+    | "assertWithinPolicyLimit"
+  >
+>;
+
+// A request keeps the approvers it was raised with, so once too few of them can still approve, nothing short of
+// replacing it lets the action go ahead. Applications are resolved one at a time, so a list spanning many doesn't
+// take a burst of connections from the primary's small pool. `db` is the primary, or the transaction of a caller
+// that holds the requests' locks, so the read doesn't take a second connection while the first waits on it.
+const findUndecidableCertificateActionRequestIds = async (
+  deps: TPkiApprovingPeopleDeps,
+  policyType: TCertificateActionPolicyType,
+  requests: TApprovalRequestView[],
+  db: Knex
+) => {
+  const byApplication = new Map<string, TApprovalRequestView[]>();
+  requests.forEach((request) => {
+    if (!request.scopeId) return;
+    byApplication.set(request.scopeId, [...(byApplication.get(request.scopeId) ?? []), request]);
+  });
+
+  const undecidable = new Set<string>();
+  for (const [applicationId, entries] of byApplication) {
+    const approvers = new Map(
+      entries.flatMap(({ steps }) => steps.flatMap((step) => step.approvers.map((a) => [approverKey(a), a])))
+    );
+    // eslint-disable-next-line no-await-in-loop
+    const people = await resolveApprovingPeople(
+      deps,
+      PKI_APPROVER_RULES[policyType],
+      { projectId: entries[0].projectId, applicationId },
+      [...approvers.values()],
+      db
+    );
+    entries.forEach((request) => {
+      if (isCertificateActionRequestUndecidable(request, people)) {
+        undecidable.add(request.id);
+      }
+    });
+  }
+  return undecidable;
 };
 
-export const applicationApproverChecksFactory = <P extends TApplicationProfilePolicy>(
+export type TCertificateActionRequestChecks = {
+  findUndecidableRequestIds(
+    policyType: TCertificateActionPolicyType,
+    requests: TApprovalRequestView[],
+    db: Knex
+  ): Promise<Set<string>>;
+};
+
+export const certificateActionRequestChecksFactory = (
+  deps: TPkiApprovingPeopleDeps
+): TCertificateActionRequestChecks => ({
+  findUndecidableRequestIds: (policyType, requests, db) =>
+    findUndecidableCertificateActionRequestIds(deps, policyType, requests, db)
+});
+
+export const applicationApproverChecksFactory = (
   deps: TApplicationApproverChecksDep,
   policyType: TCertificateActionPolicyType
 ) => {
-  const { approvalPolicyDAL, membershipDAL, userDAL, groupDAL } = deps;
+  const { membershipDAL, userDAL, groupDAL, orgDAL, licenseService } = deps;
   const approverRule = PKI_APPROVER_RULES[policyType];
 
-  const checks: TApplicationApproverChecks<P> = {
+  const checks: TApplicationApproverChecks = {
     scopeType: ApprovalPolicyScope.PkiApplication,
 
     // A missing policy sends the caller down the direct path, so a replica that hasn't seen a new policy would skip
     // approval. The primary has every policy the moment it's saved. Steps come back holding only the approvers who
     // can approve now, so the request's saved approvers are live ones, and each step carries how many people can
     // approve it, so the caller refuses a step that could never pass.
-    matchPolicy: async (projectId, inputs) => {
-      const primaryDb = approvalPolicyDAL.primaryNode();
-      const policies = (await approvalPolicyDAL.findByProjectId(
-        policyType,
-        projectId,
-        { scopeType: ApprovalPolicyScope.PkiApplication, scopeId: inputs.applicationId },
-        primaryDb
-      )) as unknown as P[];
+    matchPolicy: async (reads, projectId, rawInputs) => {
+      const inputs = rawInputs as TApplicationProfileInputs;
+      const policies = await reads.listPolicies(
+        { type: policyType, projectId, scopeType: ApprovalPolicyScope.PkiApplication, scopeId: inputs.applicationId },
+        { readFrom: ReadFrom.Primary }
+      );
 
       const policy = policies.find(
-        (p) => p.isActive && p.conditions.conditions.some((c) => c.profileNames.includes(inputs.profileName))
+        (p) =>
+          p.isActive &&
+          (p.conditions.conditions as TApplicationProfilePolicy["conditions"]["conditions"]).some((c) =>
+            c.profileNames.includes(inputs.profileName)
+          )
       );
       if (!policy) return null;
 
@@ -88,9 +158,9 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
         approverRule,
         { projectId, applicationId: inputs.applicationId },
         policy.steps.flatMap((step) => step.approvers),
-        primaryDb
+        orgDAL.primaryNode()
       );
-      return {
+      const matched: TApprovalPolicyView = {
         ...policy,
         steps: policy.steps.map((step) => ({
           ...step,
@@ -98,39 +168,11 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
           approverCount: findPeopleWhoCanApprove(step.approvers, people).size
         }))
       };
+      return matched;
     },
 
-    // A request keeps the approvers it was raised with, so once too few of them can still approve, nothing short of
-    // replacing it lets the action go ahead. Applications are resolved one at a time, so a list spanning many doesn't
-    // take a burst of connections from the primary's small pool.
-    findUndecidableRequestIds: async ({ requests, tx }) => {
-      const byApplication = new Map<string, typeof requests>();
-      requests.forEach((entry) => {
-        if (!entry.request.scopeId) return;
-        byApplication.set(entry.request.scopeId, [...(byApplication.get(entry.request.scopeId) ?? []), entry]);
-      });
-
-      const undecidable = new Set<string>();
-      for (const [applicationId, entries] of byApplication) {
-        const approvers = new Map(
-          entries.flatMap(({ steps }) => steps.flatMap((step) => step.approvers.map((a) => [approverKey(a), a])))
-        );
-        // eslint-disable-next-line no-await-in-loop
-        const people = await resolveApprovingPeople(
-          deps,
-          approverRule,
-          { projectId: entries[0].request.projectId, applicationId },
-          [...approvers.values()],
-          tx
-        );
-        entries.forEach(({ request, steps }) => {
-          if (isCertificateActionRequestUndecidable({ currentStep: request.currentStep, steps }, people)) {
-            undecidable.add(request.id);
-          }
-        });
-      }
-      return undecidable;
-    },
+    findUndecidableRequestIds: (requests) =>
+      findUndecidableCertificateActionRequestIds(deps, policyType, requests, orgDAL.primaryNode()),
 
     // An approved request acts on the certificate rather than leaving a standing grant behind.
     canAccess: async () => null,
@@ -145,21 +187,19 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
         approverRule,
         { projectId, applicationId: scopeId },
         { userId: actor.id, userGroupIds },
-        approvalPolicyDAL.primaryNode()
+        orgDAL.primaryNode()
       ),
 
-    assertCanReviewReadsThroughTx: true,
-
     // A replica that hasn't seen a member's removal or demotion would still let them decide, so the decision reads the
-    // primary, or the transaction holding the request's lock when there is one.
-    assertCanReview: async ({ request, actor, userGroupIds, stepApprovers, tx }) => {
+    // primary.
+    assertCanReview: async ({ request, actor, userGroupIds, stepApprovers }) => {
       const { projectId, scopeId } = request;
       if (!scopeId) {
         throw new ForbiddenRequestError({
           message: "You can't review this request because it isn't attached to an Application."
         });
       }
-      const primaryDb = tx ?? approvalPolicyDAL.primaryNode();
+      const primaryDb = orgDAL.primaryNode();
       const liveEntries = await findLiveApproverEntries(
         deps,
         approverRule,
@@ -189,19 +229,18 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
 
     verifyPolicyActors: async ({ projectId, scopeId, approvers }) => {
       if (!scopeId || approvers.length === 0) return;
-      const entries = approvers.map((approver) => ({ type: approver.type as ApproverType, id: approver.id }));
       const liveKeys = new Set(
         (
           await findLiveApproverEntries(
             deps,
             approverRule,
             { projectId, applicationId: scopeId },
-            entries,
-            approvalPolicyDAL.primaryNode()
+            approvers,
+            orgDAL.primaryNode()
           )
         ).map(approverKey)
       );
-      const unable = entries.filter((entry) => !liveKeys.has(approverKey(entry)));
+      const unable = approvers.filter((entry) => !liveKeys.has(approverKey(entry)));
       if (unable.length === 0) return;
 
       const userIds = unable.filter((entry) => entry.type === ApproverType.User).map((entry) => entry.id);
@@ -216,7 +255,7 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
           scopeResourceType: ResourceType.CertificateApplication,
           scopeResourceId: scopeId
         },
-        { tx: approvalPolicyDAL.primaryNode() }
+        { tx: orgDAL.primaryNode() }
       );
       const memberUserIds = userIds.filter((id) => applicationMemberships.some((m) => m.actorUserId === id));
       const memberGroupIds = groupIds.filter((id) => applicationMemberships.some((m) => m.actorGroupId === id));
@@ -249,19 +288,21 @@ export const applicationApproverChecksFactory = <P extends TApplicationProfilePo
         approverRule,
         { projectId: request.projectId, applicationId: request.scopeId },
         approvers,
-        approvalPolicyDAL.primaryNode()
+        orgDAL.primaryNode()
       );
     },
 
-    buildTelemetryEvent: async ({ action, request, distinctId, decision }) =>
+    buildTelemetryEvent: async ({ action, request, decision }) =>
       action === ApprovalAuditAction.RequestReviewed
         ? {
             event: PostHogEventTypes.PkiApprovalRequestReviewed,
-            distinctId,
             organizationId: request.organizationId,
             properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
           }
-        : null
+        : null,
+
+    beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
+    assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL })
   };
   return checks;
 };

@@ -2,23 +2,17 @@ import { Knex } from "knex";
 
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TAutoApprovalConfig,
+  TAutoApprovalPolicyResponse,
+  TAutoApprovalService,
+  TDelegatedApprovalPolicyInput
+} from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
-import {
-  TApprovalPolicyBypassersDALFactory,
-  TApprovalPolicyDALFactory,
-  TApprovalPolicySecretEnvironmentDALFactory,
-  TApprovalPolicyStepApproversDALFactory,
-  TApprovalPolicyStepsDALFactory
-} from "@app/services/approval-policy/approval-policy-dal";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import {
-  TAutoApprovalConfig,
-  TAutoApprovalPolicyResponse
-} from "@app/services/approval-policy/auto-approval/auto-approval-types";
-import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -147,26 +141,17 @@ export type TSecretChangePolicyMethods = {
     dto: TGetBoardSapDTO
   ) => Promise<(Omit<TSecretChangePolicy, "autoApproval"> & { hasAutoApproval: boolean }) | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
-  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
-  listAutoApprovalOptions: (
-    dto: TListSapAutoApprovalOptionsDTO
-  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
+  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalService["getCatalog"]>;
+  listAutoApprovalOptions: (dto: TListSapAutoApprovalOptionsDTO) => ReturnType<TAutoApprovalService["listOptions"]>;
 };
 
 export type TSecretChangePolicyServiceFactoryDep = {
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findByIdForUpdate" | "create" | "updateById" | "deleteById" | "transaction"
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  secretChangePolicyDAL: Pick<
+    TSecretChangePolicyDALFactory,
+    "findSecretChangePolicies" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "transaction"
   >;
-  approvalPolicyStepsDAL: Pick<TApprovalPolicyStepsDALFactory, "create" | "updateById">;
-  approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "insertMany" | "delete">;
-  approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "countPoliciesByEnvIds"
-  >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update">;
-  secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
@@ -175,8 +160,8 @@ export type TSecretChangePolicyServiceFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   autoApprovalService: Pick<
-    TAutoApprovalServiceFactory,
-    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
+    TAutoApprovalService,
+    "validateConfig" | "within" | "findByPolicyIds" | "getCatalog" | "listOptions"
   >;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

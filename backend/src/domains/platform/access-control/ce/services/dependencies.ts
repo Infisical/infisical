@@ -246,6 +246,12 @@ export type TMembershipStore = {
   // org scope, or hold a project row at a project. Roles, temporary access and project deletion are not read. One entry
   // per scope, in order.
   findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Of these users and groups, those in the project: a user through its own project row or a project row of a group it
+  // is in, a group through its own project row. Any status or active flag; the org is not read.
+  findProjectMemberIds(
+    input: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }>;
   // The users' own org rows in the org, whatever their status or active flag. Groups are not followed.
   findOwnUserOrgMemberships(
     input: { orgId: string; userIds: string[] },
@@ -354,6 +360,10 @@ export type TPrivilegeApprovalStatus = {
   policyApproverUserIds: string[];
 };
 
+// grantIds: the approval grants behind the deleted privileges, which the caller reports in a
+// PrivilegeGrantsDeletedEvent so Approvals closes them.
+export type TDeletedPrivileges = { count: number; grantIds: string[] };
+
 export type TPrivilegeStore = {
   // Folder grants included, so a caller with only the id can tell whose it is.
   findById(id: string, options?: TReadOptions): Promise<Privilege | null>;
@@ -377,12 +387,16 @@ export type TPrivilegeStore = {
   // Also revokes the approval grant behind it while active (the grantId foreign key only nulls itself).
   deleteById(id: string): Promise<Privilege | null>;
   // Also revokes the approval grants behind them. Returns the count.
-  deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<number>;
+  deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<TDeletedPrivileges>;
   // Every project of the orgs, pending deletion and folder grants included. Also revokes their approval grants.
-  deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+  deleteForActorsInOrgs(input: {
+    orgIds: string[];
+    userIds: string[];
+    identityIds: string[];
+  }): Promise<TDeletedPrivileges>;
   // The actors' privileges, folder grants included, in the orgs' projects they no longer reach (no project membership
   // of their own or through a group), revoking their approval grants. Returns how many were deleted.
-  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<number>;
+  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<TDeletedPrivileges>;
 };
 
 export type TGroupMemberStore = {
@@ -395,6 +409,8 @@ export type TGroupMemberStore = {
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // Every user of each group, pending ones included, in one query. A group with no users has no key.
   listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
+  // Which of these groups the user is in, pending membership included, in one query.
+  findGroupIdsOfUser(input: { userId: string; groupIds: string[] }, options?: TReadOptions): Promise<Set<string>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;

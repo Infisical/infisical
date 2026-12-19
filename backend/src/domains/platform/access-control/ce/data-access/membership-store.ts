@@ -1078,6 +1078,49 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findProjectMemberIds(
+    { projectId, userIds, groupIds }: { projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    try {
+      const knex = this.connection.reader(options);
+      const projectRows = () =>
+        knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, projectId);
+      const [direct, viaGroup, groups] = await Promise.all([
+        userIds.length
+          ? (projectRows()
+              .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+              .distinct(`${TableName.Membership}.actorUserId`)
+              .pluck(`${TableName.Membership}.actorUserId`) as Promise<string[]>)
+          : [],
+        userIds.length
+          ? (knex(TableName.UserGroupMembership)
+              .join(
+                TableName.Membership,
+                `${TableName.UserGroupMembership}.groupId`,
+                `${TableName.Membership}.actorGroupId`
+              )
+              .where(`${TableName.Membership}.scope`, AccessScope.Project)
+              .where(`${TableName.Membership}.scopeProjectId`, projectId)
+              .where(inList(knex, `${TableName.UserGroupMembership}.userId`, userIds, "uuid"))
+              .distinct(`${TableName.UserGroupMembership}.userId`)
+              .pluck(`${TableName.UserGroupMembership}.userId`) as Promise<string[]>)
+          : [],
+        groupIds.length
+          ? (projectRows()
+              .where(inList(knex, `${TableName.Membership}.actorGroupId`, groupIds, "uuid"))
+              .distinct(`${TableName.Membership}.actorGroupId`)
+              .pluck(`${TableName.Membership}.actorGroupId`) as Promise<string[]>)
+          : []
+      ]);
+      return { userIds: new Set([...direct, ...viaGroup]), groupIds: new Set(groups) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project member ids" });
+    }
+  }
+
   async findOwnUserOrgMemberships(
     { orgId, userIds }: { orgId: string; userIds: string[] },
     options?: TReadOptions

@@ -78,8 +78,10 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 		},
 		Ports: []int{port},
 		// A running Postgres container is not an accepting one, which is why this is
-		// pg_isready rather than a port check.
-		Ready: infra.ForExec([]string{"pg_isready", "-U", user, "-d", m.database}),
+		// pg_isready rather than a port check. It asks over TCP because the image's
+		// init step runs a temporary server on the Unix socket only and then restarts,
+		// so a socket check can pass just before that restart resets every connection.
+		Ready: infra.ForExec([]string{"pg_isready", "-h", "127.0.0.1", "-U", user, "-d", m.database}),
 	})
 	if err != nil {
 		return nil, err

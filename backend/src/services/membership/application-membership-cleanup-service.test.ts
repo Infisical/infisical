@@ -23,18 +23,19 @@ const tx = { executionPromise: Promise.resolve() } as never;
 const build = () => {
   const removeResourceMembershipsInProjects = vi.fn().mockResolvedValue({ removed: [] });
   const removeResourceMembershipsInOrgs = vi.fn().mockResolvedValue({ removed: [] });
+  const approvalLifecycle = {
+    removeApprover: vi.fn(),
+    removeUserApprovers: vi.fn(),
+    removeUsersFromPoliciesInOrgs: vi.fn()
+  };
   const deps = {
     removeResourceMembershipsInProjects,
     removeResourceMembershipsInOrgs,
     membershipService: {
       within: vi.fn(() => ({ removeResourceMembershipsInProjects, removeResourceMembershipsInOrgs }))
     },
-    approvalPolicyDAL: {
-      deleteStepApproversBySubject: vi.fn(),
-      deleteUserStepApproversInProjects: vi.fn(),
-      deleteUserStepApproversInOrgs: vi.fn(),
-      deleteUserBypassersInOrgs: vi.fn()
-    },
+    approvalLifecycle,
+    approvalLifecycleService: { within: vi.fn(() => approvalLifecycle) },
     agentVaultPersonalValueDAL: { deleteForActorsWithoutGrant: vi.fn(), findProjectIdsWithValues: vi.fn() },
     userGroupMembershipDAL: { find: vi.fn() },
     identityGroupMembershipDAL: { find: vi.fn() }
@@ -110,13 +111,8 @@ describe("applicationMembershipCleanupService", () => {
     );
 
     const actors = { userIds: [USER_ID], identityIds: [IDENTITY_ID] };
-    expect(deps.approvalPolicyDAL.deleteUserStepApproversInOrgs).toHaveBeenCalledWith(
-      expect.objectContaining({ orgIds, userIds: [USER_ID] }),
-      tx
-    );
-    expect(deps.approvalPolicyDAL.deleteUserBypassersInOrgs).toHaveBeenCalledWith(
-      expect.objectContaining({ orgIds, userIds: [USER_ID] }),
-      tx
+    expect(deps.approvalLifecycle.removeUsersFromPoliciesInOrgs).toHaveBeenCalledWith(
+      expect.objectContaining({ orgIds, userIds: [USER_ID] })
     );
     expect(deps.removeResourceMembershipsInOrgs).toHaveBeenCalledWith({ orgIds, ...actors });
     expect(clearPersonalValuesInOrgs.mock.calls).toEqual([[expect.anything(), { orgIds, ...actors }, tx]]);

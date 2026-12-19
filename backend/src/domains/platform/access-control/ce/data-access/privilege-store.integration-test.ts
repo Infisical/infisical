@@ -8,7 +8,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { Privilege } from "../models/privilege";
-import { accessControlServices } from "../testing/access-control-services";
 import { KnexGrantSeeder } from "../testing/knex-grant-seeder";
 import { privilegeStoreContract } from "../testing/privilege-store-contract";
 import { PrivilegeStore } from "./privilege-store";
@@ -34,11 +33,20 @@ describe("PrivilegeStore on Postgres", () => {
     };
   };
 
+  const insertGrant = async (projectId: string, status: ApprovalRequestGrantStatus, requestId?: string) => {
+    const [grant] = await h
+      .db(TableName.ApprovalRequestGrants)
+      .insert({ projectId, status, type: ApprovalPolicyType.SecretAccess, attributes: JSON.stringify({}), requestId })
+      .returning("id");
+    return grant.id as string;
+  };
+
   privilegeStoreContract("PrivilegeStore", async () => ({
     store: store(),
     seed: new KnexGrantSeeder(h.db),
     newProject,
     newUser: async () => (await h.factories.user()).id,
+    newGrantId: (projectId) => insertGrant(projectId, ApprovalRequestGrantStatus.Active),
     addFolderGrant: async ({ projectId, actor, name }) => {
       const [environment] = await h.db(TableName.Environment).where({ projectId }).select("id");
       const [folder] = await h
@@ -61,21 +69,15 @@ describe("PrivilegeStore on Postgres", () => {
     }
   }));
 
-  const insertGrant = async (projectId: string, status: ApprovalRequestGrantStatus, requestId?: string) => {
-    const [grant] = await h
-      .db(TableName.ApprovalRequestGrants)
-      .insert({ projectId, status, type: ApprovalPolicyType.SecretAccess, attributes: JSON.stringify({}), requestId })
-      .returning("id");
-    return grant.id as string;
-  };
-
-  test("should revoke the active approval grant behind a deleted privilege, and leave a revoked one as it was", async () => {
+  test("should report the approval grants behind deleted privileges and leave the grant rows to Approvals", async () => {
     // Setup
-    const { projectId, userId } = await newProject();
-    const activeGrantId = await insertGrant(projectId, ApprovalRequestGrantStatus.Active);
-    const expiredGrantId = await insertGrant(projectId, ApprovalRequestGrantStatus.Revoked);
-    const [fromActive, fromExpired] = await Promise.all(
-      [activeGrantId, expiredGrantId].map(async (grantId, index) => {
+    const { orgId, projectId, userId } = await newProject();
+    const [singleGrantId, scopedGrantId] = await Promise.all([
+      insertGrant(projectId, ApprovalRequestGrantStatus.Active),
+      insertGrant(projectId, ApprovalRequestGrantStatus.Active)
+    ]);
+    const [single] = await Promise.all(
+      [singleGrantId, scopedGrantId].map(async (grantId, index) => {
         const stored = await store().insert(
           Privilege.create({
             projectId,
@@ -89,46 +91,22 @@ describe("PrivilegeStore on Postgres", () => {
         return stored;
       })
     );
-    const { privilegeService } = accessControlServices(h.db);
 
     // Action
-    await privilegeService.deletePrivilege({ projectId, actor: Actor.user(userId), privilegeId: fromActive.id });
-    await privilegeService.deletePrivilege({ projectId, actor: Actor.user(userId), privilegeId: fromExpired.id });
-
-    // Assert
-    const active = await h.db(TableName.ApprovalRequestGrants).where({ id: activeGrantId }).first();
-    const expired = await h.db(TableName.ApprovalRequestGrants).where({ id: expiredGrantId }).first();
-    expect(active?.status).toBe(ApprovalRequestGrantStatus.Revoked);
-    expect(active?.revokedAt).not.toBeNull();
-    expect(expired?.revokedAt).toBeNull();
-  });
-
-  test("should leave an expired approval grant as it was when its holder's privileges in the project are deleted", async () => {
-    // Setup
-    const { orgId, projectId, userId } = await newProject();
-    const expiredGrantId = await insertGrant(projectId, ApprovalRequestGrantStatus.Expired);
-    const stored = await store().insert(
-      Privilege.create({
-        projectId,
-        actor: Actor.user(userId),
-        name: "granted",
-        rules: readSecrets,
-        isTemporary: false
-      })
-    );
-    await h.db(TableName.AdditionalPrivilege).where({ id: stored.id }).update({ grantId: expiredGrantId });
-
-    // Action
-    const deleted = await store().deleteForActorInScope({
+    const deletedOne = await store().deleteById(single.id);
+    const deletedInScope = await store().deleteForActorInScope({
       scope: { scope: AccessScope.Project, orgId, projectId },
       actor: Actor.user(userId)
     });
 
     // Assert
-    const expired = await h.db(TableName.ApprovalRequestGrants).where({ id: expiredGrantId }).first();
-    expect(deleted).toBe(1);
-    expect(expired?.status).toBe(ApprovalRequestGrantStatus.Expired);
-    expect(expired?.revokedAt).toBeNull();
+    const grants = await h.db(TableName.ApprovalRequestGrants).whereIn("id", [singleGrantId, scopedGrantId]);
+    expect(deletedOne?.grantId).toBe(singleGrantId);
+    expect(deletedInScope).toEqual({ count: 1, grantIds: [scopedGrantId] });
+    expect(grants.map((grant) => grant.status)).toEqual([
+      ApprovalRequestGrantStatus.Active,
+      ApprovalRequestGrantStatus.Active
+    ]);
   });
 
   test("should list the secret access request and its policy's approvers, direct and through a group", async () => {

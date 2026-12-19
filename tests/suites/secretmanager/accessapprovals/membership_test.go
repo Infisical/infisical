@@ -8,6 +8,7 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/stretchr/testify/require"
 )
 
@@ -64,6 +65,10 @@ func TestAccessApprovalMembership_Remove(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "removing the member returned %s", apierr.Body(res.Body))
+		// The privilege goes with the membership; Approvals revokes its grant from the outbox a moment later.
+		wait.Until(t, "the removed member's grant to be revoked", func() bool {
+			return statusOf(t, g.proj, leaving) == "revoked"
+		})
 		removed, kept := requestByID(t, g.proj, leaving), requestByID(t, g.proj, staying)
 		require.Equal(t, "revoked", removed.Status)
 		require.Nil(t, removed.Privilege)
@@ -71,6 +76,31 @@ func TestAccessApprovalMembership_Remove(t *testing.T) {
 		require.Equal(t, "approved", kept.Status)
 		require.NotNil(t, kept.Privilege)
 		awaitRead(t, stays, g.proj, true)
+	})
+
+	t.Run("should accept a new request for the same access once a removed and re-added member's grant is revoked", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		g := newGuarded(t)
+		first := openRequest(t, g.requester, g.proj, guardedPath, temporary("1h"))
+		approve(t, g.approver, first)
+		res, err := g.tn.Admin.API.DeleteProjectMembershipWithResponse(t.Context(), g.proj.ID, membershipID(t, g.proj, g.requester))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "removing the member returned %s", apierr.Body(res.Body))
+		wait.Until(t, "the removed member's grant to be revoked", func() bool {
+			return statusOf(t, g.proj, first) == "revoked"
+		})
+		g.proj.Grant(t, g.requester, "requester")
+
+		// Action
+		again := openAs(t, g.requester, g.proj, guardedPath, temporary("1h"))
+
+		// Assert
+		require.Equalf(t, http.StatusOK, again.status, "opening the same request again returned %s", apierr.Body(again.body))
+		listed := listRequests(t, g.proj)
+		require.Len(t, listed, 2)
+		require.Equal(t, "revoked", statusOf(t, g.proj, first))
 	})
 
 	t.Run("should refuse removing a user approver from the project until the policy is gone", func(t *testing.T) {

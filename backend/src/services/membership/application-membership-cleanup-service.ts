@@ -2,25 +2,19 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import {
   clearPersonalValuesInOrgs,
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 
 type TApplicationMembershipCleanupServiceFactoryDep = TClearPersonalValuesInProjectsDeps & {
   membershipService: Pick<TMembershipService, "within">;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    | "deleteStepApproversBySubject"
-    | "deleteUserStepApproversInProjects"
-    | "deleteUserStepApproversInOrgs"
-    | "deleteUserBypassersInOrgs"
-  >;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
 };
 
 export type TApplicationMembershipCleanupServiceFactory = ReturnType<typeof applicationMembershipCleanupServiceFactory>;
@@ -30,7 +24,7 @@ const ORG_EXIT_APPROVAL_SCOPES = [...APPLICATION_APPROVAL_SCOPES, ApprovalPolicy
 
 export const applicationMembershipCleanupServiceFactory = ({
   membershipService,
-  approvalPolicyDAL,
+  approvalLifecycleService,
   agentVaultPersonalValueDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL
@@ -65,7 +59,9 @@ export const applicationMembershipCleanupServiceFactory = ({
       const groupId = actorKind === ApplicationMemberKind.Group ? actorId : undefined;
       for (const scopeType of APPLICATION_APPROVAL_SCOPES) {
         // eslint-disable-next-line no-await-in-loop
-        await approvalPolicyDAL.deleteStepApproversBySubject({ projectId, scopeType, userId, groupId }, tx);
+        await approvalLifecycleService
+          .within(sealKnexTransaction(tx))
+          .removeApprover({ projectId, scopeType, userId, groupId });
       }
     }
 
@@ -93,10 +89,9 @@ export const applicationMembershipCleanupServiceFactory = ({
   ) => {
     if (!userIds.length) return;
 
-    await approvalPolicyDAL.deleteUserStepApproversInProjects(
-      { projectIds: [projectId], userIds, scopeTypes: APPLICATION_APPROVAL_SCOPES },
-      tx
-    );
+    await approvalLifecycleService
+      .within(sealKnexTransaction(tx))
+      .removeUserApprovers({ projectIds: [projectId], userIds, scopeTypes: APPLICATION_APPROVAL_SCOPES });
 
     await membershipService
       .within(sealKnexTransaction(tx))
@@ -113,11 +108,9 @@ export const applicationMembershipCleanupServiceFactory = ({
     if (!orgIds.length) return [];
 
     if (userIds.length) {
-      await approvalPolicyDAL.deleteUserStepApproversInOrgs(
-        { orgIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES },
-        tx
-      );
-      await approvalPolicyDAL.deleteUserBypassersInOrgs({ orgIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES }, tx);
+      await approvalLifecycleService
+        .within(sealKnexTransaction(tx))
+        .removeUsersFromPoliciesInOrgs({ orgIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES });
     }
 
     const { removed } = await membershipService

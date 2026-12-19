@@ -17,6 +17,8 @@ export type TPrivilegeStoreFixture = {
   addFolderGrant: (input: { projectId: string; actor: Actor; name: string }) => Promise<string>;
   // Memberships and groups that decide whether a privilege's holder still reaches its project.
   seed: TGrantSeeder;
+  // An active approval grant in the project, for a privilege to point at.
+  newGrantId: (projectId: string) => Promise<string>;
 };
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -200,7 +202,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       });
 
       // Assert
-      expect(deleted).toBe(1);
+      expect(deleted.count).toBe(1);
     });
 
     test("should delete the actors' privileges in every project of the orgs, pending deletion included", async () => {
@@ -229,7 +231,71 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const deleted = await store.deleteForActorsInOrgs({ orgIds: [orgId], userIds: [leaver], identityIds: [] });
 
       // Assert
-      expect(deleted).toBe(2);
+      expect(deleted.count).toBe(2);
+    });
+
+    test("should report the approval grants behind the privileges it deletes for actors leaving the orgs", async () => {
+      // Setup
+      const { store, newProject, newGrantId } = await makeFixture();
+      const { orgId, projectId, userId, identityId } = await newProject();
+      const grant = async (actor: Actor<TPrivilegeHolderKind>, privilegeName: string, withGrant: boolean) => {
+        const created = Privilege.create({
+          projectId,
+          actor,
+          name: privilegeName,
+          rules: readSecrets,
+          isTemporary: false
+        });
+        const grantId = withGrant ? await newGrantId(projectId) : null;
+        await store.insert(Privilege.restore({ ...created.toJSON(), grantId }));
+        return grantId;
+      };
+      const userGrantId = await grant(Actor.user(userId), "user-granted", true);
+      await grant(Actor.user(userId), "user-plain", false);
+      const identityGrantId = await grant(Actor.identity(identityId), "identity-granted", true);
+
+      // Action
+      const deleted = await store.deleteForActorsInOrgs({
+        orgIds: [orgId],
+        userIds: [userId],
+        identityIds: [identityId]
+      });
+
+      // Assert
+      expect(deleted.count).toBe(3);
+      expect([...deleted.grantIds].sort()).toEqual([userGrantId, identityGrantId].sort());
+    });
+
+    test("should report the approval grants behind the unreachable privileges it deletes, and only those", async () => {
+      // Setup
+      const { store, newProject, newGrantId, seed } = await makeFixture();
+      const { orgId, projectId: unreached, userId } = await newProject();
+      const { projectId: reached } = await newProject({ orgId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: reached, actor: { userId } });
+      const grant = async (projectId: string, privilegeName: string) => {
+        const created = Privilege.create({
+          projectId,
+          actor: Actor.user(userId),
+          name: privilegeName,
+          rules: readSecrets,
+          isTemporary: false
+        });
+        const grantId = await newGrantId(projectId);
+        await store.insert(Privilege.restore({ ...created.toJSON(), grantId }));
+        return grantId;
+      };
+      const goneGrantId = await grant(unreached, "unreached");
+      await grant(reached, "reached");
+
+      // Action
+      const deleted = await store.deleteUnreachableForActorsInOrgs({
+        orgIds: [orgId],
+        userIds: [userId],
+        identityIds: []
+      });
+
+      // Assert
+      expect(deleted).toEqual({ count: 1, grantIds: [goneGrantId] });
     });
 
     test("should delete only the privileges whose holder no longer reaches the project directly or through a group", async () => {
@@ -267,7 +333,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       });
 
       // Assert
-      expect(deleted).toBe(3);
+      expect(deleted.count).toBe(3);
       for (const privilege of [...gone, { id: folderGrantId }]) {
         // eslint-disable-next-line no-await-in-loop
         expect(await store.findById(privilege.id)).toBeNull();

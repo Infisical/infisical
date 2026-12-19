@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
@@ -8,10 +9,13 @@ import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
+  ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApproverType
 } from "../approval-policy-enums";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation-policy-factory";
+
+const NO_READS = {} as never;
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.example.com" })
@@ -95,7 +99,8 @@ const setup = (
           ),
           identityIds: new Set()
         })),
-      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: subOrgOf ?? null })
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: subOrgOf ?? null }),
+      primaryNode: vi.fn().mockReturnValue(primaryDb)
     },
     userDAL: {
       find: vi.fn().mockImplementation(async ({ $in }: { $in: { id: string[] } }) =>
@@ -132,24 +137,33 @@ const setup = (
           groupLinks.filter((l) => (!$in.userId || $in.userId.includes(l.userId)) && $in.groupId.includes(l.groupId))
         )
     },
-    approvalPolicyDAL: {
-      findByProjectId: vi
-        .fn()
-        .mockImplementation(async (_type: unknown, _projectId: string, scope: { scopeType: string; scopeId: string }) =>
-          (policies as { scopeType: string | null; scopeId: string | null }[]).filter(
-            (p) => p.scopeType === scope.scopeType && p.scopeId === scope.scopeId
-          )
-        ),
-      primaryNode: vi.fn().mockReturnValue(primaryDb)
-    },
+    licenseService: { getPlan: vi.fn() },
     certificateService: { revokeApprovedCertificate: vi.fn().mockResolvedValue(undefined) }
   };
-  return { deps, resource: certRevocationApprovalResourceFactory(deps as never) };
+  const reads = {
+    listPolicies: vi
+      .fn()
+      .mockImplementation(async (filter: { scopeType: string; scopeId: string }) =>
+        (policies as { scopeType: string | null; scopeId: string | null }[]).filter(
+          (p) => p.scopeType === filter.scopeType && p.scopeId === filter.scopeId
+        )
+      ),
+    findPolicy: vi.fn(),
+    listPendingRequests: vi.fn(),
+    listActiveGrants: vi.fn(),
+    findRequest: vi.fn(),
+    listPoliciesByIds: vi.fn(),
+    listRequestsByIds: vi.fn(),
+    listSecretEnvironments: vi.fn(),
+    countPolicies: vi.fn(),
+    listGrantsByRequestIds: vi.fn()
+  };
+  return { deps, reads, resource: certRevocationApprovalResourceFactory(deps as never) };
 };
 
 describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
   it("matches the Application's active policy that lists the certificate's profile", async () => {
-    const { deps, resource } = setup([
+    const { reads, resource } = setup([
       makePolicy({ id: "other-app", scopeId: otherApplicationId }),
       makePolicy({ id: "inactive", isActive: false }),
       makePolicy({ id: "legacy", scopeType: null, scopeId: null }),
@@ -157,27 +171,30 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       makePolicy({ id: "match" })
     ]);
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.id).toBe("match");
-    expect(deps.approvalPolicyDAL.findByProjectId).toHaveBeenCalledWith(
-      expect.anything(),
-      "project",
-      { scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId },
-      primaryDb
+    expect(reads.listPolicies).toHaveBeenCalledWith(
+      {
+        type: ApprovalPolicyType.CertRevocation,
+        projectId: "project",
+        scopeType: ApprovalPolicyScope.PkiApplication,
+        scopeId: applicationId
+      },
+      { readFrom: ReadFrom.Primary }
     );
   });
 
   it("matches nothing when no policy lists the certificate's profile", async () => {
-    const { resource } = setup([makePolicy({})]);
+    const { reads, resource } = setup([makePolicy({})]);
 
-    const policy = await resource.matchPolicy("project", { profileName: "dev-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "dev-tls", applicationId });
 
     expect(policy).toBeNull();
   });
 
   it("keeps only the approvers who can approve now on each step", async () => {
-    const { resource } = setup(
+    const { reads, resource } = setup(
       [
         makePolicy({
           id: "match",
@@ -203,7 +220,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.steps.map((step) => step.approvers)).toEqual([
       [{ type: ApproverType.User, id: "operator" }],
@@ -212,7 +229,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
   });
 
   it("counts each step's distinct people who can approve, expanding groups and skipping deactivated members", async () => {
-    const { deps, resource } = setup(
+    const { deps, reads, resource } = setup(
       [
         makePolicy({
           id: "match",
@@ -244,7 +261,7 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
       { deactivated: ["deactivated"] }
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
 
     expect(policy?.steps.map((step) => ("approverCount" in step ? step.approverCount : undefined))).toEqual([2, 0, 0]);
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(
@@ -255,7 +272,6 @@ describe("certRevocationApprovalResourceFactory.matchPolicy", () => {
 });
 
 describe("certRevocationApprovalResourceFactory organization access of approvers", () => {
-  const tx = { node: "tx" } as never;
   const operatorGroup = { actorUserId: null, actorGroupId: "operator-group", isActive: true };
 
   const evaluate = async (
@@ -264,23 +280,23 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
     groupLinks: { userId: string; groupId: string }[],
     orgAccess: TOrgAccess
   ) => {
-    const { deps, resource } = setup(
+    const { deps, reads, resource } = setup(
       [makePolicy({ id: "match", steps: [{ requiredApprovals: 1, approvers }] })],
       memberships,
       groupLinks,
       orgAccess
     );
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
     const undecidable = (
-      await resource.findUndecidableRequestIds?.({
-        requests: [
-          {
-            request: { id: "request-1", projectId: "project", scopeId: applicationId, currentStep: 1 } as never,
-            steps: [{ stepNumber: 1, requiredApprovals: 1, approvers, approvals: [] }]
-          }
-        ],
-        tx
-      })
+      await resource.findUndecidableRequestIds?.([
+        {
+          id: "request-1",
+          projectId: "project",
+          scopeId: applicationId,
+          currentStep: 1,
+          steps: [{ stepNumber: 1, requiredApprovals: 1, approvers, approvals: [] }]
+        }
+      ] as never)
     )?.has("request-1");
     const [step] = policy?.steps ?? [];
     return {
@@ -304,6 +320,7 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
     expect(undecidable).toBe(false);
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request: {
           projectId: "project",
           scopeType: ApprovalPolicyScope.PkiApplication,
@@ -316,7 +333,6 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
       })
     ).resolves.toBeUndefined();
     expect(deps.orgDAL.findMembership).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
-    expect(deps.orgDAL.findMembership).toHaveBeenCalledWith(expect.anything(), { tx });
   });
 
   it("doesn't count a user named directly who was invited and hasn't accepted", async () => {
@@ -390,7 +406,6 @@ describe("certRevocationApprovalResourceFactory organization access of approvers
 });
 
 describe("certRevocationApprovalResourceFactory.findUndecidableRequestIds", () => {
-  const tx = { node: "tx" } as never;
   const operator = { actorUserId: "operator", actorGroupId: null, isActive: true };
   const other = { actorUserId: "other", actorGroupId: null, isActive: true };
   const demoted = { actorUserId: "demoted", actorGroupId: null, isActive: true, role: "auditor" };
@@ -414,10 +429,8 @@ describe("certRevocationApprovalResourceFactory.findUndecidableRequestIds", () =
     { currentStep = 1, groupLinks = [] as { userId: string; groupId: string }[] } = {}
   ) => {
     const { deps, resource } = setup([], memberships, groupLinks);
-    const request = { id: "request-1", projectId: "project", scopeId: applicationId, currentStep } as never;
-    const undecidable = (await resource.findUndecidableRequestIds?.({ requests: [{ request, steps }], tx }))?.has(
-      "request-1"
-    );
+    const request = { id: "request-1", projectId: "project", scopeId: applicationId, currentStep, steps };
+    const undecidable = (await resource.findUndecidableRequestIds?.([request] as never))?.has("request-1");
     return { undecidable, deps };
   };
 
@@ -429,7 +442,7 @@ describe("certRevocationApprovalResourceFactory.findUndecidableRequestIds", () =
   it("is still decidable while another approver on the step in progress can approve", async () => {
     const { undecidable, deps } = await check([demoted, other], [step(1, 1, [user("demoted"), user("other")])]);
     expect(undecidable).toBe(false);
-    expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.anything(), { tx });
+    expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
   });
 
   it("is undecidable when the one approval still needed has nobody left who hasn't voted", async () => {
@@ -467,7 +480,7 @@ describe("certRevocationApprovalResourceFactory.postApprovalRoutine", () => {
     const { deps, resource } = setup([]);
     const request = { id: "approval-1", requestData: { requestData: { certificateId: "cert-1" } } } as never;
 
-    await resource.postApprovalRoutine!(request);
+    await resource.postApprovalRoutine!(request, undefined, NO_READS);
 
     expect(deps.certificateService.revokeApprovedCertificate).toHaveBeenCalledWith(request);
   });
@@ -584,7 +597,14 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { deps, resource } = setup([], [directMember]);
 
     await expect(
-      resource.assertCanReview!({ request, decision, actor, userGroupIds: new Set(), stepApprovers: namedUser })
+      resource.assertCanReview!({
+        reads: NO_READS,
+        request,
+        decision,
+        actor,
+        userGroupIds: new Set(),
+        stepApprovers: namedUser
+      })
     ).resolves.toBeUndefined();
     expect(deps.membershipDAL.find).toHaveBeenLastCalledWith(
       expect.objectContaining({ scopeProjectId: "project", scopeResourceId: applicationId }),
@@ -597,6 +617,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -611,6 +632,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -625,6 +647,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
     await expect(
       resource.assertCanReview!({
+        reads: NO_READS,
         request,
         decision,
         actor,
@@ -638,7 +661,14 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { resource } = setup([], [{ ...directMember, isActive: false }]);
 
     await expect(
-      resource.assertCanReview!({ request, decision, actor, userGroupIds: new Set(), stepApprovers: namedUser })
+      resource.assertCanReview!({
+        reads: NO_READS,
+        request,
+        decision,
+        actor,
+        userGroupIds: new Set(),
+        stepApprovers: namedUser
+      })
     ).rejects.toBeInstanceOf(ForbiddenRequestError);
   });
 
@@ -652,6 +682,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -668,7 +699,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { deps, resource } = setup([], [directMember]);
 
     await expect(
-      resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+      resource.isLiveApprover!({
+        reads: NO_READS,
+        projectId: "project",
+        scopeId: applicationId,
+        actor,
+        userGroupIds: new Set()
+      })
     ).resolves.toBe(true);
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.anything(), { tx: primaryDb });
   });
@@ -677,7 +714,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
     const { resource } = setup([], [otherMember]);
 
     await expect(
-      resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+      resource.isLiveApprover!({
+        reads: NO_READS,
+        projectId: "project",
+        scopeId: applicationId,
+        actor,
+        userGroupIds: new Set()
+      })
     ).resolves.toBe(false);
   });
 
@@ -691,6 +734,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
         await expect(
           resource.assertCanReview!({
+            reads: NO_READS,
             request,
             decision: auditorDecision,
             actor,
@@ -706,6 +750,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -720,6 +765,7 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
 
       await expect(
         resource.assertCanReview!({
+          reads: NO_READS,
           request,
           decision,
           actor,
@@ -733,7 +779,13 @@ describe("certRevocationApprovalResourceFactory live approver checks", () => {
       const { resource } = setup([], [demoted]);
 
       await expect(
-        resource.isLiveApprover!({ projectId: "project", scopeId: applicationId, actor, userGroupIds: new Set() })
+        resource.isLiveApprover!({
+          reads: NO_READS,
+          projectId: "project",
+          scopeId: applicationId,
+          actor,
+          userGroupIds: new Set()
+        })
       ).resolves.toBe(false);
     });
   });

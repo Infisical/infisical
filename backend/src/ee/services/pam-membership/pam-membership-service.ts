@@ -2,12 +2,14 @@ import { Knex } from "knex";
 
 import { AccessScope, ProjectType, RESOURCE_SCOPE, ResourceType, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -26,7 +28,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { ms } from "@app/lib/ms";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { assertWillRetainProjectAdmin } from "@app/services/membership/membership-fns";
@@ -74,7 +75,7 @@ type TPamMembershipServiceFactoryDep = {
     | "deleteLapsedResourceMembers"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "deleteStepApproversBySubject" | "deleteBypassersBySubject">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   projectAccessRequestDAL: Pick<TProjectAccessRequestDALFactory, "delete">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "find">;
@@ -124,7 +125,7 @@ export const pamMembershipServiceFactory = ({
   federatedAccountService,
   membershipDAL,
   membershipRoleDAL,
-  approvalPolicyDAL,
+  approvalLifecycleService,
   projectAccessRequestDAL,
   pamFolderDAL,
   pamAccountDAL,
@@ -701,24 +702,15 @@ export const pamMembershipServiceFactory = ({
 
       // A user/group removed from the product must no longer be an approver on any folder policy.
       if (kind !== PamMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PamFolder,
-            userId: kind === PamMemberKind.User ? id : undefined,
-            groupId: kind === PamMemberKind.Group ? id : undefined
-          },
-          tx
-        );
-        await approvalPolicyDAL.deleteBypassersBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PamFolder,
-            userId: kind === PamMemberKind.User ? id : undefined,
-            groupId: kind === PamMemberKind.Group ? id : undefined
-          },
-          tx
-        );
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const subject = {
+          projectId,
+          scopeType: ApprovalPolicyScope.PamFolder,
+          userId: kind === PamMemberKind.User ? id : undefined,
+          groupId: kind === PamMemberKind.Group ? id : undefined
+        };
+        await lifecycle.removeApprover(subject);
+        await lifecycle.removeBypasser(subject);
       }
 
       await membershipDAL.deleteById(membership.id, tx);
@@ -799,6 +791,7 @@ export const pamMembershipServiceFactory = ({
       if (resourceLimits.max(memberLimit) !== null) {
         const lapsed = await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
         if (isFolder) {
+          const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
           for (const member of lapsed) {
             if (member.actorUserId || member.actorGroupId) {
               const subject = {
@@ -809,9 +802,9 @@ export const pamMembershipServiceFactory = ({
                 groupId: member.actorGroupId ?? undefined
               };
               // eslint-disable-next-line no-await-in-loop
-              await approvalPolicyDAL.deleteStepApproversBySubject(subject, tx);
+              await lifecycle.removeApprover(subject);
               // eslint-disable-next-line no-await-in-loop
-              await approvalPolicyDAL.deleteBypassersBySubject(subject, tx);
+              await lifecycle.removeBypasser(subject);
             }
           }
         }
@@ -1030,26 +1023,16 @@ export const pamMembershipServiceFactory = ({
       await membershipDAL.deleteById(membership.id, tx);
 
       if (kind !== PamMemberKind.Identity) {
-        await approvalPolicyDAL.deleteStepApproversBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PamFolder,
-            scopeId: folderId,
-            userId: kind === PamMemberKind.User ? id : undefined,
-            groupId: kind === PamMemberKind.Group ? id : undefined
-          },
-          tx
-        );
-        await approvalPolicyDAL.deleteBypassersBySubject(
-          {
-            projectId,
-            scopeType: ApprovalPolicyScope.PamFolder,
-            scopeId: folderId,
-            userId: kind === PamMemberKind.User ? id : undefined,
-            groupId: kind === PamMemberKind.Group ? id : undefined
-          },
-          tx
-        );
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const subject = {
+          projectId,
+          scopeType: ApprovalPolicyScope.PamFolder,
+          scopeId: folderId,
+          userId: kind === PamMemberKind.User ? id : undefined,
+          groupId: kind === PamMemberKind.Group ? id : undefined
+        };
+        await lifecycle.removeApprover(subject);
+        await lifecycle.removeBypasser(subject);
       }
 
       // Folder access reaches every account in the folder, so this can strip launch access on any of them.

@@ -1,5 +1,6 @@
 import z from "zod";
 
+import { AutoApprovalConfigResponseSchema, AutoApprovalConfigSchema } from "@app/domains/platform/approvals/ce/module";
 import { SlackDirectMessageReadiness } from "@app/domains/platform/workflow-integrations/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamNotificationEvent } from "@app/ee/services/pam/pam-enums";
@@ -7,10 +8,6 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  AutoApprovalConfigResponseSchema,
-  AutoApprovalConfigSchema
-} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 
 const ApproverSchema = z.object({
   type: z.nativeEnum(ApproverType),

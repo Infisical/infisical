@@ -1,20 +1,30 @@
-import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { getConfig } from "@app/lib/config/env";
-import { ms } from "@app/lib/ms";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-
-import { isDecision } from "../approval-notification-fns";
-import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
+import { ProjectMembershipRole } from "@app/db/schemas/models";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
+  isApprovalDecisionEvent,
   ApprovalPolicyType,
-  ApprovalRequestGrantStatus
-} from "../approval-policy-enums";
-import { TApprovalResource } from "../approval-policy-types";
-import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
+  PolicyManagementAction,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  ProjectPermissionCodeSigningActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { getConfig } from "@app/lib/config/env";
+import { BadRequestError } from "@app/lib/errors";
+import { ms } from "@app/lib/ms";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fns";
+import { SmtpTemplates } from "@app/services/smtp/smtp-service";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
+import { buildPkiApprovalPolicyCap } from "../pki-approvers/certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
 import {
@@ -25,40 +35,40 @@ import {
 } from "./code-signing-policy-types";
 
 type TCodeSigningApprovalResourceDep = {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
 };
 
 export const codeSigningApprovalResourceFactory = ({
-  approvalPolicyDAL,
-  approvalRequestGrantsDAL
-}: TCodeSigningApprovalResourceDep): TApprovalResource<
-  TCodeSigningPolicyInputs,
-  TCodeSigningPolicy,
-  TCodeSigningRequestData
-> => ({
-  matchPolicy: async (projectId, inputs) => {
-    const policies = await approvalPolicyDAL.findByProjectId(ApprovalPolicyType.CertCodeSigning, projectId);
-    const policy = policies.find((p) => p.id === inputs.approvalPolicyId) as TCodeSigningPolicy | undefined;
+  projectPermissionService,
+  licenseService,
+  orgDAL
+}: TCodeSigningApprovalResourceDep): TApprovalType => ({
+  type: ApprovalPolicyType.CertCodeSigning,
+
+  assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL }),
+
+  matchPolicy: async (reads, projectId, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningPolicyInputs;
+    const policies = await reads.listPolicies({ type: ApprovalPolicyType.CertCodeSigning, projectId });
+    const policy = policies.find((p) => p.id === inputs.approvalPolicyId);
 
     return policy?.isActive ? policy : null;
   },
 
-  canAccess: async (projectId, actorId, inputs) => {
+  canAccess: async (reads, projectId, actorId, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningPolicyInputs;
     const [userGrants, identityGrants] = await Promise.all([
-      approvalRequestGrantsDAL.find({
-        granteeUserId: actorId,
+      reads.listActiveGrants({
         type: ApprovalPolicyType.CertCodeSigning,
-        status: ApprovalRequestGrantStatus.Active,
         projectId,
-        revokedAt: null
+        grantee: { id: actorId, isMachineIdentity: false }
       }),
-      approvalRequestGrantsDAL.find({
-        granteeMachineIdentityId: actorId,
+      reads.listActiveGrants({
         type: ApprovalPolicyType.CertCodeSigning,
-        status: ApprovalRequestGrantStatus.Active,
         projectId,
-        revokedAt: null
+        grantee: { id: actorId, isMachineIdentity: true }
       })
     ]);
 
@@ -76,7 +86,7 @@ export const codeSigningApprovalResourceFactory = ({
   },
 
   buildNotification: async ({ event, request, decidedBy, comment }) => {
-    if (isDecision(event)) {
+    if (isApprovalDecisionEvent(event)) {
       const { signerName } = (request.requestData as { requestData: TCodeSigningRequestData }).requestData;
       return buildPkiDecisionNotification({
         event,
@@ -118,9 +128,10 @@ export const codeSigningApprovalResourceFactory = ({
     };
   },
 
-  validateConstraints: (policy, inputs) => {
+  validateConstraints: (policy, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningRequestData;
     const errors: string[] = [];
-    const { maxWindowDuration, maxSignings } = policy.constraints.constraints;
+    const { maxWindowDuration, maxSignings } = (policy as unknown as TCodeSigningPolicy).constraints.constraints;
 
     if (maxWindowDuration && !inputs.requestedWindowDuration) {
       errors.push(`This policy caps the signing window at ${maxWindowDuration}, so a request must ask for one`);
@@ -141,17 +152,41 @@ export const codeSigningApprovalResourceFactory = ({
     return { valid: errors.length === 0, errors: errors.length > 0 ? errors : undefined };
   },
 
-  buildTelemetryEvent: async ({ action, request, distinctId, decision }) =>
+  buildTelemetryEvent: async ({ action, request, decision }) =>
     action === ApprovalAuditAction.RequestReviewed
       ? {
           event: PostHogEventTypes.PkiApprovalRequestReviewed,
-          distinctId,
           organizationId: request.organizationId,
           properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
         }
       : null,
 
-  postApprovalTxRoutine: async (request, tx) => {
+  assertCanSubmit: async ({ projectId, actor }) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionCodeSigningActions.Sign,
+      subject: ProjectPermissionSub.CodeSigners
+    });
+  },
+
+  // A signer's own policy has the signer's id as its scope and is what the signer reads to gate signing, so deleting
+  // it here would leave the signer without one.
+  assertCanManagePolicy: async ({ projectId, scopeId, actor, action }) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+      throw new PermissionDeniedError({ message: "User has insufficient privileges" });
+    }
+    if (scopeId && action === PolicyManagementAction.Delete) {
+      throw new BadRequestError({
+        message:
+          "This approval policy belongs to a code signing signer and is removed with it. Delete the signer instead, or change its approvals from the signer."
+      });
+    }
+  },
+
+  selfApprovalMessage: "You cannot approve your own signing request",
+
+  prepareGrant: async (request) => {
     const requestData = request.requestData.requestData as TCodeSigningRequestData & {
       requestedWindowStart?: string;
       requestedWindowEnd?: string;
@@ -182,20 +217,14 @@ export const codeSigningApprovalResourceFactory = ({
       grantAttributes.scope = scope;
     }
 
-    const grant = await approvalRequestGrantsDAL.create(
-      {
-        projectId: request.projectId,
-        requestId: request.id,
-        granteeUserId: request.requesterId ?? null,
-        granteeMachineIdentityId: request.machineIdentityId ?? null,
-        status: ApprovalRequestGrantStatus.Active,
-        type: request.type,
-        attributes: grantAttributes,
-        expiresAt: expiresAt ?? null
-      },
-      tx
-    );
+    return { attributes: grantAttributes, expiresAt: expiresAt ?? null };
+  },
 
-    return { grantId: grant.id };
+  assertCanWithdraw: ({ request, activeGrants, now }) => {
+    if (!isSignerRequestRevocable(request, activeGrants, now)) {
+      throw new BadRequestError({
+        message: `Request '${request.id}' has no signing access left to revoke. Its access already expired, was revoked, or was never approved.`
+      });
+    }
   }
 });

@@ -2,6 +2,7 @@ import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { Group } from "../../models/group";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
 import {
@@ -12,6 +13,7 @@ import {
   TPrincipalScope,
   TProjectResourceActors
 } from "../dependencies";
+import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
 import {
   addMembers,
   assertParentAccess,
@@ -43,6 +45,9 @@ export type TMembershipsTransaction = {
   ): Promise<Membership[]>;
   // As membershipService.findPrincipalsInScopes, read in the transaction, so a prune sees the removal it follows.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
+  // As groupService.findUserGroupsInOrg, read in the transaction, so a check under the caller's lock sees a group
+  // removal committed before the lock.
+  findUserGroupsInOrg(input: { orgId: string; userId: string }): Promise<Group[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
@@ -101,6 +106,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     );
   }
 
+  findUserGroupsInOrg(input: { orgId: string; userId: string }) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.findUserGroupsInOrg(input));
+  }
+
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {
     return this.transactionRunner.run(({ stores }) => stores.membershipStore.countAcceptedUserOrgs(input));
   }
@@ -131,7 +140,9 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   }
 
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput) {
-    return this.transactionRunner.run(({ stores }) => revokeProjectAccessInOrgs(stores, input));
+    return this.transactionRunner.run(({ stores }) =>
+      revokeProjectAccessInOrgs(stores, this.eventEmitterService.within(this.tx), input)
+    );
   }
 
   removeResourceMembershipsInProjects(input: TProjectResourceActors) {
@@ -174,7 +185,12 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   }
 
   reapUnreachablePrivilegesInOrgs(input: TOrgActors) {
-    return this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteUnreachableForActorsInOrgs(input));
+    return this.transactionRunner.run(async ({ stores }) => {
+      const { count, grantIds } = await stores.privilegeStore.deleteUnreachableForActorsInOrgs(input);
+      const events = buildPrivilegeGrantsDeletedEvents(grantIds);
+      if (events.length) await this.eventEmitterService.within(this.tx).emit(events);
+      return count;
+    });
   }
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {

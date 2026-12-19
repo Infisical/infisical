@@ -21,6 +21,7 @@ import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
+import { ApprovalsModule } from "./platform/approvals/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -682,6 +683,35 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
+  // After App Connections: delegated approval systems are reached through a connection.
+  const approvals = new ApprovalsModule({
+    db: deps.db,
+    eventEmitterService: events.eventEmitterService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    groupService: accessControl.groupService,
+    groupMemberService: accessControl.groupMemberService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    projectsService,
+    connectionAccessService: appConnections.connectionAccessService,
+    gatewayConnectionService: gatewayEe.gatewayConnectionService,
+    gatewayRoutingService: gatewayEe.gatewayRoutingService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    organizationsService: organizations.organizationsService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    mailer: deps.mailer,
+    isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+    alertProviderRegistry: alerting.alertProviderRegistry,
+    blocklist: blocklist.blocklistService,
+    siteUrl: deps.envConfig.SITE_URL
+  });
+  events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);
+  events.registerConsumer(approvals.delegatedApprovalDispatchConsumer);
+  events.registerConsumer(approvals.delegatedApprovalDecisionConsumer);
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -841,6 +871,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigCore,
     workflowIntegrations,
     alerting,
+    approvals,
     organizations,
     organizationsEe,
     orgManagement,

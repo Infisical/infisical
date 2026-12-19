@@ -8,6 +8,7 @@ import { buildAccessControl } from "../../testing/build-access-control";
 import { InMemoryGrantStore } from "../../testing/in-memory-grant-store";
 import { InMemoryPrivilegeStore } from "../../testing/in-memory-privilege-store";
 import { TActorPrivilegeScope } from "../dependencies";
+import { PrivilegeGrantsDeletedEvent } from "../helpers/privilege-events";
 import { PrivilegeService } from "./service";
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -34,7 +35,12 @@ describe("PrivilegeService.changePrivilege", () => {
   test("should keep rules a write just changed when a later rename reads a lagging replica", async () => {
     // Setup
     const store = new LaggingReplicaPrivilegeStore(new InMemoryGrantStore());
-    const privilegeService = new PrivilegeService(store, buildAccessControl().transactionRunner);
+    const accessControl = buildAccessControl();
+    const privilegeService = new PrivilegeService(
+      store,
+      accessControl.transactionRunner,
+      accessControl.eventEmitterService
+    );
     const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
     const privilege = await privilegeService.createPrivilege({
       ...scope,
@@ -55,5 +61,45 @@ describe("PrivilegeService.changePrivilege", () => {
     // Assert
     expect(renamed.unpackedRules()).toEqual([]);
     expect(renamed.name).toBe("renamed");
+  });
+});
+
+describe("PrivilegeService.deletePrivilege", () => {
+  const seed = async (grantId: string | null) => {
+    const accessControl = buildAccessControl();
+    const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
+    const created = await accessControl.privilegeService.createPrivilege({
+      ...scope,
+      name: "reader",
+      rules: readSecrets,
+      isTemporary: false
+    });
+    const privilege = await accessControl.privilegeStore.save(Privilege.restore({ ...created.toJSON(), grantId }));
+    return { accessControl, scope, privilege };
+  };
+
+  test("should report the approval grant behind a deleted privilege", async () => {
+    // Setup
+    const grantId = randomUUID();
+    const { accessControl, scope, privilege } = await seed(grantId);
+
+    // Action
+    await accessControl.privilegeService.deletePrivilege({ ...scope, privilegeId: privilege.id });
+
+    // Assert
+    expect(accessControl.eventEmitterService.emitted.map((event) => [event.type, event.data])).toEqual([
+      [PrivilegeGrantsDeletedEvent.type, { grantIds: [grantId] }]
+    ]);
+  });
+
+  test("should emit nothing for a privilege no grant created", async () => {
+    // Setup
+    const { accessControl, scope, privilege } = await seed(null);
+
+    // Action
+    await accessControl.privilegeService.deletePrivilege({ ...scope, privilegeId: privilege.id });
+
+    // Assert
+    expect(accessControl.eventEmitterService.emitted).toEqual([]);
   });
 });

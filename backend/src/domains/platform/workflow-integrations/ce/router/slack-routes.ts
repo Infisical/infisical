@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SlackIntegrationsSchema, WorkflowIntegrationsSchema } from "@app/db/schemas";
+import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, slackInteractionLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -366,18 +367,19 @@ export const registerSlackRoutes = async (
           200: z.union([
             z.string(),
             z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) })
-          ]),
-          401: z.string()
+          ])
         }
       },
-      handler: async (req, res) => {
+      handler: async (req) => {
         const isValid = await slackInteractionService.isSignatureValid({
           rawBody: req.body,
           timestamp: req.headers["x-slack-request-timestamp"],
           signature: req.headers["x-slack-signature"]
         });
         if (!isValid) {
-          return res.status(401).send("");
+          throw new AuthenticationRefusedError({
+            message: "Slack request signature is missing, expired or invalid"
+          });
         }
         return slackInteractionService.acknowledge(req.body);
       }

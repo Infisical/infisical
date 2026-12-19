@@ -468,6 +468,32 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
 	})
 
+	t.Run("should stop counting a group member's approval once they leave the approver group", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := harness.From(t).NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		committer := proj.NewUser(t, fixture.WithPrincipalName("committer"))
+		grouped := tn.NewUser(t, harness.WithName("grouped"))
+		reviewers := fixture.NewGroup(t, tn)
+		reviewers.AddUser(t, grouped, tn.NewUser(t, harness.WithName("still-reviewing")))
+		proj.GrantGroup(t, reviewers)
+		newPolicy(t, proj, []policyMember{groupMember(reviewers)})
+		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
+		approve(t, grouped, held.ID)
+		reviewers.RemoveUser(t, grouped)
+
+		// Action
+		res := mergeAs(t, committer, held.ID)
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Contains(t, res.JSON400.Message, "needs 1 approval(s) on step 1 and has 0")
+		require.Equal(t, "open", getRequest(t, proj, held.ID).Status)
+		require.Empty(t, secretmanager.ListSecrets(t, proj, "dev"))
+	})
+
 	t.Run("should merge on either named approver when one approval is required", func(t *testing.T) {
 		t.Parallel()
 
@@ -758,6 +784,33 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "The policy associated with this secret approval request has been deleted.", res.JSON400.Message)
 		require.Equal(t, "close", getRequest(t, p.proj, held.ID).Status)
+	})
+
+	t.Run("should count and list an open request as closed once its policy is deleted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		p := newProtectedProject(t)
+		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
+
+		// Action
+		deleteSecretPolicy(t, p.proj, p.policyID)
+
+		// Assert
+		count, err := p.tn.Admin.API.GetSecretApprovalRequestCountWithResponse(t.Context(),
+			&api.GetSecretApprovalRequestCountParams{ProjectId: p.proj.ID})
+		require.NoError(t, err)
+		require.NotNilf(t, count.JSON200, "counting requests returned %d: %s", count.StatusCode(), count.Body)
+		require.NotNil(t, count.JSON200.Approvals.Closed)
+		require.Equal(t, float32(1), *count.JSON200.Approvals.Closed)
+		require.Zero(t, openRequestCount(t, p.proj))
+		closed, err := p.tn.Admin.API.ListSecretApprovalRequestsWithResponse(t.Context(), &api.ListSecretApprovalRequestsParams{
+			ProjectId: p.proj.ID, Status: new(api.ListSecretApprovalRequestsParamsStatusClose),
+		})
+		require.NoError(t, err)
+		require.NotNilf(t, closed.JSON200, "listing closed requests returned %d: %s", closed.StatusCode(), closed.Body)
+		require.Len(t, closed.JSON200.Approvals, 1)
+		require.Equal(t, held.ID, closed.JSON200.Approvals[0].Id)
 	})
 
 	t.Run("should refuse reopening a request whose folder was renamed out of its policy, and keep it closed", func(t *testing.T) {

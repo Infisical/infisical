@@ -5,6 +5,7 @@ import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import { TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -15,6 +16,7 @@ import {
 import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TSecretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -26,8 +28,6 @@ import { ApprovalPolicyType } from "@app/services/approval-policy/approval-polic
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 
 import { TUserGroupMembershipDALFactory } from "../../ee/services/group/user-group-membership-dal";
-import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
-import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
@@ -60,8 +60,8 @@ type TProjectMembershipServiceFactoryDep = {
   projectKeyDAL: Pick<TProjectKeyDALFactory, "findLatestProjectKey" | "delete" | "insertMany">;
   usageMeteringService: TUsageMeteringService;
   projectMembershipService: Pick<TProjectMembershipService, "authorizeAdd" | "authorizeRemovals" | "within">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findPoliciesWhereSubjectIsApprover">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "listPoliciesNamingApprover">;
+  secretChangeRequestDAL: Pick<TSecretChangeRequestDALFactory, "findOpenWhereSubjectIsApprover">;
   secretReminderRecipientsDAL: Pick<TSecretReminderRecipientsDALFactory, "delete">;
   groupProjectDAL: TGroupProjectDALFactory;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -87,8 +87,8 @@ export const projectMembershipServiceFactory = ({
   secretReminderRecipientsDAL,
   inAppNotificationService,
   projectMembershipService,
-  approvalPolicyDAL,
-  approvalRequestDAL,
+  approvalPolicyService,
+  secretChangeRequestDAL,
   membershipUserDAL,
   userDAL,
   orgDAL,
@@ -102,7 +102,7 @@ export const projectMembershipServiceFactory = ({
     projectId: string,
     actionLabel = "Cannot remove user from project"
   ) => {
-    const secretAccessPolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
+    const secretAccessPolicies = await approvalPolicyService.listPoliciesNamingApprover({
       projectId,
       type: ApprovalPolicyType.SecretAccess,
       userIds
@@ -114,7 +114,7 @@ export const projectMembershipServiceFactory = ({
       });
     }
 
-    const secretChangePolicies = await approvalPolicyDAL.findPoliciesWhereSubjectIsApprover({
+    const secretChangePolicies = await approvalPolicyService.listPoliciesNamingApprover({
       projectId,
       type: ApprovalPolicyType.SecretChange,
       userIds
@@ -126,7 +126,7 @@ export const projectMembershipServiceFactory = ({
       });
     }
 
-    const openSecretChangeRequests = await approvalRequestDAL.findOpenSecretChangeRequestsWhereSubjectIsApprover({
+    const openSecretChangeRequests = await secretChangeRequestDAL.findOpenWhereSubjectIsApprover({
       projectId,
       userIds
     });

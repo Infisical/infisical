@@ -1,7 +1,8 @@
 import { Knex } from "knex";
 import { describe, expect, test, vi } from "vitest";
 
-import { TApprovalRequestApprovals, TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
+import { TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
+import type { TStepDecisionRecord } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeSecretsChatNotificationService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-chat-notification-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -137,7 +138,7 @@ describe("toSecretChangeRequest", () => {
 });
 
 describe("toSecretChangeRequestReview", () => {
-  const approval = (overrides: Partial<TApprovalRequestApprovals> = {}): TApprovalRequestApprovals => ({
+  const approval = (overrides: Partial<TStepDecisionRecord> = {}): TStepDecisionRecord => ({
     id: "approval-1",
     stepId: "step-1",
     approverUserId: "user-2",
@@ -159,9 +160,9 @@ describe("toSecretChangeRequestReview", () => {
     });
   });
 
-  test("normalizes a missing comment to null and a missing createdAt to now", () => {
+  test("keeps a null comment and normalizes a missing createdAt to now", () => {
     const result = toSecretChangeRequestReview(
-      approval({ decision: ApprovalRequestApprovalDecision.Rejected, comment: undefined, createdAt: null }),
+      approval({ decision: ApprovalRequestApprovalDecision.Rejected, comment: null, createdAt: null }),
       "request-1"
     );
 

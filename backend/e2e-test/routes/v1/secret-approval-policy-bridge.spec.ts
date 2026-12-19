@@ -13,9 +13,9 @@ import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
+import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 
@@ -243,10 +243,8 @@ describe("Secret approval policy routing", () => {
     expect(await bridgeEnvRows(bridgeId)).toHaveLength(0);
     expect(await bridgeStep(bridgeId)).toBeUndefined();
 
-    // Pins the current gap: the bridge does not cancel pending requests the way legacy closes open ones.
-    // Flip this to expect "cancelled" when secret change requests move onto the global approval system.
     expect(await getDb()(TableName.ApprovalRequests).where({ id: requestId }).first()).toMatchObject({
-      status: "pending",
+      status: "cancelled",
       policyId: null
     });
 

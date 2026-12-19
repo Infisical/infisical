@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { BypasserType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import {
@@ -8,10 +9,6 @@ import {
   ApprovalRequestStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  DelegatedApprovalPolicyType,
-  DelegatedApprovalRequestStatus
-} from "@app/services/delegated-approval/delegated-approval-enums";
 
 import {
   collectSecretAccessRequestUserIds,

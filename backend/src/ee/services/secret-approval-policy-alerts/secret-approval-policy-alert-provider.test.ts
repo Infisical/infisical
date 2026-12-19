@@ -2,10 +2,12 @@ import { vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { AlertPermissionAction } from "@app/domains/platform/alerting/ce/module";
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { SecretAccessRequestEvent } from "@app/ee/services/access-approval-request/access-approval-request-events";
 import { SecretChangeRequestEvent } from "@app/ee/services/secret-change-request/secret-change-request-events";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   secretAccessPolicyAlertProviderFactory,
@@ -26,9 +28,13 @@ const SCOPE = {
 };
 
 const REQUESTER = { requesterName: "Alice Smith", requesterEmail: "alice@example.com" };
+const IN_POLICY = { organizationId: "org-1", projectId: "proj-1", policyId: POLICY_ID };
+const stepOf = (stepNumber: number, approvers: { type: ApproverType; id: string }[]) => ({ stepNumber, approvers });
 
+// req-1 has two steps: a user and a group approve the first, another user the second.
 const ACCESS_REQUEST = {
   ...REQUESTER,
+  ...IN_POLICY,
   id: "req-1",
   requestData: {
     version: 1,
@@ -39,19 +45,19 @@ const ACCESS_REQUEST = {
     }
   },
   justification: "Debugging incident 123",
-  bypassReason: null
+  steps: [
+    stepOf(1, [
+      { type: ApproverType.User, id: "user-1" },
+      { type: ApproverType.Group, id: "group-1" }
+    ]),
+    stepOf(2, [{ type: ApproverType.User, id: "user-2" }])
+  ]
 };
 
-// req-1 has two steps: a user and a group approve the first, another user the second.
-const STEP_APPROVERS = [
-  { requestId: "req-1", stepNumber: 1, userId: "user-1", groupId: null },
-  { requestId: "req-1", stepNumber: 1, userId: null, groupId: "group-1" },
-  { requestId: "req-1", stepNumber: 2, userId: "user-2", groupId: null }
-];
+const CHANGE_APPROVAL_REQUEST = { ...REQUESTER, ...IN_POLICY, id: "req-3", justification: null, steps: [] };
 
 const CHANGE_REQUEST = {
-  ...REQUESTER,
-  id: "req-3",
+  approvalRequestId: "req-3",
   folderId: "folder-1",
   commitMessage: "Rotate the Stripe key",
   bypassReason: "Production outage",
@@ -65,16 +71,28 @@ const buildDeps = (
   rules: { action: string; subject: string }[] = [
     { action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval },
     { action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval }
-  ]
+  ],
+  {
+    policyType = ApprovalPolicyType.SecretAccess,
+    requests = [
+      ACCESS_REQUEST,
+      { ...ACCESS_REQUEST, id: "req-2", requestData: {}, steps: [] },
+      CHANGE_APPROVAL_REQUEST
+    ],
+    grants = [] as { requestId: string; bypassReason: string | null }[]
+  } = {}
 ) => ({
-  secretApprovalPolicyAlertDAL: {
-    findPoliciesByIds: async (ids: string[]) =>
+  approvalReads: {
+    listPoliciesByIds: async (ids: string[]) =>
       ids.includes(POLICY_ID)
-        ? [{ id: POLICY_ID, name: "Prod policy", projectId: "proj-1", organizationId: "org-1" }]
+        ? [{ id: POLICY_ID, name: "Prod policy", type: policyType, projectId: "proj-1", organizationId: "org-1" }]
         : [],
-    findAccessRequestsByIds: async () => [ACCESS_REQUEST, { ...ACCESS_REQUEST, id: "req-2", requestData: {} }],
-    findChangeRequestsByIds: async () => [CHANGE_REQUEST],
-    findStepApprovers: async () => STEP_APPROVERS
+    listRequestsByIds: async (ids: string[]) => requests.filter((request) => ids.includes(request.id)),
+    listGrantsByRequestIds: async (ids: string[]) => grants.filter((grant) => ids.includes(grant.requestId))
+  } as never,
+  secretApprovalPolicyAlertDAL: {
+    findChangeRequestsByApprovalRequestIds: async (ids: string[]) =>
+      [CHANGE_REQUEST].filter((change) => ids.includes(change.approvalRequestId))
   },
   folderDAL: {
     findSecretPathByFolderIds: async () => [{ id: "folder-1", path: "/payments", environmentSlug: "prod" }]
@@ -86,6 +104,8 @@ const buildDeps = (
     })
   } as never
 });
+
+const changeDeps = () => buildDeps(undefined, { policyType: ApprovalPolicyType.SecretChange });
 
 describe("secretAccessPolicyAlertProviderFactory", () => {
   test("describes each readable access request and skips the rest", async () => {
@@ -110,6 +130,40 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
         ]
       }
     ]);
+  });
+
+  test("names the break-glass reason a request's grant recorded", async () => {
+    const [target] = await secretAccessPolicyAlertProviderFactory(
+      buildDeps(undefined, { grants: [{ requestId: "req-1", bypassReason: "Production outage" }] })
+    ).findEventTargets({ ...SCOPE, eventType: SecretAccessRequestEvent.Bypassed, targetIds: ["req-1"] });
+
+    expect(target.fields).toContainEqual({ label: "Break-Glass Reason", value: "Production outage" });
+  });
+
+  test("describes only requests of the alert's policy, project and organization", async () => {
+    const elsewhere = [
+      { ...ACCESS_REQUEST, id: "other-policy", policyId: "policy-2" },
+      { ...ACCESS_REQUEST, id: "other-project", projectId: "proj-2" },
+      { ...ACCESS_REQUEST, id: "other-org", organizationId: "org-2" }
+    ];
+    const targets = await secretAccessPolicyAlertProviderFactory(
+      buildDeps(undefined, { requests: [ACCESS_REQUEST, ...elsewhere] })
+    ).findEventTargets({
+      ...SCOPE,
+      eventType: SecretAccessRequestEvent.Requested,
+      targetIds: ["req-1", ...elsewhere.map((request) => request.id)]
+    });
+
+    expect(targets.map((target) => target.requestId)).toEqual(["req-1"]);
+  });
+
+  test("never treats a change policy as an access policy", async () => {
+    const provider = secretAccessPolicyAlertProviderFactory(changeDeps());
+
+    await expect(
+      provider.findEventTargets({ ...SCOPE, eventType: SecretAccessRequestEvent.Requested, targetIds: ["req-1"] })
+    ).resolves.toEqual([]);
+    await expect(provider.getResourceNames!({ orgId: "org-1", resourceIds: [POLICY_ID] })).resolves.toEqual(new Map());
   });
 
   test("reads an event without a step, as pods of the previous release emit, as step 1", async () => {
@@ -217,7 +271,7 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
 
 describe("secretChangePolicyAlertProviderFactory", () => {
   test("describes a change request with its folder, message, bypass reason and who merged it", async () => {
-    const provider = secretChangePolicyAlertProviderFactory(buildDeps());
+    const provider = secretChangePolicyAlertProviderFactory(changeDeps());
     const targets = await provider.findEventTargets({
       ...SCOPE,
       eventType: SecretChangeRequestEvent.Bypassed,

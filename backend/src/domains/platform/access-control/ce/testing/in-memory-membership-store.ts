@@ -767,6 +767,30 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((membership) => this.restore(membership));
   }
 
+  async findProjectMemberIds({
+    projectId,
+    userIds,
+    groupIds
+  }: {
+    projectId: string;
+    userIds: string[];
+    groupIds: string[];
+  }): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    const projectRows = this.rows().filter(
+      (row) => row.scope === AccessScope.Project && row.scopeProjectId === projectId
+    );
+    const projectGroupIds = new Set(projectRows.map((row) => row.actorGroupId));
+    const viaGroup = [...this.grantStore.rows.userGroupMembers.values()]
+      .filter((member) => projectGroupIds.has(member.groupId))
+      .map((member) => member.userId);
+    return {
+      userIds: new Set(
+        userIds.filter((userId) => projectRows.some((row) => row.actorUserId === userId) || viaGroup.includes(userId))
+      ),
+      groupIds: new Set(groupIds.filter((groupId) => projectGroupIds.has(groupId)))
+    };
+  }
+
   async filterDirectProjectMemberships({
     orgId,
     actor,

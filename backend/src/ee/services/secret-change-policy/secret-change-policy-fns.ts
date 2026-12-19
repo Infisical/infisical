@@ -3,21 +3,24 @@ import picomatch from "picomatch";
 import { z } from "zod";
 
 import { TApprovalPolicies, TProjectEnvironments } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TApprovalPolicyService,
+  TAutoApprovalConfig,
+  TAutoApprovalService,
+  toAutoApprovalPolicyResponse
+} from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath, canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { containsGlobPatterns } from "@app/lib/picomatch";
 import { TResourceLimits } from "@app/lib/resource-limits";
+import { EnforcementLevel } from "@app/lib/types";
 import {
-  TApprovalPolicyBypassersDALFactory,
-  TApprovalPolicyDALFactory,
-  TApprovalPolicySecretEnvironmentDALFactory,
-  TApprovalPolicyStepApproversDALFactory,
-  TApprovalPolicyStepsDALFactory
-} from "@app/services/approval-policy/approval-policy-dal";
+  ApproverType as PolicyApproverType,
+  EnforcementLevel as PolicyEnforcementLevel
+} from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import { TAutoApprovalConfig } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -32,18 +35,14 @@ import {
 } from "./secret-change-policy-types";
 
 type TSecretChangePolicyFnsFactoryDep = {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByIdForUpdate" | "updateById" | "transaction">;
-  approvalPolicyStepsDAL: Pick<TApprovalPolicyStepsDALFactory, "create" | "updateById">;
-  approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "insertMany" | "delete">;
-  approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
-  approvalPolicySecretEnvironmentDAL: Pick<
-    TApprovalPolicySecretEnvironmentDALFactory,
-    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete" | "countPoliciesByEnvIds"
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  secretChangePolicyDAL: Pick<
+    TSecretChangePolicyDALFactory,
+    "findSecretChangePolicies" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "transaction"
   >;
-  secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
-  autoApprovalService: Pick<TAutoApprovalServiceFactory, "replaceConfig" | "findByPolicyIds" | "toPolicyResponse">;
+  autoApprovalService: Pick<TAutoApprovalService, "within" | "findByPolicyIds">;
 };
 
 type TUpdatePolicyInput = Pick<
@@ -193,12 +192,16 @@ export const splitApprovers = (approvers: TCreateSapDTO["approvers"]) => ({
     .filter(Boolean) as string[]
 });
 
+export const toPolicyApprovers = (userIds: string[], groupIds: string[]) => [
+  ...userIds.map((id) => ({ type: PolicyApproverType.User, id })),
+  ...groupIds.map((id) => ({ type: PolicyApproverType.Group, id }))
+];
+
+export const toPolicyEnforcementLevel = (level: EnforcementLevel) =>
+  level === EnforcementLevel.Soft ? PolicyEnforcementLevel.Soft : PolicyEnforcementLevel.Hard;
+
 export const secretChangePolicyFnsFactory = ({
-  approvalPolicyDAL,
-  approvalPolicyStepsDAL,
-  approvalPolicyStepApproversDAL,
-  approvalPolicyBypassersDAL,
-  approvalPolicySecretEnvironmentDAL,
+  approvalPolicyService,
   secretChangePolicyDAL,
   projectDAL,
   userDAL,
@@ -208,13 +211,13 @@ export const secretChangePolicyFnsFactory = ({
 
   const withAutoApproval = async (policies: TSecretChangePolicy[], tx?: Knex): Promise<TSecretChangePolicy[]> => {
     if (!policies.length) return policies;
-    const stored = await autoApprovalService.findByPolicyIds(
-      policies.map((policy) => policy.id),
-      tx
-    );
+    const policyIds = policies.map((policy) => policy.id);
+    const stored = tx
+      ? await autoApprovalService.within(sealKnexTransaction(tx)).findByPolicyIds(policyIds)
+      : await autoApprovalService.findByPolicyIds(policyIds);
     return policies.map((policy) => ({
       ...policy,
-      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+      autoApproval: toAutoApprovalPolicyResponse(stored.get(policy.id))
     }));
   };
 
@@ -246,7 +249,7 @@ export const secretChangePolicyFnsFactory = ({
     tx?: Knex
   ) => {
     const envIds = envs.map((env) => env.id);
-    const existingPolicy = await approvalPolicySecretEnvironmentDAL.findSecretChangePolicyByEnvIdsAndSecretPath(
+    const existingPolicy = await secretChangePolicyDAL.findSecretChangePolicyByEnvIdsAndSecretPath(
       { envIds, secretPath, excludePolicyId },
       tx
     );
@@ -404,10 +407,11 @@ export const secretChangePolicyFnsFactory = ({
     groupBypassers,
     autoApproval
   }: TUpdatePolicyInput) =>
-    approvalPolicyDAL.transaction(async (tx) => {
+    secretChangePolicyDAL.transaction(async (tx) => {
+      const policies = approvalPolicyService.within(sealKnexTransaction(tx));
       // Lock the policy row so concurrent updates serialize; the collision check and the
       // delete-then-insert rewrites below are only safe against the state read under that lock.
-      const lockedPolicy = await approvalPolicyDAL.findByIdForUpdate(policy.id, tx);
+      const lockedPolicy = (await policies.lockForUpdate(policy.id)) ? await policies.findPolicy(policy.id) : null;
       if (!lockedPolicy) {
         throw new NotFoundError({ message: `Secret approval policy with ID '${policy.id}' not found` });
       }
@@ -421,67 +425,48 @@ export const secretChangePolicyFnsFactory = ({
       const nextSecretPath = secretPath ?? current.secretPath;
       await assertNoPolicyForSecretPath({ envs, secretPath: nextSecretPath, excludePolicyId: policy.id }, tx);
 
-      const updateDoc: Parameters<typeof approvalPolicyDAL.updateById>[1] = {};
-      if (name !== undefined) updateDoc.name = name;
-      if (enforcementLevel !== undefined) updateDoc.enforcementLevel = enforcementLevel;
-      if (bypassForMachineIdentities !== undefined) updateDoc.bypassForMachineIdentities = bypassForMachineIdentities;
+      let constraints: TSecretChangePolicyConstraints | undefined;
       if (allowedSelfApprovals !== undefined || enforceOnSecretImports !== undefined) {
-        const constraints = readStoredConstraints(lockedPolicy.constraints);
+        constraints = readStoredConstraints(lockedPolicy.constraints);
         if (allowedSelfApprovals !== undefined) constraints.allowedSelfApprovals = allowedSelfApprovals;
         if (enforceOnSecretImports !== undefined) constraints.enforceOnSecretImports = enforceOnSecretImports;
-        updateDoc.constraints = { version: 1, constraints };
       }
-      if (Object.keys(updateDoc).length) await approvalPolicyDAL.updateById(policy.id, updateDoc, tx);
-
-      let { step } = current;
-      if (!step) {
-        step = await approvalPolicyStepsDAL.create(
-          { policyId: policy.id, stepNumber: 1, requiredApprovals: nextApprovals },
-          tx
-        );
-      } else if (approvals !== undefined) {
-        step = await approvalPolicyStepsDAL.updateById(step.id, { requiredApprovals: approvals }, tx);
-      }
-
-      await approvalPolicyStepApproversDAL.delete({ policyStepId: step.id }, tx);
-      await approvalPolicyStepApproversDAL.insertMany(
-        [
-          ...userApproverIds.map((userId) => ({ policyStepId: step.id, userId, groupId: null })),
-          ...groupApprovers.map((groupId) => ({ policyStepId: step.id, userId: null, groupId }))
+      const [firstStep, ...laterSteps] = lockedPolicy.steps;
+      await policies.changePolicy(policy.id, {
+        ...(name !== undefined && { name }),
+        ...(enforcementLevel !== undefined && { enforcementLevel: toPolicyEnforcementLevel(enforcementLevel) }),
+        ...(bypassForMachineIdentities !== undefined && { bypassForMachineIdentities }),
+        ...(constraints && { constraints }),
+        steps: [
+          {
+            name: firstStep?.name ?? null,
+            requiredApprovals: firstStep && approvals === undefined ? firstStep.requiredApprovals : nextApprovals,
+            notifyApprovers: firstStep ? firstStep.notifyApprovers : false,
+            approvers: toPolicyApprovers(userApproverIds, groupApprovers)
+          },
+          ...laterSteps
         ],
-        tx
-      );
+        bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
+      });
 
       if (requestedEnvs || secretPath !== undefined) {
-        await assertApprovalPolicyEnvironmentCapacity(
-          {
-            approvalPolicySecretEnvironmentDAL,
-            resourceLimits,
-            envs,
-            currentEnvIds: current.envs.map((env) => env.id),
-            describe: (envSlug, max) =>
-              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
-          },
-          tx
-        );
-        await approvalPolicySecretEnvironmentDAL.delete({ policyId: policy.id }, tx);
-        await approvalPolicySecretEnvironmentDAL.insertMany(
-          envs.map((env) => ({ policyId: policy.id, envId: env.id, secretPath: nextSecretPath })),
-          tx
+        await assertApprovalPolicyEnvironmentCapacity({
+          approvalPolicies: policies,
+          resourceLimits,
+          envs,
+          currentEnvIds: current.envs.map((env) => env.id),
+          describe: (envSlug, max) =>
+            `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+        });
+        await policies.removeSecretEnvironments(policy.id);
+        await policies.addSecretEnvironments(
+          policy.id,
+          envs.map((env) => ({ envId: env.id, secretPath: nextSecretPath }))
         );
       }
 
-      await approvalPolicyBypassersDAL.delete({ policyId: policy.id }, tx);
-      await approvalPolicyBypassersDAL.insertMany(
-        [
-          ...bypasserUserIds.map((userId) => ({ policyId: policy.id, userId, groupId: null })),
-          ...groupBypassers.map((groupId) => ({ policyId: policy.id, userId: null, groupId }))
-        ],
-        tx
-      );
-
       if (autoApproval) {
-        await autoApprovalService.replaceConfig(policy.id, autoApproval, tx);
+        await autoApprovalService.within(sealKnexTransaction(tx)).replaceConfig(policy.id, autoApproval);
       }
 
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: policy.id }, tx);

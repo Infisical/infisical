@@ -8,6 +8,7 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import { TAccessControlStores, TAdminCountScope, TOrgActors, TRoleHolderRule } from "../dependencies";
 import { buildOrgMembershipRemovedEvents, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
+import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
 
 // A role the scope must keep a holder for, and the refusal if it wouldn't. Counted under the last-admin lock. The
 // scope's owner says who counts as a holder and when the rule applies.
@@ -225,13 +226,18 @@ export const removeMembers = async (
   // A row gone since the read was removed by someone else: leave its privileges alone.
   const present = new Set(await stores.membershipStore.lockByIds(ids));
   const removed = memberships.filter((membership) => present.has(membership.id));
+  const deletedGrantIds: string[] = [];
   for (const membership of removed) {
     // eslint-disable-next-line no-await-in-loop
-    await stores.privilegeStore.deleteForActorInScope({ scope, actor: membership.actor });
+    const { grantIds } = await stores.privilegeStore.deleteForActorInScope({ scope, actor: membership.actor });
+    deletedGrantIds.push(...grantIds);
   }
   await stores.membershipStore.deleteByIds(removed.map((membership) => membership.id));
 
-  const removalEventsToEmit = emitRemovalEvent ? removalEvents(scope, removed) : [];
+  const removalEventsToEmit = [
+    ...(emitRemovalEvent ? removalEvents(scope, removed) : []),
+    ...buildPrivilegeGrantsDeletedEvents(deletedGrantIds)
+  ];
   if (removalEventsToEmit.length) await events.emit(removalEventsToEmit);
   return { removed };
 };
@@ -239,10 +245,13 @@ export const removeMembers = async (
 // Removes project memberships and privileges only. Resource memberships and other domains' rows are the caller's job.
 export const revokeProjectAccessInOrgs = async (
   stores: TAccessControlStores,
+  events: TEventEmitterTransaction,
   { orgIds, userIds, identityIds }: TRevokeProjectAccessInput
 ): Promise<TRemoveMembersResult> => {
   const removed = await stores.membershipStore.deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds });
-  await stores.privilegeStore.deleteForActorsInOrgs({ orgIds, userIds, identityIds });
+  const { grantIds } = await stores.privilegeStore.deleteForActorsInOrgs({ orgIds, userIds, identityIds });
+  const grantEvents = buildPrivilegeGrantsDeletedEvents(grantIds);
+  if (grantEvents.length) await events.emit(grantEvents);
   return { removed };
 };
 

@@ -12,6 +12,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import type { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -25,7 +26,6 @@ import {
   ApprovalRequestStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
@@ -63,6 +63,7 @@ const deployBot = () =>
   });
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+vi.mock("@app/domains/lib/transactions/legacy-transaction", () => ({ sealKnexTransaction: (trx: unknown) => trx }));
 
 type TDeps = Parameters<typeof certificateServiceFactory>[0];
 
@@ -230,8 +231,10 @@ type TCertificateActionCase = {
     act: () => Promise<{ status: string }>;
     findPending: TMock;
     otherFindPending?: TMock;
-    approvalPolicyService: { matchPolicy: TMock; isPendingRequestUndecidable: TMock; createRequestFromPolicy: TMock };
-    approvalRequestDAL: { update: TMock; findByIdForUpdate: TMock };
+    approvalPolicyService: { matchPolicy: TMock };
+    approvalRequestService: { createRequestFromPolicy: TMock; within: TMock };
+    certificateActionRequestChecks: { findUndecidableRequestIds: TMock };
+    lifecycleTx: { lockRequest: TMock; closePendingRequest: TMock };
     auditLogService: { createAuditLog: TMock };
     untouched: () => boolean;
   };
@@ -258,7 +261,7 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
       ctx.approvalPolicyService.matchPolicy.mockResolvedValue({ id: "policy-1", name: c.policyName, steps });
 
       await expect(ctx.act()).rejects.toThrow(new BadRequestError({ message }));
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.untouched()).toBe(true);
     });
 
@@ -273,10 +276,14 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
       );
       expect(ctx.findPending).toHaveBeenCalledWith({ certificateId: "cert-1", projectId: "project-1" }, tx);
       if (ctx.otherFindPending) expect(ctx.otherFindPending).not.toHaveBeenCalled();
-      expect(ctx.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("approval-request-0", tx);
-      expect(ctx.approvalPolicyService.isPendingRequestUndecidable).toHaveBeenCalledWith("approval-request-0", tx);
-      expect(ctx.approvalRequestDAL.update).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.lifecycleTx.lockRequest).toHaveBeenCalledWith("approval-request-0");
+      expect(ctx.certificateActionRequestChecks.findUndecidableRequestIds).toHaveBeenCalledWith(
+        `cert-${c.noun}`,
+        [expect.objectContaining({ id: "approval-request-0" })],
+        tx
+      );
+      expect(ctx.lifecycleTx.closePendingRequest).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.untouched()).toBe(true);
     });
 
@@ -286,14 +293,13 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
 
       const result = await ctx.act();
 
-      expect(ctx.approvalRequestDAL.update).toHaveBeenCalledWith(
-        { id: "approval-request-0", status: ApprovalRequestStatus.Pending },
-        { status: ApprovalRequestStatus.Expired },
-        tx
+      expect(ctx.lifecycleTx.closePendingRequest).toHaveBeenCalledWith(
+        "approval-request-0",
+        ApprovalRequestStatus.Expired
       );
-      expect(ctx.approvalPolicyService.isPendingRequestUndecidable).not.toHaveBeenCalled();
+      expect(ctx.certificateActionRequestChecks.findUndecidableRequestIds).not.toHaveBeenCalled();
       expect(ctx.auditLogService.createAuditLog).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledTimes(1);
       expect(result.status).toBe(c.pendingStatus);
     });
   });
@@ -307,7 +313,7 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
       const result = await ctx.act();
 
       expect(result.status).toBe(c.pendingStatus);
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledTimes(1);
       expect(ctx.untouched()).toBe(true);
     });
 
@@ -321,7 +327,7 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
       expect((error as Error).message).toBe(
         `Certificate '${liveCertificate.friendlyName}' isn't covered by a ${c.noun} approval policy, so you need permission to ${c.verb} it directly. Ask an Application Admin to ${c.verb} it.`
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.untouched()).toBe(true);
     });
 
@@ -359,7 +365,7 @@ const describeCertificateActionRequestRules = (c: TCertificateActionCase) => {
       expect((coveredError as Error).message).toBe((uncoveredError as Error).message);
       for (const ctx of [covered, uncovered]) {
         expect(ctx.approvalPolicyService.matchPolicy).not.toHaveBeenCalled();
-        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
         expect(ctx.untouched()).toBe(true);
       }
     });
@@ -380,7 +386,7 @@ type TApprovedCertificateActionCase = {
     applicationPermissionService: { getApplicationPermission: TMock };
     userDAL: { findById: TMock; find: TMock };
     actorContextService: { forPrincipal: TMock };
-    approvalPolicyService: { notifyApprovedActionFailed: TMock };
+    approvalLifecycleService: { notifyApprovedActionFailed: TMock };
     auditEvents: () => { type: EventType; metadata: Record<string, unknown> }[];
   };
 };
@@ -398,7 +404,7 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
           metadata: expect.objectContaining({ error: reason }) as unknown
         })
       ]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(expect.anything(), reason);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(expect.anything(), reason);
     };
 
     it("is checked as themselves, in the request's project and Application, before the action runs", async () => {
@@ -427,7 +433,7 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
       await ctx.approve();
 
       expect(ctx.acted()).toBe(true);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -636,7 +642,7 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
       await ctx.approve();
 
       expect(ctx.auditEvents()).toEqual([]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("refuses when the requester's permission can't be read, rather than acting unchecked", async () => {
@@ -679,6 +685,7 @@ describe("certificate deletion behind an approval policy", () => {
     applicationId: "app-1"
   };
 
+  const notifiedDeletion = { id: "approval-request-1", type: ApprovalPolicyType.CertDeletion };
   const approvedDeletion = {
     id: "approval-request-1",
     type: ApprovalPolicyType.CertDeletion,
@@ -690,7 +697,7 @@ describe("certificate deletion behind an approval policy", () => {
     machineIdentityId: null,
     policyId: "policy-1",
     requestData: { version: "1", requestData: deletionRequestData }
-  } as unknown as TApprovalRequest;
+  } as unknown as TApprovalRequestView;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
 
@@ -714,35 +721,37 @@ describe("certificate deletion behind an approval policy", () => {
     };
     const auditLogService = { createAuditLog: vi.fn().mockResolvedValue(undefined) };
     const notifyApprovers = vi.fn().mockResolvedValue(undefined);
-    const approvalPolicyService = {
-      matchPolicy: vi.fn().mockResolvedValue(deletionPolicy),
-      isPendingRequestUndecidable: vi.fn().mockResolvedValue(false),
+    const approvalPolicyService = { matchPolicy: vi.fn().mockResolvedValue(deletionPolicy) };
+    const approvalRequestService = {
       createRequestFromPolicy: vi.fn().mockResolvedValue({
         request: { id: "approval-request-1", requesterName: "Ada Lovelace", requesterEmail: "ada@example.com" },
         notifyApprovers
       }),
-      notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined)
+      within: vi.fn()
     };
-    const approvalRequestDAL = {
-      update: vi.fn().mockImplementation(async (filter: { id: string }, data: Record<string, unknown>) => [
-        {
-          id: filter.id,
-          projectId: "project-1",
-          type: ApprovalPolicyType.CertDeletion,
-          requesterName: "Grace Hopper",
-          requesterEmail: "grace@example.com",
-          requestData: { version: "1", requestData: deletionRequestData },
-          ...data
-        }
-      ]),
-      findByIdForUpdate: vi.fn().mockImplementation(async () => ({
+    approvalRequestService.within.mockReturnValue(approvalRequestService);
+    const certificateActionRequestChecks = {
+      findUndecidableRequestIds: vi.fn().mockResolvedValue(new Set<string>())
+    };
+    const lifecycleTx = {
+      lockRequest: vi.fn().mockImplementation(async () => ({
+        projectId: "project-1",
+        type: ApprovalPolicyType.CertDeletion,
+        requesterName: "Grace Hopper",
+        requesterEmail: "grace@example.com",
+        requestData: { version: "1", requestData: deletionRequestData },
         status: ApprovalRequestStatus.Pending,
         ...((await certificateDAL.findPendingDeletionApprovalRequest.mock.results.at(-1)?.value) as object)
-      }))
+      })),
+      closePendingRequest: vi.fn().mockResolvedValue(true)
+    };
+    const approvalLifecycleService = {
+      notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined),
+      within: vi.fn().mockReturnValue(lifecycleTx)
     };
     const signerDAL = { findOne: vi.fn().mockResolvedValue(undefined) };
-    const approvalPolicyDAL = {
-      findById: vi.fn().mockResolvedValue({ id: "policy-1", name: "certificate-deletions" })
+    const approvalReads = {
+      findPolicy: vi.fn().mockResolvedValue({ id: "policy-1", name: "certificate-deletions" })
     };
     const certificateProfileDAL = { findById: vi.fn().mockResolvedValue({ id: "profile-1", slug: "web-servers" }) };
     const pkiApplicationDAL = { findById: vi.fn().mockResolvedValue({ id: "app-1", name: "web" }) };
@@ -790,8 +799,10 @@ describe("certificate deletion behind an approval policy", () => {
       certificateProfileDAL,
       auditLogService,
       approvalPolicyService,
-      approvalPolicyDAL,
-      approvalRequestDAL,
+      approvalRequestService,
+      certificateActionRequestChecks,
+      approvalLifecycleService,
+      approvalReads,
       signerDAL,
       pkiApplicationDAL,
       pkiSyncDAL,
@@ -817,8 +828,11 @@ describe("certificate deletion behind an approval policy", () => {
       certificateDAL,
       certificateProfileDAL,
       approvalPolicyService,
-      approvalPolicyDAL,
-      approvalRequestDAL,
+      approvalRequestService,
+      certificateActionRequestChecks,
+      approvalLifecycleService,
+      approvalReads,
+      lifecycleTx,
       auditLogService,
       signerDAL,
       pkiApplicationDAL,
@@ -868,7 +882,7 @@ describe("certificate deletion behind an approval policy", () => {
 
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow("connection terminated");
 
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.certificateDAL.lockSerialNumber).not.toHaveBeenCalled();
       expect(ctx.storedCertificate().deletedAt).toBeNull();
     });
@@ -903,9 +917,10 @@ describe("certificate deletion behind an approval policy", () => {
         profileName: "web-servers",
         applicationId: "app-1"
       });
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
-        expect.objectContaining({ requestData: deletionRequestData, deferApproverNotification: true, tx })
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({ requestData: deletionRequestData, deferApproverNotification: true })
       );
+      expect(ctx.approvalRequestService.within).toHaveBeenCalledWith(tx);
       expect(ctx.notifyApprovers).toHaveBeenCalledTimes(1);
       expect(ctx.storedCertificate().deletedAt).toBeNull();
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
@@ -947,7 +962,7 @@ describe("certificate deletion behind an approval policy", () => {
         deletedByActorName: "Ada Lovelace",
         deletedVia: CertificateChangeVia.Ui
       });
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("deletes right away a certificate with no profile, without looking for a policy", async () => {
@@ -992,7 +1007,7 @@ describe("certificate deletion behind an approval policy", () => {
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
         "Certificate 'web' was already deleted on 2026-10-21T12:00:00.000Z."
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("refuses a certificate a code signing signer uses before opening a request", async () => {
@@ -1004,7 +1019,7 @@ describe("certificate deletion behind an approval policy", () => {
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
         "Cannot delete certificate because it is currently in use by a code signing signer"
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("refuses to open a request when another delete committed after the certificate was read", async () => {
@@ -1014,7 +1029,7 @@ describe("certificate deletion behind an approval policy", () => {
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
         "Certificate 'web' was already deleted on 2026-10-21T12:00:00.000Z."
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("refuses to open a request when a signer took the certificate after it was read", async () => {
@@ -1026,7 +1041,7 @@ describe("certificate deletion behind an approval policy", () => {
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
         "Cannot delete certificate because it is currently in use by a code signing signer"
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("cancels a pending request its approvers can no longer approve, records why, and opens a new one", async () => {
@@ -1035,14 +1050,13 @@ describe("certificate deletion behind an approval policy", () => {
         id: "approval-request-0",
         expiresAt: null
       });
-      ctx.approvalPolicyService.isPendingRequestUndecidable.mockResolvedValue(true);
+      ctx.certificateActionRequestChecks.findUndecidableRequestIds.mockResolvedValue(new Set(["approval-request-0"]));
 
       const result = await ctx.service.deleteCert(deleteRequest);
 
-      expect(ctx.approvalRequestDAL.update).toHaveBeenCalledWith(
-        { id: "approval-request-0", status: ApprovalRequestStatus.Pending },
-        { status: ApprovalRequestStatus.Cancelled },
-        tx
+      expect(ctx.lifecycleTx.closePendingRequest).toHaveBeenCalledWith(
+        "approval-request-0",
+        ApprovalRequestStatus.Cancelled
       );
       expect(ctx.auditEvents()).toEqual([
         expect.objectContaining({
@@ -1090,7 +1104,10 @@ describe("certificate deletion behind an approval policy", () => {
       return {
         ...ctx,
         approve: (requester = {}) =>
-          ctx.service.deleteApprovedCertificate({ ...approvedDeletion, ...requester } as unknown as TApprovalRequest),
+          ctx.service.deleteApprovedCertificate({
+            ...approvedDeletion,
+            ...requester
+          } as unknown as TApprovalRequestView),
         acted: () => Boolean(ctx.storedCertificate().deletedAt),
         markAlreadyDone: () =>
           ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), deletedAt: new Date() }),
@@ -1109,7 +1126,7 @@ describe("certificate deletion behind an approval policy", () => {
     await ctx.service.deleteApprovedCertificate(approvedDeletion);
 
     expect(ctx.auditEvents()).toEqual([]);
-    expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+    expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
   });
 
   describe("deleteApprovedCertificate", () => {
@@ -1170,12 +1187,12 @@ describe("certificate deletion behind an approval policy", () => {
       );
       expect(ctx.usageMeteringService.emit).toHaveBeenCalledWith("org-1", expect.anything());
       expect(ctx.telemetryService.sendPostHogEvents).toHaveBeenCalledTimes(1);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("still records the approved deletion when its policy can't be read", async () => {
       const ctx = buildDeletionService();
-      ctx.approvalPolicyDAL.findById.mockRejectedValue(new Error("connection terminated"));
+      ctx.approvalReads.findPolicy.mockRejectedValue(new Error("connection terminated"));
 
       await ctx.service.deleteApprovedCertificate(approvedDeletion);
 
@@ -1201,7 +1218,10 @@ describe("certificate deletion behind an approval policy", () => {
     ])("records %s requester as the one who deleted the certificate", async (_label, requester, deletedBy) => {
       const ctx = buildDeletionService();
 
-      await ctx.service.deleteApprovedCertificate({ ...approvedDeletion, ...requester } as unknown as TApprovalRequest);
+      await ctx.service.deleteApprovedCertificate({
+        ...approvedDeletion,
+        ...requester
+      } as unknown as TApprovalRequestView);
 
       expect(ctx.storedCertificate()).toMatchObject(deletedBy);
     });
@@ -1217,7 +1237,7 @@ describe("certificate deletion behind an approval policy", () => {
 
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
       expect(ctx.auditLogService.createAuditLog).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -1238,7 +1258,7 @@ describe("certificate deletion behind an approval policy", () => {
       await ctx.service.deleteApprovedCertificate(approvedDeletion);
 
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedDeletion, reason);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(notifiedDeletion, reason);
     });
 
     it("fails, and says why, once a code signing signer uses the certificate", async () => {
@@ -1263,7 +1283,7 @@ describe("certificate deletion behind an approval policy", () => {
           }) as unknown
         })
       ]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedDeletion, reason);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(notifiedDeletion, reason);
     });
 
     it("identifies the certificate from the request in the failure event when it can't be read", async () => {
@@ -1288,8 +1308,8 @@ describe("certificate deletion behind an approval policy", () => {
           }) as unknown
         })
       ]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedDeletion,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedDeletion,
         "An unexpected error stopped the deletion, so the certificate wasn't deleted. Delete it again to retry."
       );
     });
@@ -1301,7 +1321,7 @@ describe("certificate deletion behind an approval policy", () => {
 
       await expect(ctx.service.deleteApprovedCertificate(approvedDeletion)).resolves.toBeUndefined();
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
     });
 
     it("doesn't throw when recording a completed deletion fails", async () => {
@@ -2031,8 +2051,10 @@ describe("certificate revocation behind an approval policy", () => {
     steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: "user-2" }], approverCount: 1 }]
   };
 
+  const notifiedRevocation = { id: "approval-request-1", type: ApprovalPolicyType.CertRevocation };
   const approvedRevocation = {
     id: "approval-request-1",
+    type: ApprovalPolicyType.CertRevocation,
     projectId: "project-1",
     organizationId: "org-1",
     requesterId: "user-1",
@@ -2051,7 +2073,7 @@ describe("certificate revocation behind an approval policy", () => {
         revocationReason: CrlReason.KEY_COMPROMISE
       }
     }
-  } as unknown as TApprovalRequest;
+  } as unknown as TApprovalRequestView;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
 
@@ -2083,21 +2105,28 @@ describe("certificate revocation behind an approval policy", () => {
     const certificateAuthorityService = { revokeCertificate: vi.fn().mockResolvedValue({ alreadyRevoked: false }) };
     const certificateAlertEventEmitter = { notify: vi.fn().mockResolvedValue(undefined) };
     const auditLogService = { createAuditLog: vi.fn().mockResolvedValue(undefined) };
-    const approvalPolicyService = {
-      matchPolicy: vi.fn().mockResolvedValue(revocationPolicy),
-      isPendingRequestUndecidable: vi.fn().mockResolvedValue(false),
+    const approvalPolicyService = { matchPolicy: vi.fn().mockResolvedValue(revocationPolicy) };
+    const approvalRequestService = {
       createRequestFromPolicy: vi.fn().mockResolvedValue({
         request: { id: "approval-request-1", requesterName: "Ada Lovelace", requesterEmail: "ada@example.com" },
         notifyApprovers: vi.fn().mockResolvedValue(undefined)
       }),
-      notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined)
+      within: vi.fn()
     };
-    const approvalRequestDAL = {
-      update: vi.fn().mockResolvedValue([{ id: "approval-request-0" }]),
-      findByIdForUpdate: vi.fn().mockImplementation(async () => ({
+    approvalRequestService.within.mockReturnValue(approvalRequestService);
+    const certificateActionRequestChecks = {
+      findUndecidableRequestIds: vi.fn().mockResolvedValue(new Set<string>())
+    };
+    const lifecycleTx = {
+      lockRequest: vi.fn().mockImplementation(async () => ({
         status: ApprovalRequestStatus.Pending,
         ...((await certificateDAL.findPendingRevocationApprovalRequest.mock.results.at(-1)?.value) as object)
-      }))
+      })),
+      closePendingRequest: vi.fn().mockResolvedValue(true)
+    };
+    const approvalLifecycleService = {
+      notifyApprovedActionFailed: vi.fn().mockResolvedValue(undefined),
+      within: vi.fn().mockReturnValue(lifecycleTx)
     };
     const pkiApplicationDAL = { findById: vi.fn().mockResolvedValue({ id: "app-1", name: "web" }) };
     const licenseService = { getPlan: vi.fn().mockResolvedValue({ has: () => true }) };
@@ -2137,7 +2166,9 @@ describe("certificate revocation behind an approval policy", () => {
       certificateAlertEventEmitter,
       auditLogService,
       approvalPolicyService,
-      approvalRequestDAL,
+      approvalRequestService,
+      certificateActionRequestChecks,
+      approvalLifecycleService,
       certificateAuthorityDAL,
       certificateAuthorityCrlDAL: { primaryNode: vi.fn() },
       internalCertificateAuthorityDAL: { update: vi.fn().mockResolvedValue([]) },
@@ -2174,7 +2205,10 @@ describe("certificate revocation behind an approval policy", () => {
       certificateAuthorityService,
       certificateAlertEventEmitter,
       approvalPolicyService,
-      approvalRequestDAL,
+      approvalRequestService,
+      certificateActionRequestChecks,
+      approvalLifecycleService,
+      lifecycleTx,
       auditLogService,
       pkiApplicationDAL,
       licenseService,
@@ -2201,7 +2235,7 @@ describe("certificate revocation behind an approval policy", () => {
         approvalPolicyName: "prod-revocations",
         applicationName: "web"
       });
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledWith(
         expect.objectContaining({
           requestData: expect.objectContaining({
             certificateId: "cert-1",
@@ -2221,7 +2255,7 @@ describe("certificate revocation behind an approval policy", () => {
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
         "Your license does not include PQC algorithms."
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
     });
 
@@ -2233,7 +2267,7 @@ describe("certificate revocation behind an approval policy", () => {
       }));
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow("is already revoked.");
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     describe("from a Google Cloud CA Service CA", () => {
@@ -2256,7 +2290,7 @@ describe("certificate revocation behind an approval policy", () => {
               "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools."
           })
         );
-        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
         expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
         expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
       });
@@ -2283,7 +2317,7 @@ describe("certificate revocation behind an approval policy", () => {
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
         "This certificate is in use by a code signing signer. Revoke it from the signer instead."
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
     });
 
@@ -2295,9 +2329,9 @@ describe("certificate revocation behind an approval policy", () => {
       });
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toBeInstanceOf(BadRequestError);
-      expect(ctx.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("approval-request-0", tx);
-      expect(ctx.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-        ctx.approvalPolicyService.isPendingRequestUndecidable.mock.invocationCallOrder[0]
+      expect(ctx.lifecycleTx.lockRequest).toHaveBeenCalledWith("approval-request-0");
+      expect(ctx.lifecycleTx.lockRequest.mock.invocationCallOrder[0]).toBeLessThan(
+        ctx.certificateActionRequestChecks.findUndecidableRequestIds.mock.invocationCallOrder[0]
       );
     });
 
@@ -2307,18 +2341,18 @@ describe("certificate revocation behind an approval policy", () => {
         id: "approval-request-0",
         expiresAt: null
       });
-      ctx.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+      ctx.lifecycleTx.lockRequest.mockResolvedValue({
         id: "approval-request-0",
         status: ApprovalRequestStatus.Approved,
         expiresAt: null
       });
-      ctx.approvalPolicyService.isPendingRequestUndecidable.mockResolvedValue(true);
+      ctx.certificateActionRequestChecks.findUndecidableRequestIds.mockResolvedValue(new Set(["approval-request-0"]));
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
         "An earlier revocation request for certificate 'web' was decided while you were making this one. Check the certificate's status and try again."
       );
-      expect(ctx.approvalRequestDAL.update).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.lifecycleTx.closePendingRequest).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     describe("when the pending request's approvers can no longer approve it", () => {
@@ -2335,8 +2369,8 @@ describe("certificate revocation behind an approval policy", () => {
           id: "approval-request-0",
           expiresAt: null
         });
-        ctx.approvalPolicyService.isPendingRequestUndecidable.mockResolvedValue(true);
-        ctx.approvalRequestDAL.update.mockResolvedValue([stuckRequest]);
+        ctx.certificateActionRequestChecks.findUndecidableRequestIds.mockResolvedValue(new Set(["approval-request-0"]));
+        ctx.lifecycleTx.lockRequest.mockResolvedValue({ ...stuckRequest, status: ApprovalRequestStatus.Pending });
         return ctx;
       };
 
@@ -2345,13 +2379,25 @@ describe("certificate revocation behind an approval policy", () => {
 
         const result = await ctx.service.revokeCert(revokeRequest);
 
-        expect(ctx.approvalRequestDAL.update).toHaveBeenCalledWith(
-          { id: "approval-request-0", status: ApprovalRequestStatus.Pending },
-          { status: ApprovalRequestStatus.Cancelled },
-          tx
+        expect(ctx.lifecycleTx.closePendingRequest).toHaveBeenCalledWith(
+          "approval-request-0",
+          ApprovalRequestStatus.Cancelled
         );
-        expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
-          expect.objectContaining({ policy: revocationPolicy, tx })
+        expect(ctx.approvalRequestService.within).toHaveBeenCalledWith(tx);
+        expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            policy: expect.objectContaining({
+              id: revocationPolicy.id,
+              steps: [
+                {
+                  name: null,
+                  requiredApprovals: 1,
+                  notifyApprovers: null,
+                  approvers: [{ type: ApproverType.User, id: "user-2" }]
+                }
+              ]
+            }) as unknown
+          })
         );
         expect(result).toMatchObject({
           status: CertificateRevocationStatus.PendingApproval,
@@ -2387,14 +2433,14 @@ describe("certificate revocation behind an approval policy", () => {
 
       it("tells the requester it was decided meanwhile when cancelling finds it no longer pending", async () => {
         const ctx = buildStuck();
-        ctx.approvalRequestDAL.update.mockResolvedValue([]);
+        ctx.lifecycleTx.closePendingRequest.mockResolvedValue(false);
 
         await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
           new BadRequestError({
             message: `An earlier revocation request for certificate '${applicationCertificate.friendlyName}' was decided while you were making this one. Check the certificate's status and try again.`
           })
         );
-        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
         expect(ctx.auditLogService.createAuditLog).not.toHaveBeenCalled();
       });
     });
@@ -2411,7 +2457,7 @@ describe("certificate revocation behind an approval policy", () => {
       ).rejects.toThrow(
         "Multiple certificates match the provided thumbprint. Revoke by certificate ID or serial number instead"
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
     });
 
@@ -2478,7 +2524,7 @@ describe("certificate revocation behind an approval policy", () => {
       const result = await ctx.service.revokeCert(revokeRequest);
 
       expect(result.status).toBe(CertificateRevocationStatus.PendingApproval);
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalledWith(
         expect.objectContaining({
           requestData: expect.objectContaining({ certificateId: "cert-2" }) as unknown
         })
@@ -2607,7 +2653,7 @@ describe("certificate revocation behind an approval policy", () => {
       await expect(ctx.service.revokeCert(revokeRequest)).resolves.toMatchObject({
         status: CertificateRevocationStatus.PendingApproval
       });
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).toHaveBeenCalled();
     });
 
     describe("when the pending request expires at this very moment", () => {
@@ -2635,8 +2681,8 @@ describe("certificate revocation behind an approval policy", () => {
         expect((error as Error).message).toBe(
           `A revocation of certificate '${applicationCertificate.friendlyName}' is already waiting for approval.`
         );
-        expect(ctx.approvalRequestDAL.update).not.toHaveBeenCalled();
-        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.lifecycleTx.closePendingRequest).not.toHaveBeenCalled();
+        expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       });
     });
 
@@ -2646,14 +2692,14 @@ describe("certificate revocation behind an approval policy", () => {
         id: "approval-request-0",
         expiresAt: new Date(Date.now() - 60_000)
       });
-      ctx.approvalRequestDAL.update.mockResolvedValue([]);
+      ctx.lifecycleTx.closePendingRequest.mockResolvedValue(false);
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
         new BadRequestError({
           message: `An earlier revocation request for certificate '${applicationCertificate.friendlyName}' was decided while you were making this one. Check the certificate's status and try again.`
         })
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("refuses a revocation request from an actor that is neither a user nor a machine identity", async () => {
@@ -2670,7 +2716,7 @@ describe("certificate revocation behind an approval policy", () => {
       ).rejects.toThrow(
         new BadRequestError({ message: "Only users and machine identities can request a certificate revocation" })
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
       expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
     });
@@ -2692,7 +2738,7 @@ describe("certificate revocation behind an approval policy", () => {
       expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledWith(
         expect.objectContaining({ serialNumber: applicationCertificate.serialNumber })
       );
-      expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      expect(ctx.approvalRequestService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
     it("credits the certificate authority, with no reason, when it had already revoked the certificate", async () => {
@@ -2799,7 +2845,10 @@ describe("certificate revocation behind an approval policy", () => {
       return {
         ...ctx,
         approve: (requester = {}) =>
-          ctx.service.revokeApprovedCertificate({ ...approvedRevocation, ...requester } as unknown as TApprovalRequest),
+          ctx.service.revokeApprovedCertificate({
+            ...approvedRevocation,
+            ...requester
+          } as unknown as TApprovalRequestView),
         acted: () => ctx.storedCertificate().status === CertStatus.REVOKED,
         markAlreadyDone: () =>
           ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), status: CertStatus.REVOKED }),
@@ -2817,7 +2866,7 @@ describe("certificate revocation behind an approval policy", () => {
 
     await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
-    expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+    expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
       expect.anything(),
       expect.stringMatching(/^Certificate '.+' no longer exists\.$/)
     );
@@ -2848,9 +2897,12 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       if (reason) {
-        expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedRevocation, reason);
+        expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRevocation,
+          reason
+        );
       } else {
-        expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
         expect(ctx.auditEvents()).toEqual([]);
       }
     }
@@ -2936,8 +2988,8 @@ describe("certificate revocation behind an approval policy", () => {
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         `Certificate '${applicationCertificate.friendlyName}' was deleted and imported again after this request was made. Request revocation of the imported certificate instead, so its approval policy applies.`
       );
     });
@@ -2953,8 +3005,8 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         expect.stringMatching(/Revoke it directly at the ACME server\.$/)
       );
     });
@@ -2969,11 +3021,11 @@ describe("certificate revocation behind an approval policy", () => {
 
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "Revoking the certificate at CA 'corp-adcs' (Microsoft ADCS) failed: Unable to connect to gateway, no platform connection details found. Infisical hasn't marked the certificate as revoked."
       );
-      const [[, reason]] = ctx.approvalPolicyService.notifyApprovedActionFailed.mock.calls as [unknown, string][];
+      const [[, reason]] = ctx.approvalLifecycleService.notifyApprovedActionFailed.mock.calls as [unknown, string][];
       expect(reason).not.toContain("couldn't confirm");
     });
 
@@ -2986,8 +3038,8 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "An unexpected error stopped the revocation. The certificate is still active."
       );
     });
@@ -2999,8 +3051,8 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "An unexpected error stopped the revocation. The certificate is still active."
       );
     });
@@ -3013,8 +3065,8 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "Your license does not include PQC algorithms. Please upgrade to the Enterprise plan to use a PQC algorithm. The certificate is still active."
       );
     });
@@ -3029,8 +3081,8 @@ describe("certificate revocation behind an approval policy", () => {
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
       expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "This certificate is in use by a code signing signer. Revoke it from the signer instead. The certificate is still active."
       );
     });
@@ -3044,8 +3096,8 @@ describe("certificate revocation behind an approval policy", () => {
 
       expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledTimes(1);
       expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "CA 'corp-adcs' (Microsoft ADCS) accepted the revocation, but Infisical couldn't record it. Request the revocation again with the same reason to record it."
       );
       expect(ctx.auditEvents()).toEqual([
@@ -3069,7 +3121,7 @@ describe("certificate revocation behind an approval policy", () => {
       expect(ctx.certificateDAL.findByIdForUpdate).toHaveBeenCalledWith("cert-1", tx);
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
       expect(ctx.auditEvents()).toEqual([]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("reads the certificate's status from the primary after a failed revocation", async () => {
@@ -3096,7 +3148,7 @@ describe("certificate revocation behind an approval policy", () => {
       await expect(ctx.service.revokeApprovedCertificate(approvedRevocation)).resolves.toBeUndefined();
 
       expect(ctx.auditEvents()).toEqual([]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("doesn't say the certificate is still active when it's gone after the failure", async () => {
@@ -3106,8 +3158,8 @@ describe("certificate revocation behind an approval policy", () => {
 
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         "Revoking the certificate at CA 'aws-pca' (AWS Private CA) failed with an unexpected error."
       );
     });
@@ -3134,8 +3186,8 @@ describe("certificate revocation behind an approval policy", () => {
           }) as unknown
         })
       ]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedRevocation, reason);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(notifiedRevocation, reason);
     });
 
     it("tells the requester and approvers once why the revocation failed", async () => {
@@ -3144,9 +3196,9 @@ describe("certificate revocation behind an approval policy", () => {
 
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         expect.stringMatching(/^Revoking the certificate at CA 'aws-pca' \(AWS Private CA\) failed/)
       );
     });
@@ -3157,7 +3209,7 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.storedCertificate().status).toBe(CertStatus.REVOKED);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("sends no failure notice when the certificate was already revoked", async () => {
@@ -3167,13 +3219,13 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("keeps the recorded failure and doesn't throw when the failure notice can't be sent", async () => {
       const ctx = buildRevocationService();
       ctx.certificateAuthorityService.revokeCertificate.mockRejectedValue(new Error("AWS PCA timed out"));
-      ctx.approvalPolicyService.notifyApprovedActionFailed.mockRejectedValue(new Error("notifications unavailable"));
+      ctx.approvalLifecycleService.notifyApprovedActionFailed.mockRejectedValue(new Error("notifications unavailable"));
 
       await expect(ctx.service.revokeApprovedCertificate(approvedRevocation)).resolves.toBeUndefined();
 
@@ -3246,12 +3298,12 @@ describe("certificate revocation behind an approval policy", () => {
       const unnamedRevocation = {
         ...approvedRevocation,
         requestData: { version: "1", requestData: { ...requestData, commonName: "" } }
-      } as unknown as TApprovalRequest;
+      } as unknown as TApprovalRequestView;
 
       await ctx.service.revokeApprovedCertificate(unnamedRevocation);
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        unnamedRevocation,
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        notifiedRevocation,
         `Certificate '${applicationCertificate.serialNumber}' no longer exists.`
       );
     });
@@ -3271,7 +3323,7 @@ describe("certificate revocation behind an approval policy", () => {
           metadata: expect.objectContaining({ applicationId: "app-1", applicationName: null }) as unknown
         })
       ]);
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
     });
 
     it("still notifies, and doesn't throw, when the failure's audit event can't be written", async () => {
@@ -3281,7 +3333,7 @@ describe("certificate revocation behind an approval policy", () => {
 
       await expect(ctx.service.revokeApprovedCertificate(approvedRevocation)).resolves.toBeUndefined();
 
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
+      expect(ctx.approvalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledTimes(1);
     });
 
     it("records the CRL warning when the CRL couldn't be rebuilt", async () => {
