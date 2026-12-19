@@ -601,11 +601,12 @@ export const getCaCertChain = async ({
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   kmsDataKeyService,
-  kmsKeyService
+  kmsKeyService,
+  tx
 }: TGetCaCertChainDTO) => {
-  const caCert = await certificateAuthorityCertDAL.findById(caCertId);
+  const caCert = await certificateAuthorityCertDAL.findById(caCertId, tx);
   if (!caCert) throw new NotFoundError({ message: "CA certificate not found" });
-  const ca = await certificateAuthorityDAL.findById(caCert.caId);
+  const ca = await certificateAuthorityDAL.findById(caCert.caId, tx);
 
   const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
 

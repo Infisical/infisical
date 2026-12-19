@@ -21,7 +21,7 @@ import { ApplicationIdParamsSchema, ApplicationProfileSchema } from "./pki-appli
 
 export { ApplicationProfileSchema };
 
-const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
+export const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
 
 const ApplicationListItemSchema = PkiApplicationsSchema.extend({
   profileCount: z.number().int().nonnegative(),

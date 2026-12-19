@@ -7252,6 +7252,7 @@ describe("CertificateV3Service", () => {
       expect(result.certificate).toBeUndefined();
       expect(result.auditEvent.type).toBe(testCase.eventType);
       expect(mockInternalCaService.signCertFromCa).not.toHaveBeenCalled();
+      expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
       expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
     });
   });

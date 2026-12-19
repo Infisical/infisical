@@ -190,6 +190,7 @@ export type TSignIntermediateDTO = {
       notBefore?: string;
       notAfter: string;
       maxPathLength: number;
+      readFrom?: ReadFrom;
       actor?: undefined;
     }
   | ({
@@ -382,6 +383,7 @@ export type TGetCaCertChainDTO = {
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
+  tx?: Knex;
 };
 
 export type TGetActiveCaCertificateDTO = {

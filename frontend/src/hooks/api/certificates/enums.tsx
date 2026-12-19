@@ -93,7 +93,8 @@ export enum CertificateChangeVia {
   CodeSigningCleanup = "code-signing-cleanup",
   Est = "est",
   Scep = "scep",
-  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+  MicrosoftAutoenrollment = "microsoft-autoenrollment",
+  Mcp = "mcp"
 }
 
 export enum CertificateRequestStatus {

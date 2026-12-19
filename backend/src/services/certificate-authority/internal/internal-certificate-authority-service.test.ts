@@ -1032,7 +1032,123 @@ describe("signing a new intermediate CA right after it is created", () => {
       .catch(() => undefined);
 
     expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(2, CA_ID, PRIMARY);
     expect(findOne).toHaveBeenCalledWith({ caId: CA_ID }, PRIMARY);
+  });
+
+  test("signing it reads the parent and the parent's certificate from the primary", async () => {
+    const findById = vi.fn(async () => undefined);
+    const { service, findByIdWithAssociatedCa } = buildService({
+      internalCa: { ...intermediate, activeCaCertId: "ca-cert-1" },
+      extraDeps: { certificateAuthorityCertDAL: { findById } }
+    });
+
+    await service
+      .signIntermediate({
+        isInternal: true,
+        caId: CA_ID,
+        csr: "not a csr",
+        notAfter: new Date(Date.now() + 86_400_000).toISOString(),
+        maxPathLength: -1,
+        readFrom: ReadFrom.Primary
+      })
+      .catch(() => undefined);
+
+    expect(findByIdWithAssociatedCa).toHaveBeenNthCalledWith(1, CA_ID, PRIMARY);
+    expect(findById).toHaveBeenCalledWith("ca-cert-1", PRIMARY);
+  });
+
+  const buildParentPreflight = async (parentPathLength?: number) => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    const parentNotAfter = new Date(Date.now() + 2 * 86_400_000);
+    const parentCert = await x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "01",
+      name: "CN=parent-ca",
+      notBefore: new Date(Date.now() - 86_400_000),
+      notAfter: parentNotAfter,
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" },
+      extensions: [new x509.BasicConstraintsExtension(true, parentPathLength, true)]
+    });
+    const { service } = buildService({
+      internalCa: {
+        ...intermediate,
+        type: InternalCaType.ROOT,
+        activeCaCertId: "ca-cert-1",
+        keyAlgorithm: CertKeyAlgorithm.ECDSA_P256
+      },
+      extraDeps: {
+        certificateAuthorityCertDAL: {
+          findById: vi.fn(async () => ({ id: "ca-cert-1", encryptedCertificate: Buffer.from(parentCert.rawData) }))
+        },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+        kmsKeyService: {
+          decryptWithKmsKey: vi.fn(
+            async () =>
+              async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) =>
+                cipherTextBlob
+          )
+        }
+      }
+    });
+    const preflight = {
+      parentCaId: CA_ID,
+      projectId: PROJECT_ID,
+      keyAlgorithm: CertKeyAlgorithm.ECDSA_P256 as string,
+      notAfter: new Date(parentNotAfter.getTime() - 86_400_000).toISOString(),
+      maxPathLength: -1,
+      actor: { org: { id: "org-1" } } as never
+    };
+    return { service, parentNotAfter, preflight };
+  };
+
+  test("refuses before creating it a child whose notAfter is after its parent's", async () => {
+    const { service, parentNotAfter, preflight } = await buildParentPreflight();
+
+    await expect(service.assertParentCanSignIntermediate(preflight)).resolves.toBeUndefined();
+    await expect(
+      service.assertParentCanSignIntermediate({
+        ...preflight,
+        notAfter: new Date(parentNotAfter.getTime() + 86_400_000).toISOString()
+      })
+    ).rejects.toThrow("is after the CA certificate's notAfter");
+  });
+
+  test("refuses before creating it a child whose path length its parent can't allow", async () => {
+    const { service, preflight } = await buildParentPreflight(1);
+
+    await expect(service.assertParentCanSignIntermediate({ ...preflight, maxPathLength: 0 })).resolves.toBeUndefined();
+    await expect(service.assertParentCanSignIntermediate(preflight)).rejects.toThrow(
+      "The requested maxPathLength (-1) must be less than the path length"
+    );
+
+    const { service: pathLengthZeroService, preflight: pathLengthZeroPreflight } = await buildParentPreflight(0);
+    await expect(
+      pathLengthZeroService.assertParentCanSignIntermediate({ ...pathLengthZeroPreflight, maxPathLength: 0 })
+    ).rejects.toThrow("has a path length of 0");
+  });
+
+  test("refuses before creating it a child whose parent is outside the child's Certificate Manager", async () => {
+    const { service, preflight } = await buildParentPreflight();
+
+    await expect(service.assertParentCanSignIntermediate({ ...preflight, projectId: "project-2" })).rejects.toThrow(
+      `Certificate authority with ID '${CA_ID}' not found`
+    );
+  });
+
+  test("refuses before creating it a composite child under a parent that is not composite", async () => {
+    const { service, preflight } = await buildParentPreflight();
+
+    await expect(
+      service.assertParentCanSignIntermediate({
+        ...preflight,
+        keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512
+      })
+    ).rejects.toThrow("Only a composite certificate authority can issue");
   });
 
   test("installing its certificate reads the CA from the primary when asked to", async () => {

@@ -132,7 +132,7 @@ export const OauthConsentPage = () => {
       ? [
           {
             data: "secret values",
-            choice: `${isDescribeOnlyOffered ? "Describe Only" : "No Access"} for Secrets Management`
+            choice: isDescribeOnlyOffered ? "Describe Only for Secrets Management" : undefined
           }
         ]
       : []),
@@ -140,6 +140,11 @@ export const OauthConsentPage = () => {
       ? [{ data: "certificate private keys", choice: "Read Only for Certificate Manager" }]
       : [])
   ];
+  const saferChoices = sensitiveGrants.flatMap(({ choice }) => (choice ? [choice] : []));
+  const keptData =
+    saferChoices.length === sensitiveGrants.length
+      ? "them"
+      : sensitiveGrants.flatMap(({ data, choice }) => (choice ? [data] : [])).join(" and ");
 
   const { mutateAsync: consentOauth, isPending: isConsenting } = useOauthConsent();
 
@@ -469,14 +474,15 @@ export const OauthConsentPage = () => {
                 className="rounded-lg px-4 [&_[data-slot=alert-description]]:text-foreground"
               >
                 <TriangleAlertIcon />
-                <AlertTitle>
+                <AlertTitle className="line-clamp-none wrap-anywhere">
                   {clientName} will have access to read{" "}
                   {sensitiveGrants.map(({ data }) => data).join(" and ")}
                 </AlertTitle>
-                <AlertDescription>
-                  Choose {sensitiveGrants.map(({ choice }) => choice).join(" and ")} to keep them in
-                  Infisical.
-                </AlertDescription>
+                {saferChoices.length > 0 && (
+                  <AlertDescription>
+                    Choose {saferChoices.join(" and ")} to keep {keptData} in Infisical.
+                  </AlertDescription>
+                )}
               </Alert>
             </div>
           </AnimatedCollapse>

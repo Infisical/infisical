@@ -1492,29 +1492,20 @@ export const internalCertificateAuthorityServiceFactory = ({
   /**
    * Issue certificate to be imported back in for intermediate CA
    */
-  const signIntermediate = async (params: TSignIntermediateDTO) => {
-    const { caId, csr, notBefore, notAfter, maxPathLength } = params;
-    const isInternal = "isInternal" in params && params.isInternal === true;
-    const appCfg = getConfig();
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
-
-    if (!isInternal) {
-      const { actor } = params;
-      await $assertCaInActorOrg(ca, caId, actor.org.id);
-      const permission = await projectPermissionService.getProjectPermission({
-        actor,
-        projectId: ca.projectId,
-        type: ProjectType.CertificateManager
-      });
-
-      permission.assert({
-        action: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
-        subject: ProjectPermissionSub.CertificateAuthorities,
-        fields: { name: ca.name }
-      });
-    }
-
-    if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
+  const $assertCaCanSignIntermediate = async ({
+    ca,
+    notBefore,
+    notAfter,
+    maxPathLength,
+    readDb
+  }: {
+    ca: TCertificateAuthorityWithAssociatedCa;
+    notBefore?: string;
+    notAfter: string;
+    maxPathLength: number;
+    readDb?: Knex;
+  }) => {
+    if (!ca.internalCa?.id) throw caTypeMismatchError(ca.id, CaType.INTERNAL);
 
     if (ca.status === CaStatus.DISABLED) {
       throw new BadRequestError({
@@ -1525,7 +1516,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);
 
-    const caCert = await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId);
+    const caCert = await certificateAuthorityCertDAL.findById(ca.internalCa.activeCaCertId, readDb);
 
     if (ca.internalCa.notAfter && new Date() > new Date(ca.internalCa.notAfter)) {
       throw caExpiredError(ca.name, ca.internalCa.notAfter);
@@ -1541,8 +1532,6 @@ export const internalCertificateAuthorityServiceFactory = ({
     });
 
     const caCertObj = new x509.X509Certificate(decryptedCaCert);
-    const csrObj = parseCsr(csr);
-    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm: ca.internalCa.keyAlgorithm, csr: csrObj });
 
     // check path length constraint
     const caPathLength = caCertObj.getExtension(x509.BasicConstraintsExtension)?.pathLength;
@@ -1577,24 +1566,105 @@ export const internalCertificateAuthorityServiceFactory = ({
       });
     }
 
+    return { internalCa: ca.internalCa, caCert, caCertObj, notBeforeDate, notAfterDate };
+  };
+
+  const assertParentCanSignIntermediate = async ({
+    parentCaId,
+    projectId,
+    keyAlgorithm,
+    notBefore,
+    notAfter,
+    maxPathLength,
+    actor
+  }: {
+    parentCaId: string;
+    projectId: string;
+    keyAlgorithm: string;
+    notBefore?: string;
+    notAfter: string;
+    maxPathLength: number;
+    actor: TActorContext;
+  }) => {
+    const primaryDb = certificateAuthorityDAL.primaryNode();
+    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId, primaryDb);
+    await $assertCaInActorOrg(parentCa, parentCaId, actor.org.id);
+    if (parentCa.projectId !== projectId) throw caNotFoundError(parentCaId);
+    const permission = await projectPermissionService.getProjectPermission({
+      actor,
+      projectId: parentCa.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
+      subject: ProjectPermissionSub.CertificateAuthorities,
+      fields: { name: parentCa.name }
+    });
+
+    const { internalCa } = await $assertCaCanSignIntermediate({
+      ca: parentCa,
+      notBefore,
+      notAfter,
+      maxPathLength,
+      readDb: primaryDb
+    });
+    assertCaCanIssueKeyAlgorithm({ caName: parentCa.name, caKeyAlgorithm: internalCa.keyAlgorithm, keyAlgorithm });
+  };
+
+  const signIntermediate = async (params: TSignIntermediateDTO) => {
+    const { caId, csr, notBefore, notAfter, maxPathLength } = params;
+    const isInternal = "isInternal" in params && params.isInternal === true;
+    const readDb =
+      "readFrom" in params && params.readFrom === ReadFrom.Primary ? certificateAuthorityDAL.primaryNode() : undefined;
+    const appCfg = getConfig();
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, readDb);
+
+    if (!isInternal) {
+      const { actor } = params;
+      await $assertCaInActorOrg(ca, caId, actor.org.id);
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: ca.projectId,
+        type: ProjectType.CertificateManager
+      });
+
+      permission.assert({
+        action: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
+        subject: ProjectPermissionSub.CertificateAuthorities,
+        fields: { name: ca.name }
+      });
+    }
+
+    const { internalCa, caCert, caCertObj, notBeforeDate, notAfterDate } = await $assertCaCanSignIntermediate({
+      ca,
+      notBefore,
+      notAfter,
+      maxPathLength,
+      readDb
+    });
+    const csrObj = parseCsr(csr);
+    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm: internalCa.keyAlgorithm, csr: csrObj });
+
     const { caSecret, signer } = await getCaSigner({
       caId: ca.id,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       kmsDataKeyService,
       kmsKeyService,
-      caKeySourceService
+      caKeySourceService,
+      prefetched: { ca, caSecret: await certificateAuthoritySecretDAL.findOne({ caId: ca.id }, readDb) }
     });
 
     const serialNumber = createSerialNumber();
 
-    const caCrl = await certificateAuthorityCrlDAL.findOne({ caSecretId: caSecret.id });
+    const caCrl = await certificateAuthorityCrlDAL.findOne({ caSecretId: caSecret.id }, readDb);
     const managedCdpUrl = `${appCfg.SITE_URL}/api/v1/cert-manager/crl/${caCrl.id}/der`;
     const caIssuerUrl = `${appCfg.SITE_URL}/api/v1/cert-manager/ca/internal/${ca.id}/certificates/${caCert.id}/der`;
     const cdpUrls = buildCrlDistributionPointUrls(
       managedCdpUrl,
-      ca.internalCa.crlDistributionPointUrls,
-      ca.internalCa.disableManagedCrlDistributionPointUrl
+      internalCa.crlDistributionPointUrls,
+      internalCa.disableManagedCrlDistributionPointUrl
     );
 
     const intermediateCert = await signer.createCertificate({
@@ -1615,11 +1685,12 @@ export const internalCertificateAuthorityServiceFactory = ({
     });
 
     const { caCert: issuingCaCertificate, caCertChain } = await getCaCertChain({
-      caCertId: ca.internalCa.activeCaCertId,
+      caCertId: caCert.id,
       certificateAuthorityDAL,
       certificateAuthorityCertDAL,
       kmsDataKeyService,
-      kmsKeyService
+      kmsKeyService,
+      tx: readDb
     });
 
     return {
@@ -1910,7 +1981,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaInActorOrg(intermediateCa, caId, actor.org.id);
     if (!intermediateCa.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
-    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId);
+    const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(parentCaId, primaryDb);
     await $assertCaInActorOrg(parentCa, parentCaId, actor.org.id);
     if (!parentCa.internalCa?.id) throw caTypeMismatchError(parentCaId, CaType.INTERNAL);
 
@@ -1969,7 +2040,8 @@ export const internalCertificateAuthorityServiceFactory = ({
       csr: csrPem,
       notBefore,
       notAfter,
-      maxPathLength: maxPathLength ?? -1
+      maxPathLength: maxPathLength ?? -1,
+      readFrom: ReadFrom.Primary
     });
 
     await importCertToCa({
@@ -3129,6 +3201,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     getCaCertByIdWithAuth,
     getCaCertByIdPublic,
     signIntermediate,
+    assertParentCanSignIntermediate,
     importCertToCa,
     generateIntermediateCaCertificate,
     issueCertFromCa,

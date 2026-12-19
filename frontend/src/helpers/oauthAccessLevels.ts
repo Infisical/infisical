@@ -26,7 +26,7 @@ export const SECRETS_MANAGEMENT_ACCESS_LEVELS = [
     requires: ["secrets:write"],
     scopes: ["secrets:describe", "secrets:read", "secrets:write"],
     description:
-      "Everything in Read Only, plus create, change and delete secrets, environments, secret imports and dynamic secrets, attach gateways to dynamic secrets, create, renew and revoke dynamic secret leases, create folders, and create projects."
+      "Everything in Read Only, plus create, change and delete secrets, environments, secret imports and dynamic secrets; attach gateways to dynamic secrets; create, renew and revoke dynamic secret leases; create folders; and create projects."
   }
 ] as const;
 
@@ -47,7 +47,7 @@ export const CERTIFICATE_MANAGER_ACCESS_LEVELS = [
     requires: ["certificate-manager:read", "certificate-manager:write"],
     scopes: ["certificate-manager:read", "certificate-manager:write"],
     description:
-      "Everything in Read Only, plus read private keys, create, change and delete applications, request, renew, revoke and delete certificates, and create and delete certificate authorities, certificate profiles, certificate policies and certificate syncs."
+      "Everything in Read Only, plus read private keys; create, change and delete applications; request, renew, revoke and delete certificates; and create and delete certificate authorities, certificate profiles, certificate policies and certificate syncs."
   }
 ] as const;
 
@@ -112,7 +112,10 @@ export const PRODUCT_ACCESS = [
     product: "Certificate Manager",
     levels: CERTIFICATE_MANAGER_ACCESS_LEVELS,
     capabilities: [
-      { label: "List applications", anyOf: ["certificate-manager:read"] },
+      {
+        label: "List applications and their certificate profiles",
+        anyOf: ["certificate-manager:read"]
+      },
       {
         label: "Search certificates and see which are expiring",
         anyOf: ["certificate-manager:read"]
@@ -167,7 +170,7 @@ export const NO_ACCESS_LEVEL = {
   title: "No Access",
   badge: { label: "None", variant: "neutral" },
   scopes: [],
-  description: "None of this product's tools are available to the application."
+  description: "The application can't use this product."
 } as const;
 
 export const getRequestedProductAccess = (requestedScopes: string[]) => {

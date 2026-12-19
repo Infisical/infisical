@@ -1,15 +1,18 @@
-import RE2 from "re2";
 import { z } from "zod";
 
 import { TCertificates, TPkiApplications } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { getConfig } from "@app/lib/config/env";
+import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { buildCertManagerApprovalUrl } from "@app/services/approval-policy/pki-approvers/cert-manager-approval-url";
 import { CreateAcmeCertificateAuthoritySchema } from "@app/services/certificate-authority/acme/acme-certificate-authority-schemas";
 import { CreateADCSCertificateAuthoritySchema } from "@app/services/certificate-authority/adcs/adcs-certificate-authority-schemas";
 import { CreateAwsAcmPublicCaCertificateAuthoritySchema } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-schemas";
@@ -35,6 +38,7 @@ import {
   pkiDescriptionSchema
 } from "@app/services/certificate-common/certificate-constants";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
+import { TCertificatePolicy } from "@app/services/certificate-policy/certificate-policy-types";
 import { ExternalConfigUnionSchema } from "@app/services/certificate-profile/certificate-profile-external-config-schemas";
 import { EnrollmentType, IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
@@ -78,7 +82,9 @@ import { ProjectFilterType } from "@app/services/project/project-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { createCertificatePolicySchema } from "../../v1/certificate-policy-router";
+import { CertificateProfileSlugSchema } from "../../v1/certificate-profiles-router";
 import { validateDateOrder, validateTtlAndDateFields } from "../../v1/certificate-router";
+import { ApplicationNameSchema } from "../../v1/pki-application-router";
 import { TMcpToolContext } from "../mcp-tool-fns";
 
 const $findUnknownFields = (schema: z.ZodTypeAny, value: unknown, path: string[] = []): string[] => {
@@ -162,7 +168,6 @@ const CREATE_CERTIFICATE_SYNC_SCHEMAS: Record<PkiSync, z.ZodTypeAny> = {
 const HOST_COMMAND_SYNC_OPTIONS = [POST_SYNC_COMMAND_OPTION_KEY, HEALTH_CHECK_COMMAND_OPTION_KEY] as const;
 
 const MAX_EXPIRES_WITHIN_DAYS = 3650;
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const OffsetSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const LimitSchema = z.number().int().min(1).max(100);
@@ -170,7 +175,6 @@ const SearchSchema = auditSafeText(z.string().trim().max(255));
 const IdSchema = z.string().trim().uuid();
 const CertificateIdSchema = IdSchema.describe("The certificate ID, from certificate-manager.search-certificates.");
 const ApplicationIdSchema = IdSchema.describe("The application ID, from certificate-manager.list-applications.");
-const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
 const ApplicationDescriptionSchema = z.string().max(256);
 
 const RequestCertificateAttributesSchema = certificateAttributesSchema
@@ -258,6 +262,44 @@ const $describeFollowUpFailure = (error: unknown, logContext: string) => {
     return error.message;
   logger.error(error, logContext);
   return "Something went wrong.";
+};
+
+const $toCertificatePolicyOutput = ({
+  id,
+  name,
+  description,
+  subject,
+  sans,
+  keyUsages,
+  extendedKeyUsages,
+  algorithms,
+  validity,
+  basicConstraints,
+  allowWildcardCertificates,
+  customExtensions,
+  createdAt,
+  updatedAt
+}: TCertificatePolicy) => ({
+  id,
+  name,
+  description,
+  subject,
+  sans,
+  keyUsages,
+  extendedKeyUsages,
+  algorithms,
+  validity,
+  basicConstraints,
+  allowWildcardCertificates,
+  customExtensions,
+  createdAt,
+  updatedAt
+});
+
+const $describeApprovalNextStep = (orgId: string, approvalRequestId: string, type: ApprovalPolicyType) => {
+  const nextStep = "The request waits for approval in Certificate Manager";
+  if (!getConfig().SITE_URL) return `${nextStep}.`;
+  return `${nextStep}: ${buildCertManagerApprovalUrl({ id: approvalRequestId, organizationId: orgId, type })}`;
 };
 
 const $toApplicationOutput = ({ id, name, description }: TPkiApplications) => ({ id, name, description });
@@ -638,7 +680,7 @@ export const registerCertManagerTools = ({
         ...(caId && { caIds: [caId] }),
         ...(expiresWithinDays !== undefined && {
           notAfterFrom: now,
-          notAfterTo: new Date(now.getTime() + expiresWithinDays * DAY_IN_MS),
+          notAfterTo: new Date(now.getTime() + daysToMillisecond(expiresWithinDays)),
           sortBy: "notAfter",
           sortOrder: OrderByDirection.ASC
         }),
@@ -837,7 +879,7 @@ export const registerCertManagerTools = ({
     "certificate-manager.list-profiles",
     {
       description:
-        "List the Certificate Manager certificate profiles you can see. A certificate is requested from a profile, which names the certificate authority and certificate policy it is issued under.",
+        "List the Certificate Manager certificate profiles you can see. A certificate is requested from a profile, which names the certificate policy it is issued under and, unless it is self-signed, its certificate authority.",
       inputSchema: z.object({
         search: SearchSchema.optional().describe("Only profiles whose name or description contains this text."),
         applicationId: IdSchema.optional().describe(
@@ -866,16 +908,59 @@ export const registerCertManagerTools = ({
       });
 
       return {
-        profiles: profiles.map(({ id, slug, description, issuerType, enrollmentType, caId, certificatePolicyId }) => ({
+        profiles: profiles.map(({ id, slug, description, issuerType, caId, certificatePolicyId }) => ({
           id,
           slug,
           description,
           issuerType,
-          enrollmentType,
           caId,
           certificatePolicyId
         })),
         totalCount
+      };
+    }
+  );
+
+  registerTool(
+    "certificate-manager.list-application-profiles",
+    {
+      description:
+        "List the certificate profiles attached to a Certificate Manager application, with the enrollment methods turned on for each there. certificate-manager.request-certificate needs api.",
+      inputSchema: z.object({ applicationId: ApplicationIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ applicationId }) => {
+      const projectId = await $resolveProjectId();
+      const applicationProfiles = await server.services.pkiApplication.listApplicationProfiles({
+        ...actor,
+        projectId,
+        applicationId
+      });
+
+      return {
+        profiles: applicationProfiles.map(
+          ({
+            profileId,
+            profileSlug,
+            profileDescription,
+            apiConfigId,
+            estConfigId,
+            acmeConfigId,
+            scepConfigId,
+            microsoftAutoenrollmentConfigId
+          }) => ({
+            id: profileId,
+            slug: profileSlug,
+            description: profileDescription,
+            enrollmentMethods: [
+              ...(apiConfigId ? [EnrollmentType.API] : []),
+              ...(estConfigId ? [EnrollmentType.EST] : []),
+              ...(acmeConfigId ? [EnrollmentType.ACME] : []),
+              ...(scepConfigId ? [EnrollmentType.SCEP] : []),
+              ...(microsoftAutoenrollmentConfigId ? [EnrollmentType.MICROSOFT_AUTOENROLLMENT] : [])
+            ]
+          })
+        )
       };
     }
   );
@@ -909,12 +994,7 @@ export const registerCertManagerTools = ({
       });
 
       return {
-        policies: policies.map(({ id, name, description, allowWildcardCertificates }) => ({
-          id,
-          name,
-          description,
-          allowWildcardCertificates
-        })),
+        policies: policies.map($toCertificatePolicyOutput),
         totalCount
       };
     }
@@ -982,7 +1062,7 @@ export const registerCertManagerTools = ({
       inputSchema: z.object({
         profileId: IdSchema.describe("The certificate profile to issue from, from certificate-manager.list-profiles."),
         applicationId: IdSchema.optional().describe(
-          "The application the certificate belongs to, from certificate-manager.list-applications. Send it for a profile attached to an application; leave it out for a profile with its own API enrollment."
+          "The application the certificate belongs to, from certificate-manager.list-applications. The profile must be attached to it with API enrollment turned on."
         ),
         csr: csrSchema
           .optional()
@@ -994,7 +1074,7 @@ export const registerCertManagerTools = ({
           "The certificate's contents when no CSR is sent: commonName, altNames (each a type such as dns_name or ip_address and a value), keyUsages, extendedKeyUsages, keyAlgorithm, signatureAlgorithm, the other subject fields, and notBefore and notAfter as ISO dates. Fields left out take the profile's defaults; send keyAlgorithm and signatureAlgorithm to choose them where the certificate authority allows it."
         )
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: true }
     },
     async ({ profileId, applicationId, csr, ttl, attributes }) => {
       if (!validateTtlAndDateFields({ attributes: { ...attributes, ttl } })) {
@@ -1029,7 +1109,7 @@ export const registerCertManagerTools = ({
     "certificate-manager.renew-certificate",
     {
       description:
-        "Renew a Certificate Manager certificate. The new certificate keeps the names of the one being renewed, unless you send a CSR where the certificate authority accepts one, which sets its subject, alternative names and key. Returns the new certificate's PEM and chain, or a certificateRequestId while the renewal waits for approval or for an external certificate authority; check it with certificate-manager.get-request. The private key isn't returned: get it with certificate-manager.get-private-key.",
+        "Renew a Certificate Manager certificate. The new certificate keeps the names of the one being renewed, unless you send a CSR where the certificate authority accepts one, which sets its subject, alternative names and key. Returns the new certificate's PEM and chain, or a certificateRequestId while the renewal waits for approval or for an external certificate authority; check it with certificate-manager.get-request. The private key isn't returned: get it with certificate-manager.get-private-key, or keep the key behind your CSR.",
       inputSchema: z.object({
         certificateId: CertificateIdSchema,
         renewalKeySource: z
@@ -1040,7 +1120,7 @@ export const registerCertManagerTools = ({
           ),
         csr: csrSchema.optional().describe("A PEM certificate signing request, when renewalKeySource is csr.")
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: true }
     },
     async ({ certificateId, renewalKeySource, csr }) => {
       const data = await $withCertificateSearchHint(certificateId, () =>
@@ -1129,7 +1209,12 @@ export const registerCertManagerTools = ({
         return {
           status: result.status,
           serialNumber: cert.serialNumber,
-          approvalRequestId: result.approvalRequestId
+          approvalRequestId: result.approvalRequestId,
+          nextStep: $describeApprovalNextStep(
+            req.actor.orgId,
+            result.approvalRequestId,
+            ApprovalPolicyType.CertRevocation
+          )
         };
       }
 
@@ -1205,7 +1290,12 @@ export const registerCertManagerTools = ({
         return {
           status: result.status,
           serialNumber: cert.serialNumber,
-          approvalRequestId: result.approvalRequestId
+          approvalRequestId: result.approvalRequestId,
+          nextStep: $describeApprovalNextStep(
+            req.actor.orgId,
+            result.approvalRequestId,
+            ApprovalPolicyType.CertDeletion
+          )
         };
       }
 
@@ -1261,7 +1351,7 @@ export const registerCertManagerTools = ({
         configuration: z
           .record(z.unknown())
           .describe(
-            "The type's settings, the same as the configuration object of the REST API's create endpoint for that type. For internal: type (root or intermediate), commonName and the other subject fields, keyAlgorithm, notAfter as an ISO date, and parentCaId for an intermediate. External types name an existing app connection and the certificate authority's settings at the vendor. A missing or invalid field is named in the error."
+            "The type's settings. For most types they are the configuration inputs in https://infisical.com/docs/api-reference/endpoints/certificate-authorities/<type>/create. For internal: type (root or intermediate), commonName and the other subject fields, keyAlgorithm, notAfter as an ISO date, and parentCaId for an intermediate. External types name an existing app connection and the certificate authority's settings at the vendor. A missing or invalid field is named in the error."
           )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
@@ -1294,10 +1384,20 @@ export const registerCertManagerTools = ({
             "Set configuration.notAfter to sign an intermediate certificate authority with its parent, or leave out configuration.parentCaId to create it without a certificate."
         });
       }
-      if (parentCaId && intermediateNotAfter)
-        assertCaValidityDates(intermediateNotAfter, internalConfiguration?.notBefore);
-
       const projectId = await $resolveProjectId();
+      if (parentCaId && intermediateNotAfter) {
+        assertCaValidityDates(intermediateNotAfter, internalConfiguration?.notBefore);
+        await server.services.internalCertificateAuthority.assertParentCanSignIntermediate({
+          parentCaId,
+          projectId,
+          keyAlgorithm: internalConfiguration.keyAlgorithm,
+          notBefore: internalConfiguration?.notBefore,
+          notAfter: intermediateNotAfter,
+          maxPathLength: internalConfiguration?.maxPathLength ?? -1,
+          actor: req.actor
+        });
+      }
+
       const createdCa = await server.services.certificateAuthority.createCertificateAuthority(
         { ...parsed, projectId, type } as TCreateCertificateAuthorityDTO,
         req.actor
@@ -1415,7 +1515,7 @@ export const registerCertManagerTools = ({
     "certificate-manager.delete-authority",
     {
       description:
-        "Delete a Certificate Manager certificate authority. One with delete protection on, or that a certificate profile issues from, can't be deleted. Its certificates are deleted with it. Deleting it also tries to schedule its signing keys in AWS KMS for deletion, which can be cancelled in AWS KMS within 30 days, and keys on an HSM are not removed. Delete protection is turned off in Certificate Manager.",
+        "Delete a Certificate Manager certificate authority. One with delete protection on, or that a certificate profile issues from, can't be deleted. Its certificates are deleted with it. Deleting it also tries to schedule its signing keys in AWS KMS for deletion, which can be cancelled in AWS KMS within 30 days, and keys on an HSM are not removed. This tool can't turn delete protection off; the user turns it off in Certificate Manager.",
       inputSchema: z.object({
         certificateAuthorityId: IdSchema.describe(
           "The certificate authority ID, from certificate-manager.list-authorities."
@@ -1500,12 +1600,7 @@ export const registerCertManagerTools = ({
         properties: { orgId: req.actor.orgId, projectId: certificatePolicy.projectId }
       });
 
-      return {
-        id: certificatePolicy.id,
-        name: certificatePolicy.name,
-        description: certificatePolicy.description,
-        allowWildcardCertificates: certificatePolicy.allowWildcardCertificates
-      };
+      return $toCertificatePolicyOutput(certificatePolicy);
     }
   );
 
@@ -1548,14 +1643,9 @@ export const registerCertManagerTools = ({
     "certificate-manager.create-profile",
     {
       description:
-        "Create a Certificate Manager certificate profile, which issues certificates from a certificate authority under a certificate policy. Before certificate-manager.request-certificate can use it, attach it to a new application with certificate-manager.create-application, or attach it to an existing application and turn on API enrollment in Certificate Manager.",
+        "Create a Certificate Manager certificate profile, which issues certificates under a certificate policy, from a certificate authority or self-signed. Before certificate-manager.request-certificate can use it, attach it to a new application with certificate-manager.create-application, or attach it to an existing application and turn on API enrollment in Certificate Manager.",
       inputSchema: z.object({
-        slug: z
-          .string()
-          .min(1)
-          .max(255)
-          .regex(new RE2("^[a-z0-9-]+$"), "Slug must contain only lowercase letters, numbers, and hyphens")
-          .describe("The profile's name: lowercase letters, numbers and hyphens."),
+        slug: CertificateProfileSlugSchema.describe("The profile's name: lowercase letters, numbers and hyphens."),
         description: pkiDescriptionSchema.optional().describe("What the profile is for."),
         certificatePolicyId: IdSchema.describe(
           "The certificate policy certificates are issued under, from certificate-manager.list-policies."
@@ -1658,7 +1748,7 @@ export const registerCertManagerTools = ({
     "certificate-manager.create-sync",
     {
       description:
-        "Create a Certificate Manager certificate sync in an application, which pushes the application's certificates it selects with certificateIds or filters to a destination through an existing app connection. It can't run commands on a host; set those up in Certificate Manager.",
+        "Create a Certificate Manager certificate sync in an application, which pushes the application's certificates that certificateIds or filters select to a destination through an existing app connection. Auto-sync is on by default, so the first delivery can replace the certificate the destination already has. It can't run commands on a host; set those up in Certificate Manager.",
       inputSchema: z.object({
         destination: z
           .nativeEnum(PkiSync)
@@ -1684,13 +1774,13 @@ export const registerCertManagerTools = ({
         destinationConfig: z
           .record(z.unknown())
           .describe(
-            "The destination's settings, the same as the destinationConfig object of the REST API's create endpoint for that destination, such as a region or a vault URL. A missing or invalid field is named in the error."
+            "The destination's settings, such as a region or a vault URL. They are the destinationConfig inputs in https://infisical.com/docs/api-reference/endpoints/pki/syncs/<destination>/create. A missing or invalid field is named in the error."
           ),
         syncOptions: z
           .record(z.unknown())
           .optional()
           .describe(
-            "The destination's sync options, the same as the syncOptions object of the REST API's create endpoint, such as certificateNameSchema, which most destinations require (for example {{commonName}}-{{shortCertificateId}}). Host commands are not accepted."
+            "The destination's sync options. They are the syncOptions inputs in https://infisical.com/docs/api-reference/endpoints/pki/syncs/<destination>/create, such as certificateNameSchema, which most destinations require (for example {{commonName}}-{{shortCertificateId}}). Host commands are not accepted."
           ),
         credentials: z
           .object({ exportPassword: ExportPasswordSchema })
@@ -1699,7 +1789,7 @@ export const registerCertManagerTools = ({
             "The password of a PKCS#12 or JKS keystore, for a Linux or Windows server destination whose exportFormat is pkcs12 or jks (Windows defaults to pkcs12). Ask the user for it. It is stored encrypted and never returned."
           )
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: true }
     },
     async ({
       destination,

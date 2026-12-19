@@ -1,14 +1,16 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { ProjectType } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, ServerBusyError } from "@app/lib/errors";
 import { OrderByDirection } from "@app/lib/types";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { CertificateChangeVia, getRequestVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 import {
@@ -29,6 +31,10 @@ const TEST_PRIVATE_KEY_PEM = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => true }));
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({ SITE_URL: "https://app.example.com" })
 }));
 
 type TJsonSchema = { description?: string; properties?: Record<string, TJsonSchema> };
@@ -62,7 +68,13 @@ const callMcp = async <T>(
   };
   const req = {
     method: "POST",
-    actor: { type: "user", id: "user-id", orgId: "org-id", authMethod: null },
+    actor: {
+      type: "user",
+      id: "user-id",
+      orgId: "org-id",
+      authMethod: null,
+      audit: { origin: () => ({ userAgentType: UserAgentType.WEB }) }
+    },
     auth: { actor: "user", user: { username: "user@example.com" } },
     auditLogInfo: {}
   };
@@ -1164,13 +1176,31 @@ describe("certificate tools", () => {
   test("a Read Only connection still lists the tools it will refuse at call time", async () => {
     const { tools } = await callMcp<{ tools: { name: string }[] }>([OauthScope.CertificateManagerRead], "tools/list");
 
-    expect(tools).toHaveLength(25);
+    expect(tools).toHaveLength(26);
     expect(tools.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
         "certificate-manager.search-certificates",
         "certificate-manager.get-private-key",
         "certificate-manager.request-certificate",
         "certificate-manager.delete-authority"
+      ])
+    );
+  });
+
+  test("the tools whose certificates a sync can deliver are marked destructive", async () => {
+    const { tools } = await callMcp<{ tools: { name: string; annotations?: { destructiveHint?: boolean } }[] }>(
+      [OauthScope.CertificateManagerRead],
+      "tools/list"
+    );
+
+    const destructiveToolNames = tools
+      .filter(({ annotations }) => annotations?.destructiveHint)
+      .map(({ name }) => name);
+    expect(destructiveToolNames).toEqual(
+      expect.arrayContaining([
+        "certificate-manager.request-certificate",
+        "certificate-manager.renew-certificate",
+        "certificate-manager.create-sync"
       ])
     );
   });
@@ -1458,10 +1488,31 @@ describe("certificate tools", () => {
 
       expect(output(result)).toMatchObject({
         status: CertificateRevocationStatus.PendingApproval,
-        approvalRequestId: "approval-id"
+        approvalRequestId: "approval-id",
+        nextStep:
+          "The request waits for approval in Certificate Manager: https://app.example.com/organizations/org-id/cert-manager/approvals/approval-id?policyType=cert-revocation&from=root-requests"
       });
       expect(loggedEventTypes()).toContain(EventType.REQUEST_CERT_REVOCATION);
       expect(sentEvents()).not.toContain(PostHogEventTypes.CertificateRevoked);
+    });
+
+    test("attributes the revocation to MCP rather than the session's client", async () => {
+      const revokeCert = vi.fn().mockResolvedValue({
+        cert,
+        ca: { projectId },
+        applicationName: null,
+        status: CertificateRevocationStatus.Revoked,
+        revokedAt: new Date()
+      });
+
+      await callTool(
+        "certificate-manager.revoke-certificate",
+        { certificateId: "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11", revocationReason: CrlReason.KEY_COMPROMISE },
+        { certificate: { revokeCert }, auditLog, telemetry }
+      );
+
+      const [{ actor }] = revokeCert.mock.calls[0] as [{ actor: TActorContext }];
+      expect(getRequestVia(actor)).toBe(CertificateChangeVia.Mcp);
     });
 
     test("records the revocation when no approval is required", async () => {
@@ -1517,6 +1568,49 @@ describe("certificate tools", () => {
         route: "MCP tool certificate-manager.get-private-key"
       });
       expect(loggedEventTypes()).not.toContain(EventType.GET_CERT_PRIVATE_KEY);
+    });
+  });
+
+  test("certificate-manager.list-application-profiles lists each attached profile with the enrollment methods turned on for it", async () => {
+    const applicationId = "fb4276a8-07e9-4221-91bc-322faf5c4b7d";
+    const listApplicationProfiles = vi.fn().mockResolvedValue([
+      {
+        applicationId,
+        profileId: "profile-1",
+        profileSlug: "web",
+        profileDescription: "Web servers",
+        apiConfigId: "api-config-1",
+        estConfigId: null,
+        acmeConfigId: "acme-config-1",
+        scepConfigId: null,
+        microsoftAutoenrollmentConfigId: null
+      },
+      {
+        applicationId,
+        profileId: "profile-2",
+        profileSlug: "windows",
+        profileDescription: null,
+        apiConfigId: null,
+        estConfigId: null,
+        acmeConfigId: null,
+        scepConfigId: null,
+        microsoftAutoenrollmentConfigId: "autoenrollment-config-1"
+      }
+    ]);
+
+    const result = await callTool(
+      "certificate-manager.list-application-profiles",
+      { applicationId },
+      { pkiApplication: { listApplicationProfiles }, auditLog, telemetry },
+      [OauthScope.CertificateManagerRead]
+    );
+
+    expect(listApplicationProfiles).toHaveBeenCalledWith(expect.objectContaining({ projectId, applicationId }));
+    expect(output(result)).toEqual({
+      profiles: [
+        { id: "profile-1", slug: "web", description: "Web servers", enrollmentMethods: ["api", "acme"] },
+        { id: "profile-2", slug: "windows", description: null, enrollmentMethods: ["microsoft-autoenrollment"] }
+      ]
     });
   });
 
@@ -1647,7 +1741,9 @@ describe("certificate tools", () => {
       expect(output(result)).toEqual({
         status: CertificateDeletionStatus.PendingApproval,
         serialNumber: "01",
-        approvalRequestId: "approval-id"
+        approvalRequestId: "approval-id",
+        nextStep:
+          "The request waits for approval in Certificate Manager: https://app.example.com/organizations/org-id/cert-manager/approvals/approval-id?policyType=cert-deletion&from=root-requests"
       });
       expect(loggedEventTypes()).toEqual([EventType.REQUEST_CERT_DELETION]);
       expect(sentEvents()).not.toContain(PostHogEventTypes.CertificateDeleted);
@@ -1799,7 +1895,7 @@ describe("certificate tools", () => {
           createCertificateAuthority: vi.fn().mockResolvedValue(createdCa),
           getCaById: vi.fn().mockResolvedValue({ status: CaStatus.PENDING_CERTIFICATE })
         },
-        internalCertificateAuthority: { generateIntermediateCaCertificate },
+        internalCertificateAuthority: { assertParentCanSignIntermediate: vi.fn(), generateIntermediateCaCertificate },
         auditLog,
         telemetry
       };
@@ -1852,6 +1948,7 @@ describe("certificate tools", () => {
             getCaById: vi.fn().mockResolvedValue({ status: CaStatus.PENDING_CERTIFICATE })
           },
           internalCertificateAuthority: {
+            assertParentCanSignIntermediate: vi.fn(),
             generateIntermediateCaCertificate: vi
               .fn()
               .mockRejectedValue(new BadRequestError({ message: "Certificate authority 'root' is disabled." }))
@@ -1881,6 +1978,7 @@ describe("certificate tools", () => {
             getCaById: vi.fn().mockResolvedValue({ status: CaStatus.PENDING_CERTIFICATE })
           },
           internalCertificateAuthority: {
+            assertParentCanSignIntermediate: vi.fn(),
             generateIntermediateCaCertificate: vi.fn().mockRejectedValue(new Error("connection reset"))
           },
           auditLog,
@@ -1909,6 +2007,7 @@ describe("certificate tools", () => {
             getCaById: vi.fn().mockResolvedValue({ status: CaStatus.ACTIVE })
           },
           internalCertificateAuthority: {
+            assertParentCanSignIntermediate: vi.fn(),
             generateIntermediateCaCertificate: vi.fn().mockRejectedValue(new Error("connection reset"))
           },
           auditLog,
@@ -1937,6 +2036,7 @@ describe("certificate tools", () => {
             getCaById: vi.fn().mockResolvedValue({ status: CaStatus.PENDING_CERTIFICATE })
           },
           internalCertificateAuthority: {
+            assertParentCanSignIntermediate: vi.fn(),
             generateIntermediateCaCertificate: vi
               .fn()
               .mockRejectedValue(
@@ -1962,6 +2062,7 @@ describe("certificate tools", () => {
           getCaById: vi.fn().mockResolvedValue({ status: CaStatus.PENDING_CERTIFICATE })
         },
         internalCertificateAuthority: {
+          assertParentCanSignIntermediate: vi.fn(),
           generateIntermediateCaCertificate: vi.fn().mockRejectedValue(
             new PermissionDeniedError({
               denial: { action: "sign-intermediate", subject: "certificate-authorities", matchedRules: [] } as never
@@ -1996,11 +2097,17 @@ describe("certificate tools", () => {
 
       const response = await callTool(
         "certificate-manager.create-authority",
-        { type: "internal", name: "issuing-ca", status: CaStatus.DISABLED, configuration: internalConfiguration },
+        {
+          type: "internal",
+          name: "issuing-ca",
+          status: CaStatus.DISABLED,
+          configuration: { ...internalConfiguration, type: "root" }
+        },
         { certificateAuthority: { createCertificateAuthority }, auditLog, telemetry }
       );
 
       expect(response.isError).toBe(true);
+      expect(response.content[0].text).toContain("Leave out status for an internal certificate authority.");
       expect(createCertificateAuthority).not.toHaveBeenCalled();
     });
 
@@ -2019,6 +2126,41 @@ describe("certificate tools", () => {
       expect(services.certificateAuthority.createCertificateAuthority).not.toHaveBeenCalled();
     });
 
+    test("refuses an intermediate its parent can't sign, before creating it", async () => {
+      const createCertificateAuthority = vi.fn();
+      const assertParentCanSignIntermediate = vi
+        .fn()
+        .mockRejectedValue(new BadRequestError({ message: "notAfter is after the CA certificate's notAfter." }));
+
+      const response = await callTool(
+        "certificate-manager.create-authority",
+        {
+          type: "internal",
+          name: "issuing-ca",
+          configuration: { ...internalConfiguration, type: "intermediate", parentCaId }
+        },
+        {
+          certificateAuthority: { createCertificateAuthority },
+          internalCertificateAuthority: { assertParentCanSignIntermediate },
+          auditLog,
+          telemetry
+        }
+      );
+
+      expect(response.isError).toBe(true);
+      expect(response.content[0].text).toBe("notAfter is after the CA certificate's notAfter.");
+      expect(assertParentCanSignIntermediate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          parentCaId,
+          projectId,
+          keyAlgorithm: internalConfiguration.keyAlgorithm,
+          notAfter: internalConfiguration.notAfter,
+          maxPathLength: -1
+        })
+      );
+      expect(createCertificateAuthority).not.toHaveBeenCalled();
+    });
+
     test("gives a root its certificate at creation, with no parent to sign it", async () => {
       const createCertificateAuthority = vi
         .fn()
@@ -2030,7 +2172,7 @@ describe("certificate tools", () => {
         { type: "internal", name: "issuing-ca", configuration: { ...internalConfiguration, type: "root" } },
         {
           certificateAuthority: { createCertificateAuthority },
-          internalCertificateAuthority: { generateIntermediateCaCertificate },
+          internalCertificateAuthority: { assertParentCanSignIntermediate: vi.fn(), generateIntermediateCaCertificate },
           auditLog,
           telemetry
         }

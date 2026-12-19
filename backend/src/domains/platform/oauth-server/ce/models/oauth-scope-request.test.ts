@@ -74,6 +74,9 @@ describe("OauthScopeRequest.assertGrantable", () => {
 
     // Assert
     expect(assert).toThrow(RuleViolationError);
+    expect(assert).toThrow(
+      "The certificate-manager:read, certificate-manager:write scope(s) can only be granted to clients of the Infisical MCP server."
+    );
   });
 
   test("should refuse certificate-manager:write without certificate-manager:read", () => {

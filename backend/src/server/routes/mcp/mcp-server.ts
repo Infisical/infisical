@@ -19,7 +19,7 @@ const PRODUCT_TOOLS: { scopes: OauthScope[]; instructions: string; register: (ct
   {
     scopes: [OauthScope.CertificateManagerRead, OauthScope.CertificateManagerWrite],
     instructions:
-      "Certificate Manager: call certificate-manager.list-applications first to find application IDs, then certificate-manager.list-profiles to find the profile a certificate is requested from. Its access levels are Read Only (certificate-manager:read, certificates and chains without private keys) and Full Access (certificate-manager:write, adds certificate-manager.get-private-key and the tools that request, renew, revoke and delete certificates, create, change and delete applications, and create and delete certificate authorities, policies, profiles and syncs).",
+      "Certificate Manager: call certificate-manager.list-applications first to find application IDs, then certificate-manager.list-application-profiles to find the profile a certificate is requested from. Its access levels are Read Only (certificate-manager:read, certificates and chains without private keys) and Full Access (certificate-manager:write, adds certificate-manager.get-private-key and the tools that request, renew, revoke and delete certificates, create, change and delete applications, and create and delete certificate authorities, policies, profiles and syncs).",
     register: registerCertManagerTools
   }
 ];

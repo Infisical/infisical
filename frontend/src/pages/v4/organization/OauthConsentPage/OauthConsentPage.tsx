@@ -53,13 +53,6 @@ const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
 
 const PREVIEW_TOOL_COUNT = 4;
 
-const LEVEL_LABEL: Record<TRequestedProductAccess["levels"][number]["level"], string> = {
-  none: "No access",
-  describe: "Describe",
-  read: "Read",
-  full: "Full access"
-};
-
 const PRODUCT_TYPE: Record<string, ProjectType> = {
   "secrets-management": ProjectType.SecretManager,
   "certificate-manager": ProjectType.CertificateManager
@@ -75,7 +68,7 @@ const LEVEL_SUMMARY: Record<string, Record<string, string>> = {
   },
   "certificate-manager": {
     read: "Certificates, authorities, profiles, policies and syncs. Private keys stay hidden.",
-    full: "Read private keys, issue, renew, revoke and delete certificates, and manage authorities."
+    full: "Read private keys; issue, renew, revoke and delete certificates; and manage authorities."
   }
 };
 
@@ -132,7 +125,7 @@ const ProductAccess = ({
         >
           {productAccess.levels.map((option) => (
             <ToggleGroupItem key={option.level} value={option.level}>
-              {LEVEL_LABEL[option.level]}
+              {option.title}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -143,14 +136,14 @@ const ProductAccess = ({
           <Inset>
             <Stack gap={12}>
               <Inline justify="between" align="center">
-                <Meta mono={false}>{isShowingAll ? "All tools" : "Allowed tools"}</Meta>
+                <Meta mono={false}>What {clientName} can do</Meta>
                 <Button
                   variant="link"
                   size="sm"
                   aria-expanded={isShowingAll}
                   onClick={() => setIsShowingAll((value) => !value)}
                 >
-                  {isShowingAll ? "Show less" : "See all tools"}
+                  {isShowingAll ? "Show less" : "See all"}
                 </Button>
               </Inline>
               <ul aria-label={`What ${clientName} can do in ${productAccess.product}`}>
@@ -252,24 +245,32 @@ const OauthConsent = () => {
   const getSaferLevelLabel = (productKey: string, saferLevel: "describe" | "read") =>
     requestedProducts
       .find(({ key }) => key === productKey)
-      ?.levels.some(({ level }) => level === saferLevel)
-      ? LEVEL_LABEL[saferLevel]
-      : LEVEL_LABEL.none;
+      ?.levels.find(({ level }) => level === saferLevel)?.title;
   const secretValuesFallback = getSaferLevelLabel("secrets-management", "describe");
   const privateKeysFallback = getSaferLevelLabel("certificate-manager", "read");
   const sensitiveGrants = [
     ...(isGrantingSecretValues
-      ? [{ data: "secret values", choice: `${secretValuesFallback} for Secrets Management` }]
+      ? [
+          {
+            data: "secret values",
+            choice: secretValuesFallback && `${secretValuesFallback} for Secrets Management`
+          }
+        ]
       : []),
     ...(isGrantingPrivateKeys
       ? [
           {
             data: "certificate private keys",
-            choice: `${privateKeysFallback} for Certificate Manager`
+            choice: privateKeysFallback && `${privateKeysFallback} for Certificate Manager`
           }
         ]
       : [])
   ];
+  const saferChoices = sensitiveGrants.flatMap(({ choice }) => (choice ? [choice] : []));
+  const keptData =
+    saferChoices.length === sensitiveGrants.length
+      ? "them"
+      : sensitiveGrants.flatMap(({ data, choice }) => (choice ? [data] : [])).join(" and ");
 
   // The backend validates the client and redirect URI when it returns authorize info. Until then
   // the redirect_uri in the URL is untrusted, so Deny must not follow it (open redirect).
@@ -463,8 +464,8 @@ const OauthConsent = () => {
             tone="warn"
             title={`${clientName} will be able to read ${sensitiveGrants.map(({ data }) => data).join(" and ")}`}
           >
-            To keep them in Infisical, choose{" "}
-            {sensitiveGrants.map(({ choice }) => choice).join(" and ")}.
+            {saferChoices.length > 0 &&
+              `To keep ${keptData} in Infisical, choose ${saferChoices.join(" and ")}.`}
           </Alert>
         )}
         {info.data && renderDetails(info.data)}
