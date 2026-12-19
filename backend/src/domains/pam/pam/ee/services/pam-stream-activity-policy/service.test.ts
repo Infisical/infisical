@@ -8,7 +8,7 @@ import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/f
 import { PamSessionActivityEvent, TPamSessionActivitySession } from "../../models/pam-session-activity-event";
 import { FakePamProductRoles } from "../../testing/fake-pam-product-roles";
 import { pamTestActor } from "../../testing/pam-test-actor";
-import { PamStreamActivityPolicy } from "./service";
+import { PamStreamActivityPolicyService } from "./service";
 
 const REFUSAL =
   "Only PAM product admins can send PAM session activity to a log stream or change a stream that sends it. Ask a PAM admin to make this change.";
@@ -27,7 +27,7 @@ const setup = ({ withPamProject = true }: { withPamProject?: boolean } = {}) => 
     });
   }
   const productRoles = new FakePamProductRoles();
-  const policy = new PamStreamActivityPolicy(projectsService, productRoles.asProjectPermissionService());
+  const policy = new PamStreamActivityPolicyService(projectsService, productRoles.asProjectPermissionService());
   return { actor, pamProjectId, productRoles, policy };
 };
 
@@ -52,7 +52,7 @@ const activity = (events: unknown[]) =>
     (event) => event.toJSON() as unknown as TStreamEventPayload
   );
 
-describe("PamStreamActivityPolicy.assertCanConfigure", () => {
+describe("PamStreamActivityPolicyService.assertCanConfigure", () => {
   test("should let the PAM product admin route session activity", async () => {
     // Setup
     const { actor, pamProjectId, productRoles, policy } = setup();
@@ -107,7 +107,7 @@ describe("PamStreamActivityPolicy.assertCanConfigure", () => {
   });
 });
 
-describe("PamStreamActivityPolicy.isActivityEvent", () => {
+describe("PamStreamActivityPolicyService.isActivityEvent", () => {
   test("should tell session activity from audit logs", () => {
     // Setup
     const { policy } = setup();
@@ -124,7 +124,7 @@ describe("PamStreamActivityPolicy.isActivityEvent", () => {
   });
 });
 
-describe("PamStreamActivityPolicy.prepareForDelivery", () => {
+describe("PamStreamActivityPolicyService.prepareForDelivery", () => {
   const [query, response] = activity([
     { timestamp: "2026-11-19T10:00:00.000Z", input: "SELECT secret FROM vault", output: "hunter2" },
     { timestamp: "2026-11-19T10:00:00.000Z", eventType: "response", requestId: "r1", status: "201" }

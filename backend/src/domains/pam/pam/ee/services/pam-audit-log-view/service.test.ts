@@ -6,7 +6,7 @@ import { FakePamPermissionService } from "../../../ce/testing/fake-pam-permissio
 import { FakePamProductRoles } from "../../testing/fake-pam-product-roles";
 import { InMemoryPamAccountStore } from "../../testing/in-memory-pam-account-store";
 import { pamTestActor } from "../../testing/pam-test-actor";
-import { PamAuditLogView } from "./service";
+import { PamAuditLogViewService } from "./service";
 
 const setup = () => {
   const actor = pamTestActor();
@@ -14,11 +14,15 @@ const setup = () => {
   const productRoles = new FakePamProductRoles();
   const pamPermissionService = new FakePamPermissionService();
   const pamAccountStore = new InMemoryPamAccountStore();
-  const view = new PamAuditLogView(productRoles.asProjectPermissionService(), pamPermissionService, pamAccountStore);
+  const view = new PamAuditLogViewService(
+    productRoles.asProjectPermissionService(),
+    pamPermissionService,
+    pamAccountStore
+  );
   return { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view };
 };
 
-describe("PamAuditLogView.resolveScope", () => {
+describe("PamAuditLogViewService.resolveScope", () => {
   test("should scope a member to the accounts it audits, its folders' own logs and the accounts in them", async () => {
     // Setup
     const { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view } = setup();

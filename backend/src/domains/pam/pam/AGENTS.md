@@ -7,9 +7,9 @@ Streams, for now. More moves in later.
   membership queries.
 - **Declared exception:** `PamAccountStore` (`ee/`) reads `pam_accounts`, which legacy PAM code still writes, for the
   accounts in the folders an actor audits.
-- **Audit logs (`PamEeModule`):** `PamAuditLogView` scopes a PAM project's logs to the folders and accounts the actor
+- **Audit logs (`PamEeModule`):** `PamAuditLogViewService` scopes a PAM project's logs to the folders and accounts the actor
   holds `ViewAuditLogs` on (a folder grant covers its accounts) plus, for the product admin, the logs of neither.
-  `PamStreamActivityPolicy` lets only the product admin of the org's newest live PAM project route session activity
+  `PamStreamActivityPolicyService` lets only the product admin of the org's newest live PAM project route session activity
   to a stream, and decides what a stream receives of it.
 - **`PamSessionActivityEvent` wraps its record** instead of one field per property: it is the stream payload stored
   in the outbox and sent to SIEMs, so an event a stream receives unchanged goes out exactly as stored. Its ids and the

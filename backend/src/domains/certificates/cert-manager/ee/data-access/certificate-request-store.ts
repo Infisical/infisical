@@ -1,5 +1,5 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { TCertificateRequestStore } from "../services/dependencies";
@@ -11,9 +11,9 @@ export class CertificateRequestStore implements TCertificateRequestStore {
   async listIdsByCertificateIds(certificateIds: string[], options?: TReadOptions): Promise<string[]> {
     if (!certificateIds.length) return [];
     try {
-      const rows = (await this.connection
-        .reader(options)(TableName.CertificateRequests)
-        .whereIn("certificateId", certificateIds)
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.CertificateRequests)
+        .where(inList(knex, "certificateId", certificateIds, "uuid"))
         .select("id")) as { id: string }[];
       return rows.map((row) => row.id);
     } catch (error) {

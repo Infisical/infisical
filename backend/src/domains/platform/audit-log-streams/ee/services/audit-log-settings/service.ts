@@ -64,8 +64,8 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     private readonly auditLogSettingsStore: TAuditLogSettingsStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogSettingsStores>,
     private readonly cache: TAuditLogSettingsCache,
-    private readonly organizationsService: Pick<TOrganizationsService, "findAnyOrganization">,
-    private readonly projectsService: Pick<TProjectsService, "findProject">,
+    private readonly organizationsService: TOrganizationsService,
+    private readonly projectsService: TProjectsService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService

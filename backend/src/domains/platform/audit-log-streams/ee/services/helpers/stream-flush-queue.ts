@@ -2,9 +2,8 @@ import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
-import type { TStreamFlushJob } from "../../../ce/services/dependencies";
 import { FLUSH_DEBOUNCE_MS } from "../../models/stream-delivery-limits";
-import type { TStreamFlushDebounceCache } from "../dependencies";
+import type { TStreamFlushDebounceCache, TStreamFlushJob } from "../dependencies";
 
 // Don't rename: old pods share this queue during a rolling deploy. Cast, not imported, because the queue module
 // is in an import cycle with crypto.
@@ -16,7 +15,7 @@ export const StreamDeliveryQueues = {
 export class StreamFlushQueue {
   constructor(
     private readonly debounceCache: TStreamFlushDebounceCache,
-    private readonly queueService: Pick<TDomainQueue, "queue">
+    private readonly queueService: TDomainQueue
   ) {}
 
   // False when another writer already covered the window, or the enqueue failed. The job id dedups a flush already

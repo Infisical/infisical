@@ -8,8 +8,8 @@ import { TProjectPermissionService, TProjectsService } from "@app/domains/platfo
 
 import { TPamPermissionService } from "../ce/services/pam-permission/service";
 import { PamAccountStore } from "./data-access/pam-account-store";
-import { PamAuditLogView } from "./services/pam-audit-log-view/service";
-import { PamStreamActivityPolicy } from "./services/pam-stream-activity-policy/service";
+import { PamAuditLogViewService } from "./services/pam-audit-log-view/service";
+import { PamStreamActivityPolicyService } from "./services/pam-stream-activity-policy/service";
 
 export * from "./models/pam-session-activity-event";
 
@@ -22,16 +22,16 @@ export type TPamEeDeps = {
 
 // What PAM hands Audit Log Streams: how its projects' audit logs are scoped, and who may stream session activity.
 export class PamEeModule {
-  readonly pamAuditLogView: TProjectAuditLogView;
+  readonly pamAuditLogViewService: TProjectAuditLogView;
 
-  readonly pamStreamActivityPolicy: TAuditStreamActivityPolicy;
+  readonly pamStreamActivityPolicyService: TAuditStreamActivityPolicy;
 
   constructor({ db, projectsService, projectPermissionService, pamPermissionService }: TPamEeDeps) {
-    this.pamAuditLogView = new PamAuditLogView(
+    this.pamAuditLogViewService = new PamAuditLogViewService(
       projectPermissionService,
       pamPermissionService,
       new PamAccountStore(poolStoreConnection(db))
     );
-    this.pamStreamActivityPolicy = new PamStreamActivityPolicy(projectsService, projectPermissionService);
+    this.pamStreamActivityPolicyService = new PamStreamActivityPolicyService(projectsService, projectPermissionService);
   }
 }

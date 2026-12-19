@@ -70,12 +70,12 @@ const COUNT_PLAN_REFUSAL = "Failed to count audit logs due to plan restriction. 
 export class AuditLogQueryService implements TAuditLogQueryService {
   constructor(
     private readonly reader: TAuditLogReader,
-    private readonly projectsService: Pick<TProjectsService, "findProject" | "findProjectLabelsIncludingDeleted">,
+    private readonly projectsService: TProjectsService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     // Keyed by project type.
     private readonly projectViews: ReadonlyMap<string, TProjectAuditLogView>,
-    private readonly standardProjectView: TProjectAuditLogView,
+    private readonly standardProjectAuditLogViewService: TProjectAuditLogView,
     private readonly certificateFilterResolver: TAuditLogFilterResolver
   ) {}
 
@@ -163,6 +163,6 @@ export class AuditLogQueryService implements TAuditLogQueryService {
   // A project that doesn't exist gets the standard view, whose permission check refuses it.
   private async projectViewOf(projectId: string): Promise<TProjectAuditLogView> {
     const project = await this.projectsService.findProject(projectId);
-    return (project && this.projectViews.get(project.type)) || this.standardProjectView;
+    return (project && this.projectViews.get(project.type)) || this.standardProjectAuditLogViewService;
   }
 }

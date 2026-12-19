@@ -8,8 +8,7 @@ import type {
   TStreamActivityTarget,
   TStreamEventPayload,
   TStreamEventRow,
-  TStreamEventService,
-  TStreamFlushJob
+  TStreamEventService
 } from "../../../ce/services/dependencies";
 import { AuditLogStream } from "../../models/audit-log-stream";
 import { StreamFilters } from "../../models/stream-filters";
@@ -17,7 +16,8 @@ import type {
   TAuditLogConsumer,
   TAuditLogStreamsStores,
   TAuditLogStreamStore,
-  TNewStreamDelivery
+  TNewStreamDelivery,
+  TStreamFlushJob
 } from "../dependencies";
 import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 

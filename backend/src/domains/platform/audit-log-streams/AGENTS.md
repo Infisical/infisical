@@ -13,7 +13,7 @@ products and the top level implement or call.
   to, so a reader elsewhere can't go silently empty on a ClickHouse instance. Org-wide counts read ClickHouse whenever
   it is configured; callers check `supportsOrgWideCounts()` first.
 - A project's logs go through its product's `TProjectAuditLogView` (`productAuditLogViews`, filled by `domains.ts`:
-  PAM's), and every other project type gets `StandardProjectAuditLogView`. The certificate filter is Cert Manager's
+  PAM's), and every other project type gets `StandardProjectAuditLogViewService`. The certificate filter is Cert Manager's
   `TAuditLogFilterResolver`.
 - Recording reads the event-class switches through `TAuditRecordingSettingsService` (`ce/`), which
   `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with the

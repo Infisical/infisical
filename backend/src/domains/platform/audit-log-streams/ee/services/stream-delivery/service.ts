@@ -6,7 +6,7 @@ import type { TEventEmitterService } from "@app/domains/platform/events/ce/modul
 import { chunkArray, groupBy } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 
-import type { TAuditStreamActivityPolicy, TStreamFlushJob } from "../../../ce/services/dependencies";
+import type { TAuditStreamActivityPolicy } from "../../../ce/services/dependencies";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
 import { StreamDelivery, StreamDeliveryOutcome } from "../../models/stream-delivery";
 import { MAX_ATTEMPTS } from "../../models/stream-delivery-limits";
@@ -18,7 +18,8 @@ import type {
   TLogStreamProviderClients,
   TStreamCredentialCipher,
   TStreamDeliveryMetrics,
-  TStreamDeliveryStore
+  TStreamDeliveryStore,
+  TStreamFlushJob
 } from "../dependencies";
 import {
   AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
