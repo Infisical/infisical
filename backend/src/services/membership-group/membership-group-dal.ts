@@ -304,5 +304,18 @@ export const membershipGroupDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findGroups, getGroupById };
+  // Locks a group's link to an org until the transaction ends, so a concurrent writer that share-locks the link before
+  // adding the group to a project either finishes first or sees the link gone.
+  const lockOrgLink = async ({ groupId, orgId }: { groupId: string; orgId: string }, tx: Knex) => {
+    try {
+      await tx(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId, actorGroupId: groupId })
+        .select("id")
+        .forUpdate();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock group organization link" });
+    }
+  };
+
+  return { ...orm, findGroups, getGroupById, lockOrgLink };
 };

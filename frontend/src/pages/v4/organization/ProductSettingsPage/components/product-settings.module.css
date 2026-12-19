@@ -14,3 +14,16 @@
   align-items: center;
   gap: var(--cipher-space-4);
 }
+.fabDock {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  height: 0;
+  pointer-events: none;
+}
+.fabDock[data-active] {
+  height: calc(var(--cipher-space-48) + var(--cipher-space-16));
+}
+.fabDock > * {
+  pointer-events: auto;
+}

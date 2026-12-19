@@ -364,6 +364,31 @@ export const useGetOrganizationGroups = (organizationId: string) => {
   });
 };
 
+const ORG_GROUPS_PAGE_SIZE = 100;
+
+// Every group in the org, page by page, for pickers that have to offer all of them.
+export const useGetAllOrganizationGroups = (organizationId: string) => {
+  return useQuery({
+    queryKey: [...organizationKeys.getOrgGroups(organizationId), "all"],
+    enabled: Boolean(organizationId),
+    queryFn: async () => {
+      const groups: TGroupOrgMembership[] = [];
+      let totalCount = 0;
+      do {
+        // eslint-disable-next-line no-await-in-loop
+        const { data } = await apiRequest.get<OrgGroupMembershipResponse>(
+          "/api/v1/organizations/memberships/groups",
+          { params: { limit: ORG_GROUPS_PAGE_SIZE, offset: groups.length } }
+        );
+        groups.push(...data.groupMemberships.map(mapOrgMembershipToGroup));
+        totalCount = data.totalCount;
+        if (!data.groupMemberships.length) break;
+      } while (groups.length < totalCount);
+      return groups;
+    }
+  });
+};
+
 export const useSearchOrganizationGroups = ({
   organizationId,
   offset,

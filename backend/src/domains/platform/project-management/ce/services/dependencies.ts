@@ -8,6 +8,17 @@ export type TProjectAccessNotifier = {
   }): Promise<void>;
 };
 
+// What a project's template created is read-only in the project, for every actor. Built outside the domain
+// (projectTemplateV2ManagedResourcesFactory): the template tables belong to legacy ee/services/project-template-v2.
+export type TTemplateManagedResources = {
+  // Refuses with a readable error when any of the resources is managed by the project's template.
+  assertNotManaged(input: {
+    projectId: string;
+    resourceType: "environment" | "role" | "membership" | "identity";
+    resourceIds: string[];
+  }): Promise<void>;
+};
+
 // No tables in CE. The runner only opens the tx that Projects Core and Access Control join via within(tx).
 export type TProjectManagementStores = { locks: TStoreLocks };
 

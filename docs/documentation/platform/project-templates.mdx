@@ -1,12 +1,14 @@
 ---
 title: "Project templates"
 sidebarTitle: "Project templates"
-description: "Learn how to manage and apply project templates"
+description: "Create Secrets Management projects from a shared set of environments, roles, and members"
 ---
 
 ## Concept
 
-Project Templates streamline your ability to set up projects by providing customizable templates to configure projects quickly with a predefined set of environments and roles.
+A project template is a shared setup for new Secrets Management projects. It lists the environments, custom roles, users, groups, and machine identities that every project created from the template gets.
+
+Projects stay linked to the template they were created from. In a linked project, the template's environments, roles, and members are read-only and show a **Managed** badge. Project admins can still add their own environments, roles, and members next to them.
 
 <Note>
     Project Templates is a paid feature.
@@ -18,12 +20,8 @@ Project Templates streamline your ability to set up projects by providing custom
 
 The typical workflow for using Project Templates consists of the following steps:
 
-1. <strong>Creating a project template:</strong> As part of this step, you'll configure a set of environments and roles to be created when applying this template to a project.
-2. <strong>Using a project template:</strong> When creating new projects, optionally specify a project template to provision the project with the configured roles and environments.
-
-<Note>
-  Note that this workflow can be executed via the Infisical UI or through the API.
-</Note>
+1. <strong>Creating a project template:</strong> Configure the environments, roles, and members to add to each project created from the template.
+2. <strong>Using a project template:</strong> When you create a Secrets Management project, pick the template to set the project up with its environments, roles, and members.
 
 ## Guide to creating a project template
 
@@ -32,45 +30,51 @@ In the following steps, we'll explore how to set up a project template.
 <Tabs>
     <Tab title="Infisical UI">
         <Steps>
-            <Step title="Creating a Project Template">
-                Open the product you want to create a template for, go to **Product Settings**, and select **Add Template** in the **Project Templates** section.
+            <Step>
+                In Secrets Management, go to **Product settings** and select **Create template** in the **Project templates** section.
                 ![project template add button](/images/platform/project-templates/project-template-add-button.png)
 
                 Specify your template details. Here's some guidance on each field:
 
-                - <strong>Name:</strong> A slug-friendly name for the template.
-                - <strong>Description:</strong> An optional description of the intended usage of this template.
+                - <strong>Name:</strong> A slug-friendly name for the template
+                - <strong>Description:</strong> An optional description of the intended usage of this template
 
                 ![project template create modal](/images/platform/project-templates/project-template-create.png)
             </Step>
-            <Step title="Configuring a Project Template">
-                Once your template is created, you'll be directed to the configuration section.
+            <Step>
+                After you create the template, Infisical opens the template's page. Add the environments, roles, users, groups, and machine identities that each new project should have.
                 ![project template edit form](/images/platform/project-templates/project-template-edit-form.png)
 
-                Customize the environments and roles to your needs.
+                When you add a machine identity, either select **Create new** and enter a name, or select **Assign existing** and pick a machine identity from your organization. With **Create new**, Infisical creates a new machine identity in each project created from the template.
                 ![project template customized](/images/platform/project-templates/project-template-customized.png)
 
                 <Note>
-                    Be sure to save your environment and role changes.
+                    Your changes are kept as a draft until you select **Save**.
                 </Note>
             </Step>
         </Steps>
     </Tab>
     <Tab title="API">
-        To create a project template, make an API request to the [Create Project Template](/api-reference/endpoints/project-templates/create) API endpoint.
+        To create a project template, call the project templates [Create](/api-reference/endpoints/project-templates-v2/create) endpoint.
 
         ### Sample request
 
         ```bash Request
         curl --request POST \
-        --url https://app.infisical.com/api/v1/project-templates \
+        --url https://app.infisical.com/api/v2/project-templates \
+        --header 'Authorization: Bearer <token>' \
         --header 'Content-Type: application/json' \
         --data '{
             "name": "my-project-template",
-            "type": "secret-manager",
             "description": "...",
-            "environments": "[...]",
-            "roles": "[...]",
+            "environments": {
+                "items": [{ "name": "Development", "slug": "dev", "position": 1 }]
+            },
+            "accessControl": {
+                "users": {
+                    "items": [{ "username": "<username>", "roles": ["admin"] }]
+                }
+            }
         }'
         ```
 
@@ -82,14 +86,15 @@ In the following steps, we'll explore how to set up a project template.
                 "id": "<template-id>",
                 "name": "my-project-template",
                 "description": "...",
-                "environments": "[...]",
-                "roles": "[...]",
-                "orgId": "<org-id>",
-                "createdAt": "2023-11-07T05:31:56Z",
-                "updatedAt": "2023-11-07T05:31:56Z",
+                "revision": 1,
+                "environments": { ... },
+                "accessControl": { ... },
+                ...
             }
         }
         ```
+
+        To change the template later, call the project templates [Update](/api-reference/endpoints/project-templates-v2/update) endpoint with the template's `revision`. If someone else saved the template after you read it, the request fails with a `409` response and nothing is overwritten.
     </Tab>
 
 </Tabs>
@@ -100,13 +105,13 @@ In the following steps, we'll explore how to use a project template when creatin
 
 <Tabs>
     <Tab title="Infisical UI">
-        When creating a new project, expand **Advanced Settings** and pick the template from the **Project Template** dropdown.
+        When creating a new project, expand **Advanced settings** and pick the template from the **Project template** dropdown.
         ![project template apply](/images/platform/project-templates/project-template-apply.png)
 
-        Your project will be provisioned with the configured template roles and environments.
+        Infisical sets up the project with the template's environments, roles, and members.
     </Tab>
     <Tab title="API">
-        To use a project template, make an API request to the [Create Project](/api-reference/endpoints/projects/create-project) API endpoint with the specified template name included.
+        To use a project template, call the [Create project](/api-reference/endpoints/projects/create-project) endpoint with the template's ID in `templateV2Id`.
 
         ### Sample request
 
@@ -117,7 +122,7 @@ In the following steps, we'll explore how to use a project template when creatin
         --header 'Content-Type: application/json' \
         --data '{
             "projectName": "My Project",
-            "template": "<template-name>", // defaults to "default"
+            "templateV2Id": "<template-id>"
         }'
         ```
 
@@ -134,16 +139,27 @@ In the following steps, we'll explore how to use a project template when creatin
         ```
 
         <Note>
-            Note that configured roles aren't included in the project response.
+            The project response doesn't include the template's roles.
         </Note>
     </Tab>
-
 </Tabs>
+
+## Legacy project templates
+
+Legacy project templates are an earlier version of project templates. You can't create legacy templates in the Infisical UI anymore, but existing legacy templates keep working:
+
+- Legacy Secrets Management templates are listed in the **Project templates** section with a **Legacy** badge, and you can still pick them when you create a project
+- Projects created from a legacy template don't stay linked to it (nothing in them is read-only)
+- To create or change a legacy template, call the legacy project templates [Create](/api-reference/endpoints/project-templates/create) or [Update](/api-reference/endpoints/project-templates/update) endpoint
+- To create a project from a legacy template through the API, send the template's name in `template` instead of `templateV2Id`
 
 ## FAQ
 
 <AccordionGroup>
   <Accordion title="Do changes to templates propagate to existing projects?">
-    No. Project templates only apply at the time of project creation.
+    No. When you save a template, projects already created from it keep the environments, roles, and members they were created with.
+  </Accordion>
+  <Accordion title="Why can't I change an environment or role in my project?">
+    The environment or role was added by the project template the project is linked to. Ask someone who can edit the template to change it there, or add your own environment or role to the project.
   </Accordion>
 </AccordionGroup>

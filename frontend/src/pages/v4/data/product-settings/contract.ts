@@ -7,11 +7,19 @@ import type {
 } from "@app/hooks/api/honeyToken";
 import type { TSearchIdentitiesDTO } from "@app/hooks/api/identities/types";
 import type {
-  TCreateProjectTemplateDTO,
   TDeleteProjectTemplateDTO,
   TProjectTemplate,
   TUpdateProjectTemplateDTO
 } from "@app/hooks/api/projectTemplates";
+import type {
+  TCreateProjectTemplateV2DTO,
+  TDeleteProjectTemplateV2DTO,
+  TListProjectTemplatesV2DTO,
+  TListProjectTemplatesV2Response,
+  TProjectTemplateLink,
+  TProjectTemplateV2,
+  TUpdateProjectTemplateV2DTO
+} from "@app/hooks/api/projectTemplatesV2";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
 import type { OrgUser } from "@app/hooks/api/users/types";
 
@@ -40,9 +48,25 @@ export type TemplateOrgIdentity = { identity: { id: string; name: string } };
 export type ProductSettingsAdapter = {
   useSubscription: (orgId: string) => V4QueryResult<ProductSettingsSubscription>;
   useProjectTemplates: (options?: { enabled?: boolean }) => V4QueryResult<TProjectTemplate[]>;
-  useCreateProjectTemplate: V4Mutation<TCreateProjectTemplateDTO, TProjectTemplate>;
   useUpdateProjectTemplate: V4Mutation<TUpdateProjectTemplateDTO, TProjectTemplate>;
   useDeleteProjectTemplate: V4Mutation<TDeleteProjectTemplateDTO>;
+  useProjectTemplatesV2: (
+    params: TListProjectTemplatesV2DTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TListProjectTemplatesV2Response>;
+  useProjectTemplateV2: (
+    templateId: string,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateV2> & {
+    refetch: () => Promise<{ data?: TProjectTemplateV2 }>;
+  };
+  useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
+  useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
+  useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
+  useProjectTemplateLink: (
+    projectId: string,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateLink | null>;
   useHoneyTokenConfig: (type: HoneyTokenType) => V4QueryResult<THoneyTokenConfig | null>;
   useUpsertHoneyTokenConfig: V4Mutation<TUpsertHoneyTokenConfigDTO>;
   useTestHoneyTokenConnection: V4Mutation<HoneyTokenType, HoneyTokenConnectionTest>;
@@ -51,6 +75,9 @@ export type ProductSettingsAdapter = {
   >;
   useOrgUsers: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
   useOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
+  // Users who reach the org directly or through a group, which v2 templates accept.
+  useOrgUserAccess: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
+  useAllOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
   useSearchOrgIdentities: (
     dto: TSearchIdentitiesDTO
   ) => V4QueryResult<{ identities: TemplateOrgIdentity[] }>;

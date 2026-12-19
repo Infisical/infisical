@@ -104,5 +104,16 @@ export const diff = <T>(
   return root.filter((a) => !bKeys[identity(a)]);
 };
 
+// The values that appear more than once, each listed once, in the order their second occurrence is met.
+export const findDuplicates = (values: readonly string[]): string[] => {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  values.forEach((value) => {
+    if (seen.has(value)) duplicates.add(value);
+    seen.add(value);
+  });
+  return [...duplicates];
+};
+
 // Lowercases IDs so UUIDs compare regardless of the case they were sent in.
 export const toIdSet = (ids: string[] = []) => new Set(ids.map((id) => id.toLowerCase()));

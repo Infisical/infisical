@@ -4,74 +4,47 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { MultiStep, type MultiStepResult } from "@infisical/cipher/ui/multi-step";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { z } from "zod";
 
-import type { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import { slugSchema } from "@app/lib/schemas";
 
 import { duplicateNameMessage, readableFailure, saved } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 
-const schema = z.object({
-  name: slugSchema({ min: 1, max: 64, field: "Name" }),
-  description: z.string().max(500, "Description must be 500 characters or fewer")
-});
+type TemplateDetails = { name: string; description: string };
 
+// The name and description form for both template versions; each caller decides what saving does.
 export const TemplateDetailsDialog = ({
-  projectType,
-  template,
-  onOpenChange,
-  onComplete
+  title,
+  completeLabel,
+  initial,
+  descriptionMaxLength,
+  onSubmit,
+  onOpenChange
 }: {
-  projectType: ProjectType;
-  template?: TProjectTemplate;
+  title: string;
+  completeLabel: string;
+  initial: TemplateDetails;
+  // Legacy templates allow 500 characters, v2 templates 255.
+  descriptionMaxLength: number;
+  onSubmit: (details: TemplateDetails) => Promise<MultiStepResult>;
   onOpenChange: (open: boolean) => void;
-  onComplete?: (template: TProjectTemplate) => void;
 }) => {
-  const productSettings = useV4Adapter("productSettings");
-  const createTemplate = productSettings.useCreateProjectTemplate();
-  const updateTemplate = productSettings.useUpdateProjectTemplate();
   const completed = useRef(false);
-  const [draft, setDraft] = useState({
-    name: template?.name ?? "",
-    description: template?.description ?? ""
-  });
+  const [draft, setDraft] = useState(initial);
   const guard = useDiscardChangesGuard({
-    isDirty:
-      draft.name !== (template?.name ?? "") || draft.description !== (template?.description ?? ""),
+    isDirty: draft.name !== initial.name || draft.description !== initial.description,
     onDiscard: () => onOpenChange(false)
   });
-
-  const submit = async () => {
-    let result: TProjectTemplate;
-    try {
-      result = template
-        ? await updateTemplate.mutateAsync({
-            templateId: template.id,
-            name: draft.name,
-            description: draft.description
-          })
-        : await createTemplate.mutateAsync({
-            name: draft.name,
-            description: draft.description || undefined,
-            type: projectType
-          });
-    } catch (error) {
-      const conflict = duplicateNameMessage(error, draft.name);
-      if (conflict) return { fields: { name: conflict } };
-      return readableFailure(
-        template ? "Couldn't update template details" : "Couldn't create project template"
-      )(error);
-    }
-    saved(template ? "Template details updated" : `Project template "${result.name}" created`);
-    completed.current = true;
-    onOpenChange(false);
-    onComplete?.(result);
-    return true;
-  };
+  const schema = z.object({
+    name: slugSchema({ min: 1, max: 64, field: "Name" }),
+    description: z
+      .string()
+      .max(descriptionMaxLength, `Description must be ${descriptionMaxLength} characters or fewer`)
+  });
 
   return (
     <>
@@ -83,9 +56,18 @@ export const TemplateDetailsDialog = ({
           if (completed.current) onOpenChange(false);
           else guard.requestDiscard();
         }}
-        title={template ? "Edit template details" : "Create project template"}
-        completeLabel={template ? "Save" : "Create template"}
-        onComplete={submit}
+        title={title}
+        completeLabel={completeLabel}
+        onComplete={async () => {
+          const result = await onSubmit({
+            name: draft.name,
+            description: draft.description.trim()
+          });
+          if (result !== true) return result;
+          completed.current = true;
+          onOpenChange(false);
+          return true;
+        }}
         steps={[
           {
             title: "Details",
@@ -108,7 +90,7 @@ export const TemplateDetailsDialog = ({
                 >
                   <Input
                     mono
-                    placeholder="my-project-template"
+                    placeholder="production-services"
                     autoComplete="off"
                     data-1p-ignore
                     value={draft.name}
@@ -129,5 +111,36 @@ export const TemplateDetailsDialog = ({
       />
       <DiscardChangesAlertDialog {...guard.discardDialogProps} />
     </>
+  );
+};
+
+export const LegacyTemplateDetailsDialog = ({
+  template,
+  onOpenChange
+}: {
+  template: TProjectTemplate;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const updateTemplate = useV4Adapter("productSettings").useUpdateProjectTemplate();
+
+  return (
+    <TemplateDetailsDialog
+      title="Edit template details"
+      completeLabel="Save"
+      initial={{ name: template.name, description: template.description ?? "" }}
+      descriptionMaxLength={500}
+      onOpenChange={onOpenChange}
+      onSubmit={async ({ name, description }) => {
+        try {
+          await updateTemplate.mutateAsync({ templateId: template.id, name, description });
+        } catch (error) {
+          const conflict = duplicateNameMessage(error, name);
+          if (conflict) return { fields: { name: conflict } };
+          return readableFailure("Couldn't update template details")(error);
+        }
+        saved("Template details updated");
+        return true;
+      }}
+    />
   );
 };

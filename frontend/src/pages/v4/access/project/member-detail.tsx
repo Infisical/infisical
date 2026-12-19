@@ -27,6 +27,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
+import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { PageLoader } from "../../shell/project-gate";
@@ -54,6 +55,7 @@ export const ProjectMemberDetail = () => {
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const query = access.useProjectUser(projectId, membershipId, scope.projectType);
   const removeUsers = access.useRemoveProjectUsers();
+  const managed = useTemplateManaged(projectId);
   const [removing, setRemoving] = useState(false);
   const [assuming, setAssuming] = useState<AssumeTarget>();
   const listHref = accessLinks.project(scope, ProjectAccessControlTabs.Member);
@@ -95,6 +97,7 @@ export const ProjectMemberDetail = () => {
   );
 
   const isCertManager = scope.projectType === ProjectType.CertificateManager;
+  const isManaged = managed.isMembership(member.id);
 
   const remove = async () => {
     setRemoving(false);
@@ -117,6 +120,7 @@ export const ProjectMemberDetail = () => {
       <PageHeader
         breadcrumb={breadcrumb}
         title={name}
+        badges={isManaged ? <ManagedBadge /> : undefined}
         actions={
           <Inline gap={8}>
             {!isCertManager && (
@@ -167,7 +171,9 @@ export const ProjectMemberDetail = () => {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabledReason={canDelete ? undefined : RESTRICTED}
+                    disabledReason={
+                      (isManaged && managed.reason) || (canDelete ? undefined : RESTRICTED)
+                    }
                     onSelect={() => setRemoving(true)}
                   >
                     <Icon name="trash" />

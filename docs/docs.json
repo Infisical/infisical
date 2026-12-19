@@ -1851,11 +1851,21 @@
                   {
                     "group": "Project templates",
                     "pages": [
-                      "api-reference/endpoints/project-templates/create",
-                      "api-reference/endpoints/project-templates/update",
-                      "api-reference/endpoints/project-templates/delete",
-                      "api-reference/endpoints/project-templates/get-by-id",
-                      "api-reference/endpoints/project-templates/list"
+                      "api-reference/endpoints/project-templates-v2/create",
+                      "api-reference/endpoints/project-templates-v2/update",
+                      "api-reference/endpoints/project-templates-v2/delete",
+                      "api-reference/endpoints/project-templates-v2/get-by-id",
+                      "api-reference/endpoints/project-templates-v2/list",
+                      {
+                        "group": "Legacy project templates",
+                        "pages": [
+                          "api-reference/endpoints/project-templates/create",
+                          "api-reference/endpoints/project-templates/update",
+                          "api-reference/endpoints/project-templates/delete",
+                          "api-reference/endpoints/project-templates/get-by-id",
+                          "api-reference/endpoints/project-templates/list"
+                        ]
+                      }
                     ]
                   },
                   {

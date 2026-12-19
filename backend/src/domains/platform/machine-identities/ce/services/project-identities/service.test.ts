@@ -146,6 +146,54 @@ describe("ProjectIdentityService.deleteProjectIdentity", () => {
   });
 });
 
+describe("ProjectIdentityService and identities a project template created", () => {
+  const arrange = async () => {
+    const templateManagedIdentityIds = new Set<string>();
+    const services = buildIdentityServices({ templateManagedIdentityIds });
+    const identity = await services.seedIdentity({ projectId: PROJECT_ID });
+    templateManagedIdentityIds.add(identity.id);
+    return { services, identity };
+  };
+
+  test("refuses to delete one and keeps it", async () => {
+    const { services, identity } = await arrange();
+
+    await expect(
+      services.projectIdentityService.deleteProjectIdentity({
+        actor: buildActor(),
+        projectId: PROJECT_ID,
+        identityId: identity.id
+      })
+    ).rejects.toThrow("Managed by the project template");
+    expect(await services.identityStore.findById(identity.id)).not.toBeNull();
+  });
+
+  test("refuses a rename or a delete protection change, but saves metadata", async () => {
+    const { services, identity } = await arrange();
+    const update = (changes: { name?: string; hasDeleteProtection?: boolean }) =>
+      services.projectIdentityService.updateProjectIdentity({
+        actor: buildActor(),
+        projectId: PROJECT_ID,
+        identityId: identity.id,
+        ...changes
+      });
+
+    await expect(update({ name: "renamed" })).rejects.toThrow("Managed by the project template");
+    await expect(update({ hasDeleteProtection: !identity.hasDeleteProtection })).rejects.toThrow(
+      "Managed by the project template"
+    );
+    await expect(
+      services.projectIdentityService.updateProjectIdentity({
+        actor: buildActor(),
+        projectId: PROJECT_ID,
+        identityId: identity.id,
+        name: identity.name,
+        metadata: [{ key: "team", value: "platform" }]
+      })
+    ).resolves.toBeDefined();
+  });
+});
+
 describe("ProjectIdentityService.createProjectIdentity", () => {
   const projectRolesOf = async (services: ReturnType<typeof buildIdentityServices>, identityId: string) =>
     (

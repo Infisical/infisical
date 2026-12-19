@@ -32,7 +32,16 @@ const arrange = async ({
   actorRoles?: { role: string; customRoleId?: string }[];
   shouldUseNewPrivilegeSystem?: boolean;
 } = {}) => {
-  const projects = buildProjectManagement();
+  // Memberships a project template manages; a test adds one to see the refusal.
+  const managedMembershipIds = new Set<string>();
+  const projects = buildProjectManagement({
+    templateManagedResources: {
+      assertNotManaged: async ({ resourceIds }) => {
+        if (resourceIds.some((id) => managedMembershipIds.has(id)))
+          throw new RuleViolationError({ message: "Managed by the project template" });
+      }
+    }
+  });
   const org = actorOrg({ shouldUseNewPrivilegeSystem });
   const project = projects.projectStore.add({ orgId: org.id, type });
   const scope = { scope: AccessScope.Project as const, orgId: org.id, projectId: project.id };
@@ -66,6 +75,7 @@ const arrange = async ({
   return {
     ...projects,
     service: projects.projectMembershipService,
+    managedMembershipIds,
     org,
     project,
     scope,
@@ -602,5 +612,62 @@ describe("ProjectMembershipService.authorizeRemovals", () => {
 
     // Assert
     await expect(result).rejects.toThrow("User doesn't have membership");
+  });
+});
+
+describe("ProjectMembershipService and memberships a project template manages", () => {
+  const arrangeManagedMember = async () => {
+    const t = await arrange();
+    const target = await t.addOrgUser();
+    await t.addProjectMember({ userId: target }, [ProjectMembershipRole.Member]);
+    const membership = await t.membershipService.getMember(t.scope, Actor.user(target));
+    t.managedMembershipIds.add(membership!.id);
+    return { ...t, target };
+  };
+
+  test("should refuse to change the roles of a managed membership", async () => {
+    // Setup
+    const t = await arrangeManagedMember();
+
+    // Action
+    const result = t.service.authorizeUpdate({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      member: Actor.user(t.target),
+      roles: [permanent(ProjectMembershipRole.Viewer)],
+      checkTarget: async () => ({})
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("Managed by the project template");
+    expect(await t.rolesOf(Actor.user(t.target))).toEqual([ProjectMembershipRole.Member]);
+  });
+
+  test("should refuse to remove a managed membership, alone or with others", async () => {
+    // Setup
+    const t = await arrangeManagedMember();
+    const other = await t.addOrgUser();
+    await t.addProjectMember({ userId: other }, [ProjectMembershipRole.Viewer]);
+
+    // Action
+    const single = t.service.authorizeRemoval({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      member: Actor.user(t.target),
+      checkTarget: async () => ({})
+    });
+    const bulk = t.service.authorizeRemovals({
+      actor: t.actor(),
+      projectId: t.project.id,
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => [t.target, other].map((userId) => ({ member: Actor.user(userId), fields: {} }))
+    });
+
+    // Assert
+    await expect(single).rejects.toThrow("Managed by the project template");
+    await expect(bulk).rejects.toThrow("Managed by the project template");
+    expect(await t.rolesOf(Actor.user(other))).toEqual([ProjectMembershipRole.Viewer]);
   });
 });

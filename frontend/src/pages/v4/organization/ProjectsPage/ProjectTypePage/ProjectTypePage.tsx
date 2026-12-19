@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import {
   Accordion,
@@ -70,6 +70,10 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
+import {
+  parseProjectTemplateOption,
+  projectTemplateOptionValue
+} from "@app/helpers/projectTemplateV2";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -946,27 +950,45 @@ const TemplateField = ({
   const { data: subscription } = productSettings.useSubscription(orgId);
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
   const licensed = Boolean(subscription?.projectTemplates);
-  const { data: templates = [] } = productSettings.useProjectTemplates({
-    enabled: canRead && licensed
+  const isSecretManager = projectType === ProjectType.SecretManager;
+  const { data: templates } = productSettings.useProjectTemplatesV2(
+    {},
+    { enabled: canRead && licensed && isSecretManager }
+  );
+  // Only Secrets Management has project templates; other products keep their legacy ones.
+  const { data: legacyTemplates = [] } = productSettings.useProjectTemplates({
+    enabled: canRead && licensed && !isSecretManager
   });
-  const ofType = templates.filter((template) => template.type === projectType);
+  const legacyOptions = legacyTemplates
+    .filter((template) => template.type === projectType)
+    .map((template) => ({ value: template.name, label: template.name }));
+  const v2Options = (templates?.projectTemplates ?? []).map((template) => ({
+    value: projectTemplateOptionValue(template),
+    label: template.name,
+    badge: template.version === 1 ? <Badge tone="soft">Legacy</Badge> : undefined
+  }));
+  const listed = isSecretManager ? v2Options : legacyOptions;
+  const options = listed.length
+    ? listed
+    : Object.values(InfisicalProjectTemplate).map((name) => ({ value: name, label: name }));
+  const firstOption = options[0]?.value;
+  const isValueListed = options.some((option) => option.value === value);
+  useEffect(() => {
+    if (!isValueListed && firstOption) onChange(firstOption);
+  }, [isValueListed, firstOption, onChange]);
   const disabledReason =
     (!canRead && RESTRICTED) ||
     (subscription && !licensed ? "Project templates are not included in your plan" : undefined);
   return (
     <Field
       label="Project template"
-      description="Provisions the project with the template's environments and roles."
+      description="Sets up the project with the template's environments, roles, and members."
       wide
     >
       <Combobox
         label="Project template"
         disabledReason={disabledReason}
-        options={
-          ofType.length
-            ? ofType.map((template) => ({ value: template.name, label: template.name }))
-            : Object.values(InfisicalProjectTemplate).map((name) => ({ value: name, label: name }))
-        }
+        options={options}
         value={value}
         onChange={onChange}
       />
@@ -1023,7 +1045,7 @@ const NewProjectDialog = ({
         projectName: name.trim(),
         projectDescription: description.trim() || undefined,
         kmsKeyId: kmsKeyId !== INTERNAL_KMS_KEY_ID ? kmsKeyId : undefined,
-        template: hasProjectTemplates(projectType) ? template : undefined,
+        ...(hasProjectTemplates(projectType) ? parseProjectTemplateOption(template) : {}),
         type: projectType
       });
       saved("Project created");

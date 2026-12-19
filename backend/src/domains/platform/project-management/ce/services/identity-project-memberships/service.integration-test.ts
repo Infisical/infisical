@@ -52,7 +52,8 @@ describe("IdentityProjectMembershipService.createMembership on Postgres", () => 
       secretsPermissionService,
       keyStore: new InMemoryKeyStore(),
       identityService: new FakeIdentityService(identityStore),
-      usageMeteringService: new FakeUsageMeteringService()
+      usageMeteringService: new FakeUsageMeteringService(),
+      templateManagedResources: { assertNotManaged: async () => undefined }
     });
 
     const addIdentity = async ({ isActive }: { isActive: boolean }) => {

@@ -39,7 +39,8 @@ export const buildProjectManagementModule = (
     secretsPermissionService: new FakeSecretsPermissionService(),
     keyStore: new InMemoryKeyStore(),
     identityService: new FakeIdentityService(),
-    usageMeteringService: new FakeUsageMeteringService()
+    usageMeteringService: new FakeUsageMeteringService(),
+    templateManagedResources: { assertNotManaged: async () => undefined }
   });
   return { projects, projectManagement };
 };

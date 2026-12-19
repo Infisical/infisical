@@ -77,7 +77,15 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through
-  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
+  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy.
+  v2 templates live in their own `project_templates_v2` table, owned by legacy `ee/services/project-template-v2`
+  until it moves into this domain; it reads `project_templates` only to list both versions together. What a v2
+  template created in
+  a project (environments, custom roles, memberships, project-managed identities) is read-only there for every
+  actor: `projectRoleService`, `authorizeUpdate` / `authorizeRemoval` / `authorizeRemovals`, Machine Identities'
+  `ProjectIdentityService` and legacy `project-env-service` call `TTemplateManagedResources.assertNotManaged` before
+  changing one. A new path that changes or removes one of these from a project calls it too; cascades (a member
+  leaving, org removal, project delete) and the org admin grant deliberately don't. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,

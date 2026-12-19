@@ -24,7 +24,8 @@ import {
   TLockoutCache,
   TPage,
   TProjectIdentityService,
-  TProjectMemberPolicy
+  TProjectMemberPolicy,
+  TTemplateManagedIdentities
 } from "../dependencies";
 import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle, TRoleAssignment } from "../helpers/identity-lifecycle";
@@ -49,6 +50,7 @@ export type TProjectIdentityServiceDeps = {
   projectsService: Pick<TProjectsService, "findProject">;
   roleService: Pick<TRoleService, "resolveRoles">;
   licenseService: Pick<TLicenseService, "getPlan" | "getSeatUsage">;
+  templateManagedIdentities: TTemplateManagedIdentities;
 };
 
 export class ProjectIdentityService implements TProjectIdentityService {
@@ -132,6 +134,16 @@ export class ProjectIdentityService implements TProjectIdentityService {
     });
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
+    // Metadata isn't part of a template, so it stays editable on a template's identity.
+    const isTemplateFieldChanged =
+      (name !== undefined && name !== identity.name) ||
+      (hasDeleteProtection !== undefined && hasDeleteProtection !== identity.hasDeleteProtection);
+    if (isTemplateFieldChanged)
+      await this.deps.templateManagedIdentities.assertNotManaged({
+        projectId,
+        resourceType: "identity",
+        resourceIds: [identityId]
+      });
     const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
@@ -174,6 +186,11 @@ export class ProjectIdentityService implements TProjectIdentityService {
     const identity = await this.requireProjectIdentity(actor, projectId, identityId);
     await this.deps.lifecycle.assertMayModify(actor, identityId);
     identity.assertDeletable(V2_DELETE_PROTECTED);
+    await this.deps.templateManagedIdentities.assertNotManaged({
+      projectId,
+      resourceType: "identity",
+      resourceIds: [identityId]
+    });
 
     const project = await this.deps.projectsService.findProject(projectId);
     const rule = project

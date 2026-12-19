@@ -1795,6 +1795,8 @@ export type TProjectTemplateCreatedEvent = {
   properties: {
     templateId: string;
     name: string;
+    // 1 for a legacy template, 2 for one that stays linked to its projects.
+    version: 1 | 2;
   };
 };
 
@@ -1803,6 +1805,8 @@ export type TProjectTemplateUpdatedEvent = {
   properties: {
     templateId: string;
     name: string;
+    // 1 for a legacy template, 2 for one that stays linked to its projects.
+    version: 1 | 2;
   };
 };
 
@@ -1811,6 +1815,8 @@ export type TProjectTemplateDeletedEvent = {
   properties: {
     templateId: string;
     name: string;
+    // 1 for a legacy template, 2 for one that stays linked to its projects.
+    version: 1 | 2;
   };
 };
 

@@ -14,7 +14,7 @@ import type {
 
 import { FolderAccessRosterCache } from "./data-access/folder-access-roster-cache";
 import { ProjectProductPolicy } from "./models/project-product-policies";
-import { TProjectManagementStores } from "./services/dependencies";
+import { TProjectManagementStores, TTemplateManagedResources } from "./services/dependencies";
 import { ProjectIdentityListing } from "./services/identity-project-memberships/listing";
 import {
   IdentityProjectMembershipService,
@@ -56,7 +56,7 @@ export type {
   TProjectRoleView,
   TUpdateProjectRoleInput
 } from "./services/project-roles/service";
-export type { TProjectAccessNotifier } from "./services/dependencies";
+export type { TProjectAccessNotifier, TTemplateManagedResources } from "./services/dependencies";
 export type { TProjectIdentityMember } from "./services/identity-project-memberships/listing";
 export { ProjectIdentityOrderBy } from "./services/identity-project-memberships/service";
 export type { TIdentityProjectMembershipService } from "./services/identity-project-memberships/service";
@@ -84,6 +84,7 @@ export type TProjectManagementDeps = {
   keyStore: Pick<TDomainKeyStore, "incrementSeededWithExpiry">;
   identityService: TIdentityService;
   usageMeteringService: TUsageMeteringService;
+  templateManagedResources: TTemplateManagedResources;
 };
 
 // Only routes, workers and legacy orchestrators call this. It's built after the products, so it can depend on them.
@@ -110,7 +111,8 @@ export class ProjectManagementModule {
     secretsPermissionService,
     keyStore,
     identityService,
-    usageMeteringService
+    usageMeteringService,
+    templateManagedResources
   }: TProjectManagementDeps) {
     const transactionRunner = new TransactionRunner<TProjectManagementStores>(db, (_trx, locks) => ({ locks }));
     this.projectManagementService = new ProjectManagementService(
@@ -131,13 +133,15 @@ export class ProjectManagementModule {
       transactionRunner,
       projectPermissionService,
       licenseService,
-      secretsPermissionService
+      secretsPermissionService,
+      templateManagedResources
     );
     this.projectRoleService = new ProjectRoleService(
       projectPermissionService,
       licenseService,
       roleService,
-      projectsService
+      projectsService,
+      templateManagedResources
     );
     this.identityProjectMembershipService = new IdentityProjectMembershipService(
       this.projectMembershipService,

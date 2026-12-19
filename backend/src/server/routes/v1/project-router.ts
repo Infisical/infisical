@@ -192,6 +192,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .optional()
           .default(InfisicalProjectTemplate.Default)
           .describe(PROJECTS.CREATE.template),
+        templateV2Id: z.string().uuid().optional().describe(PROJECTS.CREATE.templateV2Id),
         type: z.nativeEnum(ProjectType).default(ProjectType.SecretManager),
         shouldCreateDefaultEnvs: z.boolean().optional().default(true),
         hasDeleteProtection: z.boolean().optional().default(false)
@@ -211,6 +212,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         slug: req.body.slug,
         kmsKeyId: req.body.kmsKeyId,
         template: req.body.template,
+        templateV2Id: req.body.templateV2Id,
         type: req.body.type,
         createDefaultEnvs: req.body.shouldCreateDefaultEnvs,
         hasDeleteProtection: req.body.hasDeleteProtection
@@ -228,6 +230,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         }
       });
 
+      // The template is logged by id, name and version below, not by the name or id the body carries.
+      const { template, templateV2Id, ...auditBody } = req.body;
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
@@ -235,7 +239,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         event: {
           type: EventType.CREATE_PROJECT,
           metadata: {
-            ...req.body,
+            ...auditBody,
+            ...(project.template && { template: project.template }),
             name: req.body.projectName
           }
         }

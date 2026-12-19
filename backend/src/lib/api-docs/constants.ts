@@ -1192,7 +1192,9 @@ export const PROJECTS = {
     projectName: "The name of the project to create.",
     projectDescription: "An optional description label for the project.",
     slug: "An optional slug for the project.",
-    template: "The name of the project template, if specified, to apply to this project."
+    template: "The name of the project template, if specified, to apply to this project.",
+    templateV2Id:
+      "The ID of a project template (v2) to create this project from. The project stays linked to it. Send either template or templateV2Id, not both."
   },
   DELETE: {
     projectId: "The ID of the project to delete.",
@@ -3358,6 +3360,99 @@ export const ProjectTemplates = {
   },
   DELETE: {
     templateId: "The ID of the project template to be deleted."
+  }
+};
+
+export const ProjectTemplatesV2 = {
+  LINK: {
+    projectId: "The ID of the project.",
+    templateLink:
+      "The project template the project is linked to, or null when the project isn't linked to one. Resources it manages can't be changed in the project, only in the template.",
+    environmentIds: "The IDs of the project's environments the template manages.",
+    roleIds: "The IDs of the project's custom roles the template manages.",
+    membershipIds:
+      "The IDs of the project memberships of users, groups and machine identities the template manages, including the memberships of machine identities it created.",
+    identityIds: "The IDs of the machine identities the template created in the project."
+  },
+  LIST: {
+    offset: "The number of project templates to skip.",
+    limit: "The maximum number of project templates to return.",
+    search: "Only return project templates whose name contains this text.",
+    totalCount: "The number of project templates that match, across every page, the built-in default included.",
+    version:
+      "1 for a legacy template, read and edited through /api/v1/project-templates and applied only when a project is created. 2 for a template that stays linked to the projects created from it.",
+    isDefault:
+      "True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it."
+  },
+  GET: {
+    templateId: "The ID of the project template to retrieve."
+  },
+  TEMPLATE: {
+    name: "The name of the project template. Must be slug-friendly.",
+    description: "An optional description of the project template.",
+    revision:
+      "The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.",
+    strict:
+      "Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.",
+    itemId:
+      "The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.",
+    environments: "The environments every linked project has.",
+    environmentName: "The name of the environment.",
+    environmentSlug: "The slug of the environment.",
+    environmentPosition: "The position of the environment, starting from 1.",
+    accessControl: "The roles and members every linked project has.",
+    roles: "The custom roles every linked project has.",
+    roleName: "The name of the role.",
+    roleSlug: "The slug of the role.",
+    rolePermissions: "The permissions the role grants.",
+    users: "The users added to every linked project.",
+    username:
+      "The username of a user in the organization. A template read back names a user who has since left with null; sending null removes that user from the template.",
+    groups: "The groups added to every linked project.",
+    groupSlug:
+      "The slug of a group in the organization. A template read back names a group that no longer exists with null; sending null removes that group from the template.",
+    identities: "The machine identities added to every linked project.",
+    identityId:
+      "The ID of an existing machine identity in the organization. Leave it out or send null for a machine identity the template creates from identityName.",
+    identityName:
+      "The name of a new machine identity to create in each linked project. Ignored when identityId is set.",
+    memberRoles: "The slugs of the roles the member holds: built-in roles or roles defined in this template."
+  },
+  RESPONSE: {
+    id: "The ID of the project template.",
+    orgId: "The ID of the organization the project template belongs to.",
+    name: "The name of the project template.",
+    description: "The description of the project template, or null when it has none.",
+    revision:
+      "The project template's current revision. It goes up on every save that changes the template; send it back when you update the template.",
+    createdAt: "When the project template was created.",
+    updatedAt: "When the project template was last changed.",
+    lastAppliedRevision:
+      "The revision last applied to the project template's linked projects, or null when it has never been applied. Creating a project from the template doesn't count as applying it.",
+    lastAppliedAt:
+      "When the project template was last applied to its linked projects, or null when it has never been applied.",
+    linkedProjectCount:
+      "The number of projects linked to the project template, not counting deleted projects. Always 0 for legacy templates and the built-in default.",
+    strict: "Always false for now: linked projects get the items in this section and can also have their own.",
+    itemId:
+      "The item's permanent ID within the project template. It never changes, and it is what you send back to keep the item when you update the template. It is not the ID of the environment, role, user, group or machine identity it creates or adds in a project.",
+    userId: "The ID of the user.",
+    username:
+      "The user's username, or null when the user has since left the organization. Sending the template back with null removes the user from it.",
+    groupId: "The ID of the group.",
+    groupSlug:
+      "The group's slug, or null when the group no longer exists. Sending the template back with null removes the group from it.",
+    groupName: "The group's name, or null when the group no longer exists.",
+    identityId:
+      "The ID of the organization machine identity this item adds to linked projects, or null when the template creates a machine identity in each linked project instead, named by identityName.",
+    identityName:
+      "For an organization machine identity, its current name, or null when it no longer exists. For a machine identity the template creates, the name it gets in each linked project."
+  },
+  UPDATE: {
+    templateId: "The ID of the project template to update."
+  },
+  DELETE: {
+    templateId: "The ID of the project template to delete."
   }
 };
 

@@ -14,7 +14,7 @@ import { type ProjectType } from "@app/hooks/api/projects/types";
 import { useOrgPermission } from "../../access/permissions";
 import { AccessRestricted, orgPermission } from "../../access/ui";
 import { orgHref } from "../../links";
-import { ProjectTemplatesSection } from "./components/templates-section";
+import { LegacyTemplatesSection } from "./components/legacy-templates-section";
 import { useProductSettingsRedirect } from "./redirect";
 
 export const ProductSettingsPage = () => {
@@ -31,7 +31,7 @@ export const ProductSettingsPage = () => {
       <Stack gap={24}>
         <PageHeader title="Product settings" />
         {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) ? (
-          <ProjectTemplatesSection
+          <LegacyTemplatesSection
             projectType={projectType}
             templateHref={(templateId) =>
               orgHref(orgId, `/projects/product-settings/${type}/project-templates/${templateId}`)
