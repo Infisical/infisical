@@ -65,6 +65,12 @@ const hostConnections: THostConnection[] = [
     name: "aws-staging-readonly",
     projectId,
     app: AppConnection.AWS
+  },
+  {
+    id: "e3c9a1f5-7d2b-4e86-9a04-1b5d7f3c9e28",
+    name: "aws-prod-audit",
+    projectId,
+    app: AppConnection.AWS
   }
 ];
 
@@ -130,6 +136,13 @@ const acmScannedTargets = ACM_REGIONS.flatMap((region) => [
     accountId: AWS_STAGING_ACCOUNT,
     region,
     status: region === "ap-southeast-2" ? ("failed" as const) : ("complete" as const)
+  },
+  {
+    connectionName: "aws-prod-audit",
+    accountId: AWS_PROD_ACCOUNT,
+    region,
+    status: "complete" as const,
+    readBy: "aws-prod-readonly"
   }
 ]);
 
@@ -204,7 +217,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     "aws-acm-accounts",
     PkiDiscoveryType.AwsAcm,
     {
-      connectionIds: [hostConnections[4].id, hostConnections[5].id],
+      connectionIds: [hostConnections[4].id, hostConnections[5].id, hostConnections[6].id],
       regions: ACM_REGIONS
     },
     {
@@ -281,7 +294,7 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
     installationsRemovedCount: 1
   },
   {
-    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [6, 2, 3], ACM_SCAN_NOTE),
+    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 2, 3], ACM_SCAN_NOTE),
     scannedTargets: acmScannedTargets
   },
   {

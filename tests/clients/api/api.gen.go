@@ -124126,10 +124126,13 @@ type GetPkiDiscoveryLatestScanResponse struct {
 
 		// ScannedTargets The account and region pairs an AWS Certificate Manager scan covered. Null for other scan types.
 		ScannedTargets *[]struct {
-			AccountId      *string                                                          `json:"accountId"`
-			ConnectionName string                                                           `json:"connectionName"`
-			Region         string                                                           `json:"region"`
-			Status         GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus `json:"status"`
+			AccountId      *string `json:"accountId"`
+			ConnectionName string  `json:"connectionName"`
+
+			// ReadBy The connection that read this account and region in the same scan, when this connection reused its read instead of reading the region itself.
+			ReadBy *string                                                          `json:"readBy,omitempty"`
+			Region string                                                           `json:"region"`
+			Status GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus `json:"status"`
 		} `json:"scannedTargets,omitempty"`
 		StartedAt           time.Time `json:"startedAt"`
 		Status              string    `json:"status"`

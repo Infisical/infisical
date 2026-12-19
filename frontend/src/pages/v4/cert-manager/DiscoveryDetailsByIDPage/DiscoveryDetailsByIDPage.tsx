@@ -155,9 +155,10 @@ const scannedTargetLabel = ({
   connectionName,
   accountId,
   region,
-  status
+  status,
+  readBy
 }: TPkiDiscoveryScannedTarget) =>
-  `${connectionName} (${accountId ?? "account unknown"}): ${region}${status === "complete" ? "" : ` (${status})`}`;
+  `${connectionName} (${accountId ?? "account unknown"}): ${region}${status === "complete" ? "" : ` (${status})`}${readBy ? ` (read through ${readBy})` : ""}`;
 
 const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
   const targets = scan.scannedTargets;

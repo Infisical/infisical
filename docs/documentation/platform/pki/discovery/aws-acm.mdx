@@ -79,7 +79,7 @@ Each connection needs the [IAM permissions](#iam-permissions) in every region on
 
 Include `us-east-1` to find the certificates your CloudFront distributions serve.
 
-On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see one line per connection and region, such as `prod-readonly (123456789012): us-east-1`, grouped by connection. A line ends in `(failed)` if the scan couldn't read that region, or `(partial)` if it read only part of it.
+On the job's page, the **Regions scanned** column in **Scan runs** shows how many regions each scan covered, adding up the regions of every connection. Hover over the count to see one line per connection and region, such as `prod-readonly (123456789012): us-east-1`, grouped by connection. A line ends in `(failed)` if the scan couldn't read that region, or `(partial)` if it read only part of it. When two connections reach the same account, the scan reads each region once, and the other connection's line ends in `(read through <connection>)`, such as `prod-audit (123456789012): us-east-1 (read through prod-readonly)`.
 
 ### Skipped regions
 

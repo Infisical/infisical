@@ -183,12 +183,13 @@ export type TPkiInstallationCert = {
 };
 
 // One account and region an AWS Certificate Manager scan covered. accountId is null when the connection failed before
-// its account was known.
+// its account was known. readBy names the connection whose read of the same account and region this one reused.
 export type TPkiDiscoveryScannedTarget = {
   connectionName: string;
   accountId: string | null;
   region: string;
   status: "complete" | "partial" | "failed";
+  readBy?: string | null;
 };
 
 export type TPkiDiscoveryScan = {

@@ -50,17 +50,22 @@ type TAcmRun = THostScanRun<TAwsAcmTargetConfig>;
 type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
 type TScannedStatus = TPkiDiscoveryScannedTarget["status"];
 
-// `reusable` once a complete read of the pair was written: later connections to the account then skip the pair.
-type TAcmPairOutcome = { status: TScannedStatus; reusable: boolean };
+// `reusable` once a complete read of the pair was written with nothing left out or unsaved: later connections to the
+// account then skip the pair. Anything less and the next connection reads and writes the pair itself, since its own
+// permissions may download what this one could not, and its write retries what this one failed to save or remove.
+// `readBy` is the connection that read it, which a connection reusing the read records.
+type TAcmPairOutcome = { status: TScannedStatus; reusable: boolean; readBy: string };
 
 // Several connections can reach one account, so a run reads each account and region once. Pairs are keyed
 // `${accountId}:${region}`, and the state lives as long as the run object.
 type TAcmRunShare = {
   // The outcome of the latest connection to claim each pair.
   latestOutcomes: Map<string, Promise<TAcmPairOutcome>>;
-  // DER chains by PEM text per pair, so a connection reading a pair again after a partial read doesn't parse bodies
-  // again. Dropped once the pair is reusable, since nothing reads it after that.
+  // DER chains by PEM text per pair, so a connection waiting to read a pair again after a read that wasn't reusable
+  // doesn't parse bodies again. Dropped as soon as no connection is waiting on the pair, so finished pairs hold none.
   derChains: Map<string, Map<string, Buffer[]>>;
+  // How many connections are waiting on the claim held for each pair.
+  waiters: Map<string, number>;
   // Every connection of the run whose account lookup named the account.
   connectionIdsByAccount: Map<string, Set<string>>;
 };
@@ -70,7 +75,7 @@ const acmRunShares = new WeakMap<TAcmRun, TAcmRunShare>();
 const runShareOf = (run: TAcmRun) => {
   let share = acmRunShares.get(run);
   if (!share) {
-    share = { latestOutcomes: new Map(), derChains: new Map(), connectionIdsByAccount: new Map() };
+    share = { latestOutcomes: new Map(), derChains: new Map(), waiters: new Map(), connectionIdsByAccount: new Map() };
     acmRunShares.set(run, share);
   }
   return share;
@@ -90,18 +95,26 @@ const accountConnectionIds = (run: TAcmRun, snapshot: TAcmPairSnapshot) => [
   ...new Set([snapshot.connectionId, ...(runShareOf(run).connectionIdsByAccount.get(snapshot.accountId) ?? [])])
 ];
 
-// Resolves to the outcome of an earlier complete read of the pair, or to a claim the caller must settle once its own
+// Resolves to the outcome of an earlier reusable read of the pair, or to a claim the caller must settle once its own
 // read is written. A connection arriving while another holds the claim waits for its outcome, and only one of the
-// waiters claims the pair again when that read was not complete.
+// waiters claims the pair again when that read was not reusable.
 const claimAcmPair = async (
-  latestOutcomes: Map<string, Promise<TAcmPairOutcome>>,
+  { latestOutcomes, waiters }: TAcmRunShare,
   pairKey: string
 ): Promise<{ shared: TAcmPairOutcome } | { settle: (outcome: TAcmPairOutcome) => void }> => {
   for (;;) {
     const pending = latestOutcomes.get(pairKey);
     if (!pending) break;
-    // eslint-disable-next-line no-await-in-loop
-    const outcome = await pending;
+    waiters.set(pairKey, (waiters.get(pairKey) ?? 0) + 1);
+    let outcome: TAcmPairOutcome;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      outcome = await pending;
+    } finally {
+      const remaining = (waiters.get(pairKey) ?? 1) - 1;
+      if (remaining > 0) waiters.set(pairKey, remaining);
+      else waiters.delete(pairKey);
+    }
     if (outcome.reusable) return { shared: outcome };
     if (latestOutcomes.get(pairKey) === pending) break;
   }
@@ -368,7 +381,7 @@ export const writeAcmPair = async (
   return { issues, written: true };
 };
 
-type TRegionResult = { reasons: string[]; status: TScannedStatus; failure?: string };
+type TRegionResult = { reasons: string[]; status: TScannedStatus; failure?: string; readBy?: string };
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
@@ -395,7 +408,8 @@ export const scanAwsAcmConnection = async (
         instanceConfigService: deps.instanceConfigService
       });
 
-      const { connectionIdsByAccount, latestOutcomes, derChains } = runShareOf(run);
+      const share = runShareOf(run);
+      const { connectionIdsByAccount, derChains, waiters } = share;
       const accountConnections = connectionIdsByAccount.get(session.accountId) ?? new Set<string>();
       accountConnections.add(connection.id);
       connectionIdsByAccount.set(session.accountId, accountConnections);
@@ -406,16 +420,16 @@ export const scanAwsAcmConnection = async (
       const results = await Promise.all(
         regions.map(async (region): Promise<TRegionResult> => {
           const pairKey = `${session.accountId}:${region}`;
-          const claim = await claimAcmPair(latestOutcomes, pairKey);
-          if ("shared" in claim) return { reasons: [], status: claim.shared.status };
+          const claim = await claimAcmPair(share, pairKey);
+          if ("shared" in claim) return { reasons: [], status: claim.shared.status, readBy: claim.shared.readBy };
 
-          let outcome: TAcmPairOutcome = { status: "failed", reusable: false };
+          let outcome: TAcmPairOutcome = { status: "failed", reusable: false, readBy: label };
           try {
             return await regionLimit(async (): Promise<TRegionResult> => {
               try {
                 const snapshot = await reader.readAcmPair(session, region);
                 if (snapshot.completeness.kind === "failed") {
-                  outcome = { status: "failed", reusable: false };
+                  outcome = { status: "failed", reusable: false, readBy: label };
                   return { reasons: [], status: "failed", failure: snapshot.completeness.reason };
                 }
                 const reasons = [
@@ -424,7 +438,12 @@ export const scanAwsAcmConnection = async (
                 ];
                 const { issues, written } = await run.writeLimit(() => writeAcmPair(snapshot, run, deps));
                 reasons.push(...issues);
-                outcome = { status: snapshot.completeness.kind, reusable: written && isCompleteAcmPair(snapshot) };
+                outcome = {
+                  status: snapshot.completeness.kind,
+                  reusable:
+                    written && isCompleteAcmPair(snapshot) && snapshot.notes.length === 0 && issues.length === 0,
+                  readBy: label
+                };
                 return { reasons, status: snapshot.completeness.kind };
               } catch (error) {
                 return {
@@ -438,17 +457,19 @@ export const scanAwsAcmConnection = async (
               }
             });
           } finally {
-            if (outcome.reusable) derChains.delete(pairKey);
+            // Settled after this check, so every connection still waiting on the claim is counted.
+            if (outcome.reusable || !waiters.has(pairKey)) derChains.delete(pairKey);
             claim.settle(outcome);
           }
         })
       );
 
-      const scannedTargets = results.map(({ status }, index): TPkiDiscoveryScannedTarget => ({
+      const scannedTargets = results.map(({ status, readBy }, index): TPkiDiscoveryScannedTarget => ({
         connectionName: label,
         accountId: session.accountId,
         region: regions[index],
-        status
+        status,
+        ...(readBy ? { readBy } : {})
       }));
       const failures = results.flatMap(({ failure }, index) => (failure ? [{ region: regions[index], failure }] : []));
       const placedIssues = results.flatMap(({ reasons }, index) =>

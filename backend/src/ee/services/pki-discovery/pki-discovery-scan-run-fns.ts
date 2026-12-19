@@ -12,12 +12,20 @@ export const DB_SHORT_VARCHAR_LIMIT = 255;
 export const DB_VARCHAR_LIMIT = 4096;
 
 // One target a scan run covered. Only AWS Certificate Manager scans record them: one per connection and region, with
-// accountId null when the connection failed before its account was known.
+// accountId null when the connection failed before its account was known. readBy names the connection whose read of
+// the same account and region this one reused, and is left out when the connection read the region itself.
 export const PkiDiscoveryScannedTargetSchema = z.object({
   connectionName: z.string(),
   accountId: z.string().nullable(),
   region: z.string(),
-  status: z.enum(["complete", "partial", "failed"])
+  status: z.enum(["complete", "partial", "failed"]),
+  readBy: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "The connection that read this account and region in the same scan, when this connection reused its read instead of reading the region itself."
+    )
 });
 
 export type TPkiDiscoveryScannedTarget = z.infer<typeof PkiDiscoveryScannedTargetSchema>;

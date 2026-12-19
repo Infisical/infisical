@@ -30,6 +30,7 @@ import {
   THostScanOutcome,
   THostScanRun
 } from "./pki-discovery-host-scan-fns";
+import { TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
 import {
   PkiCloudLocationKind,
   PkiInstallationLocationType,
@@ -374,7 +375,7 @@ describe("connections to one account in one run", () => {
   const readsBy = (reader: { readAcmPair: Mock<TAcmReader["readAcmPair"]> }) =>
     reader.readAcmPair.mock.calls.map(([readSession, region]) => `${readSession.connectionId}:${region}`);
 
-  test("a region read completely by one connection is not read or written again by the next, which reports it complete", async () => {
+  test("a region read completely by one connection is not read or written again by the next, which reports it read through the first", async () => {
     const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
     const { scanAs, deps, deleteByIds } = setup({
       regions,
@@ -404,9 +405,89 @@ describe("connections to one account in one run", () => {
         connectionName: "prod-aws-2",
         accountId: ACCOUNT,
         region,
-        status: "complete"
+        status: "complete",
+        readBy: "prod-aws"
       }))
     });
+    first.scannedTargets?.forEach((target) => expect(target).not.toHaveProperty("readBy"));
+  });
+
+  test("a complete read whose bodies could not be downloaded is read and imported again by a connection that can download them", async () => {
+    const { scanAs } = setup({ connectionIds });
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID
+        ? {
+            ...snapshot([cert("a", { pem: null })]),
+            notes: ["1 certificate could not be downloaded, so they were not imported. Access denied."]
+          }
+        : snapshot([cert("a")])
+    );
+
+    await scanAs(CONNECTION_ID, "no-get-certificate", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "full-access", reader);
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${SECOND_CONNECTION_ID}:us-east-1`]);
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(1);
+    expect(second.scannedTargets).toEqual([
+      { connectionName: "full-access", accountId: ACCOUNT, region: AWSRegion.US_EAST_1, status: "complete" }
+    ]);
+  });
+
+  test("a connection that reuses another's read names that connection, so its status never claims a read it did not do", async () => {
+    const reads = (connectionId: string) =>
+      connectionId === CONNECTION_ID
+        ? snapshot([cert("a")])
+        : snapshot([], { kind: "failed", reason: "access denied" });
+    const scanInOrder = async (order: [string, string][]) => {
+      const { scanAs } = setup({ connectionIds });
+      const reader = readerBy(reads);
+      const targets: Record<string, TPkiDiscoveryScannedTarget | undefined> = {};
+      for (const [id, label] of order) {
+        // eslint-disable-next-line no-await-in-loop
+        targets[label] = (await scanAs(id, label, reader)).scannedTargets?.[0];
+      }
+      return targets;
+    };
+
+    const healthyFirst = await scanInOrder([
+      [CONNECTION_ID, "healthy"],
+      [SECOND_CONNECTION_ID, "no-acm-access"]
+    ]);
+    const brokenFirst = await scanInOrder([
+      [SECOND_CONNECTION_ID, "no-acm-access"],
+      [CONNECTION_ID, "healthy"]
+    ]);
+
+    expect(healthyFirst["no-acm-access"]).toMatchObject({ status: "complete", readBy: "healthy" });
+    expect(brokenFirst["no-acm-access"]).toMatchObject({ status: "failed" });
+    expect(brokenFirst["no-acm-access"]).not.toHaveProperty("readBy");
+    expect(brokenFirst.healthy).toMatchObject({ status: "complete" });
+    expect(brokenFirst.healthy).not.toHaveProperty("readBy");
+  });
+
+  test.each([
+    [
+      "a cleanup that failed",
+      (deps: THostScanDeps) =>
+        vi
+          .mocked(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations)
+          .mockRejectedValueOnce(new Error("db blip"))
+    ],
+    [
+      "an installation that could not be saved",
+      () => hostScan.upsertInstallationWithLinks.mockRejectedValueOnce(new Error("db blip"))
+    ]
+  ])("%s on a complete read is retried by the next connection's own read and write", async (_label, fail) => {
+    const { scanAs, deps, deleteByIds } = setup({ connectionIds, existing: [{ id: "gone", arn: certArn("gone") }] });
+    fail(deps);
+    const reader = readerBy(() => snapshot([cert("a")]));
+
+    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(readsBy(reader)).toHaveLength(2);
+    expect(deleteByIds).toHaveBeenCalled();
+    expect(second.scannedTargets?.[0]).not.toHaveProperty("readBy");
   });
 
   test("a partial read is read again by the next connection, whose complete read is the one that removes", async () => {
@@ -545,7 +626,26 @@ describe("connections to one account in one run", () => {
     expect(readsBy(reader)).toHaveLength(2);
   });
 
-  test("a body read again after a partial read is parsed once, so the import sees the same leaf", async () => {
+  test("a body read again by a connection that waited on a partial read is parsed once, so the import sees the same leaf", async () => {
+    const { scanAs } = setup({ connectionIds });
+    const firstRead = Promise.withResolvers<TAcmPairSnapshot>();
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID ? firstRead.promise : snapshot([cert("a")])
+    );
+
+    const scans = Promise.all([
+      scanAs(CONNECTION_ID, "prod-aws", reader),
+      scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader)
+    ]);
+    await settled();
+    firstRead.resolve(snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." }));
+    await scans;
+
+    const [[[firstChain]], [[secondChain]]] = vi.mocked(hostScan.importCertificateChains).mock.calls as [Buffer[][]][];
+    expect(secondChain[0]).toBe(firstChain[0]);
+  });
+
+  test("a partial read with no connection waiting on it keeps no parsed bodies for the rest of the run", async () => {
     const { scanAs } = setup({ connectionIds });
     const reader = readerBy((connectionId) =>
       connectionId === CONNECTION_ID
@@ -557,7 +657,7 @@ describe("connections to one account in one run", () => {
     await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
     const [[[firstChain]], [[secondChain]]] = vi.mocked(hostScan.importCertificateChains).mock.calls as [Buffer[][]][];
-    expect(secondChain[0]).toBe(firstChain[0]);
+    expect(secondChain[0]).not.toBe(firstChain[0]);
   });
 });
 
