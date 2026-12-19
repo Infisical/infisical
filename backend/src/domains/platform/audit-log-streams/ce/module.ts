@@ -7,5 +7,6 @@ export type {
   TSessionActivityOption,
   TStreamActivityTarget,
   TStreamEventPayload,
+  TStreamEventRow,
   TStreamEventService
 } from "./services/dependencies";
