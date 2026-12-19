@@ -1782,6 +1782,41 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.listUserMemberIdsHoldingRole contract (${name})`, () => {
+    test("should list users whose own org row holds a role, in any status, active or not", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newProject, newUser, newIdentity } = await arrange();
+      const accepted = await newUser();
+      const invited = await newUser();
+      const inactive = await newUser();
+      const expired = await newUser();
+      const roleless = await newUser();
+      const inProjectOnly = await newUser();
+      const inOtherOrg = await newUser();
+      const org = (input: Omit<Parameters<typeof seed.membership>[0], "scope" | "orgId">) =>
+        seed.membership({ scope: AccessScope.Organization, orgId, ...input });
+      await org({ actor: { userId: accepted }, status: OrgMembershipStatus.Accepted });
+      await org({ actor: { userId: invited }, status: OrgMembershipStatus.Invited });
+      await org({ actor: { userId: inactive }, isActive: false });
+      await org({ actor: { userId: expired }, roles: [{ role: "admin", temporaryAccessEndTime: PAST() }] });
+      await org({ actor: { userId: roleless }, roles: [] });
+      await org({ actor: { identityId: await newIdentity(orgId) } });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId: await newProject(orgId),
+        actor: { userId: inProjectOnly }
+      });
+      await seed.membership({ scope: AccessScope.Organization, orgId: await newOrg(), actor: { userId: inOtherOrg } });
+
+      // Action
+      const userIds = await membershipStore.listUserMemberIdsHoldingRole({ orgId });
+
+      // Assert
+      expect([...userIds].sort()).toEqual([accepted, invited, inactive, expired].sort());
+    });
+  });
+
   describe(`MembershipStore accepted user members contract (${name})`, () => {
     test("should count and page users whose own org row is accepted and active", async () => {
       // Setup

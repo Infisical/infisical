@@ -1,5 +1,5 @@
 import { TableName, TUsers } from "@app/db/schemas";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -8,7 +8,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
 
 import { User } from "../models/user";
-import { TPasswordHandshakeKeys, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserNameMatch, TUserProfile, TUserStore } from "../services/dependencies";
 
 const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
 
@@ -142,6 +142,29 @@ export class UserStore implements TUserStore {
       return rows.map((row) => User.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "List users by ids" });
+    }
+  }
+
+  async searchByIds(
+    { userIds, search, limit }: { userIds: string[]; search?: string; limit: number },
+    options?: TReadOptions
+  ): Promise<TUserNameMatch[]> {
+    if (!userIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Users)
+        .where(inList(knex, "id", userIds, "uuid"))
+        .where({ isGhost: false })
+        .limit(limit)
+        .select("id", "email", "username", "firstName", "lastName");
+      if (search) {
+        void query.whereRaw(`CONCAT_WS(' ', "firstName", "lastName", "username", "email") ilike ?`, [
+          `%${sanitizeSqlLikeString(search)}%`
+        ]);
+      }
+      return (await query) as TUserNameMatch[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Search users by ids" });
     }
   }
 

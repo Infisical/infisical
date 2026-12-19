@@ -16,15 +16,16 @@ import {
   ProjectPermissionSub,
   type TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPath } from "@app/lib/fn";
 
-import type { TOrgIdentitySearch, TOrgUserSearch, TProjectEnvironments, TProjectIdentitySearch } from "../dependencies";
+import { AuditLogFilter } from "../../models/audit-log-filter";
+import type { TOrgIdentitySearch, TProjectEnvironments, TProjectIdentitySearch } from "../dependencies";
 import {
   AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT,
   AUDIT_LOG_AI_FILTER_TOOL,
   buildAuditLogAiFilterPrompt,
-  FILTERABLE_SECRET_EVENT_TYPES,
   resolveAuditLogAiTimeRange,
   type TAuditLogAiFilterScope
 } from "./filter-prompt";
@@ -67,18 +68,16 @@ export type TAuditLogAiFilterService = {
   generateFilter(input: TGenerateAuditLogFilterInput): Promise<TGeneratedAuditLogFilter>;
 };
 
-export type TAuditLogAiFilterServiceDeps = {
-  aiService: Pick<TAiService, "generateStructuredOutput">;
-  orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
-  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  projectEnvironments: TProjectEnvironments;
-  orgUserSearch: TOrgUserSearch;
-  orgIdentitySearch: TOrgIdentitySearch;
-  projectIdentitySearch: TProjectIdentitySearch;
-};
-
 export class AuditLogAiFilterService implements TAuditLogAiFilterService {
-  constructor(private readonly deps: TAuditLogAiFilterServiceDeps) {}
+  constructor(
+    private readonly aiService: TAiService,
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly projectPermissionService: TProjectPermissionService,
+    private readonly userService: TUserService,
+    private readonly orgIdentitySearch: TOrgIdentitySearch,
+    private readonly projectIdentitySearch: TProjectIdentitySearch,
+    private readonly projectEnvironments: TProjectEnvironments
+  ) {}
 
   async generateFilter({
     actor,
@@ -91,7 +90,7 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
     let scope: TAuditLogAiFilterScope = { type: "organization", name: actor.org.name };
 
     if (projectId) {
-      const permission = await this.deps.projectPermissionService.getProjectPermission({ actor, projectId });
+      const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
       permission.assert({ action: ProjectPermissionAuditLogsActions.Read, subject: ProjectPermissionSub.AuditLogs });
       if (permission.project.type !== ProjectType.SecretManager) {
         throw new RuleViolationError({
@@ -99,17 +98,17 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
         });
       }
 
-      environments = ((await this.deps.projectEnvironments.findLiveEnvironments([projectId])).get(projectId) ?? []).map(
+      environments = ((await this.projectEnvironments.findLiveEnvironments([projectId])).get(projectId) ?? []).map(
         ({ slug, name }) => ({ slug, name })
       );
       scope = { type: "project", name: permission.project.name, environments };
     } else {
-      const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
+      const permission = await this.orgPermissionService.getOrgPermission({ actor });
       permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
     }
 
     const now = new Date();
-    const answer = await this.deps.aiService.generateStructuredOutput({
+    const answer = await this.aiService.generateStructuredOutput({
       actor,
       system: AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT,
       prompt: buildAuditLogAiFilterPrompt({ question: prompt, now, timezone, scope, currentFilters }),
@@ -138,7 +137,7 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
     const secretFiltersApply =
       Boolean(projectId) &&
       (!answer.eventType.length ||
-        answer.eventType.some((eventType) => FILTERABLE_SECRET_EVENT_TYPES.includes(eventType)));
+        answer.eventType.some((eventType) => AuditLogFilter.SECRET_EVENT_TYPES.includes(eventType)));
     const environmentSearch = answer.environment?.toLowerCase();
     // A slug is unique in a project and a display name may not be, so a slug wins and a name must match only one
     const namedEnvironments = environments.filter(({ name }) => name.toLowerCase() === environmentSearch);
@@ -196,12 +195,16 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
     const isId = z.string().uuid().safeParse(search).success;
 
     if (actorType === ActorType.USER) {
-      const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
+      const permission = await this.orgPermissionService.getOrgPermission({ actor });
       if (!permission.can({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member })) {
         return [];
       }
       // Matched in the whole organization, since project access can come through a group
-      const users = await this.findUsers(actor.org.id, search, isId);
+      const users = await this.userService.searchOrgUserMembers({
+        orgId: actor.org.id,
+        limit: MAX_ACTOR_MATCHES,
+        ...(isId ? { userId: search } : { search })
+      });
       return users.map((user) => ({
         id: user.id,
         name: user.email || user.username,
@@ -225,15 +228,9 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
     }
   }
 
-  private async findUsers(orgId: string, search: string, isId: boolean) {
-    if (!isId) return this.deps.orgUserSearch.searchUserMembers({ orgId, search, limit: MAX_ACTOR_MATCHES });
-    const user = await this.deps.orgUserSearch.findUserMember({ orgId, userId: search });
-    return user ? [user] : [];
-  }
-
   private async findOrgIdentities(actor: TActorContext, search: string, isId: boolean) {
-    if (isId) return [await this.deps.orgIdentitySearch.getMembership({ actor, identityId: search })];
-    const { docs } = await this.deps.orgIdentitySearch.listMemberships({
+    if (isId) return [await this.orgIdentitySearch.getMembership({ actor, identityId: search })];
+    const { docs } = await this.orgIdentitySearch.listMemberships({
       actor,
       identityName: search,
       limit: MAX_ACTOR_MATCHES
@@ -242,8 +239,8 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
   }
 
   private async findProjectIdentities(actor: TActorContext, projectId: string, search: string, isId: boolean) {
-    if (isId) return [await this.deps.projectIdentitySearch.getMembership({ actor, projectId, identityId: search })];
-    const { docs } = await this.deps.projectIdentitySearch.listMemberships({
+    if (isId) return [await this.projectIdentitySearch.getMembership({ actor, projectId, identityId: search })];
+    const { docs } = await this.projectIdentitySearch.listMemberships({
       actor,
       projectId,
       identityName: search,

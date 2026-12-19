@@ -12,7 +12,9 @@ import { AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn";
 
 import { User } from "../../models/user";
-import { TUserAccount, TUserProfile, TUserStore } from "../dependencies";
+import { TUserAccount, TUserNameMatch, TUserProfile, TUserStore } from "../dependencies";
+
+export type TOrgUserMemberSearch = { orgId: string; limit: number } & ({ search: string } | { userId: string });
 
 // The account's own profile and changes, and the user lookups other domains make.
 export type TUserService = {
@@ -21,6 +23,10 @@ export type TUserService = {
   findUser(userId: string, options?: TReadOptions): Promise<User | null>;
   // Missing and ghost users are left out.
   listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
+  // The org's user members, whose own org row holds a role in any status, active or not, that a search or an id
+  // names. A search matches the first name, last name, username and email joined by spaces, as plain text, ignoring
+  // case. Ghosts are left out. Up to limit, in no set order. No permission check.
+  searchOrgUserMembers(input: TOrgUserMemberSearch): Promise<TUserNameMatch[]>;
   // Case sensitive, as usernames are stored. Null when nobody holds it.
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null>;
   // The users holding these exact usernames.
@@ -58,6 +64,15 @@ export class UserService implements TUserService {
 
   listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]> {
     return this.userStore.listByIds(userIds, options);
+  }
+
+  async searchOrgUserMembers(input: TOrgUserMemberSearch): Promise<TUserNameMatch[]> {
+    const memberIds = await this.membershipService.listUserMemberIdsHoldingRole({ orgId: input.orgId });
+    if ("userId" in input) {
+      if (!memberIds.includes(input.userId)) return [];
+      return this.userStore.searchByIds({ userIds: [input.userId], limit: input.limit });
+    }
+    return this.userStore.searchByIds({ userIds: memberIds, search: input.search, limit: input.limit });
   }
 
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null> {

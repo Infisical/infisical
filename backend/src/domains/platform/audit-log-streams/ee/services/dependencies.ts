@@ -242,8 +242,6 @@ export type TAuditLogVolumeAlertCache = {
   saveLastAlertedRowCount(rowCount: number): Promise<void>;
 };
 
-// What the AI audit log filter reads from other domains, passed in by domains.ts.
-
 export type TAuditLogAiFilterIdentityMatch = { identity: { id: string; name: string } };
 
 // Org Management's identityOrgMembershipService. Refuses an actor who may not read identities with a
@@ -270,20 +268,6 @@ export type TProjectIdentitySearch = {
     projectId: string;
     identityId: string;
   }): Promise<TAuditLogAiFilterIdentityMatch>;
-};
-
-export type TAuditLogAiFilterUserMatch = {
-  id: string;
-  email: string | null;
-  username: string;
-  firstName: string | null;
-  lastName: string | null;
-};
-
-// Org Management's userMemberSearchService. No permission check.
-export type TOrgUserSearch = {
-  searchUserMembers(input: { orgId: string; search: string; limit: number }): Promise<TAuditLogAiFilterUserMatch[]>;
-  findUserMember(input: { orgId: string; userId: string }): Promise<TAuditLogAiFilterUserMatch | null>;
 };
 
 // Secrets' secretsEnvironmentService: each project's live environments. No access check.
