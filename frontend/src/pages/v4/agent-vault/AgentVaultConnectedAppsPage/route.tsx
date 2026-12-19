@@ -8,9 +8,8 @@ import { agentVaultConnectionSheetSearchParams } from "@app/hooks/useAgentVaultS
 import { AgentVaultConnectedAppsPage } from "./AgentVaultConnectedAppsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/agents"
+  "/organizations/$orgId/projects/agent-vault/$projectId/agents"
 )({
-  staticData: { readiness: "full" },
   component: AgentVaultConnectedAppsPage,
   validateSearch: zodValidator(
     agentVaultResourceViewSearchParams.merge(agentVaultConnectionSheetSearchParams).extend({

@@ -302,7 +302,7 @@ const MemberAuditLogs = ({ userId }: { userId: string }) => {
 
 export const OrgMemberDetail = () => {
   const scope = useOrgPageScope();
-  const { membershipId } = useParams({ from: "/v4/organizations/$orgId/members/$membershipId" });
+  const { membershipId } = useParams({ from: "/organizations/$orgId/members/$membershipId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();

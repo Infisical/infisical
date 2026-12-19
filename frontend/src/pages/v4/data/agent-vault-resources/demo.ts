@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
+  AGENT_VAULT_NATIVE_DEFAULT_PORTS,
   AgentVaultCredentialType,
   AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
@@ -407,6 +408,34 @@ const seedServices: TAgentVaultService[] = [
     host: "build-01.internal.acme.dev",
     port: 22,
     credential: { type: AgentVaultCredentialType.SshKey, hasCertificate: true },
+    variableReferences: [],
+    hook: null
+  },
+  {
+    ...base(19, "sessions-cache", "Look up and clear cached sessions", 3),
+    type: AgentVaultServiceType.Redis,
+    host: "sessions.cache.internal.acme.dev",
+    port: 6379,
+    tls: { enabled: true, verify: true, ca: null },
+    credential: {
+      type: AgentVaultCredentialType.Basic,
+      memberProvidedFields: []
+    },
+    variableReferences: [],
+    hook: null
+  },
+  {
+    ...base(20, "events-db", "Query product events for usage reports", 2),
+    type: AgentVaultServiceType.Clickhouse,
+    host: "events.ch.internal.acme.dev",
+    port: 8443,
+    nativePort: 9440,
+    database: "default",
+    tls: { enabled: true, verify: true, ca: null },
+    credential: {
+      type: AgentVaultCredentialType.Basic,
+      memberProvidedFields: []
+    },
     variableReferences: [],
     hook: null
   },
@@ -1471,21 +1500,45 @@ const createdService = (
             }
     };
   }
+  const tls = {
+    enabled: dto.tls?.enabled ?? true,
+    verify: dto.tls?.verify ?? true,
+    ca: dto.tls?.ca ?? null
+  };
+  const credential = {
+    type: AgentVaultCredentialType.Basic as const,
+    memberProvidedFields: dto.credential.memberProvidedFields ?? []
+  };
+  if (dto.type === AgentVaultServiceType.Redis) {
+    return {
+      ...common,
+      type: dto.type,
+      host: dto.host,
+      port: dto.port ?? AGENT_VAULT_NATIVE_DEFAULT_PORTS[dto.type],
+      tls,
+      credential
+    };
+  }
+  if (dto.type === AgentVaultServiceType.Clickhouse) {
+    return {
+      ...common,
+      type: dto.type,
+      host: dto.host,
+      port: dto.port,
+      nativePort: dto.nativePort ?? null,
+      database: dto.database,
+      tls,
+      credential
+    };
+  }
   return {
     ...common,
     type: dto.type,
     host: dto.host,
-    port: dto.port ?? (dto.type === AgentVaultServiceType.Postgres ? 5432 : 3306),
+    port: dto.port ?? AGENT_VAULT_NATIVE_DEFAULT_PORTS[dto.type],
     database: dto.database,
-    tls: {
-      enabled: dto.tls?.enabled ?? true,
-      verify: dto.tls?.verify ?? true,
-      ca: dto.tls?.ca ?? null
-    },
-    credential: {
-      type: AgentVaultCredentialType.Basic,
-      memberProvidedFields: dto.credential.memberProvidedFields ?? []
-    }
+    tls,
+    credential
   };
 };
 
@@ -1642,7 +1695,10 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       description: bundle.description,
       createdAt: bundle.createdAt,
       updatedAt: bundle.updatedAt,
-      services: servicesOf(state, bundle)
+      services: servicesOf(state, bundle).map((service) => {
+        const { accessBundles, accessCounts, directGrantCounts } = projectService(state, service);
+        return { ...service, accessBundles, accessCounts, directGrantCounts };
+      })
     };
   }),
   useCreateAccessBundle: mutation((dto: { name: string; description?: string }, state) => {

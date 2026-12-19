@@ -4,7 +4,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -21,26 +21,22 @@ import {
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultCredentialType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
+import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
-import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
 import { useProjectPermission } from "../../access/permissions";
-import { toast } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
-import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
-import { usePersonalOAuthSignIn } from "../resources/service-oauth";
 import { MyServices } from "./my-services";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
@@ -72,19 +68,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
     setOpenedTab(next?.tab);
     if (next) serviceSheet.openSheet(next.id);
     else serviceSheet.closeSheet();
-  };
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
-  const oauthSignIn = usePersonalOAuthSignIn(projectId, {
-    onFailed: (message, service) =>
-      toast({
-        tone: "bad",
-        title: `Couldn't connect your account for ${service.name}`,
-        description: message
-      })
-  });
-  const connectOwn = (service: TAgentVaultService) => {
-    if (service.credential.type === AgentVaultCredentialType.OAuth) oauthSignIn.signIn(service);
-    else setSettingUp(service);
   };
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
@@ -148,9 +131,11 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           description="Define each API, MCP server, database and SSH server once, then grant it to members or groups."
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
-            <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
-              Add service
-            </Button>
+            <Inline gap={8} wrap={false}>
+              <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
+                Add service
+              </Button>
+            </Inline>
           }
         />
         <FilterBar
@@ -174,14 +159,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         <ServicesTable
           projectId={projectId}
           services={services}
-          ownConnection={{
-            signIn: {
-              waitingServiceId: oauthSignIn.waitingServiceId,
-              savingServiceId: oauthSignIn.savingServiceId,
-              onCancel: oauthSignIn.cancel
-            },
-            onConnect: connectOwn
-          }}
           canManage={canManageServices}
           marksAppAvailability={mcpEndpoints.endpoints.length > 0}
           loading={isPending}
@@ -209,15 +186,8 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
             ) : undefined
           }
           onEdit={(service) => setSheet({ service })}
-          // Their own Services page lists only what they were granted, so services an admin reaches through their
-          // role alone are set up from here.
-          onSetUp={setSettingUp}
           onOpen={(service) => setOpened({ id: service.id })}
-          onManageAccess={
-            canManageGrants
-              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
-              : undefined
-          }
+          canManageAccess={canManageGrants}
         />
       </Stack>
       {canManageServices && sheet && (
@@ -242,11 +212,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           setSheet({ service });
         }}
         onOpenChange={(open) => !open && setOpened(undefined)}
-      />
-      <PersonalValuesDialog
-        projectId={projectId}
-        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
-        onOpenChange={(open) => !open && setSettingUp(undefined)}
       />
     </TooltipProvider>
   );

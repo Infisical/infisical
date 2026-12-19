@@ -6,8 +6,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
 import { AppConnectionsPage } from "./AppConnectionsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/app-connections/")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/app-connections/")({
   component: AppConnectionsPage,
   validateSearch: zodValidator(
     z.object({

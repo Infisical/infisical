@@ -15,7 +15,6 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -46,29 +45,23 @@ import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
-import { GrantCounts } from "../resources/services-table";
-import { DateCell, descriptionLine } from "../resources/shared";
+import { SkillNameCell } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/skills");
 const TABLE = "agentVaultSkillsTable";
-
-// Prototype: skills don't return who holds them yet, so the counts are made up from the skill's ID.
-const skillGrantCounts = (skill: TAgentVaultSkill) => {
-  const seed = [...skill.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return { users: 1 + (seed % 4), groups: seed % 2, machineIdentities: seed % 3 === 0 ? 1 : 0 };
-};
-
 const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => {
   const resources = useV4Adapter("agentVaultResources");
   const { permission } = useProjectPermission(projectId);
   const can = (action: ProjectPermissionAgentVaultSkillActions) =>
     permission.can(action, ProjectPermissionSub.AgentVaultSkills);
-  const canCreate = can(ProjectPermissionAgentVaultSkillActions.Create);
-  const canEdit = can(ProjectPermissionAgentVaultSkillActions.Edit);
-  const canDelete = can(ProjectPermissionAgentVaultSkillActions.Delete);
-  const canManageGrants = canManageAgentVaultGrants(permission);
+  // Changing a skill and who has it belongs to the All view. The caller's own view is for reading the skills granted to
+  // them.
+  const canCreate = isAll && can(ProjectPermissionAgentVaultSkillActions.Create);
+  const canEdit = isAll && can(ProjectPermissionAgentVaultSkillActions.Edit);
+  const canDelete = isAll && can(ProjectPermissionAgentVaultSkillActions.Delete);
+  const canManageGrants = isAll && canManageAgentVaultGrants(permission);
   const { id: skillId, openSheet, closeSheet } = useAgentVaultSheetState("skillId");
   const navigate = useNavigate({ from: route });
   const [search, setSearch] = useState("");
@@ -113,43 +106,29 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       minWidth: 240,
       text: (skill) => skill.name,
       render: (skill) => (
-        <RowButton title={skill.name} onClick={() => openSheet(skill.id)}>
-          {skill.name}
-        </RowButton>
-      ),
-      secondary: (skill) => descriptionLine(skill.description)
-    },
-    {
-      id: "access",
-      header: "Access",
-      width: 160,
-      render: (skill) => <GrantCounts counts={skillGrantCounts(skill)} />
+        <SkillNameCell
+          skill={skill}
+          bundles={skill.accessBundles}
+          link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
+        />
+      )
     },
     {
       id: "version",
       header: "Version",
       width: 88,
       render: (skill) => <Meta>v{skill.latestVersion}</Meta>
-    },
-    {
-      id: "updated",
-      header: "Updated",
-      width: 128,
-      render: (skill) => <DateCell value={skill.updatedAt} />
     }
   ];
 
   const rowActions: DataTableRowActions<TAgentVaultSkill> = {
     menuLabel: "Skill options",
-    inline: [
-      {
-        label: "View skill",
-        icon: "eye",
-        onSelect: (skill) => openSheet(skill.id)
-      }
-    ],
     renderMenu: (skill) => (
       <>
+        <DropdownMenuItem onSelect={() => openSheet(skill.id)}>
+          <Icon name="eye" />
+          View skill
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => downloadSkill(skill)}>
           <Icon name="download" />
           Download
@@ -190,8 +169,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       title="No skills granted to you"
       description={
         canManageSkills
-          ? "Skills granted to you show up here."
-          : "Ask an admin to grant you the skills you need."
+          ? "Skills granted to you, directly or through an access bundle, show up here."
+          : "Ask an admin to grant you the skills you need, directly or through an access bundle."
       }
       actions={
         canManageSkills ? (
@@ -210,7 +189,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         media="bare"
         icon="book"
         title="No skills yet"
-        description="A skill holds instructions agents follow. Grant it to the members or groups whose agents need it."
+        description="A skill holds instructions agents follow, delivered through access bundles or direct grants."
         actions={
           canCreate ? (
             <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
@@ -225,11 +204,11 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
     <>
       <Stack gap={24}>
         <PageHeader
-          title="Skills"
+          title={isAll ? "All skills" : "Skills"}
           description={
             isAll
-              ? "Write the instructions agents follow once, then grant each skill to members or groups."
-              : "The instructions your agents get."
+              ? "Write the instructions agents follow once, then add each skill to the access bundles that need it or grant it to members directly."
+              : "The instructions your agents get, granted to you directly or through access bundles."
           }
           badges={<DocumentationLink href={AgentVaultDocs.skills} subject="skills" />}
           actions={
@@ -339,7 +318,7 @@ export const AgentVaultSkillsPage = () => {
   );
   return (
     <TooltipProvider>
-      <PageTitle title="Skills" />
+      <PageTitle title={isAll ? "All Skills" : "Skills"} />
       {canRead ? (
         <Skills key={`${projectId}:${isAll}`} projectId={projectId} isAll={isAll} />
       ) : (

@@ -18,7 +18,7 @@ import { Meta, SmallText } from "@infisical/cipher/ui/text";
 import {
   credentialLabel,
   displayHostPattern,
-  hasDatabase,
+  hasTls,
   hostPatternOf,
   SERVICE_TYPE_LABELS,
   TRANSPORT_LABELS
@@ -124,7 +124,9 @@ const detailsOf = (service: TAgentVaultService): DataListItem[] => {
         service.allowedPathPrefixes?.length ? service.allowedPathPrefixes.join(", ") : "Every path"
       ]
     );
-  if (hasDatabase(service.type) && "tls" in service) items.push(["TLS", tlsSummary(service.tls)]);
+  if (service.type === AgentVaultServiceType.Clickhouse)
+    items.push(["Native port", service.nativePort ? String(service.nativePort) : "Not set"]);
+  if (hasTls(service.type) && "tls" in service) items.push(["TLS", tlsSummary(service.tls)]);
   items.push(["Credential", credentialLabel(service.type, credential.type)]);
   if (connection !== OrgConnection.Passthrough)
     items.push([

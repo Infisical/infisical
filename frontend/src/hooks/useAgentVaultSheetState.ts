@@ -9,8 +9,9 @@ export const agentVaultSkillSheetSearchParams = z.object({
   skillId: z.string().uuid().optional().catch(undefined)
 });
 
-export const agentVaultHookSheetSearchParams = z.object({
-  hookId: z.string().uuid().optional().catch(undefined)
+// Opens the services page's Manage hooks dialog; the retired Hooks page redirects here with it set.
+export const agentVaultManageHooksSearchParams = z.object({
+  manageHooks: z.boolean().optional().catch(undefined)
 });
 
 export const agentVaultServiceSheetSearchParams = z.object({
@@ -22,7 +23,7 @@ export const agentVaultConnectionSheetSearchParams = z.object({
 });
 
 export const useAgentVaultSheetState = (
-  param: "sessionId" | "skillId" | "hookId" | "connectionId" | "serviceId" = "sessionId"
+  param: "sessionId" | "skillId" | "connectionId" | "serviceId" = "sessionId"
 ) => {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Record<string, unknown>;

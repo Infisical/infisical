@@ -13,7 +13,7 @@ import { orgHref } from "../../links";
 import { ProjectAuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
-import { Hooks } from "../AgentVaultHooksPage/AgentVaultHooksPage";
+import { HooksList } from "../resources/hooks";
 import { AllowedAppsTab } from "./connected-apps/connected-apps-tab";
 import { SessionLogsTab } from "./session-logs/session-logs";
 
@@ -21,12 +21,12 @@ const AgentVaultGeneral = () => <ProjectGeneralSettings dangerNeedsDeletePermiss
 
 const AgentVaultHooksTab = () => {
   const { orgId, projectId } = useProjectScope();
-  return <Hooks orgId={orgId} projectId={projectId} embedded />;
+  return <HooksList orgId={orgId} projectId={projectId} />;
 };
 
 export const AgentVaultSettingsPage = () => {
   const { selectedTab } = useSearch({
-    from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/settings"
+    from: "/organizations/$orgId/projects/agent-vault/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
   const { permission } = useProjectPermission(projectId);
@@ -52,7 +52,8 @@ export const AgentVaultSettingsPage = () => {
         {
           key: "tab-hooks",
           name: "Hooks",
-          description: "Let your own server allow or refuse requests from an agent.",
+          description:
+            "Your own servers that allow or refuse an agent's requests. Add one to a service from its Hook step.",
           hidden: !canManageAgentVaultHooks(permission),
           Body: AgentVaultHooksTab
         },
