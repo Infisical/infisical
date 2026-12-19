@@ -233,8 +233,9 @@ other way to decide from outside a session.
 
 **After approval.** `postApprovalRoutine` must never throw. It runs after the approval committed (`approveRequest`
 for the completing approval, `createRequest` for an auto-approved request), so a throw can't undo anything and just
-fails the approver's or requester's call. When the approved action fails, audit it and call
-`approvalLifecycleService.notifyApprovedActionFailed`, which tells the requester and approvers why
+fails the approver's or requester's call. When the approved action fails, audit it and call the `reportFailure`
+callback the hook receives (code outside a hook, such as the external-CA issuance job, calls
+`approvalLifecycleService.notifyApprovedActionFailed`); either tells the requester and approvers why
 (`ApprovalNotificationEvent.ApprovedActionFailed`), skipping approvers the type's `filterActiveApprovers` drops; the
 wording comes from `buildNotification`. Certificate revocation (`certificateService.revokeApprovedCertificate`) is the
 reference. Certificate issuance and renewal (`cert-request-policy-factory.ts`) notify through it too; their

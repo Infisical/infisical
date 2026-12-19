@@ -1,8 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ApprovalAccessStatus } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalAccessStatus, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { OrgServiceActor } from "@app/lib/types";
-
-import { ApproverType } from "./approval-policy-enums";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 

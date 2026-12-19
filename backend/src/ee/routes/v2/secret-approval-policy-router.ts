@@ -1,12 +1,15 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 
-import { AutoApprovalConfigSchema, DelegatedApprovalSchema } from "@app/domains/platform/approvals/ce/module";
-import { ApproverType, BypasserType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
+import {
+  AutoApprovalConfigSchema,
+  DelegatedApprovalSchema,
+  EnforcementLevel
+} from "@app/domains/platform/approvals/ce/module";
+import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
 import { SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPathPattern, hasDotPathSegment, removeTrailingSlash } from "@app/lib/fn";
-import { EnforcementLevel } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -50,9 +53,9 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
             .max(100, "Cannot have more than 100 approvers"),
           bypassers: z
             .discriminatedUnion("type", [
-              z.object({ type: z.literal(BypasserType.Group), id: z.string() }),
+              z.object({ type: z.literal(ApproverType.Group), id: z.string() }),
               z.object({
-                type: z.literal(BypasserType.User),
+                type: z.literal(ApproverType.User),
                 id: z.string().optional(),
                 username: z.string().optional()
               })
@@ -131,8 +134,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
           .max(100, "Cannot have more than 100 approvers"),
         bypassers: z
           .discriminatedUnion("type", [
-            z.object({ type: z.literal(BypasserType.Group), id: z.string() }),
-            z.object({ type: z.literal(BypasserType.User), id: z.string().optional(), username: z.string().optional() })
+            z.object({ type: z.literal(ApproverType.Group), id: z.string() }),
+            z.object({ type: z.literal(ApproverType.User), id: z.string().optional(), username: z.string().optional() })
           ])
           .array()
           .max(100, "Cannot have more than 100 bypassers")
@@ -248,7 +251,7 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
               bypassers: z
                 .object({
                   id: z.string().nullable().optional(),
-                  type: z.nativeEnum(BypasserType)
+                  type: z.nativeEnum(ApproverType)
                 })
                 .array()
             })
@@ -290,7 +293,7 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
             bypassers: z
               .object({
                 id: z.string().nullable().optional(),
-                type: z.nativeEnum(BypasserType),
+                type: z.nativeEnum(ApproverType),
                 username: z.string().nullable().optional()
               })
               .array()

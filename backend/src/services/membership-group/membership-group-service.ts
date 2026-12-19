@@ -5,7 +5,12 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
-import { TApprovalLifecycleService, TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  TApprovalLifecycleService,
+  TApprovalPolicyService
+} from "@app/domains/platform/approvals/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
@@ -24,7 +29,6 @@ import { TSecretChangeRequestDALFactory } from "@app/ee/services/secret-change-r
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { emitGroupLinkRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";

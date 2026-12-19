@@ -1,31 +1,29 @@
 import { ProjectMembershipRole } from "@app/db/schemas/models";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
-  ApprovalAuditAction,
   ApprovalNotificationEvent,
   isApprovalDecisionEvent,
   ApprovalPolicyType,
   PolicyManagementAction,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
-import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fns";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
 import { buildPkiApprovalPolicyCap } from "../pki-approvers/certificate-action-policy-fns";
-import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
+import {
+  buildPkiDecisionNotification,
+  buildPkiReviewRequestedNotification,
+  buildPkiReviewTelemetryEvent
+} from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
 import {
   TCodeSigningGrantAttributes,
@@ -101,31 +99,12 @@ export const codeSigningApprovalResourceFactory = ({
 
     if (event !== ApprovalNotificationEvent.Requested) return null;
 
-    const cfg = getConfig();
-    const approvalUrl = buildCertManagerApprovalUrl(request);
-
-    return {
-      inApp: {
-        type: NotificationType.APPROVAL_REQUIRED,
-        title: "Approval Required",
-        body: `You have a new approval request for ${request.type} from ${request.requesterName}.`,
-        link: approvalUrl
-      },
-      email: cfg.SITE_URL
-        ? {
-            subjectLine: "Code Signing Approval Request",
-            template: SmtpTemplates.PkiApprovalRequestNeedsReview,
-            substitutions: {
-              requesterName: request.requesterName,
-              requesterEmail: request.requesterEmail || undefined,
-              title: "Code Signing Approval Request",
-              requestType: "code signing request",
-              justification: request.justification || undefined,
-              approvalUrl
-            }
-          }
-        : undefined
-    };
+    return buildPkiReviewRequestedNotification({
+      request,
+      body: `You have a new approval request for ${request.type} from ${request.requesterName}.`,
+      title: "Code Signing Approval Request",
+      requestType: "code signing request"
+    });
   },
 
   validateConstraints: (policy, rawInputs) => {
@@ -152,14 +131,7 @@ export const codeSigningApprovalResourceFactory = ({
     return { valid: errors.length === 0, errors: errors.length > 0 ? errors : undefined };
   },
 
-  buildTelemetryEvent: async ({ action, request, decision }) =>
-    action === ApprovalAuditAction.RequestReviewed
-      ? {
-          event: PostHogEventTypes.PkiApprovalRequestReviewed,
-          organizationId: request.organizationId,
-          properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
-        }
-      : null,
+  buildTelemetryEvent: buildPkiReviewTelemetryEvent,
 
   assertCanSubmit: async ({ projectId, actor }) => {
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId });

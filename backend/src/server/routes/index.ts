@@ -3774,7 +3774,6 @@ export const registerRoutes = async (
 
   domains.approvals.registerType(
     certRequestApprovalResourceFactory({
-      approvalLifecycleService,
       auditLogService,
       certificateApprovalService,
       certificateRequestDAL,

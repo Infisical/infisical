@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import {
+  EnforcementLevel,
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TAutoApprovalConfig,
@@ -12,14 +13,14 @@ import {
 } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { EnforcementLevel, TActorInput } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicyDALFactory } from "./secret-change-policy-dal";
 
 export type TCreateSapDTO = {
@@ -29,8 +30,8 @@ export type TCreateSapDTO = {
   environments?: string[];
   approvers: ({ type: ApproverType.Group; id: string } | { type: ApproverType.User; id?: string; username?: string })[];
   bypassers?: (
-    | { type: BypasserType.Group; id: string }
-    | { type: BypasserType.User; id?: string; username?: string }
+    | { type: ApproverType.Group; id: string }
+    | { type: ApproverType.User; id?: string; username?: string }
   )[];
   projectId: string;
   name: string;
@@ -48,8 +49,8 @@ export type TUpdateSapDTO = {
   secretPath?: string;
   approvers: ({ type: ApproverType.Group; id: string } | { type: ApproverType.User; id?: string; username?: string })[];
   bypassers?: (
-    | { type: BypasserType.Group; id: string }
-    | { type: BypasserType.User; id?: string; username?: string }
+    | { type: ApproverType.Group; id: string }
+    | { type: ApproverType.User; id?: string; username?: string }
   )[];
   name?: string;
   enforcementLevel?: EnforcementLevel;
@@ -104,7 +105,7 @@ export type TSecretChangePolicyImport = {
 export type TSecretChangePolicyEnvironment = Pick<TProjectEnvironments, "id" | "name" | "slug">;
 
 export type TSecretChangePolicyApprover = { type: ApproverType; id: string; username?: string | null };
-export type TSecretChangePolicyBypasser = { type: BypasserType; id: string; username?: string | null };
+export type TSecretChangePolicyBypasser = { type: ApproverType; id: string; username?: string | null };
 
 export type TSecretChangePolicy = TSecretApprovalPolicies & {
   projectId: string;

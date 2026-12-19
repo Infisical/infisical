@@ -9,9 +9,12 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 // eslint-disable-next-line import/first
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 // eslint-disable-next-line import/first
 import { buildSecretAccessDispatchDetails } from "./secret-access-delegated-dispatch";

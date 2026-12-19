@@ -4,8 +4,8 @@ import { AccessScope, TableName } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { Privilege } from "../models/privilege";
 import { KnexGrantSeeder } from "../testing/knex-grant-seeder";

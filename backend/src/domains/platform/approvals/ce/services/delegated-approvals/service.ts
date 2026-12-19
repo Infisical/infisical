@@ -12,19 +12,25 @@ import {
 import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { TApprovalRequestRecord } from "../../models/approval-request";
-import { DelegatedApprovalPolicy, TDelegatedApprovalPolicyRecord } from "../../models/delegated-approval-policy";
-import { DelegatedApprovalRequest, TDelegatedApprovalRequestRecord } from "../../models/delegated-approval-request";
+import {
+  assertPolicyTypeSupportsDelegatedApproval,
+  DelegatedApprovalPolicy,
+  TDelegatedApprovalPolicyRecord
+} from "../../models/delegated-approval-policy";
+import {
+  DelegatedApprovalRequest,
+  DelegatedApprovalRequestBlocker,
+  getDelegatedApprovalRequestBlocker,
+  TDelegatedApprovalRequestRecord
+} from "../../models/delegated-approval-request";
 import { DelegatedApprovalPolicyType } from "../../models/delegated-enums";
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
 import { ApprovalRequestStatus } from "../../models/enums";
 import { TApprovalRequestView, TApprovalsStores } from "../dependencies";
 import { TApprovalsPoolStores } from "../helpers/approval-context";
 import {
-  assertPolicyTypeSupportsDelegatedApproval,
   DELEGATED_APPROVAL_CONNECTION_MAP,
   DELEGATED_APPROVAL_NAME_MAP,
-  DelegatedApprovalRequestBlocker,
-  getDelegatedApprovalRequestBlocker,
   listDelegatedApprovalOptions,
   TDelegatedApprovalListItem
 } from "../helpers/delegated-approval";

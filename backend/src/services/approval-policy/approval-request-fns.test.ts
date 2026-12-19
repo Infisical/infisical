@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { ApprovalPolicyType, ApproverType } from "./approval-policy-enums";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
+
 import {
   getApprovalRequestAuditLabel,
   getApprovalRequestSubjectMetadata,

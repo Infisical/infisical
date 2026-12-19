@@ -380,7 +380,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
         lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
       });
     }
-    await type.postApprovalRoutine?.(record, actor, this.context.reads);
+    await type.postApprovalRoutine?.(record, actor, this.context.reads, this.context.reportFailureOf(record));
     await this.context.notify({
       event: ApprovalNotificationEvent.AutoApproved,
       request: record,

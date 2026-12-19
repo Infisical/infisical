@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { TDelegatedApprovalRequestDetails } from "./delegated-approval-details";
 import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "./delegated-enums";
+import { ApprovalRequestStatus } from "./enums";
 
 export type TDelegatedApprovalRequestRecord = {
   id: string;
@@ -123,3 +124,26 @@ export class DelegatedApprovalRequest {
     };
   }
 }
+
+export enum DelegatedApprovalRequestBlocker {
+  Missing = "missing",
+  NotPending = "not_pending",
+  Expired = "expired",
+  PolicyRemoved = "policy_removed"
+}
+
+export const isApprovalRequestPastExpiry = (request: { expiresAt?: Date | string | null }) =>
+  Boolean(request.expiresAt && new Date(request.expiresAt) < new Date());
+
+// Why a request can no longer be handed to, or decided by, a delegated approval system, in the order
+// the callers check it. Each caller words the refusal for its own audience.
+export const getDelegatedApprovalRequestBlocker = (
+  approvalRequest: { status: string; expiresAt?: Date | null } | null | undefined,
+  delegatedPolicy: object | null | undefined
+): DelegatedApprovalRequestBlocker | null => {
+  if (!approvalRequest) return DelegatedApprovalRequestBlocker.Missing;
+  if (approvalRequest.status !== ApprovalRequestStatus.Pending) return DelegatedApprovalRequestBlocker.NotPending;
+  if (isApprovalRequestPastExpiry(approvalRequest)) return DelegatedApprovalRequestBlocker.Expired;
+  if (!delegatedPolicy) return DelegatedApprovalRequestBlocker.PolicyRemoved;
+  return null;
+};

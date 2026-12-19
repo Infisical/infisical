@@ -17,7 +17,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
-import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyScope, TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionApplicationActions,
@@ -30,7 +30,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { ResourceLimit } from "@app/lib/resource-limits";
 
-import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {

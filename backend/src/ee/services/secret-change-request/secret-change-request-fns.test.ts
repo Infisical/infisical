@@ -3,17 +3,17 @@ import { describe, expect, test, vi } from "vitest";
 
 import { TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
 import type { TStepDecisionRecord } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestStatus,
+  EnforcementLevel
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { FakeSecretsChatNotificationService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-chat-notification-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { EnforcementLevel } from "@app/lib/types";
 import { QueueJobs, QueueName } from "@app/queue";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ChangeRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
 

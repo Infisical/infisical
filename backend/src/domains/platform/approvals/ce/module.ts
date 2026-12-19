@@ -88,6 +88,7 @@ export {
   ApproverType,
   CertRequestPolicyOperation,
   EnforcementLevel,
+  PKI_APPROVAL_POLICY_TYPES,
   PolicyManagementAction,
   StepShortfallKind
 } from "./models/enums";
@@ -106,7 +107,8 @@ export type {
   TApprovalsBlocklist,
   TApprovalType,
   TAutoApprovalAiJudge,
-  TAutoApprovalDevice
+  TAutoApprovalDevice,
+  TReportApprovedActionFailure
 } from "./services/dependencies";
 
 export type {
@@ -138,8 +140,7 @@ export type {
   TDelegatedApprovalDecisionNotifier,
   TDelegatedApprovalDispatchDetails,
   TDelegatedApprovalDispatchDetailsBuilder,
-  TDelegatedApprovalLegacyPorts,
-  TDelegatedApprovalSupportedPolicyType
+  TDelegatedApprovalLegacyPorts
 } from "./services/dependencies";
 
 export {
@@ -164,8 +165,9 @@ export type { TDelegatedApprovalCallbackService } from "./services/delegated-cal
 export {
   assertDelegatedApprovalPolicyConstraints,
   assertPolicyTypeSupportsDelegatedApproval,
-  DELEGATED_APPROVAL_CONNECTION_MAP
-} from "./services/helpers/delegated-approval";
+  type TDelegatedApprovalSupportedPolicyType
+} from "./models/delegated-approval-policy";
+export { DELEGATED_APPROVAL_CONNECTION_MAP } from "./services/helpers/delegated-approval";
 export {
   DELEGATED_APPROVAL_CALLBACK_TOKEN_HEADER,
   DELEGATED_APPROVAL_CALLBACK_TOKEN_MAX_LENGTH

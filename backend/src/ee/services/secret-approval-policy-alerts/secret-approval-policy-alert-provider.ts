@@ -13,7 +13,12 @@ import {
   TEventAlertProvider,
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
-import { ApproverType, TApprovalReads, TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  ApproverType,
+  TApprovalReads,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import {
@@ -31,7 +36,6 @@ import {
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration } from "@app/lib/ms";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { parseSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 

@@ -1,9 +1,8 @@
 import { Knex } from "knex";
 
-import { PolicyStep } from "@app/domains/platform/approvals/ce/module";
+import { ApproverType, PolicyStep } from "@app/domains/platform/approvals/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { approverKey } from "@app/services/approval-policy/approval-policy-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 

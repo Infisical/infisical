@@ -5,7 +5,11 @@ import { Knex } from "knex";
 import { TCertificates, ProjectType } from "@app/db/schemas";
 import { TApplicationPermissionService } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TApprovalPolicyService, TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
+import {
+  CertRequestPolicyOperation,
+  TApprovalPolicyService,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -21,7 +25,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
-import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { parseCertRequestPolicyOperation } from "@app/services/approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
 import {

@@ -1,7 +1,11 @@
-import { TAutoApprovalConfig, TAutoApprovalInputValue } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalRequestApprovalDecision,
+  ApproverType,
+  TAutoApprovalConfig,
+  TAutoApprovalInputValue
+} from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
-import { ApprovalRequestApprovalDecision, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
 

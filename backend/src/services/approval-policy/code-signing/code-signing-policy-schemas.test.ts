@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { ApprovalPolicyScope } from "../approval-policy-enums";
+import { ApprovalPolicyScope } from "@app/domains/platform/approvals/ce/module";
+
 import {
   CodeSigningPolicySchema,
   CodeSigningRequestSchema,

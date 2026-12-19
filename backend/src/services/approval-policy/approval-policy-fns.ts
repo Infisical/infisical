@@ -1,10 +1,15 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ApproverType } from "./approval-policy-enums";
 import type { TApprovalActorContext } from "./approval-policy-types";
 
 export type TApproverEntry = { type: ApproverType; id: string };
+
+export const toPolicyApprovers = (userIds: string[], groupIds: string[]): TApproverEntry[] => [
+  ...userIds.map((id) => ({ type: ApproverType.User, id })),
+  ...groupIds.map((id) => ({ type: ApproverType.Group, id }))
+];
 
 export const approverKey = (approver: TApproverEntry) => `${approver.type}:${approver.id}`;
 

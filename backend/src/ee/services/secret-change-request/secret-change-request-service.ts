@@ -4,7 +4,11 @@ import { AccessScope, ProjectMembershipRole, TApprovalRequests, TSecretChangeReq
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyType,
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestStatus,
   areAutoApprovalInputsRequiredTogether,
+  EnforcementLevel,
   hasAutoApprovalRuleWithoutInputs,
   TApprovalRequestView,
   TAutoApprovalInputValue,
@@ -26,12 +30,7 @@ import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { EnforcementLevel, TActorInput } from "@app/lib/types";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
+import { TActorInput } from "@app/lib/types";
 import { isEligibleStepApprover } from "@app/services/approval-policy/approval-request-fns";
 import { assertSecretValuesWithinSizeLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { SecretOperations } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
@@ -39,7 +38,7 @@ import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
-import { BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import { pickApprovalCommitColumns, secretApprovalRequestCommitFnsFactory } from "./secret-change-request-commit-fns";
 import {
@@ -494,8 +493,8 @@ export const secretChangeRequestServiceFactory = ({
       !policy.bypassers.length ||
       policy.bypassers.some(
         (bypasser) =>
-          (bypasser.type === BypasserType.User && bypasser.id === actor.principal.id) ||
-          (bypasser.type === BypasserType.Group && userGroupIds.has(bypasser.id))
+          (bypasser.type === ApproverType.User && bypasser.id === actor.principal.id) ||
+          (bypasser.type === ApproverType.Group && userGroupIds.has(bypasser.id))
       );
     const resolveBypass = (request: TApprovalRequestView) =>
       $resolveMergeBypass({

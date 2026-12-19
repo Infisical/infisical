@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CertRequestPolicyOperation } from "@app/domains/platform/approvals/ce/module";
 import { APPROVAL_POLICY_CERT_REQUEST } from "@app/lib/api-docs";
 import {
   certificateAttributesSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/services/certificate-common/certificate-constants";
 import { CertificateRenewalKeySource } from "@app/services/certificate-v3/certificate-v3-types";
 
-import { CertRequestPolicyOperation } from "../approval-policy-enums";
 import {
   BaseApprovalPolicySchema,
   BaseApprovalRequestGrantSchema,

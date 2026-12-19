@@ -3,13 +3,12 @@ import { z } from "zod";
 
 import { TDbClient } from "@app/db";
 import { TableName, TUsers } from "@app/db/schemas";
-import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols, sqlNestRelationships, withTransaction } from "@app/lib/knex";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { SecretAccessPolicyConstraintsSchema } from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
 
-import { ApproverType, BypasserType } from "./access-approval-policy-types";
+import { ApproverType } from "./access-approval-policy-types";
 
 const StoredConstraintsSchema = z.object({ version: z.literal(1), constraints: SecretAccessPolicyConstraintsSchema });
 
@@ -160,14 +159,14 @@ export const secretAccessApprovalPolicyDALFactory = (db: TDbClient) => {
             label: "bypassers" as const,
             mapper: ({ bypasserUserId: id, bypasserUsername }) => ({
               id,
-              type: BypasserType.User as const,
+              type: ApproverType.User as const,
               name: bypasserUsername
             })
           },
           {
             key: "bypasserGroupId",
             label: "bypassers" as const,
-            mapper: ({ bypasserGroupId: id }) => ({ id, type: BypasserType.Group as const })
+            mapper: ({ bypasserGroupId: id }) => ({ id, type: ApproverType.Group as const })
           },
           {
             key: "environmentId",

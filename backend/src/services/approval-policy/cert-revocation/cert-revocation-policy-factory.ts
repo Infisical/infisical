@@ -21,7 +21,7 @@ export const certRevocationApprovalResourceFactory = ({
 
   buildNotification: buildCertificateActionNotification(ApprovalPolicyType.CertRevocation),
 
-  postApprovalRoutine: async (request) => {
-    await certificateService.revokeApprovedCertificate(request);
+  postApprovalRoutine: async (request, _actor, _reads, reportFailure) => {
+    await certificateService.revokeApprovedCertificate(request, reportFailure);
   }
 });

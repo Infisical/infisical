@@ -22,7 +22,7 @@ import { TApproverRecord } from "../models/approver";
 import { AutoApprovalConfig } from "../models/auto-approval-config";
 import { TAutoApprovalDeviceCheck, TDevicePostureJudge } from "../models/auto-approval-types";
 import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
-import { DelegatedApprovalPolicy } from "../models/delegated-approval-policy";
+import { DelegatedApprovalPolicy, TDelegatedApprovalSupportedPolicyType } from "../models/delegated-approval-policy";
 import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
 import { DelegatedApprovalDecision, DelegatedApprovalPolicyType } from "../models/delegated-enums";
 import { DelegatedRequestTransition } from "../models/delegated-request-transition";
@@ -390,6 +390,8 @@ export type TAutoApprovalDevice = TAutoApprovalDeviceCheck | null;
 // approvals.registerType before approvals.start(). Only type, matchPolicy and validateConstraints are required;
 // everything else falls back to shared behavior. Hooks run before the approval transaction or after it commits,
 // never inside it, so none of them gets a transaction.
+export type TReportApprovedActionFailure = (failureReason: string) => Promise<void>;
+
 export type TApprovalType = {
   type: ApprovalPolicyType;
 
@@ -427,11 +429,13 @@ export type TApprovalType = {
     grant: TApprovalGrantView;
     lockActiveGrant: TApprovalGrantLock;
   }): Promise<void>;
-  // After the approval that completes the request commits. Must never throw: the approval can't be undone.
+  // After the approval that completes the request commits. Must never throw: the approval can't be undone. When the
+  // approved action fails, call reportFailure, which tells the requester and approvers why.
   postApprovalRoutine?(
     request: TApprovalRequestView,
     actor: TApprovalActor | undefined,
-    reads: TApprovalReads
+    reads: TApprovalReads,
+    reportFailure: TReportApprovedActionFailure
   ): Promise<void>;
   // After a rejection or cancellation commits.
   postRejectionRoutine?(request: TApprovalRequestView): Promise<void>;
@@ -601,7 +605,6 @@ export type TAutoApprovalAiJudge = {
 };
 
 // The approval policy types a delegated approval system may review.
-export type TDelegatedApprovalSupportedPolicyType = ApprovalPolicyType.SecretAccess;
 
 export type TSecretAccessDispatchDetails = {
   policyType: ApprovalPolicyType.SecretAccess;

@@ -8,7 +8,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
-import { TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -48,7 +48,6 @@ import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TActorInput } from "@app/lib/types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TCertRequestPolicy } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";

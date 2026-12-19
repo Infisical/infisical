@@ -1,3 +1,10 @@
+import { Knex } from "knex";
+
+import { TableName } from "@app/db/schemas";
+import { seedData1 } from "@app/db/seed-data";
+import { ApprovalPolicyType, DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
+import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
+
 import { createEnvironment, deleteEnvironment } from "e2e-test/testUtils/environments";
 import {
   createSecretApprovalPolicy,
@@ -9,13 +16,6 @@ import {
   seedLegacySecretApprovalPolicy,
   updateSecretChangePolicy
 } from "e2e-test/testUtils/secret-approval-policies";
-import { Knex } from "knex";
-
-import { TableName } from "@app/db/schemas";
-import { seedData1 } from "@app/db/seed-data";
-import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
-import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 

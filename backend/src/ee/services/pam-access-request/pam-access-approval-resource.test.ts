@@ -1,11 +1,11 @@
-import { TApprovalPolicyView } from "@app/domains/platform/approvals/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyType,
-  ApprovalRequestApprovalDecision
-} from "@app/services/approval-policy/approval-policy-enums";
+  ApprovalRequestApprovalDecision,
+  TApprovalPolicyView
+} from "@app/domains/platform/approvals/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { PamPolicyType } from "../pam/pam-policies";
 import { pamAccessApprovalResourceFactory } from "./pam-access-approval-resource";

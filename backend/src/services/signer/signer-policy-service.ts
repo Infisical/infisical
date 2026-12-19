@@ -7,6 +7,9 @@ import {
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
   TApprovalGrantService,
   TApprovalPolicyService,
   TApprovalReads,
@@ -19,11 +22,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApprovalRequestStatus
-} from "../approval-policy/approval-policy-enums";
 import { CodeSigningScopeField } from "../approval-policy/code-signing/code-signing-policy-enums";
 import { normalizeCodeSigningScope } from "../approval-policy/code-signing/code-signing-policy-fns";
 import {

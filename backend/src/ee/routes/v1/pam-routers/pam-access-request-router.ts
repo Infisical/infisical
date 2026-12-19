@@ -2,6 +2,9 @@ import z from "zod";
 
 import { ApprovalRequestsSchema } from "@app/db/schemas";
 import {
+  ApprovalAuditAction,
+  ApprovalPolicyType,
+  ApproverType,
   AutoApprovalInputDetailsSchema,
   AutoApprovalInputValuesSchema,
   AutoApprovalOutcomeSchema
@@ -14,11 +17,6 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import {
-  ApprovalAuditAction,
-  ApprovalPolicyType,
-  ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 

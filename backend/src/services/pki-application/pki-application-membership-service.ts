@@ -8,7 +8,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyScope, TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionMemberActions } from "@app/domains/platform/projects/ce/module";
@@ -20,7 +20,6 @@ import { getResourceLimits, NO_RESOURCE_LIMITS, ResourceLimit, TResourceLimits }
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TUserDALFactory } from "../user/user-dal";

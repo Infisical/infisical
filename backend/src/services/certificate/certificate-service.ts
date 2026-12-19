@@ -13,13 +13,16 @@ import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/li
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
   PolicyStep,
   StepShortfallKind,
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TApprovalReads,
   TApprovalRequestService,
-  TApprovalRequestView
+  TApprovalRequestView,
+  TReportApprovedActionFailure
 } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -50,7 +53,6 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import {
   getApprovalRequestAuditLabel,
@@ -292,7 +294,7 @@ type TCertificateServiceFactoryDep = {
   internalCertificateAuthorityDAL: Pick<TInternalCertificateAuthorityDALFactory, "update">;
   approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;
-  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed" | "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   approvalReads: Pick<TApprovalReads, "findPolicy">;
   certificateActionRequestChecks: TCertificateActionRequestChecks;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -1767,7 +1769,8 @@ export const certificateServiceFactory = ({
   const $approvedActionRecorder = (
     approvalRequest: TApprovalRequestView,
     policyType: TCertificateActionPolicyType,
-    certificateId: string
+    certificateId: string,
+    reportFailure: TReportApprovedActionFailure
   ) => {
     const { noun } = CERTIFICATE_ACTIONS[policyType];
     const actor = { type: ActorType.PLATFORM as const, metadata: {} };
@@ -1789,10 +1792,7 @@ export const certificateServiceFactory = ({
         } catch (error) {
           logger.error(error, `Failed to record a failed approved ${noun}'s audit event ${logContext}`);
         }
-        await approvalLifecycleService.notifyApprovedActionFailed(
-          { id: approvalRequest.id, type: approvalRequest.type },
-          reason
-        );
+        await reportFailure(reason);
       },
       sendRequesterTelemetry: async (payload: TCertificateRevokedEvent | TCertificateDeletedEvent) => {
         const distinctId = approvalRequest.machineIdentityId
@@ -2103,9 +2103,15 @@ export const certificateServiceFactory = ({
   const $recordApprovedRevocation = async (
     approvalRequest: TApprovalRequestView,
     { certificateId, commonName, serialNumber, applicationId, revocationReason }: TCertRevocationRequestData,
-    outcome: TApprovedRevocationOutcome
+    outcome: TApprovedRevocationOutcome,
+    reportFailure: TReportApprovedActionFailure
   ) => {
-    const recorder = $approvedActionRecorder(approvalRequest, ApprovalPolicyType.CertRevocation, certificateId);
+    const recorder = $approvedActionRecorder(
+      approvalRequest,
+      ApprovalPolicyType.CertRevocation,
+      certificateId,
+      reportFailure
+    );
 
     if (outcome.kind === ApprovedRevocationOutcomeKind.AlreadyRevoked) {
       logger.info(`Approved revocation skipped: certificate already revoked ${recorder.logContext}`);
@@ -2156,12 +2162,15 @@ export const certificateServiceFactory = ({
     });
   };
 
-  const revokeApprovedCertificate = (approvalRequest: TApprovalRequestView) =>
+  const revokeApprovedCertificate = (
+    approvalRequest: TApprovalRequestView,
+    reportFailure: TReportApprovedActionFailure
+  ) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertRevocation, {
       perform: (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
       findSettledOutcome: async (requestData) => (await $readApprovedRevocationTarget(requestData)).settled,
       fail: (reason): TApprovedRevocationOutcome => ({ kind: ApprovedRevocationOutcomeKind.Failed, reason }),
-      record: (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome)
+      record: (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome, reportFailure)
     });
 
   const $deleteForApproval = async (
@@ -2231,9 +2240,15 @@ export const certificateServiceFactory = ({
   const $recordApprovedDeletion = async (
     approvalRequest: TApprovalRequestView,
     { certificateId, commonName, friendlyName, serialNumber, applicationId }: TCertDeletionRequestData,
-    outcome: TApprovedDeletionOutcome
+    outcome: TApprovedDeletionOutcome,
+    reportFailure: TReportApprovedActionFailure
   ) => {
-    const recorder = $approvedActionRecorder(approvalRequest, ApprovalPolicyType.CertDeletion, certificateId);
+    const recorder = $approvedActionRecorder(
+      approvalRequest,
+      ApprovalPolicyType.CertDeletion,
+      certificateId,
+      reportFailure
+    );
 
     if (outcome.kind === ApprovedDeletionOutcomeKind.AlreadyDeleted) {
       logger.info(`Approved deletion skipped: certificate already deleted ${recorder.logContext}`);
@@ -2296,7 +2311,10 @@ export const certificateServiceFactory = ({
     });
   };
 
-  const deleteApprovedCertificate = (approvalRequest: TApprovalRequestView) =>
+  const deleteApprovedCertificate = (
+    approvalRequest: TApprovalRequestView,
+    reportFailure: TReportApprovedActionFailure
+  ) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertDeletion, {
       perform: (requestData: TCertDeletionRequestData) => $deleteForApproval(approvalRequest, requestData),
       findSettledOutcome: async ({ certificateId }): Promise<TApprovedDeletionOutcome | null> => {
@@ -2304,7 +2322,7 @@ export const certificateServiceFactory = ({
         return !cert || cert.deletedAt ? { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted } : null;
       },
       fail: (reason): TApprovedDeletionOutcome => ({ kind: ApprovedDeletionOutcomeKind.Failed, reason }),
-      record: (requestData, outcome) => $recordApprovedDeletion(approvalRequest, requestData, outcome)
+      record: (requestData, outcome) => $recordApprovedDeletion(approvalRequest, requestData, outcome, reportFailure)
     });
 
   /**

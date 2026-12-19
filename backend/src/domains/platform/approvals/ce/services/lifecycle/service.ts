@@ -1,7 +1,6 @@
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { chunkArray } from "@app/lib/fn";
-import { logger } from "@app/lib/logger";
 
 import { ApprovalGrant } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
@@ -207,23 +206,8 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
     });
   }
 
-  // Nothing waits on it, so it logs instead of throwing.
-  async notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string) {
-    try {
-      const stored = await this.stores.approvalRequestStore.findById(request.id);
-      if (!stored) return;
-      await this.context.notify({
-        event: ApprovalNotificationEvent.ApprovedActionFailed,
-        request: stored.toJSON(),
-        approvers: stored.allApprovers(),
-        failureReason
-      });
-    } catch (err) {
-      logger.error(
-        err,
-        `Failed to notify that an approved action failed [requestId=${request.id}] [type=${request.type}]`
-      );
-    }
+  notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string) {
+    return this.context.notifyApprovedActionFailed(request, failureReason);
   }
 
   expireOverdueGrants() {

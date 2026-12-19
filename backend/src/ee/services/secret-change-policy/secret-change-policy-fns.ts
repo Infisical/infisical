@@ -15,17 +15,13 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath, canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { containsGlobPatterns } from "@app/lib/picomatch";
 import { TResourceLimits } from "@app/lib/resource-limits";
-import { EnforcementLevel } from "@app/lib/types";
-import {
-  ApproverType as PolicyApproverType,
-  EnforcementLevel as PolicyEnforcementLevel
-} from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
+import { toPolicyApprovers } from "@app/services/approval-policy/approval-policy-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { approvalPolicyMembershipVerifierFactory } from "../access-approval-policy/access-approval-policy-fns";
-import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicyDALFactory, TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import {
   TCreateSapDTO,
@@ -192,14 +188,6 @@ export const splitApprovers = (approvers: TCreateSapDTO["approvers"]) => ({
     .filter(Boolean) as string[]
 });
 
-export const toPolicyApprovers = (userIds: string[], groupIds: string[]) => [
-  ...userIds.map((id) => ({ type: PolicyApproverType.User, id })),
-  ...groupIds.map((id) => ({ type: PolicyApproverType.Group, id }))
-];
-
-export const toPolicyEnforcementLevel = (level: EnforcementLevel) =>
-  level === EnforcementLevel.Soft ? PolicyEnforcementLevel.Soft : PolicyEnforcementLevel.Hard;
-
 export const secretChangePolicyFnsFactory = ({
   approvalPolicyService,
   secretChangePolicyDAL,
@@ -268,16 +256,16 @@ export const secretChangePolicyFnsFactory = ({
 
     if (bypassers && bypassers.length) {
       groupBypassers = bypassers
-        .filter((bypasser) => bypasser.type === BypasserType.Group)
+        .filter((bypasser) => bypasser.type === ApproverType.Group)
         .map((bypasser) => bypasser.id) as string[];
 
       const userBypassers = bypassers
-        .filter((bypasser) => bypasser.type === BypasserType.User)
+        .filter((bypasser) => bypasser.type === ApproverType.User)
         .map((bypasser) => bypasser.id)
         .filter(Boolean) as string[];
 
       const userBypasserNames = bypassers
-        .map((bypasser) => (bypasser.type === BypasserType.User ? bypasser.username : undefined))
+        .map((bypasser) => (bypasser.type === ApproverType.User ? bypasser.username : undefined))
         .filter(Boolean) as string[];
 
       bypasserUserIds = userBypassers;
@@ -434,7 +422,7 @@ export const secretChangePolicyFnsFactory = ({
       const [firstStep, ...laterSteps] = lockedPolicy.steps;
       await policies.changePolicy(policy.id, {
         ...(name !== undefined && { name }),
-        ...(enforcementLevel !== undefined && { enforcementLevel: toPolicyEnforcementLevel(enforcementLevel) }),
+        ...(enforcementLevel !== undefined && { enforcementLevel }),
         ...(bypassForMachineIdentities !== undefined && { bypassForMachineIdentities }),
         ...(constraints && { constraints }),
         steps: [

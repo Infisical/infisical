@@ -8,16 +8,18 @@ import { EventResultStatus, MAX_OUTBOX_ATTEMPTS, TEventConsumerResult } from "@a
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { logger } from "@app/lib/logger";
 
+import {
+  DelegatedApprovalRequestBlocker,
+  getDelegatedApprovalRequestBlocker
+} from "../../models/delegated-approval-request";
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
-import { ApprovalRequestStatus } from "../../models/enums";
 import type { TDelegatedApprovalCallbackService } from "../delegated-callback/service";
 import { TApprovalsStores, TDelegatedApprovalDispatchInput, TDelegatedApprovalProviders } from "../dependencies";
 import { TApprovalsPoolStores } from "../helpers/approval-context";
 import {
-  DelegatedApprovalRequestBlocker,
+  closeDelegatedApprovalRequest,
   getDelegatedApprovalDispatchDetailsBuilder,
   getDelegatedApprovalProvider,
-  getDelegatedApprovalRequestBlocker,
   loadDelegatedApprovalContext,
   requireDelegatedApprovalConnection,
   toDelegatedApprovalFailure
@@ -249,16 +251,10 @@ export class DelegatedApprovalDispatchService implements TDelegatedApprovalDispa
     statusReason: string;
   }) {
     try {
-      await this.transactionRunner.run(async ({ stores, tx }) => {
-        const lifecycle = this.approvalLifecycleService.within(tx);
-        await lifecycle.lockRequest(approvalRequestId);
-        const closed = await stores.delegatedApprovalRequestStore.apply(
-          delegatedRequestId,
-          DelegatedRequestTransition.closeUndelivered(eventId, statusReason)
-        );
-        if (!closed) return;
-
-        await lifecycle.closePendingRequest(approvalRequestId, ApprovalRequestStatus.Cancelled);
+      await closeDelegatedApprovalRequest(this.transactionRunner, this.approvalLifecycleService, {
+        id: delegatedRequestId,
+        requestId: approvalRequestId,
+        transition: DelegatedRequestTransition.closeUndelivered(eventId, statusReason)
       });
     } catch (error) {
       logger.error(

@@ -2,14 +2,13 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyScope, TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import {
   clearPersonalValuesInOrgs,
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 
-import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 
 type TApplicationMembershipCleanupServiceFactoryDep = TClearPersonalValuesInProjectsDeps & {

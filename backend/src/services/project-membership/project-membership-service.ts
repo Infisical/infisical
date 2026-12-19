@@ -5,7 +5,7 @@ import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
-import { TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -24,7 +24,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 
 import { TUserGroupMembershipDALFactory } from "../../ee/services/group/user-group-membership-dal";

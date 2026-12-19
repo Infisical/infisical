@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyType,
   assertDelegatedApprovalPolicyConstraints,
   TDelegatedApprovalPolicyInput
 } from "@app/domains/platform/approvals/ce/module";
@@ -11,25 +12,19 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { EnforcementLevel } from "@app/lib/types";
-import {
-  ApprovalPolicyType,
-  ApproverType as PolicyApproverType,
-  EnforcementLevel as PolicyEnforcementLevel
-} from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
+import { toPolicyApprovers } from "@app/services/approval-policy/approval-policy-fns";
 
 import { SECRET_ACCESS_POLICY_RESOURCE_TYPE } from "../access-approval-request/access-approval-request-events";
 import { approvalPolicyMembershipVerifierFactory, buildSecretAccessPolicySteps } from "./access-approval-policy-fns";
 import {
   ApproverType,
-  BypasserType,
-  TSecretAccessApprovalPolicyServiceFactoryDep,
   TCreateAccessApprovalPolicy,
   TDeleteAccessApprovalPolicy,
   TGetAccessApprovalPolicyByIdDTO,
   TGetAccessPolicyCountByEnvironmentDTO,
   TListAccessApprovalPoliciesDTO,
+  TSecretAccessApprovalPolicyServiceFactoryDep,
   TUpdateAccessApprovalPolicy
 } from "./access-approval-policy-types";
 
@@ -139,18 +134,18 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       groupBypassers = [
         ...new Set(
           bypassers
-            .filter((bypasser) => bypasser.type === BypasserType.Group)
+            .filter((bypasser) => bypasser.type === ApproverType.Group)
             .map((bypasser) => bypasser.id) as string[]
         )
       ];
 
       const userBypassers = bypassers
-        .filter((bypasser) => bypasser.type === BypasserType.User)
+        .filter((bypasser) => bypasser.type === ApproverType.User)
         .map((bypasser) => bypasser.id)
         .filter(Boolean) as string[];
 
       const userBypasserNames = bypassers
-        .map((bypasser) => (bypasser.type === BypasserType.User ? bypasser.username : undefined))
+        .map((bypasser) => (bypasser.type === ApproverType.User ? bypasser.username : undefined))
         .filter(Boolean) as string[];
 
       bypasserUserIds = userBypassers;
@@ -229,24 +224,13 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       approvals
     );
 
-  const $toPolicyEnforcementLevel = (level: EnforcementLevel) =>
-    level === EnforcementLevel.Soft ? PolicyEnforcementLevel.Soft : PolicyEnforcementLevel.Hard;
-
   const $toPolicySteps = (steps: TPolicyStep[]) =>
     steps.map((step) => ({
       name: null,
       requiredApprovals: step.requiredApprovals,
       notifyApprovers: false,
-      approvers: step.approvers.map((approver) => ({
-        type: approver.type === ApproverType.Group ? PolicyApproverType.Group : PolicyApproverType.User,
-        id: approver.id
-      }))
+      approvers: step.approvers.map(({ type, id }) => ({ type, id }))
     }));
-
-  const $toPolicyBypassers = ({ bypasserUserIds, groupBypassers }: TPolicyReviewers) => [
-    ...bypasserUserIds.map((id) => ({ type: PolicyApproverType.User, id })),
-    ...groupBypassers.map((id) => ({ type: PolicyApproverType.Group, id }))
-  ];
 
   // A delegated policy hands review off entirely, so it carries no approver steps or bypassers of its own.
   const $resolveReviewers = async (
@@ -461,7 +445,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
         organizationId: project.orgId,
         type: ApprovalPolicyType.SecretAccess,
         name,
-        enforcementLevel: $toPolicyEnforcementLevel(enforcementLevel),
+        enforcementLevel,
         bypassForMachineIdentities: false,
         scopeType: null,
         scopeId: null,
@@ -473,7 +457,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
           requireJustification: requireJustification ?? false
         },
         steps: $toPolicySteps(reviewers.steps),
-        bypassers: $toPolicyBypassers(reviewers)
+        bypassers: toPolicyApprovers(reviewers.bypasserUserIds, reviewers.groupBypassers)
       });
 
       await approvalPolicyService.within(sealed).addSecretEnvironments(
@@ -611,7 +595,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
 
       await approvalPolicyService.within(sealed).changePolicy(policy.id, {
         ...(name !== undefined && { name }),
-        ...(enforcementLevel !== undefined && { enforcementLevel: $toPolicyEnforcementLevel(enforcementLevel) }),
+        ...(enforcementLevel !== undefined && { enforcementLevel }),
         constraints: {
           allowedSelfApprovals,
           requestExpirationTime:
@@ -620,7 +604,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
           requireJustification: requireJustification ?? current.requireJustification
         },
         steps: $toPolicySteps(reviewers.steps),
-        bypassers: $toPolicyBypassers(reviewers)
+        bypassers: toPolicyApprovers(reviewers.bypasserUserIds, reviewers.groupBypassers)
       });
 
       if (scopeChanged) {

@@ -1,16 +1,16 @@
 import knex from "knex";
 
 import { AccessScope, ProjectType, ResourceMembershipRole } from "@app/db/schemas";
+import {
+  ApprovalPolicyScope,
+  ApprovalRequestStatus,
+  PKI_APPROVAL_POLICY_TYPES
+} from "@app/domains/platform/approvals/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { CreateAcmeOrderBodySchema } from "@app/ee/services/pki-acme/pki-acme-schemas";
 import { pkiDiscoveryServiceFactory } from "@app/ee/services/pki-discovery/pki-discovery-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import {
-  ApprovalPolicyScope,
-  ApprovalRequestStatus,
-  PKI_APPROVAL_POLICY_TYPES
-} from "@app/services/approval-policy/approval-policy-enums";
 import { buildPkiApprovalPolicyCap } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { isLiveCertificate, replacesLiveCertificate } from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";

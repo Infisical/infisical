@@ -2,6 +2,8 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyType,
+  CertRequestPolicyOperation,
   TApprovalPolicyService,
   TApprovalPolicyView,
   TApprovalRequestService
@@ -11,7 +13,6 @@ import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { TResourceLimits } from "@app/lib/resource-limits";
 
-import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
 import { parseCertRequestPolicyOperation } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestPolicy, TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
 import { assertPendingCertificateRequestsLimit } from "../certificate-common/certificate-quota-fns";

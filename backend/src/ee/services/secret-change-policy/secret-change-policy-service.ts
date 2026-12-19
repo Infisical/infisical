@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { ProjectVersion } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
+  ApprovalPolicyType,
   assertPolicyTypeSupportsDelegatedApproval,
   SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalConfig
@@ -13,16 +14,14 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
+import { toPolicyApprovers } from "@app/services/approval-policy/approval-policy-fns";
 
 import { SECRET_CHANGE_POLICY_RESOURCE_TYPE } from "../secret-change-request/secret-change-request-events";
 import {
   resolvePolicyForPath,
   secretChangePolicyFnsFactory,
   splitApprovers,
-  toPolicyApprovers,
-  toPolicyEnforcementLevel,
   toSecretChangePolicy
 } from "./secret-change-policy-fns";
 import {
@@ -179,7 +178,7 @@ export const secretChangePolicyServiceFactory = ({
         organizationId: actor.org.id,
         type: ApprovalPolicyType.SecretChange,
         name,
-        enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
+        enforcementLevel,
         bypassForMachineIdentities,
         conditions: [],
         constraints: { allowedSelfApprovals, enforceOnSecretImports },

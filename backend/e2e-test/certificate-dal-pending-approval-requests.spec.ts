@@ -4,7 +4,7 @@ import { Knex } from "knex";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { TableName } from "@app/db/schemas";
-import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { certificateDALFactory } from "@app/services/certificate/certificate-dal";
 
 import { createIsolatedOrgAndProject, createProject } from "./testUtils/fixtures";

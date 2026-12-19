@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { ApproverType } from "@app/domains/platform/approvals/ce/module";
 import {
   actorContext,
   actorOrg,
@@ -9,7 +10,6 @@ import { ChatPostFailure, SlackDirectMessageReadiness } from "@app/domains/platf
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 import { slackIntegration } from "@app/domains/platform/workflow-integrations/ce/testing/workflow-integration-fixture";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { pamAccessRequestServiceFactory } from "./pam-access-request-service";
 

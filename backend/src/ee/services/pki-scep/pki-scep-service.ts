@@ -10,7 +10,11 @@ import {
   ApplicationPermissionSub
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
-import { TApprovalPolicyService, TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
+import {
+  CertRequestPolicyOperation,
+  TApprovalPolicyService,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -26,7 +30,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { getResourceLimits } from "@app/lib/resource-limits";
-import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";

@@ -18,7 +18,12 @@ import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { getAutoApprovalSummary } from "../models/auto-approval-rules";
-import { ApprovalAuditAction, ApprovalPolicyScope, ApprovalPolicyType } from "../models/enums";
+import {
+  ApprovalAuditAction,
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  PKI_APPROVAL_POLICY_TYPES
+} from "../models/enums";
 import type { TApprovalAccessService } from "../services/access/service";
 import type { TAutoApprovalService } from "../services/auto-approval/service";
 import type { TApprovalDecisionService } from "../services/decisions/service";
@@ -41,12 +46,13 @@ export type TApprovalPolicyRouterServices = {
   telemetry: TTelemetryRecorder;
 };
 
-const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
-  ApprovalPolicyType.CertRequest,
-  ApprovalPolicyType.CertRevocation,
-  ApprovalPolicyType.CertDeletion,
-  ApprovalPolicyType.CertCodeSigning
-]);
+const RequestIdParams = z.object({
+  requestId: z.string().uuid()
+});
+
+const GrantIdParams = z.object({
+  grantId: z.string().uuid()
+});
 
 type TAutoApprovalScopeQuery = { scope: ApprovalPolicyScope; scopeId: string };
 type TAutoApprovalOptionsQuery = TAutoApprovalScopeQuery & {
@@ -208,6 +214,33 @@ const registerApprovalPolicyEndpoints = (
     requestAuthModes = [AuthMode.JWT]
   }: TApprovalPolicyEndpointsConfig
 ) => {
+  const recordPkiTelemetry = (req: FastifyRequest, event: PostHogEventTypes, projectId: string) => {
+    if (!PKI_APPROVAL_POLICY_TYPES.includes(policyType)) return;
+    services.telemetry.record(req, {
+      event,
+      organizationId: req.actor.orgId,
+      properties: { policyType, orgId: req.actor.orgId, projectId }
+    });
+  };
+
+  const requestAuditMetadata = <T extends object>(
+    request: {
+      id: string;
+      type: string;
+      requestData: unknown;
+      requesterName: string;
+      requesterEmail: string;
+    },
+    details: T
+  ) => ({
+    policyType: request.type,
+    approvalRequestId: request.id,
+    requesterName: request.requesterName,
+    requesterEmail: request.requesterEmail,
+    ...details,
+    ...getRequestSubjectMetadata(request)
+  });
+
   server.route({
     method: "POST",
     url: "/",
@@ -243,17 +276,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        services.telemetry.record(req, {
-          event: PostHogEventTypes.PkiApprovalPolicyCreated,
-          organizationId: req.actor.orgId,
-          properties: {
-            policyType,
-            orgId: req.actor.orgId,
-            projectId: policy.projectId
-          }
-        });
-      }
+      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyCreated, policy.projectId);
 
       return { policy };
     }
@@ -380,17 +403,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        services.telemetry.record(req, {
-          event: PostHogEventTypes.PkiApprovalPolicyUpdated,
-          organizationId: req.actor.orgId,
-          properties: {
-            policyType,
-            orgId: req.actor.orgId,
-            projectId: policy.projectId
-          }
-        });
-      }
+      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyUpdated, policy.projectId);
 
       return { policy };
     }
@@ -433,17 +446,7 @@ const registerApprovalPolicyEndpoints = (
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        services.telemetry.record(req, {
-          event: PostHogEventTypes.PkiApprovalPolicyDeleted,
-          organizationId: req.actor.orgId,
-          properties: {
-            policyType,
-            orgId: req.actor.orgId,
-            projectId
-          }
-        });
-      }
+      recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalPolicyDeleted, projectId);
 
       return { policyId };
     }
@@ -553,15 +556,10 @@ const registerApprovalPolicyEndpoints = (
             actorId: req.actor.id
           })) ?? {
             type: EventType.APPROVAL_REQUEST_CREATE,
-            metadata: {
-              policyType: request.type,
-              approvalRequestId: request.id,
-              requesterName: request.requesterName,
-              requesterEmail: request.requesterEmail,
+            metadata: requestAuditMetadata(request, {
               justification: req.body.justification || undefined,
-              requestDuration: req.body.requestDuration || "infinite",
-              ...getRequestSubjectMetadata(request)
-            }
+              requestDuration: req.body.requestDuration || "infinite"
+            })
           }
         });
 
@@ -579,29 +577,12 @@ const registerApprovalPolicyEndpoints = (
               actorId: req.actor.id
             })) ?? {
               type: EventType.APPROVAL_REQUEST_AUTO_APPROVE,
-              metadata: {
-                policyType: request.type,
-                approvalRequestId: request.id,
-                requesterName: request.requesterName,
-                requesterEmail: request.requesterEmail,
-                ...autoApprovalSummary,
-                ...getRequestSubjectMetadata(request)
-              }
+              metadata: requestAuditMetadata(request, autoApprovalSummary)
             }
           });
         }
 
-        if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-          services.telemetry.record(req, {
-            event: PostHogEventTypes.PkiApprovalRequestCreated,
-            organizationId: req.actor.orgId,
-            properties: {
-              policyType,
-              orgId: req.actor.orgId,
-              projectId: request.projectId
-            }
-          });
-        }
+        recordPkiTelemetry(req, PostHogEventTypes.PkiApprovalRequestCreated, request.projectId);
 
         return { request };
       }
@@ -617,9 +598,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "getApprovalRequest",
       description: "Get approval request",
-      params: z.object({
-        requestId: z.string().uuid()
-      }),
+      params: RequestIdParams,
       response: {
         200: z.object({
           request: requestResponseSchema
@@ -634,14 +613,9 @@ const registerApprovalPolicyEndpoints = (
         projectId: request.projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_GET,
-          metadata: {
-            policyType: request.type,
-            approvalRequestId: request.id,
-            requesterName: request.requesterName,
-            requesterEmail: request.requesterEmail,
-            status: request.status,
-            ...getRequestSubjectMetadata(request)
-          }
+          metadata: requestAuditMetadata(request, {
+            status: request.status
+          })
         }
       });
 
@@ -658,9 +632,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "approveApprovalRequest",
       description: "Approve approval request",
-      params: z.object({
-        requestId: z.string().uuid()
-      }),
+      params: RequestIdParams,
       body: z.object({
         comment: auditSafeText(z.string(), { allowMultiline: true }).optional()
       }),
@@ -688,14 +660,9 @@ const registerApprovalPolicyEndpoints = (
           comment: req.body.comment
         })) ?? {
           type: EventType.APPROVAL_REQUEST_APPROVE,
-          metadata: {
-            policyType: request.type,
-            approvalRequestId: request.id,
-            requesterName: request.requesterName,
-            requesterEmail: request.requesterEmail,
-            comment: req.body.comment,
-            ...getRequestSubjectMetadata(request)
-          }
+          metadata: requestAuditMetadata(request, {
+            comment: req.body.comment
+          })
         }
       });
 
@@ -720,9 +687,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "breakGlassApprovalRequest",
       description: "Self-approve an approval request, bypassing its policy",
-      params: z.object({
-        requestId: z.string().uuid()
-      }),
+      params: RequestIdParams,
       body: z.object({
         bypassReason: auditSafeText(z.string().min(10).max(500), { allowMultiline: true })
       }),
@@ -751,14 +716,9 @@ const registerApprovalPolicyEndpoints = (
           bypassReason: req.body.bypassReason
         })) ?? {
           type: EventType.APPROVAL_REQUEST_APPROVE,
-          metadata: {
-            policyType: request.type,
-            approvalRequestId: request.id,
-            requesterName: request.requesterName,
-            requesterEmail: request.requesterEmail,
-            comment: req.body.bypassReason,
-            ...getRequestSubjectMetadata(request)
-          }
+          metadata: requestAuditMetadata(request, {
+            comment: req.body.bypassReason
+          })
         }
       });
 
@@ -783,9 +743,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "rejectApprovalRequest",
       description: "Reject approval request",
-      params: z.object({
-        requestId: z.string().uuid()
-      }),
+      params: RequestIdParams,
       body: z.object({
         comment: auditSafeText(z.string(), { allowMultiline: true }).optional()
       }),
@@ -813,14 +771,9 @@ const registerApprovalPolicyEndpoints = (
           comment: req.body.comment
         })) ?? {
           type: EventType.APPROVAL_REQUEST_REJECT,
-          metadata: {
-            policyType: request.type,
-            approvalRequestId: request.id,
-            requesterName: request.requesterName,
-            requesterEmail: request.requesterEmail,
-            comment: req.body.comment,
-            ...getRequestSubjectMetadata(request)
-          }
+          metadata: requestAuditMetadata(request, {
+            comment: req.body.comment
+          })
         }
       });
 
@@ -845,9 +798,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "cancelApprovalRequest",
       description: "Cancel approval request",
-      params: z.object({
-        requestId: z.string().uuid()
-      }),
+      params: RequestIdParams,
       response: {
         200: z.object({
           request: requestResponseSchema
@@ -862,13 +813,7 @@ const registerApprovalPolicyEndpoints = (
         projectId: request.projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_CANCEL,
-          metadata: {
-            policyType: request.type,
-            approvalRequestId: request.id,
-            requesterName: request.requesterName,
-            requesterEmail: request.requesterEmail,
-            ...getRequestSubjectMetadata(request)
-          }
+          metadata: requestAuditMetadata(request, {})
         }
       });
 
@@ -928,9 +873,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "getApprovalGrant",
       description: "Get approval grant",
-      params: z.object({
-        grantId: z.string().uuid()
-      }),
+      params: GrantIdParams,
       response: {
         200: z.object({
           grant: grantResponseSchema
@@ -966,9 +909,7 @@ const registerApprovalPolicyEndpoints = (
     schema: {
       operationId: "revokeApprovalGrant",
       description: "Revoke approval grant",
-      params: z.object({
-        grantId: z.string().uuid()
-      }),
+      params: GrantIdParams,
       body: z.object({
         revocationReason: z.string().optional()
       }),

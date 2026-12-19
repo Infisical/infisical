@@ -8,6 +8,8 @@ import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 import { logger } from "@app/lib/logger";
 
+import { isDelegatedApprovalSupportedPolicyType } from "../../models/delegated-approval-policy";
+import { isApprovalRequestPastExpiry } from "../../models/delegated-approval-request";
 import { DelegatedApprovalDecision, DelegatedApprovalDecisionOutcome } from "../../models/delegated-enums";
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
 import { ApprovalRequestStatus } from "../../models/enums";
@@ -26,8 +28,6 @@ import {
   failDelegatedApprovalRequest,
   getDelegatedApprovalDispatchDetailsBuilder,
   getDelegatedApprovalProvider,
-  isApprovalRequestPastExpiry,
-  isDelegatedApprovalSupportedPolicyType,
   loadDelegatedApprovalContext,
   requireDelegatedApprovalConnection,
   toDelegatedApprovalFailure

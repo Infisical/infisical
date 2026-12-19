@@ -6,17 +6,17 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import type { TStoredAutoApproval } from "@app/domains/platform/approvals/ce/module";
-import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus,
   ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";

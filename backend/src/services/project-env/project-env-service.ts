@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, TApprovalPolicyService } from "@app/domains/platform/approvals/ce/module";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -11,7 +11,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ResourceLimit, resourceLimitsForPlan, TResourceLimits } from "@app/lib/resource-limits";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";

@@ -13,6 +13,7 @@ import type { TProjectPermissionService } from "@app/domains/platform/projects/c
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthScopesOf } from "@app/lib/auth/principal";
+import { logger } from "@app/lib/logger";
 
 import { ApprovalPolicy } from "../../models/approval-policy";
 import { ApprovalRequest } from "../../models/approval-request";
@@ -32,7 +33,8 @@ import {
   TApprovalReads,
   TApprovalRequestView,
   TApprovalsStores,
-  TApprovalType
+  TApprovalType,
+  TReportApprovedActionFailure
 } from "../dependencies";
 import type { TApprovalNotificationService } from "../notifications/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
@@ -311,6 +313,29 @@ export class ApprovalContext {
       approvers: args.approvers ?? [],
       type: this.type(args.request.type)
     });
+  }
+
+  // Nothing waits on it, so it logs instead of throwing.
+  async notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void> {
+    try {
+      const stored = await this.deps.stores.approvalRequestStore.findById(request.id);
+      if (!stored) return;
+      await this.notify({
+        event: ApprovalNotificationEvent.ApprovedActionFailed,
+        request: stored.toJSON(),
+        approvers: stored.allApprovers(),
+        failureReason
+      });
+    } catch (err) {
+      logger.error(
+        err,
+        `Failed to notify that an approved action failed [requestId=${request.id}] [type=${request.type}]`
+      );
+    }
+  }
+
+  reportFailureOf(request: { id: string; type: string }): TReportApprovedActionFailure {
+    return (failureReason) => this.notifyApprovedActionFailed(request, failureReason);
   }
 
   async listUserNames(userIds: string[]): Promise<Map<string, string>> {

@@ -4,7 +4,6 @@ import { ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE } from "@app/db/schemas/models";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import {
-  ApprovalAuditAction,
   ApprovalPolicyScope,
   ApproverType,
   TApprovalPolicyView,
@@ -15,7 +14,6 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import {
@@ -33,6 +31,7 @@ import {
   isCertificateActionRequestUndecidable,
   TCertificateActionPolicyType
 } from "./certificate-action-policy-fns";
+import { buildPkiReviewTelemetryEvent } from "./pki-decision-notification";
 
 export type TApplicationApproverChecksDep = TPkiApprovingPeopleDeps & {
   orgDAL: Pick<TOrgDALFactory, "primaryNode">;
@@ -292,14 +291,7 @@ export const applicationApproverChecksFactory = (
       );
     },
 
-    buildTelemetryEvent: async ({ action, request, decision }) =>
-      action === ApprovalAuditAction.RequestReviewed
-        ? {
-            event: PostHogEventTypes.PkiApprovalRequestReviewed,
-            organizationId: request.organizationId,
-            properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
-          }
-        : null,
+    buildTelemetryEvent: buildPkiReviewTelemetryEvent,
 
     beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
     assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL })

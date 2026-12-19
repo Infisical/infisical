@@ -1,9 +1,9 @@
 import { TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { CertificateDeletionStatus } from "@app/services/certificate/certificate-types";
 
 import { spyOnAuditLogs } from "../../testUtils/audit-logs";

@@ -21,7 +21,7 @@ export const certDeletionApprovalResourceFactory = ({
 
   buildNotification: buildCertificateActionNotification(ApprovalPolicyType.CertDeletion),
 
-  postApprovalRoutine: async (request) => {
-    await certificateService.deleteApprovedCertificate(request);
+  postApprovalRoutine: async (request, _actor, _reads, reportFailure) => {
+    await certificateService.deleteApprovedCertificate(request, reportFailure);
   }
 });

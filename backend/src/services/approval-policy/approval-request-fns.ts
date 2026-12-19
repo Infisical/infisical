@@ -1,10 +1,10 @@
 import { TApprovalRequests } from "@app/db/schemas";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 
-import { ApprovalPolicyType, ApproverType } from "./approval-policy-enums";
 import { ApprovalPolicyStep, TApprovalRequestSubjectMetadata } from "./approval-policy-types";
 import { TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {

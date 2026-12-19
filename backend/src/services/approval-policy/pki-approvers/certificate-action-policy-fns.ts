@@ -1,12 +1,16 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { ApprovalPolicyScope, ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  PKI_APPROVAL_POLICY_TYPES,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { PKI_APPROVAL_POLICY_TYPES } from "../approval-policy-enums";
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import { TApprovingPeople } from "./application-approver-checks";
 

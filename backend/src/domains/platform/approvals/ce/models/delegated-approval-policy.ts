@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+
 import { DelegatedApprovalPolicyType } from "./delegated-enums";
+import { ApprovalPolicyType, EnforcementLevel } from "./enums";
 
 export type TDelegatedApprovalPolicyRecord = {
   id: string;
@@ -69,3 +72,58 @@ export class DelegatedApprovalPolicy {
     };
   }
 }
+
+export type TDelegatedApprovalSupportedPolicyType = ApprovalPolicyType.SecretAccess;
+
+const DELEGATED_APPROVAL_SUPPORTED_POLICY_TYPES = [ApprovalPolicyType.SecretAccess] as const;
+
+export const isDelegatedApprovalSupportedPolicyType = (
+  policyType: string
+): policyType is TDelegatedApprovalSupportedPolicyType =>
+  (DELEGATED_APPROVAL_SUPPORTED_POLICY_TYPES as readonly string[]).includes(policyType);
+
+export const assertDelegatedApprovalPolicyConstraints = ({
+  enforcementLevel,
+  approvers,
+  bypassers,
+  allowedSelfApprovals
+}: {
+  enforcementLevel: string;
+  approvers?: unknown[];
+  bypassers?: unknown[];
+  allowedSelfApprovals: boolean;
+}) => {
+  if (approvers?.length) {
+    throw new RuleViolationError({
+      message:
+        "Policies handled by a delegated approval system cannot have approvers, since the delegated approval system reviews their requests. Remove the approvers."
+    });
+  }
+  if (enforcementLevel === EnforcementLevel.Soft) {
+    throw new RuleViolationError({
+      message:
+        "Policies handled by a delegated approval system cannot use soft enforcement, since break glass is not available for them. Set enforcementLevel to 'hard'."
+    });
+  }
+  if (bypassers?.length) {
+    throw new RuleViolationError({
+      message:
+        "Policies handled by a delegated approval system cannot have bypassers, since break glass is not available for them."
+    });
+  }
+  if (allowedSelfApprovals) {
+    throw new RuleViolationError({
+      message:
+        "Policies handled by a delegated approval system cannot allow self approvals. Set allowedSelfApprovals to false."
+    });
+  }
+};
+
+export const assertPolicyTypeSupportsDelegatedApproval = (policyType: string) => {
+  if (!isDelegatedApprovalSupportedPolicyType(policyType)) {
+    throw new RuleViolationError({
+      message:
+        "Only secret access policies can be handled by a delegated approval system. Remove delegatedApproval from the request."
+    });
+  }
+};

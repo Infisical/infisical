@@ -45,7 +45,7 @@ Access Control emits `PrivilegeGrantsDeletedEvent` in the delete's transaction, 
 type whose `canAccess` answers from grants must confirm the resource behind the grant still exists (secret access
 checks the privilege by `grantId`). `postApprovalRoutine` runs after commit for the approval
 that completes a request and must never throw; see the root `AGENTS.md` Approvals section for reporting a failed
-approved action through `notifyApprovedActionFailed`.
+approved action through the `reportFailure` callback the hook receives.
 
 An approval prepares its grant only when its pre-read predicts it completes the request. If another approval lands
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once; keep that retry, or

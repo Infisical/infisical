@@ -2,12 +2,12 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { ApprovalPoliciesSchema, TableName, TUsers } from "@app/db/schemas";
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { selectAllTableCols, sqlNestRelationships, withTransaction } from "@app/lib/knex";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 
 export type TSecretChangePolicyDALFactory = ReturnType<typeof secretChangePolicyDALFactory>;
 
@@ -140,7 +140,7 @@ export const secretChangePolicyDALFactory = (db: TDbClient) => {
             key: "bypasserUserId",
             label: "bypassers" as const,
             mapper: ({ bypasserUserId: id, bypasserUsername }) => ({
-              type: BypasserType.User as const,
+              type: ApproverType.User as const,
               id,
               username: bypasserUsername
             })
@@ -148,7 +148,7 @@ export const secretChangePolicyDALFactory = (db: TDbClient) => {
           {
             key: "bypasserGroupId",
             label: "bypassers" as const,
-            mapper: ({ bypasserGroupId: id }) => ({ type: BypasserType.Group as const, id })
+            mapper: ({ bypasserGroupId: id }) => ({ type: ApproverType.Group as const, id })
           },
           {
             key: "approverUserId",

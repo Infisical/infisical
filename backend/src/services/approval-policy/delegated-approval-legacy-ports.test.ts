@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ApprovalPolicyType } from "./approval-policy-enums";
 import { buildDelegatedApprovalLegacyPorts } from "./delegated-approval-legacy-ports";
 
 const buildPorts = () => {

@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PolicyManagementAction } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalNotificationEvent, PolicyManagementAction } from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionCodeSigningActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
-import { ApprovalNotificationEvent } from "../approval-policy-enums";
 import { codeSigningApprovalResourceFactory } from "./code-signing-policy-factory";
 
 vi.mock("@app/lib/config/env", () => ({

@@ -3,19 +3,18 @@ import { describe, expect, test, vi } from "vitest";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
+import {
+  ApprovalPolicyType,
+  ApproverType as PolicyApproverType,
+  EnforcementLevel
+} from "@app/domains/platform/approvals/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError } from "@app/lib/errors";
-import { EnforcementLevel } from "@app/lib/types";
-import {
-  ApprovalPolicyType,
-  ApproverType as PolicyApproverType,
-  EnforcementLevel as PolicyEnforcementLevel
-} from "@app/services/approval-policy/approval-policy-enums";
 
 import { secretAccessApprovalPolicyServiceFactory } from "./access-approval-policy-service";
-import { ApproverType, BypasserType } from "./access-approval-policy-types";
+import { ApproverType } from "./access-approval-policy-types";
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
 
@@ -50,7 +49,7 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
   const createScopePolicy = vi.fn().mockResolvedValue({
     id: POLICY_ID,
     name: "Prod access",
-    enforcementLevel: PolicyEnforcementLevel.Hard,
+    enforcementLevel: EnforcementLevel.Hard,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT
   });
@@ -146,8 +145,8 @@ describe("secretAccessApprovalPolicyService.createAccessApprovalPolicy", () => {
         { type: ApproverType.Group, id: "group-1", sequence: 2 }
       ],
       bypassers: [
-        { type: BypasserType.User, id: "user-2" },
-        { type: BypasserType.Group, id: "group-1" }
+        { type: ApproverType.User, id: "user-2" },
+        { type: ApproverType.Group, id: "group-1" }
       ],
       requestExpirationTime: "1h"
     } as never);
@@ -157,7 +156,7 @@ describe("secretAccessApprovalPolicyService.createAccessApprovalPolicy", () => {
       organizationId: ORG_ID,
       type: ApprovalPolicyType.SecretAccess,
       name: "Prod access",
-      enforcementLevel: PolicyEnforcementLevel.Soft,
+      enforcementLevel: EnforcementLevel.Soft,
       bypassForMachineIdentities: false,
       scopeType: null,
       scopeId: null,

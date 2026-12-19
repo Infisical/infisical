@@ -1,20 +1,16 @@
 import {
-  ApprovalAuditAction,
   ApprovalNotificationEvent,
   isApprovalDecisionEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestStatus,
   CertRequestPolicyOperation,
-  TApprovalLifecycleService,
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
-import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { attributeChangeToApprovalRequester } from "@app/services/certificate-common/certificate-change-attribution";
@@ -31,18 +27,21 @@ import { TCertificateRenewalServiceFactory } from "@app/services/certificate-v3/
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
-import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
 import {
   buildCertificateApprovalPlanGate,
   buildPkiApprovalPolicyCap
 } from "../pki-approvers/certificate-action-policy-fns";
-import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
+import {
+  buildPkiActionFailedNotification,
+  buildPkiDecisionNotification,
+  buildPkiReviewRequestedNotification,
+  buildPkiReviewTelemetryEvent
+} from "../pki-approvers/pki-decision-notification";
 import {
   getRenewedCertificateId,
   getRenewedCertificateNameOfRequest,
@@ -56,7 +55,6 @@ import {
 } from "./cert-request-policy-types";
 
 type TCertRequestApprovalResourceDep = {
-  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   certificateApprovalService: TCertificateApprovalService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "findById" | "transitionFromPending">;
@@ -74,7 +72,6 @@ type TCertRequestApprovalResourceDep = {
 };
 
 export const certRequestApprovalResourceFactory = ({
-  approvalLifecycleService,
   auditLogService,
   certificateApprovalService,
   certificateRequestDAL,
@@ -165,14 +162,11 @@ export const certRequestApprovalResourceFactory = ({
     if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
       const action = isRenewal ? "renewal" : "issuance";
       const certificate = certificateName ? ` of the certificate '${certificateName}'` : "";
-      return {
-        inApp: {
-          type: NotificationType.APPROVED_ACTION_FAILED,
-          title: isRenewal ? "Certificate Renewal Failed" : "Certificate Issuance Failed",
-          body: `The approved ${action}${certificate} didn't complete. Reason: ${failureReason}`,
-          link: buildCertManagerApprovalUrl(request)
-        }
-      };
+      return buildPkiActionFailedNotification({
+        request,
+        title: isRenewal ? "Certificate Renewal Failed" : "Certificate Issuance Failed",
+        body: `The approved ${action}${certificate} didn't complete. Reason: ${failureReason}`
+      });
     }
 
     if (isApprovalDecisionEvent(event)) {
@@ -192,9 +186,6 @@ export const certRequestApprovalResourceFactory = ({
 
     if (event !== ApprovalNotificationEvent.Requested) return null;
 
-    const cfg = getConfig();
-    const approvalUrl = buildCertManagerApprovalUrl(request);
-    const title = isRenewal ? "Certificate Renewal Approval Request" : "Certificate Approval Request";
     let body = `You have a new approval request for ${request.type} from ${request.requesterName}.`;
     if (isRenewal) {
       body = certificateName
@@ -202,40 +193,17 @@ export const certRequestApprovalResourceFactory = ({
         : `${request.requesterName} asked to renew a certificate.`;
     }
 
-    return {
-      inApp: {
-        type: NotificationType.APPROVAL_REQUIRED,
-        title: "Approval Required",
-        body,
-        link: approvalUrl
-      },
-      email: cfg.SITE_URL
-        ? {
-            subjectLine: title,
-            template: SmtpTemplates.PkiApprovalRequestNeedsReview,
-            substitutions: {
-              requesterName: request.requesterName,
-              requesterEmail: request.requesterEmail || undefined,
-              title,
-              requestType: isRenewal ? "certificate renewal request" : "certificate request",
-              justification: request.justification || undefined,
-              approvalUrl
-            }
-          }
-        : undefined
-    };
+    return buildPkiReviewRequestedNotification({
+      request,
+      body,
+      title: isRenewal ? "Certificate Renewal Approval Request" : "Certificate Approval Request",
+      requestType: isRenewal ? "certificate renewal request" : "certificate request"
+    });
   },
 
-  buildTelemetryEvent: async ({ action, request, decision }) =>
-    action === ApprovalAuditAction.RequestReviewed
-      ? {
-          event: PostHogEventTypes.PkiApprovalRequestReviewed,
-          organizationId: request.organizationId,
-          properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
-        }
-      : null,
+  buildTelemetryEvent: buildPkiReviewTelemetryEvent,
 
-  postApprovalRoutine: async (request, _actor, reads) => {
+  postApprovalRoutine: async (request, _actor, reads, reportFailure) => {
     const requestData = request.requestData.requestData as TCertRequestRequestData;
     const {
       certificateRequestId: certReqId,
@@ -291,8 +259,7 @@ export const certRequestApprovalResourceFactory = ({
       });
       // External CAs are only reached from a background job, and internal-CA signing is Infisical's own, so a
       // failure here never names a CA.
-      await approvalLifecycleService.notifyApprovedActionFailed(
-        { id: request.id, type: request.type },
+      await reportFailure(
         describeCaOperationFailure({
           action: renewedCertificateId ? "Renewing the certificate" : "Issuing the certificate",
           stage: CaOperationFailureStage.Infisical,

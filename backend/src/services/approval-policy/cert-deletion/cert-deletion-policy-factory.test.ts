@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApproverType
-} from "../approval-policy-enums";
+} from "@app/domains/platform/approvals/ce/module";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+
 import { certDeletionApprovalResourceFactory } from "./cert-deletion-policy-factory";
 
 const NO_READS = {} as never;
@@ -271,8 +271,10 @@ describe("certDeletionApprovalResourceFactory.postApprovalRoutine", () => {
     const { deps, resource } = setup();
     const request = { id: "approval-1" } as never;
 
-    await resource.postApprovalRoutine!(request, undefined, NO_READS);
+    const reportFailure = vi.fn();
 
-    expect(deps.certificateService.deleteApprovedCertificate).toHaveBeenCalledWith(request);
+    await resource.postApprovalRoutine!(request, undefined, NO_READS, reportFailure);
+
+    expect(deps.certificateService.deleteApprovedCertificate).toHaveBeenCalledWith(request, reportFailure);
   });
 });

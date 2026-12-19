@@ -8,7 +8,10 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import {
+  ApprovalPolicyType,
+  ApproverType as PolicyApproverType,
   DelegatedApprovalPolicyType,
+  EnforcementLevel,
   SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalConfig,
   TStoredAutoApproval
@@ -24,14 +27,8 @@ import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { conditionsMatcher } from "@app/lib/casl";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { EnforcementLevel } from "@app/lib/types";
-import {
-  ApprovalPolicyType,
-  ApproverType as PolicyApproverType,
-  EnforcementLevel as PolicyEnforcementLevel
-} from "@app/services/approval-policy/approval-policy-enums";
 
-import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
+import { ApproverType } from "../access-approval-policy/access-approval-policy-types";
 import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import { toSecretChangePolicy } from "./secret-change-policy-fns";
 import { secretChangePolicyServiceFactory } from "./secret-change-policy-service";
@@ -339,7 +336,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     const { service } = buildService();
 
     await expect(
-      create(service, { bypassers: [{ type: BypasserType.User, username: "ghost@example.com" }] })
+      create(service, { bypassers: [{ type: ApproverType.User, username: "ghost@example.com" }] })
     ).rejects.toThrow("Invalid bypasser user: ghost@example.com");
   });
 
@@ -374,7 +371,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       ]
     });
 
-    await expect(create(service, { bypassers: [{ type: BypasserType.User, id: "u-3" }] })).rejects.toThrow(
+    await expect(create(service, { bypassers: [{ type: ApproverType.User, id: "u-3" }] })).rejects.toThrow(
       "Some users are not members of the project: u-3"
     );
     expect(deps.secretChangePolicyDAL.transaction).not.toHaveBeenCalled();
@@ -399,8 +396,8 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
         { type: ApproverType.Group, id: "g-1" }
       ],
       bypassers: [
-        { type: BypasserType.User, id: "u-3" },
-        { type: BypasserType.Group, id: "g-2" }
+        { type: ApproverType.User, id: "u-3" },
+        { type: ApproverType.Group, id: "g-2" }
       ]
     });
 
@@ -410,7 +407,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       organizationId: ORG_ID,
       type: ApprovalPolicyType.SecretChange,
       name: "dev-policy",
-      enforcementLevel: PolicyEnforcementLevel.Hard,
+      enforcementLevel: EnforcementLevel.Hard,
       bypassForMachineIdentities: false,
       conditions: [],
       constraints: { allowedSelfApprovals: true, enforceOnSecretImports: false },
@@ -463,7 +460,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
   test("returns the policy re-read inside the transaction in the legacy shape", async () => {
     const row = buildRow({
       environments: [toPolicyEnv(ENV_DEV), toPolicyEnv(ENV_PROD)],
-      bypassers: [{ type: BypasserType.Group, id: "g-2" }]
+      bypassers: [{ type: ApproverType.Group, id: "g-2" }]
     });
     const { service, deps } = buildService({ rows: [row] });
 
@@ -487,7 +484,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       environments: [toPolicyEnv(ENV_DEV), toPolicyEnv(ENV_PROD)],
       environment: toPolicyEnv(ENV_DEV),
       approvers: [{ type: ApproverType.User, id: "user-1", username: "alice@example.com" }],
-      bypassers: [{ type: BypasserType.Group, id: "g-2" }],
+      bypassers: [{ type: ApproverType.Group, id: "g-2" }],
       userApprovers: [{ userId: "user-1" }],
       autoApproval: { inputs: [], rules: [] }
     });
@@ -677,7 +674,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
         { type: ApproverType.User, id: "user-2", username: "bob@example.com" },
         { type: ApproverType.Group, id: "g-1" }
       ],
-      bypassers: [{ type: BypasserType.User, id: "u-3", username: "carol@example.com" }],
+      bypassers: [{ type: ApproverType.User, id: "u-3", username: "carol@example.com" }],
       userApprovers: [{ userId: "user-1" }, { userId: "user-2" }, { userId: "user-9" }]
     });
     const { service, deps } = buildService({
@@ -703,12 +700,12 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
         { type: ApproverType.User, username: "bob@example.com" },
         { type: ApproverType.Group, id: "g-1" }
       ],
-      bypassers: [{ type: BypasserType.User, id: "u-3" }]
+      bypassers: [{ type: ApproverType.User, id: "u-3" }]
     });
 
     expect(deps.policies.changePolicy).toHaveBeenCalledWith("policy-1", {
       name: "renamed",
-      enforcementLevel: PolicyEnforcementLevel.Soft,
+      enforcementLevel: EnforcementLevel.Soft,
       bypassForMachineIdentities: true,
       constraints: { allowedSelfApprovals: false },
       steps: [

@@ -3,13 +3,13 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TemporaryPermissionMode } from "@app/db/schemas";
+import { ApproverType, EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { isGlobSubsetOfGlob, literalPrefix } from "@app/lib/casl/glob-subset";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 
-import { ApproverType, EnforcementLevel } from "../approval-policy-enums";
 import {
   SecretAccessPolicyConstraintsSchema,
   SecretAccessPolicyRequestDataSchema

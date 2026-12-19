@@ -1,6 +1,12 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestGrantStatus,
+  ApprovalRequestStatus
+} from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionActions,
@@ -16,12 +22,6 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { QueueJobs, QueueName } from "@app/queue";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestGrantStatus,
-  ApprovalRequestStatus
-} from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired, toApprovalActorContext } from "@app/services/approval-policy/approval-policy-fns";
 import {
   getSecretAccessAllowedSelfApprovals,

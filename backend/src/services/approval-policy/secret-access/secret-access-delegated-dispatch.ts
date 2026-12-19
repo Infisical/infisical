@@ -1,9 +1,11 @@
 import { UnrecoverableError } from "bullmq";
 
-import { TDelegatedApprovalDispatchDetailsBuilder } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  TDelegatedApprovalDispatchDetailsBuilder
+} from "@app/domains/platform/approvals/ce/module";
 import { verifyRequestedPermissions } from "@app/ee/services/access-approval-request/access-approval-request-fns";
 import { BadRequestError } from "@app/lib/errors";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { getSecretAccessRequestData } from "./secret-access-policy-fns";
 

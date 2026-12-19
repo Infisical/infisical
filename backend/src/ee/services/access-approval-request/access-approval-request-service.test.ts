@@ -4,7 +4,13 @@ import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
-import { DelegatedApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalPolicyType,
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestStatus,
+  ApproverType,
+  DelegatedApprovalRequestStatus
+} from "@app/domains/platform/approvals/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -14,12 +20,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  ApprovalPolicyType,
-  ApprovalRequestApprovalDecision,
-  ApprovalRequestStatus,
-  ApproverType
-} from "@app/services/approval-policy/approval-policy-enums";
 
 import { externallyReviewedAccessRequestMessage } from "./access-approval-request-constants";
 import { SecretAccessRequestEvent } from "./access-approval-request-events";

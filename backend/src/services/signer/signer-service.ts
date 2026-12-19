@@ -26,6 +26,8 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
   TApprovalGrantService,
   TApprovalLifecycleService,
   TApprovalPolicyService,
@@ -65,7 +67,6 @@ import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-con
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { ApprovalPolicyScope, ApprovalPolicyType } from "../approval-policy/approval-policy-enums";
 import {
   CODE_SIGNING_SCOPE_FIELD_LABELS,
   CodeSigningScopeField

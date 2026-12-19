@@ -2,12 +2,11 @@ import { vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { AlertPermissionAction } from "@app/domains/platform/alerting/ce/module";
-import { ApproverType } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { SecretAccessRequestEvent } from "@app/ee/services/access-approval-request/access-approval-request-events";
 import { SecretChangeRequestEvent } from "@app/ee/services/secret-change-request/secret-change-request-events";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   secretAccessPolicyAlertProviderFactory,
