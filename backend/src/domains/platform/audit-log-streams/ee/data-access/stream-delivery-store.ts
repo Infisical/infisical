@@ -3,32 +3,22 @@ import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray, groupBy } from "@app/lib/fn";
 
-import {
-  StreamDelivery,
-  StreamDeliveryOutcome,
-  StreamDeliveryStatus,
-  TStreamDeliveryPayload
-} from "../models/stream-delivery";
+import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
+import { StreamDelivery, StreamDeliveryOutcome, StreamDeliveryStatus } from "../models/stream-delivery";
 import { TNewStreamDelivery, TOverdueStream, TStreamDeliveryStore } from "../services/dependencies";
 
 const INSERT_CHUNK_SIZE = 1_000;
 const STALE_SWEEP_STATEMENT_TIMEOUT_MS = 30_000;
 const ORPHAN_PRUNE_STATEMENT_TIMEOUT_MS = 30_000;
 
-const DUE = [StreamDeliveryStatus.Pending, StreamDeliveryStatus.Retry];
-
 const toModel = (row: TAuditLogStreamOutbox) =>
   StreamDelivery.restore({
     id: String(row.id),
     streamId: row.streamId,
     orgId: row.orgId,
-    payload: row.payload as TStreamDeliveryPayload,
-    status: row.status as StreamDeliveryStatus,
+    payload: row.payload as TStreamEventPayload,
     attempts: row.attempts
   });
-
-const byDueOrder = (a: TAuditLogStreamOutbox, b: TAuditLogStreamOutbox) =>
-  a.nextRetryAt.getTime() - b.nextRetryAt.getTime() || a.id - b.id;
 
 const idsOf = (deliveries: StreamDelivery[]) => deliveries.map((delivery) => delivery.id);
 
@@ -55,33 +45,31 @@ export class StreamDeliveryStore implements TStreamDeliveryStore {
     }
   }
 
-  // One statement, so the row locks last only as long as the UPDATE.
   async claimBatch(streamId: string, limit: number): Promise<StreamDelivery[]> {
     try {
       const writer = this.connection.writer();
+      const locked = await writer(TableName.AuditLogStreamOutbox)
+        .where({ streamId })
+        .whereIn("status", StreamDelivery.DUE_STATUSES)
+        .andWhere("nextRetryAt", "<=", writer.fn.now())
+        .orderBy([
+          { column: "nextRetryAt", order: "asc" },
+          { column: "id", order: "asc" }
+        ])
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .select<{ id: number }[]>("id");
+      if (locked.length === 0) return [];
+
       const claimed = (await writer(TableName.AuditLogStreamOutbox)
-        .whereIn("id", (qb) => {
-          void qb
-            .select("id")
-            .from(TableName.AuditLogStreamOutbox)
-            .where({ streamId })
-            .whereIn("status", DUE)
-            .andWhere("nextRetryAt", "<=", writer.fn.now())
-            .orderBy([
-              { column: "nextRetryAt", order: "asc" },
-              { column: "id", order: "asc" }
-            ])
-            .limit(limit)
-            .forUpdate()
-            .skipLocked();
-        })
+        .whereIn(
+          "id",
+          locked.map((row) => row.id)
+        )
         .update({ status: StreamDeliveryStatus.Processing, lockedAt: writer.fn.now() })
         .returning("*")) as TAuditLogStreamOutbox[];
-
-      return claimed
-        .map((row) => ({ ...row, id: Number(row.id) }))
-        .sort(byDueOrder)
-        .map(toModel);
+      return claimed.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "ClaimStreamDeliveryBatch" });
     }
@@ -146,7 +134,7 @@ export class StreamDeliveryStore implements TStreamDeliveryStore {
             .select(reader.raw("1"))
             .from(`${TableName.AuditLogStreamOutbox} as o`)
             .whereRaw('o."streamId" = s.id')
-            .whereIn("o.status", DUE)
+            .whereIn("o.status", StreamDelivery.DUE_STATUSES)
             .andWhere("o.nextRetryAt", "<=", reader.fn.now());
         })
         .select<TOverdueStream[]>("s.id as streamId", "s.orgId as orgId", "s.provider as provider");

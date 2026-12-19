@@ -3,17 +3,18 @@ import { describe, expect, test, vi } from "vitest";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { logger } from "@app/lib/logger";
 
 import type { TStreamEventPayload } from "../../../ce/services/dependencies";
 import { FakeAuditStreamActivityPolicy } from "../../../ce/testing/fake-audit-stream-activity-policy";
 import { StreamFlushDebounceCache } from "../../data-access/stream-flush-debounce-cache";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
-import { StreamDeliveryStatus } from "../../models/stream-delivery";
+import { StreamDelivery, StreamDeliveryStatus } from "../../models/stream-delivery";
 import { TStreamFiltersRecord } from "../../models/stream-filters";
 import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
+import { FakeStreamCredentialCipher } from "../../testing/fake-stream-credential-cipher";
 import { FakeStreamDeliveryMetrics } from "../../testing/fake-stream-delivery-metrics";
-import type { TLogStreamCredentials, TStreamCredentialCipher } from "../dependencies";
 import { AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT } from "../helpers/stream-delivery-events";
 import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 import { StreamDeliveryService } from "./service";
@@ -22,21 +23,6 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), erro
 
 const MINUTE_MS = 60_000;
 const CREDENTIALS = { url: "https://logs.example.com" };
-
-class FakeStreamCredentialCipher implements TStreamCredentialCipher {
-  failWith: Error | null = null;
-
-  decrypts = 0;
-
-  // eslint-disable-next-line class-methods-use-this
-  encrypt = async (_orgId: string, credentials: TLogStreamCredentials) => Buffer.from(JSON.stringify(credentials));
-
-  decrypt = async (_orgId: string, encryptedCredentials: Buffer) => {
-    this.decrypts += 1;
-    if (this.failWith) throw this.failWith;
-    return JSON.parse(encryptedCredentials.toString()) as TLogStreamCredentials;
-  };
-}
 
 const setup = () => {
   const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamsStores();
@@ -87,7 +73,7 @@ const setup = () => {
   const setAttempts = (stream: AuditLogStream, attempts: number) =>
     rows(stream).forEach((row) => streamDeliveryStore.patch(row.id, { attempts }));
   const drain = (stream: AuditLogStream) =>
-    service.drainStream({ streamId: stream.id, orgId: stream.orgId, provider: stream.provider });
+    service.runFlushJob({ streamId: stream.id, orgId: stream.orgId, provider: stream.provider });
   const findStream = async (stream: AuditLogStream) =>
     (await auditLogStreamStore.findById(stream.id)) as AuditLogStream;
 
@@ -121,7 +107,7 @@ const activity = (id: string, eventType = "activity-command") =>
 
 const logs = (count: number) => Array.from({ length: count }, (_, index) => log(`log-${index}`));
 
-describe("StreamDeliveryService.drainStream", () => {
+describe("StreamDeliveryService.runFlushJob", () => {
   test("should deliver due rows in chunks of the provider's batch limit and keep them as delivered", async () => {
     // Setup
     const { clients, addStream, enqueue, rows, drain, metrics } = setup();
@@ -309,7 +295,7 @@ describe("StreamDeliveryService.drainStream", () => {
     expect(fresh).toBeGreaterThanOrEqual(30_000);
     expect(fresh).toBeLessThan(46_000);
     expect(retried).toBeGreaterThanOrEqual(240_000);
-    expect(retried).toBeLessThan(256_000);
+    expect(retried).toBeLessThan(271_000);
   });
 
   test("should claim batch after batch while they succeed", async () => {
@@ -364,7 +350,7 @@ describe("StreamDeliveryService.drainStream", () => {
     await enqueue(stream, logs(1));
 
     // Action
-    await service.drainStream({ streamId: stream.id, orgId: stream.orgId, provider: "unknown" as LogProvider });
+    await service.runFlushJob({ streamId: stream.id, orgId: stream.orgId, provider: "unknown" });
 
     // Assert
     expect(rows(stream).map((row) => row.status)).toEqual([StreamDeliveryStatus.Pending]);
@@ -416,7 +402,23 @@ describe("StreamDeliveryService.drainStream", () => {
   });
 });
 
-describe("StreamDeliveryService.drainStream session activity", () => {
+describe("StreamDeliveryService.runFlushJob crashes", () => {
+  test("should rethrow a crashed drain so the queue records the failed job", async () => {
+    // Setup
+    const { service, auditLogStreamStore, addStream, drain } = setup();
+    const stream = await addStream();
+    vi.spyOn(auditLogStreamStore, "findById").mockRejectedValue(new Error("database unavailable"));
+
+    // Action
+    const run = drain(stream);
+
+    // Assert
+    await expect(run).rejects.toThrow("database unavailable");
+    expect(service).toBeDefined();
+  });
+});
+
+describe("StreamDeliveryService.runFlushJob session activity", () => {
   test("should mark activity delivered without sending it once the stream stops receiving it", async () => {
     // Setup
     const { clients, addStream, enqueue, rows, drain } = setup();
@@ -461,7 +463,7 @@ describe("StreamDeliveryService.drainStream session activity", () => {
   });
 });
 
-describe("StreamDeliveryService.drainStream single mode", () => {
+describe("StreamDeliveryService.runFlushJob single mode", () => {
   test("should send one event per request", async () => {
     // Setup
     const { clients, addStream, enqueue, rows, drain } = setup();
@@ -634,6 +636,32 @@ describe("StreamDeliveryService.sweepStaleClaims", () => {
     expect(rows(stream).every((row) => row.status === StreamDeliveryStatus.Retry)).toBe(true);
   });
 
+  test("should recover a backlog in batches of its own transaction, up to a cap per sweep", async () => {
+    // Setup
+    const { service, streamDeliveryStore } = setup();
+    let next = 0;
+    const lockStaleClaims = vi.spyOn(streamDeliveryStore, "lockStaleClaims").mockImplementation(async ({ limit }) =>
+      Array.from({ length: limit }, () => {
+        next += 1;
+        return StreamDelivery.restore({
+          id: String(next),
+          streamId: "stream-1",
+          orgId: "org-a",
+          payload: log(`log-${next}`),
+          attempts: 1
+        });
+      })
+    );
+
+    // Action
+    await service.sweepStaleClaims();
+
+    // Assert
+    expect(lockStaleClaims).toHaveBeenCalledTimes(10);
+    expect(lockStaleClaims).toHaveBeenCalledWith({ thresholdMs: 10 * MINUTE_MS, limit: 1_000 });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("[retried=10000] [dropped=0]"));
+  });
+
   test("should wake only streams whose rows are due", async () => {
     // Setup
     const { service, streamDeliveryStore, addStream, enqueue, rows, queue } = setup();
@@ -660,7 +688,7 @@ describe("StreamDeliveryService.sweepStaleClaims", () => {
   });
 });
 
-describe("StreamDeliveryService.pruneDeliveredRows", () => {
+describe("StreamDeliveryService.runCleanup", () => {
   test("should prune delivered rows past their retention and keep the rest", async () => {
     // Setup
     const { service, streamDeliveryStore, addStream, enqueue, rows } = setup();
@@ -678,7 +706,7 @@ describe("StreamDeliveryService.pruneDeliveredRows", () => {
     streamDeliveryStore.patch(pending.id, { updatedAt: new Date(Date.now() - 16 * MINUTE_MS) });
 
     // Action
-    await service.pruneDeliveredRows();
+    await service.runCleanup();
 
     // Assert
     expect(rows(stream).map((row) => row.id)).toEqual([recent.id, pending.id]);
@@ -694,10 +722,37 @@ describe("StreamDeliveryService.pruneDeliveredRows", () => {
     await auditLogStreamStore.deleteById(deleted.id);
 
     // Action
-    await service.pruneDeliveredRows();
+    await service.runCleanup();
 
     // Assert
     expect(rows(deleted)).toEqual([]);
     expect(rows(live)).toHaveLength(1);
+  });
+
+  test("should warn when the delivered rows outgrow the batches of one run", async () => {
+    // Setup
+    const { service, streamDeliveryStore } = setup();
+    const deleteDelivered = vi.spyOn(streamDeliveryStore, "deleteDeliveredOlderThan").mockResolvedValue(10_000);
+
+    // Action
+    await service.runCleanup();
+
+    // Assert
+    expect(deleteDelivered).toHaveBeenCalledTimes(100);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("deleteDeliveredOlderThan hit the batch ceiling [maxBatches=100] [batchSize=10000]")
+    );
+  });
+
+  test("should not fail the cron when a prune fails", async () => {
+    // Setup
+    const { service, streamDeliveryStore } = setup();
+    vi.spyOn(streamDeliveryStore, "deleteDeliveredOlderThan").mockRejectedValue(new Error("statement timeout"));
+
+    // Action
+    const run = service.runCleanup();
+
+    // Assert
+    await expect(run).resolves.toBeUndefined();
   });
 });

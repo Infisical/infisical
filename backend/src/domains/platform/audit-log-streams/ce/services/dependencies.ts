@@ -1,5 +1,9 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
+import type { TStreamEventPayload } from "../models/stream-event-payload";
+
+export type { TStreamEventPayload } from "../models/stream-event-payload";
+
 // One way an audit log's eventMetadata can match. Keys are code constants of the product that builds the scope,
 // never request input: the stores inline them in SQL.
 export type TMetadataMatcher =
@@ -28,9 +32,6 @@ export type TAuditLogFilterResolver = {
   resolve(input: { orgId: string; projectId?: string; value: string }): Promise<TMetadataScope>;
 };
 
-// What a stream delivers: an audit log row, or an event a product sends straight to streams.
-export type TStreamEventPayload = Record<string, unknown> & { id: string; createdAt: Date | string };
-
 export type TSessionActivityOption = { includeOutput: boolean };
 
 // PAM session activity in streams. Audit decides when a change touches session activity; the policy decides who may
@@ -44,12 +45,15 @@ export type TAuditStreamActivityPolicy = {
   prepareForDelivery(payload: TStreamEventPayload, option: TSessionActivityOption | null): TStreamEventPayload | null;
 };
 
-export type TStreamActivityTarget = { streamId: string; orgId: string; includeOutput: boolean };
+// provider is what the stream's flush job needs, so a producer hands it back with each row.
+export type TStreamActivityTarget = { streamId: string; orgId: string; provider: string; includeOutput: boolean };
+
+export type TStreamEventRow = { streamId: string; orgId: string; provider: string; payload: TStreamEventPayload };
 
 // For producers that send events straight to streams (PAM session activity).
 export type TStreamEventService = {
   // The org's streams that receive session activity, read from the primary so a stream just turned on is seen.
   listActivityTargets(orgId: string): Promise<TStreamActivityTarget[]>;
   // Queues each payload for its stream. Idempotent on (stream, payload id).
-  enqueueStreamEvents(rows: { streamId: string; orgId: string; payload: TStreamEventPayload }[]): Promise<void>;
+  enqueueStreamEvents(rows: TStreamEventRow[]): Promise<void>;
 };

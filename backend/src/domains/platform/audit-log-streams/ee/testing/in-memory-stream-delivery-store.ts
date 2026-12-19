@@ -1,9 +1,5 @@
-import {
-  StreamDelivery,
-  StreamDeliveryOutcome,
-  StreamDeliveryStatus,
-  TStreamDeliveryPayload
-} from "../models/stream-delivery";
+import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
+import { StreamDelivery, StreamDeliveryOutcome, StreamDeliveryStatus } from "../models/stream-delivery";
 import {
   TAuditLogStreamStore,
   TNewStreamDelivery,
@@ -16,7 +12,7 @@ export type TInMemoryStreamDeliveryRow = {
   streamId: string;
   orgId: string;
   auditLogId: string;
-  payload: TStreamDeliveryPayload;
+  payload: TStreamEventPayload;
   status: StreamDeliveryStatus;
   attempts: number;
   nextRetryAt: Date;
@@ -24,9 +20,8 @@ export type TInMemoryStreamDeliveryRow = {
   updatedAt: Date;
 };
 
-const DUE = [StreamDeliveryStatus.Pending, StreamDeliveryStatus.Retry];
-
-const isDue = (row: TInMemoryStreamDeliveryRow) => DUE.includes(row.status) && row.nextRetryAt.getTime() <= Date.now();
+const isDue = (row: TInMemoryStreamDeliveryRow) =>
+  StreamDelivery.DUE_STATUSES.includes(row.status) && row.nextRetryAt.getTime() <= Date.now();
 
 const toModel = (row: TInMemoryStreamDeliveryRow) =>
   StreamDelivery.restore({
@@ -34,7 +29,6 @@ const toModel = (row: TInMemoryStreamDeliveryRow) =>
     streamId: row.streamId,
     orgId: row.orgId,
     payload: structuredClone(row.payload),
-    status: row.status,
     attempts: row.attempts
   });
 
@@ -49,14 +43,16 @@ export class InMemoryStreamDeliveryStore implements TStreamDeliveryStore {
 
   async insertMany(deliveries: TNewStreamDelivery[]): Promise<void> {
     const now = new Date();
+    const held = new Set(this.rows.map((row) => `${row.streamId}:${row.auditLogId}`));
     for (const { streamId, orgId, payload } of deliveries) {
-      if (!this.rows.some((row) => row.streamId === streamId && row.auditLogId === payload.id)) {
+      if (!held.has(`${streamId}:${payload.id}`)) {
+        held.add(`${streamId}:${payload.id}`);
         this.rows.push({
           id: String(this.nextId),
           streamId,
           orgId,
           auditLogId: payload.id,
-          payload: JSON.parse(JSON.stringify(payload)) as TStreamDeliveryPayload,
+          payload: JSON.parse(JSON.stringify(payload)) as TStreamEventPayload,
           status: StreamDeliveryStatus.Pending,
           attempts: 0,
           nextRetryAt: now,
