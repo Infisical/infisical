@@ -181,6 +181,7 @@ import {
   TruncatedLabel,
   useStableHandlers
 } from "./secrets/overview-cells";
+import { ParentFolderRow } from "./secrets/parent-row";
 import { PendingApprovalsBadge } from "./secrets/pending-approvals-badge";
 import { usePlanGateHost } from "./secrets/plan-gates";
 import { ProjectUpgradeState } from "./secrets/project-upgrade";
@@ -3208,6 +3209,7 @@ const OverviewPageContent = () => {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
+                          <ParentFolderRow path={path} colSpan={colSpan} />
                           {loading &&
                             Array.from({ length: 8 }, (_, index) => (
                               <TableRow key={`skeleton-${index + 1}`}>
