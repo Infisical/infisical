@@ -53,7 +53,7 @@ export class ProjectResourcePermission<TSet extends AbilityTuple> extends Permis
     project?: Project | null;
   }): ProjectResourcePermission<T> {
     const held = RuleSet.merge(grants.active().map((grant) => asRules(roles.rulesFor(grant))));
-    const rules = isProjectAdmin ? held.then(RuleSet.of(asRules(roles.projectAdminRules()))) : held;
+    const rules = isProjectAdmin ? held.followedBy(RuleSet.of(asRules(roles.projectAdminRules()))) : held;
     return new ProjectResourcePermission<T>(rules, grants, false, isProjectAdmin, project);
   }
 
