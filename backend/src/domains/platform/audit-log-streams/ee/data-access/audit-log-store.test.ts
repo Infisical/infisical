@@ -8,6 +8,7 @@ describeAuditLogStoreContract("InMemoryAuditLogStore", async () => {
   return {
     store,
     orgId: randomUUID(),
+    projectId: randomUUID(),
     storedIds: async (orgId) => store.rows.filter((row) => row.orgId === orgId).map((row) => row.id)
   };
 });
