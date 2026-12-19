@@ -1,4 +1,5 @@
 import type { TAuditLogs } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import type { TStoreLocks } from "@app/domains/lib/transactions";
 
@@ -108,3 +109,52 @@ export type TAuditLogStreamsStores = {
 };
 
 export type TLogStreamProviderClients = Record<LogProvider, TLogStreamProviderClient>;
+
+// What the AI audit log filter reads from other domains, passed in by domains.ts.
+
+export type TAuditLogAiFilterIdentityMatch = { identity: { id: string; name: string } };
+
+// Org Management's identityOrgMembershipService. Refuses an actor who may not read identities with a
+// PermissionDeniedError, and an identity outside the org with an EntityNotFoundError.
+export type TOrgIdentitySearch = {
+  listMemberships(input: {
+    actor: TActorContext;
+    identityName: string;
+    limit: number;
+  }): Promise<{ docs: TAuditLogAiFilterIdentityMatch[] }>;
+  getMembership(input: { actor: TActorContext; identityId: string }): Promise<TAuditLogAiFilterIdentityMatch>;
+};
+
+// Project Management's identityProjectMembershipService, with the same refusals for the project.
+export type TProjectIdentitySearch = {
+  listMemberships(input: {
+    actor: TActorContext;
+    projectId: string;
+    identityName: string;
+    limit: number;
+  }): Promise<{ docs: TAuditLogAiFilterIdentityMatch[] }>;
+  getMembership(input: {
+    actor: TActorContext;
+    projectId: string;
+    identityId: string;
+  }): Promise<TAuditLogAiFilterIdentityMatch>;
+};
+
+export type TAuditLogAiFilterUserMatch = {
+  id: string;
+  email: string | null;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+};
+
+// Org Management's userMemberSearchService. No permission check.
+export type TOrgUserSearch = {
+  searchUserMembers(input: { orgId: string; search: string; limit: number }): Promise<TAuditLogAiFilterUserMatch[]>;
+  findUserMember(input: { orgId: string; userId: string }): Promise<TAuditLogAiFilterUserMatch | null>;
+};
+
+// Secrets' secretsEnvironmentService: each project's live environments. No access check.
+export type TProjectEnvironments = {
+  findLiveEnvironments(projectIds: string[]): Promise<Map<string, { slug: string; name: string }[]>>;
+};
