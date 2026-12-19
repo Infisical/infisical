@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { PamSessionActivityEventType, type TPamSessionActivitySession } from "@app/domains/domains";
 import { FakeStreamEventService } from "@app/domains/platform/audit-log-streams/ce/testing/fake-stream-event-service";
 import { NotFoundError } from "@app/lib/errors";
 import { QueueJobs, QueueName } from "@app/queue";
 
-import { TPamSessionActivitySession } from "./pam-session-activity-fns";
 import { pamSessionActivityServiceFactory } from "./pam-session-activity-service";
-import { PamSessionActivityEventType } from "./pam-session-activity-types";
 
 const mockConfig = { AUDIT_LOG_STREAMS_ENABLED: true, DISABLE_AUDIT_LOG_GENERATION: false };
 

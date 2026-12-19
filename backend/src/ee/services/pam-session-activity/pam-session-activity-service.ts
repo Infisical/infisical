@@ -1,3 +1,8 @@
+import {
+  PamSessionActivityEvent,
+  PamSessionActivitySkipReason,
+  type TPamSessionActivityEventRecord
+} from "@app/domains/domains";
 import type { TStreamActivityTarget, TStreamEventService } from "@app/domains/platform/audit-log-streams/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { NotFoundError } from "@app/lib/errors";
@@ -8,12 +13,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TPamSessionChunkServiceFactory } from "../pam-session-recording/pam-recording-chunk-service";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { PamAccountType } from "../pam/pam-enums";
-import {
-  buildPamSessionActivityEvents,
-  buildPamSessionActivitySkippedEvent,
-  toPamSessionActivityStreamEvent
-} from "./pam-session-activity-fns";
-import { PamSessionActivitySkipReason, TPamSessionActivityEvent } from "./pam-session-activity-types";
 
 // Each job holds a whole chunk in memory while it decrypts and parses it.
 const EXPORT_WORKER_CONCURRENCY = 2;
@@ -42,7 +41,7 @@ export const pamSessionActivityServiceFactory = ({
   pamSessionDAL,
   pamSessionChunkService
 }: TPamSessionActivityServiceFactoryDep) => {
-  const toRow = ({ streamId, orgId, provider }: TStreamActivityTarget, payload: TPamSessionActivityEvent) => ({
+  const toRow = ({ streamId, orgId, provider }: TStreamActivityTarget, payload: TPamSessionActivityEventRecord) => ({
     streamId,
     orgId,
     provider,
@@ -89,18 +88,18 @@ export const pamSessionActivityServiceFactory = ({
     const activity =
       "tooLarge" in chunk
         ? [
-            buildPamSessionActivitySkippedEvent({
+            PamSessionActivityEvent.skipped({
               session,
               orgId,
               chunkIndex,
               reason: PamSessionActivitySkipReason.ChunkTooLarge
             })
           ]
-        : buildPamSessionActivityEvents({ session, orgId, chunkIndex, events: chunk.events });
+        : PamSessionActivityEvent.fromRecording({ session, orgId, chunkIndex, events: chunk.events });
 
     const rows = streams.flatMap((stream) =>
       activity.flatMap((event) => {
-        const payload = toPamSessionActivityStreamEvent(event, stream.includeOutput);
+        const payload = event.forStream(stream.includeOutput)?.toJSON();
         return payload ? [toRow(stream, payload)] : [];
       })
     );
@@ -117,12 +116,12 @@ export const pamSessionActivityServiceFactory = ({
     const session = streams.length > 0 ? await pamSessionDAL.findById(sessionId) : null;
     if (!session) return;
 
-    const skipped = buildPamSessionActivitySkippedEvent({
+    const skipped = PamSessionActivityEvent.skipped({
       session,
       orgId,
       chunkIndex,
       reason: PamSessionActivitySkipReason.ExportFailed
-    });
+    }).toJSON();
     await streamEventService.enqueueStreamEvents(streams.map((stream) => toRow(stream, skipped)));
   };
 

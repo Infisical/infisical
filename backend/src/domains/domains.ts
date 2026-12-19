@@ -302,6 +302,14 @@ export type {
   TAuditLogStreamRouterDeps
 } from "./platform/audit-log-streams/ee/module";
 
+// PAM's session activity event, for the export job that builds it from recording chunks.
+export {
+  PamSessionActivityEvent,
+  PamSessionActivityEventType,
+  PamSessionActivitySkipReason
+} from "./pam/pam/ee/module";
+export type { TPamSessionActivityEventRecord, TPamSessionActivitySession } from "./pam/pam/ee/module";
+
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
   // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
