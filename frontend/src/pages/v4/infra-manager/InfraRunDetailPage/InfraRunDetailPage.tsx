@@ -66,6 +66,8 @@ import {
   RunStatusBadge
 } from "../resources/shared";
 
+import styles from "../resources/run-log.module.css";
+
 const route = v4Path(
   "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
 );
@@ -83,6 +85,13 @@ const attributeLine = ({
   if (after === null) return `- ${key} = ${show(before)}${note}`;
   return `~ ${key} = ${show(before)} -> ${show(after)}${note}`;
 };
+
+// The engine pads its error with blank lines and repeats the address the block's header already shows.
+const applyErrorLines = (error: string) =>
+  error
+    .split("\n")
+    .filter((line) => line.trim() && !/^\s*with .+,\s*$/.test(line))
+    .join("\n");
 
 const APPLY_STATUS_DISPLAY: Record<
   InfraApplyStatus,
@@ -133,11 +142,7 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
               <Stack gap={12}>
                 {change.reason && <Meta>Why: {change.reason}</Meta>}
                 {result?.error && (
-                  <Alert tone="bad" title="This change failed to apply">
-                    <Meta mono className="whitespace-pre-wrap">
-                      {result.error}
-                    </Meta>
-                  </Alert>
+                  <p className={styles.changeError}>{applyErrorLines(result.error)}</p>
                 )}
                 <CodeBlock
                   label={change.provider}

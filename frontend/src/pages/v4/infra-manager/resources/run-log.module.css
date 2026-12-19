@@ -38,3 +38,14 @@
 .muted {
   color: var(--cipher-muted);
 }
+.changeError {
+  margin: 0;
+  font-family: var(--cipher-type-mono-font-family);
+  font-size: var(--cipher-type-mono-font-size);
+  line-height: var(--cipher-type-mono-line-height);
+  font-weight: var(--cipher-type-mono-font-weight);
+  letter-spacing: var(--cipher-type-mono-letter-spacing);
+  color: var(--cipher-bad);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
