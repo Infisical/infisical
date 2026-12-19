@@ -5,6 +5,7 @@ import {
   type BreadcrumbCrumb,
   type BreadcrumbSwitcher
 } from "@infisical/cipher/ui/breadcrumb";
+import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -140,25 +141,46 @@ const useActivityLines = (orgId: string, projectId: string, runs: TRun[]) => {
   }, [first, second, third, runs, now]);
 };
 
-// Below a chosen prefix, a line shows only the rest of its path; the breadcrumb already names the prefix.
-const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
-  const rest = (line: TActivityLine) => line.runPath.slice(prefix.length).join(" / ");
-  return {
-    id: "path",
-    header: "Scope",
-    width: 280,
-    text: (line) => rest(line) || "No scope",
-    render: (line) => {
-      if (rest(line))
-        return (
-          <Meta mono truncate>
-            {rest(line)}
-          </Meta>
-        );
-      return line.runPath.length ? null : <Text muted>No scope</Text>;
-    }
-  };
-};
+// Below a chosen prefix, a line shows only the rest of its scope; the breadcrumb already names the prefix. Each
+// segment narrows to itself, like the breadcrumb does.
+const pathColumn = (
+  prefix: string[],
+  onNarrow: (path: string[]) => void
+): DataTableColumn<TActivityLine> => ({
+  id: "path",
+  header: "Scope",
+  width: 280,
+  text: (line) => line.runPath.slice(prefix.length).join(" / ") || "No scope",
+  render: (line) => {
+    const rest = line.runPath.slice(prefix.length);
+    if (!rest.length) return line.runPath.length ? null : <Text muted>No scope</Text>;
+    return (
+      <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0 }}>
+        {rest.map((segment, index) => (
+          <Inline
+            key={`${index}-${segment}`}
+            gap={4}
+            align="center"
+            wrap={false}
+            style={{ minWidth: 0 }}
+          >
+            {index > 0 && <Meta mono>/</Meta>}
+            <Button
+              variant="link"
+              underline="hover"
+              title={`Show only ${[...prefix, ...rest.slice(0, index + 1)].join(" / ")}`}
+              onClick={() => onNarrow([...prefix, ...rest.slice(0, index + 1)])}
+            >
+              <Meta mono truncate>
+                {segment}
+              </Meta>
+            </Button>
+          </Inline>
+        ))}
+      </Inline>
+    );
+  }
+});
 
 const livePresets = (): DateRangePreset[] => {
   const now = new Date();
@@ -288,7 +310,7 @@ export const AgentActivity = ({
         columns={
           // A column of one repeated value says nothing the breadcrumb doesn't.
           new Set(visible.map((line) => line.runPath.slice(path.length).join("/"))).size > 1
-            ? [pathColumn(path), ...logColumns()]
+            ? [pathColumn(path, setPath), ...logColumns()]
             : logColumns()
         }
         empty={
