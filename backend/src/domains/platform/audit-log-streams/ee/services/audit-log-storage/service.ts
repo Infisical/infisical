@@ -6,18 +6,16 @@ import { NotificationType, type TInAppNotificationService } from "@app/domains/p
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import {
   OrgPermissionAuditLogsActions,
-  OrgPermissionSubjects,
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { AuditLogVolume } from "../../models/audit-log-volume";
-import type { TAuditLogStore, TAuditLogStores, TAuditLogVolumeAlertCache } from "../dependencies";
+import type { TAuditLogReader, TAuditLogStore, TAuditLogStores, TAuditLogVolumeAlertCache } from "../dependencies";
+import { assertOrgAuditLogPermission } from "../helpers/audit-log-access";
 
 export type TAuditLogStorageConfig = {
-  // CLICKHOUSE_AUDIT_LOG_ENABLED with ClickHouse configured: audit logs are stored there, not in Postgres.
-  isClickHouseAuditLogEnabled: boolean;
   isCloud: boolean;
   // DISABLE_AUDIT_LOG_GENERATION.
   isAuditLogGenerationDisabled: boolean;
@@ -53,6 +51,8 @@ const pause = (ms: number) =>
 
 export class AuditLogStorageService implements TAuditLogStorageService {
   constructor(
+    // The backend audit logs are read from, chosen once for every service of the module.
+    private readonly reader: Pick<TAuditLogReader, "backend">,
     private readonly auditLogStore: TAuditLogStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogStores>,
     private readonly volumeAlertCache: TAuditLogVolumeAlertCache,
@@ -65,12 +65,11 @@ export class AuditLogStorageService implements TAuditLogStorageService {
   ) {}
 
   async getPostgresStorageStatus(actor: TActorContext): Promise<TAuditLogPostgresStorageStatus> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
+    await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
 
     const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await this.instanceConfigService.getOverridableEnv();
     return {
-      clickHouseConfigured: this.config.isClickHouseAuditLogEnabled,
+      clickHouseConfigured: this.storesInClickHouse,
       auditLogGenerationDisabled: this.config.isAuditLogGenerationDisabled,
       auditLogStorageDisabled: Boolean(DISABLE_POSTGRES_AUDIT_LOG_STORAGE),
       auditLogRowCount: await this.approximateRowCount()
@@ -106,7 +105,7 @@ export class AuditLogStorageService implements TAuditLogStorageService {
   async checkVolumeMigrationAlert(): Promise<void> {
     const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await this.instanceConfigService.getOverridableEnv();
     if (
-      this.config.isClickHouseAuditLogEnabled ||
+      this.storesInClickHouse ||
       this.config.isCloud ||
       this.config.isAuditLogGenerationDisabled ||
       DISABLE_POSTGRES_AUDIT_LOG_STORAGE
@@ -166,7 +165,11 @@ export class AuditLogStorageService implements TAuditLogStorageService {
     logger.info(`checkPostgresAuditLogVolumeMigrationAlert: alert sent to super admins (rowCount=${volume.rowCount})`);
   }
 
-  // From the primary, as the status page always read it. A failure reads as 0, so neither the status page nor the
+  private get storesInClickHouse(): boolean {
+    return this.reader.backend === "clickhouse";
+  }
+
+  // From the primary. A failure reads as 0, so neither the status page nor the
   // daily alert fails over a statistic.
   private async approximateRowCount(): Promise<number> {
     try {

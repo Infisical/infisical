@@ -5,9 +5,8 @@ import { DatabaseError } from "@app/lib/errors";
 
 import type { TAuditLogSettingsLocks } from "../services/dependencies";
 
-// Frozen key and hash (pgAdvisoryLockHashText, as PgSqlLock.AuditLogSettingsUpdate in @app/keystore/keystore): pods of
-// the previous release take this lock during a deploy, so a change would let an old and a new pod interleave their
-// delete and insert of one scope's settings.
+// Pods of the previous release take this lock during a deploy, so a change to its key or hash would let an old and a
+// new pod interleave their delete and insert of one scope's settings.
 export const AUDIT_LOG_SETTINGS_LOCK_IDS = {
   settingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
 };

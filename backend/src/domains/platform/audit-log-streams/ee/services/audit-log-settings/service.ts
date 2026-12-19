@@ -1,16 +1,14 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import type { TTransactionRunner } from "@app/domains/lib/transactions";
-import { PlanFeature, type TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionAuditLogsActions,
-  OrgPermissionSubjects,
   type TOrganizationsService,
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionAuditLogsActions,
-  ProjectPermissionSub,
   type TProjectPermissionService,
   type TProjectsService
 } from "@app/domains/platform/projects/ce/module";
@@ -25,6 +23,11 @@ import type {
   TAuditLogSettingsStore,
   TAuditLogSettingsStores
 } from "../dependencies";
+import {
+  assertOrgAuditLogPermission,
+  assertPlanIncludesAuditLogs,
+  assertProjectAuditLogPermission
+} from "../helpers/audit-log-access";
 
 export type TAuditLogSettingsView = { eventClasses: TEventClassSetting[]; shouldUseNewPrivilegeSystem: boolean };
 
@@ -111,8 +114,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
   }
 
   async getOrgSettings(actor: TActorContext): Promise<TAuditLogSettingsView> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
+    await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
     const overrides = await this.auditLogSettingsStore.findOverrides({ orgId: actor.org.id, projectId: null });
     return toView(overrides, actor.org);
   }
@@ -124,9 +126,8 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     actor: TActorContext;
     eventClasses: TEventClassSetting[];
   }): Promise<TAuditLogSettingsView> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionAuditLogsActions.Edit, subject: OrgPermissionSubjects.AuditLogs });
-    await this.assertPlanAllowsAuditLogs(actor.org.id);
+    await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Edit);
+    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, PLAN_REFUSAL);
     const overrides = EventClassOverrides.fromUpdate(eventClasses);
     overrides.assertAllowedFor(actor.org);
     await this.replaceSettings({ orgId: actor.org.id, projectId: null }, overrides);
@@ -140,8 +141,12 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     actor: TActorContext;
     projectId: string;
   }): Promise<TAuditLogSettingsView> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionAuditLogsActions.Read, subject: ProjectPermissionSub.AuditLogs });
+    await assertProjectAuditLogPermission(
+      this.projectPermissionService,
+      actor,
+      projectId,
+      ProjectPermissionAuditLogsActions.Read
+    );
     await this.findProjectOrThrow(projectId);
     const overrides = await this.auditLogSettingsStore.findOverrides({ orgId: actor.org.id, projectId });
     return toView(overrides, actor.org);
@@ -156,19 +161,18 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     projectId: string;
     eventClasses: TEventClassSetting[];
   }): Promise<TAuditLogSettingsView> {
-    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
+    await assertProjectAuditLogPermission(
+      this.projectPermissionService,
+      actor,
+      projectId,
+      ProjectPermissionAuditLogsActions.Edit
+    );
     const project = await this.findProjectOrThrow(projectId);
-    await this.assertPlanAllowsAuditLogs(actor.org.id);
+    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, PLAN_REFUSAL);
     const overrides = EventClassOverrides.fromUpdate(eventClasses);
     overrides.assertAllowedFor(actor.org);
     await this.replaceSettings({ orgId: actor.org.id, projectId: project.id }, overrides);
     return toView(overrides, actor.org);
-  }
-
-  private async assertPlanAllowsAuditLogs(orgId: string): Promise<void> {
-    const plan = await this.licenseService.getPlan(orgId);
-    plan.assert(PlanFeature.AuditLogs, PLAN_REFUSAL);
   }
 
   private async findProjectOrThrow(projectId: string) {

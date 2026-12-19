@@ -365,7 +365,8 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
       params.excludeEventTypes = filter.excludedEventTypes;
     }
 
-    // An unsafe key is dropped from the filter rather than refused, so such a request answers as it always has.
+    // An unsafe key can't go into the SQL. It is dropped from the filter rather than refused because the API accepts
+    // any metadata key.
     let metaIdx = 0;
     Object.entries(filter.eventMetadata ?? {}).forEach(([key, value]) => {
       if (!SAFE_KEY_RE.test(key)) {

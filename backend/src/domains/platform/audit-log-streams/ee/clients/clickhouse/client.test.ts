@@ -105,7 +105,7 @@ describe("ClickHouseClient.find", () => {
     expect(params.excludeEventTypes).toEqual([EventType.GET_SECRETS]);
   });
 
-  test("should map a row as the legacy read did, without a project name", async () => {
+  test("should map a row with its fields parsed and no project name", async () => {
     // Setup
     const { client } = createHarness([
       {
@@ -188,7 +188,7 @@ describe("ClickHouseClient.countMatches", () => {
     expect(count).toBe(10_001);
   });
 
-  test("should answer a timeout with the legacy refusal", async () => {
+  test("should answer a timeout with a refusal that asks for more filters", async () => {
     // Setup
     const { client, query } = createHarness();
     query.mockRejectedValueOnce(new Error("Timeout exceeded: elapsed 10.1 seconds"));

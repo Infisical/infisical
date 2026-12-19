@@ -30,7 +30,7 @@ const clickHouseReader = () => {
 };
 
 describe("AuditLogAnalyticsService", () => {
-  test("should count from Postgres and refuse org-wide counts without ClickHouse", async () => {
+  test("should count from Postgres and refuse org-wide counts when ClickHouse is not configured", async () => {
     // Setup
     const postgres = new InMemoryAuditLogStore();
     const countByAuthMethod = vi.spyOn(postgres, "countProjectEventsByAuthMethod");
@@ -48,6 +48,21 @@ describe("AuditLogAnalyticsService", () => {
 
   test("should count everything from ClickHouse when it stores the logs", async () => {
     // Setup
+    const clickHouse = clickHouseReader();
+    const service = new AuditLogAnalyticsService(clickHouse.reader, clickHouse.reader, new FakeProjectsService());
+
+    // Action
+    await service.countProjectEventsByDateAndActor(query);
+    const orgCounts = await service.countOrgEventsByDate(query);
+
+    // Assert
+    expect(service.supportsOrgWideCounts()).toBe(true);
+    expect(clickHouse.countProjectEventsByDateAndActor).toHaveBeenCalledWith(query);
+    expect(orgCounts).toEqual([{ date: "2026-12-01", count: 3 }]);
+  });
+
+  test("should count projects from Postgres and the org from ClickHouse when ClickHouse is configured but does not store the logs", async () => {
+    // Setup
     const postgres = new InMemoryAuditLogStore();
     const countByDateAndActor = vi.spyOn(postgres, "countProjectEventsByDateAndActor");
     const clickHouse = clickHouseReader();
@@ -59,8 +74,8 @@ describe("AuditLogAnalyticsService", () => {
 
     // Assert
     expect(service.supportsOrgWideCounts()).toBe(true);
-    expect(countByDateAndActor).not.toHaveBeenCalled();
-    expect(clickHouse.countProjectEventsByDateAndActor).toHaveBeenCalledWith(query);
+    expect(countByDateAndActor).toHaveBeenCalledWith(query);
+    expect(clickHouse.countProjectEventsByDateAndActor).not.toHaveBeenCalled();
     expect(orgCounts).toEqual([{ date: "2026-12-01", count: 3 }]);
   });
 

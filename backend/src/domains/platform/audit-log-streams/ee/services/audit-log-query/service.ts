@@ -5,10 +5,9 @@ import {
   getAuditLogEventClass,
   UserAgentType
 } from "@app/domains/platform/audit-log/ce/module";
-import { PlanFeature, type TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionAuditLogsActions,
-  OrgPermissionSubjects,
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
@@ -18,6 +17,7 @@ import type { TAuditLogFilterResolver, TMetadataScope, TProjectAuditLogView } fr
 import { AuditLogFilter } from "../../models/audit-log-filter";
 import { AuditLogMatchCount, type TAuditLogMatchCountRecord } from "../../models/audit-log-match-count";
 import type { TAuditLogRead, TAuditLogReader } from "../dependencies";
+import { assertOrgAuditLogPermission, assertPlanIncludesAuditLogs } from "../helpers/audit-log-access";
 import { findAuditLogs } from "../helpers/find-audit-logs";
 
 export type TAuditLogReadFilter = {
@@ -126,12 +126,10 @@ export class AuditLogQueryService implements TAuditLogQueryService {
       const viewScope = await view.resolveScope({ actor, projectId });
       if (viewScope) scopes.push(viewScope);
     } else {
-      const permission = await this.orgPermissionService.getOrgPermission({ actor });
-      permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
+      await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
     }
 
-    const plan = await this.licenseService.getPlan(actor.org.id);
-    plan.assert(PlanFeature.AuditLogs, planRefusal);
+    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, planRefusal);
 
     const auditLogFilter = AuditLogFilter.create({
       orgId: actor.org.id,
@@ -162,7 +160,7 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     return { filter: auditLogFilter, scopes };
   }
 
-  // A project that doesn't exist gets the standard view, whose permission check refuses it as it always has.
+  // A project that doesn't exist gets the standard view, whose permission check refuses it.
   private async projectViewOf(projectId: string): Promise<TProjectAuditLogView> {
     const project = await this.projectsService.findProject(projectId);
     return (project && this.projectViews.get(project.type)) || this.standardProjectView;
