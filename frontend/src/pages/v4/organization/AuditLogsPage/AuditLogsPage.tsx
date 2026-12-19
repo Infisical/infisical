@@ -838,7 +838,7 @@ const LogsTable = ({
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}
       persistentStatus={
-        actorId && rows.length > 0
+        rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
           : undefined
       }
@@ -885,18 +885,9 @@ const LogsTable = ({
         <>
           {filterBar}
           <Stack gap={12}>
-            <Inline gap={16} align="center" justify="between">
-              <Heading level={2} size="subsection">
-                Audit log, {active.title}
-              </Heading>
-              {!error && !onUpgrade && (
-                <Meta mono={false}>
-                  {isPending
-                    ? "Loading events"
-                    : `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`}
-                </Meta>
-              )}
-            </Inline>
+            <Heading level={2} size="subsection">
+              Audit log, {active.title}
+            </Heading>
             {table}
           </Stack>
         </>
