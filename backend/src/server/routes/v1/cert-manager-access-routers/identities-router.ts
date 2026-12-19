@@ -30,8 +30,8 @@ export const registerCertManagerAccessIdentitiesRouter = async (
     schema: {
       operationId: "listCertManagerIdentities",
       querystring: z.object({
-        offset: z.coerce.number().min(0).default(0).optional(),
-        limit: z.coerce.number().min(1).max(1000).default(20).optional(),
+        offset: z.coerce.number().min(0).default(0),
+        limit: z.coerce.number().min(1).max(1000).default(20),
         identityName: z.string().trim().optional(),
         roles: z
           .string()
@@ -76,8 +76,8 @@ export const registerCertManagerAccessIdentitiesRouter = async (
     schema: {
       operationId: "listAvailableCertManagerIdentities",
       querystring: z.object({
-        offset: z.coerce.number().min(0).default(0).optional(),
-        limit: z.coerce.number().min(1).max(1000).default(20).optional(),
+        offset: z.coerce.number().min(0).default(0),
+        limit: z.coerce.number().min(1).max(1000).default(20),
         identityName: z.string().trim().optional()
       }),
       response: {
