@@ -1,11 +1,13 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
+import { IacCloudCredential } from "../models/iac-cloud-credential";
 import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind } from "../models/iac-run";
 import { IacVcsConnection, TIacVcsEvent } from "../models/iac-vcs-connection";
+import { TIacCloudCredentialService } from "../services/cloud-credential/service";
 import { TIacExecutorScope } from "../services/dependencies";
-import { TIacExecutorService, TIacJobSpec } from "../services/executor/service";
+import { TIacExecutorService, TIacJobSpec, TIacJobVariable } from "../services/executor/service";
 import { TIacProjectSettingsService } from "../services/project-settings/service";
 import { TIacRunService } from "../services/run/service";
 import { TIacStackService } from "../services/stack/service";
@@ -39,6 +41,25 @@ export type TIacIntegrations = {
     postPlanComments: boolean;
   }): Promise<IacVcsConnection>;
   disconnectRepository(input: { actor: TActorContext; projectId: string }): Promise<IacVcsConnection>;
+  // Checks the actor may use the connections and that each one's role can be assumed, then saves.
+  // The names an audit log shows beside a credential's IDs. A name is null when what it names is gone.
+  cloudCredentialNames(credential: {
+    projectId: string;
+    stackId: string | null;
+    appConnectionId: string;
+    planAppConnectionId: string | null;
+  }): Promise<{ stackName: string | null; appConnectionName: string | null; planAppConnectionName: string | null }>;
+  saveCloudCredential(input: {
+    actor: TActorContext;
+    projectId: string;
+    stackId: string | null;
+    appConnectionId: string;
+    planAppConnectionId: string | null;
+    region: string;
+    sessionDurationSeconds: number;
+  }): Promise<IacCloudCredential>;
+  // The job's variables, and with them the short-lived cloud credentials its stack runs with.
+  getJobVariables(token: string): Promise<TIacJobVariable[]>;
   receiveGitHubWebhook(input: {
     signature: string | undefined;
     rawBody: Buffer;
@@ -58,6 +79,7 @@ export type TIacRouterServices = {
   iacRunService: TIacRunService;
   iacStateService: TIacStateService;
   iacVcsConnectionService: TIacVcsConnectionService;
+  iacCloudCredentialService: TIacCloudCredentialService;
   iacExecutorService: TIacExecutorService;
   iacIntegrations: TIacIntegrations;
   auditLogRecorderService: TAuditLogRecorderService;

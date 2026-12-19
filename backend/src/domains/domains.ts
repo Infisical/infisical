@@ -210,17 +210,22 @@ export type {
 
 export {
   IAC_JOB_TOKEN_HEADER,
+  IacCloudProvider,
   IacRun,
   IacRunKind,
   IacRunStatus,
   IacRunTrigger,
+  IacVariableCategory,
   IacVcsConnection,
   registerIacExecutorRouter,
   registerIacRouter,
   registerIacWebhookRouter
 } from "./iac/iac-management/ee/module";
 export type {
+  TIacCloudCredentialService,
   TIacExecutorService,
+  TIacJobCloudCredential,
+  TIacJobVariable,
   TIacIntegrations,
   TIacRouterServices,
   TIacRunService,

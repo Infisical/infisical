@@ -1,6 +1,12 @@
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
-import type { TInfraManagerActions, TInfraProject } from "@app/hooks/api/infraManager";
+import type {
+  TInfraAwsCredentialActions,
+  TInfraAwsCredentials,
+  TInfraManagerActions,
+  TInfraProject,
+  TInfraScope
+} from "@app/hooks/api/infraManager";
 
 import type { V4QueryResult } from "../contract";
 
@@ -22,6 +28,9 @@ export type InfraManagerAdapter = {
     app: AppConnection,
     projectId: string
   ) => V4QueryResult<TAvailableAppConnection[]>;
+  /** The scope's own AWS credentials, null when it has none. A stack's never include the project's. */
+  useAwsCredentials: (scope: TInfraScope) => V4QueryResult<TInfraAwsCredentials | null>;
+  awsCredentialActions: TInfraAwsCredentialActions;
   useRepositories: (connectionId: string) => V4QueryResult<string[]>;
   useBranches: (connectionId: string, repository: string) => V4QueryResult<string[]>;
 };

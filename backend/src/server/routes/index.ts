@@ -1879,7 +1879,7 @@ export const registerRoutes = async (
       [ProjectType.KMS]: KMS_CONNECTION_PROVIDERS,
       [ProjectType.PAM]: PAM_CONNECTION_PROVIDERS,
       [ProjectType.AgentVault]: AGENT_VAULT_CONNECTION_PROVIDERS,
-      [ProjectType.IacManagement]: [AppConnectionProvider.GitHubIac]
+      [ProjectType.IacManagement]: [AppConnectionProvider.GitHubIac, AppConnectionProvider.AWS]
     })
   });
 
@@ -1889,6 +1889,8 @@ export const registerRoutes = async (
     iacRunService: domains.iacManagement.iacRunService,
     iacVcsConnectionService: domains.iacManagement.iacVcsConnectionService,
     iacExecutorService: domains.iacManagement.iacExecutorService,
+    iacCloudCredentialService: domains.iacManagement.iacCloudCredentialService,
+    auditLogService,
     orgPermissionService,
     gatewayReadService,
     gatewayAttachService,

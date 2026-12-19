@@ -6,11 +6,18 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import {
+  IAC_CLOUD_CREDENTIAL_DEFAULT_SESSION_SECONDS,
+  IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS,
+  IAC_CLOUD_CREDENTIAL_MIN_SESSION_SECONDS
+} from "../models/iac-cloud-credential";
 import { IacRunKind, IacRunStatus } from "../models/iac-run";
 import { IacEngine } from "../models/iac-stack";
 import { IAC_STATE_MAX_BYTES } from "../models/iac-state-document";
 import { IacVariableCategory } from "../models/iac-variable";
 import {
+  IacCloudCredentialSchema,
+  serializeCloudCredential,
   IacRunJobSchema,
   IacRunSchema,
   IacStateSummarySchema,
@@ -307,14 +314,16 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       url: "/:projectId",
       params: ProjectParams,
       variableParams: ProjectParams.extend({ variableId: VariableId }),
-      listDescription: IAC_MANAGEMENT.VARIABLE.variables
+      listDescription: IAC_MANAGEMENT.VARIABLE.variables,
+      credentialDescription: IAC_MANAGEMENT.CLOUD_CREDENTIAL.credential
     },
     {
       name: "Stack",
       url: "/:projectId/stacks/:stackId",
       params: StackParams,
       variableParams: StackParams.extend({ variableId: VariableId }),
-      listDescription: IAC_MANAGEMENT.VARIABLE.stackVariables
+      listDescription: IAC_MANAGEMENT.VARIABLE.stackVariables,
+      credentialDescription: IAC_MANAGEMENT.CLOUD_CREDENTIAL.stackCredential
     }
   ].map((scope) => ({
     ...scope,
@@ -415,6 +424,110 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           variableId: req.params.variableId
         });
         return { variable: serializeVariable({ variable, value: null }) };
+      }
+    });
+  });
+
+  // A project's AWS credentials and each stack's own are the same resource at two addresses.
+  variableScopes.forEach((scope) => {
+    server.route({
+      method: "GET",
+      url: `${scope.url}/aws-credentials`,
+      config: { rateLimit: readLimit },
+      schema: {
+        operationId: `getIac${scope.name}AwsCredentials`,
+        params: scope.params,
+        response: {
+          200: z.object({ credential: IacCloudCredentialSchema.nullable().describe(scope.credentialDescription) })
+        }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const credential = await services.iacCloudCredentialService.findCredential({
+          actor: req.actor,
+          ...scope.of(req.params)
+        });
+        return { credential: credential ? serializeCloudCredential(credential) : null };
+      }
+    });
+
+    server.route({
+      method: "PUT",
+      url: `${scope.url}/aws-credentials`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: `saveIac${scope.name}AwsCredentials`,
+        params: scope.params,
+        body: z.object({
+          appConnectionId: z.string().uuid().describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.appConnectionId),
+          planAppConnectionId: z
+            .string()
+            .uuid()
+            .nullable()
+            .default(null)
+            .describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.planAppConnectionId),
+          region: z.string().trim().min(1).max(32).describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.region),
+          sessionDurationSeconds: z
+            .number()
+            .int()
+            .min(IAC_CLOUD_CREDENTIAL_MIN_SESSION_SECONDS)
+            .max(IAC_CLOUD_CREDENTIAL_MAX_SESSION_SECONDS)
+            .default(IAC_CLOUD_CREDENTIAL_DEFAULT_SESSION_SECONDS)
+            .describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.sessionDurationSeconds)
+        }),
+        response: {
+          200: z.object({
+            credential: IacCloudCredentialSchema.describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.savedCredential)
+          })
+        }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const credential = serializeCloudCredential(
+          await services.iacIntegrations.saveCloudCredential({
+            actor: req.actor,
+            ...scope.of(req.params),
+            ...req.body
+          })
+        );
+        const { id, projectId, ...metadata } = credential;
+        const names = await services.iacIntegrations.cloudCredentialNames(credential);
+        await services.auditLogRecorderService.record(req.actor, {
+          projectId,
+          event: { type: EventType.IAC_CLOUD_CREDENTIAL_SAVE, metadata: { ...metadata, ...names } }
+        });
+        return { credential };
+      }
+    });
+
+    server.route({
+      method: "DELETE",
+      url: `${scope.url}/aws-credentials`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: `deleteIac${scope.name}AwsCredentials`,
+        params: scope.params,
+        response: {
+          200: z.object({
+            credential: IacCloudCredentialSchema.describe(IAC_MANAGEMENT.CLOUD_CREDENTIAL.deletedCredential)
+          })
+        }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const credential = serializeCloudCredential(
+          await services.iacCloudCredentialService.deleteCredential({
+            actor: req.actor,
+            ...scope.of(req.params)
+          })
+        );
+        const { id, projectId, ...metadata } = credential;
+        const names = await services.iacIntegrations.cloudCredentialNames(credential);
+        await services.auditLogRecorderService.record(req.actor, {
+          projectId,
+          event: { type: EventType.IAC_CLOUD_CREDENTIAL_DELETE, metadata: { ...metadata, ...names } }
+        });
+        return { credential };
       }
     });
   });

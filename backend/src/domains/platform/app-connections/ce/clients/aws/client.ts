@@ -93,7 +93,16 @@ export class AwsClient {
 
   async getConfig(
     region = AWSRegion.US_EAST_1,
-    { stsRequestHandler }: { stsRequestHandler?: STSClientConfig["requestHandler"] } = {}
+    {
+      stsRequestHandler,
+      sessionDurationSeconds = 900,
+      sessionName = `infisical-app-connection-${crypto.nativeCrypto.randomUUID()}`
+    }: {
+      stsRequestHandler?: STSClientConfig["requestHandler"];
+      // Assume Role only. AWS refuses more than the role's maximum session duration.
+      sessionDurationSeconds?: number;
+      sessionName?: string;
+    } = {}
   ) {
     let accessKeyId: string;
     let secretAccessKey: string;
@@ -148,8 +157,8 @@ export class AwsClient {
           try {
             const command = new AssumeRoleCommand({
               RoleArn: credentials.roleArn,
-              RoleSessionName: `infisical-app-connection-${crypto.nativeCrypto.randomUUID()}`,
-              DurationSeconds: 900, // 15 mins
+              RoleSessionName: sessionName,
+              DurationSeconds: sessionDurationSeconds,
               ExternalId: externalId
             });
             // eslint-disable-next-line no-await-in-loop

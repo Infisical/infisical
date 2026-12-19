@@ -295,6 +295,7 @@ export enum TableName {
   IacProjectSettings = "iac_project_settings",
   IacStack = "iac_stacks",
   IacVcsConnection = "iac_vcs_connections",
+  IacCloudCredential = "iac_cloud_credentials",
   IacVariable = "iac_variables",
   IacRun = "iac_runs",
   IacRunJob = "iac_run_jobs",
