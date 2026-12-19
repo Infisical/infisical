@@ -19,7 +19,7 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
   constructor(
     private readonly auditLogBuffer: TAuditLogDrainBuffer,
     private readonly writer: TAuditLogWriter,
-    private readonly consumers: () => readonly TAuditLogConsumer[],
+    private readonly consumers: readonly TAuditLogConsumer[],
     private readonly metrics: TAuditLogIngestionMetrics
   ) {}
 
@@ -89,7 +89,7 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
   }
 
   private async deliver(rows: TAuditLogs[]): Promise<boolean> {
-    for (const consumer of this.consumers()) {
+    for (const consumer of this.consumers) {
       try {
         // eslint-disable-next-line no-await-in-loop
         await consumer.deliver(rows);

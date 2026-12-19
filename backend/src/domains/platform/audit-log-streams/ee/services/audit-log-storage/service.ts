@@ -19,7 +19,7 @@ export type TAuditLogStorageConfig = {
   isCloud: boolean;
   // DISABLE_AUDIT_LOG_GENERATION.
   isAuditLogGenerationDisabled: boolean;
-  siteUrl: string;
+  siteUrl: string | undefined;
 };
 
 export type TAuditLogPostgresStorageStatus = {

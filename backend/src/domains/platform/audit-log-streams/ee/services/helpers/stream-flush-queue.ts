@@ -2,6 +2,7 @@ import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
+import type { TStreamFlushJob } from "../../../ce/services/dependencies";
 import type { TStreamFlushDebounceCache } from "../dependencies";
 
 // Don't rename: old pods share this queue during a rolling deploy. Cast, not imported, because the queue module
@@ -10,9 +11,6 @@ export const StreamDeliveryQueues = {
   flush: "audit-log-stream-outbox" as QueueName.AuditLogStreamOutbox,
   flushJob: "audit-log-stream-flush" as QueueJobs.AuditLogStreamFlush
 };
-
-// Also the job payload. Old pods read the provider from it and skip a job without one, so only add optional fields.
-export type TStreamFlushJob = { streamId: string; orgId: string; provider: string };
 
 // The first writer for a stream enqueues a flush delayed by this window; writers within it are covered by that job.
 const FLUSH_DEBOUNCE_MS = 5_000;
@@ -32,8 +30,7 @@ export class StreamFlushQueue {
       await this.queueService.queue(
         StreamDeliveryQueues.flush,
         StreamDeliveryQueues.flushJob,
-        // The queue's payload type names an enum of the same provider values.
-        { streamId, orgId, provider } as never,
+        { streamId, orgId, provider },
         { jobId: `flush-${streamId}`, delay: FLUSH_DEBOUNCE_MS, removeOnComplete: true, removeOnFail: true }
       );
     } catch (error) {
