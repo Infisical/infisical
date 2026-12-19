@@ -131,6 +131,12 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
+  onAddValue: (
+    environment: string,
+    key: string,
+    value: string,
+    onFieldError: (message: string) => void
+  ) => Promise<boolean>;
   onDeleteTargets: (secrets: Secret[], mode?: "key") => void;
   onUpdate: SecretUpdate;
   onUpdateTargets: (updates: TargetUpdate[]) => Promise<TargetOutcome[]>;
@@ -245,7 +251,8 @@ function InlineEditor({
   unsaved,
   onSave,
   onCancel,
-  idle
+  idle,
+  ignoreCleanEnter
 }: {
   label: string;
   scope: Scope;
@@ -264,6 +271,7 @@ function InlineEditor({
   onSave: InlineSave;
   onCancel: () => void;
   idle?: ReactNode;
+  ignoreCleanEnter?: boolean;
 }) {
   useRequestBreadth(Boolean(multiline));
   const [draft, setDraft] = useState(restored ?? initial);
@@ -329,9 +337,9 @@ function InlineEditor({
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && !event.shiftKey && dirty) {
+          if (event.key === "Enter" && !event.shiftKey && (dirty || ignoreCleanEnter)) {
             event.preventDefault();
-            save();
+            if (dirty) save();
           }
           if (event.key === "Escape") {
             event.preventDefault();
@@ -1536,6 +1544,98 @@ function EnvironmentValueCell({
   );
 }
 
+function MissingValueCell({
+  scope,
+  name,
+  environment,
+  block,
+  editing,
+  onEditingChange,
+  onAdd
+}: {
+  scope: Scope;
+  name: string;
+  environment: { value: string; label: string };
+  block?: string;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onAdd: SecretRowHandlers["onAddValue"];
+}) {
+  const [restored, setRestored] = useState<string>();
+  const key = draftKey(scope.project, environment.value, scope.path, name);
+  useHeldDraft(key, ([held]) => {
+    if (!held) return;
+    setRestored(held.secretValue);
+    onEditingChange(true);
+  });
+  const stop = () => {
+    setRestored(undefined);
+    onEditingChange(false);
+  };
+  const canAdd = !block;
+  const begin = () => {
+    if (canAdd && !editing) onEditingChange(true);
+  };
+  return (
+    <TableCell
+      colSpan={2}
+      className={styles.valueCell}
+      data-editable={canAdd || undefined}
+      tabIndex={canAdd && !editing ? 0 : undefined}
+      aria-label={
+        canAdd && !editing ? `Add a value for ${name} in ${environment.label}` : undefined
+      }
+      onClick={begin}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key !== "Enter" && event.key !== "F2") return;
+        event.preventDefault();
+        begin();
+      }}
+    >
+      <div className={styles.nameLine}>
+        {editing ? (
+          <InlineEditor
+            multiline
+            label={`Value of ${name} in ${environment.label}`}
+            scope={scope}
+            initial=""
+            draft={restored}
+            ignoreCleanEnter
+            placeholder={`Value in ${environment.label}`}
+            saveLabel="Save"
+            undoLabel="Discard"
+            unsaved={{
+              key,
+              change: (value) => ({
+                projectId: scope.project,
+                environment: environment.value,
+                secretPath: scope.path,
+                secretKey: name,
+                secretValue: value,
+                originalValue: "",
+                isCreate: true
+              }),
+              settle: (committed, value) => {
+                if (committed.secretValue === value) stop();
+              }
+            }}
+            onCancel={stop}
+            onSave={(value, onFieldError) =>
+              onAdd(environment.value, name, value, onFieldError).then((ok) => {
+                if (ok) stop();
+                return ok;
+              })
+            }
+          />
+        ) : (
+          <SecretValue visible={false} />
+        )}
+      </div>
+    </TableCell>
+  );
+}
+
 function OverrideValue({
   secret,
   creating,
@@ -1941,6 +2041,13 @@ function SecretRowView({
   const [renaming, setRenaming] = useState(false);
   const [annotating, setAnnotating] = useState<KeyAnnotation>();
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string[]>([]);
+  const setAddingIn = (environment: string, next: boolean) =>
+    setAdding((current) =>
+      next
+        ? [...current.filter((entry) => entry !== environment), environment]
+        : current.filter((entry) => entry !== environment)
+    );
   const first = entries[0];
   const { name } = first;
   const unsaved = useUnsavedEditsState();
@@ -2140,6 +2247,21 @@ function SecretRowView({
                 {ctx.environments.flatMap((environment) => {
                   const secret = entries.find((entry) => entry.environment === environment.value);
                   const imported = handlers.importedFrom(environment.value, name);
+                  const addBlock =
+                    ctx.writeBlock ??
+                    (ctx.blockFor?.(
+                      ProjectPermissionSub.Secrets,
+                      ProjectPermissionSecretActions.Create,
+                      {
+                        environment: environment.value,
+                        secretPath: ctx.path,
+                        secretName: name,
+                        secretTags: ["*"]
+                      },
+                      "add a value"
+                    )
+                      ? "Access denied"
+                      : undefined);
                   const cells = (
                     <>
                       <ChildSelectCell
@@ -2192,11 +2314,15 @@ function SecretRowView({
                           onUpdate={handlers.onUpdate}
                         />
                       ) : (
-                        <TableCell colSpan={2} className={styles.valueCell}>
-                          <div className={styles.nameLine}>
-                            <SecretValue visible={rowVisible} />
-                          </div>
-                        </TableCell>
+                        <MissingValueCell
+                          scope={first}
+                          name={name}
+                          environment={environment}
+                          block={addBlock}
+                          editing={adding.includes(environment.value)}
+                          onEditingChange={(next) => setAddingIn(environment.value, next)}
+                          onAdd={handlers.onAddValue}
+                        />
                       )}
                     </>
                   );
@@ -2206,22 +2332,8 @@ function SecretRowView({
                       {
                         label: "Add value",
                         icon: EditIcon,
-                        disabledReason:
-                          ctx.writeBlock ??
-                          (ctx.blockFor?.(
-                            ProjectPermissionSub.Secrets,
-                            ProjectPermissionSecretActions.Create,
-                            {
-                              environment: environment.value,
-                              secretPath: ctx.path,
-                              secretName: name,
-                              secretTags: ["*"]
-                            },
-                            "add a value"
-                          )
-                            ? "Access denied"
-                            : undefined),
-                        onSelect: () => handlers.onCreateIn(environment.value, name)
+                        disabledReason: addBlock,
+                        onSelect: () => setAddingIn(environment.value, true)
                       }
                     ]
                   };

@@ -125,20 +125,23 @@ export function StatusCell({
   hasOverride,
   pending,
   annotations,
-  label
+  label,
+  markAction
 }: {
   status: EnvironmentStatus;
   label?: string;
   hasOverride?: boolean;
   pending?: "create" | "update";
   annotations?: ReactNode;
+  markAction?: ReactNode;
 }) {
   const meta = { ...statusMeta[status], ...(label && { label }) };
   const pendingLabel = pending === "create" ? "Unsaved new value" : "Unsaved change";
   return (
     <TableCell className={styles.statusCell} data-status={status} data-pending={pending}>
       <span className={styles.statusLine}>
-        <span className={styles.statusGroup}>
+        <span className={styles.statusGroup} data-action={markAction ? "" : undefined}>
+          {markAction && <span className={styles.markAction}>{markAction}</span>}
           <Tooltip content={meta.label}>
             <span className={styles.statusMark}>
               <Icon name={meta.name} icon={meta.icon} label={meta.label} />
