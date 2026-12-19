@@ -11,7 +11,7 @@ import type { TProjectPermissionService, TProjectsService } from "@app/domains/p
 import { PamSessionActivityEvent, TPamSessionActivityEventRecord } from "../../models/pam-session-activity-event";
 
 // PAM gives org admins no session access, so only a PAM product admin may route session content.
-export class PamStreamActivityPolicy implements TAuditStreamActivityPolicy {
+export class PamStreamActivityPolicyService implements TAuditStreamActivityPolicy {
   constructor(
     private readonly projectsService: TProjectsService,
     private readonly projectPermissionService: TProjectPermissionService

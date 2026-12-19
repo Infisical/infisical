@@ -18,7 +18,6 @@ import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TServerAdminService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
-import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
@@ -47,7 +46,11 @@ import { AuditLogAnalyticsService } from "./services/audit-log-analytics/service
 import { AuditLogIngestionService, TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 import { AuditLogQueryService, TAuditLogQueryService } from "./services/audit-log-query/service";
 import { AuditLogSettingsService, TAuditLogSettingsService } from "./services/audit-log-settings/service";
-import { AuditLogStorageService, TAuditLogStorageService } from "./services/audit-log-storage/service";
+import {
+  AuditLogStorageCrons,
+  AuditLogStorageService,
+  TAuditLogStorageService
+} from "./services/audit-log-storage/service";
 import { AuditLogStreamsService, TAuditLogStreamsService } from "./services/audit-log-streams/service";
 import type {
   TAuditLogReader,
@@ -62,7 +65,7 @@ import type {
 import { StreamCredentialCipher } from "./services/helpers/stream-credential-cipher";
 import { StreamDeliveryQueues, StreamFlushQueue } from "./services/helpers/stream-flush-queue";
 import { PostgresAuditLogStorageService } from "./services/postgres-audit-log-storage/service";
-import { StandardProjectAuditLogView } from "./services/standard-project-audit-log-view/service";
+import { StandardProjectAuditLogViewService } from "./services/standard-project-audit-log-view/service";
 import {
   STREAM_DELIVERY_CRON_RUN_HASH_TTL_S,
   STREAM_FLUSH_WORKER_CONCURRENCY,
@@ -87,6 +90,7 @@ export type { TAuditLogQueryService } from "./services/audit-log-query/service";
 export type { TAuditLogSettingsService } from "./services/audit-log-settings/service";
 export type { TAuditLogStorageService } from "./services/audit-log-storage/service";
 export type { TAuditLogStreamsService } from "./services/audit-log-streams/service";
+export type { TStreamFlushJob } from "./services/dependencies";
 
 // The events a read's environment, secret path and secret key filters apply to, for callers that check those
 // filters before reading.
@@ -126,9 +130,9 @@ export type TAuditLogStreamsEeDeps = {
     driver: TClickHouseDriver;
     tableName: string;
     insertSettings: Record<string, string | number | boolean>;
+    // CLICKHOUSE_AUDIT_LOG_ENABLED: audit logs are stored in and read from ClickHouse instead of Postgres.
+    storesAuditLogs: boolean;
   } | null;
-  // Audit logs are stored in and read from ClickHouse instead of Postgres.
-  isClickHouseAuditLogEnabled: boolean;
   auditLogDrainBuffer: TAuditLogDrainBuffer;
   keyStore: TDomainKeyStore;
   queueService: TDomainQueue;
@@ -140,9 +144,9 @@ export type TAuditLogStreamsEeDeps = {
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
   projectsService: TProjectsService;
-  organizationsService: Pick<TOrganizationsService, "findAnyOrganization">;
-  serverAdminService: Pick<TServerAdminService, "listUsers">;
-  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  organizationsService: TOrganizationsService;
+  serverAdminService: TServerAdminService;
+  inAppNotificationService: TInAppNotificationService;
   eventEmitterService: TEventEmitterService;
   // The products' own views; every other project type gets the standard one.
   productAuditLogViews: Partial<Record<ProjectType, TProjectAuditLogView>>;
@@ -194,7 +198,7 @@ export class AuditLogStreamsEeModule {
     const clickHouseClient = deps.clickhouse
       ? new ClickHouseClient(deps.clickhouse.driver, deps.clickhouse.tableName, deps.clickhouse.insertSettings)
       : null;
-    const clickHouseStorage = deps.isClickHouseAuditLogEnabled ? clickHouseClient : null;
+    const clickHouseStorage = deps.clickhouse?.storesAuditLogs ? clickHouseClient : null;
     const reader: TAuditLogReader = clickHouseStorage ?? auditLogStore;
     const writer: TAuditLogWriter =
       clickHouseStorage ?? new PostgresAuditLogStorageService(auditLogTransactionRunner, deps.instanceConfigService);
@@ -216,9 +220,12 @@ export class AuditLogStreamsEeModule {
       locks
     }));
 
-    const standardProjectView = new StandardProjectAuditLogView(deps.projectPermissionService);
+    const standardProjectAuditLogViewService = new StandardProjectAuditLogViewService(deps.projectPermissionService);
     const projectViews = new Map(
-      Object.values(ProjectType).map((type) => [type, deps.productAuditLogViews[type] ?? standardProjectView])
+      Object.values(ProjectType).map((type) => [
+        type,
+        deps.productAuditLogViews[type] ?? standardProjectAuditLogViewService
+      ])
     );
     this.auditLogQueryService = new AuditLogQueryService(
       reader,
@@ -226,7 +233,7 @@ export class AuditLogStreamsEeModule {
       deps.orgPermissionService,
       deps.licenseService,
       projectViews,
-      standardProjectView,
+      standardProjectAuditLogViewService,
       deps.certificateFilterResolver
     );
     this.auditLogAnalyticsService = new AuditLogAnalyticsService(reader, clickHouseClient, deps.projectsService);
@@ -336,18 +343,18 @@ export class AuditLogStreamsEeModule {
       handler: async () => this.streamDeliveryService.runCleanup()
     });
 
-    // The name and schedule are frozen: the previous release registers the same cron.
-    const devMode = config.isDailyResourceCleanUpDevelopmentMode;
-    const cleanupTimeoutMs = devMode ? 5 * 60_000 : 45 * 60_000;
+    const cleanup = config.isDailyResourceCleanUpDevelopmentMode
+      ? AuditLogStorageCrons.dailyCleanup.development
+      : AuditLogStorageCrons.dailyCleanup.production;
     cronJob.register({
-      name: CronJobName.DailyAuditLogCleanup,
-      pattern: devMode ? "*/5 * * * *" : "30 3 * * *",
-      runHashTtlS: 3 * 24 * 60 * 60,
-      handlerTimeoutMs: cleanupTimeoutMs,
-      leaseDurationMs: cleanupTimeoutMs,
-      enabled: !config.isSecondaryInstance && !this.deps.isClickHouseAuditLogEnabled,
+      name: AuditLogStorageCrons.dailyCleanup.name,
+      pattern: cleanup.pattern,
+      runHashTtlS: AuditLogStorageCrons.dailyCleanup.runHashTtlS,
+      handlerTimeoutMs: cleanup.timeoutMs,
+      leaseDurationMs: cleanup.timeoutMs,
+      enabled: !config.isSecondaryInstance && !this.deps.clickhouse?.storesAuditLogs,
       handler: async () => {
-        logger.info(`cron[${CronJobName.DailyAuditLogCleanup}]: task started`);
+        logger.info(`cron[${AuditLogStorageCrons.dailyCleanup.name}]: task started`);
         await this.auditLogStorageService.pruneExpiredLogs();
       }
     });

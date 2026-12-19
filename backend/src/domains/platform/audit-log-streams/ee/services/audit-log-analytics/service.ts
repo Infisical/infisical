@@ -23,7 +23,7 @@ export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
     private readonly reader: TAuditLogReader,
     // ClickHouse whenever it is configured, whether or not audit logs are stored there; null otherwise.
     private readonly orgWideReader: TClickHouseAuditLogReader | null,
-    private readonly projectsService: Pick<TProjectsService, "findProjectLabelsIncludingDeleted">
+    private readonly projectsService: TProjectsService
   ) {}
 
   supportsOrgWideCounts(): boolean {

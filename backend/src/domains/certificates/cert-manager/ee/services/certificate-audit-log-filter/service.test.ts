@@ -5,7 +5,7 @@ import type { TMetadataScope } from "@app/domains/platform/audit-log-streams/ce/
 
 import { InMemoryCertificateRequestStore } from "../../testing/in-memory-certificate-request-store";
 import { InMemoryCertificateStore, TInMemoryCertificate } from "../../testing/in-memory-certificate-store";
-import { CertificateAuditLogFilter } from "./service";
+import { CertificateAuditLogFilterService } from "./service";
 
 const SERIAL = "8a1b2c".padStart(40, "0");
 
@@ -14,7 +14,7 @@ const setup = () => {
   const projectId = randomUUID();
   const certificateStore = new InMemoryCertificateStore();
   const certificateRequestStore = new InMemoryCertificateRequestStore();
-  const filter = new CertificateAuditLogFilter(certificateStore, certificateRequestStore);
+  const filter = new CertificateAuditLogFilterService(certificateStore, certificateRequestStore);
   const addCertificate = (certificate: Partial<TInMemoryCertificate> = {}) =>
     certificateStore.addCertificate({
       orgId,
@@ -32,7 +32,7 @@ const valuesOf = (scope: TMetadataScope, key: string) => {
   return matcher?.kind === "value" ? matcher.values : [];
 };
 
-describe("CertificateAuditLogFilter.resolve", () => {
+describe("CertificateAuditLogFilterService.resolve", () => {
   test("should resolve a thumbprint to the certificate's ID and serial, which the logs record", async () => {
     // Setup
     const { projectId, addCertificate, resolve } = setup();

@@ -49,7 +49,7 @@ const createHarness = ({
     new FakeInstanceConfigService({ env: { DISABLE_POSTGRES_AUDIT_LOG_STORAGE: disablePostgresStorage } }),
     serverAdminService as never,
     mailer,
-    inAppNotificationService,
+    inAppNotificationService as never,
     {
       isCloud: false,
       isAuditLogGenerationDisabled: false,

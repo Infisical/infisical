@@ -10,7 +10,7 @@ import type { TPamAccountStore } from "../dependencies";
 
 // PAM gives no project-wide audit log permission: an actor reads the logs of the folders and accounts it may audit.
 // The audit domain calls this view only for PAM projects.
-export class PamAuditLogView implements TProjectAuditLogView {
+export class PamAuditLogViewService implements TProjectAuditLogView {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly pamPermissionService: TPamPermissionService,

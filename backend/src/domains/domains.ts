@@ -279,8 +279,13 @@ export {
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
-// Audit Log Streams is EE only; the daily notification cron runs its volume alert and the MCP server reads logs.
-export type { TAuditLogQueryService, TAuditLogStorageService } from "./platform/audit-log-streams/ee/module";
+// Audit Log Streams is EE only; the daily notification cron runs its volume alert, the MCP server reads logs and the
+// queue types its flush job.
+export type {
+  TAuditLogQueryService,
+  TAuditLogStorageService,
+  TStreamFlushJob
+} from "./platform/audit-log-streams/ee/module";
 // Audit Log Streams' routers, for the same reason as Organizations'.
 export {
   AUDIT_LOG_SECRET_EVENT_TYPES,
@@ -851,10 +856,10 @@ export const createDomains = async (deps: TDomainDeps) => {
       ? {
           driver: deps.clickhouse,
           tableName: deps.envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME,
-          insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS
+          insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS,
+          storesAuditLogs: deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED
         }
       : null,
-    isClickHouseAuditLogEnabled,
     auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
     keyStore: deps.keyStore,
     queueService: deps.queueService,
@@ -870,9 +875,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     serverAdminService: userAccounts.serverAdminService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
     eventEmitterService: events.eventEmitterService,
-    productAuditLogViews: { [ProjectType.PAM]: pamEe.pamAuditLogView },
-    certificateFilterResolver: certManagerEe.certificateAuditLogFilter,
-    auditStreamActivityPolicy: pamEe.pamStreamActivityPolicy,
+    productAuditLogViews: { [ProjectType.PAM]: pamEe.pamAuditLogViewService },
+    certificateFilterResolver: certManagerEe.certificateAuditLogFilterService,
+    auditStreamActivityPolicy: pamEe.pamStreamActivityPolicyService,
     aiService: ai.aiService,
     userService: userAccounts.userService,
     orgIdentitySearch: orgManagement.identityOrgMembershipService,

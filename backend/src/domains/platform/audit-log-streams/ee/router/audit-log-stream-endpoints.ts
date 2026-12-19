@@ -109,7 +109,7 @@ export const registerAuditLogStreamEndpoints =
 
         telemetry.record(req, {
           event: PostHogEventTypes.AuditLogStreamCreated,
-          organizationId: req.actor.orgId,
+          organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });
 
@@ -162,7 +162,7 @@ export const registerAuditLogStreamEndpoints =
 
         telemetry.record(req, {
           event: PostHogEventTypes.AuditLogStreamUpdated,
-          organizationId: req.actor.orgId,
+          organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });
 
@@ -204,7 +204,7 @@ export const registerAuditLogStreamEndpoints =
 
         telemetry.record(req, {
           event: PostHogEventTypes.AuditLogStreamDeleted,
-          organizationId: req.actor.orgId,
+          organizationId: req.actor.org.id,
           properties: { streamId: auditLogStream.id, destinationType: provider }
         });
 

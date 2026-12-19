@@ -32,8 +32,9 @@ const setup = ({
   const module = new AuditLogStreamsEeModule({
     db: { replicaNode } as never,
     auditLogDb: {} as never,
-    clickhouse: null,
-    isClickHouseAuditLogEnabled,
+    clickhouse: isClickHouseAuditLogEnabled
+      ? { driver: {} as never, tableName: "audit_logs", insertSettings: {}, storesAuditLogs: true }
+      : null,
     auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
       .auditLogDrainBuffer,
     keyStore,
@@ -231,7 +232,7 @@ describe("AuditLogStreamsEeModule log streams gate", () => {
   });
 });
 
-describe("audit logs to log streams", () => {
+describe("audit logs to log streams, as buildAuditLogStreams() wires them", () => {
   test("should deliver a recorded audit log to the stream of its org", async () => {
     // Setup
     const { auditLogStreamStore, auditLogRecorderService, auditLogIngestionService, providerClients, queue } =

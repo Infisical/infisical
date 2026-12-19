@@ -15,7 +15,6 @@ export const CronJobName = {
   DailyReminders: "daily-reminders",
   DailyResourceCleanup: "daily-resource-cleanup",
   DailySecretVersionCleanup: "daily-secret-version-cleanup",
-  DailyAuditLogCleanup: "daily-audit-log-cleanup",
   DailyResourceNotification: "daily-resource-notification",
   FrequentResourceCleanup: "frequent-resource-cleanup",
   CertificateCleanup: "certificate-cleanup",

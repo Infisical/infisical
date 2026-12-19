@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
@@ -48,7 +49,7 @@ const setup = () => {
     cipher,
     new FakeAuditStreamActivityPolicy(),
     eventEmitter,
-    new StreamFlushQueue(new StreamFlushDebounceCache(new InMemoryKeyStore()), queue),
+    new StreamFlushQueue(new StreamFlushDebounceCache(new InMemoryKeyStore()), queue as unknown as TDomainQueue),
     metrics
   );
 

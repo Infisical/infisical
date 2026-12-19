@@ -38,6 +38,16 @@ export type TAuditLogStorageService = {
   checkVolumeMigrationAlert(): Promise<void>;
 };
 
+// The name and schedules are frozen: the previous release registers the same cron.
+export const AuditLogStorageCrons = {
+  dailyCleanup: {
+    name: "daily-audit-log-cleanup",
+    production: { pattern: "30 3 * * *", timeoutMs: 45 * 60_000 },
+    development: { pattern: "*/5 * * * *", timeoutMs: 5 * 60_000 },
+    runHashTtlS: 3 * 24 * 60 * 60
+  }
+};
+
 const PRUNE_BATCH_SIZE = 10_000;
 const PRUNE_MAX_CONSECUTIVE_FAILURES = 3;
 const PRUNE_PAUSE_MS = 10;
@@ -58,9 +68,9 @@ export class AuditLogStorageService implements TAuditLogStorageService {
     private readonly volumeAlertCache: TAuditLogVolumeAlertCache,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly instanceConfigService: TInstanceConfigService,
-    private readonly serverAdminService: Pick<TServerAdminService, "listUsers">,
+    private readonly serverAdminService: TServerAdminService,
     private readonly mailer: TDomainMailer,
-    private readonly inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">,
+    private readonly inAppNotificationService: TInAppNotificationService,
     private readonly config: TAuditLogStorageConfig
   ) {}
 

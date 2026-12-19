@@ -9,7 +9,7 @@ roles and permission.
   `organizations`). Those move behind the owning domain's service once it exists.
 - **No in-memory twin for the counters:** they're pure SQL, so they're only tested against Postgres
   (`*.integration-test.ts`). License tests its side with `FakeUsageCounter`.
-- **Certificate audit log filter (`CertManagerEeModule`):** `CertificateAuditLogFilter` turns the audit log search's
+- **Certificate audit log filter (`CertManagerEeModule`):** `CertificateAuditLogFilterService` turns the audit log search's
   certificate value (ID, serial, thumbprint or common name) into the logs that mention the certificates it finds, their
   copies and their requests. A common name more than 1,000 certificates use is refused. The metadata keys it matches
   are checked against the audit event catalog at compile time (`certificate-log-filter.ts`), so a renamed field fails

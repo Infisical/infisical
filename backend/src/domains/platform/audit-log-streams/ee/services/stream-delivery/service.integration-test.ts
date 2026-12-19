@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { TableName, TAuditLogStreamOutbox, TEventOutbox } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
@@ -91,7 +92,10 @@ describe("StreamDeliveryService on Postgres", () => {
       cipher,
       new FakeAuditStreamActivityPolicy(),
       eventEmitterService,
-      new StreamFlushQueue(new StreamFlushDebounceCache(new InMemoryKeyStore()), new FakeQueue()),
+      new StreamFlushQueue(
+        new StreamFlushDebounceCache(new InMemoryKeyStore()),
+        new FakeQueue() as unknown as TDomainQueue
+      ),
       new FakeStreamDeliveryMetrics()
     );
 

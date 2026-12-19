@@ -8,7 +8,7 @@ import type { TAuditLogPage, TAuditLogRead, TAuditLogReader } from "../dependenc
 // and include projects scheduled for deletion, whose logs are still listed.
 export const findAuditLogs = async (
   reader: TAuditLogReader,
-  projectsService: Pick<TProjectsService, "findProjectLabelsIncludingDeleted">,
+  projectsService: TProjectsService,
   read: TAuditLogRead,
   page: TAuditLogPage
 ): Promise<TAuditLogView[]> => {

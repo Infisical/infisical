@@ -16,6 +16,10 @@ import type { EventClassOverrides, TEventClassOverridesRecord } from "../models/
 import type { StreamDelivery, TLogStreamBatchLimit } from "../models/stream-delivery";
 import type { TStreamFiltersRecord } from "../models/stream-filters";
 
+// A stream's flush job payload. Old pods read the provider from it and skip a job without one, so only add optional
+// fields.
+export type TStreamFlushJob = { streamId: string; orgId: string; provider: string };
+
 export type { TLogStreamBatchLimit } from "../models/stream-delivery";
 
 export type TAuditLogStorageBackend = "postgres" | "clickhouse";

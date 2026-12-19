@@ -12,7 +12,7 @@ const MAX_CERTIFICATES_PER_COMMON_NAME = 1000;
 // still finds events that only carry the serial, and the reverse. A second lookup by the matched serials collects
 // every copy of a certificate that was deleted and imported again, whose events carry a different ID. A common name
 // covers every certificate that uses it, renewals included.
-export class CertificateAuditLogFilter implements TAuditLogFilterResolver {
+export class CertificateAuditLogFilterService implements TAuditLogFilterResolver {
   constructor(
     private readonly certificateStore: TCertificateStore,
     private readonly certificateRequestStore: TCertificateRequestStore

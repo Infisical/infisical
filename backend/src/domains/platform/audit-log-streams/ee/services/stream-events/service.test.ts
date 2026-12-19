@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { ProjectType, TAuditLogs } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
@@ -24,7 +25,7 @@ const setup = () => {
     auditLogStreamStore,
     transactionRunner,
     projectsService,
-    new StreamFlushQueue(new StreamFlushDebounceCache(keyStore), queue)
+    new StreamFlushQueue(new StreamFlushDebounceCache(keyStore), queue as unknown as TDomainQueue)
   );
   const addStream = (
     orgId: string,

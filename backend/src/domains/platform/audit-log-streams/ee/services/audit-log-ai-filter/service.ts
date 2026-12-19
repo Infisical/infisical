@@ -22,6 +22,7 @@ import { canonicalizeSecretPath } from "@app/lib/fn";
 
 import { AuditLogFilter } from "../../models/audit-log-filter";
 import type { TOrgIdentitySearch, TProjectEnvironments, TProjectIdentitySearch } from "../dependencies";
+import { assertOrgAuditLogPermission } from "../helpers/audit-log-access";
 import {
   AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT,
   AUDIT_LOG_AI_FILTER_TOOL,
@@ -103,8 +104,7 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
       );
       scope = { type: "project", name: permission.project.name, environments };
     } else {
-      const permission = await this.orgPermissionService.getOrgPermission({ actor });
-      permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
+      await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
     }
 
     const now = new Date();

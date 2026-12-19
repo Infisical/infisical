@@ -8,7 +8,7 @@ import type { TMetadataScope, TProjectAuditLogView } from "../../../ce/services/
 import { assertProjectAuditLogPermission } from "../helpers/audit-log-access";
 
 // For every project type without its own view: an actor who may read the project's audit logs reads all of them.
-export class StandardProjectAuditLogView implements TProjectAuditLogView {
+export class StandardProjectAuditLogViewService implements TProjectAuditLogView {
   constructor(private readonly projectPermissionService: TProjectPermissionService) {}
 
   async resolveScope({
