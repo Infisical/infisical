@@ -4,6 +4,7 @@ import {
   type BreadcrumbCrumb,
   type BreadcrumbSwitcher
 } from "@infisical/cipher/ui/breadcrumb";
+import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
@@ -34,17 +35,15 @@ const plural = (count: number, one: string) =>
 const startsWith = (path: string[], prefix: string[]) =>
   prefix.every((segment, index) => path[index] === segment);
 
-// The requests under each next segment of a path, for that level's switcher.
-const childTotals = (runs: TRun[], parent: string[]) => {
-  const totals = new Map<string, number>();
-  runs
-    .filter((entry) => entry.path.length > parent.length && startsWith(entry.path, parent))
-    .forEach((entry) => {
-      const segment = entry.path[parent.length];
-      totals.set(segment, (totals.get(segment) ?? 0) + entry.requests);
-    });
-  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b));
-};
+// The segments one level below a path, for that level's switcher.
+const childSegments = (runs: TRun[], parent: string[]) =>
+  [
+    ...new Set(
+      runs
+        .filter((entry) => entry.path.length > parent.length && startsWith(entry.path, parent))
+        .map((entry) => entry.path[parent.length])
+    )
+  ].sort((a, b) => a.localeCompare(b));
 
 const levelSwitcher = (
   runs: TRun[],
@@ -55,11 +54,7 @@ const levelSwitcher = (
   label: "Switch path segment",
   searchable: true,
   placeholder: "Search this level",
-  options: childTotals(runs, parent).map(([segment, requests]) => ({
-    value: segment,
-    label: segment,
-    meta: plural(requests, "request")
-  })),
+  options: childSegments(runs, parent).map((segment) => ({ value: segment, label: segment })),
   value,
   onChange: (segment) => onPick([...parent, segment])
 });
@@ -75,7 +70,7 @@ const PathTrail = ({
   path: string[];
   onChange: (path: string[]) => void;
 }) => {
-  const hasChildren = path.length < MAX_DEPTH && childTotals(runs, path).length > 0;
+  const hasChildren = path.length < MAX_DEPTH && childSegments(runs, path).length > 0;
   const items: BreadcrumbCrumb[] = [
     { label: "All activity", media: <Icon name="activity" />, onNavigate: () => onChange([]) },
     ...path.map((segment, index) => ({
@@ -88,7 +83,11 @@ const PathTrail = ({
       ? [{ label: <Meta>Choose…</Meta>, switcher: levelSwitcher(runs, path, undefined, onChange) }]
       : [])
   ];
-  return <Breadcrumb items={items} lastIsCurrent={!hasChildren} />;
+  return (
+    <Card size="sm">
+      <Breadcrumb items={items} lastIsCurrent={!hasChildren} />
+    </Card>
+  );
 };
 
 // Prototype: the demo has logs for only a few sessions, so each run borrows one and moves it to the run's start.
@@ -149,8 +148,8 @@ const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
         <Meta mono truncate>
           {rest(line)}
         </Meta>
-      ) : (
-        <Text muted>{line.runPath.length ? "This path" : "No path"}</Text>
+      ) : line.runPath.length ? null : (
+        <Text muted>No path</Text>
       )
   };
 };
@@ -234,7 +233,12 @@ export const AgentActivity = ({
         rows={visible}
         getRowId={(line) => line.lineKey}
         rowLabel={(line) => `${line.method} ${line.host}${line.path}`}
-        columns={hasPaths ? [pathColumn(path), ...logColumns()] : logColumns()}
+        columns={
+          // Once every line sits exactly at the chosen path, the breadcrumb already says it all.
+          visible.some((line) => line.runPath.length !== path.length)
+            ? [pathColumn(path), ...logColumns()]
+            : logColumns()
+        }
         empty={<Text muted>No requests match this search.</Text>}
       />
     </Stack>
