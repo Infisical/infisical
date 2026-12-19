@@ -56,6 +56,14 @@ type TConnectionRow = {
   lastUsedAt: string | null;
 };
 
+// On a bot's page its on-behalf-of tokens all share its name; the person tells them apart.
+const onBehalfOfBadge = (row: TConnectionRow) =>
+  row.onBehalfOf ? (
+    <Badge tone="soft" size="sm" collapse>
+      {`On behalf of ${row.onBehalfOf}`}
+    </Badge>
+  ) : null;
+
 // For an Agent Vault project, a person's or machine identity's page answers what they can use, what they
 // have connected, and what their agents have been doing, each with a way into the full list.
 export const IdentityAgentVaultSections = ({
@@ -161,13 +169,7 @@ export const IdentityAgentVaultSections = ({
                   render: (row) => (
                     <RowLink link={activityLink(orgId, projectId, row.id)}>{row.name}</RowLink>
                   ),
-                  // On a bot's page its on-behalf-of tokens all share its name; the person tells them apart.
-                  badges: (row) =>
-                    row.onBehalfOf ? (
-                      <Badge tone="soft" size="sm" collapse>
-                        {`On behalf of ${row.onBehalfOf}`}
-                      </Badge>
-                    ) : null
+                  badges: onBehalfOfBadge
                 },
                 { id: "access", header: "Can access", width: 180, render: (row) => row.access },
                 {
