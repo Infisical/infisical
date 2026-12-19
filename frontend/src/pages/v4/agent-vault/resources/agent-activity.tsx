@@ -155,28 +155,34 @@ const pathColumn = (
     const rest = line.runPath.slice(prefix.length);
     if (!rest.length) return line.runPath.length ? null : <Text muted>No scope</Text>;
     return (
-      <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0 }}>
-        {rest.map((segment, index) => (
-          <Inline
-            key={`${index}-${segment}`}
-            gap={4}
-            align="center"
-            wrap={false}
-            style={{ minWidth: 0 }}
-          >
-            {index > 0 && <Meta mono>/</Meta>}
-            <Button
-              variant="link"
-              underline="hover"
-              title={`Show only ${[...prefix, ...rest.slice(0, index + 1)].join(" / ")}`}
-              onClick={() => onNarrow([...prefix, ...rest.slice(0, index + 1)])}
+      <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0, overflow: "hidden" }}>
+        {rest.map((segment, index) => {
+          const target = [...prefix, ...rest.slice(0, index + 1)];
+          const isLast = index === rest.length - 1;
+          return (
+            // Earlier segments keep their width; only the last one gives way, so they never overlap.
+            <Inline
+              key={target.join("/")}
+              gap={4}
+              align="center"
+              wrap={false}
+              style={isLast ? { minWidth: 0, flex: "1 1 auto" } : { flex: "none" }}
             >
-              <Meta mono truncate>
-                {segment}
-              </Meta>
-            </Button>
-          </Inline>
-        ))}
+              {index > 0 && <Meta mono>/</Meta>}
+              <Button
+                variant="link"
+                underline="hover"
+                title={`Show only ${target.join(" / ")}`}
+                style={isLast ? { minWidth: 0, maxWidth: "100%" } : undefined}
+                onClick={() => onNarrow(target)}
+              >
+                <Meta mono truncate>
+                  {segment}
+                </Meta>
+              </Button>
+            </Inline>
+          );
+        })}
       </Inline>
     );
   }
