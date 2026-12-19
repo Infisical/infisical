@@ -49,6 +49,7 @@ import {
 import { InvitationService, TInvitationService } from "./services/invitations/service";
 import { InviteQuotaService } from "./services/invite-quota/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
+import { TUserMemberSearchService, UserMemberSearchService } from "./services/user-member-search/service";
 
 export type {
   TEmailDomainOwnership,
@@ -64,6 +65,7 @@ export type { TInvitationReminderService } from "./services/invitation-reminders
 export type { TInvitationResendService, TResentMembership } from "./services/invitation-resends/service";
 export type { TInvitationVerificationService } from "./services/invitation-verification/service";
 export type { TOrgRoleService } from "./services/org-roles/service";
+export type { TUserMemberProfile, TUserMemberSearchService } from "./services/user-member-search/service";
 export {
   registerIdentityListingRouter,
   registerIdentityListingV2Router,
@@ -130,6 +132,8 @@ export class OrgManagementModule {
   readonly identityOrgMembershipService: TIdentityOrgMembershipService;
 
   readonly identityListingService: TIdentityListingService;
+
+  readonly userMemberSearchService: TUserMemberSearchService;
 
   constructor({
     db,
@@ -235,5 +239,6 @@ export class OrgManagementModule {
       folderGrantPermissions,
       projectsService
     });
+    this.userMemberSearchService = new UserMemberSearchService(membershipService, userService);
   }
 }

@@ -73,6 +73,12 @@ to Org Core.
   same row (`compileMembershipSearch`), and strings sort by code point, which is what Postgres does on the default
   Alpine image. The v2 search checks a conditional project Read(Identity) rule per row through the `visible` callback
   (`search-access.ts`) before it counts and pages.
+- **User member search (`userMemberSearchService`, ce):** finds an org's user members by name, username or email, or
+  by user id, with no permission check; Audit Log Streams' AI filter gets it from `domains.ts` as `TOrgUserSearch`.
+  It composes Access Control's org memberships with User Accounts' users like the identity listings, and keeps the
+  rows of legacy `membershipUserDAL.findUsers`: the user's own org row in any status, active or not, holding a role,
+  no ghosts. The search loads every member's membership, then reads their users in batches of 1,000
+  and stops once it has enough matches.
 - **EE (`ee/module.ts`, `OrgManagementEeModule`):**
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
