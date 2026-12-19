@@ -51,7 +51,7 @@ export type TLogStreamProviderClient = {
   validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials>;
   // An update sends back the masked values the API showed for write-only fields; this puts the stored values back.
   // readStored is called only when the update needs it, so an update with no masked values never decrypts.
-  restoreMaskedValues(
+  restoreMaskedValues?(
     credentials: TLogStreamCredentials,
     readStored: () => Promise<TLogStreamCredentials>
   ): Promise<TLogStreamCredentials>;
@@ -106,3 +106,5 @@ export type TAuditLogStreamsStores = {
   auditLogStreamStore: TAuditLogStreamStore;
   locks: TStoreLocks;
 };
+
+export type TLogStreamProviderClients = Record<LogProvider, TLogStreamProviderClient>;

@@ -1,0 +1,26 @@
+import { LogProvider } from "../models/audit-log-stream";
+import { registerAuditLogStreamEndpoints } from "./audit-log-stream-endpoints";
+import {
+  AzureStreamSchemas,
+  CriblStreamSchemas,
+  CustomStreamSchemas,
+  DatadogStreamSchemas,
+  SplunkStreamSchemas,
+  SumoLogicStreamSchemas
+} from "./audit-log-stream-schemas";
+import type { TAuditLogStreamRouterDeps } from "./types";
+
+export { registerAuditLogStreamRouter } from "./audit-log-stream-router";
+export type { TAuditLogStreamRouterDeps } from "./types";
+
+export const AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP: Record<
+  LogProvider,
+  (server: FastifyZodProvider, deps: TAuditLogStreamRouterDeps) => Promise<void>
+> = {
+  [LogProvider.Azure]: registerAuditLogStreamEndpoints(LogProvider.Azure, AzureStreamSchemas),
+  [LogProvider.Custom]: registerAuditLogStreamEndpoints(LogProvider.Custom, CustomStreamSchemas),
+  [LogProvider.Datadog]: registerAuditLogStreamEndpoints(LogProvider.Datadog, DatadogStreamSchemas),
+  [LogProvider.Splunk]: registerAuditLogStreamEndpoints(LogProvider.Splunk, SplunkStreamSchemas),
+  [LogProvider.Cribl]: registerAuditLogStreamEndpoints(LogProvider.Cribl, CriblStreamSchemas),
+  [LogProvider.SumoLogic]: registerAuditLogStreamEndpoints(LogProvider.SumoLogic, SumoLogicStreamSchemas)
+};
