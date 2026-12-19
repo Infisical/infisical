@@ -31,7 +31,7 @@ export const AUDIT_LOG_STREAM_BATCH_TIMEOUT = 30 * 1000;
 
 // The legacy writer over the audit log domain's recorder. Callers pass a DTO with an org or a project; this resolves
 // the org, the project and the settings (per request, then cached) and records it through the same policy the
-// domain uses. Storing the buffer is the audit log domain's ingestion (domains/platform/audit-log/ee).
+// domain uses. Storing the buffer is the audit log ingestion (domains/platform/audit-log-streams/ee).
 export const auditLogQueueServiceFactory = ({
   auditLogRecorderService,
   auditConfigSource

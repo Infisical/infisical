@@ -1,5 +1,5 @@
 import type { TAuditLogs } from "@app/db/schemas";
-import type { TAuditLogBuffer } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log/ce/module";
 import { logger } from "@app/lib/logger";
 
 import type { TAuditLogConsumer, TAuditLogIngestionMetrics, TAuditLogWriter } from "../dependencies";
@@ -17,7 +17,7 @@ export type TAuditLogIngestionService = {
 
 export class AuditLogIngestionService implements TAuditLogIngestionService {
   constructor(
-    private readonly auditLogBuffer: TAuditLogBuffer,
+    private readonly auditLogBuffer: TAuditLogDrainBuffer,
     private readonly writer: TAuditLogWriter,
     private readonly consumers: () => readonly TAuditLogConsumer[],
     private readonly metrics: TAuditLogIngestionMetrics

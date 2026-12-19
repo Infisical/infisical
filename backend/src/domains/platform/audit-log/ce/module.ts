@@ -4,6 +4,7 @@ import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { AuditLogBuffer } from "./data-access/audit-log-buffer";
 import { AuditLogActor } from "./models/audit-log-actor";
 import { AuditLogRecorderService, TAuditLogRecorderService } from "./services/audit-log-recorder/service";
+import type { TAuditLogDrainBuffer } from "./services/dependencies";
 import { AuditLogIdGenerator } from "./services/helpers/audit-log-id-generator";
 
 export type {
@@ -35,7 +36,7 @@ export type {
   TRecordAuditLogInput,
   TRecordResolvedAuditLogInput
 } from "./services/audit-log-recorder/service";
-export type { TAuditLogBuffer, TBufferedAuditLog } from "./services/dependencies";
+export type { TAuditLogBuffer, TAuditLogDrainBuffer, TBufferedAuditLog } from "./services/dependencies";
 export {
   ALWAYS_RECORDED_AUDIT_LOG_EVENT_CLASSES,
   AUDIT_LOG_EVENT_CLASS_DEFAULTS,
@@ -60,13 +61,17 @@ export type TAuditLogDeps = {
 };
 
 // The recorder every domain records audit logs through. Built right after Events, before anything that records.
-// Ingestion (draining the buffer into storage) is in ee/module.ts.
+// Ingestion (draining the buffer into storage) is in the Audit Log Streams domain.
 export class AuditLogModule {
   readonly auditLogRecorderService: TAuditLogRecorderService;
 
+  readonly auditLogDrainBuffer: TAuditLogDrainBuffer;
+
   constructor(deps: TAuditLogDeps) {
+    const buffer = new AuditLogBuffer(deps.keyStore);
+    this.auditLogDrainBuffer = buffer;
     this.auditLogRecorderService = new AuditLogRecorderService(
-      new AuditLogBuffer(deps.keyStore),
+      buffer,
       new AuditLogIdGenerator(deps.useTimeOrderedIds),
       new OtelMetricsClient(),
       deps.isGenerationDisabled

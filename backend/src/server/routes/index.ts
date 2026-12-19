@@ -999,12 +999,12 @@ export const registerRoutes = async (
   });
   // Until log streams are a domain, ingestion hands each stored batch to the legacy outbox.
   if (appCfg.AUDIT_LOG_STREAMS_ENABLED) {
-    domains.auditLogEe.registerConsumer({
+    domains.auditLogStreamsEe.registerConsumer({
       name: "audit-log-stream-outbox",
       deliver: (rows) => auditLogStreamOutboxService.enqueueForLogs(rows)
     });
   }
-  await domains.auditLogEe.start();
+  await domains.auditLogStreamsEe.start();
 
   const announcementService = announcementServiceFactory({ userDAL, keyStore });
 
