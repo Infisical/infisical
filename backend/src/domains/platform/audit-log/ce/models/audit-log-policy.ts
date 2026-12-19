@@ -19,6 +19,10 @@ export type TAuditLogPolicyRecord = {
 export class AuditLogPolicy {
   static readonly MAX_EXPIRES_AT = MAX_EXPIRES_AT;
 
+  // Bounds what a project can request: past the expiry cap, so it never limits an unlimited plan, and inside the
+  // integer column, so an oversized value is a 400 rather than a failed write.
+  static readonly MAX_PROJECT_RETENTION_DAYS = 36_500;
+
   private constructor(
     private readonly retentionDays: number | null,
     private readonly projectRetentionDays: number | null,
