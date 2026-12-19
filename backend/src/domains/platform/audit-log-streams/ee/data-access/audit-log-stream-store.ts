@@ -103,6 +103,17 @@ export class AuditLogStreamStore implements TAuditLogStreamStore {
     }
   }
 
+  async findManyByIds(ids: string[], options?: TReadOptions) {
+    if (ids.length === 0) return [];
+    try {
+      const db = this.connection.reader(options);
+      const rows = (await db(TableName.AuditLogStream).where(inList(db, "id", ids, "uuid"))) as TAuditLogStreams[];
+      return rows.map(restore);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindAuditLogStreamsByIds" });
+    }
+  }
+
   async listByOrg(orgId: string, options?: TReadOptions) {
     try {
       const rows = (await this.connection

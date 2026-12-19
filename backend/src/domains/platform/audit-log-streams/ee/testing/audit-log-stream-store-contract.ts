@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { AuditLogStream, LogProvider, StreamMode } from "../models/audit-log-stream";
 import { AuditLogStreamProduct } from "../models/stream-filters";
 import { TAuditLogStreamStore } from "../services/dependencies";
@@ -64,7 +66,7 @@ export const describeAuditLogStreamStoreContract = (
       expect(inserted.filters.matches(null)).toBe(true);
     });
 
-    test("should list streams by org and by orgs, and find them only in their org", async () => {
+    test("should list streams by org and by orgs, find them in their org, and find them by id across orgs", async () => {
       // Setup
       const { store, newOrgId } = await setup();
       const [orgId, otherOrgId, emptyOrgId] = [await newOrgId(), await newOrgId(), await newOrgId()];
@@ -76,13 +78,16 @@ export const describeAuditLogStreamStoreContract = (
       const byOrg = await store.listByOrg(orgId);
       const byOrgs = await store.listByOrgIds([orgId, otherOrgId, emptyOrgId]);
       const inOrg = await store.findManyInOrg({ ids: [first.id, other.id], orgId });
+      const byIds = await store.findManyByIds([first.id, other.id, randomUUID()]);
 
       // Assert
       expect(ids(byOrg)).toEqual(ids([first, second]));
       expect(ids(byOrgs)).toEqual(ids([first, second, other]));
       expect(ids(inOrg)).toEqual([first.id]);
+      expect(ids(byIds)).toEqual(ids([first, other]));
       expect(await store.listByOrgIds([])).toEqual([]);
       expect(await store.findManyInOrg({ ids: [], orgId })).toEqual([]);
+      expect(await store.findManyByIds([])).toEqual([]);
     });
 
     test("should replace credentials, reset health, and leave unset mode and filters alone", async () => {
