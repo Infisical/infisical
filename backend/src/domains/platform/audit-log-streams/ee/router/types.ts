@@ -1,6 +1,7 @@
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
+import type { TAuditLogAiFilterService } from "../services/audit-log-ai-filter/service";
 import type { TAuditLogQueryService } from "../services/audit-log-query/service";
 import type { TAuditLogSettingsService } from "../services/audit-log-settings/service";
 import type { TAuditLogStorageService } from "../services/audit-log-storage/service";
@@ -19,4 +20,8 @@ export type TAuditLogRouterDeps = {
   auditLogStorageService: TAuditLogStorageService;
   auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TTelemetryRecorder;
+};
+
+export type TAuditLogAiFilterRouterDeps = {
+  auditLogAiFilterService: TAuditLogAiFilterService;
 };

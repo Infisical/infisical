@@ -25,6 +25,19 @@ Postgres or ClickHouse, and log streams. Enterprise only (`ee/`); `ce/` holds th
   together, and consumers can't read `audit_logs` because it may not be written. The module wires the only one, the
   log streams' `StreamEventService`, and only while `AUDIT_LOG_STREAMS_ENABLED` is on.
 
+## AI filter
+
+- `auditLogAiFilterService` turns a question in plain English into an audit log filter with the org's AI model
+  (`POST /api/v1/organization/audit-logs/generate-filter`, `ee/router/audit-log-ai-filter-router.ts`). Only org audit
+  logs and Secrets Management projects can be asked about. It names an actor only when the question matches exactly
+  one member, and checks Member read itself before it searches users.
+- Its ports, filled by `domains.ts`: User Accounts' `userService.searchOrgUserMembers` (whole service),
+  `TOrgIdentitySearch` (Org Management's `identityOrgMembershipService`), `TProjectIdentitySearch` (Project
+  Management's `identityProjectMembershipService`) and `TProjectEnvironments` (Secrets' `secretsEnvironmentService`).
+  The identity ports check identity read themselves; a refusal or a missing identity means no match.
+- The system prompt is cached, so keep it static: it lists `AuditLogFilter.SECRET_EVENT_TYPES` in order, and the
+  question and the project's environments go into the prompt through `UntrustedData`.
+
 ## Declared exceptions
 
 - **Ingestion writes `audit_logs`; legacy code still reads it** (`audit-log-dal.ts`, `audit-log-clickhouse-dal.ts`:
