@@ -74,6 +74,15 @@ If your Infisical instance is behind a service that requires its own headers, su
 
         `--plain` prints only the token, and `--silent` hides update and tip messages, so the command's output is just the token. The CLI reads `INFISICAL_TOKEN` automatically, so every later command in the same shell is authenticated.
       </Step>
+      <Step>
+        Pass the project and environment to each command. With a machine identity, the CLI doesn't read the project from the [project config file](/cli/project-config), so commands such as [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) need `--projectId` (or `INFISICAL_PROJECT_ID`). Pass `--env` as well, or the command can read the `dev` environment:
+
+        ```bash
+        infisical secrets-manager run --projectId=<project-id> --env=prod -- npm start
+        ```
+
+        To run a cron job or another scheduled job this way, with the client ID and client secret in a file only the job can read, follow the example in [Use the identity with the CLI](/documentation/platform/identities/universal-auth#use-the-identity-with-the-cli).
+      </Step>
     </Steps>
   </Tab>
 </Tabs>

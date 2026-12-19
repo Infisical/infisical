@@ -29,7 +29,7 @@ export const LdapLoginPage = () => {
     is_admin_login: isAdminLogin,
     organizationSlug: passedOrgSlug,
     username: passedUsername
-  } = useSearch({ from: "/v4/_v4-auth/login/ldap" });
+  } = useSearch({ from: "/_v4-auth/login/ldap" });
 
   const [organizationSlug, setOrganizationSlug] = useState(
     config.defaultAuthOrgSlug || passedOrgSlug || getLastLoginOrganizationSlug(lastLogin) || ""

@@ -148,6 +148,16 @@ export type TPlanFeatures = {
   pamDiscoveredAccountsPerSourceLimit?: number | null;
   pamDependenciesPerAccountLimit?: number | null;
   pamCliSessionsPerUserLimit?: number | null;
+  pkiApplicationsPerOrgLimit?: number | null;
+  pkiCertificateProfilesPerOrgLimit?: number | null;
+  pkiCertificatePoliciesPerOrgLimit?: number | null;
+  pkiSyncsPerOrgLimit?: number | null;
+  pkiSignersPerOrgLimit?: number | null;
+  pkiDiscoveryJobsPerOrgLimit?: number | null;
+  pkiApprovalPoliciesPerOrgLimit?: number | null;
+  pkiMembersPerApplicationLimit?: number | null;
+  pkiPendingCertificateRequestsPerOrgLimit?: number | null;
+  pkiCertificatesPerApplicationLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -255,7 +265,17 @@ export enum PlanLimit {
   PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit",
   PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSourceLimit",
   PamDependenciesPerAccount = "pamDependenciesPerAccountLimit",
-  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit"
+  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit",
+  PkiApplicationsPerOrg = "pkiApplicationsPerOrgLimit",
+  PkiCertificateProfilesPerOrg = "pkiCertificateProfilesPerOrgLimit",
+  PkiCertificatePoliciesPerOrg = "pkiCertificatePoliciesPerOrgLimit",
+  PkiSyncsPerOrg = "pkiSyncsPerOrgLimit",
+  PkiSignersPerOrg = "pkiSignersPerOrgLimit",
+  PkiDiscoveryJobsPerOrg = "pkiDiscoveryJobsPerOrgLimit",
+  PkiApprovalPoliciesPerOrg = "pkiApprovalPoliciesPerOrgLimit",
+  PkiMembersPerApplication = "pkiMembersPerApplicationLimit",
+  PkiPendingCertificateRequestsPerOrg = "pkiPendingCertificateRequestsPerOrgLimit",
+  PkiCertificatesPerApplication = "pkiCertificatesPerApplicationLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {
@@ -265,6 +285,8 @@ const deepFreeze = <T>(value: T): T => {
   }
   return value;
 };
+
+export const DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG = 50;
 
 export class Plan {
   // Names shown to the customer when a feature is refused.
@@ -398,6 +420,11 @@ export class Plan {
         return typeof maxCas === "number" && typeof maxInternalCas === "number"
           ? Math.max(maxCas, maxInternalCas)
           : (maxCas ?? null);
+      }
+      case PlanLimit.PkiDiscoveryJobsPerOrg: {
+        const cap = this.features.pkiDiscoveryJobsPerOrgLimit;
+        if (cap === undefined) return DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG;
+        return typeof cap === "number" ? cap : null;
       }
       default: {
         // Offline v1 licenses are a frozen snapshot, so a newer limit can be missing.

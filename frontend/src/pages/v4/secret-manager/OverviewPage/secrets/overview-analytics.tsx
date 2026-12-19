@@ -66,6 +66,18 @@ const createOverviewAnalytics = (orgId: string | undefined, scope: OverviewScope
     };
   };
   return {
+    viewed() {
+      if (!orgId) return;
+      analytics.captureForOrganization(AnalyticsEvent.SecretsOverviewViewed, orgId, scope);
+    },
+    loaded(resourceCount: number) {
+      if (!orgId) return;
+      analytics.captureForOrganization(AnalyticsEvent.SecretsOverviewLoaded, orgId, {
+        ...scope,
+        resourceCountBucket: countBucket(resourceCount),
+        state: resourceCount === 0 ? "empty" : "populated"
+      });
+    },
     flow: emit,
     start(flow: OverviewFlow, extra?: FlowExtra): FlowFinish {
       emit(flow, "submitted", extra);

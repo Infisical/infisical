@@ -376,6 +376,54 @@ describe("updateService, what the audit is told changed", () => {
   });
 });
 
+describe("updateService, a ClickHouse service's native port", () => {
+  const clickhouseService = (): TAgentVaultServices => ({
+    ...sshService({ hasCertificate: false, secret: "key" }),
+    name: "events",
+    type: AgentVaultServiceType.Clickhouse,
+    config: {
+      host: "ch.internal",
+      port: 8443,
+      nativePort: 9440,
+      database: "default",
+      tls: { enabled: true, verify: true }
+    },
+    credentialType: AgentVaultCredentialType.Basic,
+    credentialConfig: { type: AgentVaultCredentialType.Basic }
+  });
+
+  test("null removes the stored native port and keeps the rest of the config", async () => {
+    const stored = clickhouseService();
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    const result = await service.updateService({
+      projectId: PROJECT_ID,
+      ctx,
+      serviceId: SERVICE_ID,
+      type: AgentVaultServiceType.Clickhouse,
+      nativePort: null
+    });
+
+    expect(writtenColumns(agentVaultServiceDAL).config).toEqual({
+      host: "ch.internal",
+      port: 8443,
+      database: "default",
+      tls: { enabled: true, verify: true }
+    });
+    expect(result.service).toMatchObject({ type: AgentVaultServiceType.Clickhouse, port: 8443, nativePort: null });
+    expect(result.update.nativePort).toBeNull();
+  });
+
+  test("a null native port read back from another type changes nothing", async () => {
+    const stored = sshService({ hasCertificate: false, secret: "key" });
+    const { service } = buildService({ firstRead: stored, locked: stored });
+
+    const result = await updateSsh(service, { port: 2222, nativePort: null });
+
+    expect(result.update.nativePort).toBeUndefined();
+  });
+});
+
 const plainService = () => sshService({ hasCertificate: false, secret: "key" });
 
 // Rows written before hooks were their own resource still carry these columns until a later release drops them.

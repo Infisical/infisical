@@ -35,7 +35,6 @@ import { PasswordInput } from "../../auth/components/PasswordInput";
 import { ProviderMark } from "../../auth/components/ProviderButton";
 import { type PersonalUser, usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
-import { resolveV4Href } from "../../resolveV4Href";
 import { TwoFactorCard } from "./TwoFactorCard";
 
 const authMethodOptions = [
@@ -46,8 +45,8 @@ const authMethodOptions = [
 ];
 
 const useLoginHref = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
-  return v4Mode === "demo" ? orgHref("demo", "/projects") : resolveV4Href(v4Path("/login"), v4Mode);
+  const { v4Mode } = useRouteContext({ from: "/personal-settings" });
+  return v4Mode === "demo" ? orgHref("demo", "/projects") : v4Path("/login");
 };
 
 const AuthMethods = ({ user }: { user: PersonalUser }) => {

@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: high
-title: REDIS_SENTINEL_ENABLE_TLS now enables TLS
-description: With REDIS_SENTINEL_ENABLE_TLS=true, Infisical now connects to Redis Sentinel and the Redis nodes over TLS. The previous version ignored the setting and connected in plaintext, so an instance whose Sentinel or Redis nodes do not accept TLS no longer starts.
-action: Before upgrading, enable TLS on every Sentinel and Redis node with a certificate that matches the address Sentinel announces, and set NODE_EXTRA_CA_CERTS for a private CA. Otherwise, set REDIS_SENTINEL_ENABLE_TLS=false.

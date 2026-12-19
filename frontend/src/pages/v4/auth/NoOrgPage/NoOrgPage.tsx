@@ -94,7 +94,7 @@ const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
 export const NoOrgPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { preview } = useSearch({ from: "/v4/organizations/none" });
+  const { preview } = useSearch({ from: "/organizations/none" });
   const { mutateAsync: createOrg } = useCreateOrg({ invalidate: false });
   const { mutateAsync: selectOrg } = useSelectOrganization();
   const hasRun = useRef(false);

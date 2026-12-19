@@ -13,7 +13,6 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   canManageAgentVaultAccessBundles,
-  canManageAgentVaultHooks,
   canManageAgentVaultProxies,
   canManageAgentVaultServices,
   canManageAgentVaultSkills
@@ -86,7 +85,6 @@ export const useAgentVaultNav = (
   const canManageBundles = canManageAgentVaultAccessBundles(permission);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageSkills = canManageAgentVaultSkills(permission);
-  const canManageHooks = canManageAgentVaultHooks(permission);
   const canManageProxies = canManageAgentVaultProxies(permission);
   // Until the project and its permissions load, every gated row stays hidden, so a member never sees an admin row
   // and an admin's rows appear once.
@@ -106,7 +104,6 @@ export const useAgentVaultNav = (
               ["all-skills", canManageSkills],
               ["personal-variables", hasPersonalVariables],
               ["global-variables", canReadGlobalVariables && hasGlobalVariables],
-              ["hooks", canManageHooks],
               ["infrastructure", canManageProxies],
               ["proxies", canManageProxies],
               ["mcp-gateways", canManageProxies],
@@ -129,7 +126,6 @@ export const useAgentVaultNav = (
       canReadGlobalVariables,
       hasGlobalVariables,
       hasPersonalVariables,
-      canManageHooks,
       canManageProxies,
       canReadAccess,
       canReadAudit,

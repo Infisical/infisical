@@ -29,7 +29,7 @@ export const isBase64 = (value: string) => base64ByteLength(value) !== null;
 export const decodeBase64Text = (value: string) => Buffer.from(value, "base64").toString("utf8");
 
 export const useKmsProjectId = () =>
-  useParams({ from: "/v4/organizations/$orgId/projects/kms/$projectId/overview" });
+  useParams({ from: "/organizations/$orgId/projects/kms/$projectId/overview" });
 
 export const useKeyPermissions = (projectId: string) => {
   const { permission, isPending } = useProjectPermission(projectId);

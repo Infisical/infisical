@@ -17,6 +17,7 @@ import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
   TSecretScanningFactoryParams,
@@ -43,6 +44,8 @@ import {
 } from "./gitlab-secret-scanning-types";
 
 const PROJECT_HOOK_CONCURRENCY = 5;
+// GitLab returns 20 per page unless asked, and at most 100.
+const GITLAB_MAX_PAGE_SIZE = 100;
 
 type TGitLabProjectHook = { projectId: number; projectName: string; hookId: number };
 
@@ -323,13 +326,64 @@ export const GitLabSecretScanningFactory = ({
 
     const projects =
       config.scope === GitLabDataSourceScope.Account
-        ? await client.Projects.all({ membership: true, archived: false })
-        : await client.Groups.allProjects(config.groupId, { archived: false });
+        ? await client.Projects.all({ membership: true, archived: false, perPage: GITLAB_MAX_PAGE_SIZE })
+        : await client.Groups.allProjects(config.groupId, { archived: false, perPage: GITLAB_MAX_PAGE_SIZE });
 
     return projects.map(({ id, pathWithNamespace }) => ({
       name: pathWithNamespace,
       externalId: id.toString()
     }));
+  };
+
+  const getResourceName: TSecretScanningFactoryGetResourceName<TGitLabDataSourceWithConnection> = async (
+    { connection, config },
+    externalId,
+    applyListFilters
+  ) => {
+    // listRawResources returns only the configured project of a single-project data source, so a resource left from
+    // an earlier projectId is not that data source's to scan.
+    if (applyListFilters && config.scope === GitLabDataSourceScope.Project && externalId !== String(config.projectId)) {
+      return undefined;
+    }
+
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
+      instanceConfigService
+    }).createSdkClient();
+
+    try {
+      // The call listRawResources makes, narrowed to this one project (both ID bounds are exclusive), so the same
+      // filters decide: the user is a member, and the project isn't archived.
+      if (applyListFilters && config.scope === GitLabDataSourceScope.Account) {
+        const id = Number(externalId);
+        const projects = await client.Projects.all({
+          membership: true,
+          archived: false,
+          idAfter: id - 1,
+          idBefore: id + 1
+        });
+
+        return projects.find((project) => project.id === id)?.pathWithNamespace;
+      }
+
+      const project = await client.Projects.show(externalId);
+
+      // A group's project list can't be narrowed by ID before GitLab 19.7, so its rule is applied to the project:
+      // not archived, and in the group itself or shared with it. Subgroups are left out, as that list leaves them.
+      if (applyListFilters && config.scope === GitLabDataSourceScope.Group) {
+        // gitbeaker's Camelize type breaks on arrays; at run time the entries are camelized like the rest.
+        const sharedWithGroups = (project.sharedWithGroups ?? []) as unknown as { groupId: number }[];
+        const isInGroup =
+          project.namespace.id === config.groupId || sharedWithGroups.some((group) => group.groupId === config.groupId);
+
+        if (project.archived || !isInGroup) return undefined;
+      }
+
+      return project.pathWithNamespace;
+    } catch (error) {
+      if (error instanceof GitbeakerRequestError && error.cause?.response.status === 404) return undefined;
+      throw error;
+    }
   };
 
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TGitLabDataSourceWithConnection> = async ({
@@ -490,6 +544,7 @@ export const GitLabSecretScanningFactory = ({
 
   return {
     listRawResources,
+    getResourceName,
     getFullScanPath,
     initialize,
     postInitialization,

@@ -4,18 +4,26 @@ import { AlertPrincipalType, PROJECT_WIDE_PRINCIPAL_TYPES } from "./enums";
 
 export type TChannelRecipientRecord = { principalType: AlertPrincipalType; principalId: string };
 
-const projectWideLabel = (recipient: TChannelRecipientRecord) =>
-  recipient.principalType === AlertPrincipalType.ProjectAdmins ? "Project admins" : "All project members";
+const PROJECT_WIDE_LABELS: Record<string, string> = {
+  [AlertPrincipalType.ProjectMembers]: "All project members",
+  [AlertPrincipalType.ProjectAdmins]: "Project admins",
+  [AlertPrincipalType.Approvers]: "All approvers"
+};
 
-// Who a directed channel addresses: users, groups, email addresses, or a project's members or admins (resolved at send
-// time). Validation that needs other domains (membership, verified email domains) is the recipient service's.
+const projectWideLabel = (recipient: TChannelRecipientRecord) => PROJECT_WIDE_LABELS[recipient.principalType];
+
+type TRecipientTypeRules = { allowEmailAddresses: boolean; allowProjectAdmins?: boolean; allowApprovers?: boolean };
+
+// Who a directed channel addresses: users, groups, email addresses, or a project's members, admins or approvers
+// (resolved at send time). Validation that needs other domains (membership, verified email domains) is the recipient
+// service's.
 export class ChannelRecipients {
   private constructor(private readonly recipients: readonly TChannelRecipientRecord[]) {}
 
   // Checks run in this order, as the alert API always has: allowed types, duplicates, project-wide principals.
   static create(
     recipients: TChannelRecipientRecord[],
-    rules: { projectId: string | null; allowEmailAddresses: boolean; allowProjectAdmins?: boolean }
+    rules: TRecipientTypeRules & { projectId: string | null }
   ): ChannelRecipients {
     ChannelRecipients.assertTypesAllowed(recipients, rules);
 
@@ -46,15 +54,15 @@ export class ChannelRecipients {
   }
 
   // The first of create()'s checks alone. A channel test on an alert type without email recipients runs only this one.
-  static assertTypesAllowed(
-    recipients: TChannelRecipientRecord[],
-    rules: { allowEmailAddresses: boolean; allowProjectAdmins?: boolean }
-  ): void {
+  static assertTypesAllowed(recipients: TChannelRecipientRecord[], rules: TRecipientTypeRules): void {
     if (!rules.allowEmailAddresses && recipients.some((r) => r.principalType === AlertPrincipalType.Email)) {
       throw new RuleViolationError({ message: "This alert type doesn't accept email address recipients" });
     }
     if (!rules.allowProjectAdmins && recipients.some((r) => r.principalType === AlertPrincipalType.ProjectAdmins)) {
       throw new RuleViolationError({ message: "This alert type doesn't accept project admins as recipients" });
+    }
+    if (!rules.allowApprovers && recipients.some((r) => r.principalType === AlertPrincipalType.Approvers)) {
+      throw new RuleViolationError({ message: "This alert type doesn't accept approvers as recipients" });
     }
   }
 
