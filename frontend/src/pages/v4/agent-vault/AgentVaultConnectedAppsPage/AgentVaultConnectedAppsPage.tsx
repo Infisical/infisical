@@ -27,6 +27,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowButton } from "@infisical/cipher/ui/row-link";
@@ -145,25 +146,52 @@ const nameOf = (row: TRow) =>
 
 const isMachineRow = (row: TRow) => row.kind === "token" && Boolean(row.token.ownerIsMachine);
 
+// Small icons sit on the line they describe (frontend/AGENTS.md, Table rows), so each name is a NameLine.
+const identityIcon = (row: TRow) => (
+  <Icon
+    name={isMachineRow(row) ? "machine" : "user"}
+    label={isMachineRow(row) ? "Machine identity" : "User"}
+  />
+);
+
+// A bot acting for people makes many rows that share its name; who it acted for is what tells them apart.
+const onBehalfOfBadge = (row: TRow) =>
+  row.kind === "token" && row.token.onBehalfOf ? (
+    <Badge tone="soft" size="sm" collapse>
+      {`On behalf of ${row.token.onBehalfOf}`}
+    </Badge>
+  ) : undefined;
+
 const memberCol: DataTableColumn<TRow> = {
   id: "member",
   header: "Identity",
   minWidth: 160,
   text: (row) => row.member,
-  media: (row) => (
-    <Icon
-      name={isMachineRow(row) ? "machine" : "user"}
-      label={isMachineRow(row) ? "Machine identity" : "User"}
-    />
-  ),
-  render: (row) => <IdentityLink name={row.member} />,
-  // A bot acting for people makes many rows that share its name; who it acted for is what tells them apart.
-  badges: (row) =>
-    row.kind === "token" && row.token.onBehalfOf ? (
-      <Badge tone="soft" size="sm" collapse>
-        {`On behalf of ${row.token.onBehalfOf}`}
+  render: (row) => (
+    <NameLine media={identityIcon(row)} badges={onBehalfOfBadge(row)}>
+      <IdentityLink name={row.member} />
+    </NameLine>
+  )
+};
+
+const agentIcon = (row: TRow) =>
+  row.kind === "token" ? (
+    <Media icon="key" size="sm" />
+  ) : (
+    <McpAppMedia app={appOfRow(row.session)} />
+  );
+
+// A self-reported app's host rides in its badge's hover, so no row needs a second line.
+const agentBadges = (row: TRow) => {
+  if (row.status !== "active")
+    return (
+      <Badge tone={row.status === "revoked" ? "bad" : "soft"}>
+        {AGENT_STATUS_LABEL[row.status]}
       </Badge>
-    ) : null
+    );
+  return row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session)) ? (
+    <SelfReportedBadge host={appOfRow(row.session).host ?? undefined} />
+  ) : undefined;
 };
 
 // The name opens the agent, with the same hover glyph as the Services and Skills tables.
@@ -176,29 +204,13 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
     grow: true,
     minWidth: 200,
     text: nameOf,
-    media: (row) =>
-      row.kind === "token" ? (
-        <Media icon="key" size="sm" />
-      ) : (
-        <McpAppMedia app={appOfRow(row.session)} />
-      ),
     render: (row) => (
-      <RowButton title={nameOf(row)} onClick={() => onOpen(row.id)}>
-        {row.kind === "token" ? row.token.name : appOfRow(row.session).name}
-      </RowButton>
-    ),
-    // A self-reported app's host rides in its badge's hover, so no row needs a second line.
-    badges: (row) => {
-      if (row.status !== "active")
-        return (
-          <Badge tone={row.status === "revoked" ? "bad" : "soft"}>
-            {AGENT_STATUS_LABEL[row.status]}
-          </Badge>
-        );
-      return row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session)) ? (
-        <SelfReportedBadge host={appOfRow(row.session).host ?? undefined} />
-      ) : null;
-    }
+      <NameLine media={agentIcon(row)} badges={agentBadges(row)}>
+        <RowButton title={nameOf(row)} onClick={() => onOpen(row.id)}>
+          {row.kind === "token" ? row.token.name : appOfRow(row.session).name}
+        </RowButton>
+      </NameLine>
+    )
   },
   {
     id: "through",

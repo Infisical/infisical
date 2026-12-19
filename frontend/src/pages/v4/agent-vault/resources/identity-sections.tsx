@@ -4,6 +4,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical
 import { DataTable } from "@infisical/cipher/ui/data-table";
 import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
 
@@ -62,7 +63,7 @@ const onBehalfOfBadge = (row: TConnectionRow) =>
     <Badge tone="soft" size="sm" collapse>
       {`On behalf of ${row.onBehalfOf}`}
     </Badge>
-  ) : null;
+  ) : undefined;
 
 // For an Agent Vault project, a person's or machine identity's page answers what they can use, what they
 // have connected, and what their agents have been doing, each with a way into the full list.
@@ -165,11 +166,11 @@ export const IdentityAgentVaultSections = ({
                   grow: true,
                   minWidth: 180,
                   text: (row) => row.name,
-                  media: (row) => row.media,
                   render: (row) => (
-                    <RowLink link={activityLink(orgId, projectId, row.id)}>{row.name}</RowLink>
-                  ),
-                  badges: onBehalfOfBadge
+                    <NameLine media={row.media} badges={onBehalfOfBadge(row)}>
+                      <RowLink link={activityLink(orgId, projectId, row.id)}>{row.name}</RowLink>
+                    </NameLine>
+                  )
                 },
                 { id: "access", header: "Can access", width: 180, render: (row) => row.access },
                 {
