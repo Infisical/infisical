@@ -56,10 +56,8 @@ const readApplyLog = (log: string) => {
 
 // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
 const stepsOf = (steps: Map<string, Set<string>>, address: string) => {
-  const exact = steps.get(address);
-  if (exact) return exact;
-  const prefixed = [...steps].find(([logged]) => logged.endsWith(` ${address}`));
-  return prefixed?.[1];
+  const logged = [...steps].filter(([key]) => key === address || key.endsWith(` ${address}`));
+  return logged.length ? new Set(logged.flatMap(([, seen]) => [...seen])) : undefined;
 };
 
 /**
