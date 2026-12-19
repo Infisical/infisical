@@ -1208,8 +1208,7 @@ export const AppConnectionSheet = ({
           )
         },
         { label: "Connected", value: dateTimeText(connectedAt) },
-        { label: "Last used", value: startedText(demoAppLastUsedAt(name)) },
-        { label: "Expires", value: "When it's disconnected" }
+        { label: "Last used", value: startedText(demoAppLastUsedAt(name)) }
       ]}
       access={access}
       runs={days}
