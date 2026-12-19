@@ -25,6 +25,7 @@ import { logColumns } from "../AgentVaultSessionsPage/session-logs-panel";
 import type { TRun } from "./agent-connections";
 
 import liveCss from "../AgentVaultSessionsPage/session-logs-panel.module.css";
+import css from "./agent-activity.module.css";
 
 const MAX_DEPTH = 3;
 // Prototype: how many lines one view shows; the real one pages through them.
@@ -75,7 +76,7 @@ const PathTrail = ({
 }) => {
   const hasChildren = path.length < MAX_DEPTH && childSegments(runs, path).length > 0;
   const items: BreadcrumbCrumb[] = [
-    { label: "All paths", onNavigate: () => onChange([]) },
+    { label: "All paths", mono: true, onNavigate: () => onChange([]) },
     ...path.map((segment, index) => ({
       label: segment,
       mono: true,
@@ -83,11 +84,13 @@ const PathTrail = ({
       switcher: levelSwitcher(runs, path.slice(0, index), segment, onChange)
     })),
     ...(hasChildren
-      ? [{ label: <Meta>Choose…</Meta>, switcher: levelSwitcher(runs, path, undefined, onChange) }]
+      ? [{ label: "Choose…", mono: true, switcher: levelSwitcher(runs, path, undefined, onChange) }]
       : [])
   ];
   return (
-    <div className="flex h-10 items-center border border-[color:var(--cipher-line-soft)] px-2">
+    <div
+      className={`flex h-10 items-center border border-[color:var(--cipher-line-soft)] px-2 ${css.trail}`}
+    >
       <Breadcrumb items={items} lastIsCurrent={!hasChildren} />
     </div>
   );
@@ -216,26 +219,28 @@ export const AgentActivity = ({
   const arrivals = useLiveArrivals(lines, under, isRunning && !range);
   if (!runs.length)
     return (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="activity"
-        title="No activity yet"
-        description={
-          byDay
-            ? "Every call this app makes shows up here."
-            : "Every request the agent makes shows up here. Add --path to group its work."
-        }
-        actions={
-          byDay ? undefined : (
+      <Stack gap={16} align="center">
+        <EmptyState
+          size="sm"
+          media="bare"
+          icon="activity"
+          title="No activity yet"
+          description={
+            byDay
+              ? "Every call this app makes shows up here."
+              : "Every request the agent makes shows up here. Add --path to group its work."
+          }
+        />
+        {!byDay && (
+          <div style={{ width: "100%", maxWidth: 640 }}>
             <Snippet
               prompt="$"
               label="Run agent"
               value="infisical agent-vault run --path slack/C07QK2M4ZP/1797652134.004100 -- claude"
             />
-          )
-        }
-      />
+          </div>
+        )}
+      </Stack>
     );
   const term = search.trim().toLowerCase();
   const visible = [...arrivals.filter((line) => startsWith(line.runPath, path)), ...lines]

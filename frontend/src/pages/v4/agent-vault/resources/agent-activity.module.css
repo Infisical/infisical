@@ -1,0 +1,12 @@
+/* The path reads like the --path people type, so Cipher's breadcrumb bar becomes a slash. */
+.trail [data-slot="band-divider"] {
+  inline-size: auto;
+  block-size: auto;
+  background: none;
+  color: var(--cipher-muted);
+  font-family: var(--cipher-font-mono);
+}
+
+.trail [data-slot="band-divider"]::before {
+  content: "/";
+}
