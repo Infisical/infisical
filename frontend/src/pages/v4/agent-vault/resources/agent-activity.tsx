@@ -143,6 +143,10 @@ const useActivityLines = (orgId: string, projectId: string, runs: TRun[]) => {
 
 // Below a chosen prefix, a line shows only the rest of its scope; the breadcrumb already names the prefix. Each
 // segment narrows to itself, like the breadcrumb does.
+// Session IDs and the like don't fit a cell; the start is enough to tell them apart, and the title has the rest.
+const shortSegment = (segment: string) =>
+  segment.length > 18 ? `${segment.slice(0, 13)}…` : segment;
+
 const pathColumn = (
   prefix: string[],
   onNarrow: (path: string[]) => void
@@ -155,30 +159,29 @@ const pathColumn = (
     const rest = line.runPath.slice(prefix.length);
     if (!rest.length) return line.runPath.length ? null : <Text muted>No scope</Text>;
     return (
-      <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0, overflow: "hidden" }}>
+      <Inline gap={0} align="center" wrap={false} style={{ minWidth: 0 }}>
         {rest.map((segment, index) => {
           const target = [...prefix, ...rest.slice(0, index + 1)];
-          const isLast = index === rest.length - 1;
           return (
-            // Earlier segments keep their width; only the last one gives way, so they never overlap.
             <Inline
               key={target.join("/")}
-              gap={4}
+              gap={0}
               align="center"
               wrap={false}
-              style={isLast ? { minWidth: 0, flex: "1 1 auto" } : { flex: "none" }}
+              style={{ flex: "none" }}
             >
-              {index > 0 && <Meta mono>/</Meta>}
+              {index > 0 && (
+                <Meta mono style={{ marginInline: 6 }}>
+                  /
+                </Meta>
+              )}
               <Button
                 variant="link"
                 underline="hover"
                 title={`Show only ${target.join(" / ")}`}
-                style={isLast ? { minWidth: 0, maxWidth: "100%" } : undefined}
                 onClick={() => onNarrow(target)}
               >
-                <Meta mono truncate>
-                  {segment}
-                </Meta>
+                <Meta mono>{shortSegment(segment)}</Meta>
               </Button>
             </Inline>
           );
