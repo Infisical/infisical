@@ -261,7 +261,7 @@ export const kemService = (algorithm: KemAlgorithm): TKemFns => {
     }
     if (parsed.algorithm !== algorithm) {
       throw new KemPrivateKeyInvalidError(
-        `Key material does not match the declared algorithm. Expected ${algorithm} but the key is ${parsed.algorithm}.`
+        `Key material does not match the declared algorithm. Expected ${config.opensslName} but the key is ${KEM_ALGORITHM_CONFIG[parsed.algorithm].opensslName}.`
       );
     }
     if (!parseMlKemInnerKey(parsed.innerKeyBytes, config.expandedKeyBytes)) {
@@ -304,7 +304,7 @@ export const kemService = (algorithm: KemAlgorithm): TKemFns => {
   const decapsulate = async (privateKey: Buffer, ciphertext: Buffer) => {
     if (ciphertext.length !== config.ciphertextBytes) {
       throw new BadRequestError({
-        message: `Invalid ciphertext length for ${algorithm}. Expected ${config.ciphertextBytes} bytes, got ${ciphertext.length}.`
+        message: `Invalid ciphertext length for ${config.opensslName}. Expected ${config.ciphertextBytes} bytes, got ${ciphertext.length}.`
       });
     }
     const sharedSecret = await opensslDecapsulate(privateKey, ciphertext);

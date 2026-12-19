@@ -34,7 +34,11 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { decodeBase64ByteLength, kmsKeyUsageOptions } from "@app/helpers/kms";
+import {
+  decodeBase64ByteLength,
+  formatKmsKeyAlgorithm,
+  kmsKeyUsageOptions
+} from "@app/helpers/kms";
 import {
   AsymmetricKeyAlgorithm,
   HmacAlgorithm,
@@ -57,6 +61,12 @@ type ParsedKey = {
 
 const MIN_HMAC_KEY_BYTE_LENGTH = 16;
 const MAX_HMAC_KEY_BYTE_LENGTH = 1024;
+const KNOWN_ALGORITHMS = new Set<string>([
+  ...Object.values(SymmetricKeyAlgorithm),
+  ...Object.values(AsymmetricKeyAlgorithm),
+  ...Object.values(HmacAlgorithm),
+  ...Object.values(KemAlgorithm)
+]);
 
 type ValidationError = {
   index: number;
@@ -523,7 +533,14 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
                     </p>
                   </TableCell>
                   <TableCell isTruncatable className="w-1/4 max-w-0 uppercase">
-                    <p className="truncate">{renderFieldValue(key.algorithm)}</p>
+                    <p className="truncate">
+                      {renderFieldValue(
+                        key.algorithm,
+                        typeof key.algorithm === "string" && KNOWN_ALGORITHMS.has(key.algorithm)
+                          ? formatKmsKeyAlgorithm(key.algorithm)
+                          : undefined
+                      )}
+                    </p>
                   </TableCell>
                   <TableCell>
                     {key.isExportable === false && (

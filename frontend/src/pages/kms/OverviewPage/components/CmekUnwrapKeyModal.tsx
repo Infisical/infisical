@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2Icon, CopyIcon, UnlockIcon } from "lucide-react";
+import { CheckCircle2Icon, CopyIcon, InfoIcon, UnlockIcon } from "lucide-react";
 import { z } from "zod";
 
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
@@ -19,7 +19,12 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  TextArea
+  IconButton,
+  TextArea,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { validateKemWrappedKey } from "@app/helpers/kms";
 import { useDiscardChangesGuard, useTimedReset } from "@app/hooks";
@@ -72,16 +77,22 @@ const UnwrapKeyForm = ({ cmek, cmekUnwrapKey, onDirtyChange }: FormProps) => {
     }
   });
 
-  const plaintext = cmekUnwrapKey.data?.plaintext;
+  const rawPlaintext = cmekUnwrapKey.data?.plaintext;
+  const [shouldDecode, setShouldDecode] = useState(false);
+  const displayedPlaintext = useMemo(() => {
+    if (rawPlaintext === undefined) return undefined;
+    return shouldDecode ? Buffer.from(rawPlaintext, "base64").toString("utf8") : rawPlaintext;
+  }, [rawPlaintext, shouldDecode]);
   const wrappedKeyValue = watch("wrappedKey");
 
   useEffect(() => {
-    onDirtyChange(Boolean(wrappedKeyValue) && !plaintext);
-  }, [wrappedKeyValue, plaintext, onDirtyChange]);
+    onDirtyChange(Boolean(wrappedKeyValue) && rawPlaintext === undefined);
+  }, [wrappedKeyValue, rawPlaintext, onDirtyChange]);
 
   const [copyLabel, isCopying, setCopyLabel] = useTimedReset<string>({
     initialState: "Copy to Clipboard"
   });
+  const copyVersionRef = useRef(0);
 
   const handleUnwrapKey = async (formData: FormData) => {
     await cmekUnwrapKey.mutateAsync({ keyId: cmek.id, wrappedKey: formData.wrappedKey });
@@ -94,21 +105,26 @@ const UnwrapKeyForm = ({ cmek, cmekUnwrapKey, onDirtyChange }: FormProps) => {
   const isBusy = isSubmitting || cmekUnwrapKey.isPending;
 
   const handleCopy = async () => {
-    if (!(await copyToClipboardOrNotify(plaintext ?? ""))) return;
-    setCopyLabel("Copied to Clipboard");
+    const version = copyVersionRef.current;
+    if (!(await copyToClipboardOrNotify(displayedPlaintext ?? ""))) return;
+    if (copyVersionRef.current === version) {
+      setCopyLabel("Copied to Clipboard");
+    }
   };
 
   let actionIcon = <UnlockIcon />;
-  if (plaintext) {
+  if (displayedPlaintext !== undefined) {
     actionIcon = isCopying ? <CheckCircle2Icon /> : <CopyIcon />;
   }
 
   return (
     <form onSubmit={handleSubmit(handleUnwrapKey)}>
-      {plaintext ? (
+      {displayedPlaintext !== undefined ? (
         <Field className="mb-4">
-          <FieldLabel htmlFor={`${fieldId}-plaintext`}>Unwrapped Key Material (Base64)</FieldLabel>
-          <TextArea id={`${fieldId}-plaintext`} rows={4} readOnly value={plaintext} />
+          <FieldLabel htmlFor={`${fieldId}-plaintext`}>
+            {shouldDecode ? "Unwrapped Key Material" : "Unwrapped Key Material (Base64)"}
+          </FieldLabel>
+          <TextArea id={`${fieldId}-plaintext`} rows={4} readOnly value={displayedPlaintext} />
         </Field>
       ) : (
         <Field className="mb-4" data-invalid={Boolean(errors.wrappedKey)}>
@@ -125,21 +141,44 @@ const UnwrapKeyForm = ({ cmek, cmekUnwrapKey, onDirtyChange }: FormProps) => {
           <FieldError id={`${fieldId}-wrapped-key-error`} errors={[errors.wrappedKey]} />
         </Field>
       )}
+      <Field orientation="horizontal" className="mb-6">
+        <Toggle
+          id={`${fieldId}-decode-base-64`}
+          checked={shouldDecode}
+          disabled={isBusy}
+          onCheckedChange={(checked) => {
+            copyVersionRef.current += 1;
+            setCopyLabel("Copy to Clipboard");
+            setShouldDecode(checked);
+          }}
+        />
+        <FieldLabel htmlFor={`${fieldId}-decode-base-64`}>Decode Base64</FieldLabel>
+        <Tooltip hoverable selectable={false} delayDuration={50}>
+          <TooltipTrigger asChild>
+            <IconButton type="button" variant="ghost" size="xs" aria-label="About Base64 decoding">
+              <InfoIcon />
+            </IconButton>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs" sideOffset={5}>
+            Toggle this switch on if your data was originally plain text.
+          </TooltipContent>
+        </Tooltip>
+      </Field>
       <DialogFooter>
         <DialogClose asChild>
           <Button variant="ghost" type="button">
-            {plaintext ? "Close" : "Cancel"}
+            {displayedPlaintext !== undefined ? "Close" : "Cancel"}
           </Button>
         </DialogClose>
         <Button
           variant="project"
-          onClick={plaintext ? handleCopy : undefined}
-          type={plaintext ? "button" : "submit"}
+          onClick={displayedPlaintext !== undefined ? handleCopy : undefined}
+          type={displayedPlaintext !== undefined ? "button" : "submit"}
           isPending={isBusy}
           isDisabled={isBusy}
         >
           {actionIcon}
-          {plaintext ? copyLabel : "Unwrap Key"}
+          {displayedPlaintext !== undefined ? copyLabel : "Unwrap Key"}
         </Button>
       </DialogFooter>
     </form>

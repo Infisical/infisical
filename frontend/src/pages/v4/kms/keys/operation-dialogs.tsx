@@ -741,8 +741,10 @@ export const UnwrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
   const unwrapKey = useV4Adapter("kms").useUnwrapKey();
   const { pending, run } = useRun();
   const [wrappedKey, setWrappedKey] = useState("");
+  const [shouldDecode, setShouldDecode] = useState(false);
   const [error, setError] = useState<string>();
   const [plaintext, setPlaintext] = useState<string>();
+  const shown = plaintext !== undefined && shouldDecode ? decodeBase64Text(plaintext) : plaintext;
   return (
     <OperationDialog
       title="Unwrap key"
@@ -766,9 +768,7 @@ export const UnwrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
         }, "Failed to unwrap key");
       }}
     >
-      {plaintext !== undefined ? (
-        <Result label="Key material (Base64)" value={plaintext} />
-      ) : (
+      {shown === undefined && (
         <Field label="Wrapped key (Base64)" error={error} wide>
           <Stack gap={4}>
             <Textarea
@@ -785,6 +785,30 @@ export const UnwrapKeyDialog = ({ cmek, onClose }: DialogProps) => {
           </Stack>
         </Field>
       )}
+      {shown !== undefined && shouldDecode && (
+        <Field label="Key material" wide>
+          <Stack gap={8}>
+            <Textarea readOnly rows={5} value={shown} />
+            <Inline justify="end">
+              <CopyButton
+                value={shown}
+                label="Copy key material"
+                onCopy={() => saved("Key material copied")}
+              />
+            </Inline>
+          </Stack>
+        </Field>
+      )}
+      {shown !== undefined && !shouldDecode && (
+        <Result label="Key material (Base64)" value={shown} />
+      )}
+      <Switch
+        label="Decode Base64"
+        description="Turn on if the original data was plain text."
+        checked={shouldDecode}
+        disabled={pending}
+        onChange={setShouldDecode}
+      />
     </OperationDialog>
   );
 };
