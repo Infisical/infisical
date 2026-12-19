@@ -4,20 +4,7 @@ import { UntrustedData } from "@app/domains/platform/ai/ce/module";
 import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-// The events that record an environment, folder and secret, which those filters need. The system prompt lists them in
-// this order, and it is cached, so keep the order.
-export const FILTERABLE_SECRET_EVENT_TYPES: readonly EventType[] = [
-  EventType.GET_SECRET,
-  EventType.GET_SECRETS,
-  EventType.DELETE_SECRETS,
-  EventType.CREATE_SECRETS,
-  EventType.UPDATE_SECRETS,
-  EventType.CREATE_SECRET,
-  EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET,
-  EventType.DASHBOARD_LIST_SECRETS,
-  EventType.DASHBOARD_GET_SECRET_VALUE
-];
+import { AuditLogFilter } from "../../models/audit-log-filter";
 
 const RELATIVE_TIME_RANGE_REGEX = /^([1-9]\d{0,2})([mhdwM])$/;
 const MAX_RANGE_MONTHS = 3;
@@ -78,7 +65,7 @@ Fields:
 - actorType: "user" for people, "identity" for machine identities.
 - actor: one specific user or machine identity, as the question names them. Give an email or username when the question has one, otherwise the person's name or the machine identity's name as the question gives it. Set actorType with it.
 - userAgentType: the client the request came from. "web" is the Infisical web app and "cli" is the Infisical CLI.
-- environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${FILTERABLE_SECRET_EVENT_TYPES.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names.
+- environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${AuditLogFilter.SECRET_EVENT_TYPES.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names.
 - certificate: only at the organization level. One certificate the question names, as the question gives it: its common name (such as api.example.com), ID, serial number, or SHA-1 or SHA-256 thumbprint. It matches every event about that certificate, such as its issuance, renewal and revocation, so set eventType too only when the question asks for certain events.
 - timeRange: the period the question asks about. Use "last" for a window that ends now: a number and a unit, m (minutes), h (hours), d (days), w (weeks) or M (months), up to ${MAX_RANGE_MONTHS}M. Use "start" and "end" for a fixed period such as yesterday or last Sunday, as ISO 8601 times with the user's UTC offset. Leave timeRange out when the question doesn't name a period.
 

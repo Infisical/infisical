@@ -7,6 +7,7 @@ import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import type { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
+import type { TAiService } from "@app/domains/platform/ai/ce/module";
 import type { TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
 import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log/ce/module";
 import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -16,7 +17,7 @@ import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/modul
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
-import type { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
+import type { TServerAdminService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
@@ -40,6 +41,7 @@ import { AuditLogVolumeAlertCache } from "./data-access/audit-log-volume-alert-c
 import { StreamDeliveryStore } from "./data-access/stream-delivery-store";
 import { StreamFlushDebounceCache } from "./data-access/stream-flush-debounce-cache";
 import { AuditLogStreamAlertProvider } from "./services/alert-provider/provider";
+import { AuditLogAiFilterService, TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
 import { AuditLogAnalyticsService } from "./services/audit-log-analytics/service";
 import { AuditLogIngestionService, TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 import { AuditLogQueryService, TAuditLogQueryService } from "./services/audit-log-query/service";
@@ -51,7 +53,10 @@ import type {
   TAuditLogSettingsStores,
   TAuditLogStores,
   TAuditLogStreamsStores,
-  TAuditLogWriter
+  TAuditLogWriter,
+  TOrgIdentitySearch,
+  TProjectEnvironments,
+  TProjectIdentitySearch
 } from "./services/dependencies";
 import { StreamCredentialCipher } from "./services/helpers/stream-credential-cipher";
 import { StreamDeliveryQueues, StreamFlushQueue } from "./services/helpers/stream-flush-queue";
@@ -66,6 +71,9 @@ import {
 } from "./services/stream-delivery/service";
 import { StreamEventService } from "./services/stream-events/service";
 
+export { registerAuditLogAiFilterRouter } from "./router/audit-log-ai-filter-router";
+export type { TAuditLogAiFilterRouterDeps } from "./router/types";
+export type { TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
 export type { TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 export type { TAuditLogQueryService } from "./services/audit-log-query/service";
 export type { TAuditLogSettingsService } from "./services/audit-log-settings/service";
@@ -128,6 +136,11 @@ export type TAuditLogStreamsEeDeps = {
   productAuditLogViews: Partial<Record<ProjectType, TProjectAuditLogView>>;
   certificateFilterResolver: TAuditLogFilterResolver;
   auditStreamActivityPolicy: TAuditStreamActivityPolicy;
+  aiService: TAiService;
+  userService: TUserService;
+  orgIdentitySearch: TOrgIdentitySearch;
+  projectIdentitySearch: TProjectIdentitySearch;
+  projectEnvironments: TProjectEnvironments;
   config: TAuditLogStreamsEeConfig;
 };
 
@@ -145,6 +158,8 @@ export class AuditLogStreamsEeModule {
   readonly auditLogStorageService: TAuditLogStorageService;
 
   readonly auditLogStreamsService: TAuditLogStreamsService;
+
+  readonly auditLogAiFilterService: TAuditLogAiFilterService;
 
   readonly streamEventService: TStreamEventService;
 
@@ -245,6 +260,15 @@ export class AuditLogStreamsEeModule {
       deps.licenseService,
       deps.orgPermissionService,
       deps.auditStreamActivityPolicy
+    );
+    this.auditLogAiFilterService = new AuditLogAiFilterService(
+      deps.aiService,
+      deps.orgPermissionService,
+      deps.projectPermissionService,
+      deps.userService,
+      deps.orgIdentitySearch,
+      deps.projectIdentitySearch,
+      deps.projectEnvironments
     );
     const streamEventService = new StreamEventService(
       auditLogStreamStore,

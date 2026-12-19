@@ -7,20 +7,6 @@ import {
 } from "@app/domains/platform/audit-log/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-// The secret filters (environment, path, key) only mean something for these events.
-const SECRET_EVENT_TYPES: readonly EventType[] = [
-  EventType.GET_SECRET,
-  EventType.GET_SECRETS,
-  EventType.DELETE_SECRETS,
-  EventType.CREATE_SECRETS,
-  EventType.UPDATE_SECRETS,
-  EventType.CREATE_SECRET,
-  EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET,
-  EventType.DASHBOARD_LIST_SECRETS,
-  EventType.DASHBOARD_GET_SECRET_VALUE
-];
-
 export type TAuditLogFilterRecord = {
   orgId: string;
   projectId?: string;
@@ -42,6 +28,21 @@ export type TAuditLogFilterRecord = {
 // Which audit logs a read asks for, in one org. The stores compile it into SQL; the rules about what each field
 // means live here so the Postgres and ClickHouse reads agree.
 export class AuditLogFilter {
+  // The secret filters (environment, path, key) only mean something for these events. The AI filter's system prompt
+  // lists them in this order, and it is cached, so keep the order.
+  static readonly SECRET_EVENT_TYPES: readonly EventType[] = [
+    EventType.GET_SECRET,
+    EventType.GET_SECRETS,
+    EventType.DELETE_SECRETS,
+    EventType.CREATE_SECRETS,
+    EventType.UPDATE_SECRETS,
+    EventType.CREATE_SECRET,
+    EventType.UPDATE_SECRET,
+    EventType.DELETE_SECRET,
+    EventType.DASHBOARD_LIST_SECRETS,
+    EventType.DASHBOARD_GET_SECRET_VALUE
+  ];
+
   private constructor(
     private readonly filterOrgId: string,
     private readonly filterProjectId: string | undefined,
@@ -165,7 +166,8 @@ export class AuditLogFilter {
   get secretFilters(): { environment?: string; secretPath?: string; secretKey?: string } | undefined {
     if (!this.filterProjectId) return undefined;
     const isSecretRead =
-      !this.includedEventTypes?.length || this.includedEventTypes.some((type) => SECRET_EVENT_TYPES.includes(type));
+      !this.includedEventTypes?.length ||
+      this.includedEventTypes.some((type) => AuditLogFilter.SECRET_EVENT_TYPES.includes(type));
     if (!isSecretRead || !(this.environment || this.secretPath || this.secretKey)) return undefined;
     return {
       ...(this.environment && { environment: this.environment }),

@@ -6,12 +6,7 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { aiPromptLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import type { TAuditLogAiFilterService } from "../services/audit-log-ai-filter/service";
-
-// Handed in where the router is mounted. Routes never read from server.services.
-export type TAuditLogAiFilterRouterDeps = {
-  auditLogAiFilterService: TAuditLogAiFilterService;
-};
+import type { TAuditLogAiFilterRouterDeps } from "./types";
 
 // Mounted under /organization.
 export const registerAuditLogAiFilterRouter = async (

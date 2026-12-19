@@ -3,11 +3,6 @@ import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { ProjectType } from "@app/db/schemas";
-import { toPamSessionActivityStreamEvent } from "@app/ee/services/pam-session-activity/pam-session-activity-fns";
-import {
-  PAM_SESSION_ACTIVITY_EVENT_TYPE_PREFIX,
-  type TPamSessionActivityEvent
-} from "@app/ee/services/pam-session-activity/pam-session-activity-types";
 import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
@@ -15,24 +10,20 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
+import { CertManagerEeModule } from "./certificates/cert-manager/ee/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
 import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
-import { PermissionDeniedError } from "./lib/errors";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
+import { PamEeModule } from "./pam/pam/ee/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
-import type {
-  TAuditLogFilterResolver,
-  TAuditStreamActivityPolicy,
-  TProjectAuditLogView
-} from "./platform/audit-log-streams/ce/module";
 import { AuditLogStreamsEeModule } from "./platform/audit-log-streams/ee/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -290,33 +281,6 @@ export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gate
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 // Audit Log Streams is EE only; the daily notification cron runs its volume alert.
 export type { TAuditLogStorageService } from "./platform/audit-log-streams/ee/module";
-
-// Stand-ins for what the products' EE modules will provide. Delivery applies the policy to every queued session
-// activity event, so it keeps today's PAM rules; the rest is only reached by routes not mounted yet and refuses.
-const pamSessionActivityPolicy: TAuditStreamActivityPolicy = {
-  assertCanConfigure: async () => {
-    throw new PermissionDeniedError({
-      message:
-        "Only PAM product admins can send PAM session activity to a log stream or change a stream that sends it. Ask a PAM admin to make this change."
-    });
-  },
-  isActivityEvent: (payload) =>
-    typeof payload.eventType === "string" && payload.eventType.startsWith(PAM_SESSION_ACTIVITY_EVENT_TYPE_PREFIX),
-  prepareForDelivery: (payload, option) =>
-    option
-      ? toPamSessionActivityStreamEvent(payload as unknown as TPamSessionActivityEvent, option.includeOutput)
-      : null
-};
-const pamAuditLogView: TProjectAuditLogView = {
-  resolveScope: async () => {
-    throw new Error("audit-log-streams: the PAM audit log view is not wired");
-  }
-};
-const certificateAuditLogFilter: TAuditLogFilterResolver = {
-  resolve: async () => {
-    throw new Error("audit-log-streams: the certificate audit log filter is not wired");
-  }
-};
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -681,7 +645,14 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
+  const pamEe = new PamEeModule({
+    db: deps.db,
+    projectsService,
+    projectPermissionService,
+    pamPermissionService: pam.pamPermissionService
+  });
   const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const certManagerEe = new CertManagerEeModule({ db: deps.db });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
   const agentVault = new AgentVaultEeModule({
@@ -884,9 +855,14 @@ export const createDomains = async (deps: TDomainDeps) => {
     serverAdminService: userAccounts.serverAdminService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
     eventEmitterService: events.eventEmitterService,
-    productAuditLogViews: { [ProjectType.PAM]: pamAuditLogView },
-    certificateFilterResolver: certificateAuditLogFilter,
-    auditStreamActivityPolicy: pamSessionActivityPolicy,
+    productAuditLogViews: { [ProjectType.PAM]: pamEe.pamAuditLogView },
+    certificateFilterResolver: certManagerEe.certificateAuditLogFilter,
+    auditStreamActivityPolicy: pamEe.pamStreamActivityPolicy,
+    aiService: ai.aiService,
+    userService: userAccounts.userService,
+    orgIdentitySearch: orgManagement.identityOrgMembershipService,
+    projectIdentitySearch: projectManagement.identityProjectMembershipService,
+    projectEnvironments: secrets.secretsEnvironmentService,
     config: {
       isAuditLogStreamsEnabled: deps.envConfig.AUDIT_LOG_STREAMS_ENABLED,
       allowInternalIpStreams: deps.envConfig.AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP,

@@ -53,6 +53,11 @@ const setup = ({
     productAuditLogViews: {},
     certificateFilterResolver: {} as never,
     auditStreamActivityPolicy: {} as never,
+    aiService: {} as never,
+    userService: {} as never,
+    orgIdentitySearch: {} as never,
+    projectIdentitySearch: {} as never,
+    projectEnvironments: {} as never,
     config: {
       isAuditLogStreamsEnabled: true,
       allowInternalIpStreams: false,
