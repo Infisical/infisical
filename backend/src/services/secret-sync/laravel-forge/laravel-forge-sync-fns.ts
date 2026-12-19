@@ -26,6 +26,23 @@ const getLaravelForgeSecretsRaw = async ({ apiToken, orgSlug, serverId, siteId }
   return data.data.attributes.content;
 };
 
+// Index of the quote that closes a value, or -1. Inside double quotes a backslash escapes the next
+// character, so \" and \\ never close the value.
+const findClosingQuote = (str: string, quoteChar: string) => {
+  for (let idx = 0; idx < str.length; idx += 1) {
+    if (str[idx] === "\\" && quoteChar === '"') {
+      idx += 1;
+    } else if (str[idx] === quoteChar) {
+      return idx;
+    }
+  }
+  return -1;
+};
+
+const unescapeDoubleQuoted = (value: string) => value.replace(/\\(["\\])/g, "$1");
+
+const escapeDoubleQuoted = (value: string) => value.replace(/[\\"]/g, "\\$&");
+
 const parseEnv = (str: string) => {
   const lines = str.split("\n");
   const parsed: { key: string; value: string }[] = [];
@@ -53,32 +70,21 @@ const parseEnv = (str: string) => {
       if (startsWithDoubleQuote || startsWithSingleQuote) {
         const quoteChar = startsWithDoubleQuote ? '"' : "'";
 
-        const closingQuoteIndex = valueRaw.indexOf(quoteChar, 1);
+        // The value may continue on the following lines until the closing quote is found
+        let buffer = valueRaw.slice(1);
+        let closingQuoteIndex = findClosingQuote(buffer, quoteChar);
+        i += 1;
 
+        while (closingQuoteIndex === -1 && i < lines.length) {
+          buffer += `\n${lines[i]}`;
+          closingQuoteIndex = findClosingQuote(buffer, quoteChar);
+          i += 1;
+        }
+
+        // An unterminated quote swallows the rest of the file, so there is no value to keep
         if (closingQuoteIndex !== -1) {
-          // Single-line quoted value
-          const value = valueRaw.slice(1, closingQuoteIndex);
-          parsed.push({ key, value });
-          i += 1;
-        } else {
-          // Multiline quoted value - collect lines until closing quote
-          let value = valueRaw.slice(1);
-          i += 1;
-
-          while (i < lines.length) {
-            const nextLine = lines[i];
-            const closingIndex = nextLine.indexOf(quoteChar);
-
-            if (closingIndex !== -1) {
-              value += `\n${nextLine.substring(0, closingIndex)}`;
-              parsed.push({ key, value });
-              i += 1;
-              break;
-            } else {
-              value += `\n${nextLine}`;
-              i += 1;
-            }
-          }
+          const value = buffer.slice(0, closingQuoteIndex);
+          parsed.push({ key, value: startsWithDoubleQuote ? unescapeDoubleQuoted(value) : value });
         }
       } else {
         // Unquoted value
@@ -117,12 +123,13 @@ const buildEnvString = (secrets: LaravelForgeSecret[]) => {
     .map((secret) => {
       const { value } = secret;
 
-      if (value.includes(`"`)) {
+      if (value.includes(`"`) && !value.includes(`'`)) {
         return `${secret.key}='${value}'`;
       }
 
-      if (value.includes(" ") || value.includes("\n") || value.includes(`'`)) {
-        return `${secret.key}="${value}"`;
+      // Neither quote style can hold a value with both kinds of quote unescaped, so it is double quoted
+      if (value.includes(" ") || value.includes("\n") || value.includes(`'`) || value.includes(`"`)) {
+        return `${secret.key}="${escapeDoubleQuoted(value)}"`;
       }
       return `${secret.key}=${value}`;
     })
