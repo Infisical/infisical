@@ -53,7 +53,32 @@ export const pickerOptions = <T>(state: PickerListState<T>): T[] =>
 export const pickerWarning = (state: PickerListState<unknown>): string | undefined =>
   state.kind === "ok" ? state.warning : undefined;
 
-export const usableIdOrEmpty = (
-  id: string | null | undefined,
-  usable: readonly { id: string }[]
-): string => (id && usable.some((entry) => entry.id === id) ? id : "");
+export type MyRolesSource = {
+  data?: { rolesByResourceId: Readonly<Record<string, string>> };
+  error?: unknown;
+};
+
+export type ItemAccess = "usable" | "unusable" | "unknown" | "pending";
+
+// A capped page of a list can't say an item is unusable; only the caller's own roles can.
+export const itemAccess = (
+  id: string,
+  roles: MyRolesSource,
+  offered: readonly { id: string }[] = []
+): ItemAccess => {
+  if (offered.some((entry) => entry.id === id)) return "usable";
+  if (roles.data) return roles.data.rolesByResourceId[id] ? "usable" : "unusable";
+  return roles.error ? "unknown" : "pending";
+};
+
+export type SelectionState = "ready" | "loading" | "failed";
+
+// Whether the selected item's own record has loaded, so a pending or failed load never reads as "none selected".
+export const selectionState = (
+  id: string,
+  shown: readonly { id: string }[],
+  source: { data?: unknown; error?: unknown }
+): SelectionState => {
+  if (!id || shown.some((entry) => entry.id === id) || source.data !== undefined) return "ready";
+  return source.error ? "failed" : "loading";
+};

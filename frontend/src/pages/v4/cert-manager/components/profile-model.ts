@@ -18,6 +18,7 @@ import {
   SIGNATURE_ALGORITHMS_OPTIONS,
   toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
+import { itemAccess, type MyRolesSource } from "@app/hooks/api/pkiResourceAccess/pickerList";
 
 import {
   type Criticality,
@@ -64,6 +65,28 @@ export type ProfileDraft = {
   policyId: string;
   template: string;
   defaults: ProfileDefaultsDraft;
+};
+
+type IssuerAccessInputs = { offered: readonly { id: string }[]; roles: MyRolesSource };
+
+// Undefined until the caller's roles answer for every id the clone holds. An id whose roles failed to load is kept;
+// the sheet refuses it at the issuer step, so it is never saved unchecked.
+export const cloneIssuerOf = (
+  draft: ProfileDraft,
+  { ca, policy }: { ca: IssuerAccessInputs; policy: IssuerAccessInputs }
+): ProfileDraft | undefined => {
+  const caAccess = draft.caId ? itemAccess(draft.caId, ca.roles, ca.offered) : "usable";
+  const policyAccess = draft.policyId
+    ? itemAccess(draft.policyId, policy.roles, policy.offered)
+    : "usable";
+  if (caAccess === "pending" || policyAccess === "pending") return undefined;
+  const caId = caAccess === "unusable" ? "" : draft.caId;
+  return {
+    ...draft,
+    caId,
+    template: caId === draft.caId ? draft.template : "",
+    policyId: policyAccess === "unusable" ? "" : draft.policyId
+  };
 };
 
 export const emptyDefaults = (): ProfileDefaultsDraft => ({

@@ -24,6 +24,7 @@ import {
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
+import { policyMatchesSearch } from "@app/hooks/api/certificatePolicies/search";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
 import {
@@ -40,14 +41,16 @@ import {
 } from "@app/hooks/api/certificates/constants";
 import { resourcePickerCopy } from "@app/hooks/api/pkiResourceAccess/gates";
 import {
+  itemAccess,
   type PickerListState,
   pickerOptions,
   resolvePickerList,
-  usableIdOrEmpty
+  selectionState
 } from "@app/hooks/api/pkiResourceAccess/pickerList";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
+import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
 import { availableFirst } from "../../components/available-first";
@@ -74,6 +77,7 @@ import {
 } from "./policy-model";
 import { CertificatePolicySheet, SanValueCombobox } from "./policy-sheet";
 import {
+  cloneIssuerOf,
   type DefaultEntry,
   defaultsToApi,
   type ExtensionDefault,
@@ -88,6 +92,13 @@ import {
 import { stepAside } from "./step-aside";
 
 const NO_DEFAULT = "__none__";
+const uniqueById = <T extends { id: string }>(entries: T[]) => [
+  ...new Map(entries.map((entry) => [entry.id, entry])).values()
+];
+
+const accessUnknownCopy = (label: string) =>
+  `Could not check your access to this ${label}. Try refreshing.`;
+
 const CA_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificateAuthority);
 const POLICY_PICKER_COPY = resourcePickerCopy(PkiResourceType.CertificatePolicy);
 const AWS_ACM_PUBLIC_TTL_DAYS = 198;
@@ -459,6 +470,8 @@ const IssuerFields = ({
   authorities,
   caState,
   policyState,
+  policySearch,
+  live,
   canCreatePolicy,
   onCreatePolicy,
   caCreation
@@ -470,13 +483,29 @@ const IssuerFields = ({
   authorities: TUnifiedCertificateAuthority[];
   caState: PickerListState<TUnifiedCertificateAuthority>;
   policyState: PickerListState<TCertificatePolicy>;
+  policySearch: {
+    results: TCertificatePolicy[];
+    isPending: boolean;
+    failed: boolean;
+    selectedLabel?: string;
+    onSearch: (query: string) => void;
+  };
+  live: {
+    caError?: string;
+    caLoading: boolean;
+    policyError?: string;
+    policyLoading: boolean;
+    retryPolicy?: () => unknown;
+  };
   canCreatePolicy: boolean;
   onCreatePolicy: () => void;
   caCreation: ReturnType<typeof useCaCreation>["creation"];
 }) => {
   const caLoadError = caState.kind === "load-failed" ? CA_PICKER_COPY[caState.kind] : undefined;
   const policyLoadError =
-    policyState.kind === "load-failed" ? POLICY_PICKER_COPY[policyState.kind] : undefined;
+    policyState.kind === "load-failed" || policySearch.failed
+      ? POLICY_PICKER_COPY["load-failed"]
+      : undefined;
   const adapter = useV4Adapter("pkiPolicies");
   const { isAzureAdcs, isAdcs, externalAdcs } = issuerTraitsOf(draft, authorities);
   const { data: azureTemplates } = adapter.useAzureAdcsTemplates({
@@ -493,7 +522,7 @@ const IssuerFields = ({
         value: template.name,
         label: template.name
       }));
-  const policyOptions = pickerOptions(policyState).map((entry) => ({
+  const policyOptions = (policyState.kind === "ok" ? policySearch.results : []).map((entry) => ({
     value: entry.id,
     label: entry.name
   }));
@@ -529,7 +558,7 @@ const IssuerFields = ({
       {draft.issuerType === IssuerType.CA && (
         <Field
           label="Certificate authority"
-          error={caLoadError ?? errors.caId}
+          error={caLoadError ?? live.caError ?? errors.caId}
           description={
             (caState.kind === "none-exist" && (
               <>
@@ -547,9 +576,9 @@ const IssuerFields = ({
           <Combobox
             label="Certificate authority"
             placeholder="Select a certificate authority"
-            loading={caState.kind === "loading"}
+            loading={caState.kind === "loading" || live.caLoading}
             emptyText={CA_PICKER_COPY[caState.kind]}
-            invalid={Boolean(caLoadError ?? errors.caId)}
+            invalid={Boolean(caLoadError ?? live.caError ?? errors.caId)}
             options={caOptions}
             value={draft.caId}
             onChange={(caId) =>
@@ -582,7 +611,7 @@ const IssuerFields = ({
             ? POLICY_PICKER_COPY[policyState.kind]
             : "The rules every certificate from this profile must satisfy."
         }
-        error={policyLoadError ?? errors.policyId}
+        error={policyLoadError ?? live.policyError ?? errors.policyId}
         wide
       >
         <Inline gap={8} align="center" wrap={false}>
@@ -590,10 +619,14 @@ const IssuerFields = ({
             <Combobox
               label="Certificate policy"
               placeholder="Select a certificate policy"
-              loading={policyState.kind === "loading"}
+              loading={
+                policyState.kind === "loading" || policySearch.isPending || live.policyLoading
+              }
               emptyText={POLICY_PICKER_COPY[policyState.kind]}
-              invalid={Boolean(policyLoadError ?? errors.policyId)}
+              invalid={Boolean(policyLoadError ?? live.policyError ?? errors.policyId)}
               options={policyOptions}
+              onSearch={policySearch.onSearch}
+              selectedLabel={policySearch.selectedLabel}
               value={draft.policyId}
               onChange={(policyId) =>
                 set(
@@ -605,6 +638,11 @@ const IssuerFields = ({
               }
             />
           </InlineGrow>
+          {live.retryPolicy && (
+            <Button variant="outline" onClick={live.retryPolicy}>
+              Try again
+            </Button>
+          )}
           <Button
             variant="outline"
             icon="plus"
@@ -1038,59 +1076,107 @@ export const CertificateProfileSheet = ({
     offset: 0,
     editableOnly: true
   });
+  const [policyQuery, setPolicyQuery] = useState("");
+  const policySearchText = useDebounced(policyQuery.trim());
+  const searchedPoliciesQuery = adapter.usePolicies({
+    limit: 100,
+    offset: 0,
+    editableOnly: true,
+    search: policySearchText || undefined
+  });
+  const caRolesQuery = adapter.useMyResourceRoles(PkiResourceType.CertificateAuthority);
+  const policyRolesQuery = adapter.useMyResourceRoles(PkiResourceType.CertificatePolicy);
   const allPolicyList = allPoliciesQuery.data;
-  const editablePolicyList = editablePoliciesQuery.data;
   const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
-  const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
-  const currentPolicy =
-    isEdit && profile?.certificatePolicyId
-      ? allPolicyList?.certificatePolicies.find((p) => p.id === profile.certificatePolicyId)
-      : undefined;
+  const editablePolicies = editablePoliciesQuery.data?.certificatePolicies ?? [];
+  const searchedPolicies = searchedPoliciesQuery.data?.certificatePolicies ?? [];
+  const currentPolicyId = isEdit ? (profile?.certificatePolicyId ?? "") : "";
+  const currentPolicyQuery = adapter.usePolicy({ policyId: currentPolicyId });
+  const [initial, setInitial] = useState(() =>
+    profileDraftOf(profile, { clone: mode === "clone", initialSlug })
+  );
+  const [draft, setDraft] = useState(initial);
+  const selectedPolicyQuery = adapter.usePolicy({ policyId: draft.policyId });
+  const policy = selectedPolicyQuery.data;
+  const selectedPolicy = policy && policy.id === draft.policyId ? policy : undefined;
+  const offeredPolicies = [
+    ...editablePolicies,
+    ...searchedPolicies,
+    ...createdPolicies,
+    ...(currentPolicyId ? [{ id: currentPolicyId }] : [])
+  ];
+  const offeredCas = [...authorities, ...(isEdit && profile?.caId ? [{ id: profile.caId }] : [])];
+  const caAccess =
+    draft.issuerType === IssuerType.CA && draft.caId
+      ? itemAccess(draft.caId, caRolesQuery, offeredCas)
+      : "usable";
+  const policyAccess = draft.policyId
+    ? itemAccess(draft.policyId, policyRolesQuery, offeredPolicies)
+    : "usable";
   const policyList = {
-    certificatePolicies: [
+    certificatePolicies: uniqueById([
       ...editablePolicies,
-      ...(currentPolicy && !editablePolicies.some((p) => p.id === currentPolicy.id)
-        ? [currentPolicy]
-        : []),
-      ...createdPolicies.filter(
-        (created) =>
-          created.id !== currentPolicy?.id &&
-          !editablePolicies.some((listed) => listed.id === created.id)
-      )
-    ]
+      ...(currentPolicyQuery.data ? [currentPolicyQuery.data] : []),
+      ...createdPolicies,
+      ...(selectedPolicy && policyAccess === "usable" ? [selectedPolicy] : [])
+    ])
   };
+  const policyChoices = policySearchText
+    ? uniqueById([
+        ...searchedPolicies,
+        ...policyList.certificatePolicies.filter((entry) =>
+          policyMatchesSearch(entry, policySearchText)
+        )
+      ])
+    : policyList.certificatePolicies;
   const caState = resolvePickerList(
     isEdit ? [allCasQuery, editableCasQuery] : [editableCasQuery],
     () => ({ all: [...allAuthorities, ...createdAuthorities], usable: authorities }),
     { explainEmpty: [allCasQuery] }
   );
   const policyState = resolvePickerList(
-    isEdit ? [allPoliciesQuery, editablePoliciesQuery] : [editablePoliciesQuery],
+    isEdit ? [currentPolicyQuery, editablePoliciesQuery] : [editablePoliciesQuery],
     () => ({
       all: [...(allPolicyList?.certificatePolicies ?? []), ...createdPolicies],
       usable: policyList.certificatePolicies
     }),
     { explainEmpty: [allPoliciesQuery] }
   );
-  const [initial, setInitial] = useState(() =>
-    profileDraftOf(profile, { clone: mode === "clone", initialSlug })
-  );
-  const [draft, setDraft] = useState(initial);
   const [isCloneIssuerChecked, setIsCloneIssuerChecked] = useState(mode !== "clone");
-  if (!isCloneIssuerChecked && editableCasQuery.data && editablePolicyList) {
-    setIsCloneIssuerChecked(true);
-    const usableOnly = (current: ProfileDraft): ProfileDraft => {
-      const caId = usableIdOrEmpty(current.caId, authorities);
-      return {
-        ...current,
-        caId,
-        template: caId === current.caId ? current.template : "",
-        policyId: usableIdOrEmpty(current.policyId, policyList.certificatePolicies)
-      };
+  if (!isCloneIssuerChecked) {
+    const accessInputs = {
+      ca: { offered: offeredCas, roles: caRolesQuery },
+      policy: { offered: offeredPolicies, roles: policyRolesQuery }
     };
-    setInitial(usableOnly);
-    setDraft(usableOnly);
+    const checked = cloneIssuerOf(draft, accessInputs);
+    if (checked) {
+      setIsCloneIssuerChecked(true);
+      setInitial((current) => cloneIssuerOf(current, accessInputs) ?? current);
+      setDraft(checked);
+    }
   }
+  const caSelection =
+    draft.issuerType === IssuerType.CA
+      ? selectionState(draft.caId, authorities, editableCasQuery)
+      : "ready";
+  const policySelection = selectionState(
+    draft.policyId,
+    policyList.certificatePolicies,
+    selectedPolicyQuery
+  );
+  const live = {
+    caError:
+      (caAccess === "unknown" && accessUnknownCopy("certificate authority")) ||
+      (caSelection === "failed" && CA_PICKER_COPY["load-failed"]) ||
+      undefined,
+    caLoading: caAccess === "pending" || caSelection === "loading",
+    policyError:
+      (policyAccess === "unknown" && accessUnknownCopy("certificate policy")) ||
+      (policySelection === "failed" && "Could not load the selected certificate policy.") ||
+      undefined,
+    policyLoading: policyAccess === "pending" || policySelection === "loading",
+    retryPolicy: policySelection === "failed" ? () => selectedPolicyQuery.refetch() : undefined
+  };
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [sanErrors, setSanErrors] = useState<Record<string, string>>({});
   const [creatingPolicy, setCreatingPolicy] = useState(false);
@@ -1099,7 +1185,6 @@ export const CertificateProfileSheet = ({
     isDirty: dirty,
     onDiscard: onClose
   });
-  const { data: policy } = adapter.usePolicy({ policyId: draft.policyId });
   const constraints =
     policy && policy.id === draft.policyId ? policyConstraintsOf(policy) : undefined;
   const {
@@ -1183,8 +1268,7 @@ export const CertificateProfileSheet = ({
   const validateIssuer = () =>
     report({
       caId:
-        draft.issuerType === IssuerType.CA &&
-        (!draft.caId || !authorities.some((ca) => ca.id === draft.caId))
+        draft.issuerType === IssuerType.CA && (!draft.caId || caAccess === "unusable")
           ? "Select a certificate authority."
           : undefined,
       template:
@@ -1192,10 +1276,12 @@ export const CertificateProfileSheet = ({
           ? `Select the ${isAzureAdcs ? "Azure ADCS" : "ADCS"} certificate template.`
           : undefined,
       policyId:
-        draft.policyId && policyList.certificatePolicies.some((p) => p.id === draft.policyId)
-          ? undefined
-          : "Select a certificate policy."
-    });
+        !draft.policyId || policyAccess === "unusable" ? "Select a certificate policy." : undefined
+    }) &&
+    !live.caError &&
+    !live.caLoading &&
+    !live.policyError &&
+    !live.policyLoading;
   const validateDefaults = () => {
     const ttl = draft.defaults.ttlDays.trim();
     const emptySans = Object.fromEntries(
@@ -1305,6 +1391,14 @@ export const CertificateProfileSheet = ({
         authorities={authorities}
         caState={caState}
         policyState={policyState}
+        policySearch={{
+          results: policyChoices,
+          isPending: Boolean(policySearchText) && searchedPoliciesQuery.isPending,
+          failed: Boolean(policySearchText && searchedPoliciesQuery.error),
+          selectedLabel: selectedPolicy?.name,
+          onSearch: setPolicyQuery
+        }}
+        live={live}
         canCreatePolicy={canCreatePolicy}
         onCreatePolicy={() => setCreatingPolicy(true)}
         caCreation={caCreation.creation}

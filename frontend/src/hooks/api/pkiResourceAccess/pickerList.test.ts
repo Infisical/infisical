@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePickerList, usableIdOrEmpty } from "./pickerList";
+import { itemAccess, resolvePickerList, selectionState } from "./pickerList";
 
 const ca = (id: string) => ({ id });
 
@@ -196,17 +196,35 @@ describe("resolvePickerList with a full list needed only to explain an empty pic
   });
 });
 
-describe("usableIdOrEmpty", () => {
-  it("keeps an id the caller can use", () => {
-    expect(usableIdOrEmpty("b", [ca("a"), ca("b")])).toBe("b");
+describe("itemAccess", () => {
+  const roles = { data: { rolesByResourceId: { b: "operator" } } };
+
+  it("answers from the caller's roles for an id the loaded page doesn't hold", () => {
+    expect(itemAccess("b", roles, [ca("a")])).toBe("usable");
+    expect(itemAccess("c", roles, [ca("a")])).toBe("unusable");
   });
 
-  it("clears an id the caller can't use", () => {
-    expect(usableIdOrEmpty("c", [ca("a"), ca("b")])).toBe("");
+  it("trusts an offered option without waiting on roles", () => {
+    expect(itemAccess("a", {}, [ca("a")])).toBe("usable");
   });
 
-  it("returns empty for a missing id", () => {
-    expect(usableIdOrEmpty(undefined, [ca("a")])).toBe("");
-    expect(usableIdOrEmpty(null, [ca("a")])).toBe("");
+  it("tells a pending roles load from a failed one", () => {
+    expect(itemAccess("c", {})).toBe("pending");
+    expect(itemAccess("c", { error: new Error("500") })).toBe("unknown");
+  });
+});
+
+describe("selectionState", () => {
+  it("is loading while the selected item outside the shown options is still being fetched", () => {
+    expect(selectionState("c", [ca("a")], {})).toBe("loading");
+  });
+
+  it("fails when fetching the selected item failed", () => {
+    expect(selectionState("c", [ca("a")], { error: new Error("500") })).toBe("failed");
+  });
+
+  it("is ready once the selected item is fetched or already shown", () => {
+    expect(selectionState("c", [ca("a")], { data: ca("c") })).toBe("ready");
+    expect(selectionState("a", [ca("a")], { error: new Error("500") })).toBe("ready");
   });
 });

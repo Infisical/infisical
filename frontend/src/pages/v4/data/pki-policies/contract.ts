@@ -33,7 +33,9 @@ export type PkiPoliciesAdapter = {
   usePolicies: (
     dto: TListCertificatePoliciesDTO
   ) => V4QueryResult<{ certificatePolicies: TCertificatePolicy[]; totalCount: number }>;
-  usePolicy: (dto: TGetCertificatePolicyByIdDTO) => V4QueryResult<TCertificatePolicy>;
+  usePolicy: (
+    dto: TGetCertificatePolicyByIdDTO
+  ) => V4QueryResult<TCertificatePolicy> & { refetch: () => Promise<unknown> };
   useCreatePolicy: V4Mutation<TCreateCertificatePolicyDTO, TCertificatePolicy>;
   useUpdatePolicy: V4Mutation<TUpdateCertificatePolicyDTO, TCertificatePolicy>;
   useDeletePolicy: V4Mutation<TDeleteCertificatePolicyDTO, TCertificatePolicy>;

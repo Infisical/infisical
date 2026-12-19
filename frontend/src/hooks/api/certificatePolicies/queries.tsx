@@ -9,10 +9,9 @@ import {
 } from "./types";
 
 export const certificatePolicyKeys = {
-  listPolicies: (el: { limit?: number; offset?: number; editableOnly?: boolean } = {}) => [
-    "list-certificate-policies",
-    el
-  ],
+  listPolicies: (
+    el: { limit?: number; offset?: number; editableOnly?: boolean; search?: string } = {}
+  ) => ["list-certificate-policies", el],
   getPolicyById: (id: string, applicationId?: string) =>
     applicationId
       ? (["certificate-policy", id, { applicationId }] as const)
@@ -22,10 +21,11 @@ export const certificatePolicyKeys = {
 export const useListCertificatePolicies = ({
   limit = 20,
   offset = 0,
-  editableOnly
+  editableOnly,
+  search
 }: TListCertificatePoliciesDTO = {}) => {
   return useQuery({
-    queryKey: certificatePolicyKeys.listPolicies({ limit, offset, editableOnly }),
+    queryKey: certificatePolicyKeys.listPolicies({ limit, offset, editableOnly, search }),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
         certificatePolicies: TCertificatePolicy[];
@@ -34,7 +34,8 @@ export const useListCertificatePolicies = ({
         params: {
           limit,
           offset,
-          ...(editableOnly ? { editableOnly: "true" } : {})
+          ...(editableOnly ? { editableOnly: "true" } : {}),
+          ...(search ? { search } : {})
         }
       });
       return data;

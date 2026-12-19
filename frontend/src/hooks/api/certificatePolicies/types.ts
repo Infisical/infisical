@@ -142,6 +142,7 @@ export type TListCertificatePoliciesDTO = {
   limit?: number;
   offset?: number;
   editableOnly?: boolean;
+  search?: string;
 };
 
 export type TGetCertificatePolicyByIdDTO = {

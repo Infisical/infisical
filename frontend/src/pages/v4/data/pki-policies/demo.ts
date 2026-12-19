@@ -2,6 +2,7 @@ import {
   CertRequestReference,
   CertSubjectAlternativeNameType
 } from "@app/helpers/certificateConstants";
+import { policyMatchesSearch } from "@app/hooks/api/certificatePolicies/search";
 import type {
   TCertificatePolicy,
   TCustomExtensionRule
@@ -230,8 +231,8 @@ const caRef = (caId?: string) =>
     .map((ca) => ({ ...ca, status: "active", isExternal: false }))[0];
 
 export const pkiPoliciesDemo: PkiPoliciesAdapter = {
-  usePolicies: ({ limit, offset }) => {
-    const rows = policies.use();
+  usePolicies: ({ limit, offset, search }) => {
+    const rows = policies.use().filter((policy) => !search || policyMatchesSearch(policy, search));
     return ok({
       certificatePolicies: rows.slice(
         offset ?? 0,
@@ -240,7 +241,10 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       totalCount: rows.length
     });
   },
-  usePolicy: ({ policyId }) => ok(policies.use().find((policy) => policy.id === policyId)),
+  usePolicy: ({ policyId }) => ({
+    ...ok(policies.use().find((policy) => policy.id === policyId)),
+    refetch: async () => undefined
+  }),
   useCreatePolicy: fixtureMutation((dto) => {
     const created = {
       ...dto,
