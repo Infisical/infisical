@@ -73,7 +73,7 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     private readonly projectsService: Pick<TProjectsService, "findProject" | "findProjectLabelsIncludingDeleted">,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
-    // Keyed by project type. Read on every call, so a product may register its view after this is built.
+    // Keyed by project type.
     private readonly projectViews: ReadonlyMap<string, TProjectAuditLogView>,
     private readonly standardProjectView: TProjectAuditLogView,
     private readonly certificateFilterResolver: TAuditLogFilterResolver

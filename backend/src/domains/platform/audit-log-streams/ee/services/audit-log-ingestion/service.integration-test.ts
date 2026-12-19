@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { TableName, type TAuditLogs } from "@app/db/schemas";
 import { singleStoreConnection } from "@app/domains/lib/data-access";
-import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner } from "@app/domains/lib/transactions";
@@ -11,7 +10,6 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AuditLogStore } from "../../data-access/audit-log-store";
-import { AuditLogStreamsEeModule } from "../../module";
 import { FakeAuditLogIngestionMetrics } from "../../testing/fake-audit-log-ingestion-metrics";
 import type { TAuditLogStores } from "../dependencies";
 import { PostgresAuditLogStorageService } from "../postgres-audit-log-storage/service";
@@ -26,21 +24,24 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     const keyStore = new InMemoryKeyStore();
     const auditLog = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
     const recorder = auditLog.auditLogRecorderService;
-    const ingestion = new AuditLogStreamsEeModule({
-      auditLogDb: h.db,
-      auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
-      queueService: new FakeQueue() as never,
-      instanceConfigService: new FakeInstanceConfigService(),
-      clickhouse: null,
-      isGeneralWorkerRunModeEnabled: false
-    });
+    const transactionRunner = new TransactionRunner<TAuditLogStores>(h.db, (trx, locks) => ({
+      auditLogStore: new AuditLogStore(singleStoreConnection(trx)),
+      locks
+    }));
     const delivered: TAuditLogs[] = [];
-    ingestion.registerConsumer({
-      name: "it",
-      deliver: async (rows) => {
-        delivered.push(...rows);
-      }
-    });
+    const ingestion = new AuditLogIngestionService(
+      auditLog.auditLogDrainBuffer,
+      new PostgresAuditLogStorageService(transactionRunner, new FakeInstanceConfigService()),
+      [
+        {
+          name: "it",
+          deliver: async (rows) => {
+            delivered.push(...rows);
+          }
+        }
+      ],
+      new FakeAuditLogIngestionMetrics()
+    );
     return { keyStore, recorder, ingestion, delivered };
   };
 
@@ -57,7 +58,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     });
 
     // Action
-    await ingestion.auditLogIngestionService.drain();
+    await ingestion.drain();
 
     // Assert
     const stored = await h.db(TableName.AuditLog).where({ orgId: tn.org.id });
@@ -86,7 +87,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     await record();
 
     // Action
-    await ingestion.auditLogIngestionService.drain();
+    await ingestion.drain();
 
     // Assert
     const stored = await h.db(TableName.AuditLog).where({ orgId: tn.org.id });
@@ -120,7 +121,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     await append(`{"position":"after"}`);
 
     // Action
-    await ingestion.auditLogIngestionService.drain();
+    await ingestion.drain();
 
     // Assert
     const stored = await h.db(TableName.AuditLog).where({ orgId: tn.org.id });
@@ -156,7 +157,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     const ingestion = new AuditLogIngestionService(
       auditLog.auditLogDrainBuffer,
       new PostgresAuditLogStorageService(transactionRunner, new FakeInstanceConfigService()),
-      () => [],
+      [],
       new FakeAuditLogIngestionMetrics()
     );
     await recorder.recordResolved({

@@ -68,11 +68,6 @@ import { agentVaultSkillVersionDALFactory } from "@app/ee/services/agent-vault-s
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
 import { assumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-service";
-import { auditLogStreamOutboxDALFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-dal";
-import { auditLogStreamOutboxQueueFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-queue";
-import { auditLogStreamOutboxServiceFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-service";
-import { auditLogStreamAlertDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-alert-dal";
-import { auditLogStreamAlertProviderFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-alert-provider";
 import { auditLogStreamDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-dal";
 import { auditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
 import { auditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
@@ -655,7 +650,6 @@ export const registerRoutes = async (
   const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
   const auditLogStreamDAL = auditLogStreamDALFactory(db);
   const auditLogSettingsDAL = auditLogSettingsDALFactory(db);
-  const auditLogStreamOutboxDAL = auditLogStreamOutboxDALFactory(db);
   const trustedIpDAL = trustedIpDALFactory(db);
   const telemetryDAL = telemetryDALFactory(db);
   const { connectionAccessService } = domains.appConnections;
@@ -858,12 +852,6 @@ export const registerRoutes = async (
     actorContextService
   });
   alerting.registerProvider(
-    auditLogStreamAlertProviderFactory({
-      orgPermissionService,
-      auditLogStreamAlertDAL: auditLogStreamAlertDALFactory(db)
-    })
-  );
-  alerting.registerProvider(
     secretReminderAlertProviderFactory({
       secretsPermissionService,
       secretReminderAlertDAL: secretReminderAlertDALFactory(db),
@@ -977,33 +965,10 @@ export const registerRoutes = async (
     queueService
   });
 
-  const auditLogStreamOutboxService = auditLogStreamOutboxServiceFactory({
-    auditLogStreamOutboxDAL,
-    auditLogStreamDAL,
-    projectDAL,
-    kmsDataKeyService,
-    keyStore,
-    queueService,
-    eventEmitter
-  });
-
-  const auditLogStreamOutboxQueue = auditLogStreamOutboxQueueFactory({
-    queueService,
-    cronJob,
-    auditLogStreamOutboxService
-  });
-
   const auditLogQueue = auditLogQueueServiceFactory({
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     auditConfigSource
   });
-  // Until Audit Log Streams delivers streams itself, ingestion hands each stored batch to the legacy outbox.
-  if (appCfg.AUDIT_LOG_STREAMS_ENABLED) {
-    domains.auditLogStreamsEe.registerConsumer({
-      name: "audit-log-stream-outbox",
-      deliver: (rows) => auditLogStreamOutboxService.enqueueForLogs(rows)
-    });
-  }
   await domains.auditLogStreamsEe.start();
 
   const announcementService = announcementServiceFactory({ userDAL, keyStore });
@@ -3449,8 +3414,7 @@ export const registerRoutes = async (
   // DAILY
   const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
     scimService: domains.userFederationEe.scimService,
-    auditLogDAL,
-    auditLogService,
+    auditLogStorageService: domains.auditLogStreamsEe.auditLogStorageService,
     cronJob,
     secretVersionDAL,
     secretFolderVersionDAL: folderVersionDAL,
@@ -3835,8 +3799,7 @@ export const registerRoutes = async (
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
     queueService,
-    auditLogStreamDAL,
-    auditLogStreamOutboxService,
+    streamEventService: domains.auditLogStreamsEe.streamEventService,
     pamSessionDAL,
     pamSessionChunkService
   });
@@ -4445,7 +4408,6 @@ export const registerRoutes = async (
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();
-  auditLogStreamOutboxQueue.init();
   pkiSyncCleanup.init();
   pkiSyncHealthCheckQueue.init();
   pamDiscoveryService.init();

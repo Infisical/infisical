@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { ProjectType, TAuditLogs } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
@@ -36,7 +37,17 @@ const setup = () => {
   const addProject = (id: string, type: ProjectType) =>
     projectsService.rows.set(id, { id, name: id, slug: id, orgId: "org", type });
   const delivered = (streamId?: string) => streamDeliveryStore.all(streamId).map((row) => row.auditLogId);
-  return { service, streamDeliveryStore, projectsService, keyStore, queue, addStream, addProject, delivered };
+  return {
+    service,
+    auditLogStreamStore,
+    streamDeliveryStore,
+    projectsService,
+    keyStore,
+    queue,
+    addStream,
+    addProject,
+    delivered
+  };
 };
 
 const log = (id: string, orgId?: string, projectId?: string) =>
@@ -257,5 +268,17 @@ describe("StreamEventService.listActivityTargets", () => {
       ])
     );
     expect(targets).toHaveLength(2);
+  });
+
+  test("should read the streams from the primary", async () => {
+    // Setup
+    const { service, auditLogStreamStore } = setup();
+    const listByOrg = vi.spyOn(auditLogStreamStore, "listByOrg");
+
+    // Action
+    await service.listActivityTargets("org-a");
+
+    // Assert
+    expect(listByOrg).toHaveBeenCalledWith("org-a", { readFrom: ReadFrom.Primary });
   });
 });

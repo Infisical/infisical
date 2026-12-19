@@ -8,7 +8,8 @@ import type {
   TStreamActivityTarget,
   TStreamEventPayload,
   TStreamEventRow,
-  TStreamEventService
+  TStreamEventService,
+  TStreamFlushJob
 } from "../../../ce/services/dependencies";
 import { AuditLogStream } from "../../models/audit-log-stream";
 import { StreamFilters } from "../../models/stream-filters";
@@ -18,7 +19,7 @@ import type {
   TAuditLogStreamStore,
   TNewStreamDelivery
 } from "../dependencies";
-import { StreamFlushQueue, TStreamFlushJob } from "../helpers/stream-flush-queue";
+import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 
 // Fans stored audit logs and product events out to the org's streams, and wakes a flush for each stream that got
 // rows. The outbox insert is idempotent on (stream, payload id), so a retried batch is safe.

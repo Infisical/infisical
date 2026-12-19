@@ -1,71 +1,75 @@
-import { randomUUID } from "node:crypto";
-
 import { describe, expect, test, vi } from "vitest";
 
-import type { TAuditLogs } from "@app/db/schemas";
-import type { TDomainQueue } from "@app/domains/lib/jobs";
+import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { AuditLogModule } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogModule, EventType } from "@app/domains/platform/audit-log/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
 
-import { AuditLogStreamsEeModule } from "./module";
-import type { TAuditLogConsumer } from "./services/dependencies";
+import { AuditLogStream, LogProvider } from "./models/audit-log-stream";
+import { AuditLogStreamsEeModule, type TAuditLogStreamsEeConfig } from "./module";
+import { buildAuditLogStreams } from "./testing/build-audit-log-streams";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const SCHEDULER_ID = "jsv1:audit-log-clickhouse-batch";
+const STREAM_KEY = "audit-log-stream";
 
-const setup = ({ isGeneralWorkerRunModeEnabled = true, postgresStorageDisabled = false } = {}) => {
+const setup = ({
+  config = {},
+  isClickHouseAuditLogEnabled = false
+}: { config?: Partial<TAuditLogStreamsEeConfig>; isClickHouseAuditLogEnabled?: boolean } = {}) => {
   const queue = new FakeQueue();
   const keyStore = new InMemoryKeyStore();
+  const crons: Parameters<TDomainCron["register"]>[0][] = [];
+  const cronJob = { register: (job) => crons.push(job) } as TDomainCron;
+  // Nothing in these tests may reach the main database: a stream lookup fails here.
+  const replicaNode = vi.fn(() => {
+    throw new Error("main database unavailable");
+  });
   const module = new AuditLogStreamsEeModule({
+    db: { replicaNode } as never,
     auditLogDb: {} as never,
+    clickhouse: null,
+    isClickHouseAuditLogEnabled,
     auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
       .auditLogDrainBuffer,
+    keyStore,
     queueService: queue as unknown as TDomainQueue,
-    instanceConfigService: new FakeInstanceConfigService({
-      env: { DISABLE_POSTGRES_AUDIT_LOG_STORAGE: postgresStorageDisabled }
-    }),
-    clickhouse: null,
-    isGeneralWorkerRunModeEnabled
+    cronJob,
+    mailer: {} as never,
+    instanceConfigService: new FakeInstanceConfigService({ env: { DISABLE_POSTGRES_AUDIT_LOG_STORAGE: true } }),
+    kmsDataKeyService: {} as never,
+    licenseService: {} as never,
+    orgPermissionService: {} as never,
+    projectPermissionService: {} as never,
+    projectsService: {} as never,
+    organizationsService: {} as never,
+    serverAdminService: {} as never,
+    inAppNotificationService: {} as never,
+    eventEmitterService: {} as never,
+    productAuditLogViews: {},
+    certificateFilterResolver: {} as never,
+    auditStreamActivityPolicy: {} as never,
+    config: {
+      isAuditLogStreamsEnabled: true,
+      allowInternalIpStreams: false,
+      siteUrl: "https://infisical.example.com",
+      nodeEnv: "test",
+      isCloud: false,
+      isAuditLogGenerationDisabled: false,
+      isSecondaryInstance: false,
+      isGeneralWorkerRunModeEnabled: true,
+      isDailyResourceCleanUpDevelopmentMode: false,
+      ...config
+    }
   });
-  return { module, queue, keyStore };
-};
-
-class RecordingConsumer implements TAuditLogConsumer {
-  readonly name = "recording-consumer";
-
-  rows: TAuditLogs[] = [];
-
-  async deliver(rows: TAuditLogs[]) {
-    this.rows.push(...rows);
-  }
-}
-
-describe("AuditLogStreamsEeModule.registerConsumer", () => {
-  test("should refuse a consumer registered after start", async () => {
-    // Setup
-    const { module } = setup();
-    await module.start();
-
-    // Action
-    const register = () => module.registerConsumer(new RecordingConsumer());
-
-    // Assert
-    expect(register).toThrow("consumer 'recording-consumer' registered after start");
-  });
-
-  test("should deliver a drained batch to a consumer registered before start", async () => {
-    // Setup
-    const { module, queue, keyStore } = setup({ postgresStorageDisabled: true });
-    const consumer = new RecordingConsumer();
-    module.registerConsumer(consumer);
-    const id = randomUUID();
-    await keyStore.streamAdd("audit-log-stream", "*", {
+  const bufferEntry = () =>
+    keyStore.streamAdd(STREAM_KEY, "*", {
       data: JSON.stringify({
-        id,
+        id: "log-1",
         orgId: "org-1",
         createdAt: "2026-05-27T00:00:00.000Z",
         expiresAt: "2026-06-26T00:00:00.000Z",
@@ -73,20 +77,15 @@ describe("AuditLogStreamsEeModule.registerConsumer", () => {
         actor: { type: "platform", metadata: {} }
       })
     });
-    await module.start();
-
-    // Action
-    await queue.tick(QueueName.AuditLogClickHouseBatch);
-
-    // Assert
-    expect(consumer.rows.map((row) => row.id)).toEqual([id]);
-  });
-});
+  const buffered = async () => (await keyStore.streamCollect(STREAM_KEY, 10, 10)).entries.length;
+  const cron = (name: string) => crons.find((job) => job.name === name);
+  return { module, queue, crons, cron, replicaNode, bufferEntry, buffered };
+};
 
 describe("AuditLogStreamsEeModule.start", () => {
   test("should arm the scheduler every 5000 ms and start the worker in the general worker run mode", async () => {
     // Setup
-    const { module, queue } = setup({ isGeneralWorkerRunModeEnabled: true });
+    const { module, queue } = setup({ config: { isGeneralWorkerRunModeEnabled: true } });
 
     // Action
     await module.start();
@@ -98,7 +97,7 @@ describe("AuditLogStreamsEeModule.start", () => {
 
   test("should start the worker but not arm the scheduler outside the general worker run mode", async () => {
     // Setup
-    const { module, queue } = setup({ isGeneralWorkerRunModeEnabled: false });
+    const { module, queue } = setup({ config: { isGeneralWorkerRunModeEnabled: false } });
 
     // Action
     await module.start();
@@ -106,5 +105,155 @@ describe("AuditLogStreamsEeModule.start", () => {
     // Assert
     expect(queue.schedulers.size).toBe(0);
     expect(queue.handlers.has(QueueName.AuditLogClickHouseBatch)).toBe(true);
+  });
+
+  test("should start the stream flush worker and register the stream crons on every instance", async () => {
+    // Setup
+    const { module, queue, crons } = setup({ config: { isSecondaryInstance: true } });
+
+    // Action
+    await module.start();
+
+    // Assert
+    expect(queue.handlers.has(QueueName.AuditLogStreamOutbox)).toBe(true);
+    const streamCrons = crons.filter((job) => job.name.startsWith("audit-log-stream-outbox"));
+    expect(streamCrons).toEqual([
+      expect.objectContaining({
+        name: "audit-log-stream-outbox-stale-claim-sweeper",
+        pattern: "*/5 * * * *",
+        runHashTtlS: 60 * 60
+      }),
+      expect.objectContaining({
+        name: "audit-log-stream-outbox-cleanup",
+        pattern: "*/15 * * * *",
+        runHashTtlS: 60 * 60
+      })
+    ]);
+    streamCrons.forEach((job) => expect(job).not.toHaveProperty("enabled"));
+  });
+
+  test("should register the daily audit log cleanup at 03:30 with a 45 minute lease", async () => {
+    // Setup
+    const { module, cron } = setup();
+
+    // Action
+    await module.start();
+
+    // Assert
+    expect(cron("daily-audit-log-cleanup")).toMatchObject({
+      pattern: "30 3 * * *",
+      runHashTtlS: 3 * 24 * 60 * 60,
+      handlerTimeoutMs: 45 * 60_000,
+      leaseDurationMs: 45 * 60_000,
+      enabled: true
+    });
+  });
+
+  test("should run the daily audit log cleanup every five minutes in its development mode", async () => {
+    // Setup
+    const { module, cron } = setup({ config: { isDailyResourceCleanUpDevelopmentMode: true } });
+
+    // Action
+    await module.start();
+
+    // Assert
+    expect(cron("daily-audit-log-cleanup")).toMatchObject({
+      pattern: "*/5 * * * *",
+      handlerTimeoutMs: 5 * 60_000,
+      leaseDurationMs: 5 * 60_000
+    });
+  });
+
+  test.each([
+    { isSecondaryInstance: true, isClickHouseAuditLogEnabled: false },
+    { isSecondaryInstance: false, isClickHouseAuditLogEnabled: true }
+  ])(
+    "should disable the daily audit log cleanup on a secondary instance or with ClickHouse storage (%o)",
+    async ({ isSecondaryInstance, isClickHouseAuditLogEnabled }) => {
+      // Setup
+      const { module, cron } = setup({ config: { isSecondaryInstance }, isClickHouseAuditLogEnabled });
+
+      // Action
+      await module.start();
+
+      // Assert
+      expect(cron("daily-audit-log-cleanup")?.enabled).toBe(false);
+    }
+  );
+
+  test("should refuse a second start", async () => {
+    // Setup
+    const { module } = setup();
+    await module.start();
+
+    // Action
+    const result = module.start();
+
+    // Assert
+    await expect(result).rejects.toThrow("Audit Log Streams was already started");
+  });
+});
+
+describe("AuditLogStreamsEeModule log streams gate", () => {
+  test("should hand stored batches to log streams when AUDIT_LOG_STREAMS_ENABLED is on", async () => {
+    // Setup
+    const { module, queue, replicaNode, bufferEntry, buffered } = setup({ config: { isAuditLogStreamsEnabled: true } });
+    await bufferEntry();
+    await module.start();
+
+    // Action
+    await queue.tick(QueueName.AuditLogClickHouseBatch);
+
+    // Assert
+    expect(replicaNode).toHaveBeenCalled();
+    expect(await buffered()).toBe(1);
+  });
+
+  test("should not hand stored batches to log streams when AUDIT_LOG_STREAMS_ENABLED is off", async () => {
+    // Setup
+    const { module, queue, replicaNode, bufferEntry, buffered } = setup({
+      config: { isAuditLogStreamsEnabled: false }
+    });
+    await bufferEntry();
+    await module.start();
+
+    // Action
+    await queue.tick(QueueName.AuditLogClickHouseBatch);
+
+    // Assert
+    expect(replicaNode).not.toHaveBeenCalled();
+    expect(await buffered()).toBe(0);
+  });
+});
+
+describe("audit logs to log streams", () => {
+  test("should deliver a recorded audit log to the stream of its org", async () => {
+    // Setup
+    const { auditLogStreamStore, auditLogRecorderService, auditLogIngestionService, providerClients, queue } =
+      buildAuditLogStreams();
+    const credentials = { url: "https://logs.example.com" };
+    await auditLogStreamStore.insert(
+      AuditLogStream.create({
+        orgId: "org-1",
+        provider: LogProvider.Datadog,
+        encryptedCredentials: Buffer.from(JSON.stringify(credentials)),
+        filters: null
+      })
+    );
+    await auditLogRecorderService.recordResolved({
+      orgId: "org-1",
+      policy: { retentionDays: 30 },
+      event: { type: EventType.CREATE_SECRET, metadata: { secretKey: "KEY" } } as never,
+      actor: { type: ActorType.PLATFORM, metadata: {} }
+    });
+
+    // Action
+    await auditLogIngestionService.drain();
+    await queue.drain();
+
+    // Assert
+    expect(providerClients[LogProvider.Datadog].batches).toEqual([
+      { credentials, events: [expect.objectContaining({ orgId: "org-1", eventType: EventType.CREATE_SECRET })] }
+    ]);
   });
 });
