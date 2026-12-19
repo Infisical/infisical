@@ -103,11 +103,11 @@ export class PasswordSignInService implements TPasswordSignInService {
     try {
       const user = await this.userStore.findByUsername(email);
       if (!user) {
-        logger.error(`Failed to find user for email ${email}`);
+        logger.error("Failed to find user for login email");
         throw invalidCredentials();
       }
       if (!user.usesEmailAuth || !user.hasPassword || !user.isEmailVerified) {
-        logger.error(`User doesn't have email auth enabled ${email}`);
+        logger.error(`User doesn't have email auth enabled [userId=${user.id}]`);
         throw invalidCredentials();
       }
 
@@ -152,7 +152,6 @@ export class PasswordSignInService implements TPasswordSignInService {
         result: AuthAttemptAuthResult.FAILURE,
         error,
         attributes: {
-          "infisical.user.email": email,
           "client.address": ip,
           "user_agent.original": userAgent
         }
