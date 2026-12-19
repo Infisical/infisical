@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/slack"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
@@ -78,7 +80,25 @@ func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 		}
 	}
 	require.NotNil(t, msg)
-	return requestID, dm{channel: posted.Channel, ts: posted.Ts, messageID: buttonValue(t, *msg, "approval_approve")}
+	sent := dm{channel: posted.Channel, ts: posted.Ts, messageID: buttonValue(t, *msg, "approval_approve")}
+	f.waitDMStored(t, sent.messageID)
+	return requestID, sent
+}
+
+// waitDMStored waits until Infisical has stored the DM, which it does only after Slack
+// accepts the post, so a click sent as soon as the post shows up can find no DM and be
+// ignored. Opening the deny dialog changes nothing, so the approver's Deny click is
+// repeated until the dialog opens.
+func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
+	t.Helper()
+	for range 20 {
+		trigger := f.click(t, f.approverSlackID, "approval_deny", messageID)
+		if _, ok := f.ws.AwaitEvent[slack.ModalOpened](t, func(e slack.ModalOpened) bool { return e.TriggerID == trigger },
+			fakenet.Within(500*time.Millisecond)); ok {
+			return
+		}
+	}
+	require.Fail(t, "the approver's DM was never stored", "no deny dialog opened for message %s", messageID)
 }
 
 // buttonValue finds the button with actionID anywhere in the message's blocks or its

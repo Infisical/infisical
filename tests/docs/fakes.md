@@ -47,6 +47,8 @@ gh.ExpectNoEvent[github.SecretCreated](t, nil) // waits 3s by default
 - Each event satisfies one `ExpectEvent`; expecting a thing twice needs two occurrences.
 - Order is checked only when asked, with `Mark` and `Since`.
 - Assert absence with `ExpectNoEvent`, never with an immediate state read.
+- `AwaitEvent` reports a miss instead of failing, for a step that has to be retried until the product is ready
+  for it (a Slack click that arrives before Infisical has stored the DM it belongs to).
 
 Mail uses the same mechanism:
 
