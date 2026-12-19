@@ -75,6 +75,8 @@ Pods of the previous release use all of these during a deploy, so never rename t
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing
   key stay distinct).
+- **`ce/models/stream-event-payload.ts` is a bare type in `models/`**: `ee/models/stream-delivery.ts` needs it, models
+  import only models, and `ce/` cannot import `ee/`, so a `ce/` model file is the one place both sides can reach.
 
 ## Testing
 
