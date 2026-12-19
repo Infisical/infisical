@@ -27,7 +27,6 @@ import {
 import {
   buildHostScanMessage,
   executeHostScan,
-  LINUX_SERVER_SCAN,
   TAppConnectionRow,
   THostScanDeps,
   THostScanOutcome,
@@ -1057,25 +1056,6 @@ describe("executeHostScan write concurrency", () => {
       expect.objectContaining({ status: PkiDiscoveryScanStatus.Completed, installationsFoundCount: 3 }),
       "tx"
     );
-  });
-
-  test("a scan type that sets no write concurrency writes one connection at a time", async () => {
-    const { deps } = runDeps([CONNECTION_ID, SECOND_CONNECTION_ID, THIRD_CONNECTION_ID], [AWSRegion.US_EAST_1]);
-    const tracker = overlapTracker();
-
-    await executeHostScan(
-      "discovery-1",
-      {
-        ...LINUX_SERVER_SCAN,
-        scanConnection: async (_connection, _label, run) => {
-          await run.writeLimit(tracker.write);
-          return { issues: [] };
-        }
-      },
-      deps
-    );
-
-    expect(tracker.peak()).toBe(1);
   });
 });
 

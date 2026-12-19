@@ -240,28 +240,36 @@ const HostsStep = ({
         error={fieldError}
         wide
       >
-        <Combobox
-          multiple
-          label={`${connectionLabel} connections`}
-          placeholder="Select connections"
-          emptyText={
-            loadError
-              ? `Couldn't load ${connectionLabel} connections`
-              : `No ${connectionLabel} connections`
-          }
-          disabled={isPending}
-          invalid={Boolean(fieldError)}
-          options={options}
-          footer={create.footer}
-          value={draft.connections.map((connection) => connection.id)}
-          onValueChange={(ids) => {
-            setCreatedError(undefined);
-            set(
-              "connections",
-              ids.map((id) => ({ id, name: names.get(id) ?? id }))
-            );
-          }}
-        />
+        {isPending && draft.connections.length > 0 ? (
+          <BadgeList
+            items={draft.connections.map((connection) => connection.name)}
+            max={draft.connections.length}
+            wrap
+          />
+        ) : (
+          <Combobox
+            multiple
+            label={`${connectionLabel} connections`}
+            placeholder="Select connections"
+            emptyText={
+              loadError
+                ? `Couldn't load ${connectionLabel} connections`
+                : `No ${connectionLabel} connections`
+            }
+            disabled={isPending}
+            invalid={Boolean(fieldError)}
+            options={options}
+            footer={create.footer}
+            value={draft.connections.map((connection) => connection.id)}
+            onValueChange={(ids) => {
+              setCreatedError(undefined);
+              set(
+                "connections",
+                ids.map((id) => ({ id, name: names.get(id) ?? id }))
+              );
+            }}
+          />
+        )}
       </Field>
       {create.sheet}
     </>
@@ -279,7 +287,11 @@ const RegionsStep = ({ draft, errors, set }: StepProps) => {
   return (
     <Field
       label="Regions"
-      description="CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
+      description={
+        draft.regions.includes("us-east-1")
+          ? undefined
+          : "CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
+      }
       error={errors.regions}
       wide
     >
@@ -758,7 +770,7 @@ const JobSheet = ({
         {
           title: "Regions",
           aside: stepAside(
-            "Every ACM certificate that isn't revoked is imported, with the load balancers, CloudFront distributions and other resources that use it.",
+            "Every issued, expired or inactive ACM certificate is imported, with the load balancers, CloudFront distributions and other resources that use it.",
             "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
           ),
           validate: check("regions"),

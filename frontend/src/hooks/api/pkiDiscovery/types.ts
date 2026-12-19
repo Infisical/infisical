@@ -204,7 +204,9 @@ export type TPkiDiscoveryScan = {
   installationsRemovedCount: number;
   errorMessage: string | null;
   // Null for scan types that don't record their targets, and for scans from before targets were recorded.
+  // At most 50 of the scan's targets, failed and partial ones first; scannedTargetsCount is the total.
   scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
+  scannedTargetsCount?: number | null;
   createdAt: string;
   updatedAt: string;
 };

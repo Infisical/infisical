@@ -27,7 +27,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `targetsScannedCount` is the sum of each connection's `THostScanOutcome.targetCount` (1 when unset); ACM counts
   connections x regions. A scan is Failed only when every connection returns a `failure`, so a type returns one only
-  when nothing of the connection could be read and puts partial problems in `issues`.
+  when nothing of the connection could be read and puts partial problems in `issues` or `placedIssues`. A type whose
+  problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
+  one line per reason across places and connections; `issues` lines are shown as they are.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or

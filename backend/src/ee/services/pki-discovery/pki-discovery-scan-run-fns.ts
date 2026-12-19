@@ -30,6 +30,32 @@ export const PkiDiscoveryScannedTargetSchema = z.object({
 
 export type TPkiDiscoveryScannedTarget = z.infer<typeof PkiDiscoveryScannedTargetSchema>;
 
+export const MAX_SCANNED_TARGETS_IN_RESPONSE = 50;
+
+const SCANNED_TARGET_STATUS_ORDER: Record<TPkiDiscoveryScannedTarget["status"], number> = {
+  failed: 0,
+  partial: 1,
+  complete: 2
+};
+
+// A job can cover 100 connections in every region, and the scan list is polled while a scan runs, so a response
+// carries only the targets worth showing (failed and partial first) and the total for the rest.
+export const summarizeScannedTargets = <T extends { scannedTargets?: TPkiDiscoveryScannedTarget[] | null }>(
+  scan: T
+): T & { scannedTargetsCount: number | null } => {
+  const targets = scan.scannedTargets;
+  if (!targets) return { ...scan, scannedTargets: null, scannedTargetsCount: null };
+  const shown = targets
+    .map((target, index) => ({ target, index }))
+    .sort(
+      (a, b) =>
+        SCANNED_TARGET_STATUS_ORDER[a.target.status] - SCANNED_TARGET_STATUS_ORDER[b.target.status] || a.index - b.index
+    )
+    .slice(0, MAX_SCANNED_TARGETS_IN_RESPONSE)
+    .map(({ target }) => target);
+  return { ...scan, scannedTargets: shown, scannedTargetsCount: targets.length };
+};
+
 export const truncateString = (value: string | null | undefined, maxLength: number): string | null => {
   if (value === null || value === undefined) {
     return null;

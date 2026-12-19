@@ -11,7 +11,9 @@ import {
   buildHostScanMessage,
   collectScannedTargets,
   CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS,
+  executeHostScan,
   HostScanCapability,
+  LINUX_SERVER_SCAN,
   importCertificateChains,
   recordRemovedInstallations,
   resolveScanConnection,
@@ -658,5 +660,62 @@ describe("withConnectionScanSlot", () => {
     await expect(scan).resolves.toBe("done");
     expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(2);
     expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("executeHostScan write concurrency", () => {
+  test("a scan type that sets no write concurrency writes one connection at a time", async () => {
+    const connectionIds = ["connection-a", "connection-b", "connection-c"];
+    const job = {
+      id: "discovery-1",
+      name: "linux",
+      projectId: "project-1",
+      isActive: true,
+      targetConfig: { connectionIds }
+    };
+    const deps = {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn().mockResolvedValue(job),
+        findByIdForShare: vi.fn().mockResolvedValue(job),
+        transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
+        updateById: vi.fn()
+      },
+      pkiDiscoveryScanHistoryDAL: {
+        create: vi.fn().mockResolvedValue({ id: "history-1" }),
+        updateById: vi.fn(),
+        deleteById: vi.fn()
+      },
+      projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      connectionAccessService: {
+        findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, orgId: "org-1", name: id })))
+      },
+      telemetryService: { sendPostHogEvents: vi.fn() }
+    } as unknown as THostScanDeps;
+    let inFlight = 0;
+    let peak = 0;
+    const write = async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setImmediate(resolve);
+      await promise;
+      inFlight -= 1;
+    };
+
+    await executeHostScan(
+      "discovery-1",
+      {
+        ...LINUX_SERVER_SCAN,
+        scanConnection: async (_connection, _label, run) => {
+          await run.writeLimit(write);
+          return { issues: [] };
+        }
+      },
+      deps
+    );
+
+    expect(peak).toBe(1);
   });
 });

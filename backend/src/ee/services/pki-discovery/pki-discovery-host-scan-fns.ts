@@ -818,8 +818,10 @@ type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertif
 export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostScanTargetConfig> = THostScanType & {
   schema: z.ZodTypeAny;
   hostConcurrency?: number;
-  // How many run.writeLimit writes may run at once (1 when left out). Raise it only for a scan type whose concurrent
-  // writes touch disjoint installation rows, since certificate imports are the only writes that recover from a race.
+  // How many run.writeLimit writes may run at once (1 when left out). Two writes to the same installation rows can undo
+  // each other's link replacement (replaceCertificateLinks, deleteLinksNotIn) and removals, so raise it only for a type
+  // whose concurrent writes touch disjoint rows. ACM can: each account and region writes its own rows, and its claim
+  // (claimAcmPair) keeps writes of one pair in sequence.
   writeConcurrency?: number;
   // Whether an edit lets a scan read more through the connections the job already has, so Connect is checked again.
   widensTarget?: (previous: TConfig, next: TConfig) => boolean;

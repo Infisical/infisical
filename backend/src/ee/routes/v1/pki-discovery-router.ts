@@ -10,7 +10,11 @@ import {
   MAX_PORTS,
   MIN_CIDR_PREFIX
 } from "@app/ee/services/pki-discovery/pki-discovery-fns";
-import { PkiDiscoveryScannedTargetSchema } from "@app/ee/services/pki-discovery/pki-discovery-scan-run-fns";
+import {
+  MAX_SCANNED_TARGETS_IN_RESPONSE,
+  PkiDiscoveryScannedTargetSchema,
+  summarizeScannedTargets
+} from "@app/ee/services/pki-discovery/pki-discovery-scan-run-fns";
 import { DiscoveryTargetConfigInputSchema } from "@app/ee/services/pki-discovery/pki-discovery-schemas";
 import { PkiDiscoveryType, TPkiDiscoveryTargetConfig } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -31,7 +35,13 @@ const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
     .array(PkiDiscoveryScannedTargetSchema)
     .nullable()
     .optional()
-    .describe("The account and region pairs an AWS Certificate Manager scan covered. Null for other scan types.")
+    .describe(
+      `Up to ${MAX_SCANNED_TARGETS_IN_RESPONSE} of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. Null for other scan types.`
+    ),
+  scannedTargetsCount: z
+    .number()
+    .nullable()
+    .describe("How many account and region pairs the scan covered in total. Null for other scan types.")
 });
 
 export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => {
@@ -474,7 +484,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: req.params.discoveryId,
         actor: req.actor
       });
-      return latestScan;
+      return latestScan ? summarizeScannedTargets(latestScan) : null;
     }
   });
 
@@ -511,7 +521,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         limit: req.query.limit,
         actor: req.actor
       });
-      return { scans, totalCount };
+      return { scans: scans.map(summarizeScannedTargets), totalCount };
     }
   });
 };

@@ -124124,7 +124124,7 @@ type GetPkiDiscoveryLatestScanResponse struct {
 		InstallationsFoundCount   *float32           `json:"installationsFoundCount,omitempty"`
 		InstallationsRemovedCount *float32           `json:"installationsRemovedCount,omitempty"`
 
-		// ScannedTargets The account and region pairs an AWS Certificate Manager scan covered. Null for other scan types.
+		// ScannedTargets Up to 50 of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. Null for other scan types.
 		ScannedTargets *[]struct {
 			AccountId      *string `json:"accountId"`
 			ConnectionName string  `json:"connectionName"`
@@ -124134,6 +124134,9 @@ type GetPkiDiscoveryLatestScanResponse struct {
 			Region string                                                           `json:"region"`
 			Status GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus `json:"status"`
 		} `json:"scannedTargets,omitempty"`
+
+		// ScannedTargetsCount How many account and region pairs the scan covered in total. Null for other scan types.
+		ScannedTargetsCount *float32  `json:"scannedTargetsCount"`
 		StartedAt           time.Time `json:"startedAt"`
 		Status              string    `json:"status"`
 		TargetsScannedCount *float32  `json:"targetsScannedCount,omitempty"`

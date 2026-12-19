@@ -318,6 +318,8 @@ connections' keys reach the same account, so a second read of the region would s
 		require.NotNil(t, got.JSON200.ScannedTargets)
 		targets := *got.JSON200.ScannedTargets
 		require.Len(t, targets, 2)
+		require.NotNil(t, got.JSON200.ScannedTargetsCount)
+		require.Equal(t, 2, int(*got.JSON200.ScannedTargetsCount))
 		readBy := map[string]string{}
 		for _, target := range targets {
 			require.Equal(t, "complete", string(target.Status))

@@ -120,7 +120,7 @@ const PARTNER = "e3c8a1f5-9b2d-4e64-a7f0-8d1b6c4e2a95";
 const KUBERNETES = "30da47c9-7701-4919-91c8-5fed471c9729";
 const AWS_ACM = "8e4b2f60-1c9d-4a73-b5e8-0d2f6a4c8b31";
 const ACM_SCAN_NOTE =
-  "aws-staging-readonly: ACM in ap-southeast-2 was skipped because the region isn't enabled for this account.";
+  "AWS Certificate Manager in ap-southeast-2 (aws-staging-readonly): AWS rejected the connection's credentials in this region, so the region is likely not enabled for this account. Enable it in the account's AWS settings, or remove it from the job.";
 const AWS_PROD_ACCOUNT = "123456789012";
 const AWS_STAGING_ACCOUNT = "210987654321";
 const ACM_REGIONS = ["us-east-1", "eu-west-1", "ap-southeast-2"];
@@ -295,7 +295,8 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   },
   {
     ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [9, 2, 3], ACM_SCAN_NOTE),
-    scannedTargets: acmScannedTargets
+    scannedTargets: acmScannedTargets,
+    scannedTargetsCount: acmScannedTargets.length
   },
   {
     ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 3, 5]),

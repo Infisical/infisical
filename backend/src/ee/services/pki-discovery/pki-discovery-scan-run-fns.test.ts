@@ -1,4 +1,4 @@
-import { finishScanRun } from "./pki-discovery-scan-run-fns";
+import { finishScanRun, MAX_SCANNED_TARGETS_IN_RESPONSE, summarizeScannedTargets } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 const deps = () => {
@@ -48,5 +48,38 @@ describe("finishScanRun", () => {
     await finishScanRun(run, scanDeps);
 
     expect(historyUpdate).toHaveBeenCalledWith("scan-1", expect.objectContaining({ scannedTargets: null }), "tx");
+  });
+});
+
+describe("summarizeScannedTargets", () => {
+  const target = (region: string, status: "complete" | "partial" | "failed") => ({
+    connectionName: "aws-prod",
+    accountId: "111122223333",
+    region,
+    status
+  });
+
+  test("returns failed and partial targets first, caps the list and reports the total", () => {
+    const complete = Array.from({ length: MAX_SCANNED_TARGETS_IN_RESPONSE + 10 }, (_, index) =>
+      target(`region-${index}`, "complete")
+    );
+    const scannedTargets = [...complete, target("eu-west-1", "partial"), target("ap-southeast-2", "failed")];
+
+    const summary = summarizeScannedTargets({ id: "scan-1", scannedTargets });
+
+    expect(summary.scannedTargetsCount).toBe(scannedTargets.length);
+    expect(summary.scannedTargets).toHaveLength(MAX_SCANNED_TARGETS_IN_RESPONSE);
+    expect(summary.scannedTargets?.slice(0, 3).map(({ region }) => region)).toEqual([
+      "ap-southeast-2",
+      "eu-west-1",
+      "region-0"
+    ]);
+  });
+
+  test("leaves a scan that recorded no targets without a count", () => {
+    expect(summarizeScannedTargets({ id: "scan-1", scannedTargets: null })).toMatchObject({
+      scannedTargets: null,
+      scannedTargetsCount: null
+    });
   });
 });
