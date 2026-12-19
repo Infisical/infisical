@@ -28,6 +28,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     const recorder = auditLog.auditLogRecorderService;
     const ingestion = new AuditLogStreamsEeModule({
       db: h.db,
+      auditLogDb: h.db,
       auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
       queueService: new FakeQueue() as never,
       instanceConfigService: new FakeInstanceConfigService(),

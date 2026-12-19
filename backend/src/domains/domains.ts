@@ -818,7 +818,8 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
 
   const auditLogStreamsEe = new AuditLogStreamsEeModule({
-    db: deps.auditLogDb ?? deps.db,
+    db: deps.db,
+    auditLogDb: deps.auditLogDb ?? deps.db,
     auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
     queueService: deps.queueService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
