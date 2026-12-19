@@ -1,4 +1,4 @@
-/* The path reads like the --path people type, so Cipher's breadcrumb bar becomes a slash. */
+/* The scope reads like the --scope people type, so Cipher's breadcrumb bar becomes a slash. */
 .trail [data-slot="band-divider"] {
   inline-size: auto;
   block-size: auto;

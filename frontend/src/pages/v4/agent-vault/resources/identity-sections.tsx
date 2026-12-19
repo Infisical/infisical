@@ -203,14 +203,14 @@ export const IdentityAgentVaultSections = ({
               columns={[
                 {
                   id: "activity",
-                  header: "Path",
+                  header: "Scope",
                   primary: true,
                   grow: true,
                   minWidth: 180,
-                  text: (row) => row.run.path.join(" / ") || "No path",
+                  text: (row) => row.run.path.join(" / ") || "No scope",
                   render: (row) => (
                     <RowLink link={activityLink(orgId, projectId, row.token.id)} opens="panel">
-                      {row.run.path.length ? row.run.path.join(" / ") : <Text muted>No path</Text>}
+                      {row.run.path.length ? row.run.path.join(" / ") : <Text muted>No scope</Text>}
                     </RowLink>
                   )
                 },

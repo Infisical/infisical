@@ -76,7 +76,7 @@ export type TAccessToken = {
   runs: TRun[];
 };
 
-// One launch of the agent. The caller groups runs with `--path a/b/c` (up to 3 segments); without one, a run stands
+// One launch of the agent. The caller groups runs with `--scope a/b/c` (up to 3 segments); without one, a run stands
 // on its own.
 export type TRun = {
   id: string;
@@ -210,7 +210,7 @@ let tokens: TAccessToken[] = [
     ]
   },
   {
-    // Apollo keeps one token and runs once per message, grouping each Slack thread or Zendesk ticket with --path.
+    // Apollo keeps one token and runs once per message, grouping each Slack thread or Zendesk ticket with --scope.
     id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60",
     name: "apollo",
     owner: "support-triage-bot",

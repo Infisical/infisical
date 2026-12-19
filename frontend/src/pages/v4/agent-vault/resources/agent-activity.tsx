@@ -38,7 +38,7 @@ const plural = (count: number, one: string) =>
 const startsWith = (path: string[], prefix: string[]) =>
   prefix.every((segment, index) => path[index] === segment);
 
-// The segments one level below a path, for that level's switcher.
+// The segments one level below a scope, for that level's switcher.
 const childSegments = (runs: TRun[], parent: string[]) =>
   [
     ...new Set(
@@ -54,7 +54,7 @@ const levelSwitcher = (
   value: string | undefined,
   onPick: (path: string[]) => void
 ): BreadcrumbSwitcher => ({
-  label: "Switch path segment",
+  label: "Switch scope segment",
   searchable: true,
   placeholder: "Search this level",
   options: childSegments(runs, parent).map((segment) => ({ value: segment, label: segment })),
@@ -75,7 +75,7 @@ const PathTrail = ({
 }) => {
   const hasChildren = path.length < MAX_DEPTH && childSegments(runs, path).length > 0;
   const items: BreadcrumbCrumb[] = [
-    { label: "All paths", mono: true, onNavigate: () => onChange([]) },
+    { label: "All scopes", mono: true, onNavigate: () => onChange([]) },
     ...path.map((segment, index) => ({
       label: segment,
       mono: true,
@@ -145,9 +145,9 @@ const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
   const rest = (line: TActivityLine) => line.runPath.slice(prefix.length).join(" / ");
   return {
     id: "path",
-    header: "Path",
+    header: "Scope",
     width: 280,
-    text: (line) => rest(line) || "No path",
+    text: (line) => rest(line) || "No scope",
     render: (line) => {
       if (rest(line))
         return (
@@ -155,7 +155,7 @@ const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
             {rest(line)}
           </Meta>
         );
-      return line.runPath.length ? null : <Text muted>No path</Text>;
+      return line.runPath.length ? null : <Text muted>No scope</Text>;
     }
   };
 };

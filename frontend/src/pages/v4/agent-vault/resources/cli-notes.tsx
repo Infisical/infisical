@@ -53,8 +53,8 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start your agent",
-        code: "$ infisical agent-vault run -- claude\n\n# Group runs under a path, up to 3 segments, such as Claude Code's own session ID\n$ ID=$(uuidgen)\n$ infisical agent-vault run --path claude-code/$ID -- claude --session-id $ID",
-        note: "Each run shows up in the agent's Activity tab, and runs with the same path are grouped. Keep secrets and personal data out of paths. Revoking the token stops the agent."
+        code: "$ infisical agent-vault run -- claude\n\n# Group runs under a scope, up to 3 segments, such as Claude Code's own session ID\n$ ID=$(uuidgen)\n$ infisical agent-vault run --scope claude-code/$ID -- claude --session-id $ID",
+        note: "Each run shows up in the agent's activity, and runs with the same scope are grouped. Keep secrets and personal data out of scopes. Revoking the token stops the agent."
       }
     ],
     today: {
@@ -99,7 +99,7 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start the agent with it, then revoke it",
-        code: '$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --path nightly/eval-42/attempt-2 -- claude\n$ infisical agent-vault tokens revoke "run 8f2a"',
+        code: '$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope nightly/eval-42/attempt-2 -- claude\n$ infisical agent-vault tokens revoke "run 8f2a"',
         note: "Each token is a row in Agents. Once it's revoked or expires, the Status filter still finds it, with its activity, for as long as its logs are kept."
       }
     ],
@@ -134,7 +134,7 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start the agent with it",
-        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --path zendesk/ticket-88213 -- claude",
+        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope zendesk/ticket-88213 -- claude",
         note: "The token belongs to the machine identity. Admins see and revoke it in Agents; the person doesn't see it."
       }
     ],
