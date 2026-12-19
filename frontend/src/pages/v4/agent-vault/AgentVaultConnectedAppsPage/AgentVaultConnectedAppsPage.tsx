@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   FilterBar,
   type FilterBarField,
@@ -27,6 +27,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -126,11 +127,17 @@ const matchesLastUsed = (row: TRow, value: string) => {
 
 const createdText = (iso: string) => {
   const date = new Date(iso);
-  return date.toLocaleDateString("en-US", {
+  const day = date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" })
   });
+  const time = date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  return `${day}, ${time}`;
 };
 
 const nameOf = (row: TRow) =>
@@ -210,7 +217,7 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
     // Tells apart two connections that look the same, such as Claude signed in from two places.
     id: "created",
     header: "Created",
-    width: 96,
+    width: 128,
     sortable: true,
     render: (row) => (
       <Tooltip content={new Date(row.createdAt).toLocaleString()}>
@@ -494,6 +501,30 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   };
 
   const columns = agentColumns(openConnection);
+  // Onboarding cards only when there really are no agents; a search or filter that matches nothing says so instead.
+  const isFiltered = Boolean(term) || filters.length > 0;
+  const clearFilters = () => {
+    setSearch("");
+    setFilters([]);
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, q: undefined }),
+      replace: true
+    });
+  };
+  let emptyState: ReactNode = (
+    <EmptyState
+      size="sm"
+      media="bare"
+      icon="cable"
+      title="No agents connected yet"
+      actions={<ConnectAgentCards onChoose={choose} />}
+    />
+  );
+  if (isLoadFailed) emptyState = loadFailed;
+  else if (isFiltered)
+    emptyState = <NoResultsState filters={filters.length > 0} onClear={clearFilters} />;
   const app = disconnecting ? mcpAppLabel(appOfRow(disconnecting)) : "";
   return (
     <>
@@ -546,20 +577,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           rowActions={rowActions}
           sort={sort}
           onSortChange={setSort}
-          empty={
-            isLoadFailed ? (
-              loadFailed
-            ) : (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="cable"
-                title="No agents connected yet"
-                description="Pick how your agent connects. Either way, you choose which of your services it can use."
-                actions={<ConnectAgentCards onChoose={choose} />}
-              />
-            )
-          }
+          empty={emptyState}
           pagination={tokens.length ? undefined : pagination}
         />
       </Stack>

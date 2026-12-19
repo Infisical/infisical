@@ -143,9 +143,18 @@ const useActivityLines = (orgId: string, projectId: string, runs: TRun[]) => {
 
 // Below a chosen prefix, a line shows only the rest of its scope; the breadcrumb already names the prefix. Each
 // segment narrows to itself, like the breadcrumb does.
-// Session IDs and the like don't fit a cell; the start is enough to tell them apart, and the title has the rest.
-const shortSegment = (segment: string) =>
-  segment.length > 18 ? `${segment.slice(0, 13)}…` : segment;
+// Cipher's link button won't truncate with CSS, so the last segment is cut to what fits the column: 280px less
+// padding holds about 36 characters of the mono face, counting " / " between segments. The title has the full scope.
+const SCOPE_CHARS = 36;
+
+const fitSegments = (segments: string[]) => {
+  const total =
+    segments.reduce((sum, segment) => sum + segment.length, 0) + 3 * (segments.length - 1);
+  if (total <= SCOPE_CHARS) return segments;
+  const last = segments[segments.length - 1];
+  const room = Math.max(6, last.length - (total - SCOPE_CHARS) - 1);
+  return [...segments.slice(0, -1), `${last.slice(0, room)}…`];
+};
 
 const pathColumn = (
   prefix: string[],
@@ -160,7 +169,7 @@ const pathColumn = (
     if (!rest.length) return line.runPath.length ? null : <Text muted>No scope</Text>;
     return (
       <Inline gap={0} align="center" wrap={false} style={{ minWidth: 0 }}>
-        {rest.map((segment, index) => {
+        {fitSegments(rest).map((label, index) => {
           const target = [...prefix, ...rest.slice(0, index + 1)];
           return (
             <Inline
@@ -181,7 +190,7 @@ const pathColumn = (
                 title={`Show only ${target.join(" / ")}`}
                 onClick={() => onNarrow(target)}
               >
-                <Meta mono>{shortSegment(segment)}</Meta>
+                <Meta mono>{label}</Meta>
               </Button>
             </Inline>
           );
