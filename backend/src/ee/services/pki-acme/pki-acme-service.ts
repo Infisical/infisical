@@ -110,7 +110,13 @@ import {
   AcmeUnauthorizedError,
   AcmeUnsupportedIdentifierError
 } from "./pki-acme-errors";
-import { buildUrl, extractAccountIdFromKid, validateDnsIdentifier, validateIpIdentifier } from "./pki-acme-fns";
+import {
+  buildUrl,
+  extractAccountIdFromKid,
+  toCrlfPem,
+  validateDnsIdentifier,
+  validateIpIdentifier
+} from "./pki-acme-fns";
 import { TPkiAcmeOrderAuthDALFactory } from "./pki-acme-order-auth-dal";
 import { TPkiAcmeOrderDALFactory } from "./pki-acme-order-dal";
 import { TPkiAcmeQueueServiceFactory } from "./pki-acme-queue";
@@ -1780,8 +1786,8 @@ export const pkiAcmeServiceFactory = ({
     });
     const certificateChain = decryptedCertChain.toString();
 
-    const certLeaf = certObj.toString("pem").trim().replace("\n", "\r\n");
-    const certChain = certificateChain.trim().replace("\n", "\r\n");
+    const certLeaf = toCrlfPem(certObj.toString("pem"));
+    const certChain = toCrlfPem(certificateChain);
 
     await auditLogService.createAuditLog({
       ...auditLogInfo,
