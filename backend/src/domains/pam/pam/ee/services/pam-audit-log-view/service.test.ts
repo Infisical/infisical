@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+
+import { FakePamPermissionService } from "../../../ce/testing/fake-pam-permission-service";
+import { FakePamProductRoles } from "../../testing/fake-pam-product-roles";
+import { InMemoryPamAccountStore } from "../../testing/in-memory-pam-account-store";
+import { pamTestActor } from "../../testing/pam-test-actor";
+import { PamAuditLogView } from "./service";
+
+const setup = () => {
+  const actor = pamTestActor();
+  const projectId = randomUUID();
+  const productRoles = new FakePamProductRoles();
+  const pamPermissionService = new FakePamPermissionService();
+  const pamAccountStore = new InMemoryPamAccountStore();
+  const view = new PamAuditLogView(productRoles.asProjectPermissionService(), pamPermissionService, pamAccountStore);
+  return { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view };
+};
+
+describe("PamAuditLogView.resolveScope", () => {
+  test("should scope a member to the accounts it audits, its folders' own logs and the accounts in them", async () => {
+    // Setup
+    const { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view } = setup();
+    productRoles.assign(actor.principal.id, projectId, "member");
+    const folderId = randomUUID();
+    const inFolder = pamAccountStore.addAccount(folderId);
+    pamAccountStore.addAccount(randomUUID());
+    const audited = randomUUID();
+    pamPermissionService
+      .assignFolderRole({ actorId: actor.principal.id, folderId, role: "auditor" })
+      .assignAccountRole({ actorId: actor.principal.id, accountId: audited, role: "auditor" })
+      .assignAccountRole({ actorId: actor.principal.id, accountId: randomUUID(), role: "operator" });
+
+    // Action
+    const scope = await view.resolveScope({ actor, projectId });
+
+    // Assert
+    expect(scope).toEqual({
+      anyOf: [
+        { kind: "value", key: "accountId", values: [audited, inFolder] },
+        { kind: "value", key: "folderId", values: [folderId], withoutKeys: ["accountId"] }
+      ]
+    });
+  });
+
+  test("should add the logs of no folder or account for the product admin", async () => {
+    // Setup
+    const { actor, projectId, productRoles, view } = setup();
+    productRoles.assign(actor.principal.id, projectId, "admin");
+
+    // Action
+    const scope = await view.resolveScope({ actor, projectId });
+
+    // Assert
+    expect(scope).toEqual({ anyOf: [{ kind: "withoutKeys", keys: ["accountId", "folderId"] }] });
+  });
+
+  test("should match no log for a member who audits nothing", async () => {
+    // Setup
+    const { actor, projectId, productRoles, view } = setup();
+    productRoles.assign(actor.principal.id, projectId, "member");
+
+    // Action
+    const scope = await view.resolveScope({ actor, projectId });
+
+    // Assert
+    expect(scope).toEqual({ anyOf: [] });
+  });
+
+  test("should refuse an actor outside the PAM project", async () => {
+    // Setup
+    const { actor, projectId, view } = setup();
+
+    // Action
+    const result = view.resolveScope({ actor, projectId });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+});
