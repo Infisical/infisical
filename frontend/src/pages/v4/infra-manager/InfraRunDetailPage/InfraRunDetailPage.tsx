@@ -142,7 +142,10 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
             </AccordionTrigger>
             <AccordionContent>
               {result?.error ? (
-                <CodeBlock label={change.provider} copyValue={`${result.error}\n\n${attributes}`}>
+                <CodeBlock
+                  label={change.provider}
+                  copyValue={`${result.error}\n\n${reason}${attributes}`}
+                >
                   <pre data-slot="code-block-content" className={styles.log}>
                     <span className={styles.changeError}>
                       {applyErrorLines(result.error, change.address)}
