@@ -38,7 +38,7 @@ const notification = (
   extra: Partial<TUserNotification> = {}
 ): TUserNotification => ({
   id,
-  userId: "u-sarah",
+  userId: "u-saif",
   type,
   title,
   isRead: false,
@@ -99,7 +99,7 @@ const OPTIMAL_NOTIFICATIONS: TUserNotification[] = [
     "Access Approval Request",
     95,
     {
-      body: "**Priya Patel** (priya@acme.dev) has requested temporary access to **/stripe** in the **prod** environment for project **payments-api**.",
+      body: "**Akhil** (akhil@acme.dev) has requested temporary access to **/stripe** in the **prod** environment for project **payments-api**.",
       link: org("/projects/secret-management/payments-api/approval")
     }
   ),
@@ -189,7 +189,7 @@ const STRESSED_NOTIFICATIONS: TUserNotification[] = [
     link: org("/networking")
   }),
   notification("n-sso", NotificationType.ADMIN_SSO_BYPASS, "Security Alert: SSO Bypass", 2900, {
-    body: "**Sarah Lin** signed in with an admin account and bypassed SSO.",
+    body: "**Saif Rahman** signed in with an admin account and bypassed SSO.",
     isRead: true
   })
 ];
@@ -275,9 +275,9 @@ const admin = (
 const SERVER_ADMINS: Record<ShellScenario, OrgUser["user"][]> = {
   empty: [],
   optimal: [
-    admin("a-sarah", "Sarah", "Lin", "sarah@acme.dev"),
-    admin("a-marcus", "Marcus", "Reid", "marcus@acme.dev"),
-    admin("a-priya", "Priya", "Patel", "priya@acme.dev")
+    admin("a-saif", "Saif", "Rahman", "saif@acme.dev"),
+    admin("a-maidul", "Maidul", "Islam", "maidul@acme.dev"),
+    admin("a-akhil", "Akhil", "", "akhil@acme.dev")
   ],
   stressed: Array.from({ length: 36 }, (_, index) =>
     admin(
@@ -347,10 +347,10 @@ export const shellDemo: ShellAdapter = {
     if (scenario === "empty" || exited) return ok(null);
     if (scenario === "optimal")
       return ok({
-        actorId: "u-priya",
+        actorId: "u-akhil",
         actorType: ActorType.USER,
-        actorEmail: "priya@acme.dev",
-        actorName: "Priya Patel"
+        actorEmail: "akhil@acme.dev",
+        actorName: "Akhil"
       });
     return ok({
       actorId: "id-deploy",

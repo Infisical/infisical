@@ -749,7 +749,7 @@ const sessionSeeds: SessionSeed[] = [
     type: PamAccountType.MySQL,
     folder: 1,
     folderName: "production-databases",
-    actor: ["Priya Raman", "priya@acme.dev"],
+    actor: ["Akhil", "akhil@acme.dev"],
     status: PamSessionStatus.Ended,
     startedMinutesAgo: HOUR * 3,
     durationMinutes: 22,
@@ -916,7 +916,7 @@ const sessionSeeds: SessionSeed[] = [
     type: PamAccountType.OracleDB,
     folder: 2,
     folderName: "analytics",
-    actor: ["Priya Raman", "priya@acme.dev"],
+    actor: ["Akhil", "akhil@acme.dev"],
     status: PamSessionStatus.Starting,
     startedMinutesAgo: 0,
     ip: "203.0.113.51"

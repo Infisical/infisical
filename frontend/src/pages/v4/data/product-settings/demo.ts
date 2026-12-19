@@ -180,7 +180,7 @@ const templates = createFixtureStore<TProjectTemplate[]>([
         }
       ],
       users: [
-        { username: "priya.raman@acme.dev", roles: ["admin"] },
+        { username: "akhil@acme.dev", roles: ["admin"] },
         { username: "tomas.silva@acme.dev", roles: ["analyst"] }
       ],
       groups: [{ groupSlug: "data-science", roles: ["analyst"] }]
@@ -236,7 +236,7 @@ const orgUsers: TemplateOrgUser[] = [
   ["Maya", "Patel"],
   ["Jonas", "Weber"],
   ["Lena", "Okafor"],
-  ["Priya", "Raman"],
+  ["Akhil", ""],
   ["Tomas", "Silva"],
   ["Sam", "Cho"],
   ["Ines", "Moreau"],

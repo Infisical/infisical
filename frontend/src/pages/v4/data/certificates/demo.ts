@@ -84,8 +84,8 @@ const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOStrin
 // The demo's signed-in user, who makes every change done through the demo UI.
 const demoChangeByMe = {
   actorType: ActorType.USER,
-  actorId: "u-sarah",
-  actorName: "Sarah Lin",
+  actorId: "u-saif",
+  actorName: "Saif Rahman",
   via: CertificateChangeVia.Ui
 };
 
@@ -386,8 +386,8 @@ const store = createFixtureStore<TCertificate[]>([
       revokedAt: day(-12),
       revocationReason: 4,
       revokedByActorType: ActorType.USER,
-      revokedByActorId: "u-marcus",
-      revokedByActorName: "Marcus Okonkwo",
+      revokedByActorId: "u-maidul",
+      revokedByActorName: "Maidul Okonkwo",
       revokedVia: CertificateChangeVia.Ui
     }
   ),
@@ -968,14 +968,14 @@ const views = createFixtureStore<(TCertificateInventoryView & { applicationId?: 
     "6e1f3a92-4c7b-4d08-8a5e-2b9c0d7f1e34",
     "Production TLS on RSA",
     { keyAlgorithm: [CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.RSA_4096], status: "active" },
-    "u-marcus",
+    "u-maidul",
     true
   ),
   savedView(
     "a2c84e17-9b3d-4f60-b1e5-7d0a6c3f8e29",
     "mTLS client certificates",
     { profileIds: [mtlsClient.id] },
-    "u-sarah",
+    "u-saif",
     false
   )
 ]);
@@ -1445,13 +1445,13 @@ export const certificatesDemo: CertificatesAdapter = {
         .filter((view) => view.isShared)
         .map((view) => ({ ...view, isSystem: false as const, isShared: true as const })),
       customViews: saved
-        .filter((view) => !view.isShared && view.createdByUserId === "u-sarah")
+        .filter((view) => !view.isShared && view.createdByUserId === "u-saif")
         .map((view) => ({ ...view, isSystem: false as const, isShared: false as const }))
     };
     return result(data);
   },
   useCreateInventoryView: fixtureMutation(({ name, filters, isShared, applicationId }) => {
-    const created = savedView(crypto.randomUUID(), name, filters, "u-sarah", Boolean(isShared));
+    const created = savedView(crypto.randomUUID(), name, filters, "u-saif", Boolean(isShared));
     views.update((current) => [...current, { ...created, applicationId }]);
     return created;
   }),

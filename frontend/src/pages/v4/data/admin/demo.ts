@@ -177,23 +177,23 @@ const person = (
 });
 
 const users = createFixtureStore<User[]>([
-  person("u-sarah", "Sarah", "Lin", "sarah@acme.dev", "2024-03-14T09:00:00Z", {
+  person("u-saif", "Saif", "Rahman", "saif@acme.dev", "2024-03-14T09:00:00Z", {
     superAdmin: true,
     isMfaEnabled: true,
     authMethods: [AuthMethod.EMAIL, AuthMethod.GOOGLE]
   }),
-  person("u-marcus", "Marcus", "Reyes", "marcus@acme.dev", "2024-04-02T15:20:00Z", {
+  person("u-maidul", "Maidul", "Reyes", "maidul@acme.dev", "2024-04-02T15:20:00Z", {
     superAdmin: true,
     authMethods: [AuthMethod.OKTA_SAML]
   }),
-  person("u-priya", "Priya", "Natarajan", "priya@acme.dev", "2024-05-21T10:05:00Z", {
+  person("u-akhil", "Akhil", "Natarajan", "akhil@acme.dev", "2024-05-21T10:05:00Z", {
     isMfaEnabled: true
   }),
   person("u-jonas", "Jonas", "Berg", "jonas@acme.dev", "2024-07-09T08:45:00Z", {
     authMethods: [AuthMethod.GITHUB]
   }),
   person("u-amara", "Amara", "Okafor", "amara@globex.io", "2025-01-17T13:30:00Z"),
-  person("u-diego", "Diego", "Alvarez", "diego@globex.io", "2025-03-03T11:10:00Z", {
+  person("u-adrian", "Adrian", "Kahali", "adrian@globex.io", "2025-03-03T11:10:00Z", {
     authMethods: [AuthMethod.OIDC]
   }),
   person("u-mei", "Mei", "Tanaka", "mei@initech.com", "2025-06-28T16:00:00Z"),
@@ -235,9 +235,9 @@ const organizations = createFixtureStore<OrganizationWithProjects[]>([
   {
     ...organization(V4_DEMO_ORG_ID, "Acme Corp", "acme-corp", "2024-03-14T09:00:00Z"),
     members: [
-      member(userById("u-sarah"), "m-1", "admin"),
-      member(userById("u-marcus"), "m-2", "admin"),
-      member(userById("u-priya"), "m-3", "member"),
+      member(userById("u-saif"), "m-1", "admin"),
+      member(userById("u-maidul"), "m-2", "admin"),
+      member(userById("u-akhil"), "m-3", "member"),
       member(userById("u-jonas"), "m-4", "member", OrgMembershipStatus.Invited)
     ],
     projects: [
@@ -251,7 +251,7 @@ const organizations = createFixtureStore<OrganizationWithProjects[]>([
     ...organization("globex", "Globex", "globex", "2025-01-17T13:30:00Z"),
     members: [
       member(userById("u-amara"), "m-5", "admin"),
-      member(userById("u-diego"), "m-6", "member")
+      member(userById("u-adrian"), "m-6", "member")
     ],
     projects: [project("globex-billing", "billing", "2025-01-20T10:00:00Z")]
   },
@@ -460,7 +460,7 @@ export const adminDemo: AdminAdapter = {
       envOverrides: overrides,
       ...rest
     } = dto;
-    const adminAuthMethods: string[] = userById("u-sarah").authMethods ?? [];
+    const adminAuthMethods: string[] = userById("u-saif").authMethods ?? [];
     if (rest.enabledLoginMethods?.every((method) => !adminAuthMethods.includes(method))) {
       throw new AxiosError(
         "Request failed with status code 400",
@@ -711,12 +711,12 @@ export const adminDemo: AdminAdapter = {
     isFetching: false,
     refetch: async () => ({ data: invalidating.get() })
   }),
-  useCurrentUser: () => ok(users.use().find((entry) => entry.id === "u-sarah")),
+  useCurrentUser: () => ok(users.use().find((entry) => entry.id === "u-saif")),
   useRenameUser: fixtureMutation(({ newName }) => {
     const [firstName, ...rest] = newName.split(" ");
     users.update((current) =>
       current.map((entry) =>
-        entry.id === "u-sarah" ? { ...entry, firstName, lastName: rest.join(" ") } : entry
+        entry.id === "u-saif" ? { ...entry, firstName, lastName: rest.join(" ") } : entry
       )
     );
     return {};

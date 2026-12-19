@@ -39,7 +39,11 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type { TAgentVaultProjectService, TAgentVaultSkill } from "@app/hooks/api/agentVault/types";
+import type {
+  TAgentVaultMcpApp,
+  TAgentVaultProjectService,
+  TAgentVaultSkill
+} from "@app/hooks/api/agentVault/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved, toast } from "../../access/toast";
@@ -51,10 +55,11 @@ import { AgentActivity } from "./agent-activity";
 import { AgentSetup } from "./agent-setup";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
 import { connectionsText, IdentityLink, useConnectionCounts } from "./cross-links";
+import type { TDemoActivity } from "./demo-activity";
 import { serviceMedia } from "./shared";
 
 // Prototype only: access tokens live in memory until the backend has them.
-export const PROTOTYPE_ME = "Sarah Lin";
+export const PROTOTYPE_ME = "Saif Rahman";
 
 export type TAccessToken = {
   id: string;
@@ -73,6 +78,8 @@ export type TAccessToken = {
   lastUsedAt: string | null;
   // Set once the token is revoked. It stays listed, read-only, for as long as its logs are kept.
   revokedAt?: string;
+  // Prototype: whose model the agent calls, for its demo log.
+  model?: "anthropic" | "openai";
   runs: TRun[];
 };
 
@@ -112,7 +119,7 @@ const run = (
   minutes: number | null,
   requests: number
 ): TRun => ({
-  id: `d1000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  id: `e1000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
   path: path ? path.split("/") : [],
   startedAt: minutesAgo(startedMinutesAgo),
   endedAt: minutes === null ? null : minutesAgo(startedMinutesAgo - minutes),
@@ -121,179 +128,150 @@ const run = (
 
 const DAY_MINUTES = 60 * 24;
 
+// Prototype: one scenario per agent. Claude Code and Codex scope each run by their own session ID, Apollo by Slack
+// thread, and the nightly evals by eval and attempt.
 let tokens: TAccessToken[] = [
   {
     id: "7c1e4a52-9b3d-4f6a-8e21-5d0c3a7b9f14",
-    name: "laptop-claude-code",
+    name: "saif-macbook",
     owner: PROTOTYPE_ME,
     allServices: false,
     allSkills: true,
     services: ["github-api", "sentry", "datadog-us5", "orders-db"],
     skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 7),
-    expiresAt: daysFromNow(83),
-    lastUsedAt: minutesAgo(2),
+    model: "anthropic",
+    createdAt: minutesAgo(DAY_MINUTES * 21),
+    expiresAt: daysFromNow(69),
+    lastUsedAt: minutesAgo(1),
     runs: [
-      run(1, "claude-code/7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 2, null, 214),
-      run(3, "claude-code/b2e81f07-5c3d-4a96-8e1b-9d4f7a2c6e15", 180, 48, 1032),
-      run(2, "claude-code/7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 320, 12, 96),
-      run(5, "claude-code/0c94d6a1-e27f-4b58-a3c0-58e2b9f1d764", 60 * 22, 80, 2410),
-      run(4, "claude-code/0c94d6a1-e27f-4b58-a3c0-58e2b9f1d764", 60 * 26, 35, 610),
-      run(6, "claude-code/e5a07b3d-9f12-4c6e-b871-3a2d0c5e9f48", DAY_MINUTES * 9, 64, 1720),
-      run(9, "claude-code/41f8c2b6-7d09-4e3a-95b1-c6e2a8d0f317", DAY_MINUTES * 2, 125, 3870),
-      run(10, "", DAY_MINUTES * 4, 7, 41)
+      run(1, "7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 25, null, 214),
+      // The same Claude Code session, resumed: a second run under one scope.
+      run(2, "7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 60 * 5, 40, 380),
+      run(3, "0c94d6a1-e27f-4b58-a3c0-58e2b9f1d764", DAY_MINUTES + 180, 80, 610),
+      run(4, "41f8c2b6-7d09-4e3a-95b1-c6e2a8d0f317", DAY_MINUTES * 3, 125, 920),
+      // Started before Saif added --scope, so it stands on its own.
+      run(5, "", DAY_MINUTES * 5, 7, 41)
     ]
   },
   {
     id: "9d2c7e41-3a6b-4f80-b1d5-6e9a2c4f8b37",
-    name: "sarah-codex-review",
-    owner: PROTOTYPE_ME,
+    name: "adrian-codex",
+    owner: "Adrian Kahali",
     allServices: false,
     allSkills: false,
-    services: ["github-api"],
+    services: ["github-api", "sentry"],
     skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 2),
-    expiresAt: daysFromNow(2),
-    lastUsedAt: null,
-    runs: []
-  },
-  {
-    id: "b94a3e7f-1c58-4d2b-a6f0-3e8c5b1d7a49",
-    name: "marcus-codex",
-    owner: "Marcus Webb",
-    allServices: false,
-    allSkills: false,
-    services: ["github-api"],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 3),
-    expiresAt: daysFromNow(27),
-    lastUsedAt: minutesAgo(90),
+    model: "openai",
+    createdAt: minutesAgo(DAY_MINUTES * 9),
+    expiresAt: daysFromNow(21),
+    lastUsedAt: minutesAgo(76),
     runs: [
-      run(7, "codex/0193a4f2-6b1e-7c08-9d2a-5e7f1b3c8a64", 90, 14, 122),
-      run(11, "codex/0193a1c7-2e5d-7b94-8f0c-3a6d9e2b1f57", 60 * 26, 52, 940)
+      run(10, "0193a4f2-6b1e-7c08-9d2a-5e7f1b3c8a64", 90, 14, 122),
+      run(11, "0193a1c7-2e5d-7b94-8f0c-3a6d9e2b1f57", DAY_MINUTES + 60, 52, 540)
     ]
   },
   {
     id: "5e8b1f37-c2a4-4d69-9b03-a7d4e2f6c158",
-    name: "old-laptop-agent",
-    owner: "Marcus Webb",
+    name: "maidul-old-laptop",
+    owner: "Maidul Islam",
     allServices: false,
     allSkills: false,
     services: ["github-api", "internal-billing"],
     skills: [],
+    model: "anthropic",
     createdAt: minutesAgo(DAY_MINUTES * 40),
     expiresAt: daysFromNow(50),
-    lastUsedAt: minutesAgo(DAY_MINUTES * 3 + 30),
+    lastUsedAt: minutesAgo(DAY_MINUTES * 3 + 35),
     revokedAt: minutesAgo(DAY_MINUTES * 3),
-    runs: [
-      run(60, "claude-code/9a6e3c1f-0b74-4d28-a5e9-7f2c4b8d1e06", DAY_MINUTES * 3 + 90, 55, 1408),
-      run(61, "claude-code/9a6e3c1f-0b74-4d28-a5e9-7f2c4b8d1e06", DAY_MINUTES * 4, 22, 377),
-      run(62, "", DAY_MINUTES * 6, 9, 58)
-    ]
+    runs: [run(20, "", DAY_MINUTES * 3 + 90, 55, 410), run(21, "", DAY_MINUTES * 4, 22, 160)]
   },
   {
-    id: "c3a9d5e2-8f17-4b40-a6c3-1d7e9f2b5a86",
-    name: "priya-claude-code",
-    owner: "Priya Raman",
-    allServices: false,
-    allSkills: true,
-    services: ["zendesk", "orders-db", "stripe-test", "internal-billing"],
-    skills: [],
-    createdAt: minutesAgo(DAY_MINUTES * 12),
-    expiresAt: daysFromNow(78),
-    lastUsedAt: minutesAgo(25),
-    runs: [
-      run(13, "claude-code/3d7b9e2a-c541-4f80-b6d3-1e8a5c9f2b70", 25, null, 506),
-      run(14, "", 60 * 5, 17, 233),
-      run(15, "claude-code/68c1f4e9-2a7d-4b53-9e06-d3b8a1c7f524", DAY_MINUTES + 120, 36, 812),
-      run(16, "claude-code/68c1f4e9-2a7d-4b53-9e06-d3b8a1c7f524", DAY_MINUTES + 200, 20, 301)
-    ]
-  },
-  {
-    // Apollo keeps one token and runs once per message, grouping each Slack thread or Zendesk ticket with --scope.
+    // Apollo keeps one token and runs once per Slack message, scoping each run by the thread it answers in.
     id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60",
-    name: "apollo",
-    owner: "support-triage-bot",
+    name: "slack-bot",
+    owner: "apollo",
     ownerIsMachine: true,
     allServices: false,
     allSkills: false,
-    services: ["zendesk", "orders-db"],
+    services: ["zendesk", "orders-db", "stripe-test"],
     skills: ["refund-lookup"],
+    model: "anthropic",
     createdAt: minutesAgo(DAY_MINUTES * 17),
     expiresAt: null,
     lastUsedAt: minutesAgo(1),
     runs: [
-      run(30, "slack/C07QK2M4ZP/1797652134.004100", 1, null, 12),
-      run(31, "slack/C07QK2M4ZP/1797652134.004100", 9, 2, 17),
-      run(32, "slack/C07QK2M4ZP/1797652134.004100", 14, 3, 12),
-      run(33, "slack/C07QK2M4ZP/1797648502.001900", 60, 4, 31),
-      run(34, "slack/C07QK2M4ZP/1797648502.001900", 70, 2, 9),
-      run(35, "slack/C07QK2M4ZP/1797648502.001900", 85, 5, 40),
-      run(36, "slack/C07QK2M4ZP/1797648502.001900", 95, 1, 6),
-      run(37, "slack/C07QK2M4ZP/1797648502.001900", 110, 3, 34),
-      run(38, "slack/C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 8),
-      run(39, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 22),
-      run(40, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 11),
-      run(41, "zendesk/ticket-88190", DAY_MINUTES * 2, 7, 45)
+      run(30, "slack/C07QK2M4ZP/1797652134.004100", 1, null, 36),
+      run(31, "slack/C07QK2M4ZP/1797652134.004100", 9, 2, 42),
+      run(32, "slack/C07QK2M4ZP/1797652134.004100", 14, 3, 30),
+      run(33, "slack/C07QK2M4ZP/1797648502.001900", 60, 4, 54),
+      run(34, "slack/C07QK2M4ZP/1797648502.001900", 85, 5, 60),
+      run(35, "slack/C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 48),
+      run(36, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 40),
+      run(37, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 24)
     ]
   },
   {
+    // Akhil asked Apollo in a DM, so Apollo got a short-lived token that can reach only what both of them can.
     id: "e05d9c3a-6b27-48f1-9a4e-c7f2b8d61035",
-    name: "ticket-88213",
-    owner: "support-triage-bot",
+    name: "akhil-dm",
+    owner: "apollo",
     ownerIsMachine: true,
-    onBehalfOf: "Priya Raman",
+    onBehalfOf: "Akhil",
     allServices: false,
     allSkills: false,
     services: ["zendesk", "orders-db"],
     skills: [],
+    model: "anthropic",
     createdAt: minutesAgo(5),
     expiresAt: minutesFromNow(55),
     lastUsedAt: minutesAgo(1),
-    runs: [run(8, "zendesk/ticket-88213", 5, null, 61)]
+    runs: [run(40, "slack/D07NV2Q8RL/1797651190.000300", 5, null, 30)]
   },
   {
+    // The nightly evals make a short-lived token per attempt and let it expire; the last two nights still show.
     id: "4a7f2c8e-d315-4b96-8c0a-f6e1b3d9a572",
     name: "run-8f2a",
-    owner: "nightly-eval-runner",
+    owner: "nightly-evals",
     ownerIsMachine: true,
     allServices: false,
     allSkills: false,
     services: ["github-api", "sentry"],
     skills: [],
+    model: "anthropic",
     createdAt: minutesAgo(12),
     expiresAt: minutesFromNow(48),
     lastUsedAt: minutesAgo(3),
-    runs: [run(20, "nightly/eval-43/attempt-1", 12, null, 143)]
+    runs: [run(50, "nightly/eval-43/attempt-1", 12, null, 143)]
   },
-  // Per-run tokens from last night's evals: each expired an hour after its run.
   {
     id: "8b3e6d21-f4a9-4c07-b5e2-91c7a3d8f046",
     name: "run-8f2c",
-    owner: "nightly-eval-runner",
+    owner: "nightly-evals",
     ownerIsMachine: true,
     allServices: false,
     allSkills: false,
     services: ["github-api", "sentry"],
     skills: [],
+    model: "anthropic",
     createdAt: minutesAgo(DAY_MINUTES - 100),
     expiresAt: minutesAgo(DAY_MINUTES - 160),
     lastUsedAt: minutesAgo(DAY_MINUTES - 130),
-    runs: [run(50, "nightly/eval-42/attempt-2", DAY_MINUTES - 100, 30, 388)]
+    runs: [run(51, "nightly/eval-42/attempt-2", DAY_MINUTES - 100, 30, 388)]
   },
   {
     id: "2c9f4a71-d8e3-4b56-a0c2-6e1b9d7f3a85",
     name: "run-8e90",
-    owner: "nightly-eval-runner",
+    owner: "nightly-evals",
     ownerIsMachine: true,
     allServices: false,
     allSkills: false,
     services: ["github-api", "sentry"],
     skills: [],
+    model: "anthropic",
     createdAt: minutesAgo(DAY_MINUTES - 40),
     expiresAt: minutesAgo(DAY_MINUTES - 100),
     lastUsedAt: minutesAgo(DAY_MINUTES - 55),
-    runs: [run(51, "nightly/eval-42/attempt-1", DAY_MINUTES - 40, 15, 207)]
+    runs: [run(52, "nightly/eval-42/attempt-1", DAY_MINUTES - 40, 15, 207)]
   }
 ];
 const listeners = new Set<() => void>();
@@ -355,8 +333,22 @@ const updateTokenAccess = (id: string, access: TAccess) => {
 };
 
 // Prototype: what each app connected through an MCP gateway may use. An app starts with everything its member has.
+// Prototype: which MCP services each demo app calls through the gateway, and when it was last used. An MCP gateway
+// only carries MCP services, so these are the only services an app's activity can show.
+const DEMO_APPS: Record<string, { services: string[]; lastUsedMinutesAgo: number }> = {
+  Claude: { services: ["linear-mcp", "notion-mcp"], lastUsedMinutesAgo: 4 },
+  ChatGPT: { services: ["notion-mcp", "gmail-mcp"], lastUsedMinutesAgo: 180 },
+  Goose: { services: ["linear-mcp"], lastUsedMinutesAgo: DAY_MINUTES + 300 }
+};
+
 const ALL_ACCESS: TAccess = { allServices: true, allSkills: true, services: [], skills: [] };
-let appAccess: Record<string, TAccess> = {};
+// The demo apps were approved with just their MCP services; skills don't reach an app through an MCP gateway.
+let appAccess: Record<string, TAccess> = Object.fromEntries(
+  Object.entries(DEMO_APPS).map(([appName, { services }]) => [
+    `app:${appName}`,
+    { allServices: false, allSkills: false, services, skills: [] }
+  ])
+);
 export const useAppAccess = () => useSyncExternalStore(subscribe, () => appAccess);
 // The approval page doesn't know the connection's id yet, so it saves its pick under the app's name.
 export const appAccessOf = (all: Record<string, TAccess>, id: string, appName?: string) =>
@@ -928,6 +920,7 @@ const ConnectionSheet = ({
   details,
   access,
   runs,
+  activity,
   revokeLabel,
   editDescription,
   onSaveAccess,
@@ -944,13 +937,13 @@ const ConnectionSheet = ({
   details: TConnectionDetail[];
   access: TAccess;
   runs: TRun[];
+  activity: TDemoActivity;
   revokeLabel: string;
   editDescription: string;
   onSaveAccess: (access: TAccess) => void;
   onRevoke: () => void;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const { orgId = "" } = useParams({ strict: false }) as { orgId?: string };
   const [editing, setEditing] = useState(false);
   const resolved = useResolvedAccess(projectId, access);
   const chipLinks = useChipLinks(projectId, access);
@@ -1059,12 +1052,7 @@ const ConnectionSheet = ({
             <Stack gap={24}>
               {strip}
               {canSeeActivity && (
-                <AgentActivity
-                  orgId={orgId}
-                  projectId={projectId}
-                  runs={runs}
-                  isActive={isActive}
-                />
+                <AgentActivity runs={runs} activity={activity} isActive={isActive} />
               )}
             </Stack>
           </SheetBody>
@@ -1137,6 +1125,11 @@ export const AccessTokenSheet = ({
     ]}
     access={token}
     runs={token.runs}
+    activity={{
+      kind: "proxy",
+      services: token.allServices ? ["github-api", "sentry"] : token.services,
+      model: token.model
+    }}
     revokeLabel="Revoke token"
     editDescription={`${token.name} keeps its token. Only what it can reach changes.`}
     onSaveAccess={(access) => updateTokenAccess(token.id, access)}
@@ -1146,28 +1139,33 @@ export const AccessTokenSheet = ({
 );
 
 // Prototype: an MCP app's calls are one stream, shown as one row per day.
-const appDays = (id: string): TRun[] =>
-  [
-    [0, null, 18],
+export const demoAppLastUsedAt = (appName: string) =>
+  minutesAgo(DEMO_APPS[appName]?.lastUsedMinutesAgo ?? 60);
+
+// An MCP app's calls are one stream, so its activity is a day per row, ending at its last use.
+const appDays = (id: string, appName: string): TRun[] => {
+  const lastUsed = DEMO_APPS[appName]?.lastUsedMinutesAgo ?? 60;
+  return [
+    [0, 40, 18],
     [1, 70, 44],
-    [2, 35, 9],
-    [5, 50, 61]
-  ].map(([daysAgo, minutes, requests], index) => {
-    const start = Date.now() - (daysAgo as number) * 86_400_000 - (daysAgo ? 5 : 1) * 3_600_000;
+    [3, 35, 9]
+  ].map(([daysLater, minutes, requests], index) => {
+    const end = Date.now() - (lastUsed + daysLater * DAY_MINUTES) * 60_000;
     return {
       id: `${id}#day${index}`,
       path: [],
-      startedAt: new Date(start).toISOString(),
-      endedAt:
-        minutes === null ? null : new Date(start + (minutes as number) * 60_000).toISOString(),
-      requests: requests as number
+      startedAt: new Date(end - minutes * 60_000).toISOString(),
+      endedAt: new Date(end).toISOString(),
+      requests
     };
   });
+};
 
 export const AppConnectionSheet = ({
   projectId,
   id,
   name,
+  app,
   media,
   member,
   connectedAt,
@@ -1178,6 +1176,7 @@ export const AppConnectionSheet = ({
   projectId: string;
   id: string;
   name: string;
+  app: TAgentVaultMcpApp;
   media?: ReactNode;
   member: string;
   connectedAt: string;
@@ -1186,7 +1185,7 @@ export const AppConnectionSheet = ({
   onShowIdentity?: () => void;
 }) => {
   const access = appAccessOf(useAppAccess(), id, name);
-  const days = appDays(id);
+  const days = appDays(id, name);
   return (
     <ConnectionSheet
       projectId={projectId}
@@ -1209,11 +1208,12 @@ export const AppConnectionSheet = ({
           )
         },
         { label: "Connected", value: dateTimeText(connectedAt) },
-        { label: "Last used", value: startedText(new Date(Date.now() - 4 * 60_000).toISOString()) },
+        { label: "Last used", value: startedText(demoAppLastUsedAt(name)) },
         { label: "Expires", value: "When it's disconnected" }
       ]}
       access={access}
       runs={days}
+      activity={{ kind: "gateway", services: DEMO_APPS[name]?.services ?? [], app }}
       revokeLabel="Disconnect"
       editDescription={`${name} stays connected. Only what it can reach changes.`}
       onSaveAccess={(next) => {

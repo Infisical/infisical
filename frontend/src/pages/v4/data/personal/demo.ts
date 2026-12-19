@@ -12,10 +12,10 @@ const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toI
 
 const user = createFixtureStore<PersonalUser>({
   id: "demo-user",
-  username: "sarah@acme.dev",
-  email: "sarah@acme.dev",
-  firstName: "Sarah",
-  lastName: "Lin",
+  username: "saif@acme.dev",
+  email: "saif@acme.dev",
+  firstName: "Saif",
+  lastName: "Rahman",
   superAdmin: false,
   authMethods: [AuthMethod.EMAIL, AuthMethod.GOOGLE],
   isMfaEnabled: true,
@@ -137,7 +137,7 @@ export const personalDemo: PersonalAdapter = {
       isOnlyServerAdmin: false,
       lastMemberOrganizations: [
         { id: "acme-labs-demo", name: "Acme Labs" },
-        { id: "sarah-sandbox-demo", name: "Sarah's sandbox" }
+        { id: "saif-sandbox-demo", name: "Saif's sandbox" }
       ],
       lastAdminOrganizations: []
     },
@@ -177,7 +177,7 @@ export const personalDemo: PersonalAdapter = {
   ),
   useTotpRegistration: () =>
     query({
-      otpUrl: "otpauth://totp/Infisical:sarah@acme.dev?secret=JBSWY3DPEHPK3PXP&issuer=Infisical"
+      otpUrl: "otpauth://totp/Infisical:saif@acme.dev?secret=JBSWY3DPEHPK3PXP&issuer=Infisical"
     }),
   useEnrollMfa: fixtureMutation(() => totp.update(() => ({ isVerified: true }))),
   useRegisterPasskey: () => ({

@@ -259,7 +259,7 @@ export const secretsCommitsDemo: SecretsCommitsAdapter = {
         applyChanges(store, commit, changes);
         recordDemoCommit(store, {
           ...commit,
-          actor: "Sarah Lin",
+          actor: "Saif Rahman",
           message: `Reverted changes from commit ${commit.id}`,
           changes
         });
@@ -277,7 +277,7 @@ export const secretsCommitsDemo: SecretsCommitsAdapter = {
           later.changes.map(invert)
         );
         applyChanges(store, commit, changes);
-        recordDemoCommit(store, { ...commit, actor: "Sarah Lin", message, changes });
+        recordDemoCommit(store, { ...commit, actor: "Saif Rahman", message, changes });
         return {};
       }
     };

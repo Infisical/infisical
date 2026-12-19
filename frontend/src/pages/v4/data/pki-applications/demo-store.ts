@@ -292,10 +292,10 @@ export const DEMO_USER_ID = "demo-user";
 
 export const demoMemberSeeds = {
   users: [
-    { id: DEMO_USER_ID, name: "Sarah Lin", email: "sarah@acme.dev" },
+    { id: DEMO_USER_ID, name: "Saif Rahman", email: "saif@acme.dev" },
     { id: "user-maya-chen", name: "Maya Chen", email: "maya.chen@acme.dev" },
     { id: "user-jonas-weber", name: "Jonas Weber", email: "jonas.weber@acme.dev" },
-    { id: "user-priya-raman", name: "Priya Raman", email: "priya.raman@acme.dev" },
+    { id: "user-akhil-raman", name: "Akhil", email: "akhil@acme.dev" },
     { id: "user-leo-martins", name: "Leo Martins", email: "leo.martins@acme.dev" }
   ],
   identities: [
@@ -314,16 +314,16 @@ export const demoMembers = createFixtureStore<TPkiApplicationMember[]>([
     kind: "user",
     actorId: DEMO_USER_ID,
     role: "admin",
-    name: "Sarah Lin",
-    email: "sarah@acme.dev",
+    name: "Saif Rahman",
+    email: "saif@acme.dev",
     createdAt: "2026-03-14T17:20:00Z"
   }),
   member(PLATFORM, {
     kind: "user",
     actorId: DEMO_USER_ID,
     role: "admin",
-    name: "Sarah Lin",
-    email: "sarah@acme.dev",
+    name: "Saif Rahman",
+    email: "saif@acme.dev",
     createdAt: "2026-05-02T09:40:00Z"
   }),
   member(PAYMENTS, {
@@ -366,10 +366,10 @@ export const demoMembers = createFixtureStore<TPkiApplicationMember[]>([
   }),
   member(IOT, {
     kind: "user",
-    actorId: "user-priya-raman",
+    actorId: "user-akhil-raman",
     role: "admin",
-    name: "Priya Raman",
-    email: "priya.raman@acme.dev",
+    name: "Akhil",
+    email: "akhil@acme.dev",
     createdAt: "2026-08-19T21:05:00Z"
   }),
   member(IOT, {

@@ -266,7 +266,7 @@ const members = createFixtureStore<TSignerMember[]>([
   ...DESKTOP_APPROVERS.map(([id, name]) =>
     member(DESKTOP, "user", id, name, SignerMemberRole.Operator)
   ),
-  member(RELEASE, "user", "u-sarah", "Sarah Lin", SignerMemberRole.Administrator, "sarah@acme.dev"),
+  member(RELEASE, "user", "u-saif", "Saif Rahman", SignerMemberRole.Administrator, "saif@acme.dev"),
   member(
     RELEASE,
     "user",
@@ -300,19 +300,19 @@ const members = createFixtureStore<TSignerMember[]>([
   member(
     FIRMWARE,
     "user",
-    "u-sarah",
-    "Sarah Lin",
+    "u-saif",
+    "Saif Rahman",
     SignerMemberRole.Administrator,
-    "sarah@acme.dev"
+    "saif@acme.dev"
   ),
-  member(MOBILE, "user", "u-sarah", "Sarah Lin", SignerMemberRole.Administrator, "sarah@acme.dev"),
+  member(MOBILE, "user", "u-saif", "Saif Rahman", SignerMemberRole.Administrator, "saif@acme.dev"),
   member(
     INSTALLER,
     "user",
-    "u-sarah",
-    "Sarah Lin",
+    "u-saif",
+    "Saif Rahman",
     SignerMemberRole.Administrator,
-    "sarah@acme.dev"
+    "saif@acme.dev"
   )
 ]);
 
@@ -335,7 +335,7 @@ const policies = createFixtureStore<TSignerPolicy[]>([
         name: "Release lead",
         requiredApprovals: 1,
         approvers: [
-          { type: "user", id: "u-sarah" },
+          { type: "user", id: "u-saif" },
           { type: "user", id: "user-maya-chen" }
         ]
       },
@@ -356,7 +356,7 @@ const policies = createFixtureStore<TSignerPolicy[]>([
     id: `policy-${FIRMWARE}`,
     signerId: FIRMWARE,
     hasSteps: true,
-    steps: [{ stepNumber: 1, requiredApprovals: 1, approvers: [{ type: "user", id: "u-sarah" }] }],
+    steps: [{ stepNumber: 1, requiredApprovals: 1, approvers: [{ type: "user", id: "u-saif" }] }],
     constraints: { maxSignings: null, maxWindowDuration: "1h" }
   },
   {
@@ -613,7 +613,7 @@ export const codeSigningDemo: CodeSigningAdapter = {
   },
   useMemberCandidates: () => ({
     users: ok([
-      { value: "u-sarah", label: "Sarah Lin" },
+      { value: "u-saif", label: "Saif Rahman" },
       ...demoMemberSeeds.users.map(({ id, name }) => ({ value: id, label: name }))
     ]),
     identities: ok(demoMemberSeeds.identities.map(({ id, name }) => ({ value: id, label: name }))),
@@ -825,8 +825,8 @@ export const codeSigningDemo: CodeSigningAdapter = {
         request(crypto.randomUUID(), {
           status: SignerRequestStatus.Pending,
           scopeId: signerId,
-          requesterId: "u-sarah",
-          requesterName: "Sarah Lin",
+          requesterId: "u-saif",
+          requesterName: "Saif Rahman",
           justification,
           maxSignings: requestedSignings ?? null,
           requestData: { version: 1, requestData: { requestedWindowDuration } },

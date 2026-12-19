@@ -138,7 +138,7 @@ export type AccessState = {
   oidcGroupMemberships?: boolean;
 };
 
-export const DEMO_SELF_USER_ID = "u-sarah";
+export const DEMO_SELF_USER_ID = "u-saif";
 export const DEMO_PAM_PROJECT_ID = "pam";
 
 const now = Date.now();
@@ -162,12 +162,14 @@ const user = (
 });
 
 const users: DemoUser[] = [
-  user("u-sarah", "Sarah", "Lin", "sarah@acme.dev", true),
-  user("u-marcus", "Marcus", "Webb", "marcus@acme.dev"),
-  user("u-priya", "Priya", "Raman", "priya@acme.dev"),
-  user("u-diego", "Diego", "Alvarez", "diego@acme.dev"),
-  user("u-hana", "Hana", "Kim", "hana@acme.dev"),
-  user("u-tom", "Tom", "Becker", "tom@acme.dev"),
+  user("u-saif", "Saif", "Rahman", "saif@acme.dev", true),
+  user("u-maidul", "Maidul", "Islam", "maidul@acme.dev"),
+  user("u-akhil", "Akhil", "", "akhil@acme.dev"),
+  user("u-adrian", "Adrian", "Kahali", "adrian@acme.dev"),
+  user("u-scott", "Scott", "Wilson", "scott@acme.dev"),
+  user("u-tony", "Tony", "", "tony@acme.dev"),
+  user("u-daniel", "Daniel", "", "daniel@acme.dev"),
+  user("u-tom", "Carlos", "Monastyrski", "carlos@acme.dev"),
   user("u-lena", "Lena", "Novak", "lena@acme.dev"),
   user("u-omar", "", "", "omar@acme.dev"),
   user("u-julia", "", "", "julia@acme.dev"),
@@ -312,25 +314,33 @@ const membership = (
 });
 
 const orgMemberships: DemoOrgMembership[] = [
-  membership("m-sarah", "u-sarah", "admin", "2025-01-04", {
+  membership("m-saif", "u-saif", "admin", "2025-01-04", {
     lastLoginAuthMethod: AuthMethod.EMAIL,
     lastLoginTime: "2026-10-30T16:12:00.000Z"
   }),
-  membership("m-marcus", "u-marcus", "admin", "2025-02-11", {
+  membership("m-maidul", "u-maidul", "admin", "2025-02-11", {
     lastLoginAuthMethod: AuthMethod.GOOGLE,
     lastLoginTime: "2026-10-30T01:40:00.000Z"
   }),
-  membership("m-priya", "u-priya", "member", "2025-03-02", {
+  membership("m-akhil", "u-akhil", "member", "2025-03-02", {
     lastLoginAuthMethod: AuthMethod.EMAIL,
     lastLoginTime: "2026-10-28T18:03:00.000Z",
-    metadata: [{ id: "md-priya-team", key: "team", value: "payments" }]
+    metadata: [{ id: "md-akhil-team", key: "team", value: "payments" }]
   }),
-  membership("m-diego", "u-diego", "member", "2025-04-19"),
-  membership("m-hana", "u-hana", "security-auditor", "2025-05-07", {
+  membership("m-adrian", "u-adrian", "member", "2025-04-19"),
+  membership("m-scott", "u-scott", "security-auditor", "2025-05-07", {
     lastLoginAuthMethod: AuthMethod.OKTA_SAML,
     lastLoginTime: "2026-10-27T22:55:00.000Z"
   }),
   membership("m-tom", "u-tom", "release-manager", "2025-06-23"),
+  membership("m-tony", "u-tony", "member", "2025-05-09", {
+    lastLoginAuthMethod: AuthMethod.GOOGLE,
+    lastLoginTime: "2026-12-18T19:20:00.000Z"
+  }),
+  membership("m-daniel", "u-daniel", "member", "2025-09-15", {
+    lastLoginAuthMethod: AuthMethod.GOOGLE,
+    lastLoginTime: "2026-12-17T08:05:00.000Z"
+  }),
   membership("m-lena", "u-lena", "no-access", "2025-08-14", { isActive: false }),
   membership("m-omar", "u-omar", "member", "2026-10-29", { status: "invited" }),
   membership("m-julia", "u-julia", "member", "2026-10-30", { status: "invited" }),
@@ -363,12 +373,12 @@ const SETTLEMENT_BROKER = "f04b7d19-3e6a-4c82-b1d5-9a7e2c6f8d30";
 const LEDGER_EXPORTER = "6c1e8f42-b7d3-4a95-8e20-5f3a9d1c7b64";
 
 const groupMembers: DemoGroupMember[] = [
-  { groupId: "g-platform", userId: "u-sarah", joinedGroupAt: day("2025-02-01") },
-  { groupId: "g-platform", userId: "u-marcus", joinedGroupAt: day("2025-02-11") },
-  { groupId: "g-platform", userId: "u-priya", joinedGroupAt: day("2025-03-02") },
+  { groupId: "g-platform", userId: "u-saif", joinedGroupAt: day("2025-02-01") },
+  { groupId: "g-platform", userId: "u-maidul", joinedGroupAt: day("2025-02-11") },
+  { groupId: "g-platform", userId: "u-akhil", joinedGroupAt: day("2025-03-02") },
   { groupId: "g-platform", identityId: CI_DEPLOYER, joinedGroupAt: day("2026-03-04") },
-  { groupId: "g-security", userId: "u-marcus", joinedGroupAt: day("2025-05-07") },
-  { groupId: "g-security", userId: "u-hana", joinedGroupAt: day("2025-05-07") },
+  { groupId: "g-security", userId: "u-maidul", joinedGroupAt: day("2025-05-07") },
+  { groupId: "g-security", userId: "u-scott", joinedGroupAt: day("2025-05-07") },
   { groupId: "g-contractors", userId: "u-kenji", joinedGroupAt: day("2026-09-03") }
 ];
 
@@ -425,10 +435,10 @@ const identities: Identity[] = [
   ]),
   identity("7b2d6e81-5f3a-4b9c-8e07-1a4c9d2f6b58", "cert-renewer", "2026-10-20", []),
   // Prototype: Agent Vault's machine identities, so links from connections and sessions land on a real page.
-  identity("a2000000-0000-4000-8000-000000000002", "support-triage-bot", "2026-09-14", [
+  identity("a2000000-0000-4000-8000-000000000002", "apollo", "2026-09-14", [
     IdentityAuthMethod.KUBERNETES_AUTH
   ]),
-  identity("a2000000-0000-4000-8000-000000000003", "nightly-eval-runner", "2026-10-02", [
+  identity("a2000000-0000-4000-8000-000000000003", "nightly-evals", "2026-10-02", [
     IdentityAuthMethod.AWS_AUTH
   ]),
   identity("a2000000-0000-4000-8000-000000000001", "ci-release-agent", "2026-08-19", [
@@ -1334,33 +1344,33 @@ const grant = (
 const projectMemberships: DemoProjectMembership[] = [
   {
     kind: "user",
-    id: "pm-sarah",
+    id: "pm-saif",
     projectId: "payments-api",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("pr-1", "admin")],
     createdAt: day("2025-01-04")
   },
   {
     kind: "user",
-    id: "pm-marcus",
+    id: "pm-maidul",
     projectId: "payments-api",
-    userId: "u-marcus",
+    userId: "u-maidul",
     roles: [grant("pr-2", "admin")],
     createdAt: day("2025-02-11")
   },
   {
     kind: "user",
-    id: "pm-priya",
+    id: "pm-akhil",
     projectId: "payments-api",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("pr-3", "member")],
     createdAt: day("2025-03-02")
   },
   {
     kind: "user",
-    id: "pm-diego",
+    id: "pm-adrian",
     projectId: "payments-api",
-    userId: "u-diego",
+    userId: "u-adrian",
     roles: [
       grant("pr-4", "viewer"),
       grant("pr-5", "member", { range: "7d", from: -48, to: 120 }),
@@ -1370,9 +1380,9 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "pm-hana",
+    id: "pm-scott",
     projectId: "payments-api",
-    userId: "u-hana",
+    userId: "u-scott",
     roles: [grant("pr-7", "deploy-bot-reviewer")],
     createdAt: day("2025-05-07")
   },
@@ -1388,7 +1398,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "user",
     id: "opm-1",
     projectId: "web-dashboard",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("pr-9", "member")],
     createdAt: day("2025-04-02")
   },
@@ -1396,7 +1406,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "user",
     id: "opm-2",
     projectId: "platform-core",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("pr-10", "viewer"), grant("pr-11", "member")],
     createdAt: day("2025-06-18")
   },
@@ -1404,7 +1414,7 @@ const projectMemberships: DemoProjectMembership[] = [
     kind: "user",
     id: "opm-3",
     projectId: "internal-pki",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("pr-12", "admin")],
     createdAt: day("2025-07-01")
   },
@@ -1429,17 +1439,17 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "pcm-marcus",
+    id: "pcm-maidul",
     projectId: "platform-core",
-    userId: "u-marcus",
+    userId: "u-maidul",
     roles: [grant("pcr-1", "member")],
     createdAt: day("2025-06-20")
   },
   {
     kind: "user",
-    id: "pcm-diego",
+    id: "pcm-adrian",
     projectId: "platform-core",
-    userId: "u-diego",
+    userId: "u-adrian",
     roles: [grant("pcr-2", "viewer")],
     createdAt: day("2025-07-11")
   },
@@ -1557,25 +1567,25 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "kpm-sarah",
+    id: "kpm-saif",
     projectId: "kms-keys",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("kpr-1", "admin")],
     createdAt: day("2025-03-14")
   },
   {
     kind: "user",
-    id: "kpm-marcus",
+    id: "kpm-maidul",
     projectId: "kms-keys",
-    userId: "u-marcus",
+    userId: "u-maidul",
     roles: [grant("kpr-2", "member")],
     createdAt: day("2025-06-02")
   },
   {
     kind: "user",
-    id: "kpm-priya",
+    id: "kpm-akhil",
     projectId: "kms-keys",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("kpr-3", "viewer")],
     createdAt: day("2026-01-15")
   },
@@ -1589,25 +1599,25 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "kpm-sarah-edge",
+    id: "kpm-saif-edge",
     projectId: "edge-signing",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("kpr-4", "admin")],
     createdAt: day("2026-04-22")
   },
   {
     kind: "user",
-    id: "ipm-sarah",
+    id: "ipm-saif",
     projectId: "internal-pki",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("ipmr-1", "admin")],
     createdAt: day("2025-03-10")
   },
   {
     kind: "user",
-    id: "ipm-marcus",
+    id: "ipm-maidul",
     projectId: "internal-pki",
-    userId: "u-marcus",
+    userId: "u-maidul",
     roles: [grant("ipmr-2", "member")],
     createdAt: day("2025-04-11")
   },
@@ -1630,25 +1640,25 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "ssm-sarah",
+    id: "ssm-saif",
     projectId: "secret-scanning",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("ssmr-1", "admin")],
     createdAt: day("2025-03-10")
   },
   {
     kind: "user",
-    id: "psm-sarah",
+    id: "psm-saif",
     projectId: "platform-scanning",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("psmr-1", "admin")],
     createdAt: day("2024-07-02")
   },
   {
     kind: "user",
-    id: "ssm-priya",
+    id: "ssm-akhil",
     projectId: "secret-scanning",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("ssmr-2", "member")],
     createdAt: day("2025-04-11")
   },
@@ -1679,33 +1689,33 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "pmm-sarah",
+    id: "pmm-saif",
     projectId: DEMO_PAM_PROJECT_ID,
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("pmmr-1", "admin")],
     createdAt: day("2025-03-10")
   },
   {
     kind: "user",
-    id: "pmm-marcus",
+    id: "pmm-maidul",
     projectId: DEMO_PAM_PROJECT_ID,
-    userId: "u-marcus",
+    userId: "u-maidul",
     roles: [grant("pmmr-2", "member")],
     createdAt: day("2025-04-11")
   },
   {
     kind: "user",
-    id: "pmm-priya",
+    id: "pmm-akhil",
     projectId: DEMO_PAM_PROJECT_ID,
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("pmmr-3", "member")],
     createdAt: day("2025-05-12")
   },
   {
     kind: "user",
-    id: "pmm-hana",
+    id: "pmm-scott",
     projectId: DEMO_PAM_PROJECT_ID,
-    userId: "u-hana",
+    userId: "u-scott",
     roles: [grant("pmmr-4", "member")],
     createdAt: day("2025-06-13")
   },
@@ -1728,27 +1738,43 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "avm-sarah",
+    id: "avm-saif",
     projectId: "agent-platform",
-    userId: "u-sarah",
+    userId: "u-saif",
     roles: [grant("avmr-1", "admin")],
     createdAt: day("2025-03-10")
   },
   {
     kind: "user",
-    id: "avm-diego",
+    id: "avm-adrian",
     projectId: "agent-platform",
-    userId: "u-diego",
+    userId: "u-adrian",
     roles: [grant("avmr-2", "member")],
     createdAt: day("2025-04-11")
   },
   {
     kind: "user",
-    id: "avm-omar",
+    id: "avm-tony",
     projectId: "agent-platform",
-    userId: "u-omar",
+    userId: "u-tony",
     roles: [grant("avmr-3", "member")],
     createdAt: day("2025-05-12")
+  },
+  {
+    kind: "user",
+    id: "avm-scott",
+    projectId: "agent-platform",
+    userId: "u-scott",
+    roles: [grant("avmr-6", "member")],
+    createdAt: day("2025-07-02")
+  },
+  {
+    kind: "user",
+    id: "avm-daniel",
+    projectId: "agent-platform",
+    userId: "u-daniel",
+    roles: [grant("avmr-7", "member")],
+    createdAt: day("2025-09-18")
   },
   {
     kind: "group",
@@ -1760,17 +1786,17 @@ const projectMemberships: DemoProjectMembership[] = [
   },
   {
     kind: "user",
-    id: "avm-marcus",
+    id: "avm-maidul",
     projectId: "agent-platform",
-    userId: "u-marcus",
-    roles: [grant("avmr-4", "member")],
+    userId: "u-maidul",
+    roles: [grant("avmr-4", "admin")],
     createdAt: day("2025-06-14")
   },
   {
     kind: "user",
-    id: "avm-priya",
+    id: "avm-akhil",
     projectId: "agent-platform",
-    userId: "u-priya",
+    userId: "u-akhil",
     roles: [grant("avmr-5", "member")],
     createdAt: day("2025-06-15")
   },
@@ -1823,7 +1849,7 @@ const serviceToken = (
   name,
   projectId: "payments-api",
   scopes,
-  user: "u-sarah",
+  user: "u-saif",
   expiresAt: expiresAt as string,
   createdAt: day(createdAt),
   updatedAt: day(createdAt),

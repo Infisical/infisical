@@ -80,12 +80,12 @@ export const demoUserPrivileges = (): DemoUserPrivilege[] => [
     permissions: read("prod", "/"),
     isLinkedToAccessApproval: true,
     accessApprovalRequestId: "req-approved-1",
-    policyApproverUserIds: ["u-sarah"],
+    policyApproverUserIds: ["u-saif"],
     ...window("1d", -2, 22)
   },
   ...STRESSED_SLUGS.map((slug, index) => ({
     id: `upriv-stress-${index}`,
-    projectMembershipId: "pcm-diego",
+    projectMembershipId: "pcm-adrian",
     slug,
     createdAt: created,
     updatedAt: created,

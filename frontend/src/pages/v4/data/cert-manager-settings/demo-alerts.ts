@@ -79,12 +79,12 @@ const orgUser = (
 });
 
 const orgUsers: OrgUser[] = [
-  orgUser("u-sarah", "Sarah", "Lin", "sarah@acme.dev"),
-  orgUser("u-marcus", "Marcus", "Webb", "marcus@acme.dev"),
-  orgUser("u-priya", "Priya", "Raman", "priya@acme.dev"),
-  orgUser("u-diego", "Diego", "Alvarez", "diego@acme.dev"),
-  orgUser("u-hana", "Hana", "Kim", "hana@acme.dev"),
-  orgUser("u-tom", "Tom", "Becker", "tom@acme.dev", "invited"),
+  orgUser("u-saif", "Saif", "Rahman", "saif@acme.dev"),
+  orgUser("u-maidul", "Maidul", "Islam", "maidul@acme.dev"),
+  orgUser("u-akhil", "Akhil", "", "akhil@acme.dev"),
+  orgUser("u-adrian", "Adrian", "Kahali", "adrian@acme.dev"),
+  orgUser("u-scott", "Scott", "Wilson", "scott@acme.dev"),
+  orgUser("u-tom", "Carlos", "Monastyrski", "carlos@acme.dev", "invited"),
   orgUser("u-lena", "Lena", "Novak", "lena@acme.dev", "accepted", false)
 ];
 
@@ -235,7 +235,7 @@ const syncAlerts = () => [
       config: {},
       recipients: [
         { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
-        { principalType: AlertPrincipalType.User, principalId: "u-sarah" },
+        { principalType: AlertPrincipalType.User, principalId: "u-saif" },
         { principalType: AlertPrincipalType.Email, principalId: "payments-oncall@acme.com" }
       ]
     },
@@ -307,7 +307,7 @@ const identityAlerts = () => [
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-sarah" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-saif" }]
       }
     ]
   }),
@@ -326,7 +326,7 @@ const identityAlerts = () => [
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-sarah" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-saif" }]
       }
     ]
   }),
@@ -416,7 +416,7 @@ const orgAlerts = () => [
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-sarah" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-saif" }]
       }
     ]
   }),
@@ -434,7 +434,7 @@ const orgAlerts = () => [
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-sarah" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-saif" }]
       }
     ]
   })
@@ -461,8 +461,8 @@ const alerts = createFixtureStore<TAlert[]>([
         enabled: true,
         config: {},
         recipients: [
-          { principalType: AlertPrincipalType.User, principalId: "u-sarah" },
-          { principalType: AlertPrincipalType.User, principalId: "u-marcus" }
+          { principalType: AlertPrincipalType.User, principalId: "u-saif" },
+          { principalType: AlertPrincipalType.User, principalId: "u-maidul" }
         ]
       },
       {
@@ -540,7 +540,7 @@ const alerts = createFixtureStore<TAlert[]>([
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-priya" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-akhil" }]
       }
     ],
     lastRun: { timestamp: hoursAgo(3), status: AlertRunStatus.Success }
@@ -580,7 +580,7 @@ const alerts = createFixtureStore<TAlert[]>([
         channelType: AlertChannelType.Email,
         enabled: true,
         config: {},
-        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-sarah" }]
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-saif" }]
       }
     ],
     lastRun: { timestamp: hoursAgo(5), status: AlertRunStatus.Success }

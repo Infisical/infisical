@@ -25,11 +25,11 @@ const person = (id: string, firstName: string, lastName: string): Person => ({
   username: `${id}@acme.dev`
 });
 
-export const CHANGE_REQUEST_SELF = person("sarah", "Sarah", "Lin");
-const marcus = person("marcus", "Marcus", "Webb");
-const priya = person("priya", "Priya", "Raman");
-const diego = person("diego", "Diego", "Alvarez");
-const tom = person("tom", "Tom", "Becker");
+export const CHANGE_REQUEST_SELF = person("saif", "Saif", "Rahman");
+const maidul = person("maidul", "Maidul", "Islam");
+const akhil = person("akhil", "Akhil", "");
+const adrian = person("adrian", "Adrian", "Kahali");
+const tom = person("tom", "Carlos", "Monastyrski");
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600000).toISOString();
 
@@ -57,7 +57,7 @@ const policy = (
   enforceOnSecretImports: false,
   isAutoApprovalInputRequired: false,
   autoApprovalInputsRequiredTogether: false,
-  approvers: [approver(CHANGE_REQUEST_SELF), approver(marcus)],
+  approvers: [approver(CHANGE_REQUEST_SELF), approver(maidul)],
   bypassers: [],
   ...extra
 });
@@ -151,12 +151,12 @@ const production = policy("production", "Production changes", environments.prod,
 const paymentsApi = policy("payments-api", "Payments API review", environments.prod, {
   secretPath: "/api",
   approvals: 2,
-  approvers: [approver(CHANGE_REQUEST_SELF), approver(marcus), approver(tom, false)]
+  approvers: [approver(CHANGE_REQUEST_SELF), approver(maidul), approver(tom, false)]
 });
 const staging = policy("staging", "Staging changes", environments.staging, {
   enforcementLevel: EnforcementLevel.Soft,
   allowedSelfApprovals: true,
-  approvers: [approver(marcus)]
+  approvers: [approver(maidul)]
 });
 const development = policy("development", "Development imports", environments.dev, {});
 
@@ -215,7 +215,7 @@ const billing = tag("billing");
 export const seedChangeRequests = (): Request[] => [
   request("smtp", {
     policy: production,
-    committer: priya,
+    committer: akhil,
     hours: 1,
     environment: "prod",
     changes: [
@@ -228,7 +228,7 @@ export const seedChangeRequests = (): Request[] => [
   }),
   request("api-tuning", {
     policy: paymentsApi,
-    committer: diego,
+    committer: adrian,
     hours: 4,
     environment: "prod",
     path: "/api",
@@ -259,7 +259,7 @@ export const seedChangeRequests = (): Request[] => [
   }),
   request("webhook", {
     policy: production,
-    committer: marcus,
+    committer: maidul,
     hours: 7,
     environment: "prod",
     reviewers: [review(CHANGE_REQUEST_SELF, ApprovalStatus.APPROVED, 5)],
@@ -312,7 +312,7 @@ export const seedChangeRequests = (): Request[] => [
     commitMessage: "Rotate the Stripe key after the vendor notice.",
     reviewers: [
       review(
-        marcus,
+        maidul,
         ApprovalStatus.REJECTED,
         20,
         "Rotate this through the secret rotation instead."
@@ -362,15 +362,15 @@ export const seedChangeRequests = (): Request[] => [
   }),
   request("hotfix", {
     policy: staging,
-    committer: diego,
+    committer: adrian,
     hours: 74,
     environment: "staging",
     status: "close",
     hasMerged: true,
     updatedAt: hoursAgo(73),
     bypassReason: "Hotfix for the checkout outage, reviewed in the incident channel.",
-    statusChangedByUserId: diego.userId,
-    statusChangedByUser: diego,
+    statusChangedByUserId: adrian.userId,
+    statusChangedByUser: adrian,
     changes: [
       {
         op: CommitType.UPDATE,
@@ -382,7 +382,7 @@ export const seedChangeRequests = (): Request[] => [
   }),
   request("legacy-keys", {
     policy: production,
-    committer: priya,
+    committer: akhil,
     hours: 120,
     environment: "prod",
     status: "close",
@@ -408,15 +408,15 @@ export const seedChangeRequests = (): Request[] => [
   {
     ...request("sentry", {
       policy: production,
-      committer: priya,
+      committer: akhil,
       hours: 200,
       environment: "prod",
       status: "close",
       hasMerged: true,
       updatedAt: hoursAgo(190),
-      statusChangedByUserId: marcus.userId,
-      statusChangedByUser: marcus,
-      reviewers: [review(marcus, ApprovalStatus.APPROVED, 190)],
+      statusChangedByUserId: maidul.userId,
+      statusChangedByUser: maidul,
+      reviewers: [review(maidul, ApprovalStatus.APPROVED, 190)],
       changes: [
         {
           op: CommitType.UPDATE,

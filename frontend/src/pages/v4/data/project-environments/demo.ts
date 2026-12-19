@@ -21,10 +21,10 @@ const seededDeleted: Record<string, ProjectDeletedEnv[]> = {
       deletedBy: {
         type: "user",
         id: DEMO_SELF_USER_ID,
-        email: "sarah@acme.dev",
-        username: "sarah@acme.dev",
-        firstName: "Sarah",
-        lastName: "Lin"
+        email: "saif@acme.dev",
+        username: "saif@acme.dev",
+        firstName: "Saif",
+        lastName: "Rahman"
       }
     }
   ]

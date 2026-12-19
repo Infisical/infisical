@@ -29,7 +29,7 @@ import type { PamAccessApprovalsAdapter } from "./contract";
 const JIRA_CONNECTION_ID = "c0000000-0000-4000-8000-000000000001";
 const DEMO_FOLDER_ID = "f0000000-0000-4000-8000-000000000001";
 const RECONNECT_SLACK_INTEGRATION_ID = "wf-slack-contractors";
-const SLACK_UNMATCHED_USER_ID = "u-marcus";
+const SLACK_UNMATCHED_USER_ID = "u-maidul";
 const DEMO_GROUP_SIZE = 4;
 
 const seededCatalog: TAutoApprovalCatalog = {
@@ -186,7 +186,7 @@ const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
     steps: [
       {
         approvers: [
-          { type: PamApproverType.User, id: "u-sarah" },
+          { type: PamApproverType.User, id: "u-saif" },
           { type: PamApproverType.Group, id: "g-platform" }
         ]
       }
@@ -201,7 +201,7 @@ const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
         events: [PamNotificationEvent.AccessRequested, PamNotificationEvent.AccessRequestBypassed]
       }
     ],
-    breakGlassUsers: [{ type: PamApproverType.User, id: "u-marcus" }],
+    breakGlassUsers: [{ type: PamApproverType.User, id: "u-maidul" }],
     emailApproversOnRequest: true,
     slackApprovers: { workflowIntegrationId: null, allowDecisions: false, integrationSlug: null },
     autoApproval: {

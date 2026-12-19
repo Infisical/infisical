@@ -91,7 +91,7 @@ export const recordVersion = (store: DemoStore, secret: DemoSecret) =>
             version: secret.version,
             value: secret.value ?? "",
             createdAt: secret.updatedAt,
-            actor: "Sarah Lin",
+            actor: "Saif Rahman",
             actorType: "user"
           },
           ...history

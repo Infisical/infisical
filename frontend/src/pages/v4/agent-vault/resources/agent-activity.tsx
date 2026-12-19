@@ -15,14 +15,10 @@ import { Meta, Text } from "@infisical/cipher/ui/text";
 import { endOfMinute, subHours, subMinutes } from "date-fns";
 
 import type { TAgentVaultSessionLogRecord } from "@app/hooks/api/agentVault/types";
-import {
-  sessionLogRecordKey,
-  useAgentVaultSessionLogTimeline
-} from "@app/hooks/api/agentVault/useAgentVaultSessionLogTimeline";
 
-import { useV4Adapter } from "../../data/adapters";
 import { logColumns } from "../AgentVaultSessionsPage/session-logs-panel";
 import type { TRun } from "./agent-connections";
+import { demoRunRecords, type TDemoActivity } from "./demo-activity";
 
 import liveCss from "../AgentVaultSessionsPage/session-logs-panel.module.css";
 import css from "./agent-activity.module.css";
@@ -96,49 +92,21 @@ const PathTrail = ({
   );
 };
 
-// Prototype: the demo has logs for only a few sessions, so each run borrows one and moves it to the run's start.
-const DEMO_LOG_SOURCES = [1, 2, 5].map(
-  (index) => `d1000000-0000-4000-8000-${String(index).padStart(12, "0")}`
-);
-
-const useDemoSource = (orgId: string, projectId: string, sessionId: string, now: number) => {
-  const { history } = useV4Adapter("agentVault").useSessionLogs(orgId, projectId, sessionId, {
-    isLive: false
-  });
-  return useAgentVaultSessionLogTimeline(history.data?.pages, now).records;
-};
-
-const useActivityLines = (orgId: string, projectId: string, runs: TRun[]) => {
+const useActivityLines = (runs: TRun[], activity: TDemoActivity) => {
   const [now] = useState(() => Date.now());
-  const first = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[0], now);
-  const second = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[1], now);
-  const third = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[2], now);
-  return useMemo(() => {
-    const sources = [first, second, third];
-    return runs
-      .flatMap((entry): TActivityLine[] => {
-        const source =
-          sources[
-            [...entry.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % sources.length
-          ];
-        const records = source.slice(0, Math.max(3, Math.round(entry.requests / 4)));
-        if (!records.length) return [];
-        const times = records.map((record) => Date.parse(record.ts));
-        const start = Math.min(...times);
-        const span = Math.max(Math.max(...times) - start, 1);
-        const runStart = Date.parse(entry.startedAt);
-        const runSpan = (entry.endedAt ? Date.parse(entry.endedAt) : now) - runStart;
-        // Squeeze the borrowed lines into the run's own start and end.
-        const at = (ts: string) => runStart + ((Date.parse(ts) - start) / span) * runSpan;
-        return records.map((record) => ({
-          ...record,
-          ts: new Date(at(record.ts)).toISOString(),
-          lineKey: `${entry.id}:${sessionLogRecordKey(record)}`,
-          runPath: entry.path
-        }));
-      })
-      .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
-  }, [first, second, third, runs, now]);
+  return useMemo(
+    () =>
+      runs
+        .flatMap((entry): TActivityLine[] =>
+          demoRunRecords(activity, entry, now).map((record) => ({
+            ...record,
+            lineKey: `${entry.id}:${record.seq}`,
+            runPath: entry.path
+          }))
+        )
+        .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)),
+    [runs, activity, now]
+  );
 };
 
 // Below a chosen prefix, a line shows only the rest of its scope; the breadcrumb already names the prefix. Each
@@ -238,14 +206,13 @@ const useLiveArrivals = (lines: TActivityLine[], runs: TRun[], isLive: boolean) 
 };
 
 export const AgentActivity = ({
-  orgId,
-  projectId,
   runs,
+  activity,
   isActive
 }: {
-  orgId: string;
-  projectId: string;
   runs: TRun[];
+  // What the agent's requests look like: proxied calls to its services, or tool calls through an MCP gateway.
+  activity: TDemoActivity;
   // A revoked or expired agent can't make new requests, so it is never live.
   isActive: boolean;
 }) => {
@@ -256,7 +223,7 @@ export const AgentActivity = ({
   });
   const [search, setSearch] = useState("");
   const under = useMemo(() => runs.filter((entry) => startsWith(entry.path, path)), [runs, path]);
-  const lines = useActivityLines(orgId, projectId, under);
+  const lines = useActivityLines(under, activity);
   const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
   const isRunning = under.some((entry) => !entry.endedAt);
   const arrivals = useLiveArrivals(lines, under, isRunning && !range);

@@ -61,7 +61,7 @@ const optimal = [
         principalType: AlertPrincipalType.ProjectAdmins,
         principalId: PROJECT_ID
       },
-      { principalType: AlertPrincipalType.User, principalId: "u-sarah" }
+      { principalType: AlertPrincipalType.User, principalId: "u-saif" }
     ]
   }),
   channel("slack", "Slack", AlertChannelType.Slack, {
@@ -88,7 +88,7 @@ const stressed = [
         principalType: AlertPrincipalType.ProjectAdmins,
         principalId: PROJECT_ID
       },
-      ...["u-sarah", "u-marcus", "u-priya", "u-diego", "u-hana"].map((principalId) => ({
+      ...["u-saif", "u-maidul", "u-akhil", "u-adrian", "u-scott"].map((principalId) => ({
         principalType: AlertPrincipalType.User,
         principalId
       })),

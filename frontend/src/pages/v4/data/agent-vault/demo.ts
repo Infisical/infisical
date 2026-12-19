@@ -82,18 +82,21 @@ const machine = (id: string | null, name: string): TAgentVaultSessionActor => ({
   name
 });
 
-const sarah = seedUser(DEMO_SELF_USER_ID, "Sarah", "Lin");
+const saif = seedUser(DEMO_SELF_USER_ID, "Saif", "Rahman");
 const people = [
-  sarah,
-  seedUser(uuid("a1", 2), "Marcus", "Webb"),
-  seedUser(uuid("a1", 3), "Priya", "Raman"),
-  seedUser(uuid("a1", 4), "Diego", "Alvarez"),
-  seedUser(null, "Tom", "Becker")
+  saif,
+  seedUser(uuid("a1", 2), "Maidul", "Islam"),
+  seedUser(uuid("a1", 3), "Akhil", ""),
+  seedUser(uuid("a1", 4), "Adrian", "Kahali"),
+  seedUser(null, "Carlos", "Monastyrski"),
+  seedUser(uuid("a1", 5), "Scott", "Wilson"),
+  seedUser(uuid("a1", 6), "Tony", ""),
+  seedUser(uuid("a1", 7), "Daniel", "")
 ];
 const machines = [
   machine(uuid("a2", 1), "ci-release-agent"),
-  machine(uuid("a2", 2), "support-triage-bot"),
-  machine(uuid("a2", 3), "nightly-eval-runner")
+  machine(uuid("a2", 2), "apollo"),
+  machine(uuid("a2", 3), "nightly-evals")
 ];
 
 const inline = (
@@ -155,7 +158,7 @@ const NAMED = {
 const INCIDENT_METADATA = Object.fromEntries([
   ["incident", "INC-4821"],
   ["severity", "sev-1"],
-  ["commander", "diego.alvarez@acme.dev"],
+  ["commander", "adrian@acme.dev"],
   ["service", "checkout-api"],
   ["region", "us-east-1"],
   ["runbook", "https://wiki.acme.dev/runbooks/checkout-api/upstream-timeouts-and-retry-storms"],
@@ -195,7 +198,7 @@ const seeds: Seed[] = [
   ],
   [
     "Refund triage",
-    sarah,
+    saif,
     null,
     1,
     [NAMED.zendesk, NAMED.linearMcp],
@@ -233,7 +236,7 @@ const seeds: Seed[] = [
   [
     "nightly-evals",
     machines[2],
-    sarah,
+    saif,
     3,
     [NAMED.sentry, inline(1, "Eval dashboard", "evals.acme.dev")],
     Active,
@@ -241,7 +244,7 @@ const seeds: Seed[] = [
     null,
     { suite: "regression", model: "claude-opus-5-5" }
   ],
-  ["Pull request reviewer", sarah, null, 0, [], Revoked, 60 * 9, 60 * 3],
+  ["Pull request reviewer", saif, null, 0, [], Revoked, 60 * 9, 60 * 3],
   ["Stripe sandbox checks", people[2], null, 1, [], Expired, 60 * 26, -60 * 2],
   [
     "Partner API smoke test",
@@ -253,19 +256,19 @@ const seeds: Seed[] = [
     60 * 30,
     60 * 18
   ],
-  ["Weekly churn report", sarah, null, 1, [], Expired, 60 * 24 * 3, -60 * 24 * 2],
+  ["Weekly churn report", saif, null, 1, [], Expired, 60 * 24 * 3, -60 * 24 * 2],
   ["support-handoff", machines[1], people[1], 2, [], Revoked, 60 * 24 * 3 + 40, 60 * 20],
   [null, people[4], null, 3, [], Expired, 60 * 24 * 4, -60 * 24 * 3],
   ["Dependency audit", people[3], null, 0, [], Expired, 60 * 24 * 5, -60 * 24 * 4],
-  ["Quarterly billing reconciliation", sarah, null, 1, [], Expired, 60 * 24 * 6, -60 * 24 * 5],
+  ["Quarterly billing reconciliation", saif, null, 1, [], Expired, 60 * 24 * 6, -60 * 24 * 5],
   ["release-notes-drafter", machines[0], null, 0, [], Expired, 60 * 24 * 7, -60 * 24 * 6],
   ["Alert noise review", people[2], null, 3, [], Revoked, 60 * 24 * 8, 60 * 24],
-  ["Customer escalation 1193", sarah, null, 2, [], Expired, 60 * 24 * 9, -60 * 24 * 8],
-  ["nightly-evals", machines[2], sarah, 3, [], Expired, 60 * 24 * 10, -60 * 24 * 9],
+  ["Customer escalation 1193", saif, null, 2, [], Expired, 60 * 24 * 9, -60 * 24 * 8],
+  ["nightly-evals", machines[2], saif, 3, [], Expired, 60 * 24 * 10, -60 * 24 * 9],
   ["Repo cleanup", people[1], null, 0, [], Expired, 60 * 24 * 12, -60 * 24 * 11],
   ["Invoice export", people[3], null, 1, [], Expired, 60 * 24 * 14, -60 * 24 * 13],
   ["Ticket tagging backfill", machines[1], people[2], 2, [], Expired, 60 * 24 * 16, -60 * 24 * 15],
-  ["Latency regression hunt", sarah, null, 3, [], Expired, 60 * 24 * 18, -60 * 24 * 17],
+  ["Latency regression hunt", saif, null, 3, [], Expired, 60 * 24 * 18, -60 * 24 * 17],
   [
     "Changelog generator",
     machines[0],
@@ -432,24 +435,25 @@ const appSession = (
 const APP_SESSIONS = [
   appSession(
     1,
-    sarah,
+    people[5],
     { id: "claude", name: "Claude", host: "claude.ai", key: "claude" },
     Active,
-    25
+    60 * 24 * 6
   ),
+  // Goose names itself when it signs in, so Infisical can't vouch for it: the row shows Self-reported.
   appSession(
     2,
-    people[2],
-    { id: "agent.example.dev", name: "Acme Agent", host: "agent.example.dev", key: null },
+    people[7],
+    { id: "localhost", name: "Goose", host: "localhost", key: null },
     Active,
-    75
+    60 * 24 * 2
   ),
   appSession(
     3,
-    people[1],
+    people[6],
     { id: "chatgpt", name: "ChatGPT", host: "chatgpt.com", key: "chatgpt" },
-    Revoked,
-    60 * 5
+    Active,
+    60 * 24 * 11
   )
 ];
 
@@ -897,7 +901,7 @@ const displayName = (actor: TAgentVaultSessionActor) =>
     : actor.name;
 
 const isMine = (session: TAgentVaultSession) =>
-  session.actor.id === sarah.id || session.onBehalfOf?.id === sarah.id;
+  session.actor.id === saif.id || session.onBehalfOf?.id === saif.id;
 
 type DemoMember = TAgentVaultProductMember & { projectId: string };
 type DemoUserMember = Extract<TAgentVaultProductMember, { type: AgentVaultMemberType.User }>;
@@ -921,24 +925,28 @@ const demoUser = (
 });
 
 const orgUsers = [
-  demoUser(DEMO_SELF_USER_ID, "Sarah", "Lin"),
-  demoUser(uuid("a1", 2), "Marcus", "Webb"),
-  demoUser(uuid("a1", 3), "Priya", "Raman", true),
-  demoUser(uuid("a1", 4), "Diego", "Alvarez"),
-  demoUser(uuid("a1", 6), "Omar", "")
+  demoUser(DEMO_SELF_USER_ID, "Saif", "Rahman"),
+  demoUser(uuid("a1", 2), "Maidul", "Islam"),
+  demoUser(uuid("a1", 3), "Akhil", ""),
+  demoUser(uuid("a1", 4), "Adrian", "Kahali"),
+  demoUser(uuid("a1", 5), "Scott", "Wilson"),
+  demoUser(uuid("a1", 6), "Tony", ""),
+  demoUser(uuid("a1", 7), "Daniel", "")
 ];
 const orgGroups = [
   { id: uuid("a3", 1), name: "platform-eng" },
-  { id: uuid("a3", 2), name: "security-team" },
-  { id: uuid("a3", 3), name: "support-leads" }
+  { id: uuid("a3", 2), name: "support-engineers" },
+  { id: uuid("a3", 3), name: "security" }
 ];
 
 const memberStore = createFixtureStore<DemoMember[]>([
   { ...orgUsers[0], role: "admin", projectId: "agent-platform" },
-  { ...orgUsers[1], projectId: "agent-platform" },
-  { ...orgUsers[3], projectId: "agent-platform" },
+  { ...orgUsers[1], role: "admin", projectId: "agent-platform" },
   { ...orgUsers[2], projectId: "agent-platform" },
+  { ...orgUsers[3], projectId: "agent-platform" },
   { ...orgUsers[4], projectId: "agent-platform" },
+  { ...orgUsers[5], projectId: "agent-platform" },
+  { ...orgUsers[6], projectId: "agent-platform" },
   {
     type: AgentVaultMemberType.Group,
     id: orgGroups[0].id,
@@ -962,7 +970,7 @@ const memberStore = createFixtureStore<DemoMember[]>([
   {
     type: AgentVaultMemberType.MachineIdentity,
     id: machines[1].id as string,
-    name: "support-triage-bot",
+    name: "apollo",
     isManagedByAgentVault: true,
     orgId: null,
     role: "member",
@@ -973,7 +981,7 @@ const memberStore = createFixtureStore<DemoMember[]>([
   {
     type: AgentVaultMemberType.MachineIdentity,
     id: machines[2].id as string,
-    name: "nightly-eval-runner",
+    name: "nightly-evals",
     isManagedByAgentVault: true,
     orgId: null,
     role: "member",
@@ -1009,10 +1017,27 @@ onDemoProjectIdentityChange(({ identityId, projectId, name, removed }) =>
   )
 );
 
-const delegations = createFixtureStore<Record<string, TAgentVaultDelegationDetail | null>>({});
 const delegationKey = (projectId: string, identityId: string) => `${projectId}:${identityId}`;
 const now = () => new Date().toISOString();
 const NOTHING_MISSING = { missingAccessBundles: [], missingServices: [], missingSkills: [] };
+// Apollo acts for Akhil when he asks it in a DM, which is where the Agents page's on-behalf-of token comes from.
+const delegations = createFixtureStore<Record<string, TAgentVaultDelegationDetail | null>>({
+  [delegationKey("agent-platform", machines[1].id as string)]: {
+    machineIdentity: { id: machines[1].id as string, name: "apollo" },
+    scope: AgentVaultDelegationScope.Selected,
+    users: memberStore
+      .get()
+      .filter(
+        (member): member is DemoMember & DemoUserMember =>
+          member.type === AgentVaultMemberType.User && member.id === uuid("a1", 3)
+      )
+      .map((user) => ({ ...user, addedAt: at(-60 * 24 * 12), ...NOTHING_MISSING })),
+    groups: [],
+    createdAt: at(-60 * 24 * 12),
+    updatedAt: at(-60 * 24 * 12),
+    ...NOTHING_MISSING
+  }
+});
 // A bundle the identity isn't granted, and a service the user holds on its own that the identity doesn't.
 const excluded = {
   missingAccessBundles: [{ id: uuid("b1", 2), name: "billing-apis" }],
@@ -1230,7 +1255,7 @@ export const agentVaultDemo: AgentVaultAdapter = {
           id: crypto.randomUUID(),
           label: label ?? null,
           metadata: metadata ?? {},
-          actor: sarah,
+          actor: saif,
           onBehalfOf: null,
           source: AgentVaultSessionSource.Token,
           client: null,

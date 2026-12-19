@@ -199,7 +199,7 @@ const rich: ImportFixtures = {
     ],
     configs: {
       "payments-api": configsOf("payments-api", [
-        ["dev", ["sarah", "ci"]],
+        ["dev", ["saif", "ci"]],
         ["stg", []],
         ["prd", ["hotfix"]]
       ]),
@@ -284,7 +284,7 @@ const stressed: ImportFixtures = {
           configsOf(slug, [
             [
               "dev",
-              ["sarah-lin-local-debugging-session", "ci-integration-test-runner", "feature-x"]
+              ["saif-lin-local-debugging-session", "ci-integration-test-runner", "feature-x"]
             ],
             ["stg", ["release-candidate-2026-11-14-hotfix-validation"]],
             ["prd", ["emergency-rollback-window"]]

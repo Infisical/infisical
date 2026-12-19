@@ -221,7 +221,7 @@ const MCP_CONNECTIONS: TMcpConnection[] = [
     createdAt: at(9),
     lastUsedAt: hoursAgo(26),
     isOrgMember: true,
-    user: mcpUser("u-3", "Priya", "Natarajan", "priya.natarajan@acme.dev")
+    user: mcpUser("u-3", "Akhil", "Natarajan", "akhil.natarajan@acme.dev")
   },
   {
     id: "9f1c3e58-0d7b-4b26-8e4a-3c5f2d1a9b60",

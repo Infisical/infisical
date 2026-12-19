@@ -53,7 +53,7 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start your agent",
-        code: "$ infisical agent-vault run -- claude\n\n# Group runs under a scope, up to 3 segments, such as Claude Code's own session ID\n$ ID=$(uuidgen)\n$ infisical agent-vault run --scope claude-code/$ID -- claude --session-id $ID",
+        code: "$ infisical agent-vault run -- claude\n\n# Group runs under a scope, up to 3 segments, such as Claude Code's own session ID\n$ ID=$(uuidgen)\n$ infisical agent-vault run --scope $ID -- claude --session-id $ID",
         note: "Each run shows up in the agent's activity, and runs with the same scope are grouped. Keep secrets and personal data out of scopes. Revoking the token stops the agent."
       }
     ],
@@ -94,12 +94,12 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Create a token for the run",
-        code: '$ TOKEN=$(infisical agent-vault tokens create \\\n    --name "run 8f2a" --service github-api --ttl 1h --plain)',
+        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --name run-8f2a --service github-api --service sentry --ttl 1h --plain)",
         note: "List only the services this run needs."
       },
       {
         title: "Start the agent with it, then revoke it",
-        code: '$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope nightly/eval-42/attempt-2 -- claude\n$ infisical agent-vault tokens revoke "run 8f2a"',
+        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope nightly/eval-43/attempt-1 -- claude\n$ infisical agent-vault tokens revoke run-8f2a",
         note: "Each token is a row in Agents. Once it's revoked or expires, the Status filter still finds it, with its activity, for as long as its logs are kept."
       }
     ],
@@ -130,17 +130,17 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Create a token for the person's run",
-        code: '$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of priya@acme.com \\\n    --name "ticket 88213" --service zendesk --ttl 1h --plain)'
+        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of akhil@acme.dev \\\n    --name akhil-dm --service zendesk --service orders-db --ttl 1h --plain)"
       },
       {
         title: "Start the agent with it",
-        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope zendesk/ticket-88213 -- claude",
+        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope slack/D07NV2Q8RL/1797651190.000300 -- claude",
         note: "The token belongs to the machine identity. Admins see and revoke it in Agents; the person doesn't see it."
       }
     ],
     today: {
       text: "It works the way sessions on behalf of users work today. The bot gets an access token where it used to get a session token.",
-      code: '$ curl -X POST …/api/v1/agent-vault/sessions \\\n    -d \'{"accessBundle": "support", "onBehalfOf": "priya@acme.com"}\''
+      code: '$ curl -X POST …/api/v1/agent-vault/sessions \\\n    -d \'{"accessBundle": "support", "onBehalfOf": "akhil@acme.dev"}\''
     },
     deciding: []
   }

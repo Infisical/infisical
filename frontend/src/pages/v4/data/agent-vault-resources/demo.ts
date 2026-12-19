@@ -109,16 +109,18 @@ const group = (index: number, name: string): Group => ({
 });
 
 const actors: TAgentVaultProductMember[] = [
-  user(1, "Sarah", "Lin"),
-  user(2, "Marcus", "Webb"),
-  user(3, "Priya", "Raman"),
-  user(4, "Diego", "Alvarez"),
-  user(5, "Hana", "Okafor", true),
-  group(1, "platform-team"),
+  user(1, "Saif", "Rahman"),
+  user(2, "Maidul", "Islam"),
+  user(3, "Akhil", ""),
+  user(4, "Adrian", "Kahali"),
+  user(5, "Scott", "Wilson"),
+  user(6, "Tony", ""),
+  user(7, "Daniel", ""),
+  group(1, "platform-eng"),
   group(2, "support-engineers"),
   machine(1, "ci-release-agent"),
-  machine(2, "support-triage-bot"),
-  machine(3, "nightly-eval-runner")
+  machine(2, "apollo"),
+  machine(3, "nightly-evals")
 ];
 
 const CURRENT_USER_ID = uuid("a1", 1);
@@ -563,7 +565,7 @@ const seedServices: TAgentVaultService[] = [
     hook: null
   },
   {
-    ...base(14, "github-api", "Open pull requests as the member who asked", 1),
+    ...base(14, "github-personal", "Open pull requests as the member who asked", 1),
     type: AgentVaultServiceType.Http,
     responseMasking: null,
     hostPattern: "api.github.com:443",
@@ -630,7 +632,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(18, "jira-cloud", "File and update Jira issues", 1),
     type: AgentVaultServiceType.Mcp,
-    serverUrl: "https://mcp.atlassian.com/v1/sse",
+    serverUrl: "https://mcp.atlassian.com/v1/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     responseMasking: null,
     hostPattern: "mcp.atlassian.com:443",
@@ -907,7 +909,7 @@ const seedProxies: TAgentVaultProxy[] = [
   },
   {
     id: uuid("d2", 3),
-    name: "dev-laptop-sarah",
+    name: "dev-laptop-saif",
     description: "Local Docker proxy for testing sessions",
     heartbeat: null,
     isHealthy: false,

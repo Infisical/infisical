@@ -48,15 +48,15 @@ const seedMembers = (scope: "account" | "folder", id: string): TPamMembersData =
   scope === "folder"
     ? {
         users: [
-          member(`${id}-u1`, { userId: "u-sarah" }, "admin"),
-          member(`${id}-u2`, { userId: "u-marcus" }, "operator"),
-          member(`${id}-u3`, { userId: "u-hana" }, "connector", ago(-60 * 24 * 6))
+          member(`${id}-u1`, { userId: "u-saif" }, "admin"),
+          member(`${id}-u2`, { userId: "u-maidul" }, "operator"),
+          member(`${id}-u3`, { userId: "u-scott" }, "connector", ago(-60 * 24 * 6))
         ],
         groups: [member(`${id}-g1`, { groupId: "g-platform" }, "connector")],
         identities: [member(`${id}-i1`, { identityId: TERRAFORM_IDENTITY_ID }, "auditor")]
       }
     : {
-        users: [member(`${id}-u1`, { userId: "u-priya" }, "connector")],
+        users: [member(`${id}-u1`, { userId: "u-akhil" }, "connector")],
         groups: [],
         identities: []
       };
@@ -381,7 +381,7 @@ export const pamAccessDemo: PamAccessAdapter = {
               {
                 requiredApprovals: 1,
                 approvers: [
-                  { type: PamApproverType.User, name: "Sarah Chen" },
+                  { type: PamApproverType.User, name: "Saif Chen" },
                   { type: PamApproverType.Group, name: "security", memberCount: 2 }
                 ]
               }
@@ -413,9 +413,9 @@ export const pamAccessDemo: PamAccessAdapter = {
         id: crypto.randomUUID(),
         projectId: DEMO_PAM_PROJECT_ID,
         policyId: "",
-        requesterId: "u-sarah",
-        requesterName: "Sarah Chen",
-        requesterEmail: "sarah@acme.dev",
+        requesterId: "u-saif",
+        requesterName: "Saif Chen",
+        requesterEmail: "saif@acme.dev",
         type: "pam-access",
         status: approved ? PamAccessRequestStatus.Approved : PamAccessRequestStatus.Pending,
         justification: reason ?? null,

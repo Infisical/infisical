@@ -58,6 +58,7 @@ import {
   appAccessOf,
   ConnectAgentCards,
   ConnectAgentMenu,
+  demoAppLastUsedAt,
   McpConnectDialog,
   NewAccessTokenSheet,
   PROTOTYPE_ME,
@@ -350,8 +351,6 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       search: { ...(selectedTab ? { selectedTab } : {}), ...(kind ? { connect: kind } : {}) }
     });
   const openToken = tokens.find((token) => token.id === openConnectionId);
-  // Prototype: an app's last use is its latest conversation.
-  const appLastUsedAt = new Date(Date.now() - 4 * 60_000).toISOString();
   const allRows: TRow[] = [
     ...tokens.map((token) => ({
       kind: "token" as const,
@@ -370,7 +369,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       member: memberColumn.text?.(session) ?? "",
       status: "active" as const,
       createdAt: session.createdAt,
-      lastUsedAt: appLastUsedAt,
+      lastUsedAt: demoAppLastUsedAt(appOfRow(session).name),
       access: appAccessOf(appAccess, session.id, appOfRow(session).name)
     }))
   ];
@@ -609,6 +608,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           projectId={projectId}
           id={openApp.id}
           name={appOfRow(openApp).name}
+          app={appOfRow(openApp)}
           media={<McpAppMedia app={appOfRow(openApp)} />}
           member={memberColumn.text?.(openApp) ?? ""}
           connectedAt={openApp.createdAt}

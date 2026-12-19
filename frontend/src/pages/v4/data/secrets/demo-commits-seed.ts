@@ -39,7 +39,7 @@ export const seedDemoCommits = (secrets: DemoSecret[]): DemoCommit[] => {
       ...scope,
       id: "3f9c2a1e-6b7d-4c8e-9a0f-1d2e3f4a5b6c",
       message: "Add base service configuration",
-      actor: "Sarah Lin",
+      actor: "Saif Rahman",
       createdAt: "2026-10-20T16:05:00.000Z",
       changes: ["FEATURE_FLAGS", "REDIS_URL"].map((key) => ({
         type: "secret" as const,
@@ -50,7 +50,7 @@ export const seedDemoCommits = (secrets: DemoSecret[]): DemoCommit[] => {
       ...scope,
       id: "8a7b6c5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d",
       message: "Lower log level for incident review",
-      actor: "Marcus Webb",
+      actor: "Maidul Islam",
       createdAt: "2026-10-28T09:41:00.000Z",
       changes: [
         {

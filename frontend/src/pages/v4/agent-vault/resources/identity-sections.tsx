@@ -32,17 +32,19 @@ import { McpAppMedia } from "./mcp-app";
 
 // Prototype: what each demo member was granted. Admins can use everything, so they aren't listed.
 const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
-  "Marcus Webb": { services: ["github-api", "build-server"], skills: [] },
-  "Priya Raman": {
+  Akhil: {
     services: ["zendesk", "orders-db", "stripe-test", "internal-billing"],
     skills: ["refund-lookup"]
   },
-  "Diego Alvarez": {
-    services: ["datadog-us5", "sentry", "jira-cloud"],
-    skills: ["incident-triage"]
+  "Adrian Kahali": { services: ["github-api", "sentry", "linear-mcp"], skills: [] },
+  "Scott Wilson": {
+    services: ["github-api", "linear-mcp", "notion-mcp"],
+    skills: ["release-notes"]
   },
-  "support-triage-bot": { services: ["zendesk", "orders-db"], skills: [] },
-  "nightly-eval-runner": { services: ["github-api", "sentry"], skills: [] },
+  Tony: { services: ["notion-mcp", "gmail-mcp", "google-calendar"], skills: [] },
+  Daniel: { services: ["github-api", "linear-mcp"], skills: [] },
+  apollo: { services: ["zendesk", "orders-db", "stripe-test"], skills: ["refund-lookup"] },
+  "nightly-evals": { services: ["github-api", "sentry"], skills: [] },
   "ci-release-agent": { services: ["github-api", "build-server"], skills: ["release-notes"] }
 };
 

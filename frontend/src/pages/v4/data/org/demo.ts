@@ -149,7 +149,7 @@ const contacts = createFixtureStore<IncidentContact[]>([
 const total = 2316;
 const window30d = 30 * 24 * 3600 * 1000;
 const now = Date.now();
-const people = ["sarah", "marcus", "priya", "diego", "hana", "tom", "lena"].map((name): Actor => ({
+const people = ["saif", "maidul", "akhil", "adrian", "scott", "tom", "lena"].map((name): Actor => ({
   type: ActorType.USER,
   metadata: { userId: `u-${name}`, email: `${name}@acme.dev` }
 }));
@@ -270,7 +270,7 @@ const auditLog = (index: number): AuditLog => {
           }
         : {
             type: EventType.ADD_PROJECT_MEMBER,
-            metadata: { userId: "u-hana", email: "hana@acme.dev" }
+            metadata: { userId: "u-scott", email: "scott@acme.dev" }
           };
     eventClass = AuditLogEventClass.Management;
     userAgentType = UserAgentType.WEB;

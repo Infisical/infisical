@@ -41,12 +41,12 @@ const projectId = "internal-pki";
 const ago = (hours: number) => new Date(Date.now() - hours * 36e5).toISOString();
 const result = <T>(data: T) => ({ data, isPending: false, error: null });
 
-const me = "u-sarah";
+const me = "u-saif";
 const directory: ApproverDirectory = {
   users: [
-    { id: me, label: "Sarah Lin" },
-    { id: "u-marcus", label: "Marcus Okonkwo" },
-    { id: "u-priya", label: "Priya Raman" },
+    { id: me, label: "Saif Rahman" },
+    { id: "u-maidul", label: "Maidul Okonkwo" },
+    { id: "u-akhil", label: "Akhil" },
     { id: "u-devon", label: "Devon Hart" }
   ],
   groups: [
@@ -55,9 +55,9 @@ const directory: ApproverDirectory = {
   ]
 };
 const people: Record<string, { name: string; email: string }> = {
-  [me]: { name: "Sarah Lin", email: "sarah@acme.dev" },
-  "u-marcus": { name: "Marcus Okonkwo", email: "marcus@acme.dev" },
-  "u-priya": { name: "Priya Raman", email: "priya@acme.dev" },
+  [me]: { name: "Saif Rahman", email: "saif@acme.dev" },
+  "u-maidul": { name: "Maidul Okonkwo", email: "maidul@acme.dev" },
+  "u-akhil": { name: "Akhil", email: "akhil@acme.dev" },
   "u-devon": { name: "Devon Hart", email: "devon@acme.dev" }
 };
 
@@ -395,8 +395,8 @@ const deletionRequest = ({
 };
 
 const security = { type: ApproverType.Group, id: "g-security" };
-const marcus = { type: ApproverType.User, id: "u-marcus" };
-const sarah = { type: ApproverType.User, id: me };
+const maidul = { type: ApproverType.User, id: "u-maidul" };
+const saif = { type: ApproverType.User, id: me };
 const { Approved, Rejected } = ApprovalRequestApprovalDecision;
 const { Completed, InProgress, Pending } = ApprovalRequestStepStatus;
 
@@ -404,7 +404,7 @@ const requests: TApprovalRequest[] = [
   certRequest({
     id: "a1f0c2d4-5b6e-4c7d-8e9f-0a1b2c3d4e51",
     status: ApprovalRequestStatus.Pending,
-    requesterId: "u-priya",
+    requesterId: "u-akhil",
     hoursAgo: 0.2,
     commonName: "api.payments.acme.dev",
     altNames: ["checkout.payments.acme.dev"],
@@ -412,7 +412,7 @@ const requests: TApprovalRequest[] = [
     applicationId: paymentsApp,
     stepSeeds: [
       { name: "Security review", status: InProgress, approvers: [security] },
-      { name: "Service owner", status: Pending, approvers: [marcus] }
+      { name: "Service owner", status: Pending, approvers: [maidul] }
     ]
   }),
   certRequest({
@@ -423,7 +423,7 @@ const requests: TApprovalRequest[] = [
     commonName: "gateway.edge.acme.dev",
     profile: tlsServer,
     applicationId: platformApp,
-    stepSeeds: [{ status: InProgress, approvers: [marcus] }]
+    stepSeeds: [{ status: InProgress, approvers: [maidul] }]
   }),
   certRequest({
     id: "a1f0c2d4-5b6e-4c7d-8e9f-0a1b2c3d4e53",
@@ -444,7 +444,7 @@ const requests: TApprovalRequest[] = [
         name: "PKI owners",
         required: 2,
         status: InProgress,
-        approvers: [sarah, marcus],
+        approvers: [saif, maidul],
         decisions: [{ userId: me, decision: Approved }]
       }
     ]
@@ -452,7 +452,7 @@ const requests: TApprovalRequest[] = [
   certRequest({
     id: "a1f0c2d4-5b6e-4c7d-8e9f-0a1b2c3d4e54",
     status: ApprovalRequestStatus.Approved,
-    requesterId: "u-priya",
+    requesterId: "u-akhil",
     hoursAgo: 52,
     commonName: "billing-worker",
     profile: mtlsClient,
@@ -462,7 +462,7 @@ const requests: TApprovalRequest[] = [
         status: Completed,
         approvers: [security],
         decisions: [
-          { userId: "u-marcus", decision: Approved, comment: "Matches the billing rollout." }
+          { userId: "u-maidul", decision: Approved, comment: "Matches the billing rollout." }
         ]
       }
     ]
@@ -477,10 +477,10 @@ const requests: TApprovalRequest[] = [
     stepSeeds: [
       {
         status: ApprovalRequestStepStatus.Rejected,
-        approvers: [marcus],
+        approvers: [maidul],
         decisions: [
           {
-            userId: "u-marcus",
+            userId: "u-maidul",
             decision: Rejected,
             comment: "Wildcards need a named owner. Request the hosts you need instead."
           }
@@ -496,12 +496,12 @@ const requests: TApprovalRequest[] = [
     commonName: "staging.edge.acme.dev",
     profile: tlsServer,
     applicationId: platformApp,
-    stepSeeds: [{ status: InProgress, approvers: [marcus] }]
+    stepSeeds: [{ status: InProgress, approvers: [maidul] }]
   }),
   certRequest({
     id: "a1f0c2d4-5b6e-4c7d-8e9f-0a1b2c3d4e57",
     status: ApprovalRequestStatus.Expired,
-    requesterId: "u-priya",
+    requesterId: "u-akhil",
     hoursAgo: 300,
     commonName: "ledger.payments.acme.dev",
     profile: tlsServer,
@@ -522,7 +522,7 @@ const requests: TApprovalRequest[] = [
   revocationRequest({
     id: "d4a3f5e7-8b9c-4fa0-b1c2-3d4e5f6a7b81",
     status: ApprovalRequestStatus.Pending,
-    requesterId: "u-priya",
+    requesterId: "u-akhil",
     hoursAgo: 0.5,
     certificate: {
       id: "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
@@ -550,7 +550,7 @@ const requests: TApprovalRequest[] = [
         approvers: [security],
         decisions: [
           {
-            userId: "u-marcus",
+            userId: "u-maidul",
             decision: Rejected,
             comment: "The scheduled rotation replaces it next week. Let it expire instead."
           }
@@ -574,7 +574,7 @@ const requests: TApprovalRequest[] = [
         [CodeSigningScopeField.OsUsername]: "ci"
       }
     },
-    stepSeeds: [{ name: "Release managers", status: InProgress, approvers: [sarah, marcus] }]
+    stepSeeds: [{ name: "Release managers", status: InProgress, approvers: [saif, maidul] }]
   }),
   signingRequest({
     id: "b2e1d3c5-6f7a-4d8e-9fa0-1b2c3d4e5f62",
@@ -583,12 +583,12 @@ const requests: TApprovalRequest[] = [
     hoursAgo: 5,
     signerName: "firmware",
     data: { requestedSignings: 1 },
-    stepSeeds: [{ status: InProgress, approvers: [sarah, marcus] }]
+    stepSeeds: [{ status: InProgress, approvers: [saif, maidul] }]
   }),
   signingRequest({
     id: "b2e1d3c5-6f7a-4d8e-9fa0-1b2c3d4e5f63",
     status: ApprovalRequestStatus.Approved,
-    requesterId: "u-priya",
+    requesterId: "u-akhil",
     hoursAgo: 30,
     signerName: "desktop-release",
     data: { requestedWindowDuration: "1h" },
@@ -603,8 +603,8 @@ const requests: TApprovalRequest[] = [
     stepSeeds: [
       {
         status: ApprovalRequestStepStatus.Rejected,
-        approvers: [marcus],
-        decisions: [{ userId: "u-marcus", decision: Rejected, comment: "No release is scheduled." }]
+        approvers: [maidul],
+        decisions: [{ userId: "u-maidul", decision: Rejected, comment: "No release is scheduled." }]
       }
     ]
   })
@@ -641,7 +641,7 @@ const policies: TApprovalPolicy[] = [
         notifyApprovers: true,
         approvers: [security]
       },
-      { name: "Service owner", requiredApprovals: 1, notifyApprovers: true, approvers: [marcus] }
+      { name: "Service owner", requiredApprovals: 1, notifyApprovers: true, approvers: [maidul] }
     ]
   }),
   policy({
@@ -654,7 +654,7 @@ const policies: TApprovalPolicy[] = [
       version: 1,
       conditions: [{ profileNames: ["mtls-client", "tls-server", "code-signing", "partner-mtls"] }]
     },
-    steps: [{ name: null, requiredApprovals: 2, notifyApprovers: true, approvers: [sarah, marcus] }]
+    steps: [{ name: null, requiredApprovals: 2, notifyApprovers: true, approvers: [saif, maidul] }]
   })
 ];
 

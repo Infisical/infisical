@@ -55,9 +55,9 @@ const STRESSED_PATHS = [
 ];
 
 const memberGrants = [
-  grant("user:u-priya", "dev", "/", SecretFolderRole.Edit),
-  grant("user:u-priya", "staging", "/payments", SecretFolderRole.Read),
-  grant("user:u-priya", "prod", "/payments/stripe", SecretFolderRole.List, {
+  grant("user:u-akhil", "dev", "/", SecretFolderRole.Edit),
+  grant("user:u-akhil", "staging", "/payments", SecretFolderRole.Read),
+  grant("user:u-akhil", "prod", "/payments/stripe", SecretFolderRole.List, {
     range: "4h",
     from: -1,
     to: 3
@@ -71,7 +71,7 @@ const memberGrants = [
   ),
   ...STRESSED_PATHS.flatMap((path, index) => [
     grant(
-      "user:u-diego",
+      "user:u-adrian",
       ["dev", "staging", "prod"][index % 3],
       path,
       Object.values(SecretFolderRole)[index % 5],
@@ -118,31 +118,31 @@ export const seedFolderAccess = (large: boolean): DemoFolderAccess => ({
     ...(large ? stressedActors : []),
     {
       type: "user",
-      id: "u-sarah",
-      name: "Sarah Lin",
-      email: "sarah@acme.dev",
-      membership: { id: "membership-sarah", isProjectAdmin: true, roles: [role("Admin")] }
+      id: "u-saif",
+      name: "Saif Rahman",
+      email: "saif@acme.dev",
+      membership: { id: "membership-saif", isProjectAdmin: true, roles: [role("Admin")] }
     },
     {
       type: "user",
-      id: "u-marcus",
-      name: "Marcus Webb",
-      email: "marcus@acme.dev",
-      membership: { id: "membership-marcus", isProjectAdmin: false, roles: [role("Developer")] }
+      id: "u-maidul",
+      name: "Maidul Islam",
+      email: "maidul@acme.dev",
+      membership: { id: "membership-maidul", isProjectAdmin: false, roles: [role("Developer")] }
     },
     {
       type: "user",
-      id: "u-priya",
-      name: "Priya Raman",
-      email: "priya@acme.dev",
-      membership: { id: "membership-priya", isProjectAdmin: false, roles: [role("No access")] }
+      id: "u-akhil",
+      name: "Akhil",
+      email: "akhil@acme.dev",
+      membership: { id: "membership-akhil", isProjectAdmin: false, roles: [role("No access")] }
     },
     {
       type: "user",
-      id: "u-diego",
-      name: "Diego Alvarez",
-      email: "diego@acme.dev",
-      membership: { id: "membership-diego", isProjectAdmin: false, roles: [role("Viewer")] }
+      id: "u-adrian",
+      name: "Adrian Kahali",
+      email: "adrian@acme.dev",
+      membership: { id: "membership-adrian", isProjectAdmin: false, roles: [role("Viewer")] }
     },
     {
       type: "identity",

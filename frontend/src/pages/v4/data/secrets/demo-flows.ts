@@ -41,7 +41,7 @@ const versionsOf = (store: DemoStore, secret: DemoSecret): SecretVersions[] => {
     version: secret.version,
     value: secret.value ?? "",
     createdAt: secret.updatedAt,
-    actor: "Sarah Lin",
+    actor: "Saif Rahman",
     actorType: "user"
   };
   const entries = history.some((entry) => entry.version === secret.version)
@@ -64,10 +64,10 @@ const versionsOf = (store: DemoStore, secret: DemoSecret): SecretVersions[] => {
     actor: { actorType: entry.actorType, name: entry.actor },
     isRedacted: Boolean(entry.redacted),
     redactedByActor: entry.redacted
-      ? { username: "sarah@acme.dev", email: "sarah@acme.dev", projectMembershipId: null }
+      ? { username: "saif@acme.dev", email: "saif@acme.dev", projectMembershipId: null }
       : null,
     redactedAt: entry.redacted ? entry.createdAt : null,
-    redactedByUserId: entry.redacted ? "u-sarah" : null
+    redactedByUserId: entry.redacted ? "u-saif" : null
   }));
 };
 
@@ -396,7 +396,7 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
             state.versionHistory[secretId]?.find((item) => item.version === entry.version)?.value ??
             (entry.version === secret.version ? (secret.value ?? "") : ""),
           createdAt: entry.createdAt,
-          actor: entry.actor?.name ?? "Sarah Lin",
+          actor: entry.actor?.name ?? "Saif Rahman",
           actorType: entry.actor?.actorType ?? "user",
           redacted: entry.isRedacted || entry.version === version
         }))
@@ -738,7 +738,7 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
       environment: dto.environment,
       path: dto.secretPath,
       message: dto.message,
-      actor: "Sarah Lin",
+      actor: "Saif Rahman",
       changes: [
         ...secretChanges.map(({ key, ...change }) => ({ ...change, after: snapshotOf(key) })),
         ...dto.pendingChanges.folders.map((change) => ({

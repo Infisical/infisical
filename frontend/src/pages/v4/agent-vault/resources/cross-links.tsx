@@ -45,12 +45,15 @@ export const activityLink = (orgId: string, projectId: string, connectionId: str
 
 // Prototype: the demo's adapters name people and machine identities differently, so links resolve by name.
 const ACCESS_PAGES: Record<string, { kind: "member" | "identity"; id: string }> = {
-  "Sarah Lin": { kind: "member", id: "avm-sarah" },
-  "Marcus Webb": { kind: "member", id: "avm-marcus" },
-  "Priya Raman": { kind: "member", id: "avm-priya" },
-  "Diego Alvarez": { kind: "member", id: "avm-diego" },
-  "support-triage-bot": { kind: "identity", id: "a2000000-0000-4000-8000-000000000002" },
-  "nightly-eval-runner": { kind: "identity", id: "a2000000-0000-4000-8000-000000000003" },
+  "Saif Rahman": { kind: "member", id: "avm-saif" },
+  "Maidul Islam": { kind: "member", id: "avm-maidul" },
+  Akhil: { kind: "member", id: "avm-akhil" },
+  "Adrian Kahali": { kind: "member", id: "avm-adrian" },
+  "Scott Wilson": { kind: "member", id: "avm-scott" },
+  Tony: { kind: "member", id: "avm-tony" },
+  Daniel: { kind: "member", id: "avm-daniel" },
+  apollo: { kind: "identity", id: "a2000000-0000-4000-8000-000000000002" },
+  "nightly-evals": { kind: "identity", id: "a2000000-0000-4000-8000-000000000003" },
   "ci-release-agent": { kind: "identity", id: "a2000000-0000-4000-8000-000000000001" }
 };
 

@@ -173,17 +173,17 @@ const open: Seed[] = [
     "src/billing/stripe-client.ts",
     14,
     "stripe-access-token",
-    "Marcus Webb",
+    "Maidul Islam",
     "3f9c2ab",
     12
   ],
-  ["acme-corp/payments-api", ".env.example", 7, "generic-api-key", "Priya Raman", "b81e04d", 120],
+  ["acme-corp/payments-api", ".env.example", 7, "generic-api-key", "Akhil", "b81e04d", 120],
   [
     "acme-corp/infra-terraform",
     "modules/rds/main.tf",
     42,
     "aws-access-token",
-    "Tom Becker",
+    "Carlos Monastyrski",
     "9a6d1f0",
     300
   ],
@@ -192,7 +192,7 @@ const open: Seed[] = [
     ".github/workflows/deploy.yml",
     27,
     "github-pat",
-    "Diego Alvarez",
+    "Adrian Kahali",
     "e2c7a95",
     480
   ],
@@ -201,7 +201,7 @@ const open: Seed[] = [
     "k8s/overlays/prod/secret.yaml",
     11,
     "private-key",
-    "Hana Kim",
+    "Scott Wilson",
     "41bb3c8",
     1440
   ],
@@ -219,7 +219,7 @@ const open: Seed[] = [
     "src/lib/notifications/slack.ts",
     9,
     "slack-webhook-url",
-    "Diego Alvarez",
+    "Adrian Kahali",
     "7d2e6b1",
     2880
   ],
@@ -228,7 +228,7 @@ const open: Seed[] = [
     "internal/auth/testdata/token.json",
     3,
     "jwt",
-    "Sarah Lin",
+    "Saif Rahman",
     "f5a1c47",
     2950
   ],
@@ -237,7 +237,7 @@ const open: Seed[] = [
     "scripts/seed-customers.py",
     8,
     "sendgrid-api-token",
-    "Priya Raman",
+    "Akhil",
     "2b9f8d3",
     4320
   ],
@@ -246,7 +246,7 @@ const open: Seed[] = [
     "server/config.js",
     22,
     "stripe-access-token",
-    "Marcus Webb",
+    "Maidul Islam",
     "aa40e6c",
     5760
   ],
@@ -255,7 +255,7 @@ const open: Seed[] = [
     "deploy/helm/values-staging.yaml",
     64,
     "twilio-api-key",
-    "Tom Becker",
+    "Carlos Monastyrski",
     "5c71b0a",
     7200
   ],
@@ -264,7 +264,7 @@ const open: Seed[] = [
     "charts/agent/values.yaml",
     31,
     "generic-api-key",
-    "Hana Kim",
+    "Scott Wilson",
     "d9e3a28",
     8640
   ],
@@ -273,7 +273,7 @@ const open: Seed[] = [
     "environments/prod/backend.tf",
     5,
     "aws-access-token",
-    "Tom Becker",
+    "Carlos Monastyrski",
     "08fd4b7",
     10080
   ],
@@ -309,12 +309,12 @@ const ruleDescriptions: Record<string, string> = {
     "Identified a Private Key, which may compromise cryptographic security and sensitive data encryption."
 };
 const authors = [
-  "Sarah Lin",
-  "Marcus Webb",
-  "Priya Raman",
-  "Diego Alvarez",
-  "Hana Kim",
-  "Tom Becker",
+  "Saif Rahman",
+  "Maidul Islam",
+  "Akhil",
+  "Adrian Kahali",
+  "Scott Wilson",
+  "Carlos Monastyrski",
   "Lena Novak"
 ];
 const files = [

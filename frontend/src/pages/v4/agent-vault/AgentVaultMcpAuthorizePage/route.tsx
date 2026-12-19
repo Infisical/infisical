@@ -26,7 +26,7 @@ export const Route = createFileRoute("/agent-vault/mcp/authorize")({
         v4Mode: "demo" as const,
         adapters: demoAdapters,
         organizationId: V4_DEMO_ORG_ID,
-        accountEmail: "sarah.lin@acme.dev",
+        accountEmail: "saif@acme.dev",
         organizations: []
       };
     }

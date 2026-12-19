@@ -190,7 +190,13 @@ const MachineIdentityNote = () => (
   </Alert>
 );
 
-const PlatformSetup = ({ provider, projectId }: { provider: ScriptProvider; projectId: string }) => {
+const PlatformSetup = ({
+  provider,
+  projectId
+}: {
+  provider: ScriptProvider;
+  projectId: string;
+}) => {
   const siteUrl = currentSiteUrl();
   const [preferred, setPreferred] = useState(ScriptLanguage.TypeScript);
   const [fileIndex, setFileIndex] = useState(0);
@@ -219,8 +225,8 @@ const PlatformSetup = ({ provider, projectId }: { provider: ScriptProvider; proj
       >
         <Stack gap={12}>
           <Alert tone="neutral">
-            Prototype: these files still create a session from an access bundle. With access
-            tokens, that call creates a token for the run, with the services it needs.
+            Prototype: these files still create a session from an access bundle. With access tokens,
+            that call creates a token for the run, with the services it needs.
           </Alert>
           {hasScriptLanguages(provider) && (
             <Tabs
@@ -238,7 +244,10 @@ const PlatformSetup = ({ provider, projectId }: { provider: ScriptProvider; proj
             label="Files"
             value={String(activeIndex)}
             onValueChange={(value) => setFileIndex(Number(value))}
-            tabs={scripts.map((script, index) => ({ value: String(index), label: script.fileName }))}
+            tabs={scripts.map((script, index) => ({
+              value: String(index),
+              label: script.fileName
+            }))}
           />
           {activeScript && (
             <CodeBlock
@@ -265,11 +274,7 @@ const StartAgentField = ({
   agent: string;
   onAgentChange: (agent: string) => void;
 }) => (
-  <Field
-    label="Then start your agent"
-    description="It routes the agent through the proxy."
-    wide
-  >
+  <Field label="Then start your agent" description="It routes the agent through the proxy." wide>
     <Stack gap={8}>
       <Select label="Agent" value={agent} options={AGENTS} onChange={onAgentChange} />
       <Snippet prompt="$" label="Run agent" value={`infisical agent-vault run -- ${agent}`} />
@@ -297,7 +302,11 @@ export const AgentSetup = ({ token, projectId }: { token: string; projectId: str
       {where === MACHINE && (
         <>
           <Field label="Save it on this machine once" wide>
-            <Snippet prompt="$" label="Save token" value={`infisical agent-vault login --token ${token}`} />
+            <Snippet
+              prompt="$"
+              label="Save token"
+              value={`infisical agent-vault login --token ${token}`}
+            />
           </Field>
           <StartAgentField agent={agent} onAgentChange={setAgent} />
         </>
@@ -351,11 +360,7 @@ export const AgentSetup = ({ token, projectId }: { token: string; projectId: str
         </Field>
       )}
       {isPlatform && (
-        <PlatformSetup
-          key={where}
-          provider={where as ScriptProvider}
-          projectId={projectId}
-        />
+        <PlatformSetup key={where} provider={where as ScriptProvider} projectId={projectId} />
       )}
     </Stack>
   );

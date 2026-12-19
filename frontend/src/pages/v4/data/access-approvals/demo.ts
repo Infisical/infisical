@@ -31,7 +31,7 @@ const useScenario = () =>
     }
   });
 
-const SELF = "u-sarah";
+const SELF = "u-saif";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const at = (offset: number) => new Date(Date.now() + offset);
@@ -39,10 +39,10 @@ const at = (offset: number) => new Date(Date.now() + offset);
 const MEMBERS: AccessRequestMember[] = [
   {
     id: SELF,
-    username: "sarah@acme.dev",
-    email: "sarah@acme.dev",
-    firstName: "Sarah",
-    lastName: "Lin",
+    username: "saif@acme.dev",
+    email: "saif@acme.dev",
+    firstName: "Saif",
+    lastName: "Rahman",
     isOrgMembershipActive: true
   },
   {
@@ -58,14 +58,14 @@ const MEMBERS: AccessRequestMember[] = [
     username: "maya@acme.dev",
     email: "maya@acme.dev",
     firstName: "Maya",
-    lastName: "Patel",
+    lastName: "",
     isOrgMembershipActive: true
   },
   {
-    id: "u-priya",
-    username: "priya@acme.dev",
-    email: "priya@acme.dev",
-    firstName: "Priya",
+    id: "u-akhil",
+    username: "akhil@acme.dev",
+    email: "akhil@acme.dev",
+    firstName: "Akhil",
     lastName: "Shah",
     isOrgMembershipActive: true
   },
@@ -74,7 +74,7 @@ const MEMBERS: AccessRequestMember[] = [
     username: "alex@acme.dev",
     email: "alex@acme.dev",
     firstName: "Alex",
-    lastName: "Kim",
+    lastName: "Wilson",
     isOrgMembershipActive: false
   }
 ];
@@ -208,7 +208,7 @@ const FOLDERS: Record<string, string[]> = {
   ]
 };
 
-const GROUP_MEMBERS: Record<string, string[]> = { "g-security": ["u-priya", "u-maya"] };
+const GROUP_MEMBERS: Record<string, string[]> = { "g-security": ["u-akhil", "u-maya"] };
 
 const policyApprovers = (seed: PolicySeed): PolicyApprover[] =>
   seed.approvers.flatMap((approver) =>
@@ -344,7 +344,7 @@ const SEEDS: RequestSeed[] = [
   {
     id: "ar-snow-waiting",
     policy: "pol-prod-payments",
-    by: "u-priya",
+    by: "u-akhil",
     createdAgo: 5 * HOUR,
     range: "2h",
     grants: [{ subject: SECRETS, actions: READ }],
@@ -421,7 +421,7 @@ const SEEDS: RequestSeed[] = [
   {
     id: "ar-rejected",
     policy: "pol-prod-api",
-    by: "u-priya",
+    by: "u-akhil",
     createdAgo: 3 * DAY,
     range: "2h",
     status: ApprovalStatus.REJECTED,
@@ -431,7 +431,7 @@ const SEEDS: RequestSeed[] = [
   {
     id: "ar-revoked",
     policy: "pol-dev",
-    by: "u-priya",
+    by: "u-akhil",
     createdAgo: 5 * DAY,
     status: ApprovalStatus.REVOKED,
     reviews: { [SELF]: ApprovalStatus.APPROVED },
@@ -450,7 +450,7 @@ const SEEDS: RequestSeed[] = [
   {
     id: "ar-policy-deleted",
     policy: "pol-staging",
-    by: "u-priya",
+    by: "u-akhil",
     createdAgo: 12 * DAY,
     grants: [{ subject: SECRETS, actions: READ }],
     policyDeleted: true
@@ -475,7 +475,7 @@ const STRESSED_SEEDS: RequestSeed[] = [
     id: "ar-stressed",
     policy: "pol-prod-platform-eu",
     path: "/platform/regional-deployments/eu-central-1/kubernetes-workloads/payments-ledger-reconciliation/**",
-    by: "u-priya",
+    by: "u-akhil",
     createdAgo: 10 * 60 * 1000,
     range: "4h",
     grants: [

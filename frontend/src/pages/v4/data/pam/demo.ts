@@ -648,9 +648,9 @@ const requestSeeds: RequestSeed[] = [
     minutesAgo: 18,
     duration: "30m",
     reason: "Rotate the reporting role password after the audit finding",
-    requesterId: "u-priya",
-    requesterName: "Priya Raman",
-    requesterEmail: "priya@acme.dev",
+    requesterId: "u-akhil",
+    requesterName: "Akhil",
+    requesterEmail: "akhil@acme.dev",
     accessType: PamAccessType.Credential
   },
   {
@@ -674,9 +674,9 @@ const requestSeeds: RequestSeed[] = [
     minutesAgo: 75,
     duration: "4h",
     reason: "Quarterly revenue export",
-    requesterId: "u-sarah",
-    requesterName: "Sarah Lin",
-    requesterEmail: "sarah@acme.dev",
+    requesterId: "u-saif",
+    requesterName: "Saif Rahman",
+    requesterEmail: "saif@acme.dev",
     accessType: PamAccessType.Session
   },
   {
@@ -728,9 +728,9 @@ const requestSeeds: RequestSeed[] = [
     account: "ledger-sa",
     minutesAgo: 60 * 7,
     duration: "2h",
-    requesterId: "u-priya",
-    requesterName: "Priya Raman",
-    requesterEmail: "priya@acme.dev",
+    requesterId: "u-akhil",
+    requesterName: "Akhil",
+    requesterEmail: "akhil@acme.dev",
     accessType: PamAccessType.Session,
     status: PamAccessRequestStatus.Approved,
     grantId: uuid("g0", 3),
@@ -793,9 +793,9 @@ const requestSeeds: RequestSeed[] = [
     minutesAgo: 60 * 72,
     duration: "3600000ms",
     reason: "Raised from the CLI by mistake",
-    requesterId: "u-priya",
-    requesterName: "Priya Raman",
-    requesterEmail: "priya@acme.dev",
+    requesterId: "u-akhil",
+    requesterName: "Akhil",
+    requesterEmail: "akhil@acme.dev",
     status: PamAccessRequestStatus.Cancelled
   }
 ];

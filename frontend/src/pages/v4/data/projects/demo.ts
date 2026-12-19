@@ -140,11 +140,11 @@ const store = createFixtureStore<ProjectsState>({
       deleteAfter: "2026-11-27T15:00:00Z",
       deletedBy: {
         type: "user",
-        id: "user-sarah",
-        email: "sarah@acme.dev",
-        username: "sarah@acme.dev",
-        firstName: "Sarah",
-        lastName: "Lin"
+        id: "user-saif",
+        email: "saif@acme.dev",
+        username: "saif@acme.dev",
+        firstName: "Saif",
+        lastName: "Rahman"
       }
     }
   ]
