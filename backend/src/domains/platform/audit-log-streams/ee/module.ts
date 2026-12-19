@@ -317,7 +317,6 @@ export class AuditLogStreamsEeModule {
     );
   }
 
-  // Call once at boot.
   async start(): Promise<void> {
     if (this.isStarted) throw new Error("Audit Log Streams was already started");
     this.isStarted = true;

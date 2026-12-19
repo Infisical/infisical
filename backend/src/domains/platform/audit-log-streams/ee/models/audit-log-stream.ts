@@ -37,6 +37,13 @@ export type TAuditLogStreamRecord = {
   updatedAt: Date;
 };
 
+// What an update sends. A field left out keeps its value; null filters clear them.
+export type TAuditLogStreamChange = {
+  encryptedCredentials: Buffer;
+  streamMode?: StreamMode;
+  filters?: TStreamFiltersRecord | null;
+};
+
 // A destination an org's audit logs are delivered to, with the health of its delivery.
 export class AuditLogStream {
   private constructor(
@@ -139,6 +146,22 @@ export class AuditLogStream {
         message: "Audit Log Stream cannot be switched from batch delivery back to single delivery"
       });
     }
+  }
+
+  // Restarts health tracking: the change may be what fixes a failing destination, so the next failure alerts again.
+  update({ encryptedCredentials, streamMode, filters }: TAuditLogStreamChange): AuditLogStream {
+    return new AuditLogStream(
+      this.idValue,
+      this.orgIdValue,
+      this.providerValue,
+      encryptedCredentials,
+      streamMode || this.streamModeValue,
+      filters === undefined ? this.filtersValue : StreamFilters.restore(filters),
+      null,
+      null,
+      this.createdAtValue,
+      this.updatedAtValue
+    );
   }
 
   toJSON(): TAuditLogStreamRecord {

@@ -44,4 +44,28 @@ describe("AuditLogStream", () => {
       "Audit Log Stream cannot be switched from batch delivery back to single delivery"
     );
   });
+
+  test("should restart health tracking on an update and keep what it leaves out", () => {
+    const failing = AuditLogStream.restore({
+      ...restore(StreamMode.Single).toJSON(),
+      filters: { products: [] },
+      failingSince: new Date(),
+      lastDeliveryError: "down"
+    });
+
+    const updated = failing.update({ encryptedCredentials: Buffer.from("new") });
+    const changed = failing.update({
+      encryptedCredentials: Buffer.from("new"),
+      streamMode: StreamMode.Batch,
+      filters: null
+    });
+
+    expect(updated.failingSince).toBeNull();
+    expect(updated.lastDeliveryError).toBeNull();
+    expect(updated.encryptedCredentials.toString()).toBe("new");
+    expect(updated.streamMode).toBe(StreamMode.Single);
+    expect(updated.toJSON().filters).toEqual({ products: [] });
+    expect(changed.streamMode).toBe(StreamMode.Batch);
+    expect(changed.toJSON().filters).toBeNull();
+  });
 });

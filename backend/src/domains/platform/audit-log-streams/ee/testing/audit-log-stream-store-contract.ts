@@ -95,9 +95,10 @@ export const describeAuditLogStreamStoreContract = (
       const { store, newOrgId } = await setup();
       const stream = await store.insert(newStream(await newOrgId()));
       await store.markFailing({ streamId: stream.id, errorMessage: "down" });
+      const failing = await store.findById(stream.id);
 
       // Action
-      const updated = await store.update(stream.id, { encryptedCredentials: Buffer.from("new") });
+      const updated = await store.update(failing!.update({ encryptedCredentials: Buffer.from("new") }));
 
       // Assert
       expect(updated?.encryptedCredentials.toString()).toBe("new");
@@ -113,12 +114,14 @@ export const describeAuditLogStreamStoreContract = (
       const stream = await store.insert(newStream(await newOrgId()));
 
       // Action
-      const changed = await store.update(stream.id, {
-        encryptedCredentials: Buffer.from("c"),
-        streamMode: StreamMode.Single,
-        filters: { products: [AuditLogStreamProduct.KMS] }
-      });
-      const cleared = await store.update(stream.id, { encryptedCredentials: Buffer.from("c"), filters: null });
+      const changed = await store.update(
+        stream.update({
+          encryptedCredentials: Buffer.from("c"),
+          streamMode: StreamMode.Single,
+          filters: { products: [AuditLogStreamProduct.KMS] }
+        })
+      );
+      const cleared = await store.update(changed!.update({ encryptedCredentials: Buffer.from("c"), filters: null }));
 
       // Assert
       expect(changed?.streamMode).toBe(StreamMode.Single);
@@ -138,7 +141,7 @@ export const describeAuditLogStreamStoreContract = (
       expect(deleted?.id).toBe(stream.id);
       expect(await store.findById(stream.id)).toBeNull();
       expect(await store.deleteById(stream.id)).toBeNull();
-      expect(await store.update(stream.id, { encryptedCredentials: Buffer.from("c") })).toBeNull();
+      expect(await store.update(stream.update({ encryptedCredentials: Buffer.from("c") }))).toBeNull();
     });
 
     test("should answer failingSince only on the healthy to failing edge", async () => {

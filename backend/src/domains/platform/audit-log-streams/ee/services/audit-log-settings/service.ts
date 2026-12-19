@@ -84,7 +84,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
         const overrides = await this.auditLogSettingsStore.findOverrides({ orgId, projectId: null });
         org = {
           overrides: overrides.toJSON(),
-          shouldUseNewPrivilegeSystem: organization.toJSON().shouldUseNewPrivilegeSystem
+          shouldUseNewPrivilegeSystem: organization.shouldUseNewPrivilegeSystem
         };
         await this.auditLogSettingsCache.saveOrg(orgId, org);
       }

@@ -4,7 +4,7 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { AuditLogStream } from "../models/audit-log-stream";
 import { TStreamFiltersRecord } from "../models/stream-filters";
-import { TAuditLogStreamChange, TAuditLogStreamStore } from "../services/dependencies";
+import { TAuditLogStreamStore } from "../services/dependencies";
 
 const restore = (row: TAuditLogStreams) =>
   AuditLogStream.restore({
@@ -36,18 +36,13 @@ export class AuditLogStreamStore implements TAuditLogStreamStore {
     }
   }
 
-  async update(id: string, { encryptedCredentials, streamMode, filters }: TAuditLogStreamChange) {
+  async update(stream: AuditLogStream) {
+    const { id, encryptedCredentials, streamMode, filters, failingSince, lastDeliveryError } = stream.toJSON();
     try {
       const [row] = (await this.connection
         .writer()(TableName.AuditLogStream)
         .where({ id })
-        .update({
-          encryptedCredentials,
-          failingSince: null,
-          lastDeliveryError: null,
-          ...(streamMode && { streamMode }),
-          ...(filters !== undefined && { filters })
-        })
+        .update({ encryptedCredentials, streamMode, filters, failingSince, lastDeliveryError })
         .returning("*")) as TAuditLogStreams[];
       return row ? restore(row) : null;
     } catch (error) {

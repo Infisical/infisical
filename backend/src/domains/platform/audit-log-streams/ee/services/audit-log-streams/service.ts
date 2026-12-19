@@ -142,11 +142,9 @@ export class AuditLogStreamsService implements TAuditLogStreamsService {
         });
       }
 
-      const result = await stores.auditLogStreamStore.update(logStreamId, {
-        encryptedCredentials,
-        streamMode,
-        filters
-      });
+      const result = await stores.auditLogStreamStore.update(
+        current.update({ encryptedCredentials, streamMode, filters })
+      );
       if (!result) throw streamNotFound(logStreamId);
       return result;
     });

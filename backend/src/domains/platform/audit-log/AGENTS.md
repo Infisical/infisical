@@ -47,6 +47,9 @@ Two pieces, split by who calls them, like Events:
   metadata shape per actor type. `models/event-type.ts`, `event-class.ts` and `catalog/` are the event vocabulary
   (enums, the class tables, payload types), like `models/permissions/` elsewhere. `AuditLogBuffer` is neither a store
   nor a cache: a Redis stream Audit Log Streams' ingestion drains.
+- **`AuditLogPolicy.MAX_PROJECT_RETENTION_DAYS` came from EE code.** It sits on the CE policy next to `isWithinPlan`,
+  the plan retention check every project route uses, because those routes bound `auditLogsRetentionDays` with it and
+  CE never imports EE.
 - **Collapsed recording and permission-denied recording stay legacy** (`audit-log-service.ts`) and go through the
   adapter.
 

@@ -1,11 +1,7 @@
 import type { FastifyRequest } from "fastify";
 
 import { PostHogEventTypes, type TTelemetryRecorder } from "@app/domains/lib/telemetry";
-
-// Pods of the previous release share this key and TTL, so keeping them means a deploy doesn't send a viewer's event
-// twice within the hour.
-const viewedKey = (orgId: string) => (distinctId: string) => `telemetry-audit-logs-viewed:${orgId}:${distinctId}`;
-const VIEWED_DEDUP_SECONDS = 3600;
+import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 
 export const recordAuditLogsViewed = (
   telemetry: TTelemetryRecorder,
@@ -16,7 +12,11 @@ export const recordAuditLogsViewed = (
   telemetry.record(req, {
     event: PostHogEventTypes.AuditLogsViewed,
     organizationId: orgId,
-    dedup: { key: viewedKey(orgId), ttlSeconds: VIEWED_DEDUP_SECONDS },
+    // The MCP tool and pods of the previous release share this key, so a viewer's event is sent once an hour.
+    dedup: {
+      key: (distinctId) => KeyStorePrefixes.TelemetryAuditLogsViewed(orgId, distinctId),
+      ttlSeconds: KeyStoreTtls.TelemetryAuditLogsViewedInSeconds
+    },
     properties: {
       orgId,
       projectId: view.projectId,

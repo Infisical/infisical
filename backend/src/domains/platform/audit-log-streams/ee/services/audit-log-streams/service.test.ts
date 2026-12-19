@@ -372,10 +372,9 @@ describe("AuditLogStreamsService.updateById", () => {
     const { service, actor, seedStream, clients, auditLogStreamStore, storedCredentialsOf } = setup();
     const stream = await seedStream();
     vi.spyOn(clients[LogProvider.Custom], "validateCredentials").mockImplementation(async (credentials) => {
-      await auditLogStreamStore.update(stream.id, {
-        encryptedCredentials: stream.encryptedCredentials,
-        filters: SESSION_ACTIVITY
-      });
+      await auditLogStreamStore.update(
+        stream.update({ encryptedCredentials: stream.encryptedCredentials, filters: SESSION_ACTIVITY })
+      );
       return credentials;
     });
 

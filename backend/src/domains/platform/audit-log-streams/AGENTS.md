@@ -19,13 +19,26 @@ products and the top level implement or call.
   `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with the
   previous release's pods.
 
+## Frozen for rolling deploys
+
+Pods of the previous release use all of these during a deploy, so never rename them or change their format:
+
+- Ingestion: the Redis stream `audit-log-stream`, the drain lock `audit-log-ingest:consumer-lock`, the queue
+  `audit-log-clickhouse-batch` and its scheduler `jsv1:audit-log-clickhouse-batch` (every 5s, armed only on
+  general-worker pods), and the buffered entry's JSON (`TAuditLogEntryRecord`: fields may be added, never renamed or
+  removed).
+- Stream flush: the queue `audit-log-stream-outbox`, its job `audit-log-stream-flush` with job id `flush-<streamId>`
+  (`StreamDeliveryQueues`), and the debounce key `audit-log-stream:<streamId>:flush-debounce`.
+- Crons: `audit-log-stream-outbox-stale-claim-sweeper`, `audit-log-stream-outbox-cleanup` and
+  `daily-audit-log-cleanup`.
+- Settings: the cache keys `audit-log-settings-org-<orgId>` and `audit-log-settings-project-<orgId>-<projectId>`, and
+  the advisory lock `audit-log-settings-update:<scopeId>`.
+- Volume alert: the key `audit-log-migration-alert-last-row-count`.
+- Failure alert: the event `audit-log.stream.delivery-failed` and the alert resource type `audit-log.stream`.
+- Telemetry: the dedup key `telemetry-audit-logs-viewed:<orgId>:<distinctId>`.
+
 ## Ingestion
 
-- **Frozen for rolling deploys:** the Redis stream `audit-log-stream`, the drain lock
-  `audit-log-ingest:consumer-lock`, the queue `audit-log-clickhouse-batch` and its scheduler
-  `jsv1:audit-log-clickhouse-batch` (every 5s, armed only on general-worker pods), and the buffered entry's JSON
-  (`TAuditLogEntryRecord`: fields may be added, never renamed or removed). Old pods append to and drain the same
-  stream.
 - A failed store or delivery leaves the buffer untrimmed; the next drain retries the same batch. Storage is
   idempotent on `id` (Postgres `ON CONFLICT DO NOTHING`, ClickHouse `ReplacingMergeTree`), and consumers must be too.
   A corrupt entry, or one without `orgId`/`expiresAt`, is skipped and trimmed.
@@ -56,6 +69,9 @@ products and the top level implement or call.
 
 ## Declared exceptions
 
+- **EE only, with a types-only `ce/`.** `ce/` holds the contracts products implement and the types legacy code and
+  other domains consume (and their test doubles); everything that runs is in `ee/`, so the contract builds in CE while
+  the working code stays EE.
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing
   key stay distinct).

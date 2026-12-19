@@ -66,7 +66,7 @@ const setup = () => {
       AuditLogStream.create({ orgId, provider, encryptedCredentials, filters })
     );
     if (!streamMode) return stream;
-    return (await auditLogStreamStore.update(stream.id, { encryptedCredentials, streamMode })) as AuditLogStream;
+    return (await auditLogStreamStore.update(stream.update({ encryptedCredentials, streamMode }))) as AuditLogStream;
   };
   const enqueue = (stream: AuditLogStream, payloads: TStreamEventPayload[]) =>
     streamDeliveryStore.insertMany(payloads.map((payload) => ({ streamId: stream.id, orgId: stream.orgId, payload })));
@@ -386,10 +386,9 @@ describe("StreamDeliveryService.runFlushJob", () => {
     const sent: string[] = [];
     clients.datadog.sendBatch = async (_credentials, events) => {
       if (sent.length === 0) {
-        await auditLogStreamStore.update(stream.id, {
-          encryptedCredentials: stream.encryptedCredentials,
-          filters: null
-        });
+        await auditLogStreamStore.update(
+          stream.update({ encryptedCredentials: stream.encryptedCredentials, filters: null })
+        );
       }
       sent.push(...events.map((event) => event.id));
     };

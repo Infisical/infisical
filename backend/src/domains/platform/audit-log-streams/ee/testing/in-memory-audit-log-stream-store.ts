@@ -1,5 +1,5 @@
 import { AuditLogStream, TAuditLogStreamRecord } from "../models/audit-log-stream";
-import { TAuditLogStreamChange, TAuditLogStreamStore } from "../services/dependencies";
+import { TAuditLogStreamStore } from "../services/dependencies";
 
 const cloneRecord = (record: TAuditLogStreamRecord): TAuditLogStreamRecord => ({
   ...record,
@@ -20,19 +20,20 @@ export class InMemoryAuditLogStreamStore implements TAuditLogStreamStore {
     return toStream(record);
   }
 
-  async update(id: string, { encryptedCredentials, streamMode, filters }: TAuditLogStreamChange) {
-    const row = this.rows.get(id);
+  async update(stream: AuditLogStream) {
+    const row = this.rows.get(stream.id);
     if (!row) return null;
+    const { encryptedCredentials, streamMode, filters, failingSince, lastDeliveryError } = cloneRecord(stream.toJSON());
     const updated: TAuditLogStreamRecord = {
       ...row,
-      encryptedCredentials: Buffer.from(encryptedCredentials),
-      failingSince: null,
-      lastDeliveryError: null,
-      ...(streamMode && { streamMode }),
-      ...(filters !== undefined && { filters: filters ? structuredClone(filters) : null }),
+      encryptedCredentials,
+      streamMode,
+      filters,
+      failingSince,
+      lastDeliveryError,
       updatedAt: new Date()
     };
-    this.rows.set(id, updated);
+    this.rows.set(stream.id, updated);
     return toStream(updated);
   }
 

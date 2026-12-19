@@ -54,7 +54,7 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
         await this.connection.writer()(TableName.AuditLog).insert(chunk).onConflict().ignore();
       }
     } catch (error) {
-      throw new DatabaseError({ error, name: "auditLogBulkInsert" });
+      throw new DatabaseError({ error, name: "InsertAuditLogs" });
     }
   }
 
@@ -131,7 +131,7 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
       }[];
       return deleted.length;
     } catch (error) {
-      throw new DatabaseError({ error, name: "auditLogDeleteExpired" });
+      throw new DatabaseError({ error, name: "DeleteExpiredAuditLogs" });
     }
   }
 
@@ -160,7 +160,7 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
       );
       return Number(fallback.rows?.[0]?.count ?? 0);
     } catch (error) {
-      throw new DatabaseError({ error, name: "auditLogApproximateRowCount" });
+      throw new DatabaseError({ error, name: "GetAuditLogApproximateRowCount" });
     }
   }
 

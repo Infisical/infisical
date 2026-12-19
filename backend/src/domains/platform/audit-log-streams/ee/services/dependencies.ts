@@ -11,10 +11,9 @@ import type {
   TStreamEventPayload
 } from "../../ce/services/dependencies";
 import type { AuditLogFilter } from "../models/audit-log-filter";
-import type { AuditLogStream, LogProvider, StreamMode } from "../models/audit-log-stream";
+import type { AuditLogStream, LogProvider } from "../models/audit-log-stream";
 import type { EventClassOverrides, TEventClassOverridesRecord } from "../models/event-class-overrides";
 import type { StreamDelivery, TLogStreamBatchLimit } from "../models/stream-delivery";
-import type { TStreamFiltersRecord } from "../models/stream-filters";
 
 // A stream's flush job payload. Old pods read the provider from it and skip a job without one, so only add optional
 // fields.
@@ -89,16 +88,10 @@ export type TStreamCredentialCipher = {
 // An edit always replaces the credentials, which just passed validateCredentials, so it also starts health tracking
 // over: a stream that is still broken alerts again instead of staying silent behind its old failingSince. Undefined
 // streamMode or filters leave the stored value.
-export type TAuditLogStreamChange = {
-  encryptedCredentials: Buffer;
-  streamMode?: StreamMode;
-  filters?: TStreamFiltersRecord | null;
-};
-
 export type TAuditLogStreamStore = {
   insert(stream: AuditLogStream): Promise<AuditLogStream>;
   // Null when the stream is gone.
-  update(id: string, change: TAuditLogStreamChange): Promise<AuditLogStream | null>;
+  update(stream: AuditLogStream): Promise<AuditLogStream | null>;
   // Null when the stream is gone.
   deleteById(id: string): Promise<AuditLogStream | null>;
   // Pass { readFrom: ReadFrom.Primary } where a stale read changes the outcome: an update's session activity check
