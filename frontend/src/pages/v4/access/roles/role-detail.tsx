@@ -1,4 +1,4 @@
-import { type ComponentProps, useMemo, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -283,7 +283,8 @@ const DeleteRoleDialog = ({
 const useRoleDraft = (
   scope: RoleScope,
   role: TOrgRole | TProjectRole,
-  savePermissions: (permissions: RolePermissions) => Promise<void>
+  savePermissions: (permissions: RolePermissions) => Promise<void>,
+  savedMessage?: string | null
 ) => {
   const stored = useMemo(
     () => permissionsFromApi(scope, role.permissions),
@@ -314,7 +315,11 @@ const useRoleDraft = (
     try {
       await savePermissions(current);
       setDraft(undefined);
-      saved(scope === "org" ? "Successfully updated role" : `Project role "${role.name}" updated`);
+      if (savedMessage !== null)
+        saved(
+          savedMessage ??
+            (scope === "org" ? "Successfully updated role" : `Project role "${role.name}" updated`)
+        );
     } catch (error) {
       failed("Failed to update role", error);
     } finally {
@@ -354,6 +359,10 @@ export type RoleEditorProps = {
   // Extra rules for the edit and duplicate forms, shown on the field they name.
   checkUpdate?: RoleDraftCheck;
   checkDuplicate?: RoleDraftCheck;
+  // Told whenever the rules gain or lose unsaved edits, so a page holding the editor can guard leaving.
+  onDirtyChange?: (dirty: boolean) => void;
+  // Replaces the toast shown after the rules save; null shows none, for a caller that shows its own.
+  savedMessage?: string | null;
   remove: () => Promise<void>;
 };
 
@@ -379,6 +388,8 @@ export const RoleEditor = ({
   duplicate,
   checkUpdate,
   checkDuplicate,
+  onDirtyChange,
+  savedMessage,
   remove
 }: RoleEditorProps) => {
   const go = useGo();
@@ -386,8 +397,11 @@ export const RoleEditor = ({
   const { current, errors, saving, dirty, change, save, discard } = useRoleDraft(
     scope,
     role,
-    savePermissions
+    savePermissions,
+    savedMessage
   );
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const lockReason = managedReason ?? readOnlyReason;
   const editable = isCustom && can.edit && !lockReason;
   const reason = lockReason ?? (isCustom ? RESTRICTED : BUILT_IN);

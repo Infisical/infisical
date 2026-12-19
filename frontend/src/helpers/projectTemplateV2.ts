@@ -206,7 +206,9 @@ export const countTemplateV2Changes = (
     draftSection.items.forEach((item, index) => {
       const before = item.id ? savedById.get(item.id) : undefined;
       draftIds.add(item.id);
-      if (!before) changes += 1;
+      // Saving drops a member that has left, so it's a pending removal.
+      if ("missing" in item && item.missing) changes += 1;
+      else if (!before) changes += 1;
       else if (
         itemFingerprint(before.item as TDraftItem & Record<string, unknown>) !==
           itemFingerprint(item as TDraftItem & Record<string, unknown>) ||
@@ -233,9 +235,15 @@ export const templateV2RoleOptions = (
   ...draft.roles.items.map(({ slug, name }) => ({ slug, name }))
 ];
 
-export const templateV2RoleUsage = (draft: TProjectTemplateV2Draft, slug: string) => {
-  const count = (items: { roles: string[] }[]) =>
-    items.filter((item) => item.roles.includes(slug)).length;
+// Members that left are dropped when the draft is saved, so they don't hold its roles. The server still counts them in
+// the saved template when a role's slug changes, which is what includeMissing is for.
+export const templateV2RoleUsage = (
+  draft: TProjectTemplateV2Draft,
+  slug: string,
+  { includeMissing = false }: { includeMissing?: boolean } = {}
+) => {
+  const count = (items: { roles: string[]; missing: boolean }[]) =>
+    items.filter((item) => item.roles.includes(slug) && (includeMissing || !item.missing)).length;
   return [
     [count(draft.users.items), "user"],
     [count(draft.groups.items), "group"],
@@ -259,7 +267,8 @@ export const templateV2RoleSlugLock = (
   if (usage.length) return { usage, isInSavedTemplate: false };
   const savedRole =
     role.id && saved ? saved.roles.items.find((item) => item.id === role.id) : undefined;
-  const savedUsage = savedRole && saved ? templateV2RoleUsage(saved, savedRole.slug) : [];
+  const savedUsage =
+    savedRole && saved ? templateV2RoleUsage(saved, savedRole.slug, { includeMissing: true }) : [];
   return savedUsage.length ? { usage: savedUsage, isInSavedTemplate: true } : undefined;
 };
 
@@ -328,8 +337,7 @@ export const templateV2RoleProblem = (
 // can't contain the colon, so the two never collide.
 const TEMPLATE_V2_OPTION_PREFIX = "v2:";
 
-export const templateV2OptionValue = (templateId: string) =>
-  `${TEMPLATE_V2_OPTION_PREFIX}${templateId}`;
+const templateV2OptionValue = (templateId: string) => `${TEMPLATE_V2_OPTION_PREFIX}${templateId}`;
 
 // The built-in default and legacy templates are picked by name, v2 templates by id.
 export const projectTemplateOptionValue = (template: TProjectTemplateV2Summary) => {

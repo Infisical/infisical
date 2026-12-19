@@ -152296,11 +152296,17 @@ type GetProjectTemplateLinkResponse struct {
 	JSON200 *struct {
 		// TemplateLink The project template the project is linked to, or null when the project isn't linked to one. Resources it manages can't be changed in the project, only in the template.
 		TemplateLink *struct {
-			AppliedAt       time.Time `json:"appliedAt"`
-			AppliedRevision *float32  `json:"appliedRevision"`
+			// AppliedAt When the project was created from the project template.
+			AppliedAt time.Time `json:"appliedAt"`
+
+			// AppliedRevision The revision of the project template the project was created from.
+			AppliedRevision *float32 `json:"appliedRevision"`
 
 			// EnvironmentIds The IDs of the project's environments the template manages.
 			EnvironmentIds []openapi_types.UUID `json:"environmentIds"`
+
+			// GroupIds The IDs of the groups whose membership in the project the template manages.
+			GroupIds []openapi_types.UUID `json:"groupIds"`
 
 			// IdentityIds The IDs of the machine identities the template created in the project.
 			IdentityIds []openapi_types.UUID `json:"identityIds"`
@@ -152309,9 +152315,13 @@ type GetProjectTemplateLinkResponse struct {
 			MembershipIds []openapi_types.UUID `json:"membershipIds"`
 
 			// RoleIds The IDs of the project's custom roles the template manages.
-			RoleIds      []openapi_types.UUID `json:"roleIds"`
-			TemplateId   openapi_types.UUID   `json:"templateId"`
-			TemplateName string               `json:"templateName"`
+			RoleIds []openapi_types.UUID `json:"roleIds"`
+
+			// TemplateId The ID of the project template.
+			TemplateId openapi_types.UUID `json:"templateId"`
+
+			// TemplateName The name of the project template.
+			TemplateName string `json:"templateName"`
 		} `json:"templateLink"`
 	}
 }

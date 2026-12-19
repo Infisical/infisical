@@ -3372,7 +3372,12 @@ export const ProjectTemplatesV2 = {
     roleIds: "The IDs of the project's custom roles the template manages.",
     membershipIds:
       "The IDs of the project memberships of users, groups and machine identities the template manages, including the memberships of machine identities it created.",
-    identityIds: "The IDs of the machine identities the template created in the project."
+    identityIds: "The IDs of the machine identities the template created in the project.",
+    groupIds: "The IDs of the groups whose membership in the project the template manages.",
+    templateId: "The ID of the project template.",
+    templateName: "The name of the project template.",
+    appliedRevision: "The revision of the project template the project was created from.",
+    appliedAt: "When the project was created from the project template."
   },
   LIST: {
     offset: "The number of project templates to skip.",

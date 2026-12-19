@@ -105,6 +105,7 @@ import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { useProjectPermission } from "../../access/permissions";
 import { dismissToast, errorMessage, toast, warned } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import { useTemplateManaged } from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import type { ScopeState } from "../../data/secrets/contract";
@@ -444,6 +445,12 @@ const OverviewPageContent = () => {
     label: environment.name
   }));
   setEnvironmentOptions(projectEnvironments);
+  const managed = useTemplateManaged(projectId);
+  const managedEnvironmentSlugs = new Set(
+    (projectQuery.data?.environments ?? [])
+      .filter((environment) => managed.isEnvironment(environment.id))
+      .map((environment) => environment.slug)
+  );
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);
   const activationNudge = useSecretsActivationNudge();
   const notifyChangeRequest = useChangeRequestToast(orgId, projectId);
@@ -2778,8 +2785,9 @@ const OverviewPageContent = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabledReason={writeBlock}
-
+          disabledReason={
+            (managedEnvironmentSlugs.has(environment.value) && managed.reason) || writeBlock
+          }
           onSelect={() => setDeletingEnvironment(environment)}
         >
           <Icon name="trash" />

@@ -122,7 +122,7 @@ export type TDomainDeps = {
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
   onProjectAccess?: TProjectAccessListener;
-  // Refuses changes to what a project's template created; built from the legacy template tables.
+  // Refuses changes to what a project's template created; built from the project template v2 tables.
   templateManagedResources: TTemplateManagedResources;
 };
 

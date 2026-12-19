@@ -464,7 +464,8 @@ const blockedReasons = ({
 const useEnvironmentOrder = (
   projectId: string,
   serverOrder: ProjectEnv[] | undefined,
-  refreshFailed: boolean
+  refreshFailed: boolean,
+  isLocked: (environment: ProjectEnv) => boolean
 ) => {
   const update = useV4Adapter("projectEnvironments").useUpdateEnvironment();
   const [moving, setMoving] = useState(false);
@@ -478,7 +479,9 @@ const useEnvironmentOrder = (
     if (changed.length === 0) return;
     const first = changed[0];
     const last = changed[changed.length - 1];
-    const movedUp = next[first].id === active[last].id;
+    let movedUp = next[first].id === active[last].id;
+    // Two neighbours swapping reads as either one moving, so move the one a template doesn't lock in place.
+    if (last - first === 1 && isLocked(movedUp ? next[first] : next[last])) movedUp = !movedUp;
     const environment = movedUp ? next[first] : next[last];
     const position = (movedUp ? first : last) + 1;
     setReordered({ base: serverOrder, order: next });
@@ -515,7 +518,8 @@ export const EnvironmentsSettings = () => {
   const { active, busy, reorder } = useEnvironmentOrder(
     projectId,
     project?.environments,
-    Boolean(projectError)
+    Boolean(projectError),
+    (environment) => managed.isEnvironment(environment.id)
   );
 
   const can = (action: ProjectPermissionActions) =>

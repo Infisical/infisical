@@ -279,6 +279,7 @@ type templateLink struct {
 	RoleIDs        []string
 	MembershipIDs  []string
 	IdentityIDs    []string
+	GroupIDs       []string
 }
 
 func getTemplateLink(t *testing.T, actor *harness.Principal, projectID string) *templateLink {
@@ -303,6 +304,7 @@ func getTemplateLink(t *testing.T, actor *harness.Principal, projectID string) *
 		RoleIDs:        ids(link.RoleIds),
 		MembershipIDs:  ids(link.MembershipIds),
 		IdentityIDs:    ids(link.IdentityIds),
+		GroupIDs:       ids(link.GroupIds),
 	}
 }
 

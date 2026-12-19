@@ -67,6 +67,10 @@ export type ProductSettingsAdapter = {
     projectId: string,
     options?: { enabled?: boolean }
   ) => V4QueryResult<TProjectTemplateLink | null>;
+  // Keyed by project ID; a project missing from the record hasn't loaded yet.
+  useProjectTemplateLinks: (
+    projectIds: string[]
+  ) => V4QueryResult<Record<string, TProjectTemplateLink | null>>;
   useHoneyTokenConfig: (type: HoneyTokenType) => V4QueryResult<THoneyTokenConfig | null>;
   useUpsertHoneyTokenConfig: V4Mutation<TUpsertHoneyTokenConfigDTO>;
   useTestHoneyTokenConnection: V4Mutation<HoneyTokenType, HoneyTokenConnectionTest>;
@@ -75,8 +79,6 @@ export type ProductSettingsAdapter = {
   >;
   useOrgUsers: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
   useOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
-  // Users who reach the org directly or through a group, which v2 templates accept.
-  useOrgUserAccess: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
   useAllOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
   useSearchOrgIdentities: (
     dto: TSearchIdentitiesDTO

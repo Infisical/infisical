@@ -66,7 +66,6 @@ type TResolveProjectTemplateV2Args = {
   template: TProjectTemplateV2Input;
   // The stored definition on update; undefined on create.
   previous?: TProjectTemplateV2Definition;
-  allowsEnvironments: boolean;
   builtInRoleSlugs: string[];
   // Org members whose username matches a sent one ignoring case. Two accounts can differ only in case.
   orgUsers: { userId: string; username: string }[];
@@ -116,10 +115,8 @@ const checkStrictSections = ({ environments, accessControl }: TProjectTemplateV2
   return strict.length ? [`Strict mode isn't available yet. Set "strict" to false on ${strict.join(", ")}.`] : [];
 };
 
-const checkEnvironments = (environments: TProjectTemplateV2Input["environments"], allowsEnvironments: boolean) => {
+const checkEnvironments = (environments: TProjectTemplateV2Input["environments"]) => {
   const problems: string[] = [];
-  if (!allowsEnvironments && environments.items.length)
-    problems.push("Environments can only be set on Secrets Management project templates.");
   findDuplicates(environments.items.map((env) => env.slug)).forEach((slug) =>
     problems.push(`Environment slug "${slug}" is used more than once.`)
   );
@@ -303,7 +300,6 @@ type TSectionContext = {
 
 const resolveEnvironments = (
   environments: TProjectTemplateV2Input["environments"],
-  allowsEnvironments: boolean,
   { previous, generateId }: TSectionContext
 ) => {
   const { items, problems } = assignItemIds("Environment", environments, previous?.environments, generateId);
@@ -312,7 +308,7 @@ const resolveEnvironments = (
       strict: environments.strict,
       items: items.map(({ id, name, slug, position }) => ({ id, name, slug, position }))
     },
-    problems: [...checkEnvironments(environments, allowsEnvironments), ...problems]
+    problems: [...checkEnvironments(environments), ...problems]
   };
 };
 
@@ -387,7 +383,6 @@ const resolveIdentities = (
 export const resolveProjectTemplateV2 = ({
   template,
   previous,
-  allowsEnvironments,
   builtInRoleSlugs,
   orgUsers,
   orgGroupIdsBySlug,
@@ -413,7 +408,7 @@ export const resolveProjectTemplateV2 = ({
     assignableRoleSlugs: new Set([...builtInRoleSlugs, ...accessControl.roles.items.map((role) => role.slug)])
   };
 
-  const environmentsResult = resolveEnvironments(environments, allowsEnvironments, context);
+  const environmentsResult = resolveEnvironments(environments, context);
   const rolesResult = resolveRoles(accessControl.roles, builtInRoleSlugs, context);
   const usersResult = resolveUsers(accessControl.users, orgUsers, context);
   const groupsResult = resolveGroups(accessControl.groups, orgGroupIdsBySlug, context);

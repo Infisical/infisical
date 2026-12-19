@@ -41,7 +41,7 @@ export type TProjectTemplateV2Identity = {
   roles: string[];
 };
 
-// Stored as project_templates.definition on version 2 rows. Item ids are permanent: resource links store them as templateItemId.
+// Stored as project_templates_v2.definition. Item ids are permanent: resource links store them as templateItemId.
 export type TProjectTemplateV2Definition = {
   environments: TProjectTemplateV2Section<TProjectTemplateV2Environment>;
   roles: TProjectTemplateV2Section<TProjectTemplateV2Role>;
@@ -189,6 +189,7 @@ export type TProjectTemplateV2Link = {
   roleIds: string[];
   membershipIds: string[];
   identityIds: string[];
+  groupIds: string[];
 };
 
 export type TLinkProjectToTemplateV2DTO = {

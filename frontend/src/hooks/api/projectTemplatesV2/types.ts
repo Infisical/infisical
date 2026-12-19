@@ -139,4 +139,6 @@ export type TProjectTemplateLink = {
   // Includes the memberships of the machine identities the template created.
   membershipIds: string[];
   identityIds: string[];
+  // Groups whose project membership the template manages, for lists that don't carry the membership's own ID.
+  groupIds: string[];
 };

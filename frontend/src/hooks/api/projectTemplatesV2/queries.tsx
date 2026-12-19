@@ -1,4 +1,4 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
@@ -18,7 +18,7 @@ export const projectTemplateV2Keys = {
   link: (projectId: string) => [...projectTemplateV2Keys.all, "link", projectId] as const
 };
 
-export const fetchProjectTemplatesV2 = async (params: TListProjectTemplatesV2DTO) => {
+const fetchProjectTemplatesV2 = async (params: TListProjectTemplatesV2DTO) => {
   const { data } = await apiRequest.get<TListProjectTemplatesV2Response>(
     "/api/v2/project-templates",
     { params }
@@ -94,6 +94,31 @@ export const useGetProjectTemplateV2ById = (
   });
 };
 
+const fetchProjectTemplateLink = async (projectId: string) => {
+  const { data } = await apiRequest.get<{ templateLink: TProjectTemplateLink | null }>(
+    `/api/v2/projects/${projectId}/template-link`
+  );
+  return data.templateLink;
+};
+
+// The template links of several projects at once, keyed by project ID; a project still loading has no key yet.
+export const useGetProjectTemplateLinks = (projectIds: string[]) =>
+  useQueries({
+    queries: projectIds.map((projectId) => ({
+      queryKey: projectTemplateV2Keys.link(projectId),
+      queryFn: () => fetchProjectTemplateLink(projectId)
+    })),
+    combine: (results) => ({
+      data: Object.fromEntries(
+        results.flatMap((result, index) =>
+          result.data === undefined ? [] : [[projectIds[index], result.data]]
+        )
+      ) as Record<string, TProjectTemplateLink | null>,
+      isPending: results.some((result) => result.isPending),
+      error: results.find((result) => result.error)?.error ?? null
+    })
+  });
+
 export const useGetProjectTemplateLink = (
   projectId: string,
   options?: Omit<
@@ -108,13 +133,7 @@ export const useGetProjectTemplateLink = (
 ) => {
   return useQuery({
     queryKey: projectTemplateV2Keys.link(projectId),
-    queryFn: async () => {
-      const { data } = await apiRequest.get<{ templateLink: TProjectTemplateLink | null }>(
-        `/api/v2/projects/${projectId}/template-link`
-      );
-
-      return data.templateLink;
-    },
+    queryFn: () => fetchProjectTemplateLink(projectId),
     ...options,
     enabled: Boolean(projectId) && (options?.enabled ?? true)
   });

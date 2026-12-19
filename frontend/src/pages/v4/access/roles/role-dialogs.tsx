@@ -28,10 +28,9 @@ import styles from "./roles.module.css";
 
 export type RoleDraft = { name: string; slug: string; description: string };
 type Role = { name: string; slug: string; description?: string | null };
-export type RoleDraftErrors = Partial<Record<keyof RoleDraft, string>>;
-type Errors = RoleDraftErrors;
+type Errors = Partial<Record<keyof RoleDraft, string>>;
 // Rules the caller adds on top of the form's own, shown on the field they name.
-export type RoleDraftCheck = (draft: RoleDraft) => RoleDraftErrors;
+export type RoleDraftCheck = (draft: RoleDraft) => Errors;
 
 const validate = (draft: RoleDraft, taken: readonly string[], check?: RoleDraftCheck): Errors => {
   const errors: Errors = { ...check?.(draft) };

@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 import { useListAppConnections } from "@app/hooks/api/appConnections/queries";
 import {
   useGetHoneyTokenConfig,
@@ -20,12 +18,13 @@ import {
   useCreateProjectTemplateV2,
   useDeleteProjectTemplateV2,
   useGetProjectTemplateLink,
+  useGetProjectTemplateLinks,
   useGetProjectTemplateV2ById,
   useListProjectTemplatesV2,
   useUpdateProjectTemplateV2
 } from "@app/hooks/api/projectTemplatesV2";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
-import { useGetOrgUserAccess, useGetOrgUsers } from "@app/hooks/api/users/queries";
+import { useGetOrgUsers } from "@app/hooks/api/users/queries";
 
 import type { ProductSettingsAdapter } from "./contract";
 
@@ -37,6 +36,7 @@ export const productSettingsLive: ProductSettingsAdapter = {
   useProjectTemplatesV2: useListProjectTemplatesV2,
   useProjectTemplateV2: useGetProjectTemplateV2ById,
   useProjectTemplateLink: useGetProjectTemplateLink,
+  useProjectTemplateLinks: useGetProjectTemplateLinks,
   useCreateProjectTemplateV2,
   useUpdateProjectTemplateV2,
   useDeleteProjectTemplateV2,
@@ -46,23 +46,6 @@ export const productSettingsLive: ProductSettingsAdapter = {
   useAppConnections: () => useListAppConnections(),
   useOrgUsers: (orgId) => useGetOrgUsers(orgId),
   useOrgGroups: useGetOrganizationGroups,
-  useOrgUserAccess: (orgId) => {
-    const { data, isPending, error } = useGetOrgUserAccess(orgId);
-    const users = useMemo(
-      () =>
-        data?.map(({ user, membership }) => ({
-          id: membership?.id ?? user.id,
-          user: {
-            username: user.username,
-            email: user.email,
-            firstName: user.firstName,
-            lastName: user.lastName
-          }
-        })),
-      [data]
-    );
-    return { data: users, isPending, error };
-  },
   useAllOrgGroups: useGetAllOrganizationGroups,
   useSearchOrgIdentities: useSearchOrgIdentityMemberships
 };

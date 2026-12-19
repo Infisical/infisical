@@ -204,7 +204,6 @@ import { Route as v4SecretManagerIntegrationDetailsByIDPageRouteImport } from '.
 import { Route as v4ProjectIdentityDetailsByIDPageRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/route'
 import { Route as v4ProjectGroupDetailsByIDPageRouteImport } from './pages/v4/project/GroupDetailsByIDPage/route'
 import { Route as v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/ProjectTemplateDetailsPage/route'
-import { Route as v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/ProjectTemplateV2DetailsPage/route'
 import { Route as v4ProjectRoleDetailsBySlugPageKmsRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/kms/route'
 import { Route as v4ProjectMemberDetailsByIDPageKmsRouteImport } from './pages/v4/project/MemberDetailsByIDPage/kms/route'
 import { Route as v4ProjectIdentityDetailsByIDPageKmsRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/kms/route'
@@ -1584,15 +1583,6 @@ const v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute =
     {
       id: '/product-settings/$type/project-templates/$templateId',
       path: '/product-settings/$type/project-templates/$templateId',
-      getParentRoute: () => OrganizationsOrgIdProjectsRoute,
-    } as any,
-  )
-
-const v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute =
-  v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport.update(
-    {
-      id: '/product-settings/$type/project-templates-v2/$templateId',
-      path: '/product-settings/$type/project-templates-v2/$templateId',
       getParentRoute: () => OrganizationsOrgIdProjectsRoute,
     } as any,
   )
@@ -3232,13 +3222,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageKmsRouteImport
       parentRoute: typeof OrganizationsOrgIdProjectsImport
     }
-    '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': {
-      id: '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
-      path: '/product-settings/$type/project-templates-v2/$templateId'
-      fullPath: '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
-      preLoaderRoute: typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport
-      parentRoute: typeof OrganizationsOrgIdProjectsImport
-    }
     '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': {
       id: '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
       path: '/product-settings/$type/project-templates/$templateId'
@@ -3614,7 +3597,6 @@ interface OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectIdentityDetailsByIDPageKmsRouteRoute: typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   v4ProjectMemberDetailsByIDPageKmsRouteRoute: typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   v4ProjectRoleDetailsBySlugPageKmsRouteRoute: typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
-  v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   v4ProjectGroupDetailsByIDPageRouteRoute: typeof v4ProjectGroupDetailsByIDPageRouteRoute
   v4ProjectIdentityDetailsByIDPageRouteRoute: typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -3750,8 +3732,6 @@ const OrganizationsOrgIdProjectsRouteChildren: OrganizationsOrgIdProjectsRouteCh
       v4ProjectMemberDetailsByIDPageKmsRouteRoute,
     v4ProjectRoleDetailsBySlugPageKmsRouteRoute:
       v4ProjectRoleDetailsBySlugPageKmsRouteRoute,
-    v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute:
-      v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute,
     v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute:
       v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute,
     v4ProjectGroupDetailsByIDPageRouteRoute:
@@ -4256,7 +4236,6 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
-  '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -4477,7 +4456,6 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
-  '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -4706,7 +4684,6 @@ export interface FileRoutesById {
   '/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
-  '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -4934,7 +4911,6 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
-    | '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -5154,7 +5130,6 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
-    | '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -5381,7 +5356,6 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
-    | '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -5903,7 +5877,6 @@ export const routeTree = rootRoute
         "/organizations/$orgId/projects/kms/$projectId/identities/$identityId",
         "/organizations/$orgId/projects/kms/$projectId/members/$membershipId",
         "/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug",
-        "/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId",
         "/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId",
         "/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId",
         "/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId",
@@ -6509,10 +6482,6 @@ export const routeTree = rootRoute
     },
     "/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug": {
       "filePath": "v4/project/RoleDetailsBySlugPage/kms/route.tsx",
-      "parent": "/organizations/$orgId/projects"
-    },
-    "/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId": {
-      "filePath": "v4/organization/ProductSettingsPage/ProjectTemplateV2DetailsPage/route.tsx",
       "parent": "/organizations/$orgId/projects"
     },
     "/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId": {

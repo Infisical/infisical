@@ -15,6 +15,9 @@ import { useV4Adapter } from "../data/adapters";
 import { orgHref, useGo } from "../links";
 import { productOf } from "../shell/navigation";
 
+export const managedReasonFor = (templateName: string) =>
+  `Managed by ${templateName}. It's read-only here; ask a template admin to change it, or add your own.`;
+
 // What a linked project's template created is read-only in the project; the server refuses changes to it too.
 export const useTemplateManaged = (projectId: string) => {
   const { data } = useV4Adapter("productSettings").useProjectTemplateLink(projectId, {
@@ -30,9 +33,7 @@ export const useTemplateManaged = (projectId: string) => {
       isRole: isIn(link?.roleIds),
       isMembership: isIn(link?.membershipIds),
       isIdentity: isIn(link?.identityIds),
-      reason: link
-        ? `Managed by ${link.templateName}. It's read-only here; ask a template admin to change it, or add your own.`
-        : undefined
+      reason: link ? managedReasonFor(link.templateName) : undefined
     };
   }, [data]);
 };
@@ -88,15 +89,12 @@ export const managedActionsColumn = <Row,>({
     )
 });
 
-const templateHref = (orgId: string, type: ProjectType, templateId: string) => {
-  const { slug } = productOf(type);
-  return orgHref(
+// Project templates are for Secrets Management only, so a linked project is always one.
+const templateHref = (orgId: string, type: ProjectType, templateId: string) =>
+  orgHref(
     orgId,
-    type === ProjectType.SecretManager
-      ? `/projects/${slug}/product-settings/project-templates-v2/${templateId}`
-      : `/projects/product-settings/${slug}/project-templates-v2/${templateId}`
+    `/projects/${productOf(type).slug}/product-settings/project-templates-v2/${templateId}`
   );
-};
 
 export const TemplateManagedBanner = ({
   link,

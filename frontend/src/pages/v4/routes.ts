@@ -269,10 +269,6 @@ export const v4Routes: VirtualRouteNode[] = [
         "v4/organization/ProductSettingsPage/ProjectTemplateDetailsPage/route.tsx"
       ),
       route(
-        "/product-settings/$type/project-templates-v2/$templateId",
-        "v4/organization/ProductSettingsPage/ProjectTemplateV2DetailsPage/route.tsx"
-      ),
-      route(
         "/agent-vault/$projectId/access-bundles/",
         "v4/agent-vault/AgentVaultAccessBundlesPage/route.tsx"
       ),

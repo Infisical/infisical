@@ -36,7 +36,6 @@ const resolve = (input: TProjectTemplateV2Input, options: { previous?: TProjectT
   return resolveProjectTemplateV2({
     template: input,
     previous: options.previous,
-    allowsEnvironments: true,
     builtInRoleSlugs: ["admin", "member", "viewer", "no-access"],
     orgUsers: [
       { userId: "user-1", username: "ada@example.com" },
@@ -291,19 +290,6 @@ describe("resolveProjectTemplateV2", () => {
     );
 
     expect(problems).toEqual(['Strict mode isn\'t available yet. Set "strict" to false on environments, groups.']);
-  });
-
-  test("refuses environments on a project type whose templates don't carry them", () => {
-    const { problems } = resolveProjectTemplateV2({
-      template: template(),
-      allowsEnvironments: false,
-      builtInRoleSlugs: ["admin"],
-      orgUsers: [],
-      orgGroupIdsBySlug: new Map<string, string[]>(),
-      orgIdentityIds: new Set()
-    });
-
-    expect(problems).toEqual(["Environments can only be set on Secrets Management project templates."]);
   });
 
   test("refuses unescaped template expressions in role permissions", () => {

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  countTemplateV2Changes,
   templateV2RoleProblem,
   templateV2RoleSlugLock,
+  templateV2RoleUsage,
   TProjectTemplateV2Draft
 } from "@app/helpers/projectTemplateV2";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -15,7 +17,7 @@ const ROLE = {
   permissions: []
 };
 
-const draftWith = (userRoles: string[][]): TProjectTemplateV2Draft => ({
+const draftWith = (userRoles: string[][], missing: boolean[] = []): TProjectTemplateV2Draft => ({
   name: "backend-service",
   description: "",
   environments: { strict: false, items: [] },
@@ -27,7 +29,7 @@ const draftWith = (userRoles: string[][]): TProjectTemplateV2Draft => ({
       id: `user-item-${index}`,
       username: `user${index}@example.com`,
       roles,
-      missing: false
+      missing: missing[index] ?? false
     }))
   },
   groups: { strict: false, items: [] },
@@ -77,5 +79,28 @@ describe("templateV2RoleSlugLock", () => {
     const draft = draftWith([]);
 
     expect(templateV2RoleSlugLock(draft, saved, { slug: "deployer" })).toBeUndefined();
+  });
+});
+
+describe("members that left the organization", () => {
+  test("count as pending changes, since saving drops them", () => {
+    const saved = draftWith([["deployer"]], [true]);
+
+    expect(countTemplateV2Changes(saved, saved)).toBe(1);
+  });
+
+  test("don't hold a role in the draft", () => {
+    const draft = draftWith([["deployer"]], [true]);
+
+    expect(templateV2RoleUsage(draft, "deployer")).toEqual([]);
+  });
+
+  test("still lock a role's slug while the saved template holds them", () => {
+    const saved = draftWith([["deployer"]], [true]);
+
+    expect(templateV2RoleSlugLock(saved, saved, ROLE)).toEqual({
+      usage: ["1 user"],
+      isInSavedTemplate: true
+    });
   });
 });

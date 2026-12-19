@@ -407,7 +407,8 @@ const demoProjectLink: Omit<TProjectTemplateLink, "templateName"> = {
   environmentIds: ["payments-api-dev", "payments-api-prod"],
   roleIds: ["p-deploy-reviewer"],
   membershipIds: ["pm-priya", "pg-platform", "pi-k8s", "pi-ledger"],
-  identityIds: ["6c1e8f42-b7d3-4a95-8e20-5f3a9d1c7b64"]
+  identityIds: ["6c1e8f42-b7d3-4a95-8e20-5f3a9d1c7b64"],
+  groupIds: ["g-platform"]
 };
 
 const summaryOf = ({
@@ -606,6 +607,19 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     if (projectId !== DEMO_LINKED_PROJECT_ID || !linked) return ok(null);
     return ok({ ...demoProjectLink, templateName: linked.name });
   },
+  useProjectTemplateLinks: (projectIds) => {
+    const linked = templatesV2.use().find((item) => item.id === DEMO_LINKED_TEMPLATE_ID);
+    return ok(
+      Object.fromEntries(
+        projectIds.map((projectId) => [
+          projectId,
+          projectId === DEMO_LINKED_PROJECT_ID && linked
+            ? { ...demoProjectLink, templateName: linked.name }
+            : null
+        ])
+      )
+    );
+  },
   useProjectTemplateV2: (templateId) => {
     const found = templatesV2.use().find((item) => item.id === templateId);
     return {
@@ -710,7 +724,6 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useAppConnections: () => ok(awsConnections),
   useOrgUsers: () => ok(orgUsers),
   useOrgGroups: () => ok(orgGroups),
-  useOrgUserAccess: () => ok(orgUsers),
   useAllOrgGroups: () => ok(orgGroups),
   useSearchOrgIdentities: ({ search }) => {
     const needle = (search?.name as { $contains?: string } | undefined)?.$contains?.toLowerCase();

@@ -78,15 +78,19 @@ const TemplateV2RoleEditor = ({
   draft,
   roleKey,
   canEdit,
+  readOnlyReason,
   links,
-  onChange
+  onChange,
+  onDirtyChange
 }: {
   template: TProjectTemplateV2;
   draft: TProjectTemplateV2Draft;
   roleKey: string;
   canEdit: boolean;
+  readOnlyReason?: string;
   links: Links;
   onChange: (draft: TProjectTemplateV2Draft) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) => {
   const go = useGo();
   const role = draft.roles.items.find((item) => item.key === roleKey);
@@ -128,6 +132,9 @@ const TemplateV2RoleEditor = ({
       describable={false}
       projectType={ProjectType.SecretManager}
       can={{ edit: canEdit, create: canEdit, delete: canEdit }}
+      readOnlyReason={readOnlyReason}
+      onDirtyChange={onDirtyChange}
+      savedMessage={null}
       references={{ environments: draft.environments.items.map((item) => item.slug) }}
       vaultConnections={[]}
       savePermissions={async (permissions) => {
@@ -217,14 +224,21 @@ const TemplateV2Editor = ({
   const [editingDetails, setEditingDetails] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [roleDirty, setRoleDirty] = useState(false);
   const leaving = useRef(false);
   const savedDraft = useMemo(() => templateV2ToDraft(base), [base]);
   const changes = countTemplateV2Changes(savedDraft, draft);
 
+  // A role's rules stay in its editor until its own Save, and opening or leaving a role only changes the search, so
+  // those edits block any navigation, not just leaving the template.
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
-      !leaving.current && changes > 0 && current.pathname !== next.pathname,
-    enableBeforeUnload: changes > 0,
+      !leaving.current &&
+      ((changes > 0 && current.pathname !== next.pathname) ||
+        (roleDirty &&
+          (current.pathname !== next.pathname ||
+            JSON.stringify(current.search) !== JSON.stringify(next.search)))),
+    enableBeforeUnload: changes > 0 || roleDirty,
     withResolver: true
   });
 
@@ -307,8 +321,10 @@ const TemplateV2Editor = ({
           draft={draft}
           roleKey={role}
           canEdit={canEdit}
+          readOnlyReason={sectionProps.readOnlyReason}
           links={links}
           onChange={setDraft}
+          onDirtyChange={setRoleDirty}
         />
       ) : (
         <Stack gap={24}>
@@ -467,15 +483,7 @@ const TemplateV2Editor = ({
   );
 };
 
-export const TemplateV2Detail = ({
-  templateId,
-  projectType,
-  links
-}: {
-  templateId: string;
-  projectType: ProjectType;
-  links: Links;
-}) => {
+export const TemplateV2Detail = ({ templateId, links }: { templateId: string; links: Links }) => {
   const { permission, isPending: permissionPending } = useOrgPermission();
   const productSettings = useV4Adapter("productSettings");
   const { data: subscription, isPending: subscriptionPending } =
@@ -505,7 +513,7 @@ export const TemplateV2Detail = ({
         missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
       />
     );
-  else if (!template || projectType !== ProjectType.SecretManager)
+  else if (!template)
     body = (
       <EmptyState
         icon="layout-grid"

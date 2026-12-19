@@ -467,11 +467,22 @@ const patchSection = <K extends "users" | "groups" | "identities">(
   items: TProjectTemplateV2Draft[K]["items"]
 ): TProjectTemplateV2Draft => ({ ...draft, [section]: { ...draft[section], items } });
 
+// Why an Add button is off while its list of candidates loads, fails or has nobody left to add.
+const listReason = (noun: string, isPending: boolean, error: unknown, available: number) => {
+  if (isPending) return `Loading ${noun}...`;
+  if (error) return `Couldn't load ${noun}`;
+  return available ? undefined : `No ${noun} left to add`;
+};
+
 export const TemplateV2UsersCard = (props: SectionProps) => {
   const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
-  const { data: orgUsers = [] } = useV4Adapter("productSettings").useOrgUserAccess(orgId);
+  const {
+    data: orgUsers = [],
+    isPending: usersPending,
+    error: usersError
+  } = useV4Adapter("access").useOrgUsers(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -501,7 +512,8 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
             disabledReason={
               onUpgrade
                 ? undefined
-                : (!canEdit && blocked) || (available.length ? undefined : "No users left to add")
+                : (!canEdit && blocked) ||
+                  listReason("users", usersPending, usersError, available.length)
             }
             onClick={
               onUpgrade ??
@@ -603,7 +615,11 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
   const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
-  const { data: orgGroups = [] } = useV4Adapter("productSettings").useAllOrgGroups(orgId);
+  const {
+    data: orgGroups = [],
+    isPending: groupsPending,
+    error: groupsError
+  } = useV4Adapter("productSettings").useAllOrgGroups(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -625,7 +641,8 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
             disabledReason={
               onUpgrade
                 ? undefined
-                : (!canEdit && blocked) || (available.length ? undefined : "No groups left to add")
+                : (!canEdit && blocked) ||
+                  listReason("groups", groupsPending, groupsError, available.length)
             }
             onClick={
               onUpgrade ??

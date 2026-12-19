@@ -288,6 +288,26 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // The groups whose membership in the project the template manages.
+  const findManagedGroupIds = async (projectId: string) => {
+    try {
+      const rows = (await db
+        .primaryNode()(TableName.ProjectTemplateV2ResourceLink)
+        .join(
+          TableName.Membership,
+          `${TableName.Membership}.id`,
+          `${TableName.ProjectTemplateV2ResourceLink}.resourceId`
+        )
+        .where(`${TableName.ProjectTemplateV2ResourceLink}.projectId`, projectId)
+        .where(`${TableName.ProjectTemplateV2ResourceLink}.resourceType`, ProjectTemplateV2ResourceType.Membership)
+        .whereNotNull(`${TableName.Membership}.actorGroupId`)
+        .select(db.ref("actorGroupId").withSchema(TableName.Membership))) as { actorGroupId: string }[];
+      return rows.map((row) => row.actorGroupId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find template-managed project groups" });
+    }
+  };
+
   const findManagedResourceIds = async ({
     projectId,
     resourceType,
@@ -374,6 +394,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
 
   return {
     lockById,
+    findManagedGroupIds,
     lockGroupsLinkedToOrg,
     findProjectMemberships,
     findProjectLink,

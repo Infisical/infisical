@@ -384,17 +384,16 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         template: { environments, accessControl }
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.UPDATE_PROJECT_TEMPLATE,
-          metadata: toAuditTemplate(projectTemplate)
-        }
-      });
-
       // A save that changed nothing keeps the revision it was sent with and isn't an update.
-      if (projectTemplate.revision !== req.body.revision)
+      if (projectTemplate.revision !== req.body.revision) {
+        await server.services.auditLog.createAuditLog({
+          ...req.auditLogInfo,
+          orgId: req.actor.orgId,
+          event: {
+            type: EventType.UPDATE_PROJECT_TEMPLATE,
+            metadata: toAuditTemplate(projectTemplate)
+          }
+        });
         void server.services.telemetry
           .sendPostHogEvents({
             event: PostHogEventTypes.ProjectTemplateUpdated,
@@ -403,6 +402,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
             properties: { templateId: projectTemplate.id, name: projectTemplate.name, version: 2 }
           })
           .catch(() => {});
+      }
 
       return { projectTemplate };
     }

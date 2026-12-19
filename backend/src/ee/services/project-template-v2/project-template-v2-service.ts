@@ -220,7 +220,6 @@ export const projectTemplateV2ServiceFactory = ({
     const { problems, definition } = resolveProjectTemplateV2({
       template,
       previous,
-      allowsEnvironments: true,
       builtInRoleSlugs: getPredefinedProjectRoles({
         projectId: "project-template",
         projectType: TEMPLATE_PROJECT_TYPE
@@ -574,9 +573,10 @@ export const projectTemplateV2ServiceFactory = ({
     const link = await projectTemplateV2DAL.findProjectLink(projectId);
     if (!link) return null;
 
-    const [resources, identityMembershipIds] = await Promise.all([
+    const [resources, identityMembershipIds, groupIds] = await Promise.all([
       projectTemplateV2DAL.findProjectResourceLinks(projectId),
-      projectTemplateV2DAL.findIdentityLinkedMembershipIds(projectId)
+      projectTemplateV2DAL.findIdentityLinkedMembershipIds(projectId),
+      projectTemplateV2DAL.findManagedGroupIds(projectId)
     ]);
     const idsOf = (type: ProjectTemplateV2ResourceType) =>
       resources.filter((resource) => resource.resourceType === type).map((resource) => resource.resourceId);
@@ -586,7 +586,8 @@ export const projectTemplateV2ServiceFactory = ({
       environmentIds: idsOf(ProjectTemplateV2ResourceType.Environment),
       roleIds: idsOf(ProjectTemplateV2ResourceType.Role),
       membershipIds: [...idsOf(ProjectTemplateV2ResourceType.Membership), ...identityMembershipIds],
-      identityIds: idsOf(ProjectTemplateV2ResourceType.Identity)
+      identityIds: idsOf(ProjectTemplateV2ResourceType.Identity),
+      groupIds
     };
   };
 
