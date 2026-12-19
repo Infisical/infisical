@@ -221,6 +221,35 @@ describe("IacPlanDocument", () => {
     expect(IacPlanReview.parse(review.serialize()).resourceChangesOmitted).toBe(5);
   });
 
+  test("should keep why the engine chose an action, and which attributes force a replacement", () => {
+    const [removed, replaced, created, odd] = plan({
+      resource_changes: [
+        {
+          address: "terraform_data.gone",
+          action_reason: "delete_because_no_resource_config",
+          change: { actions: ["delete"] }
+        },
+        {
+          address: "terraform_data.trig",
+          action_reason: "replace_because_cannot_update",
+          change: {
+            actions: ["delete", "create"],
+            replace_paths: [["triggers_replace"], ["tags", "tenant-4829-key", 0], "not a path", []]
+          }
+        },
+        { address: "terraform_data.new", change: { actions: ["create"] } },
+        { address: "terraform_data.odd", action_reason: "<b>Not a reason</b>", change: { actions: ["delete"] } }
+      ]
+    }).review(["tenant-4829-key"]).resourceChanges;
+
+    expect(removed.action_reason).toBe("delete_because_no_resource_config");
+    expect(removed.replace_paths).toBeUndefined();
+    expect(replaced.action_reason).toBe("replace_because_cannot_update");
+    expect(replaced.replace_paths).toEqual([["triggers_replace"], ["tags", IAC_REDACTED_VALUE, 0]]);
+    expect(created.action_reason).toBeUndefined();
+    expect(odd.action_reason).toBeUndefined();
+  });
+
   test("should mask a sensitive variable's value in addresses, keys, marks and numbers the engine did not mark", () => {
     const [resource] = plan({
       resource_changes: [

@@ -36,12 +36,15 @@ import {
   countRunChanges,
   getInfraPlanOmissionNotice,
   formatInfraRelativeTime,
+  getInfraApplyResults,
+  InfraApplyStatus,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
   INFRA_RUN_TRIGGER_LABELS,
   InfraRunKind,
   InfraRunStatus,
   getInfraRunSections,
+  getInfraRunWait,
   isInfraRunActive,
   TInfraRunSectionId,
   isInfraRunRetryable,
@@ -63,6 +66,8 @@ import {
   RunStatusBadge
 } from "../resources/shared";
 
+import styles from "../resources/run-log.module.css";
+
 const route = v4Path(
   "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
 );
@@ -71,12 +76,32 @@ const attributeLine = ({
   key,
   before,
   after,
-  sensitive
+  sensitive,
+  forcesReplacement
 }: TInfraResourceChange["attributes"][number]) => {
   const show = (value: string | null) => (sensitive ? "(sensitive value)" : (value ?? "null"));
-  if (before === null) return `+ ${key} = ${show(after)}`;
-  if (after === null) return `- ${key} = ${show(before)}`;
-  return `~ ${key} = ${show(before)} -> ${show(after)}`;
+  const note = forcesReplacement ? " # forces replacement" : "";
+  if (before === null) return `+ ${key} = ${show(after)}${note}`;
+  if (after === null) return `- ${key} = ${show(before)}${note}`;
+  return `~ ${key} = ${show(before)} -> ${show(after)}${note}`;
+};
+
+// The engine pads its error with blank lines and repeats the address the block's header already shows.
+const applyErrorLines = (error: string, address: string) =>
+  error
+    .split("\n")
+    .filter((line) => line.trim() && line.trim() !== `with ${address},`)
+    .join("\n");
+
+const APPLY_STATUS_DISPLAY: Record<
+  InfraApplyStatus,
+  { label: string; tone: "ok" | "bad" | "outline" | "info"; isRunning?: boolean }
+> = {
+  [InfraApplyStatus.Applied]: { label: "Applied", tone: "ok" },
+  [InfraApplyStatus.Failed]: { label: "Failed", tone: "bad" },
+  [InfraApplyStatus.NotApplied]: { label: "Not applied", tone: "outline" },
+  [InfraApplyStatus.Applying]: { label: "Applying", tone: "info", isRunning: true },
+  [InfraApplyStatus.Waiting]: { label: "Waiting", tone: "outline" }
 };
 
 const PlanChangeList = ({ run }: { run: TInfraRun }) => {
@@ -93,23 +118,45 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
         }
       />
     );
+  const results = getInfraApplyResults(run);
   return (
     <Accordion type="multiple" defaultValue={run.resourceChanges.map((change) => change.address)}>
       {run.resourceChanges.map((change) => {
         const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
+        const result = results?.get(change.address);
+        const applied = result && APPLY_STATUS_DISPLAY[result.status];
+        const attributes = change.attributes.map(attributeLine).join("\n");
+        const reason = change.reason ? `# ${change.reason}\n` : "";
         return (
           <AccordionItem key={change.address} value={change.address}>
             <AccordionTrigger>
               <Inline gap={8}>
                 <Badge tone={BADGE_TONE[display.tone]}>{display.label}</Badge>
                 <Meta mono>{change.address}</Meta>
+                {applied && (
+                  <Badge tone={applied.tone} dot={applied.isRunning}>
+                    {applied.label}
+                  </Badge>
+                )}
               </Inline>
             </AccordionTrigger>
             <AccordionContent>
-              <CodeBlock
-                label={change.provider}
-                code={change.attributes.map(attributeLine).join("\n")}
-              />
+              {result?.error ? (
+                <CodeBlock
+                  label={change.provider}
+                  copyValue={`${result.error}\n\n${reason}${attributes}`}
+                >
+                  <pre data-slot="code-block-content" className={styles.log}>
+                    <span className={styles.changeError}>
+                      {applyErrorLines(result.error, change.address)}
+                    </span>
+                    {reason && <span className={styles.muted}>{reason}</span>}
+                    {attributes}
+                  </pre>
+                </CodeBlock>
+              ) : (
+                <CodeBlock label={change.provider} code={`${reason}${attributes}`} />
+              )}
             </AccordionContent>
           </AccordionItem>
         );
@@ -136,7 +183,7 @@ export const InfraRunDetailPage = () => {
   const { orgId, projectId, stackId, runId } = useParams({ from: route });
   const stack = { projectId, stackId };
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
+  const { runs, settings, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   // A section the reader opened or closed stays that way; the rest follow the run.
@@ -194,7 +241,8 @@ export const InfraRunDetailPage = () => {
     );
   const title = run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message;
 
-  const sections = getInfraRunSections(run);
+  const wait = getInfraRunWait(run, settings.lock, runs);
+  const sections = getInfraRunSections(run, wait);
   const open = sections
     .filter((section) => toggled[section.id] ?? section.isOpen)
     .map((section) => section.id);
@@ -295,6 +343,39 @@ export const InfraRunDetailPage = () => {
         {isInfraRunWithoutChanges(run) && (
           <Alert tone="ok" title="No changes">
             The plan finished. Your infrastructure already matches the configuration.
+          </Alert>
+        )}
+        {wait && (
+          <Alert tone="info" title={wait.title}>
+            {wait.description}
+            {wait.blockingRunId && (
+              <div className="mt-3 flex items-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    {...go.link(
+                      stackHref(orgId, projectId, stackId, `/runs/${wait.blockingRunId}`)
+                    )}
+                  >
+                    View {wait.blockingRun ? `"${wait.blockingRun.message}"` : "that run"}
+                  </Link>
+                </Button>
+                {wait.startsOnDiscard && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      attempt(
+                        actions.discardRun(stack, wait.blockingRunId as string),
+                        "Earlier run discarded",
+                        "Couldn't discard the earlier run"
+                      );
+                    }}
+                  >
+                    Discard it and run this instead
+                  </Button>
+                )}
+              </div>
+            )}
           </Alert>
         )}
         {needsConfirmation && (
