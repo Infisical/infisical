@@ -150,10 +150,13 @@ const memberCol: DataTableColumn<TRow> = {
     />
   ),
   render: (row) => <IdentityLink name={row.member} />,
-  secondary: (row) =>
-    row.kind === "token" && row.token.onBehalfOf
-      ? `On behalf of ${row.token.onBehalfOf}`
-      : undefined
+  // A bot acting for people makes many rows that share its name; who it acted for is what tells them apart.
+  badges: (row) =>
+    row.kind === "token" && row.token.onBehalfOf ? (
+      <Badge tone="soft" size="sm" collapse reason={`On behalf of ${row.token.onBehalfOf}`}>
+        {`for ${row.token.onBehalfOf}`}
+      </Badge>
+    ) : null
 };
 
 // The name opens the agent, with the same hover glyph as the Services and Skills tables.
@@ -177,7 +180,7 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
         {row.kind === "token" ? row.token.name : appOfRow(row.session).name}
       </RowButton>
     ),
-    // A self-reported app's host goes on its own line, so the name never gets squeezed out.
+    // A self-reported app's host rides in its badge's hover, so no row needs a second line.
     badges: (row) => {
       if (row.status !== "active")
         return (
@@ -186,13 +189,9 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
           </Badge>
         );
       return row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session)) ? (
-        <SelfReportedBadge />
+        <SelfReportedBadge host={appOfRow(row.session).host} />
       ) : null;
-    },
-    secondary: (row) =>
-      row.kind === "app" && isSelfReportedMcpApp(appOfRow(row.session))
-        ? appOfRow(row.session).host
-        : undefined
+    }
   },
   {
     id: "through",

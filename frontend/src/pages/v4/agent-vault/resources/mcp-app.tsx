@@ -17,12 +17,16 @@ export const McpAppMedia = ({ app, size = "sm" }: { app: TApp; size?: "sm" | "md
     <ProviderIcon icon="MCP.png" alt="" size={size} aria-hidden />
   );
 
-export const SelfReportedBadge = () => (
+export const SelfReportedBadge = ({ host }: { host?: string }) => (
   <Badge
     tone="warn"
     size="sm"
     className="shrink-0"
-    reason="This app named itself. Infisical doesn't recognize it."
+    reason={
+      host
+        ? `This app named itself. Infisical doesn't recognize it. It signs in from ${host}.`
+        : "This app named itself. Infisical doesn't recognize it."
+    }
   >
     Self-reported
   </Badge>
