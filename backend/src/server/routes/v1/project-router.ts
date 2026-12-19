@@ -1290,7 +1290,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         commonName: z.string().optional().describe(PROJECTS.SEARCH_CERTIFICATES.commonName),
         offset: z.number().min(0).default(0).describe(PROJECTS.SEARCH_CERTIFICATES.offset),
         limit: z.number().min(1).max(100).default(25).describe(PROJECTS.SEARCH_CERTIFICATES.limit),
-        forPkiSync: z.boolean().default(false).optional().describe(PROJECTS.SEARCH_CERTIFICATES.forPkiSync),
+        forPkiSync: z.boolean().default(false).describe(PROJECTS.SEARCH_CERTIFICATES.forPkiSync),
         search: z.string().trim().optional().describe(PROJECTS.SEARCH_CERTIFICATES.search),
         status: z.string().optional().describe(PROJECTS.SEARCH_CERTIFICATES.status),
         includeDeleted: z.boolean().optional().describe(PROJECTS.SEARCH_CERTIFICATES.includeDeleted),

@@ -106,7 +106,7 @@ export const registerCertManagerAccessGroupsRouter = async (server: FastifyZodPr
       operationId: "addCertManagerGroup",
       params: z.object({ groupId: z.string().uuid() }),
       body: z.object({
-        role: z.string().trim().min(1).default(ProjectMembershipRole.Member).optional(),
+        role: z.string().trim().min(1).default(ProjectMembershipRole.Member),
         roles: z
           .array(
             z.union([
@@ -129,11 +129,7 @@ export const registerCertManagerAccessGroupsRouter = async (server: FastifyZodPr
     },
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const roles =
-        req.body.roles ??
-        (req.body.role
-          ? [{ role: req.body.role, isTemporary: false }]
-          : [{ role: ProjectMembershipRole.Member, isTemporary: false }]);
+      const roles = req.body.roles ?? [{ role: req.body.role, isTemporary: false }];
       await server.services.membershipGroup.createMembership({
         actor: req.actor,
         data: { groupId: req.params.groupId, roles },
