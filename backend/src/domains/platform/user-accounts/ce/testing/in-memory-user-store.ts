@@ -5,7 +5,7 @@ import { StateConflictError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { User } from "../models/user";
-import { TPasswordHandshakeKeys, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserNameMatch, TUserProfile, TUserStore } from "../services/dependencies";
 
 type TKeyMaterial = Partial<
   Pick<
@@ -154,6 +154,37 @@ export class InMemoryUserStore implements TUserStore {
   keyMaterial(userId: string): TKeyMaterial | undefined {
     const keys = this.keys.get(userId);
     return keys ? { ...keys } : undefined;
+  }
+
+  async searchByIds({
+    userIds,
+    search,
+    limit
+  }: {
+    userIds: string[];
+    search?: string;
+    limit: number;
+  }): Promise<TUserNameMatch[]> {
+    const needle = search?.toLowerCase();
+    // CONCAT_WS skips nulls but keeps empty strings.
+    const matches = (row: TUsers) =>
+      !needle ||
+      [row.firstName, row.lastName, row.username, row.email]
+        .filter((part) => part !== null && part !== undefined)
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    return userIds
+      .map((id) => this.rows.get(id))
+      .filter((row): row is TUsers => Boolean(row && !row.isGhost && matches(row)))
+      .slice(0, limit)
+      .map(({ id, email, username, firstName, lastName }) => ({
+        id,
+        email: email ?? null,
+        username,
+        firstName: firstName ?? null,
+        lastName: lastName ?? null
+      }));
   }
 
   async listByIds(userIds: string[]): Promise<User[]> {

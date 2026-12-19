@@ -236,6 +236,9 @@ export type TMembershipStore = {
     input: { orgIds: string[]; role: string },
     options?: TReadOptions
   ): Promise<TOrgRoleAssignee[]>;
+  // Users whose own org row in the org holds at least one role row (expired temporary ones count), in any status, active
+  // or not. No order. Ghosts are included: the caller leaves them out through User Accounts.
+  listUserMemberIdsHoldingRole(input: { orgId: string }, options?: TReadOptions): Promise<string[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string, options?: TReadOptions): Promise<number>;
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }, options?: TReadOptions): Promise<string[]>;
