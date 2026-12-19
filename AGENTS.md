@@ -260,7 +260,8 @@ PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules`
 and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
 merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
-auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Nor can a request whose approvers
+already met every step, so a request is approved only once. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
