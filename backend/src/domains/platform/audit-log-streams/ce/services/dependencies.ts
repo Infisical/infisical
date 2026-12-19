@@ -71,7 +71,9 @@ export type TProjectAuditLogEventCountQuery = TAuditLogEventCountQuery & { proje
 // Counts over stored audit logs for Insights and audit reports. No permission or plan check: the caller has made it.
 // Reads ClickHouse when audit logs are stored there, else Postgres.
 export type TAuditLogAnalyticsService = {
-  // The org-wide counts need audit logs in ClickHouse. Callers check this first and word their own refusal.
+  // True when ClickHouse is configured, which the org-wide counts read even when audit logs are not stored there.
+  // Callers check this first and word their own refusal; a caller that also needs ClickHouse audit log storage
+  // enabled checks that itself.
   supportsOrgWideCounts(): boolean;
   countProjectEventsByDateAndActor(
     query: TProjectAuditLogEventCountQuery

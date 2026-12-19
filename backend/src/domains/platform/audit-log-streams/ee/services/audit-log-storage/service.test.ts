@@ -8,6 +8,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 
 import { AuditLogVolumeAlertCache } from "../../data-access/audit-log-volume-alert-cache";
 import { buildInMemoryAuditLogTransactions } from "../../testing/in-memory-audit-log-store";
+import type { TAuditLogStorageBackend } from "../dependencies";
 import { AuditLogStorageService, type TAuditLogStorageConfig } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -20,11 +21,13 @@ const OVER_THRESHOLD = 350_000_000;
 const admin = (id: string, email: string | null) => ({ id, email });
 
 const createHarness = ({
+  readBackend = "postgres",
   config = {},
   disablePostgresStorage = false,
   rowCount = OVER_THRESHOLD,
   admins = [admin("u1", "a@example.com"), admin("u2", "a@example.com"), admin("u3", null)]
 }: {
+  readBackend?: TAuditLogStorageBackend;
   config?: Partial<TAuditLogStorageConfig>;
   disablePostgresStorage?: boolean;
   rowCount?: number;
@@ -38,6 +41,7 @@ const createHarness = ({
   const mailer = new FakeMailer();
   const inAppNotificationService = { createUserNotifications: vi.fn(async () => undefined) };
   const service = new AuditLogStorageService(
+    { backend: readBackend },
     auditLogStore,
     transactionRunner,
     new AuditLogVolumeAlertCache(keyStore),
@@ -47,7 +51,6 @@ const createHarness = ({
     mailer,
     inAppNotificationService,
     {
-      isClickHouseAuditLogEnabled: false,
       isCloud: false,
       isAuditLogGenerationDisabled: false,
       siteUrl: "https://infisical.example.com",
@@ -70,7 +73,7 @@ describe("AuditLogStorageService.getPostgresStorageStatus", () => {
   test("should report the storage flags and the row count from the primary", async () => {
     // Setup
     const { service, getApproximateRowCount, orgAssert } = createHarness({
-      config: { isClickHouseAuditLogEnabled: true },
+      readBackend: "clickhouse",
       disablePostgresStorage: true,
       rowCount: 42
     });
@@ -153,7 +156,7 @@ describe("AuditLogStorageService.pruneExpiredLogs", () => {
 
 describe("AuditLogStorageService.checkVolumeMigrationAlert", () => {
   test.each([
-    ["ClickHouse stores the logs", { config: { isClickHouseAuditLogEnabled: true } }],
+    ["ClickHouse stores the logs", { readBackend: "clickhouse" as const }],
     ["the instance is Infisical Cloud", { config: { isCloud: true } }],
     ["audit log generation is off", { config: { isAuditLogGenerationDisabled: true } }],
     ["Postgres storage is off", { disablePostgresStorage: true }],

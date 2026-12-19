@@ -8,8 +8,7 @@ import type {
   TCachedOrgAuditLogSettings
 } from "../services/dependencies";
 
-// Frozen: KeyStorePrefixes.AuditLogOrgSettings / AuditLogProjectSettings and KeyStoreTtls.AuditLogSettingsInSeconds in
-// @app/keystore/keystore. Pods of the previous release read and write the same entries.
+// Pods of the previous release read and write the same entries, so the keys and TTL must not change.
 const orgKey = (orgId: string) => `audit-log-settings-org-${orgId}`;
 const projectKey = (orgId: string, projectId: string) => `audit-log-settings-project-${orgId}-${projectId}`;
 const TTL_SECONDS = 600;

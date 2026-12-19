@@ -1,7 +1,5 @@
 import { compileMetadataScope } from "./metadata-scope-sql";
 
-// Each expected condition is the SQL the legacy audit log DAL ran for the same matcher, so a scope reads the rows it
-// read before.
 describe("compileMetadataScope (Postgres)", () => {
   test("should compile a value matcher to a JSON array membership test", () => {
     // Action

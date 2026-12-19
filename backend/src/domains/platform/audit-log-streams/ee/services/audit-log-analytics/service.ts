@@ -17,21 +17,17 @@ import type {
 } from "../dependencies";
 import { findAuditLogs } from "../helpers/find-audit-logs";
 
-// Once audit logs go to ClickHouse, new ones are written only there, so every count reads ClickHouse when it is on.
 export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
-  private readonly reader: TAuditLogReader;
-
   constructor(
-    postgresReader: TAuditLogReader,
-    // Null unless audit logs are stored in ClickHouse.
-    private readonly clickHouseReader: TClickHouseAuditLogReader | null,
+    // The backend audit logs are read from, for the lists and the project counts.
+    private readonly reader: TAuditLogReader,
+    // ClickHouse whenever it is configured, whether or not audit logs are stored there; null otherwise.
+    private readonly orgWideReader: TClickHouseAuditLogReader | null,
     private readonly projectsService: Pick<TProjectsService, "findProjectLabelsIncludingDeleted">
-  ) {
-    this.reader = clickHouseReader ?? postgresReader;
-  }
+  ) {}
 
   supportsOrgWideCounts(): boolean {
-    return this.clickHouseReader !== null;
+    return this.orgWideReader !== null;
   }
 
   countProjectEventsByDateAndActor(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogDateActorCount[]> {
@@ -43,13 +39,13 @@ export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
   }
 
   async countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]> {
-    return this.orgWideReader().countOrgEventsByDate(query);
+    return this.requireOrgWideReader().countOrgEventsByDate(query);
   }
 
   async countOrgIdentityEventsByAuthMethod(
     query: TAuditLogEventCountQuery
   ): Promise<{ authMethod: IdentityAuthMethod; count: number }[]> {
-    return this.orgWideReader().countOrgIdentityEventsByAuthMethod(query);
+    return this.requireOrgWideReader().countOrgIdentityEventsByAuthMethod(query);
   }
 
   listProjectEvents({
@@ -64,10 +60,10 @@ export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
     return findAuditLogs(this.reader, this.projectsService, { filter, scopes: [] }, { limit, offset: 0 });
   }
 
-  private orgWideReader(): TClickHouseAuditLogReader {
-    if (!this.clickHouseReader) {
-      throw new RuleViolationError({ message: "Org-wide audit log counts need audit logs stored in ClickHouse" });
+  private requireOrgWideReader(): TClickHouseAuditLogReader {
+    if (!this.orgWideReader) {
+      throw new RuleViolationError({ message: "Org-wide audit log counts need ClickHouse to be configured" });
     }
-    return this.clickHouseReader;
+    return this.orgWideReader;
   }
 }

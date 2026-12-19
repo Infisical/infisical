@@ -97,7 +97,7 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
         .select(reader.raw("COUNT(*)::int as count"))
         .timeout(READ_TIMEOUT_MS)) as TAuditLogDateActorCount[];
     } catch (error) {
-      throw new DatabaseError({ error });
+      throw new DatabaseError({ error, name: "CountProjectEventsByDateAndActor" });
     }
   }
 
@@ -112,7 +112,7 @@ export class AuditLogStore implements TAuditLogStore, TAuditLogReader {
         .select(this.connection.reader(options).raw("COUNT(*)::int as count"))
         .timeout(READ_TIMEOUT_MS)) as TAuditLogActorCount[];
     } catch (error) {
-      throw new DatabaseError({ error });
+      throw new DatabaseError({ error, name: "CountProjectEventsByAuthMethod" });
     }
   }
 

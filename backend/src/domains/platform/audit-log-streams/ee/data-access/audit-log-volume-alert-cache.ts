@@ -2,7 +2,8 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
 import type { TAuditLogVolumeAlertCache } from "../services/dependencies";
 
-// Frozen: the key and week-long TTL legacy used, so an alert sent by a pod of the previous release isn't repeated.
+// Pods of the previous release share this key and week-long TTL, so keeping them means an alert one of them sent isn't
+// repeated.
 const LAST_ALERTED_ROW_COUNT_KEY = "audit-log-migration-alert-last-row-count";
 const TTL_SECONDS = 7 * 24 * 60 * 60;
 

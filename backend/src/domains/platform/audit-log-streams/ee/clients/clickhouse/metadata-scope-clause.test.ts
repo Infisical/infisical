@@ -1,7 +1,5 @@
 import { compileMetadataScope } from "./metadata-scope-clause";
 
-// Each expected clause is the one the legacy ClickHouse audit log DAL ran for the same matcher; only the parameter
-// names differ.
 describe("compileMetadataScope (ClickHouse)", () => {
   test("should compile a value matcher to an IN over an array parameter", () => {
     // Action

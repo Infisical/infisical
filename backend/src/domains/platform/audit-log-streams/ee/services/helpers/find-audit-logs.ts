@@ -4,8 +4,8 @@ import type { TProjectsService } from "@app/domains/platform/projects/ce/module"
 import type { TAuditLogView } from "../../../ce/services/dependencies";
 import type { TAuditLogPage, TAuditLogRead, TAuditLogReader } from "../dependencies";
 
-// ClickHouse stores no project name, so its logs get their project's current name, from the primary and including a
-// project scheduled for deletion, as the legacy ClickHouse read did.
+// ClickHouse stores no project name, so its logs get their project's current name. The names are read from the primary
+// and include projects scheduled for deletion, whose logs are still listed.
 export const findAuditLogs = async (
   reader: TAuditLogReader,
   projectsService: Pick<TProjectsService, "findProjectLabelsIncludingDeleted">,
