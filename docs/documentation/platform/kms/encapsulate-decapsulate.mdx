@@ -23,10 +23,10 @@ Encapsulation uses the key's public key to generate a fresh 32-byte shared secre
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Encapsulate**.
+        In your KMS project, go to **Keys**, select the options menu on the key's row, then select **Encapsulate**.
       </Step>
       <Step>
-        Select **Encapsulate**, then copy **Ciphertext (Base64)** and **Shared Secret (Base64)** before closing the dialog.
+        Select **Encapsulate**, then copy **Ciphertext (Base64)** and **Shared secret (Base64)** before closing the dialog.
       </Step>
     </Steps>
   </Tab>
@@ -66,13 +66,13 @@ Decapsulation uses the key's private key to compute a 32-byte shared secret from
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Decapsulate**.
+        In your KMS project, go to **Keys**, select the options menu on the key's row, then select **Decapsulate**.
       </Step>
       <Step>
         Paste the Base64-encoded ciphertext in **Ciphertext (Base64)** and select **Decapsulate**.
       </Step>
       <Step>
-        Copy the secret from **Shared Secret (Base64)**.
+        Copy the secret from **Shared secret (Base64)**.
       </Step>
     </Steps>
   </Tab>
@@ -117,13 +117,13 @@ Wrapping protects a data key (1 byte to 64 KB) in one call by combining ML-KEM e
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Wrap Key**.
+        In your KMS project, go to **Keys**, select the options menu on the key's row, then select **Wrap key**.
       </Step>
       <Step>
-        Enter the key material in **Key Material**. If the value is already Base64 encoded, turn on **Data is Base64 encoded**.
+        Enter the key material in **Key material**. If the value is already Base64 encoded, turn on **Data is Base64 encoded**.
       </Step>
       <Step>
-        Select **Wrap Key**, then copy the result from **Wrapped Key (Base64)**.
+        Select **Wrap key**, then copy the result from **Wrapped key (Base64)**.
       </Step>
     </Steps>
   </Tab>
@@ -164,13 +164,13 @@ Unwrapping verifies the envelope version, algorithm, and AES-256-GCM authenticat
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In your KMS project, go to **Overview** (or **Keys**), select the options menu on the key's row, then select **Unwrap Key**.
+        In your KMS project, go to **Keys**, select the options menu on the key's row, then select **Unwrap key**.
       </Step>
       <Step>
-        Paste the Base64-encoded envelope in **Wrapped Key (Base64)** and select **Unwrap Key**.
+        Paste the Base64-encoded envelope in **Wrapped key (Base64)** and select **Unwrap key**.
       </Step>
       <Step>
-        Copy the Base64-encoded key material from **Unwrapped Key Material (Base64)** (or **Key material (Base64)**).
+        Copy the Base64-encoded key material from **Key material (Base64)**, or turn on **Decode Base64** if the original key material was plain text.
       </Step>
     </Steps>
   </Tab>
@@ -207,19 +207,32 @@ Unwrapping verifies the envelope version, algorithm, and AES-256-GCM authenticat
 
 Authentication binds the envelope to the cryptographic key pair and ML-KEM parameter set. To wrap data keys offline and unwrap them later through the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint:
 
-1. Fetch `publicKey` from the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint and Base64 decode it to get the SubjectPublicKeyInfo (SPKI) DER public key
-2. Run ML-KEM encapsulation with that public key to obtain the raw KEM ciphertext and 32-byte shared secret
-3. Derive a 32-byte AES-256-GCM key with HKDF-SHA256 using the 32-byte ML-KEM shared secret as input keying material, the raw KEM ciphertext as the salt, and `infisical-kms-ml-kem-wrap-v1:<algorithm>` (for example, `infisical-kms-ml-kem-wrap-v1:ML_KEM_768`) as the info string
-4. Encrypt the data key (1 byte to 64 KB) with AES-256-GCM using a random 12-byte IV and the 2-byte header concatenated with the raw KEM ciphertext as additional authenticated data (AAD)
-5. Concatenate the raw binary fields in this order:
+<Steps>
+  <Step>
+    Fetch `publicKey` from the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint and Base64 decode it to get the SubjectPublicKeyInfo (SPKI) DER public key.
+  </Step>
+  <Step>
+    Run ML-KEM encapsulation with that public key to obtain the raw KEM ciphertext and 32-byte shared secret.
+  </Step>
+  <Step>
+    Derive a 32-byte AES-256-GCM key with HKDF-SHA256 using the 32-byte ML-KEM shared secret as input keying material, the raw KEM ciphertext as the salt, and `infisical-kms-ml-kem-wrap-v1:<algorithm>` (for example, `infisical-kms-ml-kem-wrap-v1:ML_KEM_768`) as the info string.
+  </Step>
+  <Step>
+    Encrypt the data key (1 byte to 64 KB) with AES-256-GCM using a random 12-byte IV and the 2-byte header concatenated with the raw KEM ciphertext as additional authenticated data (AAD).
+  </Step>
+  <Step>
+    Concatenate the raw binary fields in this order:
 
-| Field | Length | Description |
-| --- | --- | --- |
-| Version | 1 byte | `0x01` |
-| Algorithm ID | 1 byte | `0x01` for `ML_KEM_512`, `0x02` for `ML_KEM_768`, `0x03` for `ML_KEM_1024` |
-| KEM ciphertext | 768, 1088, or 1568 bytes | Raw ML-KEM ciphertext for the algorithm |
-| IV | 12 bytes | Random AES-256-GCM nonce |
-| Auth tag | 16 bytes | AES-256-GCM authentication tag |
-| Ciphertext | 1 byte to 64 KB | AES-256-GCM encrypted plaintext |
-
-6. Base64 encode the concatenated bytes and pass the string as `wrappedKey` to the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint to recover the Base64-encoded plaintext
+    | Field | Length | Description |
+    | --- | --- | --- |
+    | Version | 1 byte | `0x01` |
+    | Algorithm ID | 1 byte | `0x01` for `ML_KEM_512`, `0x02` for `ML_KEM_768`, `0x03` for `ML_KEM_1024` |
+    | KEM ciphertext | 768, 1088, or 1568 bytes | Raw ML-KEM ciphertext for the algorithm |
+    | IV | 12 bytes | Random AES-256-GCM nonce |
+    | Auth tag | 16 bytes | AES-256-GCM authentication tag |
+    | Ciphertext | 1 byte to 64 KB | AES-256-GCM encrypted plaintext |
+  </Step>
+  <Step>
+    Base64 encode the concatenated bytes and pass the string as `wrappedKey` to the [Unwrap key](/api-reference/endpoints/kms/kem/unwrap-key) endpoint to recover the Base64-encoded plaintext.
+  </Step>
+</Steps>
