@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { describe, expect, test, vi } from "vitest";
 
 import { ProjectType, TAuditLogs } from "@app/db/schemas";
@@ -206,9 +204,9 @@ describe("StreamEventService.enqueueStreamEvents", () => {
 
     // Action
     await service.enqueueStreamEvents([
-      { streamId: a.id, orgId: "org-a", payload: event("e1") },
-      { streamId: a.id, orgId: "org-a", payload: event("e2") },
-      { streamId: b.id, orgId: "org-a", payload: event("e1") }
+      { streamId: a.id, orgId: "org-a", provider: a.provider, payload: event("e1") },
+      { streamId: a.id, orgId: "org-a", provider: a.provider, payload: event("e2") },
+      { streamId: b.id, orgId: "org-a", provider: b.provider, payload: event("e1") }
     ]);
 
     // Assert
@@ -220,16 +218,21 @@ describe("StreamEventService.enqueueStreamEvents", () => {
     ]);
   });
 
-  test("should not wake a stream that is gone", async () => {
+  test("should store the events even when the flush can't be queued", async () => {
     // Setup
-    const { service, queue } = setup();
-    const streamId = randomUUID();
+    const { service, queue, addStream, delivered } = setup();
+    const stream = await addStream("org-a");
+    queue.queue = async () => {
+      throw new Error("redis unavailable");
+    };
 
     // Action
-    await service.enqueueStreamEvents([{ streamId, orgId: "org-a", payload: event("e1") }]);
+    await service.enqueueStreamEvents([
+      { streamId: stream.id, orgId: "org-a", provider: stream.provider, payload: event("e1") }
+    ]);
 
     // Assert
-    expect(queue.jobs).toEqual([]);
+    expect(delivered(stream.id)).toEqual(["e1"]);
   });
 });
 
@@ -249,8 +252,8 @@ describe("StreamEventService.listActivityTargets", () => {
     // Assert
     expect(targets).toEqual(
       expect.arrayContaining([
-        { streamId: withOutput.id, orgId: "org-a", includeOutput: true },
-        { streamId: commandsOnly.id, orgId: "org-a", includeOutput: false }
+        { streamId: withOutput.id, orgId: "org-a", provider: LogProvider.Datadog, includeOutput: true },
+        { streamId: commandsOnly.id, orgId: "org-a", provider: LogProvider.Datadog, includeOutput: false }
       ])
     );
     expect(targets).toHaveLength(2);

@@ -7,6 +7,7 @@ import { groupBy } from "@app/lib/fn";
 import type {
   TStreamActivityTarget,
   TStreamEventPayload,
+  TStreamEventRow,
   TStreamEventService
 } from "../../../ce/services/dependencies";
 import { AuditLogStream } from "../../models/audit-log-stream";
@@ -17,7 +18,7 @@ import type {
   TAuditLogStreamStore,
   TNewStreamDelivery
 } from "../dependencies";
-import { StreamFlushQueue } from "../helpers/stream-flush-queue";
+import { StreamFlushQueue, TStreamFlushJob } from "../helpers/stream-flush-queue";
 
 // Fans stored audit logs and product events out to the org's streams, and wakes a flush for each stream that got
 // rows. The outbox insert is idempotent on (stream, payload id), so a retried batch is safe.
@@ -43,7 +44,7 @@ export class StreamEventService implements TStreamEventService, TAuditLogConsume
     const projectTypeById = await this.findProjectTypes(streams, auditLogs);
 
     const deliveries: TNewStreamDelivery[] = [];
-    const streamsToFlush: AuditLogStream[] = [];
+    const toFlush: TStreamFlushJob[] = [];
     for (const stream of streams) {
       const matching = (logsByOrg[stream.orgId] ?? []).filter((log) =>
         stream.filters.matches(StreamFilters.productOf(log, projectTypeById))
@@ -52,41 +53,34 @@ export class StreamEventService implements TStreamEventService, TAuditLogConsume
         deliveries.push(
           ...matching.map((log) => ({ streamId: stream.id, orgId: stream.orgId, payload: log as TStreamEventPayload }))
         );
-        streamsToFlush.push(stream);
+        toFlush.push({ streamId: stream.id, orgId: stream.orgId, provider: stream.provider });
       }
     }
     if (deliveries.length === 0) return;
 
     await this.insert(deliveries);
-    await this.wake(streamsToFlush);
+    await this.wake(toFlush);
   }
 
   async listActivityTargets(orgId: string): Promise<TStreamActivityTarget[]> {
     const streams = await this.auditLogStreamStore.listByOrg(orgId, { readFrom: ReadFrom.Primary });
-    return streams.flatMap((stream) => {
-      const { sessionActivity } = stream.filters;
-      return sessionActivity
-        ? [{ streamId: stream.id, orgId: stream.orgId, includeOutput: Boolean(sessionActivity.includeOutput) }]
-        : [];
-    });
+    return streams
+      .filter((stream) => stream.filters.receivesSessionActivity)
+      .map((stream) => ({
+        streamId: stream.id,
+        orgId: stream.orgId,
+        provider: stream.provider,
+        includeOutput: Boolean(stream.filters.sessionActivity?.includeOutput)
+      }));
   }
 
-  // The flush job carries the stream's provider, so the streams are read back from the primary, where the producer
-  // just found them. A stream deleted meanwhile is not woken; its rows are pruned as orphans.
-  async enqueueStreamEvents(rows: TNewStreamDelivery[]): Promise<void> {
+  async enqueueStreamEvents(rows: TStreamEventRow[]): Promise<void> {
     if (rows.length === 0) return;
     await this.insert(rows);
-
-    const streamIdsByOrg = groupBy(rows, (row) => row.orgId);
-    const streams = await Promise.all(
-      Object.entries(streamIdsByOrg).map(([orgId, orgRows]) =>
-        this.auditLogStreamStore.findManyInOrg(
-          { orgId, ids: [...new Set(orgRows.map((row) => row.streamId))] },
-          { readFrom: ReadFrom.Primary }
-        )
-      )
+    const jobByStream = new Map(
+      rows.map(({ streamId, orgId, provider }) => [streamId, { streamId, orgId, provider }] as const)
     );
-    await this.wake(streams.flat());
+    await this.wake([...jobByStream.values()]);
   }
 
   // Only when some stream filters by product: most don't, and the lookup costs a query. Includes projects scheduled
@@ -104,11 +98,7 @@ export class StreamEventService implements TStreamEventService, TAuditLogConsume
   }
 
   // A failed wake is not an error: the rows are stored, and the stale claim sweeper wakes overdue streams.
-  private async wake(streams: AuditLogStream[]): Promise<void> {
-    await Promise.allSettled(
-      streams.map((stream) =>
-        this.streamFlushQueue.wake({ streamId: stream.id, orgId: stream.orgId, provider: stream.provider })
-      )
-    );
+  private async wake(jobs: TStreamFlushJob[]): Promise<void> {
+    await Promise.allSettled(jobs.map((job) => this.streamFlushQueue.wake(job)));
   }
 }

@@ -4,8 +4,10 @@ import type { TStoreLocks } from "@app/domains/lib/transactions";
 
 import type { TStreamEventPayload } from "../../ce/services/dependencies";
 import type { AuditLogStream, LogProvider, StreamMode } from "../models/audit-log-stream";
-import type { StreamDelivery } from "../models/stream-delivery";
+import type { StreamDelivery, TLogStreamBatchLimit } from "../models/stream-delivery";
 import type { TStreamFiltersRecord } from "../models/stream-filters";
+
+export type { TLogStreamBatchLimit } from "../models/stream-delivery";
 
 export type TAuditLogStorageBackend = "postgres" | "clickhouse";
 
@@ -38,8 +40,6 @@ export type TAuditLogIngestionMetrics = {
 
 // A provider's credentials as the API takes them; each provider client knows its own shape.
 export type TLogStreamCredentials = Record<string, unknown>;
-
-export type TLogStreamBatchLimit = { maxLogs: number; maxBytes: number };
 
 export type TLogStreamProviderOption = { name: string; provider: LogProvider };
 
@@ -91,6 +91,8 @@ export type TAuditLogStreamStore = {
   // The alert provider reads from the primary: its event is emitted in the transaction that flips the stream to
   // failing, and an empty read is terminal, so a lagging replica would swallow the alert.
   findManyInOrg(input: { ids: string[]; orgId: string }, options?: TReadOptions): Promise<AuditLogStream[]>;
+  // Across orgs, for workers that act on streams by id alone.
+  findManyByIds(ids: string[], options?: TReadOptions): Promise<AuditLogStream[]>;
   // Session activity targets read from the primary, since a chunk skipped on a replica that hasn't seen a stream
   // turn activity on is never revisited.
   listByOrg(orgId: string, options?: TReadOptions): Promise<AuditLogStream[]>;
@@ -119,14 +121,14 @@ export type TOverdueStream = { streamId: string; orgId: string; provider: string
 export type TStreamDeliveryStore = {
   // Skips a payload the stream already holds, delivered or not. Writes in chunks, so call it in a transaction.
   insertMany(deliveries: TNewStreamDelivery[]): Promise<void>;
-  // Up to limit of the stream's due deliveries, oldest due first, marked processing. Concurrent claims never share
-  // one.
+  // Marks up to limit of the stream's due deliveries processing, picking the oldest due first. Concurrent claims
+  // never share one. Locks, then updates, so call it in a transaction.
   claimBatch(streamId: string, limit: number): Promise<StreamDelivery[]>;
   // Delivered rows stay as the dedup guard, retries wait out their backoff and dropped rows are deleted. One
   // statement per outcome, so call it in a transaction.
   saveOutcomes(deliveries: StreamDelivery[]): Promise<void>;
-  // Locks deliveries claimed longer ago than thresholdMs until the transaction ends, and puts a statement timeout on
-  // the rest of it. Only call it inside one.
+  // Locks deliveries claimed longer ago than thresholdMs until the transaction ends. Sets a statement timeout for
+  // the rest of that transaction only, so it does not cover work run after the commit. Only call it inside one.
   lockStaleClaims(input: { thresholdMs: number; limit: number }): Promise<StreamDelivery[]>;
   // Streams that still exist and have a delivery due.
   findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TOverdueStream[]>;

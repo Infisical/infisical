@@ -1,3 +1,5 @@
+import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
+
 // Frozen: the outbox table's status CHECK allows exactly these. A dropped delivery is deleted, not stored.
 export enum StreamDeliveryStatus {
   Pending = "pending",
@@ -12,38 +14,38 @@ export enum StreamDeliveryOutcome {
   Dropped = "dropped"
 }
 
-// A delivery that fails this many times is dropped: there is no dead letter queue.
-export const MAX_DELIVERY_ATTEMPTS = 5;
-
 const BACKOFF_BASE_MS = 30_000;
 
 // Shown to customers in the delivery-failed alert, where a stale claim has no provider error to report.
 const STALE_CLAIM_ERROR = "The delivery worker stopped during the final delivery attempt.";
 
-// The stored event: an audit log row, or an event a product sends straight to streams.
-export type TStreamDeliveryPayload = Record<string, unknown> & { id: string; createdAt: Date | string };
-
 export type TStreamDeliveryRecord = {
   id: string;
   streamId: string;
   orgId: string;
-  payload: TStreamDeliveryPayload;
-  status: StreamDeliveryStatus;
+  payload: TStreamEventPayload;
   attempts: number;
 };
 
-export type TStreamBatchLimit = { maxLogs: number; maxBytes: number };
+export type TLogStreamBatchLimit = { maxLogs: number; maxBytes: number };
 
-const sizeOf = (payload: TStreamDeliveryPayload) => Buffer.byteLength(JSON.stringify(payload), "utf8");
+const sizeOf = (payload: TStreamEventPayload) => Buffer.byteLength(JSON.stringify(payload), "utf8");
 
 // One event queued for one stream. No create(): the store inserts rows and a claim restores them.
 export class StreamDelivery {
+  // A delivery that fails this many times is dropped: there is no dead letter queue.
+  static readonly MAX_ATTEMPTS = 5;
+
+  // The statuses a claim picks up once nextRetryAt has passed.
+  static readonly DUE_STATUSES = [StreamDeliveryStatus.Pending, StreamDeliveryStatus.Retry];
+
+  private outgoing: TStreamEventPayload | null = null;
+
   private constructor(
     readonly id: string,
     readonly streamId: string,
     readonly orgId: string,
-    private payloadValue: TStreamDeliveryPayload,
-    readonly status: StreamDeliveryStatus,
+    readonly payload: TStreamEventPayload,
     private attemptsMade: number,
     private outcomeValue: StreamDeliveryOutcome | null,
     private retryImmediately: boolean,
@@ -56,7 +58,6 @@ export class StreamDelivery {
       record.streamId,
       record.orgId,
       record.payload,
-      record.status,
       record.attempts,
       null,
       false,
@@ -66,13 +67,13 @@ export class StreamDelivery {
 
   // Splits deliveries into requests within the provider's limits, filling each before opening the next. A payload
   // over the byte cap goes alone, since it can't be split.
-  static chunkByBatchLimit(deliveries: StreamDelivery[], limit: TStreamBatchLimit): StreamDelivery[][] {
+  static chunkByBatchLimit(deliveries: StreamDelivery[], limit: TLogStreamBatchLimit): StreamDelivery[][] {
     const chunks: StreamDelivery[][] = [];
     let current: StreamDelivery[] = [];
     let currentBytes = 0;
 
     for (const delivery of deliveries) {
-      const bytes = sizeOf(delivery.payload);
+      const bytes = sizeOf(delivery.outgoingPayload);
       if (bytes > limit.maxBytes) {
         if (current.length > 0) chunks.push(current);
         chunks.push([delivery]);
@@ -92,8 +93,9 @@ export class StreamDelivery {
     return chunks;
   }
 
-  get payload(): TStreamDeliveryPayload {
-    return this.payloadValue;
+  // What is sent: the stored payload, unless the stream's current options changed it for delivery.
+  get outgoingPayload(): TStreamEventPayload {
+    return this.outgoing ?? this.payload;
   }
 
   get attempts(): number {
@@ -108,9 +110,8 @@ export class StreamDelivery {
     return this.error;
   }
 
-  // What is sent when the stream's current options change the stored event. The stored payload is left as is.
-  deliverAs(payload: TStreamDeliveryPayload): void {
-    this.payloadValue = payload;
+  deliverAs(payload: TStreamEventPayload): void {
+    this.outgoing = payload;
   }
 
   markDelivered(): void {
@@ -145,14 +146,13 @@ export class StreamDelivery {
       id: this.id,
       streamId: this.streamId,
       orgId: this.orgId,
-      payload: this.payloadValue,
-      status: this.status,
+      payload: this.payload,
       attempts: this.attemptsMade
     };
   }
 
   private fail(error: string, retryImmediately: boolean): void {
-    const isFinalAttempt = this.attemptsMade + 1 >= MAX_DELIVERY_ATTEMPTS;
+    const isFinalAttempt = this.attemptsMade + 1 >= StreamDelivery.MAX_ATTEMPTS;
     this.attemptsMade += 1;
     this.error = error;
     this.retryImmediately = retryImmediately;

@@ -8,7 +8,7 @@ import { logger } from "@app/lib/logger";
 
 import type { TAuditStreamActivityPolicy } from "../../../ce/services/dependencies";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
-import { MAX_DELIVERY_ATTEMPTS, StreamDelivery, StreamDeliveryOutcome } from "../../models/stream-delivery";
+import { StreamDelivery, StreamDeliveryOutcome } from "../../models/stream-delivery";
 import type {
   TAuditLogStreamsStores,
   TAuditLogStreamStore,
@@ -25,6 +25,16 @@ import {
   toDeliveryFailedPayload
 } from "../helpers/stream-delivery-events";
 import { StreamFlushQueue, TStreamFlushJob } from "../helpers/stream-flush-queue";
+
+// Names and schedules are frozen: the previous release registers the same worker and crons. The sweeper runs well
+// inside the stale claim threshold, so a stuck worker is recovered within about fifteen minutes.
+export const STREAM_FLUSH_WORKER_CONCURRENCY = 5;
+export const StreamDeliveryCrons = {
+  staleClaimSweeper: { name: "audit-log-stream-outbox-stale-claim-sweeper", pattern: "*/5 * * * *" },
+  cleanup: { name: "audit-log-stream-outbox-cleanup", pattern: "*/15 * * * *" }
+};
+// Only has to outlive one run and its retries: the hash is keyed per scheduled fire.
+export const STREAM_DELIVERY_CRON_RUN_HASH_TTL_S = 60 * 60;
 
 const BATCH_SIZE = 500;
 // So one wedged stream can't hold a worker: rows left over are picked up by the next flush.
@@ -55,11 +65,12 @@ type TFailingStream = { streamId: string; orgId: string; provider: string | null
 
 export type TStreamDeliveryService = {
   // The flush worker: claims the stream's due deliveries, sends them and records the outcome, in bounded batches.
-  drainStream(job: TStreamFlushJob): Promise<void>;
+  // Throws when the drain crashes, so the queue records the failed job.
+  runFlushJob(job: TStreamFlushJob): Promise<void>;
   // Hands back claims whose worker died, drops those out of attempts, and wakes streams with overdue deliveries.
   sweepStaleClaims(): Promise<void>;
-  // Prunes delivered rows past their retention and rows of deleted streams.
-  pruneDeliveredRows(): Promise<void>;
+  // Prunes delivered rows past their retention and rows of deleted streams. Never throws: the next run retries.
+  runCleanup(): Promise<void>;
 };
 
 export class StreamDeliveryService implements TStreamDeliveryService {
@@ -75,9 +86,29 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     private readonly metrics: TStreamDeliveryMetrics
   ) {}
 
-  async drainStream(job: TStreamFlushJob): Promise<void> {
+  async runFlushJob(job: TStreamFlushJob): Promise<void> {
+    try {
+      await this.drainStream(job);
+    } catch (error) {
+      logger.error(
+        error,
+        `audit-log-stream-outbox: flush worker crashed [provider=${job.provider}] [streamId=${job.streamId}] [orgId=${job.orgId}]`
+      );
+      throw error;
+    }
+  }
+
+  async runCleanup(): Promise<void> {
+    try {
+      await this.pruneDeliveredRows();
+    } catch (error) {
+      logger.error(error as Error, "audit-log-stream-outbox: cleanup prune failed");
+    }
+  }
+
+  private async drainStream(job: TStreamFlushJob): Promise<void> {
     const { streamId, provider } = job;
-    const client = this.providerClients[provider] as TLogStreamProviderClient | undefined;
+    const client = this.providerClients[provider as LogProvider] as TLogStreamProviderClient | undefined;
     if (!client) {
       logger.error(`audit-log-stream-outbox: unknown provider [provider=${provider}] [streamId=${streamId}]`);
       return;
@@ -97,7 +128,9 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       credentials = await this.decryptOnce(stream, credentials, job);
 
       // eslint-disable-next-line no-await-in-loop -- see above
-      const claimed = await this.streamDeliveryStore.claimBatch(streamId, BATCH_SIZE);
+      const claimed = await this.transactionRunner.run(({ stores }) =>
+        stores.streamDeliveryStore.claimBatch(streamId, BATCH_SIZE)
+      );
       if (claimed.length === 0) return;
 
       // Stop at the first claim with a failure rather than pile load on a degraded endpoint: backoff on the
@@ -135,15 +168,13 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     if (overdue.length === 0) return;
 
     const results = await Promise.allSettled(
-      overdue.map(({ streamId, orgId, provider }) =>
-        this.streamFlushQueue.wake({ streamId, orgId, provider: provider as LogProvider })
-      )
+      overdue.map(({ streamId, orgId, provider }) => this.streamFlushQueue.wake({ streamId, orgId, provider }))
     );
     const woken = results.filter((result) => result.status === "fulfilled" && result.value).length;
     logger.info(`audit-log-stream-outbox: swept overdue streams [overdue=${overdue.length}] [woken=${woken}]`);
   }
 
-  async pruneDeliveredRows(): Promise<void> {
+  private async pruneDeliveredRows(): Promise<void> {
     let deleted = 0;
     for (let batch = 0; batch < PRUNE_MAX_BATCHES; batch += 1) {
       // eslint-disable-next-line no-await-in-loop -- batches must run serially to stay paced
@@ -273,7 +304,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       // There is no dead letter queue, so this log and the metric are all that is left of a dropped event.
       for (const [errorMessage, rows] of Object.entries(groupBy(dropped, (delivery) => delivery.lastError ?? ""))) {
         logger.error(
-          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${MAX_DELIVERY_ATTEMPTS}]: ${errorMessage}`
+          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${StreamDelivery.MAX_ATTEMPTS}]: ${errorMessage}`
         );
       }
       this.metrics.recordDropped({ streamId, provider, count: dropped.length });
@@ -310,11 +341,11 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       if (credentials.error) throw credentials.error;
       if (isSingleMode) {
         if (!client.sendOne) throw new Error(`provider '${provider}' does not support single stream mode`);
-        await client.sendOne(credentials.credentials, chunk[0].payload);
+        await client.sendOne(credentials.credentials, chunk[0].outgoingPayload);
       } else {
         await client.sendBatch(
           credentials.credentials,
-          chunk.map((delivery) => delivery.payload)
+          chunk.map((delivery) => delivery.outgoingPayload)
         );
       }
     } catch (error) {
@@ -338,19 +369,15 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       await stores.streamDeliveryStore.saveOutcomes(stale);
 
       const droppedDeliveries = stale.filter((delivery) => delivery.outcome === StreamDeliveryOutcome.Dropped);
-      const dropped: (TFailingStream & { count: number })[] = [];
-      for (const [orgId, orgDrops] of Object.entries(groupBy(droppedDeliveries, (delivery) => delivery.orgId))) {
-        const byStream = groupBy(orgDrops, (delivery) => delivery.streamId);
-        // Null for a stream already deleted, one of the reasons a claim goes stale; flagging it then matches no row.
-        // eslint-disable-next-line no-await-in-loop -- one shared connection; reads are serial
-        const streams = await stores.auditLogStreamStore.findManyInOrg({ orgId, ids: Object.keys(byStream) });
-        const providerById = new Map(streams.map((stream) => [stream.id, stream.provider]));
-        for (const [streamId, streamDrops] of Object.entries(byStream)) {
-          const failing = { streamId, orgId, provider: providerById.get(streamId) ?? null };
-          this.flagFailingAfterCommit(tx, failing, streamDrops);
-          dropped.push({ ...failing, count: streamDrops.length });
-        }
-      }
+      const byStream = groupBy(droppedDeliveries, (delivery) => delivery.streamId);
+      // Null for a stream already deleted, one of the reasons a claim goes stale; flagging it then matches no row.
+      const streams = await stores.auditLogStreamStore.findManyByIds(Object.keys(byStream));
+      const providerById = new Map(streams.map((stream) => [stream.id, stream.provider]));
+      const dropped = Object.entries(byStream).map(([streamId, streamDrops]) => {
+        const failing = { streamId, orgId: streamDrops[0].orgId, provider: providerById.get(streamId) ?? null };
+        this.flagFailingAfterCommit(tx, failing, streamDrops);
+        return { ...failing, count: streamDrops.length };
+      });
       return { claimed: stale.length, retried: stale.length - droppedDeliveries.length, dropped };
     });
   }

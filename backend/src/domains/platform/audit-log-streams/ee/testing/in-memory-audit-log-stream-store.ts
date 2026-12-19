@@ -56,6 +56,10 @@ export class InMemoryAuditLogStreamStore implements TAuditLogStreamStore {
     return [...this.rows.values()].filter((row) => ids.includes(row.id) && row.orgId === orgId).map(toStream);
   }
 
+  async findManyByIds(ids: string[]) {
+    return [...this.rows.values()].filter((row) => ids.includes(row.id)).map(toStream);
+  }
+
   async listByOrg(orgId: string) {
     return [...this.rows.values()].filter((row) => row.orgId === orgId).map(toStream);
   }

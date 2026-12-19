@@ -1,12 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  MAX_DELIVERY_ATTEMPTS,
-  StreamDelivery,
-  StreamDeliveryOutcome,
-  StreamDeliveryStatus,
-  TStreamBatchLimit
-} from "./stream-delivery";
+import { StreamDelivery, StreamDeliveryOutcome, TLogStreamBatchLimit } from "./stream-delivery";
 
 // padBytes drives the byte cap deterministically.
 const delivery = (index: number, { padBytes = 0, attempts = 0 }: { padBytes?: number; attempts?: number } = {}) =>
@@ -19,15 +13,14 @@ const delivery = (index: number, { padBytes = 0, attempts = 0 }: { padBytes?: nu
       createdAt: "2026-11-19T10:00:00.000Z",
       eventMetadata: { pad: "x".repeat(padBytes) }
     },
-    status: StreamDeliveryStatus.Processing,
     attempts
   });
 
 const bytesOf = (chunk: StreamDelivery[]) =>
   chunk.reduce((total, item) => total + Buffer.byteLength(JSON.stringify(item.payload), "utf8"), 0);
 
-const COUNT_BOUND_LIMIT: TStreamBatchLimit = { maxLogs: 4, maxBytes: 10 * 1024 * 1024 };
-const BYTE_BOUND_LIMIT: TStreamBatchLimit = { maxLogs: 10_000, maxBytes: 1_024 };
+const COUNT_BOUND_LIMIT: TLogStreamBatchLimit = { maxLogs: 4, maxBytes: 10 * 1024 * 1024 };
+const BYTE_BOUND_LIMIT: TLogStreamBatchLimit = { maxLogs: 10_000, maxBytes: 1_024 };
 
 describe("StreamDelivery.chunkByBatchLimit", () => {
   test("should return no chunks for no deliveries", () => {
@@ -102,7 +95,7 @@ describe("StreamDelivery.chunkByBatchLimit", () => {
 
   test("should split by bytes before the count cap when payloads are medium sized", () => {
     // Setup
-    const limit: TStreamBatchLimit = { maxLogs: 4, maxBytes: 1_024 };
+    const limit: TLogStreamBatchLimit = { maxLogs: 4, maxBytes: 1_024 };
     const padBytes = Math.floor(limit.maxBytes / 3);
     const deliveries = [1, 2, 3, 4].map((i) => delivery(i, { padBytes }));
 
@@ -128,6 +121,21 @@ describe("StreamDelivery.chunkByBatchLimit", () => {
   });
 });
 
+describe("StreamDelivery.deliverAs", () => {
+  test("should send the prepared payload and keep the stored one", () => {
+    // Setup
+    const prepared = delivery(1, { padBytes: 10 });
+    const outgoing = { id: "log-000001", createdAt: "2026-11-19T10:00:00.000Z" };
+
+    // Action
+    prepared.deliverAs(outgoing);
+
+    // Assert
+    expect(prepared.outgoingPayload).toEqual(outgoing);
+    expect(prepared.toJSON().payload).toEqual(delivery(1, { padBytes: 10 }).payload);
+  });
+});
+
 describe("StreamDelivery.recordFailedAttempt", () => {
   test("should retry a delivery with attempts left", () => {
     // Setup
@@ -144,7 +152,7 @@ describe("StreamDelivery.recordFailedAttempt", () => {
 
   test("should drop a delivery on its final attempt", () => {
     // Setup
-    const failed = delivery(1, { attempts: MAX_DELIVERY_ATTEMPTS - 1 });
+    const failed = delivery(1, { attempts: StreamDelivery.MAX_ATTEMPTS - 1 });
 
     // Action
     failed.recordFailedAttempt("upstream failure");
@@ -184,7 +192,7 @@ describe("StreamDelivery.expireClaim", () => {
 
   test("should drop a stale claim that used its last attempt, with the message the alert shows", () => {
     // Setup
-    const stale = delivery(1, { attempts: MAX_DELIVERY_ATTEMPTS - 1 });
+    const stale = delivery(1, { attempts: StreamDelivery.MAX_ATTEMPTS - 1 });
 
     // Action
     stale.expireClaim();

@@ -2,7 +2,7 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
 import { TStreamFlushDebounceCache } from "../services/dependencies";
 
-// Frozen: KeyStorePrefixes.AuditLogStreamFlushDebounce in @app/keystore/keystore, which old pods set too.
+// Frozen: pods of the previous release set the same key during a rolling deploy.
 const debounceKey = (streamId: string) => `audit-log-stream:${streamId}:flush-debounce`;
 
 export class StreamFlushDebounceCache implements TStreamFlushDebounceCache {

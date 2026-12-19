@@ -56,7 +56,7 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       const [stream, other] = [await harness.newStream(), await harness.newStream()];
       const payloadId = randomUUID();
       await harness.transaction((store) => store.insertMany([delivery(stream, payloadId), delivery(stream)]));
-      const claimed = await harness.store.claimBatch(stream.id, 10);
+      const claimed = await harness.transaction((store) => store.claimBatch(stream.id, 10));
       claimed.forEach((item) => item.markDelivered());
       await settle(harness, claimed);
 
@@ -91,15 +91,15 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
 
       // Action
       const [a, b] = await Promise.all([
-        harness.store.claimBatch(stream.id, 3),
-        harness.store.claimBatch(stream.id, 3)
+        harness.transaction((store) => store.claimBatch(stream.id, 3)),
+        harness.transaction((store) => store.claimBatch(stream.id, 3))
       ]);
 
       // Assert
       expect([...a, ...b].map((item) => item.id).sort()).toEqual([...written].sort());
       const stored = await harness.rows(stream.id);
       expect(stored.every((row) => row.status === StreamDeliveryStatus.Processing && row.lockedAt)).toBe(true);
-      expect(await harness.store.claimBatch(stream.id, 10)).toEqual([]);
+      expect(await harness.transaction((store) => store.claimBatch(stream.id, 10))).toEqual([]);
     });
 
     test("should claim the oldest due first, and nothing in backoff or of another stream", async () => {
@@ -115,11 +115,13 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       await harness.patch(earlier.id, { nextRetryAt: new Date(Date.now() - HOUR_MS) });
 
       // Action
-      const claimed = await harness.store.claimBatch(stream.id, 10);
+      const first = await harness.transaction((store) => store.claimBatch(stream.id, 1));
+      const rest = await harness.transaction((store) => store.claimBatch(stream.id, 10));
 
       // Assert
-      expect(claimed.map((item) => item.id)).toEqual([earlier.id, later.id]);
-      expect(claimed[0].payload.id).toBe(earlier.auditLogId);
+      expect(first.map((item) => item.id)).toEqual([earlier.id]);
+      expect(first[0].payload.id).toBe(earlier.auditLogId);
+      expect(rest.map((item) => item.id)).toEqual([later.id]);
     });
 
     test("should keep delivered rows, retry failed ones after a backoff and delete dropped ones", async () => {
@@ -128,7 +130,10 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       const stream = await harness.newStream();
       await harness.transaction((store) => store.insertMany(deliveries(stream, 3)));
       await harness.patch((await harness.rows(stream.id))[2].id, { attempts: 4 });
-      const [sent, failed, dropped] = await harness.store.claimBatch(stream.id, 10);
+      // A claim's order is not defined, so the rows are told apart by id.
+      const [sent, failed, dropped] = (await harness.transaction((store) => store.claimBatch(stream.id, 10))).sort(
+        (a, b) => Number(a.id) - Number(b.id)
+      );
       sent.markDelivered();
       failed.recordFailedAttempt("upstream failure");
       dropped.recordFailedAttempt("upstream failure");
@@ -142,7 +147,7 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       expect(stored[0]).toMatchObject({ status: StreamDeliveryStatus.Delivered, lockedAt: null });
       expect(stored[1]).toMatchObject({ status: StreamDeliveryStatus.Retry, attempts: 1, lockedAt: null });
       expect(stored[1].nextRetryAt.getTime()).toBeGreaterThan(Date.now() + 20_000);
-      expect(await harness.store.claimBatch(stream.id, 10)).toEqual([]);
+      expect(await harness.transaction((store) => store.claimBatch(stream.id, 10))).toEqual([]);
     });
 
     test("should hand an expired claim back at once with an attempt spent", async () => {
@@ -150,7 +155,7 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       const harness = await setup();
       const stream = await harness.newStream();
       await harness.transaction((store) => store.insertMany(deliveries(stream, 2)));
-      const [stale] = await harness.store.claimBatch(stream.id, 10);
+      const [stale] = await harness.transaction((store) => store.claimBatch(stream.id, 10));
       await harness.patch(stale.id, { lockedAt: new Date(Date.now() - STALE_AFTER_MS - HOUR_MS) });
 
       // Action
@@ -165,7 +170,7 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
 
       // Assert
       expect(expired.map((item) => item.id)).toEqual([stale.id]);
-      const reclaimed = await harness.store.claimBatch(stream.id, 10);
+      const reclaimed = await harness.transaction((store) => store.claimBatch(stream.id, 10));
       expect(reclaimed.map((item) => item.id)).toEqual([stale.id]);
       expect(reclaimed[0].attempts).toBe(1);
     });
@@ -195,7 +200,7 @@ export const describeStreamDeliveryStoreContract = (name: string, setup: TSetup)
       const harness = await setup();
       const stream = await harness.newStream();
       await harness.transaction((store) => store.insertMany(deliveries(stream, 4)));
-      const claimed = await harness.store.claimBatch(stream.id, 3);
+      const claimed = await harness.transaction((store) => store.claimBatch(stream.id, 3));
       claimed.forEach((item) => item.markDelivered());
       await settle(harness, claimed);
       const [oldest, old, recent, pending] = await harness.rows(stream.id);
