@@ -1991,7 +1991,7 @@ const AgentVaultListedPersonalValuesSchema = AgentVaultPersonalValuesSchema.exte
     .describe(AGENT_VAULT.PERSONAL_VALUE.fields)
 });
 
-const projectServiceAccessBundlesSchema = z
+export const projectServiceAccessBundlesSchema = z
   .object({
     id: z.string().uuid().describe(AGENT_VAULT.SERVICE.accessBundleId),
     name: z.string().describe(AGENT_VAULT.SERVICE.accessBundleName)
@@ -2001,7 +2001,7 @@ const projectServiceAccessBundlesSchema = z
 
 const projectServiceIsGrantedSchema = z.boolean().optional().describe(AGENT_VAULT.SERVICE.isGranted);
 
-const projectServiceDirectGrantsSchema = z
+export const projectServiceDirectGrantsSchema = z
   .object({
     users: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantUsers),
     groups: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantGroups),
@@ -2010,7 +2010,7 @@ const projectServiceDirectGrantsSchema = z
   .optional()
   .describe(AGENT_VAULT.SERVICE.directGrantCounts);
 
-const projectServiceAccessSchema = z
+export const projectServiceAccessSchema = z
   .object({
     users: z.number().int().describe(AGENT_VAULT.SERVICE.accessUsers),
     groups: z.number().int().describe(AGENT_VAULT.SERVICE.accessGroups),
