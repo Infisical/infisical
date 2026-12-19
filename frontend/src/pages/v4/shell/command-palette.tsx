@@ -18,7 +18,6 @@ import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
 import { V4_DEMO_ORG_ID } from "../mode";
-import { useResolveV4Href } from "../resolveV4Href";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { withoutNavItems } from "./location";
 import {
@@ -58,7 +57,6 @@ export const CommandPalette = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const session = useV4Session();
   const access = useV4Adapter("access");
   const { setTheme } = useV4ThemeChoice("command-menu");
@@ -84,7 +82,7 @@ export const CommandPalette = ({
 
   const groups = useMemo(() => {
     const go = (path: string, search?: Record<string, string>) =>
-      navigate({ to: resolve(`${base}${path}`) as never, search: search as never });
+      navigate({ to: `${base}${path}` as never, search: search as never });
     const pageItems = (
       prefix: string,
       sections: readonly ShellNavSection[],
@@ -222,7 +220,7 @@ export const CommandPalette = ({
             kind: "organization" as const,
             description: entry.parent && `${entry.parent} / Sub-organization`,
             keywords: [entry.slug, ...(entry.parent ? [entry.parent, "sub-organization"] : [])],
-            onSelect: () => navigate({ to: resolve(orgHref(entry.id, "/projects")) as never })
+            onSelect: () => navigate({ to: orgHref(entry.id, "/projects") as never })
           })),
         searchOnly: true,
         limit: 8
@@ -275,7 +273,6 @@ export const CommandPalette = ({
     session,
     orgId,
     navigate,
-    resolve,
     setTheme,
     showValueSearch,
     openValueSearch

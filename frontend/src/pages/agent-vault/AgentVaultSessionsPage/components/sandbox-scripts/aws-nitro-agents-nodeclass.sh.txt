@@ -1,3 +1,0 @@
-kubectl get nodeclass default -o json \
-  | jq '{apiVersion, kind, metadata: {name: "agents"}, spec: (.spec + {networkPolicy: "DefaultDeny"})}' \
-  | kubectl apply -f -
