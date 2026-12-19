@@ -186,6 +186,15 @@ describe("CertificatePolicyService", () => {
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
+      pkiResourcePermissionService: {
+        getResourcePermission: vi.fn().mockResolvedValue(mockPermission),
+        getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
+        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} })
+      },
+      pkiResourceAccessService: {
+        grantCreatorFullAccess: vi.fn(),
+        deleteAllResourceGrants: vi.fn()
+      },
       projectDAL: mockProjectDAL,
       licenseService: { getPlan: vi.fn() }
     });
@@ -260,6 +269,7 @@ describe("CertificatePolicyService", () => {
     });
 
     it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      mockCertificatePolicyDAL.create.mockResolvedValue(sampleTemplate);
       await expect(
         service.createPolicy({
           ...mockActor,
@@ -290,11 +300,14 @@ describe("CertificatePolicyService", () => {
         data: createData
       });
 
-      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith({
-        ...createData,
-        projectId: "project-123",
-        name: expect.any(String)
-      });
+      expect(mockCertificatePolicyDAL.create).toHaveBeenCalledWith(
+        {
+          ...createData,
+          projectId: "project-123",
+          name: expect.any(String)
+        },
+        expect.anything()
+      );
       expect(result).toEqual(sampleTemplate);
     });
 
@@ -1404,7 +1417,7 @@ describe("CertificatePolicyService", () => {
 
       expect(mockCertificatePolicyDAL.findById).toHaveBeenCalledWith("policy-123");
       expect(mockCertificatePolicyDAL.isPolicyInUse).toHaveBeenCalledWith("policy-123");
-      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123");
+      expect(mockCertificatePolicyDAL.deleteById).toHaveBeenCalledWith("policy-123", expect.anything());
       expect(result).toEqual(sampleTemplate);
     });
 

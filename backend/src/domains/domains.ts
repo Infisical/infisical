@@ -636,7 +636,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectResourcePermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
-  const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const certManager = new CertManagerModule({
+    db: deps.db,
+    organizationsService,
+    projectResourcePermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
   const agentVault = new AgentVaultEeModule({

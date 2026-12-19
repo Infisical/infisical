@@ -61,7 +61,7 @@ A validity other than 7 days requires the Enterprise plan.
 
 CRLs are [regenerated automatically](#set-the-crl-validity). Regenerate one yourself when you need a fresh copy with a full validity period, for example before you copy the CRL to clients on an offline network. The new CRL replaces the current one at the same URL and gets a higher CRL number. CRL numbers are based on the signing time, so they keep increasing after you restore Infisical from a backup.
 
-Regenerating a CRL requires the Enterprise plan. Only **Product Admins** can regenerate a CRL.
+Regenerating a CRL requires the Enterprise plan and the [Operator or Admin role](/documentation/platform/pki/concepts/access-control#ca-policy-and-profile-access) on the CA.
 
 <Note>
   **Regenerate CRL** is unavailable for a CA that's waiting for its certificate or has expired.

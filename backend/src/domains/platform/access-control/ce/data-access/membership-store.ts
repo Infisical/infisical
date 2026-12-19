@@ -438,12 +438,19 @@ export class MembershipStore implements TMembershipStore {
         void query
           .where(`${TableName.Membership}.scope`, AccessScope.Organization)
           .where(`${TableName.Membership}.scopeOrgId`, scope.orgId);
-      } else {
+      } else if (scope.scope === "project") {
         void query
           .where(`${TableName.Membership}.scope`, AccessScope.Project)
           .where(`${TableName.Membership}.scopeProjectId`, scope.projectId);
+      } else {
+        void query
+          .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
+          .where(`${TableName.Membership}.scopeProjectId`, scope.projectId)
+          .where(`${TableName.Membership}.scopeResourceType`, scope.resourceType)
+          .where(`${TableName.Membership}.scopeResourceId`, scope.resourceId);
       }
       if (holders.usersOnly) void query.whereNotNull(`${TableName.Membership}.actorUserId`);
+      if (holders.amongMembershipIds) void query.whereIn(`${TableName.Membership}.id`, holders.amongMembershipIds);
       if (holders.countsUnexpiredTemporary) {
         void query.where((qb) => {
           void qb

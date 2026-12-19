@@ -519,6 +519,36 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         // Assert
         expect([excluding, only]).toEqual([1, 1]);
       });
+
+      test("should count only the holders the owner lists in amongMembershipIds", async () => {
+        // Setup
+        const { seed, membershipStore, orgId, projectId, newUser } = await arrange();
+        const scope = { scope: AccessScope.Project as const, orgId, projectId };
+        const listed = await seed.membership({
+          ...scope,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({ ...scope, actor: { userId: await newUser() }, roles: [{ role: "admin" }] });
+        const countScope = { scope: "project" as const, projectId };
+
+        // Action
+        const [among, amongNone] = await Promise.all([
+          membershipStore.countLiveRoleHolders({
+            scope: countScope,
+            role: "admin",
+            holders: { ...ANY_ACTOR, amongMembershipIds: [listed.id] }
+          }),
+          membershipStore.countLiveRoleHolders({
+            scope: countScope,
+            role: "admin",
+            holders: { ...ANY_ACTOR, amongMembershipIds: [] }
+          })
+        ]);
+
+        // Assert
+        expect([among, amongNone]).toEqual([1, 0]);
+      });
     });
 
     describe("findActorsWithActiveOrgAccess", () => {

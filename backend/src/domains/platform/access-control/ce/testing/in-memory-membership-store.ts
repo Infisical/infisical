@@ -223,12 +223,21 @@ export class InMemoryMembershipStore implements TMembershipStore {
       if (!membership.isActive) return false;
       if (excludeMembershipIds.includes(membership.id)) return false;
       if (onlyMembershipIds && !onlyMembershipIds.includes(membership.id)) return false;
-      const isInScope =
-        scope.scope === "org"
-          ? membership.scope === AccessScope.Organization && membership.scopeOrgId === scope.orgId
-          : membership.scope === AccessScope.Project && membership.scopeProjectId === scope.projectId;
+      let isInScope = false;
+      if (scope.scope === "org") {
+        isInScope = membership.scope === AccessScope.Organization && membership.scopeOrgId === scope.orgId;
+      } else if (scope.scope === "project") {
+        isInScope = membership.scope === AccessScope.Project && membership.scopeProjectId === scope.projectId;
+      } else {
+        isInScope =
+          membership.scope === RESOURCE_SCOPE &&
+          membership.scopeProjectId === scope.projectId &&
+          membership.scopeResourceType === scope.resourceType &&
+          membership.scopeResourceId === scope.resourceId;
+      }
       if (!isInScope) return false;
       if (holders.usersOnly && !membership.actorUserId) return false;
+      if (holders.amongMembershipIds && !holders.amongMembershipIds.includes(membership.id)) return false;
       return [...membershipRoles.values()].some((assignment) => {
         if (assignment.membershipId !== membership.id || assignment.role !== role) return false;
         if (!assignment.isTemporary) return true;

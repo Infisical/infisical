@@ -53,6 +53,8 @@ const buildService = (hasDeleteProtection: boolean) => {
     },
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: ORG_ID })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: { getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
     usageMeteringService: { emit: vi.fn() }
   } as never);
@@ -128,7 +130,11 @@ describe("listing internal certificate authorities", () => {
       },
       projectPermissionService: {
         getProjectPermission: vi.fn(async () => ({ assert: vi.fn(), toAbility: () => ({ rules: [] }) }))
-      }
+      },
+      pkiResourcePermissionService: {
+        getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() }))
+      },
+      pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() }
     } as never);
 
     const [ca] = await service.listCertificateAuthoritiesByProjectId(
@@ -173,7 +179,9 @@ describe("deleteCaAndReleaseExternalKey", () => {
       },
       certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
       caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) },
-      alertLifecycleService: { within }
+      alertLifecycleService: { within },
+      orgId: "org-1",
+      pkiResourceAccessService: { deleteAllResourceGrants: vi.fn(async () => undefined) }
     } as never);
     return { result, releaseKeys, deleteCa, findCas, within, listAlertsForResourceTypeForUpdate, deleteAlertsByIds };
   };

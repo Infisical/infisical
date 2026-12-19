@@ -33,10 +33,12 @@ import {
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -48,6 +50,7 @@ import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { ExtensionName } from "../components/extension-name";
 import { PROFILE_DOCS, SAN_LABELS, type SanType, usageLabel } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/$profileId");
 
@@ -244,7 +247,6 @@ const ProfileDetail = ({
 }) => {
   const go = useGo();
   const search = useSearch({ from: routeId });
-  const { permission } = useProjectPermission(projectId);
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -258,15 +260,15 @@ const ProfileDetail = ({
     ...(search.from ? { profileFrom: search.from } : {}),
     ...(search.applicationName ? { profileApplicationName: search.applicationName } : {})
   }).toString();
-  const blocked = (action: ProjectPermissionCertificateProfileActions) =>
-    permission.can(
-      action,
-      subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-    )
-      ? undefined
-      : RESTRICTED;
-  const editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit);
-  const deleteBlocked = blocked(ProjectPermissionCertificateProfileActions.Delete);
+  const resourceAccess = useV4Adapter("pkiPolicies").useResourceAccess({
+    resourceType: PkiResourceType.CertificateProfile,
+    resourceId: profile.id
+  });
+  const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificateProfile,
+    caps: resourceAccess.data?.callerCapabilities,
+    isLoading: resourceAccess.isPending
+  });
   const issuerItems = issuerItemsOf({ orgId, profile, authorities, backQuery });
   return (
     <Stack gap={24}>
@@ -321,46 +323,54 @@ const ProfileDetail = ({
       <DetailLayout
         asideLabel="Certificate profile details"
         aside={
-          <Card variant="framed" title="Details">
-            <DataList
-              variant="props"
-              density="compact"
-              items={[
-                [
-                  "Profile ID",
-                  <TruncatedValue
-                    key="id"
-                    value={profile.id}
-                    copyLabel="Copy profile ID to clipboard"
-                  />
-                ],
-                ...(profile.description ? ([["Description", profile.description]] as const) : []),
-                ...issuerItems,
-                [
-                  "Certificate policy",
-                  <Button key="policy" variant="link" asChild>
-                    <a
-                      href={orgHref(
-                        orgId,
-                        `/cert-manager/certificate-policies/${profile.certificatePolicyId}?${backQuery}`
-                      )}
-                    >
-                      {profile.certificatePolicy?.name ?? profile.certificatePolicyId}
-                    </a>
-                  </Button>
-                ],
-                ...(profile.certificatePolicy?.description
-                  ? ([["Policy description", profile.certificatePolicy.description]] as const)
-                  : []),
-                ...(profile.createdAt
-                  ? ([["Created", timestamp(profile.createdAt)]] as const)
-                  : []),
-                ...(profile.updatedAt
-                  ? ([["Last updated", timestamp(profile.updatedAt)]] as const)
-                  : [])
-              ]}
+          <Stack gap={16}>
+            <Card variant="framed" title="Details">
+              <DataList
+                variant="props"
+                density="compact"
+                items={[
+                  [
+                    "Profile ID",
+                    <TruncatedValue
+                      key="id"
+                      value={profile.id}
+                      copyLabel="Copy profile ID to clipboard"
+                    />
+                  ],
+                  ...(profile.description ? ([["Description", profile.description]] as const) : []),
+                  ...issuerItems,
+                  [
+                    "Certificate policy",
+                    <Button key="policy" variant="link" asChild>
+                      <a
+                        href={orgHref(
+                          orgId,
+                          `/cert-manager/certificate-policies/${profile.certificatePolicyId}?${backQuery}`
+                        )}
+                      >
+                        {profile.certificatePolicy?.name ?? profile.certificatePolicyId}
+                      </a>
+                    </Button>
+                  ],
+                  ...(profile.certificatePolicy?.description
+                    ? ([["Policy description", profile.certificatePolicy.description]] as const)
+                    : []),
+                  ...(profile.createdAt
+                    ? ([["Created", timestamp(profile.createdAt)]] as const)
+                    : []),
+                  ...(profile.updatedAt
+                    ? ([["Last updated", timestamp(profile.updatedAt)]] as const)
+                    : [])
+                ]}
+              />
+            </Card>
+            <PkiResourceAccessCard
+              orgId={orgId}
+              resourceType={PkiResourceType.CertificateProfile}
+              resourceId={profile.id}
+              resourceName={profile.slug}
             />
-          </Card>
+          </Stack>
         }
       >
         <Defaults defaults={profile.defaults} />

@@ -2,6 +2,7 @@ import {
   CertRequestReference,
   CertSubjectAlternativeNameType
 } from "@app/helpers/certificateConstants";
+import { policyMatchesSearch } from "@app/hooks/api/certificatePolicies/search";
 import type {
   TCertificatePolicy,
   TCustomExtensionRule
@@ -12,10 +13,17 @@ import {
   type TCertificateProfile,
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
+import {
+  PkiResourceMemberKind,
+  PkiResourceRole,
+  type TPkiResourceAccessGrant
+} from "@app/hooks/api/pkiResourceAccess/types";
 import type { SubscriptionPlan } from "@app/hooks/api/types";
 
+import { useDemoAccessState } from "../access/demo";
 import { demoCreatedCas } from "../certificate-authorities/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { demoMemberSeeds } from "../pki-applications/demo-store";
 import type { PkiPoliciesAdapter } from "./contract";
 
 const projectId = "internal-pki";
@@ -28,6 +36,18 @@ const stamp = (created: number, updated = created) => ({
   updatedAt: daysAgo(updated)
 });
 const ok = <T>(data: T) => ({ data, isPending: false, error: null });
+
+const demoResourceGrants = createFixtureStore<Record<string, TPkiResourceAccessGrant[]>>({});
+const grantStoreKey = (resourceType: string, resourceId: string) => `${resourceType}:${resourceId}`;
+const defaultDemoGrant = (): TPkiResourceAccessGrant => ({
+  id: "demo-admin-1",
+  actorType: PkiResourceMemberKind.User,
+  actorId: "demo-user-1",
+  role: PkiResourceRole.Admin,
+  details: { name: "Alex Admin", email: "alex@acme.internal", username: "alex" },
+  createdAt: daysAgo(30),
+  updatedAt: daysAgo(30)
+});
 
 const policies = createFixtureStore<TCertificatePolicy[]>([
   {
@@ -211,8 +231,8 @@ const caRef = (caId?: string) =>
     .map((ca) => ({ ...ca, status: "active", isExternal: false }))[0];
 
 export const pkiPoliciesDemo: PkiPoliciesAdapter = {
-  usePolicies: ({ limit, offset }) => {
-    const rows = policies.use();
+  usePolicies: ({ limit, offset, search }) => {
+    const rows = policies.use().filter((policy) => !search || policyMatchesSearch(policy, search));
     return ok({
       certificatePolicies: rows.slice(
         offset ?? 0,
@@ -221,7 +241,10 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       totalCount: rows.length
     });
   },
-  usePolicy: ({ policyId }) => ok(policies.use().find((policy) => policy.id === policyId)),
+  usePolicy: ({ policyId }) => ({
+    ...ok(policies.use().find((policy) => policy.id === policyId)),
+    refetch: async () => undefined
+  }),
   useCreatePolicy: fixtureMutation((dto) => {
     const created = {
       ...dto,
@@ -307,5 +330,136 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         { id: "Machine", name: "Machine" }
       ]
     }),
-  useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan)
+  useSubscription: () => ok({ pkiPqc: true, pkiApprovals: true } as SubscriptionPlan),
+  useMyResourceRoles: (resourceType) => {
+    const all = demoResourceGrants.use();
+    const prefix = `${resourceType}:`;
+    const rolesByResourceId: Record<string, "admin" | "operator"> = {};
+    for (const [k, list] of Object.entries(all)) {
+      if (k.startsWith(prefix)) {
+        const resourceId = k.slice(prefix.length);
+        const match = list.find((g) => g.actorId === "demo-user-1");
+        if (match) {
+          rolesByResourceId[resourceId] =
+            match.role === PkiResourceRole.Admin ? "admin" : "operator";
+        }
+      }
+    }
+    return ok({ isProjectAdmin: true, rolesByResourceId });
+  },
+  useGroupUserIds: (groupIds) => groupIds.map((groupId) => ({ groupId, data: [] })),
+  useResourceAccess: ({ resourceType, resourceId }) => {
+    const all = demoResourceGrants.use();
+    const key = grantStoreKey(resourceType, resourceId);
+    const grants: TPkiResourceAccessGrant[] = all[key] ?? [defaultDemoGrant()];
+    return ok({
+      adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin)
+        .length,
+      callerCapabilities: {
+        canRead: true,
+        canEdit: true,
+        canDelete: true,
+        canManageAccess: true,
+        isProjectAdmin: true,
+        isImplicitAdmin: false
+      },
+      grants: grants.map((g) => ({ ...g, countsAsAdmin: g.role === PkiResourceRole.Admin }))
+    });
+  },
+  useGrantResourceAccess: () => {
+    const accessState = useDemoAccessState();
+    return {
+      isPending: false,
+      mutateAsync: async (dto) => {
+        const now = new Date().toISOString();
+        let details: TPkiResourceAccessGrant["details"] = null;
+        if (dto.actorType === PkiResourceMemberKind.User) {
+          const user = accessState.users.find((u) => u.id === dto.actorId);
+          if (user) {
+            const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
+            details = {
+              name: fullName || user.email || user.username,
+              email: user.email,
+              username: user.username
+            };
+          } else {
+            const seedUser = demoMemberSeeds.users.find((u) => u.id === dto.actorId);
+            if (seedUser) {
+              details = { name: seedUser.name, email: seedUser.email, username: seedUser.email };
+            }
+          }
+        } else if (dto.actorType === PkiResourceMemberKind.Identity) {
+          const seedIdentity = demoMemberSeeds.identities.find((i) => i.id === dto.actorId);
+          const accessIdentity = accessState.identities.find((i) => i.id === dto.actorId);
+          const name = seedIdentity?.name ?? accessIdentity?.name;
+          if (name) {
+            details = {
+              name,
+              authMethod: accessIdentity?.authMethods[0] ?? null
+            };
+          }
+        } else {
+          const group = accessState.groups.find((g) => g.id === dto.actorId);
+          if (group) {
+            details = { name: group.name, slug: group.slug };
+          } else {
+            const seedGroup = demoMemberSeeds.groups.find((g) => g.id === dto.actorId);
+            if (seedGroup) {
+              details = {
+                name: seedGroup.name,
+                slug: seedGroup.name.toLowerCase().replace(/\s+/g, "-")
+              };
+            }
+          }
+        }
+        const grant: TPkiResourceAccessGrant = {
+          id: crypto.randomUUID(),
+          actorType: dto.actorType,
+          actorId: dto.actorId,
+          role: dto.role,
+          details,
+          createdAt: now,
+          updatedAt: now
+        };
+        const key = grantStoreKey(dto.resourceType, dto.resourceId);
+        demoResourceGrants.update((all) => {
+          const current = all[key] ?? [defaultDemoGrant()];
+          return { ...all, [key]: [...current, grant] };
+        });
+        return grant;
+      }
+    };
+  },
+  useUpdateResourceAccess: fixtureMutation((dto) => {
+    const key = grantStoreKey(dto.resourceType, dto.resourceId);
+    let updated: TPkiResourceAccessGrant | undefined;
+    demoResourceGrants.update((all) => {
+      const current = all[key] ?? [defaultDemoGrant()];
+      return {
+        ...all,
+        [key]: current.map((g) => {
+          if (g.id !== dto.membershipId) return g;
+          updated = {
+            ...g,
+            role: dto.role,
+            updatedAt: new Date().toISOString()
+          };
+          return updated;
+        })
+      };
+    });
+    if (!updated) throw new Error("Access grant not found");
+    return updated;
+  }),
+  useRevokeResourceAccess: fixtureMutation((dto) => {
+    const key = grantStoreKey(dto.resourceType, dto.resourceId);
+    demoResourceGrants.update((all) => {
+      const current = all[key] ?? [defaultDemoGrant()];
+      return {
+        ...all,
+        [key]: current.filter((g) => g.id !== dto.membershipId)
+      };
+    });
+    return { membershipId: dto.membershipId };
+  })
 };

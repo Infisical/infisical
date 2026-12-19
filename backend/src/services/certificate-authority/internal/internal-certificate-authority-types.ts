@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TCertificates } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -50,6 +51,7 @@ export type TCreateCaDTO =
   | {
       isInternal: true;
       projectId: string;
+      creatorActor: TActorContext;
       type: InternalCaType;
       friendlyName?: string;
       name?: string;

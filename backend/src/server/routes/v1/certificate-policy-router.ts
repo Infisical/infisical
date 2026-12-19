@@ -330,7 +330,12 @@ export const registerCertificatePolicyRouter = async (server: FastifyZodProvider
         offset: z.coerce.number().min(0).default(0),
         limit: z.coerce.number().min(1).max(100).default(20),
         search: z.string().optional(),
-        projectId: z.string().uuid().optional().describe(openApiHidden())
+        projectId: z.string().uuid().optional().describe(openApiHidden()),
+        editableOnly: z
+          .enum(["true", "false"])
+          .optional()
+          .transform((val) => val === "true")
+          .describe("When true, return only certificate policies the caller has Admin or Operator on.")
       }),
       response: {
         200: z.object({

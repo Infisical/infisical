@@ -70,10 +70,16 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     );
     const grants = grantsPerResource.reduce((all, next) => all.merge(next), ActorGrants.empty());
 
-    const project = access?.project ?? null;
+    // A membership row whose roles have all expired, or that only holds NoAccess, is not project membership: the
+    // actor is treated like a non-member, so products that require membership (PKI) refuse its resource grants.
+    const hasActiveProjectRole = Boolean(
+      access?.grants.distinctActiveRoleGrants({ grantsNothing: [ProjectMembershipRole.NoAccess] }).length
+    );
+    const project = hasActiveProjectRole ? (access?.project ?? null) : null;
     if (grants.hasMembership)
       return ProjectResourcePermission.fromGrants<TSet>({ grants, roles, isProjectAdmin, project });
     if (isProjectAdmin && project) return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project });
+    if (project && roles.projectMemberRules) return ProjectResourcePermission.implicitMember<TSet>({ roles, project });
     const last = resources[resources.length - 1];
     throw new PermissionDeniedError({ message: `You are not a member of this ${last?.resourceType ?? "resource"}.` });
   }

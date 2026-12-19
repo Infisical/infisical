@@ -3,6 +3,8 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -34,6 +36,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const CA_ID = "ca-1";
 const PROJECT_ID = "project-1";
+const CREATOR_ACTOR = { org: { id: "org-1" }, principal: { kind: "user", id: "user-1" } } as unknown as TActorContext;
 const STORED_CRL_VALIDITY_DAYS = 7;
 const PRIMARY = { primary: true };
 
@@ -94,6 +97,8 @@ const buildService = ({
     internalCertificateAuthorityDAL,
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: "org-1" })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: { getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
     licenseService: new FakeLicenseService().setPlan("org-1", {
       caCrl,
@@ -180,6 +185,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -200,6 +206,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -220,6 +227,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -458,6 +466,7 @@ describe("composite key algorithm guards", () => {
         service.createCa({
           isInternal: true,
           projectId: PROJECT_ID,
+          creatorActor: CREATOR_ACTOR,
           type: InternalCaType.ROOT,
           commonName: "Root CA",
           organization: "",
@@ -1073,6 +1082,51 @@ describe("composite key algorithm guards", () => {
 
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow("composite");
+    });
+  });
+
+  describe("per-resource access on generateIntermediateCaCertificate", () => {
+    test("refuses with an actionable error naming the parent CA when caller lacks Edit on parent CA", async () => {
+      const parentId = "parent-ca-1";
+      const interId = "inter-ca-1";
+      const { service } = buildService({
+        extraDeps: {
+          certificateAuthorityDAL: {
+            findByIdWithAssociatedCa: vi.fn(async (id: string) =>
+              id === interId
+                ? { id: interId, projectId: "project-1", name: "team-inter-ca", internalCa: { id: "ica-1" } }
+                : { id: parentId, projectId: "project-1", name: "corp-root-ca", internalCa: { id: "ica-2" } }
+            )
+          },
+          projectDAL: { findById: vi.fn(async () => ({ id: "project-1", orgId: "org-1" })) },
+          pkiResourcePermissionService: {
+            getResourcePermission: vi.fn(async ({ resourceId }: { resourceId: string }) => ({
+              can: () => resourceId === interId,
+              assert: vi.fn()
+            }))
+          }
+        }
+      });
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow(PermissionDeniedError);
+
+      await expect(
+        service.generateIntermediateCaCertificate({
+          caId: interId,
+          parentCaId: parentId,
+          notBefore: "2026-01-01",
+          notAfter: "2030-01-01",
+          actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
+        })
+      ).rejects.toThrow("corp-root-ca");
     });
   });
 });

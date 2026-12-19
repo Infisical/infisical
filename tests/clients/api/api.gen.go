@@ -7467,6 +7467,12 @@ const (
 	SetPkiApplicationScepEnrollment200JSONResponseBodyScepChallengeTypeStatic          SetPkiApplicationScepEnrollment200JSONResponseBodyScepChallengeType = "static"
 )
 
+// Defines values for ListCertificateAuthoritiesV1GeneralParamsEditableOnly.
+const (
+	ListCertificateAuthoritiesV1GeneralParamsEditableOnlyFalse ListCertificateAuthoritiesV1GeneralParamsEditableOnly = "false"
+	ListCertificateAuthoritiesV1GeneralParamsEditableOnlyTrue  ListCertificateAuthoritiesV1GeneralParamsEditableOnly = "true"
+)
+
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm.
 const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithmECPrime256v1            ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm = "EC_prime256v1"
@@ -9230,6 +9236,12 @@ const (
 	UpdateCertificateInventoryViewJSONBodyColumnsSerialNumber     UpdateCertificateInventoryViewJSONBodyColumns = "serialNumber"
 	UpdateCertificateInventoryViewJSONBodyColumnsSource           UpdateCertificateInventoryViewJSONBodyColumns = "source"
 	UpdateCertificateInventoryViewJSONBodyColumnsStatus           UpdateCertificateInventoryViewJSONBodyColumns = "status"
+)
+
+// Defines values for ListCertificatePoliciesParamsEditableOnly.
+const (
+	ListCertificatePoliciesParamsEditableOnlyFalse ListCertificatePoliciesParamsEditableOnly = "false"
+	ListCertificatePoliciesParamsEditableOnlyTrue  ListCertificatePoliciesParamsEditableOnly = "true"
 )
 
 // Defines values for ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA.
@@ -42613,7 +42625,13 @@ type UpdatePkiApplicationUserMemberRoleJSONBody struct {
 // ListCertificateAuthoritiesV1GeneralParams defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1GeneralParams struct {
 	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// EditableOnly When true, return only certificate authorities the caller has Admin or Operator on.
+	EditableOnly *ListCertificateAuthoritiesV1GeneralParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
+
+// ListCertificateAuthoritiesV1GeneralParamsEditableOnly defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1GeneralParamsEditableOnly string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 struct {
@@ -44268,7 +44286,13 @@ type ListCertificatePoliciesParams struct {
 	Limit     *float32            `form:"limit,omitempty" json:"limit,omitempty"`
 	Search    *string             `form:"search,omitempty" json:"search,omitempty"`
 	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// EditableOnly When true, return only certificate policies the caller has Admin or Operator on.
+	EditableOnly *ListCertificatePoliciesParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
+
+// ListCertificatePoliciesParamsEditableOnly defines parameters for ListCertificatePolicies.
+type ListCertificatePoliciesParamsEditableOnly string
 
 // ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA defines parameters for ListCertificatePolicies.
 type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA string
@@ -119805,6 +119829,7 @@ func (c *ClientWithResponses) ListCertificateAuthoritiesV1GeneralWithResponse(ct
 	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca")
 	if params != nil {
 		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("editableOnly", params.EditableOnly)
 	}
 	res := new(ListCertificateAuthoritiesV1GeneralResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -122120,6 +122145,7 @@ func (c *ClientWithResponses) ListCertificatePoliciesWithResponse(ctx context.Co
 		req.queryParam("limit", params.Limit)
 		req.queryParam("search", params.Search)
 		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("editableOnly", params.EditableOnly)
 	}
 	res := new(ListCertificatePoliciesResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))

@@ -64,7 +64,7 @@ graph LR
 
 - **Policies** decide what a certificate may contain.
 - **Applications** decide who can get one.
-- **Product Admins** own the Certificate Authorities, policies, and profiles, and create each Application.
+- **Product Admins** create the Certificate Authorities, policies, profiles, and Applications (only the members [assigned a role](/documentation/platform/pki/concepts/access-control#ca-policy-and-profile-access) on a CA, policy, or profile can change it)
 - **Teams** operate the Applications they're assigned to.
 
 The rest of the page walks down the tree, one decision at a time.
@@ -126,7 +126,7 @@ Adding a service later reuses everything above. Create its Applications, attach 
 
 ## Who administers, who issues
 
-Two different roles share the word admin. **Product Admin** is an organization-level role over the Certificate Authorities, policies, and profiles. **Application Admin** is a role inside a single Application, covering its enrollment, members, alerts, and syncs. Application Admins work strictly inside their own Application.
+Three different roles share the word admin. **Product Admin** is an organization-level role that creates the Certificate Authorities, policies, profiles, and Applications. **Admin** on a CA, policy, or profile covers changing, deleting, and granting access to that one item. **Application Admin** is a role inside a single Application, covering its enrollment, members, alerts, and syncs. Application Admins work strictly inside their own Application.
 
 | Who | Product-level role | Application role |
 |-----|--------------------|------------------|
@@ -136,7 +136,7 @@ Two different roles share the word admin. **Product Admin** is an organization-l
 | CI pipeline identity | Product Member | Operator on the Applications it issues for |
 | Compliance reviewer | Product Member | Auditor across the Applications in scope |
 
-Application members need the Product Member role to reach the Applications they're assigned to. Product Admins control every Certificate Authority in the organization, private and external, so keep that set small and deliberate.
+Application members need the Product Member role to reach the Applications they're assigned to. Any Product Admin can make themselves Admin of every Certificate Authority in the organization, private and external, so keep that set small and deliberate.
 
 ## Where your current setup fits
 
@@ -165,13 +165,13 @@ Environment is the most common boundary, but the structure holds along whichever
 
 ### When you need full separation
 
-Product Admins administer every CA, policy, and profile in an organization. When environments must be administered by different people, for example under different compliance rules or across different legal entities, put each one in its own [sub-organization](/documentation/platform/sub-organizations), which sits inside your existing organization.
+Any Product Admin can make themselves Admin of every CA, policy, and profile in an organization. When environments must be administered by different people, for example under different compliance rules or across different legal entities, put each one in its own [sub-organization](/documentation/platform/sub-organizations), which sits inside your existing organization.
 
 Each sub-organization runs its own Certificate Authorities, policies, profiles, Applications, Product Admins, and audit trail. Certificate Authorities stay within their sub-organization, so there is no shared root between them.
 
 ## Limits of this model
 
-- **CA, policy, and profile administration is organization-wide.** Product Admins administer all of them, and that scope covers every CA and every environment. Where one environment's operators must be kept away from another environment's CA, use a sub-organization.
+- **Product Admins can reach every CA, policy, and profile:** roles on each item limit other members to the items they're assigned, but any Product Admin can make themselves Admin of any of them (use a sub-organization where one environment's administrators must be kept away from another environment's CA)
 - **Audit logs are read by Product Admins and cover the whole product.** Reading them takes the Product Admin role, and an admin who opens them sees all of it, every CA and every Application. The export carries CA and Application in event metadata, so a reviewer can narrow an exported set.
 - **Approvals cover issuance, revocation, and deletion.** Approval policies gate certificate issuance, revocation, deletion, and code signing. CA lifecycle actions such as creating, renewing, revoking, or deleting a CA fall outside approvals today. Deleting a CA also deletes its certificates.
 
