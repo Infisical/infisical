@@ -22,7 +22,8 @@ const resourceChanges = [
   change("terraform_data.keep", InfraChangeAction.Update),
   change("terraform_data.trig", InfraChangeAction.Replace),
   change("terraform_data.bad", InfraChangeAction.Create),
-  change("terraform_data.after_bad", InfraChangeAction.Create)
+  change("terraform_data.after_bad", InfraChangeAction.Create),
+  change('terraform_data.each["a b"]', InfraChangeAction.Create)
 ];
 
 const statuses = (status: InfraRunStatus, applyLog?: string) => {
@@ -48,7 +49,8 @@ describe("getInfraApplyResults", () => {
       "terraform_data.keep": InfraApplyStatus.Applied,
       "terraform_data.trig": InfraApplyStatus.Applied,
       "terraform_data.bad": InfraApplyStatus.Failed,
-      "terraform_data.after_bad": InfraApplyStatus.NotApplied
+      "terraform_data.after_bad": InfraApplyStatus.NotApplied,
+      'terraform_data.each["a b"]': InfraApplyStatus.NotApplied
     });
     const error = results?.get("terraform_data.bad")?.error;
     expect(error).toContain("Error: local-exec provisioner error");
@@ -72,11 +74,12 @@ describe("getInfraApplyResults", () => {
     // Action
     const result = statuses(
       InfraRunStatus.Errored,
-      "12:00:01.000 STDOUT terraform: terraform_data.ok: Creating...\n12:00:02.000 STDOUT terraform: terraform_data.ok: Creation complete after 0s"
+      '12:00:01.000 STDOUT terraform: terraform_data.ok: Creating...\n12:00:02.000 STDOUT terraform: terraform_data.ok: Creation complete after 0s\n12:00:03.000 STDOUT terraform: terraform_data.each["a b"]: Creation complete after 0s'
     );
 
     // Assert
     expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.Applied);
+    expect(result?.['terraform_data.each["a b"]']).toBe(InfraApplyStatus.Applied);
     expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.NotApplied);
   });
 

@@ -27,6 +27,13 @@ const FINISHING_STEP: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Replace]: "Creation complete"
 };
 
+const knownAddress = (logged: string, addresses: Set<string>) => {
+  let address = logged;
+  while (!addresses.has(address) && address.includes(" "))
+    address = address.slice(address.indexOf(" ") + 1);
+  return address;
+};
+
 const readApplyLog = (log: string, addresses: Set<string>) => {
   const steps = new Map<string, Set<string>>();
   const errors = new Map<string, string[]>();
@@ -46,9 +53,7 @@ const readApplyLog = (log: string, addresses: Set<string>) => {
         const progress = PROGRESS.exec(line);
         if (progress) {
           // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
-          const address = addresses.has(progress[1])
-            ? progress[1]
-            : progress[1].slice(progress[1].lastIndexOf(" ") + 1);
+          const address = knownAddress(progress[1], addresses);
           const seen = steps.get(address) ?? new Set<string>();
           seen.add(progress[2]);
           steps.set(address, seen);
