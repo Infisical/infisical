@@ -87,10 +87,10 @@ const attributeLine = ({
 };
 
 // The engine pads its error with blank lines and repeats the address the block's header already shows.
-const applyErrorLines = (error: string) =>
+const applyErrorLines = (error: string, address: string) =>
   error
     .split("\n")
-    .filter((line) => line.trim() && !/^\s*with .+,\s*$/.test(line))
+    .filter((line) => line.trim() && line.trim() !== `with ${address},`)
     .join("\n");
 
 const APPLY_STATUS_DISPLAY: Record<
@@ -144,7 +144,9 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
               {result?.error ? (
                 <CodeBlock label={change.provider} copyValue={`${result.error}\n\n${attributes}`}>
                   <pre data-slot="code-block-content" className={styles.log}>
-                    <span className={styles.changeError}>{applyErrorLines(result.error)}</span>
+                    <span className={styles.changeError}>
+                      {applyErrorLines(result.error, change.address)}
+                    </span>
                     {reason && <span className={styles.muted}>{reason}</span>}
                     {attributes}
                   </pre>
