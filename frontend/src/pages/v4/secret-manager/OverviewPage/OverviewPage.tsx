@@ -162,6 +162,7 @@ import {
 } from "./secrets/external-import/external-import";
 import { ExternalImportOverlay } from "./secrets/external-import/external-import-overlay";
 import { addFlows, type ApplyFeedback, type FlowFeedback, type NewResource } from "./secrets/flows";
+import { CreateFolderInDialog } from "./secrets/flows/create-folder-in-dialog";
 import { childPath, environmentLabel } from "./secrets/flows/shared";
 import {
   type ImportSecretsRequest,
@@ -235,6 +236,7 @@ import {
 import styles from "./secrets/overview.module.css";
 
 type Of<K extends ResourceKind> = Extract<Resource, { kind: K }>;
+
 type Editable = Of<"secret" | "folder">;
 type SortField = "name" | "updatedAt" | "createdAt";
 type Sort = { field: SortField; direction: "asc" | "desc"; environment?: string };
@@ -413,6 +415,7 @@ const OverviewPageContent = () => {
   const [rowAction, setRowAction] = useState<RowAction>();
   const [importRequest, setImportRequest] = useState<ImportSecretsRequest>();
   const [copyInvocation, setCopyInvocation] = useState<CopySecretsInvocation>();
+  const [creatingIn, setCreatingIn] = useState<{ folder: Of<"folder">; environment: string }>();
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
@@ -561,6 +564,7 @@ const OverviewPageContent = () => {
   const wide = Boolean(
     importRequest ||
     copyInvocation ||
+    creatingIn ||
     moving ||
     flowOpen ||
     rowAction ||
@@ -2211,6 +2215,29 @@ const OverviewPageContent = () => {
       setDeleting(secrets);
       setDeleteMode(mode);
     },
+    onAddValue: (environment, key, value, onFieldError) =>
+      insert(
+        [
+          {
+            kind: "secret",
+            project,
+            environment,
+            path,
+            name: key,
+            value: { status: "present", value },
+            version: 1,
+            comment: "",
+            tags: [],
+            metadata: []
+          }
+        ],
+        {
+          title: `Created ${key} in ${
+            projectEnvironments.find((option) => option.value === environment)?.label ?? environment
+          }`
+        },
+        onFieldError
+      ),
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2318,6 +2345,10 @@ const OverviewPageContent = () => {
     },
     importedFrom
   });
+  const onCreateFolderIn = useCallback(
+    (folder: Of<"folder">, environment: string) => setCreatingIn({ folder, environment }),
+    []
+  );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
@@ -3365,6 +3396,7 @@ const OverviewPageContent = () => {
                                     secretPath={childPath(path, first.name)}
                                     onEdit={setEditingFolder}
                                     onDelete={setDeletingFolder}
+                                    onCreateIn={onCreateFolderIn}
                                   />
                                 );
                               if (first.kind === "secret")
@@ -3688,6 +3720,23 @@ const OverviewPageContent = () => {
                     setEnvironmentIds([...new Set([...environmentIds, ...targets])]);
                   }}
                 />
+                {creatingIn && (
+                  <CreateFolderInDialog
+                    folder={creatingIn.folder}
+                    environment={
+                      projectEnvironments.find(
+                        (option) => option.value === creatingIn.environment
+                      ) ?? { value: creatingIn.environment, label: creatingIn.environment }
+                    }
+                    environments={projectEnvironments}
+                    resources={resources}
+                    scopeState={breadth.state}
+                    onClose={() => setCreatingIn(undefined)}
+                    onCreate={insert}
+                    onApply={setResources}
+                    onError={(title, description) => toast({ title, description, tone: "bad" })}
+                  />
+                )}
                 <CopySecretsSheet
                   {...host}
                   invocation={copyInvocation}
