@@ -20,6 +20,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -141,27 +142,32 @@ const useAppliedMetadataFilter = (filters: FilterBarFilter[]) => {
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
 const TABLE = "agentVaultSessionsTable";
 
-const identityMedia = (session: TAgentVaultSession) => {
-  const app = appOf(session);
-  if (app) return <McpAppMedia app={app} />;
-  return (
-    <Icon name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"} />
-  );
-};
-
 const identityName = (session: TAgentVaultSession) => {
   const app = appOf(session);
-  if (app) return <span title={mcpAppLabel(app)}>{app.name}</span>;
+  if (app) {
+    return (
+      <NameLine
+        title={mcpAppLabel(app)}
+        media={<McpAppMedia app={app} />}
+        badges={isSelfReportedMcpApp(app) ? <SelfReportedBadge /> : undefined}
+      >
+        {app.name}
+      </NameLine>
+    );
+  }
   return (
-    <Tooltip content={describeActor(session.actor)}>
-      <span>{displayName(session.actor)}</span>
-    </Tooltip>
+    <NameLine
+      media={
+        <Icon
+          name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"}
+        />
+      }
+    >
+      <Tooltip content={describeActor(session.actor)}>
+        <span>{displayName(session.actor)}</span>
+      </Tooltip>
+    </NameLine>
   );
-};
-
-const identityBadges = (session: TAgentVaultSession) => {
-  const app = appOf(session);
-  return app && isSelfReportedMcpApp(app) ? <SelfReportedBadge /> : null;
 };
 
 // An app acts for the user who signed it in, so it leads and the user is who it acts for.
@@ -545,9 +551,7 @@ const sessionColumns = ({
       const app = appOf(row);
       return app ? mcpAppLabel(app) : displayName(row.actor);
     },
-    media: identityMedia,
     render: identityName,
-    badges: identityBadges,
     secondary: identityBehalf
   },
   {
