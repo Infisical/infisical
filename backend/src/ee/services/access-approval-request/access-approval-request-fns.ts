@@ -148,6 +148,10 @@ const parseAccessApprovalRequestPermissions = (permissions: TUnpackedAccessAppro
 
 // Read path only. Creation already verified the stored rules and
 // that they all share one environment and path, so the first packed rule's conditions are the request's.
+// The actions a request asks for, such as read or edit.
+export const readRequestedActions = (permissions: unknown): string[] =>
+  Array.isArray(permissions) ? (permissions as unknown[][]).map((permission) => String(permission[0])) : [];
+
 export const readRequestedScope = (permissions: unknown): { envSlug: string; secretPath: string } | null => {
   if (!Array.isArray(permissions)) return null;
   const [firstRule] = permissions as unknown[];

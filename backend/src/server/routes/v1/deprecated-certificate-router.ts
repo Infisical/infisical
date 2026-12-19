@@ -253,7 +253,8 @@ export const registerDeprecatedCertRouter = async (server: FastifyZodProvider) =
       const { certificate, certificateChain, issuingCaCertificate, privateKey, serialNumber, ca } =
         await server.services.internalCertificateAuthority.issueCertFromCa({
           actor: req.actor,
-          ...req.body
+          ...req.body,
+          enforceCertificateQuota: true
         });
 
       await server.services.auditLog.createAuditLog({
@@ -426,7 +427,8 @@ export const registerDeprecatedCertRouter = async (server: FastifyZodProvider) =
         await server.services.internalCertificateAuthority.signCertFromCa({
           isInternal: false,
           actor: req.actor,
-          ...req.body
+          ...req.body,
+          enforceCertificateQuota: true
         });
 
       await server.services.auditLog.createAuditLog({

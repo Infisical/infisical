@@ -320,6 +320,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             transport: update.transport,
             host: update.host,
             port: update.port,
+            nativePort: update.nativePort,
             database: update.database,
             tlsEnabled: update.tlsEnabled,
             tlsVerify: update.tlsVerify,

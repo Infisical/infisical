@@ -4,7 +4,6 @@ import { toast } from "@infisical/cipher/ui/sonner";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { jwtDecode } from "jwt-decode";
 
-import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { isInfisicalCloud } from "@app/helpers/platform";
@@ -33,7 +32,7 @@ const decodeEmail = (token: string) => {
 export const SignUpSsoPage = () => {
   const navigate = useNavigate();
   const preview = useAuthPreview();
-  const { token, callback_port: callbackPort } = useSearch({ from: "/v4/_v4-auth/signup/sso" });
+  const { token, callback_port: callbackPort } = useSearch({ from: "/_v4-auth/signup/sso" });
   const email = preview ? "ada@acme.dev" : decodeEmail(token);
   const [code, setCode] = useState("");
   const [resendDelayEnd, setResendDelayEnd] = useState(
@@ -97,8 +96,6 @@ export const SignUpSsoPage = () => {
       window.dataLayer = window.dataLayer || [];
       window.dataLayer.push({ event: "signup_completed" });
     }
-    captureSignupCompleted("sso");
-
     navigate({ to: v4Path("/organizations/onboarding"), search: { callback_port: callbackPort } });
   };
 

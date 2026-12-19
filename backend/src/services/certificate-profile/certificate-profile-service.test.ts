@@ -322,7 +322,8 @@ describe("CertificateProfileService", () => {
       kmsDataKeyService: mockKmsService,
       kmsKeyService: mockKmsService,
       resourceMetadataDAL: mockResourceMetadataDAL,
-      pkiApplicationProfileDAL: mockPkiApplicationProfileDAL
+      pkiApplicationProfileDAL: mockPkiApplicationProfileDAL,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 

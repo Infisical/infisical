@@ -33,7 +33,6 @@ import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
 import { V4_DEMO_ORG_ID } from "../mode";
-import { useResolveV4Href } from "../resolveV4Href";
 import { usePendingApprovals } from "../secret-manager/pending-approvals";
 import { useAgentVaultNav } from "./agent-vault-nav";
 import { type ShellBannerContext, type ShellBannerScope, PageFrame, ShellBanners } from "./banners";
@@ -55,6 +54,7 @@ import {
 import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
+import { useProductUpgradeGate } from "./product-gate";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -203,7 +203,6 @@ export const V4Shell = ({
   const { orgId = session.organization.id } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const inbox = useNotificationInbox(orgId);
   const [switchingTo, setSwitchingTo] = useState<string>();
@@ -264,7 +263,7 @@ export const V4Shell = ({
     (shown, itemId) => withoutNavItem(shown, itemId),
     located
   );
-  const go = (href: string) => navigate({ href: resolve(href) });
+  const go = (href: string) => navigate({ href });
   const subOrgSwitcher = useSubOrgSwitcher({
     orgId,
     go,
@@ -286,6 +285,7 @@ export const V4Shell = ({
   );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blockedProducts = useBlockedProducts(orgId);
+  const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
   const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
@@ -302,7 +302,7 @@ export const V4Shell = ({
     isSubOrganization: session.organization.isSubOrganization,
     blocked,
     nested: nav?.levels,
-    linkTo: (path, search) => ({ to: resolve(`${base}${path}`), search }) as LinkOptions,
+    linkTo: (path, search) => ({ to: `${base}${path}`, search }) as LinkOptions,
     projectCounts: { approvals: approvals.total },
     projectBadges: agentVaultNav.badges,
     productCounts: { requests: pendingCertRequests, "approval-requests": pendingPamRequests }
@@ -315,7 +315,7 @@ export const V4Shell = ({
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
     media: <Icon name="building" {...hueScope(ORG_HUE)} />,
-    href: resolve(`${base}/projects`),
+    href: `${base}/projects`,
     badges: session.organization.isSubOrganization ? (
       <Badge tone="soft" size="sm" collapse>
         Sub
@@ -358,7 +358,7 @@ export const V4Shell = ({
         <PreviewBadge type={product.type} />
       ) : undefined,
     media: <Icon name={product.icon} />,
-    href: resolve(`${base}${productHome(product)}`),
+    href: `${base}${productHome(product)}`,
     switcher: {
       label: "Switch product",
       options: products
@@ -378,7 +378,7 @@ export const V4Shell = ({
       ? {
           label: nameLabel(projectName, "project"),
           media: <Icon name={product.folder} />,
-          href: resolve(`${base}${projectHome(product.type, at.projectId)}`),
+          href: `${base}${projectHome(product.type, at.projectId)}`,
           switcher: {
             label: "Switch project",
             options: session.projects
@@ -403,7 +403,7 @@ export const V4Shell = ({
           ? [
               {
                 label: stackName ?? "Stack",
-                href: resolve(`${base}${at.sections[0].items[0].path}`)
+                href: `${base}${at.sections[0].items[0].path}`
               }
             ]
           : []),
@@ -412,9 +412,7 @@ export const V4Shell = ({
               {
                 label: at.group.label,
                 // A group can open a view of its page, such as All resources, that only its search selects.
-                href: resolve(
-                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
-                )
+                href: `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
               }
             ]
           : []),
@@ -503,6 +501,7 @@ export const V4Shell = ({
       </AppShell>
       <PageFrame scope={banners} />
       {subOrgSwitcher.dialog}
+      {productUpgradeGate}
     </div>
   );
 };

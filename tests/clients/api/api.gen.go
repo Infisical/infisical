@@ -371,6 +371,7 @@ const (
 
 // Defines values for CreateAlertJSONBodyChannelsRecipientsPrincipalType.
 const (
+	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeApprovers      CreateAlertJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeEmail          CreateAlertJSONBodyChannelsRecipientsPrincipalType = "email"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeGroup          CreateAlertJSONBodyChannelsRecipientsPrincipalType = "group"
 	CreateAlertJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  CreateAlertJSONBodyChannelsRecipientsPrincipalType = "project-admins"
@@ -398,6 +399,7 @@ const (
 
 // Defines values for TestAlertChannelJSONBodyRecipientsPrincipalType.
 const (
+	TestAlertChannelJSONBodyRecipientsPrincipalTypeApprovers      TestAlertChannelJSONBodyRecipientsPrincipalType = "approvers"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeEmail          TestAlertChannelJSONBodyRecipientsPrincipalType = "email"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeGroup          TestAlertChannelJSONBodyRecipientsPrincipalType = "group"
 	TestAlertChannelJSONBodyRecipientsPrincipalTypeProjectAdmins  TestAlertChannelJSONBodyRecipientsPrincipalType = "project-admins"
@@ -425,6 +427,7 @@ const (
 
 // Defines values for UpdateAlertJSONBodyChannelsRecipientsPrincipalType.
 const (
+	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeApprovers      UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeEmail          UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "email"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeGroup          UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "group"
 	UpdateAlertJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  UpdateAlertJSONBodyChannelsRecipientsPrincipalType = "project-admins"
@@ -19588,6 +19591,7 @@ const (
 
 // Defines values for CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType.
 const (
+	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeApprovers      CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "approvers"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeEmail          CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "email"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeGroup          CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "group"
 	CreateSecretReminderJSONBodyChannelsRecipientsPrincipalTypeProjectAdmins  CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType = "project-admins"

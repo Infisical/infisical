@@ -198,6 +198,11 @@ import { proxiedServiceCredentialDALFactory } from "@app/ee/services/proxied-ser
 import { proxiedServiceDALFactory } from "@app/ee/services/proxied-service/proxied-service-dal";
 import { proxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
 import { scimUserChangeServiceFactory } from "@app/ee/services/scim/scim-user-change-service";
+import { secretApprovalPolicyAlertDALFactory } from "@app/ee/services/secret-approval-policy-alerts/secret-approval-policy-alert-dal";
+import {
+  secretAccessPolicyAlertProviderFactory,
+  secretChangePolicyAlertProviderFactory
+} from "@app/ee/services/secret-approval-policy-alerts/secret-approval-policy-alert-provider";
 import { secretChangePolicyDALFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-dal";
 import { secretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { secretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
@@ -888,6 +893,13 @@ export const registerRoutes = async (
       folderDAL
     })
   );
+  const secretApprovalPolicyAlertDeps = {
+    secretsPermissionService,
+    secretApprovalPolicyAlertDAL: secretApprovalPolicyAlertDALFactory(db),
+    folderDAL
+  };
+  alerting.registerProvider(secretAccessPolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
+  alerting.registerProvider(secretChangePolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
   alerting.registerProvider(
     certManagerApplicationAlertProviderFactory({
       applicationPermissionService,
@@ -1473,7 +1485,8 @@ export const registerRoutes = async (
     pkiResourcePermissionService,
     pkiResourceAccessService,
     certificatePolicyDAL,
-    projectDAL
+    projectDAL,
+    licenseService
   });
 
   const pkiApplicationService = pkiApplicationServiceFactory({
@@ -1486,7 +1499,8 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     approvalRequestDAL,
     pkiSyncDAL,
-    alertLifecycleService
+    alertLifecycleService,
+    licenseService
   });
 
   const pkiApplicationMembershipService = pkiApplicationMembershipServiceFactory({
@@ -1500,7 +1514,8 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    approvalPolicyDAL
+    approvalPolicyDAL,
+    licenseService
   });
 
   const signerMembershipService = signerMembershipServiceFactory({
@@ -1938,7 +1953,8 @@ export const registerRoutes = async (
     secretImportDAL,
     folderDAL,
     licenseService,
-    autoApprovalService
+    autoApprovalService,
+    alertLifecycleService
   });
 
   const pamAccountTemplateService = pamAccountTemplateServiceFactory({
@@ -2265,7 +2281,6 @@ export const registerRoutes = async (
     userDAL,
     machineIdentityService: domains.machineIdentities.identityService,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
-    smtpService,
     inAppNotificationService,
     queueService,
     telemetryService
@@ -2692,12 +2707,12 @@ export const registerRoutes = async (
     secretAccessApprovalRequestDAL,
     approvalPolicyDAL,
     delegatedApprovalService,
-    smtpService,
     inAppNotificationService,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     queueService,
     secretAccessApprovalGlobalResource,
-    licenseService
+    licenseService,
+    eventEmitter
   });
 
   const delegatedApprovalDecisionMaps = delegatedApprovalDecisionMapsFactory({
@@ -2735,7 +2750,8 @@ export const registerRoutes = async (
     approvalRequestStepEligibleApproversDAL,
     approvalRequestGrantsDAL,
     additionalPrivilegeDAL,
-    delegatedApprovalService
+    delegatedApprovalService,
+    alertLifecycleService
   });
 
   const objectStorageService = objectStorageServiceFactory({
@@ -2830,7 +2846,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     resourceMetadataDAL,
-    pkiApplicationProfileDAL
+    pkiApplicationProfileDAL,
+    licenseService
   });
 
   const honeyTokenConfigService = honeyTokenConfigServiceFactory({
@@ -3224,7 +3241,8 @@ export const registerRoutes = async (
     usageMeteringService,
     caKeySourceService,
     keyStore,
-    auditLogService
+    auditLogService,
+    certManagerService
   });
 
   const certificateAuthorityCrossSignedCertService = certificateAuthorityCrossSignedCertServiceFactory({
@@ -3422,7 +3440,8 @@ export const registerRoutes = async (
     projectDAL,
     orgDAL,
     kmsDataKeyService,
-    kmsKeyService
+    kmsKeyService,
+    licenseService
   });
 
   const pkiSubscriberQueue = pkiSubscriberQueueServiceFactory({
@@ -3606,6 +3625,7 @@ export const registerRoutes = async (
     apiEnrollmentConfigDAL,
     telemetryService,
     keyStore,
+    licenseService,
     gatewayConnectionService,
     gatewayRoutingService,
     gatewayReadService

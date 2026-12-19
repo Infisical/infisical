@@ -19,7 +19,7 @@ const AgentVaultGeneral = () => <ProjectGeneralSettings dangerNeedsDeletePermiss
 
 export const AgentVaultSettingsPage = () => {
   const { selectedTab } = useSearch({
-    from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/settings"
+    from: "/organizations/$orgId/projects/agent-vault/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
   const { permission } = useProjectPermission(projectId);

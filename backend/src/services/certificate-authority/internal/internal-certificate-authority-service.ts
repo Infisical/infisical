@@ -7,6 +7,7 @@ import { Knex } from "knex";
 import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType, ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
+  TCertManagerService,
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
@@ -65,11 +66,13 @@ import {
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
 import { assertCaKeyCanSignWithAlgorithm } from "../../certificate-common/certificate-issuance-utils";
+import { recordNewCertificateQuotaKey } from "../../certificate-common/certificate-quota-fns";
 import {
   assertCaCanIssueKeyAlgorithm,
   assertCompositeAlgorithmAvailable,
   assertKeyIssuable,
   assertSignatureOnlyKeyUsages,
+  validateCertificateRequestLicense,
   validatePqcLicense
 } from "../../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../../certificate-common/pki-org-scope-fns";
@@ -216,8 +219,9 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
     TCaKeySourceServiceFactory,
     "createKey" | "buildSigner" | "describeKey" | "prepareKeyReleases"
   >;
-  keyStore: Pick<TKeyStoreFactory, "acquireLock">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "deleteItem">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  certManagerService: TCertManagerService;
 };
 
 export type TInternalCertificateAuthorityServiceFactory = ReturnType<typeof internalCertificateAuthorityServiceFactory>;
@@ -261,7 +265,8 @@ export const internalCertificateAuthorityServiceFactory = ({
   caSigningConfigDAL,
   caKeySourceService,
   keyStore,
-  auditLogService
+  auditLogService,
+  certManagerService
 }: TInternalCertificateAuthorityServiceFactoryDep) => {
   const $assertCaAccess = ({
     actor,
@@ -2028,7 +2033,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     locality,
     ou,
     domainComponents,
-    onPersisted
+    onPersisted,
+    enforceCertificateQuota
   }: TIssueCertFromCaDTO): Promise<TIssueCertFromCaResponse> => {
     let ca: TCertificateAuthorityWithAssociatedCa | undefined;
     let certificateTemplate: TCertificateTemplates | undefined;
@@ -2175,6 +2181,31 @@ export const internalCertificateAuthorityServiceFactory = ({
       keyUsages: selectedKeyUsages
     });
 
+    const leafDn = createDistinguishedName({
+      commonName,
+      organization,
+      ou,
+      country,
+      province: state,
+      locality,
+      domainComponents
+    });
+
+    const quotaUsage = enforceCertificateQuota
+      ? await validateCertificateRequestLicense({
+          request: {
+            keyAlgorithm: effectiveKeyAlgorithm,
+            signatureAlgorithm,
+            commonName: extractDnParts(leafDn).commonName || commonName
+          },
+          altNames,
+          projectId: ca.projectId,
+          projectDAL,
+          licenseService,
+          quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+        })
+      : undefined;
+
     const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
     const leafCryptoEngine = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;
     const leafKeys = await leafCryptoEngine.subtle.generateKey(keyGenAlg as RsaHashedKeyGenParams, true, [
@@ -2191,16 +2222,6 @@ export const internalCertificateAuthorityServiceFactory = ({
       isPqcAlgorithm(ca.internalCa.keyAlgorithm) || !signatureAlgorithm
         ? keyAlgorithmToAlgCfg(ca.internalCa.keyAlgorithm as CertKeyAlgorithm)
         : signatureAlgorithmToAlgCfg(signatureAlgorithm, ca.internalCa.keyAlgorithm as CertKeyAlgorithm);
-
-    const leafDn = createDistinguishedName({
-      commonName,
-      organization,
-      ou,
-      country,
-      province: state,
-      locality,
-      domainComponents
-    });
 
     // eslint-disable-next-line no-bitwise
     const csrKeyUsageFlags = isPqcAlgorithm(effectiveKeyAlgorithm)
@@ -2428,6 +2449,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     };
 
     const cert = await certificateDAL.transaction(executeIssueCertOperations);
+
+    if (quotaUsage?.isNewQuotaKey) {
+      await recordNewCertificateQuotaKey(quotaUsage.orgId, { keyStore }, quotaUsage.isWildcard);
+    }
 
     usageMeteringService.emit(projectOrgId, Meter.ActiveCerts);
     usageMeteringService.emit(projectOrgId, Meter.WildcardCerts);
@@ -2815,6 +2840,26 @@ export const internalCertificateAuthorityServiceFactory = ({
       );
     }
 
+    const storedAltNames = altNameEntries?.length
+      ? altNameEntries.map(({ value }) => value).join(",")
+      : altNamesFromCsr || altNames;
+
+    const quotaUsage =
+      !dto.isInternal && dto.enforceCertificateQuota
+        ? await validateCertificateRequestLicense({
+            request: {
+              keyAlgorithm,
+              signatureAlgorithm,
+              commonName: extractDnParts(finalSubject).commonName || cn
+            },
+            altNames: storedAltNames,
+            projectId: ca.projectId,
+            projectDAL,
+            licenseService,
+            quotaDeps: { projectDAL, licenseService, certManagerService, keyStore }
+          })
+        : undefined;
+
     const serialNumber = createSerialNumber();
     const leafCert = await signer.createCertificate({
       serialNumber,
@@ -2860,9 +2905,7 @@ export const internalCertificateAuthorityServiceFactory = ({
           status: CertStatus.ACTIVE,
           friendlyName: friendlyName || csrObj.subject,
           commonName: cn,
-          altNames: altNameEntries?.length
-            ? altNameEntries.map(({ value }) => value).join(",")
-            : altNamesFromCsr || altNames,
+          altNames: storedAltNames,
           serialNumber,
           notBefore: notBeforeDate,
           notAfter: notAfterDate,
@@ -2910,6 +2953,10 @@ export const internalCertificateAuthorityServiceFactory = ({
     };
 
     const cert = await certificateDAL.transaction(persist);
+
+    if (quotaUsage?.isNewQuotaKey) {
+      await recordNewCertificateQuotaKey(quotaUsage.orgId, { keyStore }, quotaUsage.isWildcard);
+    }
 
     usageMeteringService.emit(projectOrgId, Meter.ActiveCerts);
     usageMeteringService.emit(projectOrgId, Meter.WildcardCerts);

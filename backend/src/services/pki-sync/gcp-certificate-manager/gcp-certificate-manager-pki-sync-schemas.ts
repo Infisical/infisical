@@ -11,6 +11,7 @@ import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   BasePkiSyncOptionsSchema,
   buildDestinationCertificateNameSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -187,7 +188,7 @@ export const CreateGcpCertificateManagerPkiSyncSchema = z
     connectionId: z.string().uuid(),
     projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
     applicationId: z.string().uuid().optional(),
-    certificateIds: z.array(z.string().uuid()).optional(),
+    certificateIds: PkiSyncCertificateIdsSchema.optional(),
     filters: PkiSyncFiltersField
   })
   .superRefine((value, ctx) => {

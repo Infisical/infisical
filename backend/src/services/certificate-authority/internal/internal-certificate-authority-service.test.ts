@@ -6,11 +6,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vite
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { BadRequestError } from "@app/lib/errors";
+import { buildCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-key";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { CaStatus, InternalCaType } from "../certificate-authority-enums";
 import { deleteCaAndReleaseExternalKey, rebuildCaCrlAfterChange } from "../certificate-authority-fns";
@@ -20,6 +23,11 @@ vi.mock("../certificate-authority-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../certificate-authority-fns")>()),
   rebuildCaCrlAfterChange: vi.fn(async () => ({ isRegenerated: true })),
   deleteCaAndReleaseExternalKey: vi.fn(async () => ({}))
+}));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({})
 }));
 
 vi.mock("@app/lib/logger", () => ({
@@ -271,6 +279,71 @@ describe("internal CA delete protection updates", () => {
       expect.anything()
     );
   });
+});
+
+describe("deprecated CA routes certificate quota", () => {
+  const signing = { name: "ECDSA", hash: "SHA-256" };
+  const allowAll = { getProjectPermission: async () => ({ assert: () => undefined, can: () => true }) };
+  const ca = {
+    id: CA_ID,
+    projectId: PROJECT_ID,
+    status: "active",
+    enableDirectIssuance: true,
+    internalCa: { id: "i-1", activeCaCertId: "cc-1", notAfter: null, keyAlgorithm: "ECDSA_P256" }
+  };
+
+  test.each([
+    ["issueCertFromCa", "a.example.test", "b.example.test", "b.example.test"],
+    ["issueCertFromCa", "a.example.test", "Alpha\tBeta", "Alpha\tBeta"],
+    ["issueCertFromCa", "a.example.test", "Alpha\t\tBeta", "Alpha\t\tBeta"],
+    ["signCertFromCa", "a.example.test", "b.example.test", "a.example.test"],
+    ["signCertFromCa", "Alpha\tBeta", "b.example.test", "Alpha\tBeta"]
+  ] as const)(
+    "%s refuses a Free org at its certificate limit, keyed on the commonName it signs and stores (CSR %j, body %j)",
+    async (method, csrCommonName, bodyCommonName, signedCommonName) => {
+      const storedKey = buildCertificateQuotaKey({ commonName: signedCommonName, altNames: null });
+      const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const caCert = await x509.X509CertificateGenerator.createSelfSigned({
+        name: "CN=ca",
+        notAfter: new Date(Date.now() + 86400000 * 3650),
+        signingAlgorithm: signing,
+        keys
+      });
+      const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+        name: [{ CN: [{ utf8String: csrCommonName }] }, { O: [{ utf8String: "Acme" }] }] as never,
+        signingAlgorithm: signing,
+        keys
+      });
+      const service = internalCertificateAuthorityServiceFactory({
+        certificateAuthorityDAL: { findByIdWithAssociatedCa: async () => ca },
+        certificateAuthorityCertDAL: { findById: async () => ({ encryptedCertificate: Buffer.from("x") }) },
+        certificateAuthoritySecretDAL: { findOne: async () => ({ keySource: CertKeySource.AwsKms }) },
+        certificateAuthorityCrlDAL: { findOne: async () => ({ id: "crl-1" }) },
+        caKeySourceService: { buildSigner: async () => ({}) },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: async () => "kms" },
+        kmsKeyService: { decryptWithKmsKey: async () => async () => Buffer.from(caCert.rawData) },
+        projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) },
+        projectPermissionService: allowAll,
+        licenseService: new FakeLicenseService().setPlan("org-1", { maxCertificates: 5 }),
+        certManagerService: {
+          countActiveCertificateQuota: async () => ({ total: 5, wildcard: 0 }),
+          getCertificateQuotaKeyStatus: async (_orgId: string | undefined, quotaKey: string) => ({
+            isActive: quotaKey !== storedKey,
+            hasWildcard: false
+          }),
+          resolveRootOrgId: async () => "org-1"
+        },
+        keyStore: { getItem: async () => null, setItemWithExpiry: vi.fn(), deleteItem: vi.fn() }
+      } as never);
+      const actor = { principal: { type: ActorType.USER, id: "user-1" }, org: { id: "org-1", rootOrgId: "org-1" } };
+      const dto = { caId: CA_ID, actor, commonName: bodyCommonName, enforceCertificateQuota: true };
+      const csrField = method === "signCertFromCa" && { csr: csr.toString("pem") };
+      await expect(service[method]({ ...dto, ...csrField } as never)).rejects.toThrow("plan limit reached");
+    }
+  );
 });
 
 describe("composite key algorithm guards", () => {

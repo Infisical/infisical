@@ -64,9 +64,14 @@ const CertificateProfileDefaultsSchema = z
       .nativeEnum(CertSignatureAlgorithm)
       .optional()
       .describe(CERTIFICATES.ATTRIBUTES.signatureAlgorithm),
-    keyUsages: z.array(z.nativeEnum(CertKeyUsageType)).optional().describe(CERTIFICATE_PROFILES.defaultKeyUsages),
+    keyUsages: z
+      .array(z.nativeEnum(CertKeyUsageType))
+      .max(100)
+      .optional()
+      .describe(CERTIFICATE_PROFILES.defaultKeyUsages),
     extendedKeyUsages: z
       .array(z.nativeEnum(CertExtendedKeyUsageType))
+      .max(100)
       .optional()
       .describe(CERTIFICATE_PROFILES.defaultExtendedKeyUsages),
     basicConstraints: z
@@ -87,6 +92,7 @@ const CertificateProfileDefaultsSchema = z
           value: SubjectAltNameDefaultSchema.shape.value.superRefine(refineRequestReference)
         })
       )
+      .max(100)
       .optional()
       .describe(CERTIFICATE_PROFILES.DEFAULT_SUBJECT_ALT_NAMES),
     domainComponents: domainComponentsSchema.optional().describe(CERTIFICATES.ATTRIBUTES.domainComponents),

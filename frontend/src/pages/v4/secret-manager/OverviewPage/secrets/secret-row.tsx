@@ -90,7 +90,10 @@ import {
   useUnsavedEditsState
 } from "./batch/unsaved-edits";
 import { environmentLabel } from "./flows/shared";
-import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
+import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
+import { eligibleTargets, keyTargets } from "./key-scope/targets";
+import { useKeyEntries } from "./key-scope/use-key-entries";
+import { annotationChange, type FlowSession, useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -114,7 +117,7 @@ import { EditSecretSheet } from "./row-actions/edit-secret-sheet";
 import { ReferencesDialog, useDependents } from "./row-actions/references-dialog";
 import { RenameSecretDialog } from "./row-actions/rename-secret-dialog";
 import { ShareSecretSheet } from "./row-actions/share-secret-sheet";
-import type { SecretUpdate } from "./row-actions/types";
+import type { SecretUpdate, TargetOutcome, TargetUpdate } from "./row-actions/types";
 import { VersionHistorySheet } from "./row-actions/version-history-sheet";
 import { hasReference, ReferenceEditor, ReferenceText, ResolvedValue } from "./secret-references";
 
@@ -128,14 +131,16 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
-  onDeleteTargets: (secrets: Secret[]) => void;
+  onDeleteTargets: (secrets: Secret[], mode?: "key") => void;
   onUpdate: SecretUpdate;
+  onUpdateTargets: (updates: TargetUpdate[]) => Promise<TargetOutcome[]>;
   onCopySecret: (secret: Secret) => void;
   copySecretBlock?: string;
   onNavigate: (environment: string, path: string, key: string) => void;
   onRefresh: () => void;
   importedFrom: (environment: string, key: string) => string | undefined;
   tagOptions: string[];
+  tagFiltered: boolean;
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
@@ -822,6 +827,11 @@ function SecretActionsRow({
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
+  const editSession = useRef<FlowSession>(undefined);
+  useEffect(() => {
+    const session = editSession;
+    return () => session.current?.cancel();
+  }, []);
   const annotationSession = useRef<{
     type: AnnotationKind;
     entryPoint: "name-cell-icon" | "annotate-menu";
@@ -1000,7 +1010,15 @@ function SecretActionsRow({
         label: "Edit value",
         icon: EditIcon,
         disabledReason: editBlock,
-        onSelect: () => withValue(() => setOpen("edit"))
+        onSelect: () =>
+          withValue(() => {
+            editSession.current ??= overviewAnalytics.open({
+              action: "update",
+              resourceType: "secret",
+              source: "row"
+            });
+            setOpen("edit");
+          })
       }
     ],
     menu: (
@@ -1228,10 +1246,15 @@ function SecretActionsRow({
               tagOptions={handlers.tagOptions}
               title={ctx.single ? undefined : "Edit value"}
               saveLabel={ctx.single ? undefined : "Save"}
-              onClose={() => setOpen(undefined)}
+              onClose={() => {
+                editSession.current?.cancel();
+                editSession.current = undefined;
+                setOpen(undefined);
+              }}
               canCreateTags={canCreateTags}
-              onSave={(patch) =>
-                handlers
+              onSave={(patch) => {
+                editSession.current = undefined;
+                return handlers
                   .onUpdate(
                     secret,
                     patch,
@@ -1242,8 +1265,8 @@ function SecretActionsRow({
                   .then((ok) => {
                     if (ok) setOpen(undefined);
                     return ok;
-                  })
-              }
+                  });
+              }}
             />
           )}
           {open === "reminder" && (
@@ -1840,6 +1863,58 @@ function SingleSecretRowView({
   );
 }
 
+function KeyAnnotate({
+  kind,
+  entries,
+  ctx,
+  handlers,
+  onClose
+}: {
+  kind: KeyAnnotation;
+  entries: Secret[];
+  ctx: RowContext;
+  handlers: SecretRowHandlers;
+  onClose: () => void;
+}) {
+  const first = entries[0];
+  const scoped = useKeyEntries({
+    entries,
+    environments: ctx.columns.map((environment) => environment.value),
+    complete: !handlers.tagFiltered
+  });
+  const [opened, setOpened] = useState(false);
+  if (!opened && (scoped.entries || scoped.failed)) setOpened(true);
+  if (!opened && !scoped.entries && !scoped.failed) return null;
+  return (
+    <KeyAnnotateDialog
+      kind={kind}
+      lookup={scoped}
+      name={first.name}
+      projectId={first.project}
+      path={first.path}
+      targets={keyTargets({
+        entries: scoped.entries ?? [],
+        environments: ctx.columns,
+        action: kind,
+        ctx,
+        importedFrom: (environment) => handlers.importedFrom(environment, first.name)
+      })}
+      tagOptions={handlers.tagOptions}
+      canCreateTags={
+        !ctx.blockFor?.(
+          ProjectPermissionSub.Tags,
+          ProjectPermissionActions.Create,
+          { environment: first.environment, secretPath: first.path },
+          "create tags"
+        )
+      }
+      labelOf={environmentLabel}
+      onUpdateTargets={handlers.onUpdateTargets}
+      onClose={onClose}
+    />
+  );
+}
+
 function SecretRowView({
   rowKey,
   entries,
@@ -1864,6 +1939,7 @@ function SecretRowView({
   const overlayFor = (environment: string) => (next: Overlay | undefined, origin?: HTMLElement) =>
     setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
+  const [annotating, setAnnotating] = useState<KeyAnnotation>();
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const first = entries[0];
   const { name } = first;
@@ -1905,6 +1981,18 @@ function SecretRowView({
   else if (!renameBlock && entries.some((entry) => entry.override !== undefined))
     renameBlock = "Remove personal overrides first";
   else if (!renameBlock && unsaved?.committing) renameBlock = "Wait for Save to finish";
+  const visibleDeleteTargets = keyTargets({
+    entries,
+    environments: ctx.columns,
+    action: "delete",
+    ctx,
+    importedFrom: (environment) => handlers.importedFrom(environment, name)
+  });
+  const deleteKeyBlock =
+    handlers.tagFiltered || eligibleTargets(visibleDeleteTargets).length
+      ? ctx.writeBlock
+      : (visibleDeleteTargets.find((target) => target.secret)?.block ??
+        "No environment can delete this secret");
   const groupActions: RowActionProps = {
     label: name,
     menu: (
@@ -1929,6 +2017,36 @@ function SecretRowView({
         >
           <Icon name="pencil" />
           Edit secret name
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon icon={PencilLineIcon} />
+            Annotate
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem onSelect={() => setAnnotating("comment")}>
+              <Icon icon={MessageSquareIcon} />
+              {entries.some((entry) => entry.comment) ? "Edit comment" : "Add comment"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAnnotating("tags")}>
+              <Icon name="tag" />
+              {entries.some((entry) => entry.tags.length) ? "Edit tags" : "Add tags"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAnnotating("metadata")}>
+              <Icon icon={CodeXmlIcon} />
+              {entries.some((entry) => entry.metadata.length) ? "Edit metadata" : "Add metadata"}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          disabledReason={deleteKeyBlock}
+          onSelect={() => handlers.onDeleteTargets(entries, "key")}
+        >
+          <Icon name="trash" />
+          Delete secret
         </DropdownMenuItem>
       </>
     )
@@ -2176,6 +2294,15 @@ function SecretRowView({
           autoCapitalize={handlers.autoCapitalize}
           onRename={(next, onFieldError) => handlers.onRename(entries, next, onFieldError)}
           onClose={() => setRenaming(false)}
+        />
+      )}
+      {annotating && (
+        <KeyAnnotate
+          kind={annotating}
+          entries={entries}
+          ctx={ctx}
+          handlers={handlers}
+          onClose={() => setAnnotating(undefined)}
         />
       )}
     </>

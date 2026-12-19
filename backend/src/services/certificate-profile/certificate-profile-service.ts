@@ -1,7 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 
-import { ProjectType, ResourceType } from "@app/db/schemas";
+import { ProjectType, ResourceType, TableName } from "@app/db/schemas";
 import {
   ApplicationCertificatePermissionActions,
   ApplicationPermissionActions,
@@ -12,6 +12,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
@@ -39,9 +40,11 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import type { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
@@ -417,6 +420,7 @@ type TCertificateProfileServiceFactoryDep = {
     TPkiApplicationProfileDALFactory,
     "findOneByApplicationAndProfile" | "findByApplicationId" | "findAllByProfileId" | "primaryNode"
   >;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertificateProfileServiceFactory = ReturnType<typeof certificateProfileServiceFactory>;
@@ -480,7 +484,8 @@ export const certificateProfileServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   resourceMetadataDAL,
-  pkiApplicationProfileDAL
+  pkiApplicationProfileDAL,
+  licenseService
 }: TCertificateProfileServiceFactoryDep) => {
   const $assertProfileAccess = ({
     actor,
@@ -709,6 +714,16 @@ export const certificateProfileServiceFactory = ({
         message: `A certificate profile named '${data.slug}' already exists. Choose a different name.`
       });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: certificateProfileDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiCertificateProfilesPerOrg,
+      table: TableName.PkiCertificateProfile,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate profiles. Delete profiles you no longer use before creating another.`
+    });
 
     validateIssuerTypeConstraints(data.issuerType, enrollmentType, data.caId ?? null);
 

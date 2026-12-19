@@ -9,6 +9,7 @@ import {
   TPamDevicePosturePolicy
 } from "../pam-device-posture/pam-device-posture-schemas";
 import { PamAccountType } from "./pam-enums";
+import { hasPamGatewayNeverConnected, pamGatewayNeverConnectedMessage } from "./pam-gateway-fns";
 
 export enum PamPolicyType {
   RequiresApproval = "requires-approval",
@@ -580,6 +581,9 @@ export const assertGatewayEnforcesResultPolicies = async (
   const { filter } = resultPolicyGatewayOptions(account);
   if (!filter) return;
   const gateway = await gatewayReadService.findGatewayById({ gatewayId });
+  if (gateway && hasPamGatewayNeverConnected(gateway)) {
+    throw new BadRequestError({ message: pamGatewayNeverConnectedMessage(gateway.name) });
+  }
   if (!gateway || !filter(gateway)) {
     throw new BadRequestError({
       message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's ${resultPolicyNames(account)}`

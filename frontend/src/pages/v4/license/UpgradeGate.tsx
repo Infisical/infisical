@@ -52,7 +52,6 @@ import { useOrgId, useOrgPermission } from "../access/permissions";
 import { toast } from "../access/toast";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
-import { useResolveV4Href } from "../resolveV4Href";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
 import { productLabel } from "./product-hue";
 import { ProductIcon } from "./product-icon";
@@ -134,7 +133,6 @@ const ProductUpgradeGate = ({
   const hasTrackedView = useRef(false);
   const orgId = useOrgId();
   const mode = useV4Mode();
-  const resolve = useResolveV4Href();
   const billing = useV4Adapter("billing");
   const { data: currentOrg } = useV4Adapter("org").useOrganization(orgId);
   const { permission, isPending: isPermissionPending } = useOrgPermission();
@@ -299,7 +297,7 @@ const ProductUpgradeGate = ({
       upgradeProduct: intent.productKey,
       upgradeReturnPath: returnPath
     });
-    window.location.assign(resolve(orgHref(billingOrgId, `/billing?${search.toString()}`)));
+    window.location.assign(orgHref(billingOrgId, `/billing?${search.toString()}`));
   };
 
   const isResolvingAccess = !currentOrg || isPermissionPending;

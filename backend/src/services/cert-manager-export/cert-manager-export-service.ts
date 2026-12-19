@@ -1,11 +1,19 @@
 /* eslint-disable no-await-in-loop */
+import { Knex } from "knex";
+
 import { OrgMembershipRole, ProjectType, ResourceType, TableName } from "@app/db/schemas";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import {
+  countCertManagerRowsInOrgTree,
+  TCertManagerOrgCappedTable
+} from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { isExternalCaKeySource } from "@app/services/certificate-authority/ca-key-source/ca-key-source-fns";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -37,6 +45,7 @@ type TCertManagerExportServiceFactoryDep = {
   kmsKeyService: TKmsKeyService;
   orgPermissionService: TOrgPermissionService;
   pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertManagerExportServiceFactory = ReturnType<typeof certManagerExportServiceFactory>;
@@ -54,7 +63,8 @@ export const certManagerExportServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   orgPermissionService,
-  pkiResourceAccessService
+  pkiResourceAccessService,
+  licenseService
 }: TCertManagerExportServiceFactoryDep) => {
   const allocateUniqueName = (desired: string, taken: Set<string>): string => {
     if (!taken.has(desired)) return desired;
@@ -134,6 +144,25 @@ export const certManagerExportServiceFactory = ({
       const plainText = await sourceDecryptor({ cipherTextBlob });
       const { cipherTextBlob: encrypted } = await destinationEncryptor({ plainText });
       return encrypted;
+    };
+
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    const assertExportWithinLimit = async (
+      tx: Knex,
+      limit: ResourceLimit,
+      table: TCertManagerOrgCappedTable,
+      exported: number,
+      resourceName: string
+    ) => {
+      if (!exported || resourceLimits.max(limit) === null) return;
+      const used = (await countCertManagerRowsInOrgTree(tx, table, actor.org.id, sourceProjectId)) - exported;
+      resourceLimits.assertWithin({
+        limit,
+        used,
+        adding: exported,
+        describe: (max) =>
+          `Exporting these ${resourceName} would take your organization past the maximum of ${max}. Delete ${resourceName} you no longer use, then export again.`
+      });
     };
 
     return certificateAuthorityDAL.transaction(async (tx) => {
@@ -353,6 +382,13 @@ export const certManagerExportServiceFactory = ({
           tx
         );
       }
+      await assertExportWithinLimit(
+        tx,
+        ResourceLimit.PkiCertificatePoliciesPerOrg,
+        TableName.PkiCertificatePolicy,
+        sourcePolicies.length,
+        "certificate policies"
+      );
 
       const sourceProfiles = await certificateProfileDAL.find({ projectId: sourceProjectId }, { tx });
       const renamedCertificateProfiles: { originalSlug: string; newSlug: string }[] = [];
@@ -415,6 +451,13 @@ export const certManagerExportServiceFactory = ({
         }
         exportedCertificateProfiles += 1;
       }
+      await assertExportWithinLimit(
+        tx,
+        ResourceLimit.PkiCertificateProfilesPerOrg,
+        TableName.PkiCertificateProfile,
+        exportedCertificateProfiles,
+        "certificate profiles"
+      );
 
       return {
         sourceProjectId,
