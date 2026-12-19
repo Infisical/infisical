@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical/cipher/ui/card";
 import { DataTable } from "@infisical/cipher/ui/data-table";
+import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
-import { useNavigate } from "@tanstack/react-router";
 
 import {
   AgentVaultSessionScope,
@@ -13,6 +14,7 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 
 import { useV4Adapter } from "../../data/adapters";
+import { appOfRow } from "../AgentVaultConnectedAppsPage/connections";
 import { actorName } from "../AgentVaultSessionsPage/sessions";
 import {
   accessText,
@@ -25,6 +27,7 @@ import {
   useAppAccess
 } from "./agent-connections";
 import { activityLink, CountLink, connectionsLink } from "./cross-links";
+import { McpAppMedia } from "./mcp-app";
 
 // Prototype: what each demo member was granted. Admins can use everything, so they aren't listed.
 const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
@@ -47,7 +50,8 @@ const SHOWN_RUNS = 5;
 type TConnectionRow = {
   id: string;
   name: string;
-  through: "token" | "app";
+  media: ReactNode;
+  onBehalfOf?: string;
   access: string;
   lastUsedAt: string | null;
 };
@@ -65,7 +69,6 @@ export const IdentityAgentVaultSections = ({
   name: string;
   isAdmin: boolean;
 }) => {
-  const navigate = useNavigate();
   const tokens = useAccessTokens();
   const appAccess = useAppAccess();
   const agentVault = useV4Adapter("agentVault");
@@ -83,7 +86,8 @@ export const IdentityAgentVaultSections = ({
       .map((token) => ({
         id: token.id,
         name: token.name,
-        through: "token" as const,
+        media: <Media icon="key" size="sm" />,
+        onBehalfOf: token.onBehalfOf,
         access: accessText(token),
         lastUsedAt: token.lastUsedAt
       })),
@@ -92,7 +96,7 @@ export const IdentityAgentVaultSections = ({
       .map((session) => ({
         id: session.id,
         name: session.client?.name ?? "MCP app",
-        through: "app" as const,
+        media: <McpAppMedia app={appOfRow(session)} />,
         access: accessText(appAccessOf(appAccess, session.id, session.client?.name)),
         lastUsedAt: new Date(Date.now() - 4 * 60_000).toISOString()
       }))
@@ -145,12 +149,6 @@ export const IdentityAgentVaultSections = ({
               rows={connections}
               getRowId={(row) => row.id}
               rowLabel={(row) => row.name}
-              onRowActivate={(row) =>
-                navigate({
-                  ...connectionsLink(orgId, projectId, {}),
-                  search: { connectionId: row.id }
-                })
-              }
               columns={[
                 {
                   id: "agent",
@@ -159,20 +157,17 @@ export const IdentityAgentVaultSections = ({
                   grow: true,
                   minWidth: 180,
                   text: (row) => row.name,
-                  render: (row) => row.name
-                },
-                {
-                  id: "through",
-                  header: "Connected through",
-                  width: 170,
+                  media: (row) => row.media,
                   render: (row) => (
-                    <Badge
-                      tone={row.through === "token" ? "ok" : "info"}
-                      icon={row.through === "token" ? "key" : "globe"}
-                    >
-                      {row.through === "token" ? "Access token" : "MCP gateway"}
-                    </Badge>
-                  )
+                    <RowLink link={activityLink(orgId, projectId, row.id)}>{row.name}</RowLink>
+                  ),
+                  // On a bot's page its on-behalf-of tokens all share its name; the person tells them apart.
+                  badges: (row) =>
+                    row.onBehalfOf ? (
+                      <Badge tone="soft" size="sm" collapse>
+                        {`On behalf of ${row.onBehalfOf}`}
+                      </Badge>
+                    ) : null
                 },
                 { id: "access", header: "Can access", width: 180, render: (row) => row.access },
                 {
