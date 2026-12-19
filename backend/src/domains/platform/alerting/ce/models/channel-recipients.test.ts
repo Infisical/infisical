@@ -7,7 +7,7 @@ import { AlertPrincipalType } from "./enums";
 
 const projectId = randomUUID();
 
-const rules = { projectId, allowEmailAddresses: true, allowProjectAdmins: true };
+const rules = { projectId, allowEmailAddresses: true, allowProjectAdmins: true, allowApprovers: true };
 
 const recipient = (principalType: AlertPrincipalType, principalId: string = randomUUID()): TChannelRecipientRecord => ({
   principalType,
@@ -22,7 +22,8 @@ describe("ChannelRecipients.create", () => {
       recipient(AlertPrincipalType.Group),
       recipient(AlertPrincipalType.Email, "ops@example.com"),
       recipient(AlertPrincipalType.ProjectMembers, projectId),
-      recipient(AlertPrincipalType.ProjectAdmins, projectId)
+      recipient(AlertPrincipalType.ProjectAdmins, projectId),
+      recipient(AlertPrincipalType.Approvers, projectId)
     ];
 
     // Action
@@ -30,7 +31,7 @@ describe("ChannelRecipients.create", () => {
 
     // Assert
     expect(created.toJSON()).toEqual(recipients);
-    expect(created.size).toBe(5);
+    expect(created.size).toBe(6);
   });
 
   test("should refuse email addresses when the rules do not allow them", () => {
@@ -56,6 +57,19 @@ describe("ChannelRecipients.create", () => {
     // Assert
     expect(result).toThrow(
       new RuleViolationError({ message: "This alert type doesn't accept project admins as recipients" })
+    );
+  });
+
+  test("should refuse approvers unless the rules allow them", () => {
+    // Setup
+    const recipients = [recipient(AlertPrincipalType.Approvers, projectId)];
+
+    // Action
+    const result = () => ChannelRecipients.create(recipients, { ...rules, allowApprovers: false });
+
+    // Assert
+    expect(result).toThrow(
+      new RuleViolationError({ message: "This alert type doesn't accept approvers as recipients" })
     );
   });
 
@@ -125,7 +139,8 @@ describe("ChannelRecipients.create", () => {
 
   test.each([
     [AlertPrincipalType.ProjectMembers, "All project members"],
-    [AlertPrincipalType.ProjectAdmins, "Project admins"]
+    [AlertPrincipalType.ProjectAdmins, "Project admins"],
+    [AlertPrincipalType.Approvers, "All approvers"]
   ])("should refuse %s on an alert with no project", (principalType, label) => {
     // Setup
     const recipients = [recipient(principalType, projectId)];
@@ -139,7 +154,8 @@ describe("ChannelRecipients.create", () => {
 
   test.each([
     [AlertPrincipalType.ProjectMembers, "All project members"],
-    [AlertPrincipalType.ProjectAdmins, "Project admins"]
+    [AlertPrincipalType.ProjectAdmins, "Project admins"],
+    [AlertPrincipalType.Approvers, "All approvers"]
   ])("should refuse %s of another project", (principalType, label) => {
     // Setup
     const recipients = [recipient(principalType, projectId), recipient(principalType, randomUUID())];

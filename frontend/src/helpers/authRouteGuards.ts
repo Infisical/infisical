@@ -3,7 +3,6 @@ import { isRedirect, type ParsedLocation, redirect } from "@tanstack/react-route
 import { addSeconds, formatISO } from "date-fns";
 import { z } from "zod";
 
-import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
 import {
   getSignupTrialBillingSearch,
   parseSignupTrialSearch
@@ -149,8 +148,6 @@ export const autoSelectOrganization = async ({
     } catch {
       // best-effort attribution; it must never block the signup redirect
     }
-    captureSignupCompleted("sso");
-
     // Provider-verified signups arrive with no org; send them to org setup instead of the
     // personal-org fallback. Fetch errors fall through to the strip-redirect, whose main
     // flow re-fetches and surfaces them.

@@ -28,10 +28,7 @@ export const ThemePreview = ({
   }, [resolvedAccent]);
 
   return (
-    <ThemeProvider
-      pathname="/"
-      forcedTheme={theme === "light" || theme === "system" ? theme : "dark"}
-    >
+    <ThemeProvider forcedTheme={theme === "light" || theme === "system" ? theme : "dark"}>
       {children}
     </ThemeProvider>
   );

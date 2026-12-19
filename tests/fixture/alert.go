@@ -56,3 +56,12 @@ func NewAlert(tt *testing.T, actor *harness.Principal, body map[string]any) uuid
 func WebhookChannel(url string) map[string]any {
 	return map[string]any{"name": "hook", "channelType": "webhook", "config": map[string]any{"url": url}}
 }
+
+// ApproversEmailChannel is an alert channel that emails whoever approves the request the
+// event is about, in the project with projectID.
+func ApproversEmailChannel(projectID string) map[string]any {
+	return map[string]any{
+		"name": "Email", "channelType": "email", "config": map[string]any{},
+		"recipients": []map[string]any{{"principalType": "approvers", "principalId": projectID}},
+	}
+}

@@ -424,7 +424,7 @@ const SetupFlow = ({
 };
 
 export const SetupPage = () => {
-  const { organizationId } = useRouteContext({ from: "/v4/admin" });
+  const { organizationId } = useRouteContext({ from: "/admin" });
   const admin = useV4Adapter("admin");
   const user = admin.useCurrentUser();
   const organizations = admin.useUserOrganizations();
