@@ -88,13 +88,13 @@ func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 // waitDMStored waits until Infisical has stored the DM, which it does only after Slack
 // accepts the post, so a click sent as soon as the post shows up can find no DM and be
 // ignored. Opening the deny dialog changes nothing, so the approver's Deny click is
-// repeated until the dialog opens.
+// repeated until a dialog for this DM opens, from whichever click it answers.
 func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
 	t.Helper()
+	forThisDM := func(e slack.ModalOpened) bool { return e.PrivateMetadata == messageID }
 	for range 20 {
-		trigger := f.click(t, f.approverSlackID, "approval_deny", messageID)
-		if _, ok := f.ws.AwaitEvent[slack.ModalOpened](t, func(e slack.ModalOpened) bool { return e.TriggerID == trigger },
-			fakenet.Within(500*time.Millisecond)); ok {
+		f.click(t, f.approverSlackID, "approval_deny", messageID)
+		if _, ok := f.ws.AwaitEvent[slack.ModalOpened](t, forThisDM, fakenet.Within(500*time.Millisecond)); ok {
 			return
 		}
 	}
