@@ -29,6 +29,7 @@ import {
   FolderInputIcon,
   GitBranchIcon,
   HandshakeIcon,
+  ImportIcon,
   ListIcon,
   LockIcon,
   RefreshCwIcon,
@@ -1034,7 +1035,7 @@ function CountText({
     <StatusText
       size="sm"
       tone={status?.tone}
-      icon={status?.icon}
+      icon={status?.icon ?? ImportIcon}
       className={styles.importCount}
       loading={count === undefined}
       reason={reason}
@@ -1122,6 +1123,11 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
 }
 
 const IMPORT_OVERRIDE_LABEL = "Overridden";
+
+function SourceKeyCell({ destinations }: { destinations: string[] }) {
+  if (!destinations.length) return <StatusCell status="missing" />;
+  return <StatusCell status="source" label={`Source for ${destinations.join(", ")}`} />;
+}
 
 function ImportedKeyCell({
   entry,
@@ -1328,6 +1334,8 @@ export function ImportRow({
           )
         ]
       : [];
+  const sourceColumn =
+    !crossProject && first.source.path === first.path ? first.source.environment : undefined;
   const multiEmpty = readable.length
     ? EMPTY_IMPORT_MESSAGES[source.state(readable[0])]
     : "Access to this source was revoked, so its secrets are not shown.";
@@ -1441,14 +1449,23 @@ export function ImportRow({
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
               <div className={styles.truncate}>{name}</div>
             </TableCell>
-            {ctx.columns.map((environment) => (
-              <ImportedKeyCell
-                key={environment.value}
-                entry={entryAt(environment.value)}
-                name={name}
-                source={source}
-              />
-            ))}
+            {ctx.columns.map((environment) =>
+              sourceColumn === environment.value && !entryAt(environment.value) ? (
+                <SourceKeyCell
+                  key={environment.value}
+                  destinations={readable
+                    .filter((entry) => source.secrets(entry).some((secret) => secret.name === name))
+                    .map((entry) => environmentLabel(entry.environment))}
+                />
+              ) : (
+                <ImportedKeyCell
+                  key={environment.value}
+                  entry={entryAt(environment.value)}
+                  name={name}
+                  source={source}
+                />
+              )
+            )}
             <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} />
           </TableRow>
         ))}

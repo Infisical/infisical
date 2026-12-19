@@ -22,7 +22,8 @@ import {
   ImportIcon,
   type LucideIcon,
   SaveIcon,
-  Undo2Icon
+  Undo2Icon,
+  UploadIcon
 } from "lucide-react";
 
 import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
@@ -92,7 +93,13 @@ export const useStableHandlers = <T extends Record<string, (...args: never[]) =>
     []
   );
 };
-export type EnvironmentStatus = "present" | "missing" | "empty" | "imported" | "no-access";
+export type EnvironmentStatus =
+  | "present"
+  | "missing"
+  | "empty"
+  | "imported"
+  | "source"
+  | "no-access";
 type Glyph = { name?: IconName; icon?: LucideIcon };
 export function TruncatedLabel({ children }: { children: string }) {
   const label = useRef<HTMLSpanElement>(null);
@@ -118,6 +125,7 @@ const statusMeta: Record<EnvironmentStatus, Glyph & { label: string }> = {
   missing: { label: "Missing from environment", name: "minus" },
   empty: { label: "Exists with an empty value", icon: CircleIcon },
   imported: { label: "Imported into environment", icon: ImportIcon },
+  source: { label: "Source of an import", icon: UploadIcon },
   "no-access": { label: "You do not have permission to view this resource", icon: BanIcon }
 };
 export function StatusCell({
