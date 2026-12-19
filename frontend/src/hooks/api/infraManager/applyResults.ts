@@ -27,7 +27,7 @@ const FINISHING_STEP: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Replace]: "Creation complete"
 };
 
-const readApplyLog = (log: string) => {
+const readApplyLog = (log: string, addresses: Set<string>) => {
   const steps = new Map<string, Set<string>>();
   const errors = new Map<string, string[]>();
   let block: string[] | null = null;
@@ -45,19 +45,17 @@ const readApplyLog = (log: string) => {
       else {
         const progress = PROGRESS.exec(line);
         if (progress) {
-          const seen = steps.get(progress[1]) ?? new Set<string>();
+          // A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
+          const address = addresses.has(progress[1])
+            ? progress[1]
+            : progress[1].slice(progress[1].lastIndexOf(" ") + 1);
+          const seen = steps.get(address) ?? new Set<string>();
           seen.add(progress[2]);
-          steps.set(progress[1], seen);
+          steps.set(address, seen);
         }
       }
     });
   return { steps, errors };
-};
-
-// A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
-const stepsOf = (steps: Map<string, Set<string>>, address: string) => {
-  const logged = [...steps].filter(([key]) => key === address || key.endsWith(` ${address}`));
-  return logged.length ? new Set(logged.flatMap(([, seen]) => [...seen])) : undefined;
 };
 
 /**
@@ -69,7 +67,10 @@ export const getInfraApplyResults = (
 ): Map<string, TInfraApplyResult> | null => {
   const isApplying = run.status === InfraRunStatus.Applying;
   if (!run.applyLog && !isApplying) return null;
-  const { steps, errors } = readApplyLog(run.applyLog ?? "");
+  const { steps, errors } = readApplyLog(
+    run.applyLog ?? "",
+    new Set(run.resourceChanges.map(({ address }) => address))
+  );
   const isApplied = run.status === InfraRunStatus.Applied;
 
   return new Map(
@@ -77,7 +78,7 @@ export const getInfraApplyResults = (
       const error = errors.get(change.address);
       if (error)
         return [change.address, { status: InfraApplyStatus.Failed, error: error.join("\n\n") }];
-      const seen = stepsOf(steps, change.address);
+      const seen = steps.get(change.address);
       let isDone = Boolean(seen?.has(FINISHING_STEP[change.action]));
       if (change.action === InfraChangeAction.Replace)
         isDone = isDone && Boolean(seen?.has("Destruction complete"));
