@@ -153,6 +153,7 @@ type THandleWebSocketConnectionDTO = {
   selectedHost?: string | null;
   grantId?: string | null;
   aiAccess?: OrgAiAccess;
+  aiConnectionId?: string;
   preAuthMessages: TEarlyBufferedMsg[];
   preAuthHandler: (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => void;
 };
@@ -390,12 +391,13 @@ export const pamWebAccessServiceFactory = ({
       });
     }
 
-    const aiAccess = SESSION_HANDLERS[account.accountType as PamAccountType]?.hasAiQueryAssist
+    const { access: aiAccess, connectionId: aiConnectionId } = SESSION_HANDLERS[account.accountType as PamAccountType]
+      ?.hasAiQueryAssist
       ? await aiService.getOrgAiAccess(actor).catch((err) => {
           logger.warn(err, `Failed to check AI model access [accountId=${accountId}]`);
-          return OrgAiAccess.NoModel;
+          return { access: OrgAiAccess.NoModel, connectionId: undefined };
         })
-      : OrgAiAccess.NoModel;
+      : { access: OrgAiAccess.NoModel, connectionId: undefined };
 
     const token = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_PAM_WS_TICKET,
@@ -415,7 +417,8 @@ export const pamWebAccessServiceFactory = ({
         maxSessionDurationMs,
         selectedHost: resolvedHost,
         grantId: deviceGrant?.id ?? null,
-        aiAccess
+        aiAccess,
+        aiConnectionId
       })
     });
 
@@ -453,6 +456,7 @@ export const pamWebAccessServiceFactory = ({
     selectedHost,
     grantId,
     aiAccess,
+    aiConnectionId,
     preAuthMessages,
     preAuthHandler
   }: THandleWebSocketConnectionDTO): Promise<void> => {
@@ -801,10 +805,17 @@ export const pamWebAccessServiceFactory = ({
         releaseEarlyBuffer,
         getAiAccess: async () => {
           if (aiAccess === OrgAiAccess.NoAccess) return aiAccess;
-          return (await aiService.getOrgAiModel(orgId)) ? (aiAccess ?? OrgAiAccess.NoAccess) : OrgAiAccess.NoModel;
+          const configured = await aiService.getOrgAiModel(orgId);
+          if (!configured) return OrgAiAccess.NoModel;
+          return aiAccess === OrgAiAccess.Allowed && configured.connectionId === aiConnectionId
+            ? OrgAiAccess.Allowed
+            : OrgAiAccess.NoAccess;
         },
         reserveAiGeneration: () => reserveAiGeneration(userId, orgId),
-        generateStructuredOutput: (args) => aiService.generateStructuredOutputForOrg({ ...args, orgId })
+        generateStructuredOutput: (args) => {
+          if (!aiConnectionId) throw new BadRequestError({ message: "AI isn't available in this session." });
+          return aiService.generateStructuredOutputForOrg({ ...args, orgId, connectionId: aiConnectionId });
+        }
       };
 
       try {

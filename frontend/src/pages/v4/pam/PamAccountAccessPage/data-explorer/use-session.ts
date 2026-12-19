@@ -14,7 +14,7 @@ import type {
   TableDetail,
   TableInfo
 } from "./protocol";
-import { AI_REQUEST_TOO_LARGE_MESSAGE, AiQueryAssistAccess, isAiRequestTooLarge } from "./protocol";
+import { AI_REQUEST_TOO_LARGE_MESSAGE, AiQueryAssistAccess, fitAiRequest } from "./protocol";
 
 type PendingRequest = {
   resolve: (message: DataExplorerServerMessage) => void;
@@ -314,8 +314,9 @@ export const useDataExplorerSession = ({
   );
 
   const generateSql = useCallback(
-    (request: GenerateSqlRequest) => {
-      if (isAiRequestTooLarge(request))
+    (fullRequest: GenerateSqlRequest) => {
+      const request = fitAiRequest(fullRequest);
+      if (!request)
         return {
           promise: Promise.reject(new Error(AI_REQUEST_TOO_LARGE_MESSAGE)),
           cancel: () => {}

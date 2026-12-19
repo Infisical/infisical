@@ -20,7 +20,7 @@ import type {
 import {
   AI_REQUEST_TOO_LARGE_MESSAGE,
   AiQueryAssistAccess,
-  isAiRequestTooLarge
+  fitAiRequest
 } from "./data-explorer-types";
 
 type PendingRequest = {
@@ -506,8 +506,9 @@ export const useDataExplorerSession = ({
   }, [isConnected]);
 
   const generateSql = useCallback(
-    (request: GenerateSqlRequest) => {
-      if (isAiRequestTooLarge(request))
+    (fullRequest: GenerateSqlRequest) => {
+      const request = fitAiRequest(fullRequest);
+      if (!request)
         return {
           promise: Promise.reject(new Error(AI_REQUEST_TOO_LARGE_MESSAGE)),
           cancel: () => {}

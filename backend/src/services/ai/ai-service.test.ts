@@ -61,17 +61,53 @@ describe("getOrgAiAccess", () => {
     } as never);
 
   test("allows an actor with Connect on the org's AI connection", async () => {
-    await expect(build(async () => ({})).getOrgAiAccess(actor)).resolves.toBe(OrgAiAccess.Allowed);
+    await expect(build(async () => ({})).getOrgAiAccess(actor)).resolves.toEqual({
+      access: OrgAiAccess.Allowed,
+      connectionId: CONNECTION_ID
+    });
   });
 
   test("reports no access for an actor without Connect", async () => {
     const denied = async () => {
       throw new ForbiddenError(createMongoAbility([]));
     };
-    await expect(build(denied).getOrgAiAccess(actor)).resolves.toBe(OrgAiAccess.NoAccess);
+    await expect(build(denied).getOrgAiAccess(actor)).resolves.toEqual({
+      access: OrgAiAccess.NoAccess,
+      connectionId: CONNECTION_ID
+    });
   });
 
   test("reports no model when the org has none", async () => {
-    await expect(build(async () => ({}), null).getOrgAiAccess(actor)).resolves.toBe(OrgAiAccess.NoModel);
+    await expect(build(async () => ({}), null).getOrgAiAccess(actor)).resolves.toEqual({ access: OrgAiAccess.NoModel });
+  });
+});
+
+describe("generateStructuredOutputForOrg", () => {
+  test("refuses when the org's AI connection is not the one checked for the caller", async () => {
+    const reveal = vi.fn();
+    const aiService = aiServiceFactory({
+      orgDAL: { findById: vi.fn(async () => ({ aiConnectionId: CONNECTION_ID, aiModel: "claude-test" })) },
+      connectionAccessService: {
+        findById: vi.fn(async () => ({
+          id: CONNECTION_ID,
+          orgId: "org-1",
+          name: "anthropic",
+          app: AppConnectionProvider.Anthropic
+        })),
+        reveal
+      },
+      orgPermissionService: {}
+    } as never);
+
+    await expect(
+      aiService.generateStructuredOutputForOrg({
+        orgId: "org-1",
+        connectionId: "5b0b0a7e-2f8e-4a51-9d55-6f4b2c3d1e00",
+        system: "system",
+        prompt: "prompt",
+        tool: { name: "answer", description: "Answer", schema: z.object({}) }
+      })
+    ).rejects.toThrow("AI model changed");
+    expect(reveal).not.toHaveBeenCalled();
   });
 });

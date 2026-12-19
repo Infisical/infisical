@@ -569,6 +569,7 @@ export const registerPamWebAccessRouter = async (
             selectedHost: z.string().nullable().optional(),
             grantId: z.string().uuid().nullable().optional(),
             aiAccess: z.nativeEnum(OrgAiAccess).optional(),
+            aiConnectionId: z.string().uuid().optional(),
             auditLogInfo: z.object({
               ipAddress: z.string().optional(),
               userAgent: z.string().optional(),
@@ -615,6 +616,7 @@ export const registerPamWebAccessRouter = async (
           selectedHost: payload.selectedHost,
           grantId: payload.grantId,
           aiAccess: payload.aiAccess,
+          aiConnectionId: payload.aiConnectionId,
           preAuthMessages,
           preAuthHandler
         });

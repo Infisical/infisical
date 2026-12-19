@@ -273,25 +273,22 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       }
       const controller = new AbortController();
       sqlGenerations.set(request.id, controller);
-      const refusedBy = await reserveAiGeneration();
-      if (refusedBy) {
-        sqlGenerations.delete(request.id);
-        if (!controller.signal.aborted) {
-          sendGenerationError(
-            request.id,
-            refusedBy === AiGenerationLimit.Org
-              ? "Your organization has made too many AI requests in the last minute. Wait a moment and try again."
-              : "Too many AI requests in the last minute. Wait a moment and try again."
-          );
-        }
-        return;
-      }
       let isPastDeadline = false;
       const deadline = setTimeout(() => {
         isPastDeadline = true;
         controller.abort();
       }, SQL_GENERATION_DEADLINE_MS);
       try {
+        const refusedBy = await untilAborted(reserveAiGeneration(), controller.signal);
+        if (refusedBy) {
+          sendGenerationError(
+            request.id,
+            refusedBy === AiGenerationLimit.Org
+              ? "Your organization has made too many AI requests in the last minute. Wait a moment and try again."
+              : "Too many AI requests in the last minute. Wait a moment and try again."
+          );
+          return;
+        }
         let schemaContext: ReturnType<typeof buildSchemaContext> | null = null;
         let tableList: TTableRef[] = [];
         if (request.schema) {

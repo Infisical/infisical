@@ -176,6 +176,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
 
   const NO_AI_MODEL_MESSAGE =
     "Your organization has no AI model set up. An admin can choose one under Organization Settings > General.";
+  const AI_MODEL_CHANGED_MESSAGE = "Your organization's AI model changed. Start a new session to use AI.";
 
   const $runStructuredOutput = async <T extends z.AnyZodObject>({
     orgId,
@@ -267,6 +268,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
   // Like generateStructuredOutput, for a feature that already checked getOrgAiAccess for its caller
   const generateStructuredOutputForOrg = async <T extends z.AnyZodObject>({
     orgId,
+    connectionId,
     system,
     prompt,
     tool,
@@ -274,6 +276,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
     signal
   }: {
     orgId: string;
+    connectionId: string;
     system: string;
     prompt: string;
     tool: TAiStructuredOutputTool<T>;
@@ -282,6 +285,7 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
   }): Promise<z.infer<T>> => {
     const configured = await getOrgAiModel(orgId);
     if (!configured) throw new BadRequestError({ message: NO_AI_MODEL_MESSAGE });
+    if (configured.connectionId !== connectionId) throw new BadRequestError({ message: AI_MODEL_CHANGED_MESSAGE });
 
     const raw = await connectionAccessService.reveal(configured.connectionId);
     if (!raw) throw new BadRequestError({ message: NO_AI_MODEL_MESSAGE });
@@ -291,18 +295,20 @@ export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissio
 
   // Whether the actor may spend the org model's connection, for a feature that checks once and calls
   // generateStructuredOutputForOrg after
-  const getOrgAiAccess = async (actor: TActorContext): Promise<OrgAiAccess> => {
+  const getOrgAiAccess = async (actor: TActorContext): Promise<{ access: OrgAiAccess; connectionId?: string }> => {
     const configured = await getOrgAiModel(actor.org.id);
-    if (!configured) return OrgAiAccess.NoModel;
+    if (!configured) return { access: OrgAiAccess.NoModel };
     try {
       await connectionAccessService.connect<TAnthropicConnection>(
         AppConnectionProvider.Anthropic,
         configured.connectionId,
         actor
       );
-      return OrgAiAccess.Allowed;
+      return { access: OrgAiAccess.Allowed, connectionId: configured.connectionId };
     } catch (error) {
-      if (error instanceof ForbiddenError || error instanceof ForbiddenRequestError) return OrgAiAccess.NoAccess;
+      if (error instanceof ForbiddenError || error instanceof ForbiddenRequestError) {
+        return { access: OrgAiAccess.NoAccess, connectionId: configured.connectionId };
+      }
       throw error;
     }
   };

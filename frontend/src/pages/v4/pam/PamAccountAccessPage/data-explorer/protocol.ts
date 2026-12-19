@@ -41,10 +41,17 @@ export enum AiQueryAssistAccess {
 export const AI_REQUEST_TOO_LARGE_MESSAGE =
   "This SQL is too long to send to the AI. Select the query you want and try again.";
 
-export const isAiRequestTooLarge = (request: GenerateSqlRequest) =>
+const isAiRequestTooLarge = (request: GenerateSqlRequest) =>
   request.editorText.length > AI_EDITOR_MAX_LENGTH ||
   (request.selection?.length ?? 0) > AI_EDITOR_MAX_LENGTH ||
   new TextEncoder().encode(JSON.stringify(request)).length > AI_REQUEST_MAX_BYTES;
+
+export const fitAiRequest = (request: GenerateSqlRequest): GenerateSqlRequest | null => {
+  if (!isAiRequestTooLarge(request)) return request;
+  if (!request.selection) return null;
+  const selectionOnly = { ...request, editorText: "" };
+  return isAiRequestTooLarge(selectionOnly) ? null : selectionOnly;
+};
 
 export const aiEditorPayload = (mode: SqlGenerationMode, editorText: string, selection: string) => {
   if (!selection) return { editorText };
