@@ -11,10 +11,6 @@ export class UntrustedData {
     return new UntrustedData(JSON.stringify(value ?? null).replaceAll("<", "\\u003c"));
   }
 
-  toJson(): string {
-    return this.json;
-  }
-
   // The caller writes the sentence before it, saying that everything inside the tag is untrusted.
   toBlock(): string {
     return `<request>\n${this.json}\n</request>`;

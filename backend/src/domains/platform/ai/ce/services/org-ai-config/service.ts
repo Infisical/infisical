@@ -91,7 +91,6 @@ export class OrgAiConfigService implements TOrgAiConfigService {
     }
 
     const config = OrgAiConfig.choose({
-      orgId: actor.org.id,
       // The id as the caller sent it, which the response and audit log echo back.
       connection: { id: connectionId, name: connection.name },
       model,
@@ -103,10 +102,8 @@ export class OrgAiConfigService implements TOrgAiConfigService {
 
   async getOrgAiModel(orgId: string): Promise<TOrgAiModel | null> {
     const settings = await this.organizationsService.findAiSettings(orgId);
-    const connection =
-      settings?.connectionId && settings.model
-        ? await this.connectionAccessService.findById(settings.connectionId)
-        : null;
+    const connectionId = OrgAiConfig.connectionIdToLoad(settings);
+    const connection = connectionId ? await this.connectionAccessService.findById(connectionId) : null;
     const config = OrgAiConfig.resolve({ orgId, settings, connection });
     return config?.toModel() ?? null;
   }

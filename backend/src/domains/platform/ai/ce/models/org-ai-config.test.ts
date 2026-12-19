@@ -87,7 +87,6 @@ describe("OrgAiConfig rules", () => {
     // Action
     const act = () =>
       OrgAiConfig.choose({
-        orgId: ORG_ID,
         connection: anthropicConnection(),
         model: "claude-x",
         offeredModelIds: ["claude-y"]
@@ -101,15 +100,13 @@ describe("OrgAiConfig rules", () => {
   test("should choose an offered model", () => {
     // Action
     const config = OrgAiConfig.choose({
-      orgId: ORG_ID,
       connection: anthropicConnection(),
       model: "claude-x",
       offeredModelIds: ["claude-y", "claude-x"]
     });
 
     // Assert
-    expect(config.toJSON()).toEqual({
-      orgId: ORG_ID,
+    expect(config.toModel()).toEqual({
       connectionId: CONNECTION_ID,
       connectionName: "Claude",
       model: "claude-x"

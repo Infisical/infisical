@@ -91,6 +91,17 @@ export type TAiService = {
   generateStructuredOutput<T extends z.AnyZodObject>(input: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>>;
 };
 
+// Runs the call with a signal that aborts after ms, and always clears the timer.
+const withAbortAfter = async <T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(ms, 0));
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export class AiService implements TAiService {
   constructor(
     private readonly orgAiConfigService: TOrgAiConfigService,
@@ -114,38 +125,25 @@ export class AiService implements TAiService {
       return failedAiJudgeResult("Couldn't load the organization's AI model");
     }
 
-    const controller = new AbortController();
     const timeoutMs = Math.min(AI_JUDGE_TIMEOUT_MS, deadline ? deadline - Date.now() : AI_JUDGE_TIMEOUT_MS);
-    const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 0));
-    try {
-      return await runAiJudge({
+    return withAbortAfter(timeoutMs, (signal) =>
+      runAiJudge({
         sendMessage: (body) =>
-          this.aiModelClient.createMessage(connection, body, {
-            signal: controller.signal,
-            timeoutMs: AI_MESSAGE_TIMEOUT_MS
-          }),
+          this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: AI_MESSAGE_TIMEOUT_MS }),
         describeError: (error) => {
-          if (controller.signal.aborted) return `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`;
-          const described = this.aiModelClient.describeError(error);
-          logger.warn(
-            {
-              message: described.message,
-              code: described.code,
-              status: described.status
-            },
+          if (signal.aborted) return `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`;
+          return this.describeModelError(
+            error,
             `AI judge model call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return described.message;
         },
         model,
         instructions,
         request,
         tools,
-        signal: controller.signal
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+        signal
+      })
+    );
   }
 
   async generateStructuredOutput<T extends z.AnyZodObject>({
@@ -170,39 +168,34 @@ export class AiService implements TAiService {
       actor
     );
     const { model } = configured;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), AI_STRUCTURED_OUTPUT_TIMEOUT_MS);
-    try {
-      const { data, error } = await runAiStructuredOutput({
+    const { data, error } = await withAbortAfter(AI_STRUCTURED_OUTPUT_TIMEOUT_MS, (signal) =>
+      runAiStructuredOutput({
         sendMessage: (body) =>
-          this.aiModelClient.createMessage(connection, body, {
-            signal: controller.signal,
-            timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS
-          }),
+          this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS }),
         describeError: (err) => {
-          if (controller.signal.aborted) {
+          if (signal.aborted) {
             return `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`;
           }
-          const described = this.aiModelClient.describeError(err);
-          logger.warn(
-            {
-              message: described.message,
-              code: described.code,
-              status: described.status
-            },
+          const message = this.describeModelError(
+            err,
             `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return `The AI model request failed: ${described.message}`;
+          return `The AI model request failed: ${message}`;
         },
         model,
         system,
         prompt,
         tool
-      });
-      if (error !== null) throw new RuleViolationError({ message: error });
-      return data;
-    } finally {
-      clearTimeout(timer);
-    }
+      })
+    );
+    if (error !== null) throw new RuleViolationError({ message: error });
+    return data;
+  }
+
+  // Logs a failed model call with what the client can tell about it, and returns the message a user sees.
+  private describeModelError(error: unknown, logMessage: string): string {
+    const { message, code, status } = this.aiModelClient.describeError(error);
+    logger.warn({ message, code, status }, logMessage);
+    return message;
   }
 }

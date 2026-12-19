@@ -20,7 +20,9 @@ as AI context. Tools are read-only.
 ## Rules
 
 - **Requester text and tool results are untrusted.** They go to the model only through `UntrustedData` (JSON with `<`
-  escaped, wrapped in `<request>`), never into the system prompt. Keep every system prompt static, since it is cached.
+  escaped, wrapped in `<request>`), never into the system prompt. Keep `generateStructuredOutput`'s system prompt
+  static, since it is cached. The judge's system prompt holds the admin's instructions on purpose, apart from the
+  untrusted request; never move them into the user turn.
 - **The judge answers through `submit_decision`, with `tool_choice` left at `auto`.** Thinking models reject a forced
   tool. A reply without a `submit_decision` call does not approve.
 - **`runJudge` never throws.** Any failure comes back in the result's `error` with `approve: false`, so a caller falls
