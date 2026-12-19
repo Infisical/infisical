@@ -92,8 +92,25 @@ describe("AuditLogStore on Postgres", () => {
     return {
       store: new AuditLogStore(singleStoreConnection(h.db)),
       orgId: tn.org.id,
+      projectId: tn.project.id,
       storedIds: async (orgId) =>
         (await h.db(TableName.AuditLog).where({ orgId }).select("id")).map((row: { id: string }) => row.id)
     };
+  });
+});
+
+describe("AuditLogStore.getApproximateRowCount", () => {
+  const h = setupIntegration();
+
+  test("should answer a count from the table statistics", async () => {
+    // Setup
+    const store = new AuditLogStore(singleStoreConnection(h.db));
+
+    // Action
+    const count = await store.getApproximateRowCount();
+
+    // Assert
+    expect(Number.isInteger(count)).toBe(true);
+    expect(count).toBeGreaterThanOrEqual(0);
   });
 });
