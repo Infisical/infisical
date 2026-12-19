@@ -11,7 +11,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault/enums";
-import { SkillVersionConflictError } from "@app/hooks/api/agentVault/mutations";
+import {
+  isAgentVaultAccessBundleDetailKey,
+  SkillVersionConflictError
+} from "@app/hooks/api/agentVault/mutations";
 import {
   agentVaultGrantMembersPath,
   agentVaultKeys,
@@ -809,7 +812,13 @@ const invalidateGrants = (
   const services = queryClient.invalidateQueries({
     queryKey: agentVaultKeys.services(orgId, projectId)
   });
-  if (type === AgentVaultGrantTargetType.Service) return services;
+  if (type === AgentVaultGrantTargetType.Service)
+    return Promise.all([
+      services,
+      queryClient.invalidateQueries({
+        predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
+      })
+    ]);
   return Promise.all([
     services,
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) }),

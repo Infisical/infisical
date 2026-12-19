@@ -42,7 +42,6 @@ import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageHooksDialog } from "../resources/hooks";
-import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -73,7 +72,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
@@ -214,15 +212,8 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
             ) : undefined
           }
           onEdit={(service) => setSheet({ service })}
-          // Their own Services page lists only what they were granted, so services an admin reaches through their
-          // role alone are set up from here.
-          onSetUp={setSettingUp}
           onOpen={(service) => setOpened({ id: service.id })}
-          onManageAccess={
-            canManageGrants
-              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
-              : undefined
-          }
+          canManageAccess={canManageGrants}
         />
       </Stack>
       {canManageServices && sheet && (
@@ -256,11 +247,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           onOpenChange={setManagingHooks}
         />
       )}
-      <PersonalValuesDialog
-        projectId={projectId}
-        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
-        onOpenChange={(open) => !open && setSettingUp(undefined)}
-      />
     </TooltipProvider>
   );
 };
