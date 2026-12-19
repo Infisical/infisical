@@ -6,7 +6,6 @@ import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageEndMarks } from "@infisical/cipher/ui/page-end-marks";
-import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
 import {
@@ -51,7 +50,7 @@ import {
   productSections,
   projectHome
 } from "./navigation";
-import { NotificationInbox, useNotificationInbox } from "./notifications";
+import { NotificationTray } from "./notifications";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
 import { useProductUpgradeGate } from "./product-gate";
@@ -212,7 +211,6 @@ export const V4Shell = ({
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const inbox = useNotificationInbox(orgId);
   const [switchingTo, setSwitchingTo] = useState<string>();
   const switching =
     switchingTo !== undefined &&
@@ -449,18 +447,17 @@ export const V4Shell = ({
         onClickCapture={(event) => routeInternalLinks(event, go)}
       >
         <HuePortal {...hue}>
-          <Popover open={inbox.open} onOpenChange={inbox.onOpenChange}>
-            <PopoverAnchor asChild>
+          <NotificationTray orgId={orgId}>
+            {(notifications) => (
               <TopBar
                 breadcrumb={breadcrumb}
-                notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
+                notifications={notifications}
                 actions={chrome.topBarActions}
                 search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
                 account={chrome.account}
               />
-            </PopoverAnchor>
-            <NotificationInbox orgId={orgId} inbox={inbox} />
-          </Popover>
+            )}
+          </NotificationTray>
           <Sidebar
             className={styles.sidebar}
             label="Main"
