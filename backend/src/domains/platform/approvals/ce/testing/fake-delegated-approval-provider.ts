@@ -9,8 +9,8 @@ import {
   TDelegatedApprovalReadDecisionInput
 } from "../services/dependencies";
 
-// A delegated approval system that accepts every request and has decided nothing. A test replaces dispatch or
-// fetchDecision to make it fail or decide; every call is recorded.
+// Accepts every request and never decides. Use failDispatch / answerDecision (or set onDispatch / onFetchDecision)
+// to change that. Every call is recorded.
 export class FakeDelegatedApprovalProvider implements TDelegatedApprovalProvider {
   readonly dispatched: { input: TDelegatedApprovalDispatchInput; connection: TAppConnection }[] = [];
 

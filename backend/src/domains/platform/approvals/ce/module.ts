@@ -344,7 +344,6 @@ export class ApprovalsModule {
 
   readonly approvalSlackDirectMessageService: TApprovalSlackDirectMessageService;
 
-  // Rewrites approvers' Slack DMs when their request closes.
   readonly approvalSlackDmResolutionConsumer: TEventConsumer<unknown>;
 
   // The Slack interaction handler, registered with Workflow Integrations.

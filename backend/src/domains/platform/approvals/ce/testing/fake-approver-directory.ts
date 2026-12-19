@@ -21,8 +21,8 @@ type TUserRow = {
   isServerAdmin: boolean;
 };
 
-// Groups and users as Access Control and User Accounts answer for them, over one in-memory list. Reads outside a
-// transaction and through membershipService.within(tx) see the same rows, so a change between them shows in the second.
+// Groups and users over one in-memory list. Reads outside a transaction and through membershipService.within(tx)
+// share rows, so a change between them shows up in the second.
 export class FakeApproverDirectory {
   // Every user and group is a member of every project until a test adds a user here.
   readonly projectNonMembers = new Set<string>();
@@ -55,7 +55,7 @@ export class FakeApproverDirectory {
     this.orgMemberships.set(`${orgId}:${userId}`, isActive);
   }
 
-  // Runs once, right after the next group read outside a transaction.
+  // Runs once, right after the next findUserGroupsInOrg outside a transaction.
   onceAfterGroupRead(hook: () => Promise<void>): void {
     this.afterGroupReadHook = hook;
   }

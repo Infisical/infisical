@@ -145,8 +145,8 @@ export const secretAccessApprovalGlobalResourceFactory = ({
         }
 
         await membershipDAL.transaction(async (tx) => {
-          // Same membership rows removal locks, held across the privilege insert, so a removal racing this
-          // can't leave a privilege behind that takes effect if the user is added back.
+          // Take the same membership locks removal takes, so a racing removal can't leave a privilege behind that
+          // comes back to life if the user is re-added.
           if (
             !(await membershipDAL.lockUserProjectMemberships({ projectId: request.projectId, userId: requesterId }, tx))
           ) {
@@ -156,8 +156,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
             return;
           }
 
-          // The same grant lock revocation takes, so a revocation that committed first is seen here and one that
-          // comes later deletes this privilege.
+          // Same grant lock revocation takes: an earlier revocation is seen here, a later one deletes this privilege.
           if (!(await lockActiveGrant(sealKnexTransaction(tx), grant.id))) {
             logger.warn(
               `Secret access grant was revoked before its privilege was written; no privilege written [requestId=${request.id}] [grantId=${grant.id}]`

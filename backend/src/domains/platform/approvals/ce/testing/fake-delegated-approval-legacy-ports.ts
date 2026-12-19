@@ -5,7 +5,6 @@ import { DelegatedApprovalDecision } from "../models/delegated-enums";
 import { ApprovalPolicyType } from "../models/enums";
 import { TDelegatedApprovalLegacyPorts } from "../services/dependencies";
 
-// The legacy pieces delegated approval reaches through ports.
 export class FakeDelegatedApprovalLegacyPorts implements TDelegatedApprovalLegacyPorts {
   readonly auditLogs: { orgId: string; projectId: string; event: TAuditLogEvent }[] = [];
 

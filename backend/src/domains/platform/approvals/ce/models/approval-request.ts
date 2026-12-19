@@ -231,7 +231,6 @@ export class ApprovalRequest {
     return this.currentAutoApprovedAt;
   }
 
-  // What the auto-approval engine found, or null when it never ran.
   get autoApprovalEvidence(): unknown {
     return this.currentAutoApprovalEvidence;
   }
@@ -296,7 +295,6 @@ export class ApprovalRequest {
     if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
   }
 
-  // The step being decided, refusing a request that is not waiting on one.
   stepInProgress(): RequestStep {
     const step = this.currentStep();
     if (!step) throw new RuleViolationError({ message: "Current step not found" });

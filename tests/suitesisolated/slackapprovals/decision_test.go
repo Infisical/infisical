@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// waitDecided polls the request until it leaves pending and returns its status.
 func (f dmFolder) waitDecided(t *testing.T, requestID uuid.UUID) string {
 	t.Helper()
 	var status string

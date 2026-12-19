@@ -41,7 +41,7 @@ export type TApprovalStoresHarness = {
 
 const primary = { readFrom: ReadFrom.Primary };
 
-// What the policy, request and grant stores do together, run on the Postgres and the in-memory stores.
+// Shared contract for the policy, request and grant stores, run against both Postgres and the in-memory stores.
 export const describeApprovalStoresContract = (name: string, setup: () => Promise<TApprovalStoresHarness>) => {
   describe(`${name} approval stores contract`, () => {
     const scenario = async () => {

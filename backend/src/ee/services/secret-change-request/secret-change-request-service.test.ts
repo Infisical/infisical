@@ -427,7 +427,6 @@ const buildService = ({
     },
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
-      // Reads in a transaction go to findByPolicyIds with the transaction as a second argument.
       within(tx: unknown) {
         return {
           findByPolicyIds: (policyIds: string[]) =>

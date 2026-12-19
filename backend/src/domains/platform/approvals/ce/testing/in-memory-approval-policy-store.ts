@@ -192,8 +192,8 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     return this.read(policy.id) as ApprovalPolicy;
   }
 
-  // Steps, bypassers, auto-approval rules, secret environments and the delegated approver cascade; requests keep
-  // their rows with policyId set null.
+  // Mirrors the FK cascades: auto-approval rules, secret environments and delegated policies go with it, requests
+  // keep their rows with policyId set null.
   async deleteById(id: string) {
     this.rows.delete(id);
     this.state.rows.autoApprovalConfigs.delete(id);

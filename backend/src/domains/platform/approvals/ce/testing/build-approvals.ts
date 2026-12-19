@@ -25,11 +25,8 @@ import { FakeDelegatedApprovalProvider } from "./fake-delegated-approval-provide
 import { FakeDelegatedConnections } from "./fake-delegated-connections";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
 
-// The real module over in-memory stores, with fake legacy ports and a fake directory of groups and users. The org
-// permission check admits an actor into its own org only. No project permission is wired: FakeApprovalType gates
-// everything itself, so a test that reaches the project check fails loudly.
-// Delegated approval runs against a fake ServiceNow, fake connections, fake projects and a real data key service over
-// in-memory stores.
+// The real module over in-memory stores and fakes. Org permission only admits an actor into its own org. No project
+// permission is wired: FakeApprovalType gates everything itself, so a test that reaches the project check throws.
 export const buildApprovals = ({
   now,
   types,

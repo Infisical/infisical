@@ -91,21 +91,86 @@ Approvers of a type whose `buildNotification` returns `slackDirectMessage` get a
 
 ## Delegated approval
 
-Requests a delegated approval system (ServiceNow) reviews live in `delegated_approval_policies` and
-`delegated_approval_requests`, behind `DelegatedApprovalPolicyStore` and `DelegatedApprovalRequestStore`; the root
-`AGENTS.md` Approvals section has the product rules.
+Requests a delegated system (ServiceNow) reviews live in `delegated_approval_policies` and
+`delegated_approval_requests`, behind `DelegatedApprovalPolicyStore` and `DelegatedApprovalRequestStore`. Who may opt
+in and the policy constraints are in the root `AGENTS.md` Approvals section.
 
 - A delegated request's status changes only through a `DelegatedRequestTransition` applied with
   `delegatedApprovalRequestStore.apply`, one conditional update that returns null to the writer that lost the race.
   Never read the row, change it and save it: the dispatch consumer, the decision consumer, the callback and a resend
-  all write it concurrently, and the conditions are what keep them from overwriting each other.
+  all write it at once, and the conditions keep them from clobbering each other.
 - Lock the approval request (`approvalLifecycleService.within(tx).lockRequest`) before writing the delegated row in
   the same transaction, as `failDelegatedApprovalRequest` does; the other order deadlocks against cancel and decide.
 - Don't rename the consumers (`delegated-approval-dispatch`, `delegated-approval-decision`), the event types or the
   callback event id derivation: the outbox keys delivery state on them, and pods of the previous release share it.
 - Providers implement `TDelegatedApprovalProvider` as a class in `clients/<name>/client.ts`, with error mapping in
-  `errors.ts` beside it, and register in the module's `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through
-  `delegatedApprovalProviders`.
+  `errors.ts` next to it, and register in the module's `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through
+  `delegatedApprovalProviders`. Both consumers read from the primary and never check the license.
+
+**Dispatch** (`services/consumers/delegated-approval-dispatch-consumer.ts`):
+
+- `createRequest` stamps the row with the policy's provider as `providerType`, so `(providerRequestId, providerType)`
+  can be unique, and emits the dispatch event in the caller's transaction.
+- The consumer calls the provider inline. Success moves the row `pending_dispatch` → `waiting_approval` and stores
+  the provider's record id in `providerRequestId`.
+- A transient failure sets `failed_dispatch` with a readable `statusReason` that promises a retry and returns `Retry`
+  (up to `MAX_OUTBOX_ATTEMPTS`). On the last attempt (`TEvent.isFinalAttempt`) it closes the request instead: row
+  `failed`, approval request `cancelled`, `Failed`.
+- A bullmq `UnrecoverableError` is terminal (SITE_URL unset, app connection gone, policy no longer delegated): the row
+  stays `failed_dispatch` on every attempt, since an admin can fix the cause and resend.
+- A resend (`retryDispatch`, only from `failed_dispatch`) writes a new random `dispatchEventId` and emits under it in
+  one transaction. The consumer marks any event whose id doesn't match delivered without calling the provider or
+  touching the row, so an old event's last attempt can't close a resent request and concurrent resends call the
+  provider once. A second event for an already delivered request is marked delivered too.
+- A batch handles up to 10 different requests at once; one request's events stay serial.
+- Cancel (`delegatedApprovalService.cancelRequest`) sets the approval request `cancelled` and the row `failed`, so a
+  later callback is refused.
+
+**Callback** (`delegatedApprovalCallbackService`, `services/delegated-callback/`, kept apart so the delegated approval
+service never grows a callback branch):
+
+- A request gets exactly one token for life: random, prefixed `inf_ext_`, issued on the first dispatch attempt and
+  stored in `encryptedCallbackToken` under the SecretManager KMS key of the request's project
+  (`getOrIssueCallbackToken` resolves the project from the delegated row, since the inbound route only knows that
+  row). Every retry resends the same value. Never send a different one: the provider keeps the first token and can't
+  be told another.
+- `POST /api/v1/delegated-approvals/callback` is unauthenticated and IP rate limited. The provider sends the token in
+  `Infisical-Approval-Token` and a body naming the event and its record id, but no decision. The route finds the row
+  by `providerRequestId` and checks the token.
+- Every refusal (unknown record id, bad or missing token, row not `waiting_approval`) gets the same neutral 403, with
+  the reason in the log, and is never counted: the attempt limit closes the request, so counting refusals would let
+  anyone who knows the record id cancel it (the token is 256 random bits, nothing to brute force).
+- An accepted callback only emits an outbox event, and only when it wins `claimDecisionRead`, a conditional update of
+  `decisionReadRequestedAt` in the emit's transaction. A repeat while a read-back is in flight gets the same 200,
+  emits nothing and isn't counted.
+- `callbackAttempts` counts only callbacks that start a read-back. The sixth sets the row `failed` with a readable
+  `statusReason` and cancels the approval request in the claim's transaction, locking the approval request first
+  (same order as decide and cancel), so the policy is freed and the UI stops offering Cancel.
+- The last read-back attempt clears `decisionReadRequestedAt`. A claim whose worker died before that expires after
+  `DELEGATED_APPROVAL_DECISION_READ_CLAIM_TTL_MS` (70 minutes), so a fresh callback can start one then.
+- The event's `type` is the body's event; its id is a uuid v5 of the delegated request id plus the attempt count.
+
+**Decision** (`services/consumers/delegated-approval-decision-consumer.ts`, a thin adapter over
+`DelegatedApprovalDecisionService.applyDecision` in `services/delegated-decision/`, batched like dispatch):
+
+- A request whose requester was deleted (`requesterId` null) or left the project, directly or through a group
+  (`membershipService.findProjectMemberIds`), fails before the read-back.
+- `TDelegatedApprovalProvider.fetchDecision` returns `pending` or a decision with the permissions the provider holds.
+  `pending` answers `Retry`; on the last attempt `Failed`, leaving the request open, clearing
+  `decisionReadRequestedAt`, with a `statusReason` saying Infisical stopped checking and the callback has to be sent
+  again.
+- Approved and dispatched permissions are compared after `normalizeDelegatedApprovalPermissions` (set comparison:
+  padding, order, duplicates and case don't count).
+- Finalizing is one transaction that locks the approval request, moves the row `waiting_approval` → `approved` /
+  `rejected` and writes the grant the type's `prepareGrant` specified before it, then runs `afterGrantIssued` after
+  commit. Secret access `prepareGrant` refuses non-members on both approval paths: removing a member only reaps
+  privileges that already exist, so one written later would kick in if the user were added back.
+- A mismatch, a record for another request, or any other `UnrecoverableError` goes through
+  `failDelegatedApprovalRequest`: row `failed` with a readable `statusReason`, approval request cancelled, no retry.
+- Every outcome is audited as `ACCESS_APPROVAL_REQUEST_DELEGATED_DECISION` with the `PLATFORM` actor. Product
+  notifications (the access request webhook) go through `decisionNotifiers`, never the consumer.
+- ServiceNow stamps an immutable `decision` on its record before posting the callback, so the provider reads that
+  field alone and ignores `state`.
 
 ## Auto-approval
 
@@ -145,5 +210,4 @@ Only this module may name an approval table (`TableName.Approval*`, `TableName.D
 `db/schemas`, `@types/knex.d.ts` and an allowlist with a reason per file. The allowlist only shrinks. Its files are
 product read models that join approval rows to their own tables (secret access and secret change policies and
 requests, PAM, certificates, signers, telemetry), the grant revocation in `additional-privilege-dal.ts`, and Access
-Control's `privilege-store.ts`. The follow-up that stores each product's `subjectId` on approval requests moves
-their lookups onto reads of this module; until then, add a lookup a product needs here rather than to its DAL.
+Control's `privilege-store.ts`. Add a new lookup a product needs to this module, not to its DAL.

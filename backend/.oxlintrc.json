@@ -557,87 +557,87 @@
           {
             "object": "TableName",
             "property": "ApprovalRequestSlackMessage",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicies",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicySteps",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyStepApprovers",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyBypassers",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyAutoApprovalInputs",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyAutoApprovalRules",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyAutoApprovalConditions",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicyAutoApprovalConditionContexts",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalPolicySecretEnvironment",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalRequests",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalRequestSteps",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalRequestStepEligibleApprovers",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalRequestApprovals",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "ApprovalRequestGrants",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "DelegatedApprovalPolicies",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           },
           {
             "object": "TableName",
             "property": "DelegatedApprovalRequests",
-            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json, and that list only shrinks: the follow-up that stores each product's subjectId on approval requests moves their lookups onto domain reads. See src/domains/platform/approvals/AGENTS.md."
+            "message": "The approval tables belong to the Approvals domain (src/domains/platform/approvals): call its services or approvals.reads instead of querying them. The files that still do are allowlisted in .oxlintrc.json and that list only shrinks. See src/domains/platform/approvals/AGENTS.md."
           }
         ]
       }

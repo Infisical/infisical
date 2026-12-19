@@ -529,17 +529,15 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  // The account's template opts it in with Allow Auto-Approval. Read from the primary, since the last call is the
-  // final check before an auto-approval commits and a replica could miss an admin turning it off or moving the account
-  // out of the folder the policy matched.
+  // Opt-in comes from the account template's Allow Auto-Approval. Reads the primary: this is the last check before an
+  // auto-approval commits, and a replica could miss an admin turning it off or moving the account out of the folder.
   const allowsAutoApproval: THook<"allowsAutoApproval"> = async ({ projectId, requestData }) => {
     const { accountId, folderId } = requestData as { accountId?: string; folderId?: string };
     if (!accountId) return false;
 
     const account = await pamAccountDAL.findByIdWithDetails(accountId, pamAccountDAL.primaryNode());
     if (!account || account.projectId !== projectId) return false;
-    // A request always names its folder. The approver roster and checkPolicyMatch may not, and only ask whether the
-    // rules apply.
+    // Requests always name the folder; the approver roster and checkPolicyMatch may not, since they only ask if rules apply.
     if (folderId !== undefined && (account.folderId ?? null) !== folderId) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;

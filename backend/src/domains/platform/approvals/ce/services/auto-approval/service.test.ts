@@ -272,7 +272,6 @@ describe("autoApprovalService requester checks", () => {
   const setupRequesterChecks = ({
     requesterGroupIds = [] as string[],
     projectGroupIds = [engineering, operations],
-    // alice is a direct project member and bob is one through a group
     directProjectUserIds = [alice],
     groupProjectUserIds = [bob],
     readFrom = undefined as ReadFrom | undefined

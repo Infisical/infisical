@@ -208,7 +208,6 @@ const registerApprovalPolicyEndpoints = (
     requestAuthModes = [AuthMode.JWT]
   }: TApprovalPolicyEndpointsConfig
 ) => {
-  // Policies
   server.route({
     method: "POST",
     url: "/",
@@ -454,7 +453,6 @@ const registerApprovalPolicyEndpoints = (
     registerAutoApprovalEndpoints(server, services, policyType);
   }
 
-  // Requests
   server.route({
     method: "GET",
     url: "/requests",
@@ -878,7 +876,6 @@ const registerApprovalPolicyEndpoints = (
     }
   });
 
-  // Grants
   server.route({
     method: "GET",
     url: "/grants",

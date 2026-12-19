@@ -406,7 +406,6 @@ export class AutoApprovalService implements TAutoApprovalService {
     config: TAutoApprovalConfig;
     actor: TActorContext;
     policyType: ApprovalPolicyType;
-    // Leaving it out allows every provider and condition in the registry
     availability?: TAutoApprovalAvailability;
   }): Promise<TAutoApprovalConfig> {
     const connectionIds = [
@@ -755,7 +754,6 @@ export class AutoApprovalService implements TAutoApprovalService {
     };
   }
 
-  // The inputs a request form shows for a policy, labelled by the provider
   async getInputDetails(stored: TStoredAutoApproval | undefined) {
     if (!stored?.inputs.length) return [];
 
@@ -837,7 +835,6 @@ export class AutoApprovalService implements TAutoApprovalService {
     return parsed;
   }
 
-  // Network calls happen here, so callers must not hold a transaction open around it
   async evaluate({
     stored,
     parsedInputs,

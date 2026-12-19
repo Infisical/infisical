@@ -172,7 +172,6 @@ export type TApprovalRequestStore = {
     filter: { type: string; projectId: string; requester: TRequesterFilter },
     options?: TReadOptions
   ): Promise<ApprovalRequest[]>;
-  // Inserts a new request with its steps and eligible approvers.
   create(request: ApprovalRequest): Promise<ApprovalRequest>;
   // Persists a decision: the status and current step, step progress, new and revised decisions, and a changed
   // auto-approval outcome. Refused when another writer moved the request off the status it was read with.
@@ -207,12 +206,10 @@ export type TApprovalGrantStore = {
     options?: TReadOptions
   ): Promise<ApprovalGrant[]>;
   listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<ApprovalGrant[]>;
-  // The active grants issued by any request of the policy.
   listActiveByPolicy(policyId: string, options?: TReadOptions): Promise<ApprovalGrant[]>;
   findByIdForUpdate(id: string): Promise<ApprovalGrant | null>;
   create(grant: ApprovalGrant): Promise<ApprovalGrant>;
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
-  // Marks active grants past their expiry as expired. Returns how many it marked.
   expireOverdue(now: Date): Promise<number>;
   // Revokes, with no revoking user, the ones still active.
   revokeActiveByIds(ids: string[], now: Date): Promise<number>;
@@ -284,7 +281,6 @@ export type TDelegatedApprovalRequestStore = {
   // Claims the decision read-back for a waiting request whose claim is missing or older than staleBefore, in one
   // conditional update. Concurrent claims serialize on the row lock and only one gets the row back.
   claimDecisionRead(id: string, input: { staleBefore: Date; now: Date }): Promise<DelegatedApprovalRequest | null>;
-  // Adds one to callbackAttempts and returns the row.
   countCallbackAttempt(id: string): Promise<DelegatedApprovalRequest | null>;
 };
 
@@ -672,7 +668,8 @@ export type TDelegatedApprovalDecisionNotifier = (notification: {
   decision: DelegatedApprovalDecision;
 }) => Promise<void>;
 
-// Declared exception until secret access requests and the legacy audit log writer move into domains: what delegated approval needs from them comes in through registerLegacyPorts.
+// Declared exception until secret access requests and the legacy audit log writer move into domains; they come in
+// through registerLegacyPorts.
 export type TDelegatedApprovalLegacyPorts = {
   // The product's own notification (the access request webhook) once a decision is applied. May throw; the caller
   // logs it.

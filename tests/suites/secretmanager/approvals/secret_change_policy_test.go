@@ -771,7 +771,6 @@ func TestSecretApprovalPolicy_Delete(t *testing.T) {
 	})
 }
 
-// policyApproverIDs reads back the ids of a policy's approvers.
 func policyApproverIDs(t *testing.T, proj *fixture.Project, policyID uuid.UUID) []string {
 	t.Helper()
 	res, err := proj.Tenant().Admin.API.GetSecretApprovalPolicyWithResponse(t.Context(), policyID.String())

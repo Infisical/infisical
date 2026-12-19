@@ -89,8 +89,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     } catch (error) {
       if (!(error instanceof CompletedConcurrentlyError)) throw error;
     }
-    // Another approval landed between the read and the lock, so this one completes the request after all. Read it
-    // again, which prepares the grant; legacy approved in this case, so the caller never sees the race.
+    // Another approval landed between the read and the lock, so this one completes the request after all. Retrying
+    // prepares the grant, so the caller never sees the race.
     try {
       return await this.approve(requestId, input, actor, policyType);
     } catch (error) {
@@ -322,7 +322,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     throw new RuleViolationError({ message: EXPIRED });
   }
 
-  // Bypass-approve flow. The caller has already evaluated the predicate and confirmed eligibility.
+  // The caller already checked break-glass eligibility.
   private async approveBreakGlass({
     request,
     actor,
@@ -338,7 +338,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
   }): Promise<{ request: TDecoratedRequest; bypassMetadata: TBreakGlassBypassMetadata }> {
     const reason = BypassReason.parse(bypassReason);
 
-    // Re-validate constraints in case the policy was tightened after the request was created.
+    // The policy may have been tightened since the request was opened.
     const type = this.context.type(policyType);
     ApprovalContext.assertConstraints(type, policy.toJSON(), request.payload);
 

@@ -73,7 +73,6 @@ export type TApprovalLifecycleService = {
   // For a caller whose post-approval routine failed after the approval committed. Never throws.
   // Takes only the request's identity, so a caller holding any copy of it can report; the rest is read here.
   notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void>;
-  // Returns how many requests it expired.
   expireOverdueRequests(): Promise<number>;
   // Marks one pending request past its expiry as expired, for a product that found it so.
   expireRequestIfOverdue(requestId: string): Promise<void>;

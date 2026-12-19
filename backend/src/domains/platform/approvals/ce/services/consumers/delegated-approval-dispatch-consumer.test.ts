@@ -428,8 +428,7 @@ describe("DelegatedApprovalDispatchConsumer", () => {
   });
 });
 
-// Why this consumer exists: a dispatch that fails is kept by the outbox and tried again, instead of
-// depending on an enqueue that ran after the request committed and could be lost with it.
+// Dispatch runs through the outbox so a failed send gets retried, instead of relying on a post-commit enqueue that can be lost.
 describe("DelegatedApprovalDispatchConsumer through the outbox", () => {
   const setupOutbox = async () => {
     const approvals = await setup();

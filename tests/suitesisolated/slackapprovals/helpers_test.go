@@ -61,7 +61,6 @@ func newDMFolder(t *testing.T, h *harness.Stack) dmFolder {
 	return f
 }
 
-// dm is the approval DM the approver received.
 type dm struct {
 	channel, ts string
 	// messageID is the value both decision buttons carry.
@@ -85,10 +84,9 @@ func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 	return requestID, sent
 }
 
-// waitDMStored waits until Infisical has stored the DM, which it does only after Slack
-// accepts the post, so a click sent as soon as the post shows up can find no DM and be
-// ignored. Opening the deny dialog changes nothing, so the approver's Deny click is
-// repeated until a dialog for this DM opens, from whichever click it answers.
+// waitDMStored: Infisical stores the DM only after Slack accepts the post, so an early
+// click can be ignored. Opening the deny dialog is harmless, so keep clicking Deny until
+// a dialog for this DM opens.
 func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
 	t.Helper()
 	forThisDM := func(e slack.ModalOpened) bool { return e.PrivateMetadata == messageID }
@@ -150,7 +148,6 @@ func (f dmFolder) click(t *testing.T, slackUserID, actionID, messageID string) s
 	return trigger
 }
 
-// submitDeny submits the deny dialog with a reason.
 func (f dmFolder) submitDeny(t *testing.T, slackUserID, messageID, reason string) {
 	t.Helper()
 	f.interact(t, map[string]any{

@@ -670,8 +670,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
   });
 });
 
-// Why the read-back is an outbox consumer: a record whose decision is not stored yet is tried again
-// later, instead of being dropped by a callback that answered 200 before anything was read.
+// The read-back runs through the outbox so a record with no decision yet gets retried, not dropped after the callback's 200.
 describe("DelegatedApprovalDecisionConsumer through the outbox", () => {
   const setupOutbox = async () => {
     const approvals = await setup();

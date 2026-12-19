@@ -40,8 +40,8 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
 
   constructor(private readonly state: InMemoryApprovalsState) {}
 
-  // Runs once, right after the next findById returns its copy: a test's way to let another writer land between a
-  // service's read and its transaction.
+  // Runs once, right after the next findById returns, so a test can land another writer between a service's read
+  // and its transaction.
   onceAfterFindById(hook: () => Promise<void>): void {
     this.afterFindByIdHook = hook;
   }
