@@ -31,10 +31,10 @@ export enum SecretSharingTab {
 
 const SecretSharingPageContent = () => {
   const navigate = useNavigate({
-    from: "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
+    from: "/organizations/$orgId/projects/secret-management/secret-sharing"
   });
   const { selectedTab, subOrganization } = useSearch({
-    from: "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
+    from: "/organizations/$orgId/projects/secret-management/secret-sharing"
   });
   const { organization: current } = useV4Session();
   const { data: organization } = useV4Adapter("org").useOrganization(current.id);

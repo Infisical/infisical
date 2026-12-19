@@ -4,7 +4,7 @@ import { v4Path } from "../../links";
 
 export const LegacySecretManagerApprovalRedirect = () => {
   const { orgId, projectId } = useParams({
-    from: "/v4/organizations/$orgId/secret-manager/$projectId/approval"
+    from: "/organizations/$orgId/secret-manager/$projectId/approval"
   });
   return (
     <Navigate

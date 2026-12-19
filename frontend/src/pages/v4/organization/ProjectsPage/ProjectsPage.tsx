@@ -117,7 +117,7 @@ const ProductStats = ({
 };
 
 export const ProjectsPage = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { organization, projects } = useV4Session();
   const { data: stats } = useV4Adapter("org").useProductStats(organization.id);
   const blocked = useBlockedProducts(orgId);

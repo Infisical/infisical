@@ -12,7 +12,7 @@ import { useCertManagerProjectId } from "../components/certificate";
 export const RESTRICTED = "Your role doesn't allow this";
 
 export const useCertManagerSettingsScope = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/settings" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/cert-manager/settings" });
   const { projectId } = useCertManagerProjectId(orgId);
   return { orgId, projectId: projectId ?? "" };
 };

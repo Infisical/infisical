@@ -17,7 +17,6 @@ export const AnalyticsEvent = {
   SecretsAddResourceMenuOpened: "Secrets Add Resource Menu Opened",
   SecretsAddResourceActionSelected: "Secrets Add Resource Action Selected",
   ThemePreferenceChanged: "Theme Preference Changed",
-  SignupFlowCompleted: "Signup Flow Completed",
   BillingCancellationReasonSubmitted: "Billing Cancellation Reason Submitted",
   OnboardingResourceClicked: "Onboarding Resource Clicked",
   OnboardingDocumentationClicked: "Onboarding Documentation Clicked",
@@ -322,9 +321,4 @@ export type ThemePreferenceChangedProperties = {
   source: "command-menu" | "navbar-toggle" | "profile-menu";
   theme: "dark" | "light" | "system";
   resolvedTheme: "dark" | "light";
-};
-
-export type SignupFlowCompletedProperties = {
-  signupMethod: "email" | "sso";
-  signupFlowVariant: "control" | "test" | "unassigned";
 };

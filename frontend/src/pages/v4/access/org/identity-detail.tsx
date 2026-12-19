@@ -249,7 +249,7 @@ const IdentityHeaderActions = ({
 
 export const OrgIdentityDetail = () => {
   const scope = useOrgPageScope();
-  const { identityId } = useParams({ from: "/v4/organizations/$orgId/identities/$identityId" });
+  const { identityId } = useParams({ from: "/organizations/$orgId/identities/$identityId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();

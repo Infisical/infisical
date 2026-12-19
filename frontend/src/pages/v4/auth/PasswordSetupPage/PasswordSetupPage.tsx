@@ -44,7 +44,7 @@ export const PasswordSetupPage = () => {
     mode: "onChange",
     defaultValues: { password: "", confirmPassword: "" }
   });
-  const search = useSearch({ from: "/v4/password-setup" });
+  const search = useSearch({ from: "/password-setup" });
   const navigate = useNavigate();
   const setupPassword = useSetupPassword();
   const password = watch("password");

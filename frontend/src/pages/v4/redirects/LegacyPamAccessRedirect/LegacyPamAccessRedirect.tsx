@@ -3,7 +3,7 @@ import { Navigate, useRouteContext } from "@tanstack/react-router";
 import { v4Path } from "../../links";
 
 export const LegacyPamAccessRedirect = () => {
-  const { organizationId } = useRouteContext({ from: "/v4/pam/access" });
+  const { organizationId } = useRouteContext({ from: "/pam/access" });
   return (
     <Navigate
       replace
