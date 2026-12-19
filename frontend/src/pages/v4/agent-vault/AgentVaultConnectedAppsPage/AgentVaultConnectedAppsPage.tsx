@@ -528,7 +528,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     <EmptyState
       size="sm"
       media="bare"
-      icon="cable"
+      icon="agent"
       title="No agents connected yet"
       actions={<ConnectAgentCards onChoose={choose} />}
     />

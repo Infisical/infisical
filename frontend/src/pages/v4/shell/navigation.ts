@@ -617,7 +617,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       {
         id: "agents",
         label: "Agents",
-        icon: "cable",
+        icon: "agent",
         path: `${base}/agents`
       }
     ]
