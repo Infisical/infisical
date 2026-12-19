@@ -733,13 +733,78 @@ export type THostScanRun<TConfig> = {
   removedInstallationIds: Set<string>;
 };
 
+// An issue in one place (a region) of one target (a connection). The scan message lists each reason once, with every
+// place and target it happened in, so a reason repeated across many regions and connections stays one sentence.
+export type THostScanPlacedIssue = { target: string; subject: string; place: string; reason: string };
+
 // targetCount is how many targets the connection stands for in targetsScannedCount (1 when left out). scannedTargets
 // lists them, for scan types whose history shows what each run covered.
 export type THostScanOutcome = {
   issues: string[];
+  placedIssues?: THostScanPlacedIssue[];
   failure?: { label: string; message: string };
   targetCount?: number;
   scannedTargets?: TPkiDiscoveryScannedTarget[];
+};
+
+const MAX_LISTED_IN_ISSUE = 10;
+const MAX_PLACE_GROUPS_IN_ISSUE = 5;
+
+const listCapped = (items: string[]) =>
+  items.length > MAX_LISTED_IN_ISSUE
+    ? `${items.slice(0, MAX_LISTED_IN_ISSUE).join(", ")} and ${items.length - MAX_LISTED_IN_ISSUE} more`
+    : items.join(", ");
+
+// One line per reason. Targets share a group only when the reason happened in exactly the same places for each of
+// them, so a line never claims a place a target was fine in.
+const mergePlacedIssues = (issues: THostScanPlacedIssue[]): string[] => {
+  const byTargetReason = new Map<string, { target: string; subject: string; reason: string; places: string[] }>();
+  issues.forEach(({ target, subject, reason, place }) => {
+    const key = JSON.stringify([target, subject, reason]);
+    const group = byTargetReason.get(key);
+    if (!group) byTargetReason.set(key, { target, subject, reason, places: [place] });
+    else if (!group.places.includes(place)) group.places.push(place);
+  });
+
+  type TPlaceGroup = { places: string[]; targets: string[] };
+  const lines = new Map<string, { subject: string; reason: string; groups: Map<string, TPlaceGroup> }>();
+  byTargetReason.forEach(({ target, subject, reason, places }) => {
+    const lineKey = JSON.stringify([subject, reason]);
+    const line = lines.get(lineKey) ?? { subject, reason, groups: new Map<string, TPlaceGroup>() };
+    lines.set(lineKey, line);
+    const groupKey = JSON.stringify(places);
+    const group = line.groups.get(groupKey);
+    if (!group) line.groups.set(groupKey, { places, targets: [target] });
+    else if (!group.targets.includes(target)) group.targets.push(target);
+  });
+
+  return [...lines.values()].map(({ subject, reason, groups }) => {
+    const all = [...groups.values()];
+    const shown = all
+      .slice(0, MAX_PLACE_GROUPS_IN_ISSUE)
+      .map(({ places, targets }) => `in ${listCapped(places)} (${listCapped(targets)})`);
+    const hiddenTargets = all
+      .slice(MAX_PLACE_GROUPS_IN_ISSUE)
+      .reduce((total, { targets }) => total + targets.length, 0);
+    const more = hiddenTargets > 0 ? ` and for ${hiddenTargets} more connection${hiddenTargets === 1 ? "" : "s"}` : "";
+    return `${subject} ${shown.join(" and ")}${more}: ${reason}`;
+  });
+};
+
+export const buildHostScanMessage = (outcomes: THostScanOutcome[]): string | null => {
+  const hostFailures = new Map<string, string[]>();
+  outcomes.forEach(({ failure }) => {
+    if (failure) hostFailures.set(failure.message, [...(hostFailures.get(failure.message) ?? []), failure.label]);
+  });
+  const failureIssues = [...hostFailures.entries()].map(([message, labels]) => `${listCapped(labels)}: ${message}`);
+  const allIssues = [
+    ...new Set([
+      ...failureIssues,
+      ...mergePlacedIssues(outcomes.flatMap(({ placedIssues }) => placedIssues ?? [])),
+      ...outcomes.flatMap(({ issues }) => issues)
+    ])
+  ];
+  return allIssues.length > 0 ? allIssues.join("; ") : null;
 };
 
 // Null when no connection listed its targets, so scan types that don't record them store nothing.
@@ -872,16 +937,10 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     if (await discardScanRunIfDeleted(discoveryId, scanHistoryId, deps)) return;
 
     const completedAt = new Date();
-    const hostFailures = new Map<string, string[]>();
-    outcomes.forEach(({ failure }) => {
-      if (failure) hostFailures.set(failure.message, [...(hostFailures.get(failure.message) ?? []), failure.label]);
-    });
     const failedHosts = outcomes.filter(({ failure }) => failure).length;
     const allHostsFailed = failedHosts > 0 && failedHosts === targetConfig.connectionIds.length;
     const finalStatus = allHostsFailed ? PkiDiscoveryScanStatus.Failed : PkiDiscoveryScanStatus.Completed;
-    const failureIssues = [...hostFailures.entries()].map(([message, labels]) => `${labels.join(", ")}: ${message}`);
-    const allIssues = [...new Set([...failureIssues, ...outcomes.flatMap(({ issues }) => issues)])];
-    const errorMessage = allIssues.length > 0 ? allIssues.join("; ") : null;
+    const errorMessage = buildHostScanMessage(outcomes);
 
     await finishScanRun(
       {

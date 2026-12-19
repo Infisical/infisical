@@ -359,7 +359,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, acct.Name+": AWS Certificate Manager in ap-southeast-2: "+acmRegionNotEnabled, scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in ap-southeast-2 ("+acct.Name+"): "+acmRegionNotEnabled, scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
 	})
@@ -380,7 +380,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, acct.Name+": AWS Certificate Manager in us-west-2: Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later.", scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in us-west-2 ("+acct.Name+"): Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later.", scanMessage(got))
 		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
 	})
 
@@ -400,7 +400,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, acct.Name+": AWS Certificate Manager in eu-central-1: The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in eu-central-1 ("+acct.Name+"): The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
 		require.NotContains(t, scanMessage(got), "arn:")
 		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
 	})
@@ -539,7 +539,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, acct.Name+": AWS Certificate Manager in us-east-1: 1 certificate could not be read. The connection is not allowed to call acm:DescribeCertificate in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in us-east-1 ("+acct.Name+"): 1 certificate could not be read. The connection is not allowed to call acm:DescribeCertificate in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
 		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
 		require.Equal(t, before, acmInstallations(t, tn, proj, acct.AccountID))
 		require.Contains(t, before, arns[0])

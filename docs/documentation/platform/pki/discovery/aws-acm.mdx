@@ -90,6 +90,8 @@ If the scan can't read a region of an account, it skips that region and continue
 - AWS limited requests, and the region still couldn't be read after several retries
 - Infisical couldn't reach ACM in that region
 
+If several regions or connections are skipped for the same reason, the scan lists that reason once, followed by the regions and connections it applies to.
+
 The scan fails only if it couldn't read any region of any connection.
 
 ### FIPS mode

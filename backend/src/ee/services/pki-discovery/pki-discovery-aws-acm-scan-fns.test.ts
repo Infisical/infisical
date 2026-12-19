@@ -23,7 +23,13 @@ import {
   selectAcmInstallationsToRemove,
   widensAwsAcmRegions
 } from "./pki-discovery-aws-acm-scan-fns";
-import { TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
+import {
+  buildHostScanMessage,
+  TAppConnectionRow,
+  THostScanDeps,
+  THostScanOutcome,
+  THostScanRun
+} from "./pki-discovery-host-scan-fns";
 import {
   PkiCloudLocationKind,
   PkiInstallationLocationType,
@@ -178,6 +184,8 @@ const setup = (
   return { deps, run, scan, deleteByIds };
 };
 
+const messageOf = (outcome: THostScanOutcome) => buildHostScanMessage([outcome]) ?? "";
+
 const upsertCalls = () =>
   hostScan.upsertInstallationWithLinks.mock.calls.map(
     ([input]) => input as Record<string, unknown> & { locationDetails: Record<string, unknown> }
@@ -285,9 +293,9 @@ describe("scanAwsAcmConnection outcome", () => {
 
     expect(mixed.failure).toBeUndefined();
     expect(mixed.targetCount).toBe(2);
-    expect(mixed.issues).toEqual([
-      "prod-aws: AWS Certificate Manager in ap-east-1: region not enabled for this account"
-    ]);
+    expect(messageOf(mixed)).toBe(
+      "AWS Certificate Manager in ap-east-1 (prod-aws): region not enabled for this account"
+    );
     expect(allFailed.failure).toEqual({
       label: "prod-aws",
       message: "AWS Certificate Manager could not be read in any region. region not enabled for this account"
@@ -377,7 +385,7 @@ describe("writing a region", () => {
       replaceCertificateLinks: false,
       refreshOnly: false
     });
-    expect(outcome.issues.join("\n")).toMatch(/1 certificate: Infisical could not read their certificate body/);
+    expect(messageOf(outcome)).toMatch(/1 certificate: Infisical could not read their certificate body/);
   });
 
   test("a certificate that could not be downloaded is not imported and only refreshes rows that exist", async () => {
@@ -494,7 +502,27 @@ describe("writing a region", () => {
     expect(hostScan.importCertificateChains).not.toHaveBeenCalled();
     expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
     expect(deleteByIds).not.toHaveBeenCalled();
-    expect(outcome.issues).toEqual([expect.stringMatching(/us-east-1: The job changed/)]);
+    expect(messageOf(outcome)).toMatch(/^AWS Certificate Manager in us-east-1 \(prod-aws\): The job changed/);
+  });
+
+  test("reads the job once per region before writing it, not once per row", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
+    const { scan, deps } = setup({ regions });
+
+    await scan(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot(["a", "b", "c"].map((id) => cert(id, { inUseBy: [ALB] }))),
+        [AWSRegion.EU_WEST_1]: snapshot(
+          [cert("d", { arn: certArn("d", AWSRegion.EU_WEST_1) })],
+          undefined,
+          AWSRegion.EU_WEST_1
+        )
+      })
+    );
+
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalledTimes(5);
+    expect(deps.pkiDiscoveryConfigDAL.findById).toHaveBeenCalledTimes(2);
+    expect(deps.pkiDiscoveryConfigDAL.findById).toHaveBeenCalledWith("discovery-1", "primary");
   });
 
   test("a job edited while rows are being removed keeps them, checked under the batch's lock", async () => {
@@ -515,7 +543,9 @@ describe("writing a region", () => {
     const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
 
     expect(outcome.failure).toBeUndefined();
-    expect(outcome.issues).toEqual([expect.stringMatching(/could not be removed from the list/)]);
+    expect(messageOf(outcome)).toMatch(
+      /^AWS Certificate Manager in us-east-1 \(prod-aws\): Installations .* could not be removed from the list/
+    );
   });
 
   test("installation names come from the ARN and never from the connection, and a stored name is never replaced", async () => {

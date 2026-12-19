@@ -2,11 +2,13 @@ import * as x509 from "@peculiar/x509";
 import { webcrypto } from "crypto";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
+import { ACM_REGION_NOT_ENABLED } from "./pki-discovery-aws-acm-reader";
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  buildHostScanMessage,
   collectScannedTargets,
   CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS,
   HostScanCapability,
@@ -18,6 +20,7 @@ import {
   toHostScanErrorMessage,
   upsertInstallationWithLinks,
   withConnectionScanSlot,
+  THostScanOutcome,
   writeHostFile
 } from "./pki-discovery-host-scan-fns";
 import {
@@ -90,6 +93,89 @@ describe("collectScannedTargets", () => {
         { issues: [], scannedTargets: down, failure: { label: "down", message: "busy" } }
       ])
     ).toEqual([...prod, ...down]);
+  });
+});
+
+describe("buildHostScanMessage", () => {
+  const acm = (target: string, places: string[], reason: string): THostScanOutcome => ({
+    issues: [],
+    placedIssues: places.map((place) => ({ target, subject: "AWS Certificate Manager", place, reason }))
+  });
+
+  test("is null when nothing went wrong", () => {
+    expect(buildHostScanMessage([{ issues: [] }, { issues: [], placedIssues: [] }])).toBeNull();
+  });
+
+  test("keeps merging host failures by message and listing each connection's own notes", () => {
+    expect(
+      buildHostScanMessage([
+        { issues: ["web-1 (/etc/ssl/a.pem): unreadable"], failure: { label: "web-1", message: "busy" } },
+        { issues: ["web-1 (/etc/ssl/a.pem): unreadable"], failure: { label: "web-2", message: "busy" } },
+        { issues: [], failure: { label: "web-3", message: "unreachable" } }
+      ])
+    ).toBe("web-1, web-2: busy; web-3: unreachable; web-1 (/etc/ssl/a.pem): unreadable");
+  });
+
+  test("names a reason once with every region and connection it happened in", () => {
+    expect(
+      buildHostScanMessage([
+        acm("acm-dev-a", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-b", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED)
+      ])
+    ).toBe(`AWS Certificate Manager in ap-east-1, me-south-1 (acm-dev-a, acm-dev-b): ${ACM_REGION_NOT_ENABLED}`);
+  });
+
+  test("never lists a connection under a region where it was fine", () => {
+    expect(
+      buildHostScanMessage([
+        acm("acm-dev-a", ["ap-east-1", "me-south-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-b", ["ap-east-1"], ACM_REGION_NOT_ENABLED),
+        acm("acm-dev-c", ["ap-east-1"], "denied")
+      ])
+    ).toBe(
+      [
+        `AWS Certificate Manager in ap-east-1, me-south-1 (acm-dev-a) and in ap-east-1 (acm-dev-b): ${ACM_REGION_NOT_ENABLED}`,
+        "AWS Certificate Manager in ap-east-1 (acm-dev-c): denied"
+      ].join("; ")
+    );
+  });
+
+  test("ten connections each missing different regions still fit in one short sentence", () => {
+    const regions = Object.values(AWSRegion).slice(0, 29);
+    const outcomes = Array.from({ length: 10 }, (_, index) =>
+      acm(`acm-${index + 1}`, regions.slice(index, index + 20), ACM_REGION_NOT_ENABLED)
+    );
+
+    const message = buildHostScanMessage(outcomes);
+
+    expect(message).toMatch(/\(acm-5\) and for 5 more connections: AWS rejected/);
+    expect(message!.length).toBeLessThan(2048);
+  });
+
+  test("ten connections with 24 regions not enabled out of 29 fit in one short sentence", () => {
+    const regions = Object.values(AWSRegion).slice(0, 29);
+    expect(regions).toHaveLength(29);
+    const notEnabled = regions.slice(5);
+    const connections = Array.from({ length: 10 }, (_, index) => `acm-${index + 1}`);
+
+    const message = buildHostScanMessage(
+      connections.map((connection) => acm(connection, notEnabled, ACM_REGION_NOT_ENABLED))
+    );
+
+    expect(message).toBe(
+      `AWS Certificate Manager in ${notEnabled.slice(0, 10).join(", ")} and 14 more (${connections.join(", ")}): ${ACM_REGION_NOT_ENABLED}`
+    );
+    expect(message!.length).toBeLessThan(1024);
+  });
+
+  test("caps a long connection list", () => {
+    const connections = Array.from({ length: 12 }, (_, index) => `acm-${index + 1}`);
+
+    const message = buildHostScanMessage(connections.map((connection) => acm(connection, ["ap-east-1"], "denied")));
+
+    expect(message).toBe(
+      `AWS Certificate Manager in ap-east-1 (${connections.slice(0, 10).join(", ")} and 2 more): denied`
+    );
   });
 });
 

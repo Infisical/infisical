@@ -23,6 +23,7 @@ import {
   THostScanDefinition,
   THostScanDeps,
   THostScanOutcome,
+  THostScanPlacedIssue,
   THostScanRun,
   toHostScanErrorMessage,
   upsertInstallationWithLinks,
@@ -40,9 +41,10 @@ import {
 } from "./pki-discovery-types";
 
 // A connection holds one snapshot per region in flight, so at most connections x regions snapshots are in memory.
-const ACM_CONNECTION_CONCURRENCY = 4;
+const ACM_CONNECTION_CONCURRENCY = 8;
 export const ACM_REGION_CONCURRENCY = 3;
 const CLOUDFRONT_SERVICE = "cloudfront";
+const ACM_SUBJECT = "AWS Certificate Manager";
 
 type TAcmRun = THostScanRun<TAwsAcmTargetConfig>;
 type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
@@ -196,39 +198,29 @@ const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot,
   );
 };
 
-// Runs inside run.writeLimit. Returns the region's notes.
+// Runs inside run.writeLimit. Returns the region's notes. The job is read once before the region's writes rather than
+// per row: a pause or edit landing mid-write saves at most this region's rows, and the removal re-reads the job under
+// each batch's lock, so it never deletes for a job that changed.
 export const writeAcmPair = async (
   snapshot: TAcmPairSnapshot,
-  pairLabel: string,
   run: TAcmRun,
   deps: THostScanDeps
 ): Promise<string[]> => {
   const issues: string[] = [];
   const logContext = `[discoveryId=${run.discoveryId}] [connectionId=${snapshot.connectionId}] [accountId=${snapshot.accountId}] [region=${snapshot.region}]`;
-  const stillScanned = async () =>
-    acmPairStillScanned(
-      await deps.pkiDiscoveryConfigDAL.findById(run.discoveryId, deps.pkiCertificateInstallationDAL.primaryNode()),
-      snapshot.connectionId,
-      snapshot.region
-    );
-  const jobChanged = (stage: string) =>
-    issues.push(
-      `${pairLabel}: The job changed while ${stage}, so Infisical ignored the rest of this region's results.`
-    );
 
-  if (!(await stillScanned())) {
-    jobChanged("this region was being read");
+  const job = await deps.pkiDiscoveryConfigDAL.findById(
+    run.discoveryId,
+    deps.pkiCertificateInstallationDAL.primaryNode()
+  );
+  if (!acmPairStillScanned(job, snapshot.connectionId, snapshot.region)) {
+    issues.push("The job changed while this region was being read, so Infisical ignored this region's results.");
     return issues;
   }
 
   const certificateIdByArn = new Map<string, string | null>();
   const importFailures = new Map<string, number>();
   for (const certificate of snapshot.certificates) {
-    // eslint-disable-next-line no-await-in-loop
-    if (!(await stillScanned())) {
-      jobChanged("this region's results were being saved");
-      return issues;
-    }
     let certificateId: string | null = null;
     if (certificate.pem) {
       try {
@@ -256,15 +248,10 @@ export const writeAcmPair = async (
     certificateIdByArn.set(certificate.arn, certificateId);
     if (certificateId) run.certificateIds.add(certificateId);
   }
-  importFailures.forEach((count, reason) => issues.push(`${pairLabel}: ${countLabel(count)}: ${reason}`));
+  importFailures.forEach((count, reason) => issues.push(`${countLabel(count)}: ${reason}`));
 
   let installationFailures = 0;
   for (const plan of planAcmInstallations(snapshot, certificateIdByArn)) {
-    // eslint-disable-next-line no-await-in-loop
-    if (!(await stillScanned())) {
-      jobChanged("this region's results were being saved");
-      return issues;
-    }
     try {
       // eslint-disable-next-line no-await-in-loop
       const installationId = await upsertInstallationWithLinks(
@@ -290,7 +277,7 @@ export const writeAcmPair = async (
   }
   if (installationFailures > 0) {
     issues.push(
-      `${pairLabel}: ${installationFailures.toLocaleString("en-US")} installation${installationFailures === 1 ? "" : "s"} could not be saved. Try the scan again later.`
+      `${installationFailures.toLocaleString("en-US")} installation${installationFailures === 1 ? "" : "s"} could not be saved. Try the scan again later.`
     );
   }
 
@@ -302,13 +289,13 @@ export const writeAcmPair = async (
       }
     } catch (error) {
       const message = toHostScanErrorMessage(error, `AWS ACM discovery cleanup failed ${logContext}`);
-      issues.push(`${pairLabel}: Installations that are gone from AWS could not be removed from the list. ${message}`);
+      issues.push(`Installations that are gone from AWS could not be removed from the list. ${message}`);
     }
   }
   return issues;
 };
 
-type TRegionResult = { issues: string[]; status: TPkiDiscoveryScannedTarget["status"]; failure?: string };
+type TRegionResult = { reasons: string[]; status: TPkiDiscoveryScannedTarget["status"]; failure?: string };
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
@@ -340,21 +327,20 @@ export const scanAwsAcmConnection = async (
       const results = await Promise.all(
         regions.map((region) =>
           regionLimit(async (): Promise<TRegionResult> => {
-            const pairLabel = `${label}: AWS Certificate Manager in ${region}`;
             try {
               const snapshot = await reader.readAcmPair(session, region);
               if (snapshot.completeness.kind === "failed") {
-                return { issues: [], status: "failed", failure: snapshot.completeness.reason };
+                return { reasons: [], status: "failed", failure: snapshot.completeness.reason };
               }
-              const issues = [
-                ...(snapshot.completeness.kind === "partial" ? [`${pairLabel}: ${snapshot.completeness.reason}`] : []),
-                ...snapshot.notes.map((note) => `${pairLabel}: ${note}`)
+              const reasons = [
+                ...(snapshot.completeness.kind === "partial" ? [snapshot.completeness.reason] : []),
+                ...snapshot.notes
               ];
-              issues.push(...(await run.writeLimit(() => writeAcmPair(snapshot, pairLabel, run, deps))));
-              return { issues, status: snapshot.completeness.kind };
+              reasons.push(...(await run.writeLimit(() => writeAcmPair(snapshot, run, deps))));
+              return { reasons, status: snapshot.completeness.kind };
             } catch (error) {
               return {
-                issues: [],
+                reasons: [],
                 status: "failed",
                 failure: toHostScanErrorMessage(
                   error,
@@ -373,19 +359,26 @@ export const scanAwsAcmConnection = async (
         status
       }));
       const failures = results.flatMap(({ failure }, index) => (failure ? [{ region: regions[index], failure }] : []));
-      const issues = results.flatMap((result) => result.issues);
+      const placedIssues = results.flatMap(({ reasons }, index) =>
+        reasons.map((reason): THostScanPlacedIssue => ({
+          target: label,
+          subject: ACM_SUBJECT,
+          place: regions[index],
+          reason
+        }))
+      );
       if (failures.length === regions.length) {
         const reasons = [...new Set(failures.map(({ failure }) => failure))];
         const message =
           reasons.length === 1
             ? `AWS Certificate Manager could not be read in any region. ${reasons[0]}`
             : `AWS Certificate Manager could not be read in any region. ${failures.map(({ region, failure }) => `${region}: ${failure}`).join(" ")}`;
-        return { issues, targetCount, scannedTargets, failure: { label, message } };
+        return { issues: [], placedIssues, targetCount, scannedTargets, failure: { label, message } };
       }
       failures.forEach(({ region, failure }) =>
-        issues.push(`${label}: AWS Certificate Manager in ${region}: ${failure}`)
+        placedIssues.push({ target: label, subject: ACM_SUBJECT, place: region, reason: failure })
       );
-      return { issues, targetCount, scannedTargets };
+      return { issues: [], placedIssues, targetCount, scannedTargets };
     });
   } catch (error) {
     const message = toHostScanErrorMessage(
