@@ -8,7 +8,6 @@ import {
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Snippet } from "@infisical/cipher/ui/snippet";
@@ -76,7 +75,7 @@ const PathTrail = ({
 }) => {
   const hasChildren = path.length < MAX_DEPTH && childSegments(runs, path).length > 0;
   const items: BreadcrumbCrumb[] = [
-    { label: "All activity", media: <Icon name="activity" />, onNavigate: () => onChange([]) },
+    { label: "All paths", onNavigate: () => onChange([]) },
     ...path.map((segment, index) => ({
       label: segment,
       mono: true,
@@ -88,7 +87,7 @@ const PathTrail = ({
       : [])
   ];
   return (
-    <div className="border border-[color:var(--cipher-line-soft)] px-2 py-1">
+    <div className="flex h-10 items-center border border-[color:var(--cipher-line-soft)] px-2">
       <Breadcrumb items={items} lastIsCurrent={!hasChildren} />
     </div>
   );
@@ -252,12 +251,6 @@ export const AgentActivity = ({
   const isLive = isRunning && !range;
   return (
     <Stack gap={12}>
-      {byDay && (
-        <Text muted>
-          This app doesn&apos;t tell Infisical which chat a call came from, so this is every chat
-          together.
-        </Text>
-      )}
       {hasPaths && <PathTrail runs={runs} path={path} onChange={setPath} />}
       <Inline gap={12} align="center" justify="between" wrap>
         <Inline gap={8} align="center" wrap={false}>
