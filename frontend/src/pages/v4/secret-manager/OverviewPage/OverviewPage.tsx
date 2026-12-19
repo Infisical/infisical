@@ -3730,6 +3730,7 @@ const OverviewPageContent = () => {
                     }
                     environments={projectEnvironments}
                     resources={resources}
+                    scopeState={breadth.state}
                     onClose={() => setCreatingIn(undefined)}
                     onCreate={insert}
                     onApply={setResources}

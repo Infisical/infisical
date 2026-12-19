@@ -3,6 +3,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -24,9 +25,10 @@ import {
   normalizeCopyPath
 } from "@app/helpers/copySecrets";
 
+import type { ScopeState } from "../../../../data/secrets/contract";
 import { useValueLoader } from "../../bridge/values";
 import type { Resource, Secret } from "../../secrets-model";
-import { copyLocally, toSource } from "../bulk/copy-locally";
+import { copyLocally, toSource, valueOfSource } from "../bulk/copy-locally";
 import { useManagedBlock } from "../row-actions/permissions";
 import { childPath } from "./shared";
 import type { ApplyFeedback, EnvironmentOption, FlowFeedback, NewResource } from "./types";
@@ -43,6 +45,7 @@ export function CreateFolderInDialog({
   environment,
   environments,
   resources,
+  scopeState,
   onClose,
   onCreate,
   onApply,
@@ -52,6 +55,7 @@ export function CreateFolderInDialog({
   environment: EnvironmentOption;
   environments: EnvironmentOption[];
   resources: readonly Resource[];
+  scopeState: (scope: { environment: string; path: string }) => ScopeState;
   onClose: () => void;
   onCreate: (created: NewResource[], feedback: FlowFeedback) => Promise<boolean>;
   onApply: (
@@ -78,7 +82,7 @@ export function CreateFolderInDialog({
   const [source, setSource] = useState(sources[0]?.value ?? "");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(true);
-  const [returnFocus] = useState(() => document.activeElement);
+  const [opener] = useState(() => document.activeElement);
   const sourceLabel = sources.find((option) => option.value === source)?.label ?? source;
 
   const secretsIn = (env: string) =>
@@ -102,6 +106,13 @@ export function CreateFolderInDialog({
   const subfolders = foldersIn(source).filter(
     (path) => path !== folderPath && getRelativeCopyPath(path, folderPath) !== null
   );
+  const sourceStates = [folderPath, ...subfolders].map((path) =>
+    scopeState({ environment: source, path })
+  );
+  const sourceLoad =
+    (sourceStates.includes("failed") &&
+      `Couldn't load the secrets in ${sourceLabel} ${folderPath}`) ||
+    (sourceStates.includes("loading") && `Loading the secrets in ${sourceLabel} ${folderPath}`);
 
   const folderBlock = blockFor(
     ProjectPermissionSub.SecretFolders,
@@ -117,6 +128,7 @@ export function CreateFolderInDialog({
       { environment: environment.value, secretPath: folderPath },
       `create secrets in ${environment.label}`
     ) ||
+    sourceLoad ||
     (unreadable
       ? `You can't read ${plural(unreadable, "value")} in ${sourceLabel} ${folderPath}`
       : undefined);
@@ -156,6 +168,11 @@ export function CreateFolderInDialog({
       existingFolderPaths: foldersIn(environment.value)
     });
     const loadedValues = await loader.ensure(copyable);
+    const missing = copyable.find((secret) => valueOfSource(secret, loadedValues) === undefined);
+    if (missing) {
+      onError(`Could not read ${missing.name}`, "Nothing was copied.");
+      return false;
+    }
     const run = (current: Resource[]) =>
       copyLocally({
         current,
@@ -215,12 +232,13 @@ export function CreateFolderInDialog({
       .join(" ");
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && setOpen(false)}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
+        pending={busy}
         onCloseAutoFocus={(event) => {
-          if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
+          if (opener instanceof HTMLElement && opener.isConnected) {
             event.preventDefault();
-            returnFocus.focus({ focusVisible: true } as FocusOptions);
+            opener.focus({ focusVisible: true } as FocusOptions);
           }
           onClose();
         }}
@@ -248,14 +266,11 @@ export function CreateFolderInDialog({
           {caption && <SmallText muted>{caption}</SmallText>}
         </div>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            disabledReason={busy ? "Wait for the folder to be created" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Cancel
-          </Button>
+          <DialogClose asChild>
+            <Button type="button" variant="ghost">
+              Cancel
+            </Button>
+          </DialogClose>
           <Button type="button" loading={busy} disabledReason={submitBlock} onClick={submit}>
             Create folder
           </Button>

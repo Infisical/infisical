@@ -1598,7 +1598,7 @@ function MissingValueCell({
           <InlineEditor
             multiline
             label={`Value of ${name} in ${environment.label}`}
-            scope={scope}
+            scope={{ ...scope, environment: environment.value }}
             initial=""
             draft={restored}
             ignoreCleanEnter
