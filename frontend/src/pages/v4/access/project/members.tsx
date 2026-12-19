@@ -25,7 +25,11 @@ import {
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  managedActionsColumn,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
@@ -152,34 +156,48 @@ export const ProjectMembersTab = () => {
 
   const rowActions: DataTableRowActions<TWorkspaceUser> = {
     menuDisabledReason: (member) => (isSelf(member) ? SELF_REASON : undefined),
-    renderMenu: (member) => (
-      <>
-        {assumable && (
-          <>
-            <DropdownMenuItem
-              disabledReason={canAssume(member) ? undefined : RESTRICTED}
-              onSelect={() => setAssuming({ id: member.user.id, type: ActorType.USER })}
-            >
-              <Icon name="user" />
-              Assume privileges
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem
-          variant="destructive"
-          disabledReason={
-            (managed.isMembership(member.id) && managed.reason) ||
-            (canDelete ? undefined : RESTRICTED)
-          }
-          onSelect={() => setRemoving(member)}
-        >
-          <Icon icon={UserXIcon} />
-          {`Remove user from ${accessNoun(scope.projectType)}`}
-        </DropdownMenuItem>
-      </>
-    )
+    // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
+    renderMenu: (member) =>
+      !assumable && managed.isMembership(member.id) ? undefined : (
+        <>
+          {assumable && (
+            <>
+              <DropdownMenuItem
+                disabledReason={canAssume(member) ? undefined : RESTRICTED}
+                onSelect={() => setAssuming({ id: member.user.id, type: ActorType.USER })}
+              >
+                <Icon name="user" />
+                Assume privileges
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            disabledReason={
+              (managed.isMembership(member.id) && managed.reason) ||
+              (canDelete ? undefined : RESTRICTED)
+            }
+            onSelect={() => setRemoving(member)}
+          >
+            <Icon icon={UserXIcon} />
+            {`Remove user from ${accessNoun(scope.projectType)}`}
+          </DropdownMenuItem>
+        </>
+      )
   };
+
+  // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
+  const managedActions =
+    managed.reason && !assumable
+      ? managedActionsColumn({
+          actions: rowActions,
+          isLocked: (member: TWorkspaceUser) => managed.isMembership(member.id),
+          reason: managed.reason,
+          label: (member) =>
+            personName(member.user) ?? (member.user.email || member.inviteEmail || "User")
+        })
+      : undefined;
 
   const searching = Boolean(list.search.trim() || roleFilter.length);
 
@@ -246,8 +264,8 @@ export const ProjectMembersTab = () => {
       <DataTable
         label={`${accessLabel(scope.projectType, "users")}`}
         rows={list.pageRows}
-        columns={columns}
-        rowActions={rowActions}
+        columns={managedActions ? [...columns, managedActions] : columns}
+        rowActions={managedActions ? undefined : rowActions}
         getRowId={(member) => member.id}
         rowLabel={(member) => member.user.email}
         loading={members.isPending}

@@ -58,6 +58,7 @@ import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui
 import {
   ManagedBadge,
   TemplateManagedBanner,
+  managedActionsColumn,
   useTemplateManaged
 } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
@@ -565,29 +566,34 @@ export const EnvironmentsSettings = () => {
   ];
 
   const activeActions: DataTableRowActions<ProjectEnv> = {
-    renderMenu: (environment) => (
-      <>
-        <DropdownMenuItem
-          disabledReason={managedReason(environment) ?? editBlocked}
-
-          onSelect={() => openEdit(environment)}
-        >
-          <Icon name="pencil" />
-          Edit environment
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabledReason={managedReason(environment) ?? (canDelete ? undefined : RESTRICTED)}
-
-          onSelect={() => setConfirm({ kind: "schedule", environment })}
-        >
-          <Icon name="trash" />
-          Delete environment
-        </DropdownMenuItem>
-      </>
-    )
+    renderMenu: (environment) =>
+      managed.isEnvironment(environment.id) ? undefined : (
+        <>
+          <DropdownMenuItem disabledReason={editBlocked} onSelect={() => openEdit(environment)}>
+            <Icon name="pencil" />
+            Edit environment
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabledReason={canDelete ? undefined : RESTRICTED}
+            onSelect={() => setConfirm({ kind: "schedule", environment })}
+          >
+            <Icon name="trash" />
+            Delete environment
+          </DropdownMenuItem>
+        </>
+      )
   };
+
+  const managedActions = managed.reason
+    ? managedActionsColumn({
+        actions: activeActions,
+        isLocked: (environment: ProjectEnv) => managed.isEnvironment(environment.id),
+        reason: managed.reason,
+        label: (environment) => environment.name
+      })
+    : undefined;
 
   const loading = isPending || permissionPending;
   const hasRows = loading || active.length > 0;
@@ -630,12 +636,12 @@ export const EnvironmentsSettings = () => {
             <DataTable
               label="Environments"
               rows={active}
-              columns={activeColumns}
+              columns={managedActions ? [...activeColumns, managedActions] : activeColumns}
               loading={loading}
               loadingRows={3}
               getRowId={(environment) => environment.id}
               rowLabel={(environment) => environment.name}
-              rowActions={activeActions}
+              rowActions={managedActions ? undefined : activeActions}
               reorder={
                 canEdit
                   ? {
