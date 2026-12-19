@@ -62,6 +62,11 @@ export type PkiPoliciesAdapter = {
     resourceType: PkiResourceType,
     enabled?: boolean
   ) => V4QueryResult<TMyPkiResourceRoles>;
+  // The users in each group, for telling which groups give a user a Certificate Manager role.
+  useGroupUserIds: (
+    groupIds: readonly string[],
+    enabled: boolean
+  ) => readonly { groupId: string; data?: string[]; error?: unknown }[];
   useGrantResourceAccess: V4Mutation<TGrantPkiResourceAccessDTO, TPkiResourceAccessGrant>;
   useUpdateResourceAccess: V4Mutation<TUpdatePkiResourceAccessDTO, TPkiResourceAccessGrant>;
   useRevokeResourceAccess: V4Mutation<TRevokePkiResourceAccessDTO, { membershipId: string }>;

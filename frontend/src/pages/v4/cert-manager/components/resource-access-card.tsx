@@ -48,14 +48,22 @@ import {
   actorSingularLabel,
   grantDescription,
   GROUP_IDENTITIES_PARTIAL_WARNING,
+  GROUP_USERS_PARTIAL_WARNING,
   grantTitle,
   INACTIVE_ADMIN_NOTE,
   memberPickerCopy,
   type PkiAccessTarget,
+  pkiAdminPath,
+  pkiCallerAccessFromCaps,
   RESOURCE_LABEL,
   roleOptionsFor,
   soleAdminLockReason
 } from "@app/hooks/api/pkiResourceAccess/gates";
+import {
+  isGroupGrantRefused,
+  isPrincipalGrantRefused,
+  resolveUserCandidates
+} from "@app/hooks/api/pkiResourceAccess/grantEligibility";
 import {
   pickerOptions,
   type PickerListState,
@@ -119,15 +127,21 @@ const ManageResourceAccessSheet = (
   const usersQuery = accessAdapter.useProjectUsers(projectId ?? "", true, undefined, {
     enabled: open && Boolean(projectId)
   });
+  const identityTabOpen = open && Boolean(projectId) && tab === PkiResourceMemberKind.Identity;
   const { identities: identityCandidates, identityGroupMembers } =
-    applicationsAdapter.useMemberCandidates(
-      projectId ?? "",
-      open && Boolean(projectId) && tab === PkiResourceMemberKind.Identity
-    );
+    applicationsAdapter.useMemberCandidates(projectId ?? "", identityTabOpen);
+  const directIdentitiesQuery = accessAdapter.useProjectIdentities(
+    { projectId: projectId ?? "", projectType: ProjectType.CertificateManager, limit: 1000 },
+    { enabled: identityTabOpen }
+  );
   const groupsQuery = accessAdapter.useProjectGroups(
     projectId ?? "",
     ProjectType.CertificateManager,
-    { enabled: open && Boolean(projectId) && tab === PkiResourceMemberKind.Group }
+    { enabled: open && Boolean(projectId) }
+  );
+  const groupUserIds = pkiAdapter.useGroupUserIds(
+    (groupsQuery.data ?? []).map((g) => g.group.id),
+    open && tab === PkiResourceMemberKind.User
   );
 
   const canManage = summary.callerCapabilities.canManageAccess;
@@ -139,55 +153,94 @@ const ManageResourceAccessSheet = (
   );
 
   const candidateState: PickerListState<CandidateOption> = useMemo(() => {
-    const notGranted = (all: CandidateOption[]) => ({
+    const now = new Date();
+    const groups = groupsQuery.data;
+    const usable = (all: (CandidateOption & { refused: boolean })[]) => ({
       all,
-      usable: all.filter((option) => !existingActorIds.has(option.value))
+      usable: all
+        .filter((option) => !option.refused && !existingActorIds.has(option.value))
+        .map(({ value, label, description }) => ({ value, label, description }))
     });
     if (tab === PkiResourceMemberKind.User) {
-      return resolvePickerList([usersQuery], () =>
-        notGranted(
-          (usersQuery.data ?? [])
-            .filter((u) => u.user?.id && u.user.isOrgMembershipActive !== false)
-            .map((u) => {
-              const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ");
-              return {
-                value: u.user.id,
-                label: fullName || u.user.email || u.user.username,
-                description: u.user.email || u.user.username
-              };
-            })
-        )
-      );
+      return resolveUserCandidates({
+        users: usersQuery,
+        groups: groupsQuery,
+        groupUserIds,
+        existingIds: existingActorIds,
+        warning: GROUP_USERS_PARTIAL_WARNING,
+        now
+      });
     }
     if (tab === PkiResourceMemberKind.Identity) {
       return resolvePickerList(
-        [identityCandidates],
-        () =>
-          notGranted(
+        [identityCandidates, directIdentitiesQuery],
+        () => {
+          const directRoles = new Map(
+            (directIdentitiesQuery.data?.identityMemberships ?? []).map((m) => [
+              m.identity.id,
+              m.roles
+            ])
+          );
+          // useMemberCandidates lists each group's identities in the order of the project groups query.
+          const groupIdentityLists = identityGroupMembers.slice(1);
+          const groupsWithMembers = groups?.map((g, i) => {
+            const members = groupIdentityLists[i]?.data;
+            return {
+              roles: g.roles,
+              memberIds: Array.isArray(members)
+                ? new Set(members.map((identity: { id: string }) => identity.id))
+                : undefined
+            };
+          });
+          return usable(
             (identityCandidates.data ?? [])
               .filter((candidate) => candidate.value)
               .map((candidate) => ({
                 value: candidate.value,
                 label: candidate.label,
-                description: "Machine identity"
+                description: "Machine identity",
+                refused: isPrincipalGrantRefused(
+                  candidate.value,
+                  { ownRoles: directRoles.get(candidate.value) ?? [], groups: groupsWithMembers },
+                  now
+                )
               }))
-          ),
+          );
+        },
         { partial: { sources: identityGroupMembers, warning: GROUP_IDENTITIES_PARTIAL_WARNING } }
       );
     }
     return resolvePickerList([groupsQuery], () =>
-      notGranted(
-        (groupsQuery.data ?? [])
+      usable(
+        (groups ?? [])
           .filter((g) => g.group?.id)
           .map((g) => ({
             value: g.group.id,
             label: g.group.name,
-            description: g.group.slug
+            description: g.group.slug,
+            refused: isGroupGrantRefused(g, now)
           }))
       )
     );
-  }, [tab, usersQuery, identityCandidates, identityGroupMembers, groupsQuery, existingActorIds]);
+  }, [
+    tab,
+    usersQuery,
+    identityCandidates,
+    directIdentitiesQuery,
+    identityGroupMembers,
+    groupsQuery,
+    groupUserIds,
+    existingActorIds
+  ]);
   const candidateMessages = memberPickerCopy(tab);
+  const offeredIds = pickerOptions(candidateState).map((option) => option.value);
+  if (
+    selectedActorId &&
+    candidateState.kind !== "loading" &&
+    !offeredIds.includes(selectedActorId)
+  ) {
+    setSelectedActorId("");
+  }
 
   const filteredGrants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -440,9 +493,14 @@ const ManageResourceAccessSheet = (
                         media={<Icon name={actorIconName(grant.actorType)} />}
                         title={grantTitle(grant)}
                         description={
-                          isInactiveAdmin
-                            ? [description, INACTIVE_ADMIN_NOTE].filter(Boolean).join(" · ")
-                            : description
+                          isInactiveAdmin ? (
+                            <Stack gap={2}>
+                              {description && <span>{description}</span>}
+                              <span>{INACTIVE_ADMIN_NOTE}</span>
+                            </Stack>
+                          ) : (
+                            description
+                          )
                         }
                         badge={
                           <Badge
@@ -585,7 +643,7 @@ export const PkiResourceRoleCell = ({
   if (role === "operator") {
     return <Badge tone="outline">Operator</Badge>;
   }
-  if (isProjectAdmin && user?.id) {
+  if (pkiAdminPath({ role, isProjectAdmin }) === "get-admin-access" && user?.id) {
     return (
       <Button
         variant="outline"
@@ -731,19 +789,21 @@ export const PkiResourceAccessCard = (props: ResourceAccessProps) => {
               ["Members", membersSummary]
             ]}
           />
-          {summary.callerCapabilities.isImplicitAdmin && user?.id && (
-            <Inline>
-              <Button
-                variant="outline"
-                size="sm"
-                icon="shield"
-                loading={grantMutation.isPending}
-                onClick={handleAddMyselfAsAdmin}
-              >
-                Get admin access
-              </Button>
-            </Inline>
-          )}
+          {pkiAdminPath(pkiCallerAccessFromCaps(summary.callerCapabilities)) ===
+            "get-admin-access" &&
+            user?.id && (
+              <Inline>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon="shield"
+                  loading={grantMutation.isPending}
+                  onClick={handleAddMyselfAsAdmin}
+                >
+                  Get admin access
+                </Button>
+              </Inline>
+            )}
         </Stack>
       </Card>
       <ManageResourceAccessSheet {...props} open={open} onOpenChange={setOpen} summary={summary} />

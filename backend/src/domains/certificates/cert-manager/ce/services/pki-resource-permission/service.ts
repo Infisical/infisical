@@ -45,10 +45,6 @@ export type TPkiResourcePermissionService = {
     isProjectAdmin: boolean;
     rolesByResourceId: Record<string, "admin" | "operator">;
   }>;
-  getCallerCapabilities(
-    input: TGetPkiResourcePermissionInput,
-    options?: TReadOptions
-  ): Promise<TPkiResourceCallerCapabilities>;
 };
 
 const NOT_A_PRODUCT_MEMBER = "You are not a member of Certificate Manager.";
@@ -151,10 +147,5 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       isProjectAdmin: permission.isProjectAdmin,
       isImplicitAdmin: permission.isImplicitAdmin
     };
-  }
-
-  async getCallerCapabilities(input: TGetPkiResourcePermissionInput, options?: TReadOptions) {
-    const permission = await this.getResourcePermission(input, options);
-    return PkiResourcePermissionService.capabilitiesFromPermission(input.resourceType, permission);
   }
 }

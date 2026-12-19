@@ -343,6 +343,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
     }
     return ok({ isProjectAdmin: true, rolesByResourceId });
   },
+  useGroupUserIds: (groupIds) => groupIds.map((groupId) => ({ groupId, data: [] })),
   useResourceAccess: ({ resourceType, resourceId }) => {
     const all = demoResourceGrants.use();
     const key = grantStoreKey(resourceType, resourceId);

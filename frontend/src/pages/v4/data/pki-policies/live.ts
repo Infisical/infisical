@@ -1,3 +1,5 @@
+import { useQueries } from "@tanstack/react-query";
+
 import { useGetAdcsTemplates, useGetAzureAdcsTemplates } from "@app/hooks/api/ca/queries";
 import {
   useCreateCertificatePolicy,
@@ -24,6 +26,10 @@ import {
   useRevokePkiResourceAccess,
   useUpdatePkiResourceAccess
 } from "@app/hooks/api/pkiResourceAccess";
+import {
+  fetchAllGroupUserIds,
+  groupUserIdsQueryKey
+} from "@app/hooks/api/pkiResourceAccess/groupIdentities";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 
 import type { PkiPoliciesAdapter } from "./contract";
@@ -44,6 +50,14 @@ export const pkiPoliciesLive: PkiPoliciesAdapter = {
   useSubscription: (orgId) => useGetOrgSubscription({ orgID: orgId }),
   useResourceAccess: useGetPkiResourceAccess,
   useMyResourceRoles: useGetMyPkiResourceRoles,
+  useGroupUserIds: (groupIds, enabled) =>
+    useQueries({
+      queries: groupIds.map((groupId) => ({
+        queryKey: groupUserIdsQueryKey(groupId),
+        enabled,
+        queryFn: () => fetchAllGroupUserIds(groupId)
+      }))
+    }).map((query, i) => ({ groupId: groupIds[i], data: query.data, error: query.error })),
   useGrantResourceAccess: useGrantPkiResourceAccess,
   useUpdateResourceAccess: useUpdatePkiResourceAccess,
   useRevokeResourceAccess: useRevokePkiResourceAccess

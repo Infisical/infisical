@@ -25,7 +25,17 @@ import {
   TPkiManagedResourceType,
   TPkiResourceRole
 } from "../../models/pki-resource-roles";
-import { PkiResourcePermissionService } from "./service";
+import { PkiResourcePermissionService, TGetPkiResourcePermissionInput } from "./service";
+
+const callerCapabilities = async (
+  service: PkiResourcePermissionService,
+  input: TGetPkiResourcePermissionInput,
+  options?: { readFrom: ReadFrom }
+) =>
+  PkiResourcePermissionService.capabilitiesFromPermission(
+    input.resourceType,
+    await service.getResourcePermission(input, options)
+  );
 
 const arrange = () => {
   const projects = buildProjects();
@@ -112,7 +122,7 @@ describe("PkiResourcePermissionService", () => {
     await addProjectRole({ userId }, ProjectMembershipRole.Member);
     const resourceId = randomUUID();
 
-    const caps = await service.getCallerCapabilities({
+    const caps = await callerCapabilities(service, {
       actor: userActor(),
       projectId,
       resourceType,
@@ -134,7 +144,7 @@ describe("PkiResourcePermissionService", () => {
     await addProjectRole({ userId }, ProjectMembershipRole.Admin);
     const resourceId = randomUUID();
 
-    const caps = await service.getCallerCapabilities({
+    const caps = await callerCapabilities(service, {
       actor: userActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -162,7 +172,7 @@ describe("PkiResourcePermissionService", () => {
       role: ResourceMembershipRole.Operator
     });
 
-    const caps = await service.getCallerCapabilities({
+    const caps = await callerCapabilities(service, {
       actor: userActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -192,7 +202,7 @@ describe("PkiResourcePermissionService", () => {
 
     const [lower, upper] = await Promise.all(
       [resourceId, resourceId.toUpperCase()].map((id) =>
-        service.getCallerCapabilities({
+        callerCapabilities(service, {
           actor: userActor(),
           projectId,
           resourceType: ResourceType.CertificatePolicy,
@@ -217,7 +227,7 @@ describe("PkiResourcePermissionService", () => {
       role: ResourceMembershipRole.Admin
     });
 
-    const caps = await service.getCallerCapabilities({
+    const caps = await callerCapabilities(service, {
       actor: userActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -246,7 +256,7 @@ describe("PkiResourcePermissionService", () => {
       role: ResourceMembershipRole.Admin
     });
 
-    const caps = await service.getCallerCapabilities({
+    const caps = await callerCapabilities(service, {
       actor: identityActor(),
       projectId,
       resourceType: ResourceType.CertificateAuthority,
@@ -448,7 +458,7 @@ describe("PkiResourcePermissionService", () => {
       });
       const input = { actor: userActor(), projectId, resourceType: ResourceType.CertificateAuthority } as const;
 
-      const caps = await service.getCallerCapabilities({ ...input, resourceId }, { readFrom: ReadFrom.Primary });
+      const caps = await callerCapabilities(service, { ...input, resourceId }, { readFrom: ReadFrom.Primary });
       const myRoles = await service.getMyResourceRoles(input);
       const editable = await service.getEditableResourceIds(input);
 
@@ -474,7 +484,7 @@ describe("PkiResourcePermissionService", () => {
     });
   });
 
-  test("agrees on isProjectAdmin between getMyResourceRoles and getCallerCapabilities for a custom project role slugged admin", async () => {
+  test("agrees on isProjectAdmin between getMyResourceRoles and the capabilities listAccess returns for a custom project role slugged admin", async () => {
     const { projects, service, userActor, userId, orgId, projectId } = arrange();
     const customAdminRole = await projects.seed.role({ owner: { projectId }, slug: ProjectMembershipRole.Admin });
     await projects.seed.membership({
@@ -492,7 +502,7 @@ describe("PkiResourcePermissionService", () => {
         projectId,
         resourceType: ResourceType.CertificateAuthority
       }),
-      service.getCallerCapabilities({
+      callerCapabilities(service, {
         actor: userActor(),
         projectId,
         resourceType: ResourceType.CertificateAuthority,

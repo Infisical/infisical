@@ -34,7 +34,7 @@ import {
 } from "@app/hooks/api/ca/enums";
 import type { TCaAutoRenewalConfig, TCaSigningConfig } from "@app/hooks/api/ca/queries";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
-import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { caDeleteReason, resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { AccessRestricted, projectPermission } from "../../access/ui";
@@ -400,12 +400,11 @@ const CaDetail = ({
         ca={ca}
         org={org}
         block={block}
-        deleteBlocked={
-          detailGate.deleteReason ??
-          (ca.hasDeleteProtection
-            ? "Turn off delete protection on this certificate authority before deleting it"
-            : undefined)
-        }
+        deleteBlocked={caDeleteReason({
+          gate: detailGate,
+          caType: ca.type,
+          hasDeleteProtection: ca.hasDeleteProtection
+        })}
         renewal={renewal}
         signingConfig={signingConfig}
         onPopup={setPopup}

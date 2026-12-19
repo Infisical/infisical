@@ -18,7 +18,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
-import { resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
+import { canManagePkiAccess, resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -32,7 +32,10 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { PROFILE_DOCS } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
-import { PkiResourceRoleCell } from "../components/resource-access-card";
+import {
+  PkiResourceAccessSheetModal,
+  PkiResourceRoleCell
+} from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/");
 
@@ -56,6 +59,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiCertificateProfilesTable", 20);
   const [editing, setEditing] = useState<Editing>();
   const [deleting, setDeleting] = useState<TCertificateProfile>();
+  const [managingAccess, setManagingAccess] = useState<TCertificateProfile>();
   const { data, isPending, error } = pki.useProfiles({
     limit: pageSize,
     offset: (page - 1) * pageSize,
@@ -185,16 +189,22 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
         persistentStatus={total ? `${total} ${total === 1 ? "profile" : "profiles"}` : undefined}
         rowActions={{
           renderMenu: (profile) => {
+            const role = myRoles?.rolesByResourceId[profile.id];
+            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
             const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
               resourceType: PkiResourceType.CertificateProfile,
-              role: myRoles?.rolesByResourceId[profile.id],
-              isProjectAdmin: myRoles?.isProjectAdmin,
+              role,
+              isProjectAdmin,
               isLoading: isLoadingRoles,
               isError: Boolean(rolesError),
               hasData: Boolean(myRoles)
             });
             return (
               <>
+                <DropdownMenuItem onSelect={() => setManagingAccess(profile)}>
+                  <Icon name="users" />
+                  {canManagePkiAccess({ role, isProjectAdmin }) ? "Manage access" : "View access"}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={async () => {
                     if (await copyText(profile.id)) saved("Profile ID copied");
@@ -263,6 +273,16 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
           if (rows.length === 1 && page > 1) setPage(page - 1);
         }}
       />
+      {managingAccess && (
+        <PkiResourceAccessSheetModal
+          open
+          onOpenChange={(open) => !open && setManagingAccess(undefined)}
+          orgId={orgId}
+          resourceType={PkiResourceType.CertificateProfile}
+          resourceId={managingAccess.id}
+          resourceName={managingAccess.slug}
+        />
+      )}
     </Stack>
   );
 };

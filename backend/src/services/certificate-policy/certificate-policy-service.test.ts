@@ -189,8 +189,7 @@ describe("CertificatePolicyService", () => {
       pkiResourcePermissionService: {
         getResourcePermission: vi.fn().mockResolvedValue(mockPermission),
         getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
-        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} }),
-        getCallerCapabilities: vi.fn()
+        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} })
       },
       pkiResourceAccessService: {
         grantCreatorFullAccess: vi.fn(),

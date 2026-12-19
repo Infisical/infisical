@@ -1,5 +1,5 @@
 import { apiRequest } from "@app/config/request";
-import { FilterReturnedMachineIdentities } from "@app/hooks/api/groups/types";
+import { FilterReturnedMachineIdentities, FilterReturnedUsers } from "@app/hooks/api/groups/types";
 
 export type TGroupIdentity = { id: string; name: string };
 
@@ -28,4 +28,24 @@ export const fetchAllGroupIdentities = async (
     return data.machineIdentities;
   }
   return [...data.machineIdentities, ...(await fetchAllGroupIdentities(groupId, nextOffset))];
+};
+
+export const groupUserIdsQueryKey = (groupId: string) =>
+  ["pki-resource-candidates", "group-user-ids", groupId] as const;
+
+export const fetchAllGroupUserIds = async (groupId: string, offset = 0): Promise<string[]> => {
+  const { data } = await apiRequest.get<{ users: { id: string }[]; totalCount: number }>(
+    `/api/v1/groups/${groupId}/users`,
+    {
+      params: {
+        offset,
+        limit: GROUP_IDENTITIES_PAGE_SIZE,
+        filter: FilterReturnedUsers.EXISTING_MEMBERS
+      }
+    }
+  );
+  const ids = data.users.map((user) => user.id);
+  const nextOffset = offset + data.users.length;
+  if (data.users.length === 0 || nextOffset >= data.totalCount) return ids;
+  return [...ids, ...(await fetchAllGroupUserIds(groupId, nextOffset))];
 };

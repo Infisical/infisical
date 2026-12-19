@@ -132,12 +132,18 @@ export const memberPickerCopy = (kind: PkiResourceMemberKind): PickerListCopy =>
   "load-failed": `Could not load ${actorPluralLabel(kind)}. Try again in a moment.`,
   loading: `Loading ${actorPluralLabel(kind)}...`,
   "none-exist": `No ${actorPluralLabel(kind)} in Certificate Manager yet.`,
-  "none-usable": `All ${actorPluralLabel(kind)} in Certificate Manager already have a role here.`,
+  "none-usable":
+    kind === PkiResourceMemberKind.User
+      ? "Every user in Certificate Manager already has a role here, is deactivated in this organization, or has no active Certificate Manager role."
+      : `Every ${actorSingularLabel(kind)} in Certificate Manager already has a role here or has no active Certificate Manager role.`,
   ok: `No matching ${actorPluralLabel(kind)} found.`
 });
 
 export const GROUP_IDENTITIES_PARTIAL_WARNING =
   "Some machine identities in groups could not be loaded, so this list may be incomplete.";
+
+export const GROUP_USERS_PARTIAL_WARNING =
+  "Some users in groups could not be loaded, so this list may be incomplete.";
 
 export const INACTIVE_ADMIN_NOTE = "Has no active Certificate Manager role.";
 
@@ -160,46 +166,49 @@ export const actorFieldLabel = (kind: PkiResourceMemberKind) => {
   return "Group";
 };
 
-export const unownedAdminReason = (
-  resourceType: PkiResourceType,
-  isImplicitAdmin?: boolean
-): string =>
-  isImplicitAdmin
-    ? `Get admin access to change this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Admin or Operator access on this ${RESOURCE_LABEL[resourceType]}.`;
-
-export const fullAccessRequiredReason = (
-  resourceType: PkiResourceType,
-  isImplicitAdmin?: boolean
-): string =>
-  isImplicitAdmin
-    ? `Get admin access to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Admin access on this ${RESOURCE_LABEL[resourceType]}.`;
-
-export const pkiRowEditBlock = ({
-  resourceType,
-  role,
-  isProjectAdmin
-}: {
-  resourceType: PkiResourceType;
+export type PkiCallerAccess = {
   role?: "admin" | "operator" | PkiResourceRole;
   isProjectAdmin: boolean;
-}): string | undefined => {
-  if (role === "admin" || role === "operator") return undefined;
-  return unownedAdminReason(resourceType, isProjectAdmin);
 };
 
-export const pkiRowDeleteBlock = ({
-  resourceType,
-  role,
-  isProjectAdmin
-}: {
-  resourceType: PkiResourceType;
-  role?: "admin" | "operator" | PkiResourceRole;
-  isProjectAdmin: boolean;
-}): string | undefined => {
-  if (role === "admin") return undefined;
-  return fullAccessRequiredReason(resourceType, isProjectAdmin);
+// Get admin access adds a direct grant, so it is offered only to a Product Admin with no role here. One who holds
+// Operator, directly or through a group, sees the Operator badge instead and becomes Admin under Manage access:
+// Switch to Admin on their own row, or Add member with themselves when the role comes through a group.
+export type PkiAdminPath = "is-admin" | "get-admin-access" | "manage-access" | "ask-an-admin";
+
+export const pkiAdminPath = ({ role, isProjectAdmin }: PkiCallerAccess): PkiAdminPath => {
+  if (role === "admin") return "is-admin";
+  if (!isProjectAdmin) return "ask-an-admin";
+  return role === "operator" ? "manage-access" : "get-admin-access";
+};
+
+export const canManagePkiAccess = ({ role, isProjectAdmin }: PkiCallerAccess) =>
+  role === "admin" || isProjectAdmin;
+
+export const pkiCallerAccessFromCaps = (caps: TPkiResourceCallerCapabilities): PkiCallerAccess => {
+  let role: PkiCallerAccess["role"];
+  if (caps.canDelete) role = "admin";
+  else if (caps.canEdit) role = "operator";
+  return { role, isProjectAdmin: caps.isProjectAdmin };
+};
+
+const editReasonFor = (resourceType: PkiResourceType, access: PkiCallerAccess) => {
+  if (access.role === "admin" || access.role === "operator") return undefined;
+  const label = RESOURCE_LABEL[resourceType];
+  return pkiAdminPath(access) === "get-admin-access"
+    ? `Get admin access to change this ${label}.`
+    : `You need Admin or Operator access on this ${label}.`;
+};
+
+const adminReasonFor = (resourceType: PkiResourceType, access: PkiCallerAccess) => {
+  const label = RESOURCE_LABEL[resourceType];
+  const path = pkiAdminPath(access);
+  if (path === "is-admin") return undefined;
+  if (path === "get-admin-access")
+    return `Get admin access to perform this action on this ${label}.`;
+  if (path === "manage-access")
+    return `You need Admin access on this ${label}. Use Manage access to make yourself Admin.`;
+  return `You need Admin access on this ${label}.`;
 };
 
 export type PkiGateResult = {
@@ -235,17 +244,10 @@ export const resolvePkiRowGate = ({
       deleteReason: "Could not load your access."
     };
   }
+  const access = { role, isProjectAdmin: Boolean(isProjectAdmin) };
   return {
-    editReason: pkiRowEditBlock({
-      resourceType,
-      role,
-      isProjectAdmin: Boolean(isProjectAdmin)
-    }),
-    deleteReason: pkiRowDeleteBlock({
-      resourceType,
-      role,
-      isProjectAdmin: Boolean(isProjectAdmin)
-    })
+    editReason: editReasonFor(resourceType, access),
+    deleteReason: adminReasonFor(resourceType, access)
   };
 };
 
@@ -270,10 +272,30 @@ export const resolvePkiDetailGate = ({
       deleteReason: "Could not load your access."
     };
   }
+  const access = pkiCallerAccessFromCaps(caps);
   return {
-    editReason: caps.canEdit ? undefined : unownedAdminReason(resourceType, caps.isImplicitAdmin),
-    deleteReason: caps.canDelete
-      ? undefined
-      : fullAccessRequiredReason(resourceType, caps.isImplicitAdmin)
+    editReason: editReasonFor(resourceType, access),
+    deleteReason: adminReasonFor(resourceType, access)
   };
+};
+
+// An internal CA's switch is in the Settings card on its page; an external CA's is in the same row menu as Delete CA.
+const CA_DELETE_PROTECTION_REASON = {
+  internal:
+    "Turn off delete protection in the Settings card on this certificate authority's page before deleting it.",
+  external: "Turn off delete protection on this certificate authority before deleting it."
+} as const;
+
+export const caDeleteReason = ({
+  gate,
+  caType,
+  hasDeleteProtection
+}: {
+  gate: PkiGateResult;
+  caType: CaType;
+  hasDeleteProtection: boolean;
+}): string | undefined => {
+  if (gate.deleteReason) return gate.deleteReason;
+  if (!hasDeleteProtection) return undefined;
+  return CA_DELETE_PROTECTION_REASON[caType === CaType.INTERNAL ? "internal" : "external"];
 };
