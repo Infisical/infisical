@@ -142,7 +142,9 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
               <Stack gap={12}>
                 {change.reason && <Meta>Why: {change.reason}</Meta>}
                 {result?.error && (
-                  <p className={styles.changeError}>{applyErrorLines(result.error, change.address)}</p>
+                  <p className={styles.changeError}>
+                    {applyErrorLines(result.error, change.address)}
+                  </p>
                 )}
                 <CodeBlock
                   label={change.provider}
