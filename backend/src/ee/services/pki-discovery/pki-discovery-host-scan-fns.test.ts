@@ -7,6 +7,7 @@ import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  collectScannedTargets,
   CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS,
   HostScanCapability,
   importCertificateChains,
@@ -64,6 +65,33 @@ const scanDeps = (admitted: boolean) => {
     deps: { connectionAccessService, gatewayConnectionService } as unknown as THostScanDeps
   };
 };
+
+describe("collectScannedTargets", () => {
+  const target = (connectionName: string, region: string, status: "complete" | "partial" | "failed") => ({
+    connectionName,
+    accountId: connectionName === "down" ? null : "111122223333",
+    region,
+    status
+  });
+
+  test("records nothing for scan types whose connections list no targets", () => {
+    expect(collectScannedTargets([{ issues: [] }, { issues: ["a note"], failure: { label: "h", message: "m" } }])).toBe(
+      null
+    );
+  });
+
+  test("keeps every connection's targets in connection order, failed connections included", () => {
+    const prod = [target("prod", "us-east-1", "complete"), target("prod", "eu-west-1", "partial")];
+    const down = [target("down", "us-east-1", "failed"), target("down", "eu-west-1", "failed")];
+
+    expect(
+      collectScannedTargets([
+        { issues: [], scannedTargets: prod },
+        { issues: [], scannedTargets: down, failure: { label: "down", message: "busy" } }
+      ])
+    ).toEqual([...prod, ...down]);
+  });
+});
 
 describe("scanHost", () => {
   test("gives up on a busy connection without reaching the gateway", async () => {

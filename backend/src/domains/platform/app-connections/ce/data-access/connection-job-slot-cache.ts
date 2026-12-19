@@ -45,6 +45,8 @@ export class ConnectionJobSlotCache implements TConnectionJobSlotCache {
    * Pushes back the expiry of a held slot so a job running longer than the TTL keeps counting against the limit.
    * The keys are shared counters with no holder identity, so renewal only refreshes keys that still exist and never
    * recreates one: a slot that already expired or was released stays gone. Returns false when a key had expired.
+   * Because the counter is shared (secret syncs INCRBY the same key), this extends every job's count, not this job's
+   * claim, and true doesn't prove this job is still counted; a per-holder set would need a new key.
    */
   async renew(connectionId: string, targetHost?: string): Promise<boolean> {
     const keys = targetHost ? [slotKey(connectionId, targetHost), slotKey(connectionId)] : [slotKey(connectionId)];

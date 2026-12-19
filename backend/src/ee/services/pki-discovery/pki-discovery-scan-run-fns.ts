@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { logger } from "@app/lib/logger";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -8,6 +10,17 @@ import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "./pki-discovery-types"
 
 export const DB_SHORT_VARCHAR_LIMIT = 255;
 export const DB_VARCHAR_LIMIT = 4096;
+
+// One target a scan run covered. Only AWS Certificate Manager scans record them: one per connection and region, with
+// accountId null when the connection failed before its account was known.
+export const PkiDiscoveryScannedTargetSchema = z.object({
+  connectionName: z.string(),
+  accountId: z.string().nullable(),
+  region: z.string(),
+  status: z.enum(["complete", "partial", "failed"])
+});
+
+export type TPkiDiscoveryScannedTarget = z.infer<typeof PkiDiscoveryScannedTargetSchema>;
 
 export const truncateString = (value: string | null | undefined, maxLength: number): string | null => {
   if (value === null || value === undefined) {
@@ -70,7 +83,8 @@ export const finishScanRun = async (
     certificatesFoundCount,
     installationsFoundCount,
     installationsRemovedCount = 0,
-    errorMessage
+    errorMessage,
+    scannedTargets = null
   }: {
     discoveryId: string;
     scanHistoryId: string;
@@ -81,6 +95,7 @@ export const finishScanRun = async (
     installationsFoundCount: number;
     installationsRemovedCount?: number;
     errorMessage: string | null;
+    scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
   },
   deps: TScanRunDeps
 ) => {
@@ -94,7 +109,9 @@ export const finishScanRun = async (
         certificatesFoundCount,
         installationsFoundCount,
         installationsRemovedCount,
-        errorMessage
+        errorMessage,
+        // knex would send a bare array as a Postgres array, not JSON.
+        scannedTargets: scannedTargets ? JSON.stringify(scannedTargets) : null
       },
       tx
     );

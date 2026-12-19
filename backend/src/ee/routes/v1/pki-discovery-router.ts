@@ -10,6 +10,7 @@ import {
   MAX_PORTS,
   MIN_CIDR_PREFIX
 } from "@app/ee/services/pki-discovery/pki-discovery-fns";
+import { PkiDiscoveryScannedTargetSchema } from "@app/ee/services/pki-discovery/pki-discovery-scan-run-fns";
 import { DiscoveryTargetConfigInputSchema } from "@app/ee/services/pki-discovery/pki-discovery-schemas";
 import { PkiDiscoveryType, TPkiDiscoveryTargetConfig } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -24,6 +25,14 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 const DiscoveryConnectionsSchema = z
   .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
   .optional();
+
+const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
+  scannedTargets: z
+    .array(PkiDiscoveryScannedTargetSchema)
+    .nullable()
+    .optional()
+    .describe("The account and region pairs an AWS Certificate Manager scan covered. Null for other scan types.")
+});
 
 export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -457,7 +466,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         discoveryId: z.string().uuid().describe("The ID of the discovery configuration")
       }),
       response: {
-        200: PkiDiscoveryScanHistorySchema.nullable()
+        200: ScanHistoryResponseSchema.nullable()
       }
     },
     handler: async (req) => {
@@ -490,7 +499,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
       }),
       response: {
         200: z.object({
-          scans: z.array(PkiDiscoveryScanHistorySchema),
+          scans: z.array(ScanHistoryResponseSchema),
           totalCount: z.number()
         })
       }

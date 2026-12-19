@@ -182,6 +182,15 @@ export type TPkiInstallationCert = {
   fingerprintSha256?: string | null;
 };
 
+// One account and region an AWS Certificate Manager scan covered. accountId is null when the connection failed before
+// its account was known.
+export type TPkiDiscoveryScannedTarget = {
+  connectionName: string;
+  accountId: string | null;
+  region: string;
+  status: "complete" | "partial" | "failed";
+};
+
 export type TPkiDiscoveryScan = {
   id: string;
   discoveryConfigId: string;
@@ -193,6 +202,8 @@ export type TPkiDiscoveryScan = {
   installationsFoundCount: number;
   installationsRemovedCount: number;
   errorMessage: string | null;
+  // Null for scan types that don't record their targets, and for scans from before targets were recorded.
+  scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
   createdAt: string;
   updatedAt: string;
 };

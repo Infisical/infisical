@@ -5,7 +5,14 @@ import { TableName, TPkiDiscoveryScanHistory } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify } from "@app/lib/knex";
 
+import type { TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
+
 export type TPkiDiscoveryScanHistoryDALFactory = ReturnType<typeof pkiDiscoveryScanHistoryDALFactory>;
+
+// finishScanRun is the only writer of scannedTargets.
+type TScanHistoryRow = Omit<TPkiDiscoveryScanHistory, "scannedTargets"> & {
+  scannedTargets?: TPkiDiscoveryScannedTarget[] | null;
+};
 
 export const pkiDiscoveryScanHistoryDALFactory = (db: TDbClient) => {
   const pkiDiscoveryScanHistoryOrm = ormify(db, TableName.PkiDiscoveryScanHistory);
@@ -17,7 +24,7 @@ export const pkiDiscoveryScanHistoryDALFactory = (db: TDbClient) => {
         .orderBy("startedAt", "desc")
         .first();
 
-      return doc;
+      return doc as TScanHistoryRow | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find latest PKI discovery scan history by discovery ID" });
     }
@@ -34,7 +41,7 @@ export const pkiDiscoveryScanHistoryDALFactory = (db: TDbClient) => {
         .offset(offset)
         .limit(limit);
 
-      return docs as TPkiDiscoveryScanHistory[];
+      return docs as TScanHistoryRow[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI discovery scan history by discovery ID" });
     }

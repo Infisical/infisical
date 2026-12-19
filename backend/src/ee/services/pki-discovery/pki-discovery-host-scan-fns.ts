@@ -61,7 +61,8 @@ import {
   failScanRun,
   finishScanRun,
   sendScanCompletedTelemetry,
-  startScanRun
+  startScanRun,
+  TPkiDiscoveryScannedTarget
 } from "./pki-discovery-scan-run-fns";
 import { LinuxServerTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -732,12 +733,20 @@ export type THostScanRun<TConfig> = {
   removedInstallationIds: Set<string>;
 };
 
-// targetCount is how many targets the connection stands for in targetsScannedCount (1 when left out).
+// targetCount is how many targets the connection stands for in targetsScannedCount (1 when left out). scannedTargets
+// lists them, for scan types whose history shows what each run covered.
 export type THostScanOutcome = {
   issues: string[];
   failure?: { label: string; message: string };
   targetCount?: number;
+  scannedTargets?: TPkiDiscoveryScannedTarget[];
 };
+
+// Null when no connection listed its targets, so scan types that don't record them store nothing.
+export const collectScannedTargets = (outcomes: THostScanOutcome[]): TPkiDiscoveryScannedTarget[] | null =>
+  outcomes.some(({ scannedTargets }) => scannedTargets)
+    ? outcomes.flatMap(({ scannedTargets }) => scannedTargets ?? [])
+    : null;
 
 type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates?: boolean };
 
@@ -884,7 +893,8 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         certificatesFoundCount: run.certificateIds.size,
         installationsFoundCount: run.installationIds.size,
         installationsRemovedCount: run.removedInstallationIds.size,
-        errorMessage
+        errorMessage,
+        scannedTargets: collectScannedTargets(outcomes)
       },
       deps
     );

@@ -115,6 +115,23 @@ const KUBERNETES = "30da47c9-7701-4919-91c8-5fed471c9729";
 const AWS_ACM = "8e4b2f60-1c9d-4a73-b5e8-0d2f6a4c8b31";
 const ACM_SCAN_NOTE =
   "aws-staging-readonly: ACM in ap-southeast-2 was skipped because the region isn't enabled for this account.";
+const AWS_PROD_ACCOUNT = "123456789012";
+const AWS_STAGING_ACCOUNT = "210987654321";
+const ACM_REGIONS = ["us-east-1", "eu-west-1", "ap-southeast-2"];
+const acmScannedTargets = ACM_REGIONS.flatMap((region) => [
+  {
+    connectionName: "aws-prod-readonly",
+    accountId: AWS_PROD_ACCOUNT,
+    region,
+    status: "complete" as const
+  },
+  {
+    connectionName: "aws-staging-readonly",
+    accountId: AWS_STAGING_ACCOUNT,
+    region,
+    status: region === "ap-southeast-2" ? ("failed" as const) : ("complete" as const)
+  }
+]);
 
 const discoveries = createFixtureStore<TPkiDiscovery[]>([
   discovery(
@@ -188,7 +205,7 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     PkiDiscoveryType.AwsAcm,
     {
       connectionIds: [hostConnections[4].id, hostConnections[5].id],
-      regions: ["us-east-1", "eu-west-1", "ap-southeast-2"]
+      regions: ACM_REGIONS
     },
     {
       description: "ACM certificates in the production and staging accounts",
@@ -263,7 +280,10 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
     ...scan("5b0e2c41-e2", KUBERNETES, 3 + 168, PkiDiscoveryScanStatus.Completed, [1, 2, 2]),
     installationsRemovedCount: 1
   },
-  scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [6, 2, 3], ACM_SCAN_NOTE),
+  {
+    ...scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [6, 2, 3], ACM_SCAN_NOTE),
+    scannedTargets: acmScannedTargets
+  },
   {
     ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 3, 5]),
     installationsRemovedCount: 2
@@ -337,7 +357,6 @@ const WILDCARD_SECRET = "bda8ea48-02ec-4881-b516-6d8ec2c532ff";
 const ACM_ALB = "5d7f9b1e-3a6c-4e82-9f0b-2c4e6a8d0f53";
 const ACM_API_CERT = "e2a4c6f8-0b3d-4597-a1c3-5e7f9b2d4a68";
 const ACM_PAYMENTS_CERT = "4c6e8a0b-2d5f-4719-b3e5-7a9c1e3f5b80";
-const AWS_PROD_ACCOUNT = "123456789012";
 const ALB_ARN = `arn:aws:elasticloadbalancing:us-east-1:${AWS_PROD_ACCOUNT}:loadbalancer/app/prod-edge/50dc6c495c0c9188`;
 const API_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/7c1e3a5f-9b2d-4e60-8a4c-6f1d3b5e7a92`;
 const PAYMENTS_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/2f4a6c8e-0b1d-4395-a7c9-e1b3d5f7a906`;
@@ -375,7 +394,6 @@ const acmInstallation = (
     {
       type,
       discoveryName: "aws-acm-accounts",
-      connection: { id: hostConnections[4].id, name: hostConnections[4].name },
       lastSeenAt: hoursAgo(2),
       certificates
     }

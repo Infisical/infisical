@@ -30,6 +30,7 @@ import {
   PkiDiscoveryType,
   type TPkiDiscovery,
   type TPkiDiscoveryScan,
+  type TPkiDiscoveryScannedTarget,
   type TPkiInstallation,
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
@@ -150,13 +151,34 @@ const REMOVES_INSTALLATIONS = new Set([PkiDiscoveryType.Kubernetes, PkiDiscovery
 
 const MAX_LISTED_REGION_PAIRS = 20;
 
-const scannedRegionPairs = (discovery: TPkiDiscovery) => {
-  const connectionNames = new Map((discovery.connections ?? []).map((c) => [c.id, c.name]));
-  return (discovery.targetConfig.connectionIds ?? []).flatMap((id) =>
-    (discovery.targetConfig.regions ?? []).map((region) => ({
-      key: `${id}:${region}`,
-      label: `${connectionNames.get(id) ?? "Deleted connection"}: ${region}`
-    }))
+const scannedTargetLabel = ({
+  connectionName,
+  accountId,
+  region,
+  status
+}: TPkiDiscoveryScannedTarget) =>
+  `${accountId ?? `${connectionName} (account unknown)`}: ${region}${status === "complete" ? "" : ` (${status})`}`;
+
+const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
+  const targets = scan.scannedTargets;
+  if (!targets?.length) return scan.targetsScannedCount;
+  return (
+    <Tooltip
+      content={
+        <Stack gap={2}>
+          {targets.slice(0, MAX_LISTED_REGION_PAIRS).map((target) => (
+            <span key={`${target.connectionName}:${target.accountId}:${target.region}`}>
+              {scannedTargetLabel(target)}
+            </span>
+          ))}
+          {targets.length > MAX_LISTED_REGION_PAIRS && (
+            <span>{`and ${targets.length - MAX_LISTED_REGION_PAIRS} more`}</span>
+          )}
+        </Stack>
+      }
+    >
+      <span>{scan.targetsScannedCount}</span>
+    </Tooltip>
   );
 };
 
@@ -181,7 +203,6 @@ const ScanRuns = ({
   const scans = data?.scans ?? [];
   const total = data?.totalCount ?? 0;
   const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
-  const regionPairs = isAwsAcm ? scannedRegionPairs(discovery) : [];
   let blocked: string | undefined;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)) blocked = RESTRICTED;
   else if (!discovery.isActive) blocked = "This job is paused";
@@ -214,25 +235,7 @@ const ScanRuns = ({
       header: isAwsAcm ? "Regions scanned" : "Targets",
       width: isAwsAcm ? 136 : 88,
       align: "end",
-      render: (scan) =>
-        isAwsAcm && regionPairs.length ? (
-          <Tooltip
-            content={
-              <Stack gap={2}>
-                {regionPairs.slice(0, MAX_LISTED_REGION_PAIRS).map((pair) => (
-                  <span key={pair.key}>{pair.label}</span>
-                ))}
-                {regionPairs.length > MAX_LISTED_REGION_PAIRS && (
-                  <span>{`and ${regionPairs.length - MAX_LISTED_REGION_PAIRS} more`}</span>
-                )}
-              </Stack>
-            }
-          >
-            <span>{scan.targetsScannedCount}</span>
-          </Tooltip>
-        ) : (
-          scan.targetsScannedCount
-        )
+      render: (scan) => <ScannedTargetsCount scan={scan} />
     },
     {
       id: "certs",

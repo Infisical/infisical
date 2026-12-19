@@ -204,8 +204,36 @@ describe("scanAwsAcmConnection outcome", () => {
     expect(outcome).toEqual({
       issues: [],
       targetCount: 2,
+      scannedTargets: [
+        { connectionName: "prod-aws", accountId: null, region: AWSRegion.US_EAST_1, status: "failed" },
+        { connectionName: "prod-aws", accountId: null, region: AWSRegion.EU_WEST_1, status: "failed" }
+      ],
       failure: { label: "prod-aws", message: "The AWS connection no longer exists" }
     });
+  });
+
+  test("lists each region it covered under the account, with how far each one was read", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.AP_EAST_1, AWSRegion.US_WEST_2];
+    const { scan } = setup({ regions });
+    const reader = fakeReader({
+      [AWSRegion.US_EAST_1]: snapshot([cert("a")]),
+      [AWSRegion.EU_WEST_1]: snapshot([], { kind: "partial", reason: "listing stopped" }, AWSRegion.EU_WEST_1),
+      [AWSRegion.AP_EAST_1]: snapshot([], { kind: "failed", reason: "region not enabled" }, AWSRegion.AP_EAST_1)
+    });
+    const read = reader.readAcmPair.getMockImplementation()!;
+    reader.readAcmPair.mockImplementation(async (readSession: TAcmAccountSession, region: AWSRegion) => {
+      if (region === AWSRegion.US_WEST_2) throw new Error("socket hang up");
+      return read(readSession, region);
+    });
+
+    const outcome = await scan(reader);
+
+    expect(outcome.scannedTargets).toEqual([
+      { connectionName: "prod-aws", accountId: ACCOUNT, region: AWSRegion.US_EAST_1, status: "complete" },
+      { connectionName: "prod-aws", accountId: ACCOUNT, region: AWSRegion.EU_WEST_1, status: "partial" },
+      { connectionName: "prod-aws", accountId: ACCOUNT, region: AWSRegion.AP_EAST_1, status: "failed" },
+      { connectionName: "prod-aws", accountId: ACCOUNT, region: AWSRegion.US_WEST_2, status: "failed" }
+    ]);
   });
 
   test("a failed account lookup fails every region with one reason and writes nothing", async () => {
@@ -221,6 +249,10 @@ describe("scanAwsAcmConnection outcome", () => {
 
     expect(outcome.failure?.message).toMatch(/assume the AWS connection's role/);
     expect(outcome.targetCount).toBe(2);
+    expect(outcome.scannedTargets?.map(({ accountId, status }) => ({ accountId, status }))).toEqual([
+      { accountId: null, status: "failed" },
+      { accountId: null, status: "failed" }
+    ]);
     expect(reader.readAcmPair).not.toHaveBeenCalled();
     expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
   });

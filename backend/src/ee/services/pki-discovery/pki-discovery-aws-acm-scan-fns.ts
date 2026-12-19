@@ -28,7 +28,7 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
-import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
+import { DB_SHORT_VARCHAR_LIMIT, TPkiDiscoveryScannedTarget, truncateString } from "./pki-discovery-scan-run-fns";
 import { AwsAcmTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   PkiCloudLocationKind,
@@ -307,7 +307,7 @@ export const writeAcmPair = async (
   return issues;
 };
 
-type TRegionResult = { issues: string[]; failure?: string };
+type TRegionResult = { issues: string[]; status: TPkiDiscoveryScannedTarget["status"]; failure?: string };
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
@@ -342,16 +342,19 @@ export const scanAwsAcmConnection = async (
             const pairLabel = `${label}: AWS Certificate Manager in ${region}`;
             try {
               const snapshot = await reader.readAcmPair(session, region);
-              if (snapshot.completeness.kind === "failed") return { issues: [], failure: snapshot.completeness.reason };
+              if (snapshot.completeness.kind === "failed") {
+                return { issues: [], status: "failed", failure: snapshot.completeness.reason };
+              }
               const issues = [
                 ...(snapshot.completeness.kind === "partial" ? [`${pairLabel}: ${snapshot.completeness.reason}`] : []),
                 ...snapshot.notes.map((note) => `${pairLabel}: ${note}`)
               ];
               issues.push(...(await run.writeLimit(() => writeAcmPair(snapshot, pairLabel, run, deps))));
-              return { issues };
+              return { issues, status: snapshot.completeness.kind };
             } catch (error) {
               return {
                 issues: [],
+                status: "failed",
                 failure: toHostScanErrorMessage(
                   error,
                   `AWS ACM discovery region failed [discoveryId=${run.discoveryId}] [connectionId=${connection.id}] [region=${region}]`
@@ -362,6 +365,12 @@ export const scanAwsAcmConnection = async (
         )
       );
 
+      const scannedTargets = results.map(({ status }, index): TPkiDiscoveryScannedTarget => ({
+        connectionName: label,
+        accountId: session.accountId,
+        region: regions[index],
+        status
+      }));
       const failures = results.flatMap(({ failure }, index) => (failure ? [{ region: regions[index], failure }] : []));
       const issues = results.flatMap((result) => result.issues);
       if (failures.length === regions.length) {
@@ -370,19 +379,26 @@ export const scanAwsAcmConnection = async (
           reasons.length === 1
             ? `AWS Certificate Manager could not be read in any region. ${reasons[0]}`
             : `AWS Certificate Manager could not be read in any region. ${failures.map(({ region, failure }) => `${region}: ${failure}`).join(" ")}`;
-        return { issues, targetCount, failure: { label, message } };
+        return { issues, targetCount, scannedTargets, failure: { label, message } };
       }
       failures.forEach(({ region, failure }) =>
         issues.push(`${label}: AWS Certificate Manager in ${region}: ${failure}`)
       );
-      return { issues, targetCount };
+      return { issues, targetCount, scannedTargets };
     });
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,
       `AWS ACM discovery connection failed [discoveryId=${run.discoveryId}] [connection=${label}]`
     );
-    return { issues: [], targetCount, failure: { label, message } };
+    // The account is unknown when the connection fails before its account lookup answers.
+    const scannedTargets = regions.map((region): TPkiDiscoveryScannedTarget => ({
+      connectionName: label,
+      accountId: null,
+      region,
+      status: "failed"
+    }));
+    return { issues: [], targetCount, scannedTargets, failure: { label, message } };
   }
 };
 

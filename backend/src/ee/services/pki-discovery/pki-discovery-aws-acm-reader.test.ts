@@ -10,6 +10,7 @@ import { AssumeRoleCommand, GetCallerIdentityCommand, STSClient } from "@aws-sdk
 
 import {
   AppConnectionProvider,
+  AwsClient,
   AwsConnectionMethod,
   AWSRegion,
   TAwsConnection
@@ -201,6 +202,42 @@ describe("openAcmAccountSession", () => {
     expect(await client.config.useFipsEndpoint()).toBe(true);
   });
 
+  test("renews the session in the region whose STS issued it, not the first job region", async () => {
+    const assumedIn: string[] = [];
+    vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient, command: unknown) {
+      const region = await this.config.region();
+      if (command instanceof AssumeRoleCommand) {
+        assumedIn.push(region);
+        if (region === AWSRegion.US_EAST_1) throw awsError("InvalidClientTokenId");
+        return { Credentials: { AccessKeyId: "ASIA", SecretAccessKey: "s", SessionToken: "t" } };
+      }
+      if (command instanceof GetCallerIdentityCommand) return { Account: ACCOUNT };
+      throw new Error("unexpected STS command");
+    } as never);
+
+    const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.US_GOV_WEST_1], AwsConnectionMethod.AssumeRole);
+    await session.renew(0);
+
+    expect(session.accountId).toBe(ACCOUNT);
+    expect(assumedIn).toEqual([AWSRegion.US_EAST_1, AWSRegion.US_GOV_WEST_1, AWSRegion.US_GOV_WEST_1]);
+  });
+
+  test("bounds every AssumeRole, at lookup and renewal, with a request timeout", async () => {
+    vi.spyOn(STSClient.prototype, "send").mockResolvedValue({
+      Credentials: { AccessKeyId: "ASIA", SecretAccessKey: "s", SessionToken: "t" },
+      Account: ACCOUNT
+    } as never);
+    const getConfig = vi.spyOn(AwsClient.prototype, "getConfig");
+
+    const session = await openSession([AWSRegion.US_EAST_1], AwsConnectionMethod.AssumeRole);
+    await session.renew(0);
+
+    expect(getConfig).toHaveBeenCalledTimes(2);
+    getConfig.mock.calls.forEach((call) =>
+      expect(call[1]?.stsRequestHandler).toMatchObject({ requestTimeout: expect.any(Number) as number })
+    );
+  });
+
   test("says Infisical's own AWS credentials are missing on a self-hosted instance without them", async () => {
     vi.spyOn(STSClient.prototype, "send").mockRejectedValue(
       Object.assign(new Error("Could not load credentials"), { name: "CredentialsProviderError" }) as never
@@ -359,6 +396,18 @@ describe("readAcmPair errors", () => {
     expect(failedRegion.completeness).toEqual({ kind: "failed", reason: ACM_NO_FIPS_ENDPOINT });
     expect(fipsRegion.completeness.kind).toBe("complete");
   });
+
+  test.each([AWSRegion.US_GOV_WEST_1, AWSRegion.US_GOV_EAST_1])(
+    "on a FIPS instance, %s is read: GovCloud's ACM endpoint is its FIPS endpoint",
+    async (region) => {
+      vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(true);
+
+      const snapshot = await read({ primary: [{ arns: [certArn("a", { region })] }] }, region);
+
+      expect(acmCommands).toContain("ListCertificates");
+      expect(snapshot.completeness).toEqual({ kind: "complete" });
+    }
+  );
 
   test("renews an expired session once and carries on", async () => {
     let expired = false;

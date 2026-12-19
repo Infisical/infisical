@@ -88,8 +88,7 @@ const detailItems = (installation: TPkiInstallation) => {
         locationDetails.region ? <code key="region">{locationDetails.region}</code> : dash
       ],
       ["Service", awsServiceLabel(locationDetails.awsService) ?? dash],
-      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash],
-      ["Connection", installation.connection?.name || dash]
+      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash]
     );
   if (isKubernetesSecret)
     items.push(

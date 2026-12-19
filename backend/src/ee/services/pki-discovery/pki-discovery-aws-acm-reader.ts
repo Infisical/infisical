@@ -57,17 +57,23 @@ const ACM_N2_LISTING_FILTERS: ListCertificatesCommandInput = {
   RootHierarchyTypes: Object.values(RootHierarchyType)
 };
 
-// https://docs.aws.amazon.com/general/latest/gr/acm.html
+// https://docs.aws.amazon.com/general/latest/gr/acm.html and https://aws.amazon.com/compliance/fips/. In GovCloud the
+// standard ACM endpoint is the FIPS one.
 const ACM_FIPS_REGIONS: string[] = [
   AWSRegion.US_EAST_1,
   AWSRegion.US_EAST_2,
   AWSRegion.US_WEST_1,
   AWSRegion.US_WEST_2,
   AWSRegion.CA_CENTRAL_1,
-  "ca-west-1"
+  "ca-west-1",
+  AWSRegion.US_GOV_WEST_1,
+  AWSRegion.US_GOV_EAST_1
 ];
 
 const ACM_REQUEST_HANDLER = { connectionTimeout: 10_000, requestTimeout: 30_000 };
+// The SDK's default handler has no request timeout, so an STS endpoint that never answers would hang the scan while
+// it keeps renewing its connection slot.
+const STS_OPTIONS = { stsRequestHandler: ACM_REQUEST_HANDLER };
 const ACM_ACTIONS = "acm:ListCertificates, acm:DescribeCertificate and acm:GetCertificate";
 
 export const ACM_REGION_NOT_ENABLED =
@@ -220,10 +226,14 @@ export const openAcmAccountSession = async ({
   let credentials: TAwsSessionCredentials | undefined;
   let accountId: string | undefined;
   let lastError: unknown;
+  let roleRegion: AWSRegion | undefined;
   for (const region of regions) {
     try {
-      // eslint-disable-next-line no-await-in-loop
-      credentials ??= (await awsClient.getConfig(region)).credentials;
+      if (!credentials) {
+        // eslint-disable-next-line no-await-in-loop
+        credentials = (await awsClient.getConfig(region, STS_OPTIONS)).credentials;
+        roleRegion = region;
+      }
       // eslint-disable-next-line no-await-in-loop
       accountId = await awsClient.getCallerAccountId(region, credentials);
       break;
@@ -237,11 +247,12 @@ export const openAcmAccountSession = async ({
       if (!REGION_SPECIFIC_STS_ERRORS.includes(errorName(error)) && !isNetworkError(error)) break;
     }
   }
-  if (!accountId || !credentials) throw accountLookupError(lastError, Boolean(credentials));
+  if (!accountId || !credentials || !roleRegion) throw accountLookupError(lastError, Boolean(credentials));
 
   let current = { credentials, generation: 0 };
   let renewal: Promise<void> | undefined;
-  const renewalRegion = regions[0];
+  // The region whose STS issued the session; an earlier job region may refuse the role (a GovCloud connection).
+  const renewalRegion = roleRegion;
 
   return {
     connectionId: connection.id,
@@ -261,7 +272,7 @@ export const openAcmAccountSession = async ({
     renew: async (generation) => {
       if (current.generation > generation) return;
       renewal ??= awsClient
-        .getConfig(renewalRegion)
+        .getConfig(renewalRegion, STS_OPTIONS)
         .then((config) => {
           current = { credentials: config.credentials, generation: current.generation + 1 };
         })
