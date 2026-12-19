@@ -2,7 +2,8 @@ import RE2 from "re2";
 
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { CertificateSerialNumber } from "./certificate-serial-number";
+import { CertificateFingerprint } from "../../ce/models/certificate-fingerprint";
+import { CertificateSerialSpellings } from "./certificate-serial-spellings";
 
 export type TCertificateLookupRecord = {
   certificateId?: string;
@@ -43,9 +44,9 @@ export class CertificateLookup {
 
     return new CertificateLookup(
       undefined,
-      isHex ? CertificateSerialNumber.of(hex).spellingsInEitherCase() : [],
-      isHex && hex.length === 40 ? CertificateLookup.formatFingerprint(hex) : undefined,
-      isHex && hex.length === 64 ? CertificateLookup.formatFingerprint(hex) : undefined,
+      isHex ? CertificateSerialSpellings.of(hex).inEitherCase() : [],
+      isHex && hex.length === 40 ? CertificateFingerprint.fromHexDigest(hex).toJSON() : undefined,
+      isHex && hex.length === 64 ? CertificateFingerprint.fromHexDigest(hex).toJSON() : undefined,
       trimmed.toLowerCase()
     );
   }
@@ -64,7 +65,7 @@ export class CertificateLookup {
   serialsOfCopies(matches: { serialNumber: string }[]): string[] {
     const searched = new Set(this.serialNumbers);
     return [
-      ...new Set(matches.flatMap((match) => CertificateSerialNumber.of(match.serialNumber).spellingsInEitherCase()))
+      ...new Set(matches.flatMap((match) => CertificateSerialSpellings.of(match.serialNumber).inEitherCase()))
     ].filter((serialNumber) => !searched.has(serialNumber));
   }
 
@@ -76,10 +77,5 @@ export class CertificateLookup {
       ...(this.fingerprintSha256 !== undefined && { fingerprintSha256: this.fingerprintSha256 }),
       ...(this.commonName !== undefined && { commonName: this.commonName })
     };
-  }
-
-  // Certificates store fingerprints as uppercase bytes joined by colons.
-  private static formatFingerprint(hash: string): string {
-    return new RE2(".{2}", "g").match(hash.toUpperCase())?.join(":") ?? hash.toUpperCase();
   }
 }

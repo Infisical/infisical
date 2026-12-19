@@ -54,6 +54,10 @@ describe("CertificateLogFilter.create", () => {
 });
 
 describe("CertificateLogFilter.toMetadataScope", () => {
+  test("an empty filter produces no matchers, which the stores turn into no results", () => {
+    expect(filterOf("   ", [], []).toMetadataScope()).toEqual({ anyOf: [] });
+  });
+
   const CERT_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
   test("certificate IDs match single keys, ID lists, and the IDs inside certificate lists", () => {

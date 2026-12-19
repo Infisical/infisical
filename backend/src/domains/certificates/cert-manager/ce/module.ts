@@ -9,6 +9,8 @@ import { CertManagerService, TCertManagerService } from "./services/cert-manager
 import { certificateUsageCounters } from "./services/helpers/usage-counters";
 
 export * from "./models/cert-manager-connection-providers";
+export * from "./models/certificate-fingerprint";
+export * from "./models/certificate-serial-number";
 export * from "./models/application-resource-roles";
 export * from "./models/permissions/application-roles";
 export type {

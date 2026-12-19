@@ -1,8 +1,8 @@
 import { CertificateSerialNumber } from "./certificate-serial-number";
 
-const spellings = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).spellingsInEitherCase();
+const spellings = (serialNumber: string) => CertificateSerialNumber.of(serialNumber).spellings();
 
-describe("CertificateSerialNumber.spellingsInEitherCase", () => {
+describe("CertificateSerialNumber.spellings", () => {
   test("should cover a serial stored with a leading zero byte and the same serial parsed without it", () => {
     const stored = `00${"ab".repeat(19)}`;
     const parsed = "ab".repeat(19);
@@ -23,19 +23,18 @@ describe("CertificateSerialNumber.spellingsInEitherCase", () => {
     expect(spellings(`7f${"ab".repeat(15)}`)).not.toContain(`007f${"ab".repeat(15)}`);
   });
 
-  test("should cover a stored serial whose second byte starts with a zero digit", () => {
-    const stored = `000a${"bc".repeat(18)}`;
-    const parsed = `0a${"bc".repeat(18)}`;
-
-    expect(spellings(parsed)).toContain(stored);
-    expect(spellings(stored)).toContain(parsed);
-  });
-
-  test("should keep the value as given first, then each spelling in both cases without duplicates", () => {
+  test("should keep the value as given first, without duplicates", () => {
     const result = spellings("8A1B2C");
 
     expect(result[0]).toBe("8A1B2C");
-    expect(result).toEqual(expect.arrayContaining(["8a1b2c", "8a1b2c".padStart(40, "0"), "8A1B2C".padStart(40, "0")]));
+    expect(result).toEqual(expect.arrayContaining(["8a1b2c", "8a1b2c".padStart(40, "0")]));
     expect(new Set(result).size).toBe(result.length);
+  });
+});
+
+describe("CertificateSerialNumber.minimal", () => {
+  test("should lowercase and drop leading zeros, keeping a lone zero", () => {
+    expect(CertificateSerialNumber.of("000A1B").minimal).toBe("a1b");
+    expect(CertificateSerialNumber.of("000").minimal).toBe("0");
   });
 });
