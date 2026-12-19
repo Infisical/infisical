@@ -284,6 +284,21 @@ describe("log stream provider clients restoreMaskedValues", () => {
     ]);
   });
 
+  test.each(["constructor", "toString", "__proto__"])(
+    "should drop a masked %s header the stream lacks rather than read an object built-in",
+    async (key) => {
+      // Action
+      const restored = await restoreMaskedValues(
+        LogProvider.Custom,
+        { url: CUSTOM.url, headers: [{ key, value: MASKED_CREDENTIAL_VALUE }] },
+        async () => CUSTOM
+      );
+
+      // Assert
+      expect(restored.headers).toEqual([]);
+    }
+  );
+
   test("should put back the stored Sumo Logic token when it is sent masked", async () => {
     // Action
     const restored = await restoreMaskedValues(
