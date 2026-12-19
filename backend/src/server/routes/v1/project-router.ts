@@ -676,7 +676,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.AuditLogs],
       description: "Get which audit log event classes the project records",
       params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.GET_PROJECT.projectId)
+        projectId: z.string().trim().min(1).max(36).describe(AUDIT_LOG_SETTINGS.GET_PROJECT.projectId)
       }),
       response: {
         200: AuditLogSettingsResponseSchema
@@ -704,7 +704,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.AuditLogs],
       description: "Update which audit log event classes the project records. Requires the project admin role.",
       params: z.object({
-        projectId: z.string().uuid().describe(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.projectId)
+        projectId: z.string().trim().min(1).max(36).describe(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.projectId)
       }),
       body: updateAuditLogSettingsBodySchema(AUDIT_LOG_SETTINGS.UPDATE_PROJECT.isEnabled),
       response: {
