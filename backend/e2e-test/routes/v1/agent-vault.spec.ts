@@ -1755,6 +1755,16 @@ describe("Agent Vault V1 Router", async () => {
       expect(read.accessBundle.services.map((service) => service.id).sort()).toEqual(
         [mcp.id, (http.json().service as { id: string }).id].sort()
       );
+      // The response schema strips fields it doesn't list, so these check the route as well as the service.
+      for (const service of read.accessBundle.services) {
+        expect(service.accessBundles).toEqual([{ id: bundle.id, name: "read-back" }]);
+        expect(service.accessCounts).toEqual({
+          users: expect.any(Number),
+          groups: expect.any(Number),
+          machineIdentities: expect.any(Number)
+        });
+        expect(service.directGrantCounts).toEqual({ users: 0, groups: 0, machineIdentities: 0 });
+      }
 
       await Promise.all(
         read.accessBundle.services.map(async ({ id, accessBundleId, credential, createdAt, updatedAt, ...fields }) => {

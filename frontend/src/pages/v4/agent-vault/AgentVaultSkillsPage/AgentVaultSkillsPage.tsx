@@ -108,7 +108,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       render: (skill) => (
         <SkillNameCell
           skill={skill}
-          bundles={isAll ? undefined : skill.accessBundles}
+          bundles={skill.accessBundles}
           link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
         />
       )

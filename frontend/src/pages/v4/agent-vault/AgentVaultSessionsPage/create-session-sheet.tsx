@@ -13,7 +13,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { List, ListFooter, ListRow } from "@infisical/cipher/ui/list";
+import { List, ListRow } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Select } from "@infisical/cipher/ui/select";
@@ -42,7 +42,6 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { useDebounce, useTimedReset } from "@app/hooks";
 import { AgentVaultMemberType, AgentVaultSessionErrorCode } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -549,12 +548,10 @@ const useServicesNeedingSetup = (
 };
 
 const NeedsSetupNotice = ({
-  orgId,
   projectId,
   accessBundle,
   selectedServices
 }: {
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   selectedServices: TAgentVaultProjectService[];
@@ -564,13 +561,6 @@ const NeedsSetupNotice = ({
     accessBundle,
     selectedServices
   );
-  const { permission } = useProjectPermission(projectId);
-  // An admin can pick services they reach through their role alone. Their own Services page doesn't list those, and
-  // the All view can't narrow to what needs their setup, so the list here is the only one that shows them all.
-  const listsEverything = canManageAgentVaultServices(permission);
-  const shownNeedsSetup =
-    needsSetup.length > 4 && !listsEverything ? needsSetup.slice(0, 3) : needsSetup;
-  const hiddenNeedsSetupCount = needsSetup.length - shownNeedsSetup.length;
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const setUpBlockedReason = (type?: TAgentVaultService["type"]) => {
     if (type) return undefined;
@@ -611,7 +601,7 @@ const NeedsSetupNotice = ({
           </Alert>
         )}
         <List label="Services that require your personal values" variant="framed" size="sm">
-          {shownNeedsSetup.map((service) => (
+          {needsSetup.map((service) => (
             <ListRow
               key={service.id}
               value={service.id}
@@ -639,19 +629,6 @@ const NeedsSetupNotice = ({
               }
             />
           ))}
-          {hiddenNeedsSetupCount > 0 && (
-            <ListFooter>
-              <Button variant="link" underline="hover" asChild>
-                <Link
-                  to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
-                  params={{ orgId, projectId }}
-                  search={{ requiresSetup: true }}
-                >
-                  {`${hiddenNeedsSetupCount} more on the Services page`}
-                </Link>
-              </Button>
-            </ListFooter>
-          )}
         </List>
       </Stack>
       <PersonalValuesDialog
@@ -667,13 +644,11 @@ const NeedsSetupNotice = ({
 
 const CreateNowForm = ({
   form,
-  orgId,
   projectId,
   accessBundle,
   onCreate
 }: {
   form: UseFormReturn<TCreateNowForm>;
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
@@ -823,7 +798,6 @@ const CreateNowForm = ({
         </Stack>
       </form>
       <NeedsSetupNotice
-        orgId={orgId}
         projectId={projectId}
         accessBundle={accessBundle}
         selectedServices={selectedServices}
@@ -1411,7 +1385,6 @@ const OwnSandboxBody = ({
   language,
   snippet,
   siteUrl,
-  orgId,
   projectId,
   accessBundle,
   onCreate
@@ -1425,7 +1398,6 @@ const OwnSandboxBody = ({
   language: SnippetLanguage;
   snippet: string;
   siteUrl: string;
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
@@ -1449,7 +1421,6 @@ const OwnSandboxBody = ({
     {!created && isCreateNow && (
       <CreateNowForm
         form={form}
-        orgId={orgId}
         projectId={projectId}
         accessBundle={accessBundle}
         onCreate={onCreate}
@@ -1616,7 +1587,6 @@ export const CreateSessionSheet = ({
       language={language}
       snippet={createSnippet}
       siteUrl={siteUrl}
-      orgId={orgId}
       projectId={projectId}
       accessBundle={accessBundle}
       onCreate={onCreate}
