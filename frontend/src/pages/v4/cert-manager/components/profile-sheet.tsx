@@ -493,8 +493,10 @@ const IssuerFields = ({
   live: {
     caError?: string;
     caLoading: boolean;
+    caNote?: string;
     policyError?: string;
     policyLoading: boolean;
+    policyNote?: string;
     retryPolicy?: () => unknown;
   };
   canCreatePolicy: boolean;
@@ -560,6 +562,7 @@ const IssuerFields = ({
           label="Certificate authority"
           error={caLoadError ?? live.caError ?? errors.caId}
           description={
+            live.caNote ||
             (caState.kind === "none-exist" && (
               <>
                 {CA_PICKER_COPY[caState.kind]}{" "}
@@ -607,9 +610,10 @@ const IssuerFields = ({
       <Field
         label="Certificate policy"
         description={
-          policyState.kind === "none-exist" || policyState.kind === "none-usable"
+          live.policyNote ??
+          (policyState.kind === "none-exist" || policyState.kind === "none-usable"
             ? POLICY_PICKER_COPY[policyState.kind]
-            : "The rules every certificate from this profile must satisfy."
+            : "The rules every certificate from this profile must satisfy.")
         }
         error={policyLoadError ?? live.policyError ?? errors.policyId}
         wide
@@ -1170,11 +1174,15 @@ export const CertificateProfileSheet = ({
       (caSelection === "failed" && CA_PICKER_COPY["load-failed"]) ||
       undefined,
     caLoading: caAccess === "pending" || caSelection === "loading",
+    caNote:
+      caAccess === "pending" ? "Checking your access to this certificate authority." : undefined,
     policyError:
       (policyAccess === "unknown" && accessUnknownCopy("certificate policy")) ||
       (policySelection === "failed" && "Could not load the selected certificate policy.") ||
       undefined,
     policyLoading: policyAccess === "pending" || policySelection === "loading",
+    policyNote:
+      policyAccess === "pending" ? "Checking your access to this certificate policy." : undefined,
     retryPolicy: policySelection === "failed" ? () => selectedPolicyQuery.refetch() : undefined
   };
   const [errors, setErrors] = useState<ProfileErrors>({});
