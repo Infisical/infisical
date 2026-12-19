@@ -919,7 +919,6 @@ const ConnectionSheet = ({
   details,
   access,
   runs,
-  byDay,
   revokeLabel,
   editDescription,
   onSaveAccess,
@@ -936,7 +935,6 @@ const ConnectionSheet = ({
   details: TConnectionDetail[];
   access: TAccess;
   runs: TRun[];
-  byDay?: boolean;
   revokeLabel: string;
   editDescription: string;
   onSaveAccess: (access: TAccess) => void;
@@ -1057,7 +1055,6 @@ const ConnectionSheet = ({
                   projectId={projectId}
                   runs={runs}
                   isActive={isActive}
-                  byDay={byDay}
                 />
               )}
             </Stack>
@@ -1208,7 +1205,6 @@ export const AppConnectionSheet = ({
       ]}
       access={access}
       runs={days}
-      byDay
       revokeLabel="Disconnect"
       editDescription={`${name} stays connected. Only what it can reach changes.`}
       onSaveAccess={(next) => {

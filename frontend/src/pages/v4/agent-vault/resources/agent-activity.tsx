@@ -201,16 +201,13 @@ export const AgentActivity = ({
   orgId,
   projectId,
   runs,
-  isActive,
-  byDay = false
+  isActive
 }: {
   orgId: string;
   projectId: string;
   runs: TRun[];
   // A revoked or expired agent can't make new requests, so it is never live.
   isActive: boolean;
-  // MCP apps don't say which chat a call came from, so their activity is one stream with no paths.
-  byDay?: boolean;
 }) => {
   const [path, setPath] = useState<string[]>([]);
   const [search, setSearch] = useState("");
