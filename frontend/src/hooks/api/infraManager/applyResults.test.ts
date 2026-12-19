@@ -68,6 +68,18 @@ describe("getInfraApplyResults", () => {
     expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.NotApplied);
   });
 
+  test("should read lines a wrapper prefixed", () => {
+    // Action
+    const result = statuses(
+      InfraRunStatus.Errored,
+      "12:00:01.000 STDOUT terraform: terraform_data.ok: Creating...\n12:00:02.000 STDOUT terraform: terraform_data.ok: Creation complete after 0s"
+    );
+
+    // Assert
+    expect(result?.["terraform_data.ok"]).toBe(InfraApplyStatus.Applied);
+    expect(result?.["terraform_data.keep"]).toBe(InfraApplyStatus.NotApplied);
+  });
+
   test("should need both halves of a replacement", () => {
     // Action
     const result = statuses(

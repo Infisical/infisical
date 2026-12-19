@@ -54,6 +54,14 @@ const readApplyLog = (log: string) => {
   return { steps, errors };
 };
 
+// A wrapper such as Terragrunt puts its own prefix before each line the engine prints.
+const stepsOf = (steps: Map<string, Set<string>>, address: string) => {
+  const exact = steps.get(address);
+  if (exact) return exact;
+  const prefixed = [...steps].find(([logged]) => logged.endsWith(` ${address}`));
+  return prefixed?.[1];
+};
+
 /**
  * What the apply did to each planned change, by address, read from the engine's apply log. Null when the run never
  * reached its apply.
@@ -71,7 +79,7 @@ export const getInfraApplyResults = (
       const error = errors.get(change.address);
       if (error)
         return [change.address, { status: InfraApplyStatus.Failed, error: error.join("\n\n") }];
-      const seen = steps.get(change.address);
+      const seen = stepsOf(steps, change.address);
       let isDone = Boolean(seen?.has(FINISHING_STEP[change.action]));
       if (change.action === InfraChangeAction.Replace)
         isDone = isDone && Boolean(seen?.has("Destruction complete"));
