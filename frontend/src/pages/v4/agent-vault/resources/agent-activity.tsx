@@ -228,16 +228,12 @@ export const AgentActivity = ({
           description={
             byDay
               ? "Every call this app makes shows up here."
-              : "Every request the agent makes shows up here. Add --path to group its work."
+              : "Requests show up here once the agent runs. Add --path to group them, such as by Slack thread or Claude Code session."
           }
         />
         {!byDay && (
-          <div style={{ width: "100%", maxWidth: 640 }}>
-            <Snippet
-              prompt="$"
-              label="Run agent"
-              value="infisical agent-vault run --path slack/C07QK2M4ZP/1797652134.004100 -- claude"
-            />
+          <div style={{ width: "100%", maxWidth: 360 }}>
+            <Snippet prompt="$" label="Run agent" value="infisical agent-vault run -- claude" />
           </div>
         )}
       </Stack>
