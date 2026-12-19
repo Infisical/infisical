@@ -267,7 +267,7 @@ const StartAgentField = ({
 }) => (
   <Field
     label="Then start your agent"
-    description="It routes the agent through the proxy. Each run opens a new session."
+    description="It routes the agent through the proxy. Its requests show up in this agent's activity; add --scope to group them."
     wide
   >
     <Stack gap={8}>

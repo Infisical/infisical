@@ -1,4 +1,4 @@
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
@@ -539,6 +539,7 @@ export const NewAccessTokenSheet = ({
   onOpenChange: (open: boolean) => void;
   onDone: (tokenId: string) => void;
 }) => {
+  const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState("90");
   const [allServices, setAllServices] = useState(true);
@@ -590,13 +591,20 @@ export const NewAccessTokenSheet = ({
         onOpenChange(next);
       }}
     >
-      <SheetContent size={created ? "lg" : "md"}>
+      <SheetContent
+        size={created ? "lg" : "md"}
+        // The sheet's own open focus lands after the field's autoFocus, so hand it to the name field here.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          nameRef.current?.focus();
+        }}
+      >
         <SheetHeader>
           <SheetTitle>{created ? `${created.name} is ready` : "New access token"}</SheetTitle>
           <SheetDescription>
             {created
               ? "Copy the token now. You won't see it again."
-              : "An agent using this token reaches only what you allow here. Every run of the agent is its own session."}
+              : "An agent using this token reaches only what you allow here."}
           </SheetDescription>
         </SheetHeader>
         <SheetBody>
@@ -624,6 +632,7 @@ export const NewAccessTokenSheet = ({
                   wide
                 >
                   <Input
+                    ref={nameRef}
                     autoFocus
                     placeholder="laptop-claude-code"
                     value={name}
