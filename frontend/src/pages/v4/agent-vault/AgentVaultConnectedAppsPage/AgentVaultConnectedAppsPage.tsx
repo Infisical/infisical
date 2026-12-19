@@ -28,6 +28,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { UnplugIcon } from "lucide-react";
@@ -155,7 +156,8 @@ const memberCol: DataTableColumn<TRow> = {
       : undefined
 };
 
-const columns: DataTableColumn<TRow>[] = [
+// The name opens the agent, with the same hover glyph as the Services and Skills tables.
+const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => [
   {
     id: "agent",
     header: "Agent",
@@ -170,7 +172,11 @@ const columns: DataTableColumn<TRow>[] = [
       ) : (
         <McpAppMedia app={appOfRow(row.session)} />
       ),
-    render: (row) => (row.kind === "token" ? row.token.name : appOfRow(row.session).name),
+    render: (row) => (
+      <RowButton title={nameOf(row)} onClick={() => onOpen(row.id)}>
+        {row.kind === "token" ? row.token.name : appOfRow(row.session).name}
+      </RowButton>
+    ),
     // A self-reported app's host goes on its own line, so the name never gets squeezed out.
     badges: (row) => {
       if (row.status !== "active")
@@ -488,6 +494,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     }
   };
 
+  const columns = agentColumns(openConnection);
   const app = disconnecting ? mcpAppLabel(appOfRow(disconnecting)) : "";
   return (
     <>
@@ -540,9 +547,6 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           rowActions={rowActions}
           sort={sort}
           onSortChange={setSort}
-          onRowActivate={(row) =>
-            row.kind === "token" ? openConnection(row.token.id) : openConnection(row.session.id)
-          }
           empty={
             isLoadFailed ? (
               loadFailed
