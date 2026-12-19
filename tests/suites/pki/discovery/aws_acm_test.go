@@ -292,8 +292,11 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 		require.ElementsMatch(t, stored, served)
 	})
 
-	t.Run("should write the same rows once when two connections reach one account", func(t *testing.T) {
+	t.Run("should read and write each region once when two connections reach one account", func(t *testing.T) {
 		t.Parallel()
+		spec.Why(t, `One read of a region holding one certificate is four ACM requests: the plain listing,
+the Amazon N2 listing, and DescribeCertificate and GetCertificate for the certificate. Both
+connections' keys reach the same account, so a second read of the region would show as eight.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -311,6 +314,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Equal(t, 1, count(got.JSON200.CertificatesFoundCount))
+		require.Len(t, first.cp.ACM.Calls(t), 4, "the region is read once for both connections")
 		rows := acmInstallations(t, tn, proj, first.AccountID)
 		require.Len(t, rows, 2)
 		require.Contains(t, rows, arns[0])

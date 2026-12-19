@@ -47,6 +47,8 @@ vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }
 
 const ACCOUNT = "111122223333";
 const CONNECTION_ID = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+const SECOND_CONNECTION_ID = "6e2f4a1b-3c5d-4e7f-9a21-3b4c5d6e7f80";
+const THIRD_CONNECTION_ID = "7f3a5b2c-4d6e-4f80-8b32-4c5d6e7f8091";
 const ALB = `arn:aws:elasticloadbalancing:us-east-1:${ACCOUNT}:loadbalancer/app/web/50dc6c495c0c9188`;
 const CLOUDFRONT = `arn:aws:cloudfront::${ACCOUNT}:distribution/E2QWRUHAPOMQZL`;
 
@@ -109,7 +111,10 @@ const fakeReader = (
   openAcmAccountSession: Mock<TAcmReader["openAcmAccountSession"]>;
   readAcmPair: Mock<TAcmReader["readAcmPair"]>;
 } => ({
-  openAcmAccountSession: vi.fn<TAcmReader["openAcmAccountSession"]>(async () => session),
+  openAcmAccountSession: vi.fn<TAcmReader["openAcmAccountSession"]>(async ({ connection }) => ({
+    ...session,
+    connectionId: connection.id
+  })),
   readAcmPair: vi.fn<TAcmReader["readAcmPair"]>(
     async (_session: TAcmAccountSession, region: AWSRegion) => byRegion[region] ?? snapshot([], undefined, region)
   )
@@ -125,11 +130,17 @@ const setup = (
     existing?: { id: string; arn: string | null }[];
     claimSlot?: boolean;
     connectionDeleted?: boolean;
+    connectionIds?: string[];
   } = {}
 ) => {
-  const { regions = [AWSRegion.US_EAST_1], existing = [], claimSlot = true, connectionDeleted = false } = options;
-  const job =
-    "job" in options ? options.job : { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions } };
+  const {
+    regions = [AWSRegion.US_EAST_1],
+    existing = [],
+    claimSlot = true,
+    connectionDeleted = false,
+    connectionIds = [CONNECTION_ID]
+  } = options;
+  const job = "job" in options ? options.job : { isActive: true, targetConfig: { connectionIds, regions } };
   const jobForShare = "jobForShare" in options ? options.jobForShare : job;
   const connection = connectionDeleted
     ? undefined
@@ -160,7 +171,7 @@ const setup = (
     },
     certificateDAL: { updateById: vi.fn(), update: vi.fn() },
     connectionAccessService: {
-      reveal: vi.fn().mockResolvedValue(connection),
+      reveal: vi.fn(async (id: string) => connection && { ...connection, id }),
       tryClaimJobSlot: vi.fn().mockResolvedValue(claimSlot),
       releaseJobSlot: vi.fn().mockResolvedValue(undefined)
     },
@@ -172,7 +183,7 @@ const setup = (
     discoveryName: "acm",
     projectId: "project-1",
     orgId: "org-1",
-    targetConfig: { connectionIds: [CONNECTION_ID], regions },
+    targetConfig: { connectionIds, regions },
     ctx: { projectId: "project-1", scanTime: new Date("2026-12-18T00:00:00Z"), certificateIdsByFingerprint: new Map() },
     writeLimit: (write: () => Promise<unknown>) => write(),
     certificateIds: new Set<string>(),
@@ -181,7 +192,15 @@ const setup = (
   } as unknown as THostScanRun<TAwsAcmTargetConfig>;
   const scan = (reader: TAcmReader) =>
     scanAwsAcmConnection(connection as unknown as TAppConnectionRow, "prod-aws", run, deps, reader);
-  return { deps, run, scan, deleteByIds };
+  const scanAs = (connectionId: string, label: string, reader: TAcmReader) =>
+    scanAwsAcmConnection({ ...connection, id: connectionId } as unknown as TAppConnectionRow, label, run, deps, reader);
+  return { deps, run, scan, scanAs, deleteByIds };
+};
+
+const settled = () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setImmediate(resolve);
+  return promise;
 };
 
 const messageOf = (outcome: THostScanOutcome) => buildHostScanMessage([outcome]) ?? "";
@@ -335,6 +354,210 @@ describe("scanAwsAcmConnection outcome", () => {
     await scan(reader);
 
     expect(peak).toBeLessThanOrEqual(ACM_REGION_CONCURRENCY);
+  });
+});
+
+describe("connections to one account in one run", () => {
+  const connectionIds = [CONNECTION_ID, SECOND_CONNECTION_ID];
+
+  // Each connection's read of a region returns what `reads` gives it, stamped with the connection.
+  const readerBy = (
+    reads: (connectionId: string, region: AWSRegion) => TAcmPairSnapshot | Promise<TAcmPairSnapshot>
+  ) => {
+    const reader = fakeReader({});
+    reader.readAcmPair.mockImplementation(async (readSession: TAcmAccountSession, region: AWSRegion) => ({
+      ...(await reads(readSession.connectionId, region)),
+      connectionId: readSession.connectionId
+    }));
+    return reader;
+  };
+  const readsBy = (reader: { readAcmPair: Mock<TAcmReader["readAcmPair"]> }) =>
+    reader.readAcmPair.mock.calls.map(([readSession, region]) => `${readSession.connectionId}:${region}`);
+
+  test("a region read completely by one connection is not read or written again by the next, which reports it complete", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
+    const { scanAs, deps, deleteByIds } = setup({
+      regions,
+      connectionIds,
+      existing: [{ id: "deleted-cert", arn: certArn("gone") }]
+    });
+    const reader = readerBy((_connectionId, region) =>
+      snapshot([cert(region, { arn: certArn("a", region), inUseBy: [ALB] })], undefined, region)
+    );
+
+    const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const writesAfterFirst = vi.mocked(hostScan.upsertInstallationWithLinks).mock.calls.length;
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${CONNECTION_ID}:eu-west-1`]);
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalledTimes(writesAfterFirst);
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(2);
+    expect(deps.pkiDiscoveryConfigDAL.findById).toHaveBeenCalledTimes(2);
+    expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).toHaveBeenCalledTimes(2);
+    expect(deleteByIds).toHaveBeenCalledTimes(2);
+    expect(first.scannedTargets?.map(({ status }) => status)).toEqual(["complete", "complete"]);
+    expect(second).toEqual({
+      issues: [],
+      placedIssues: [],
+      targetCount: 2,
+      scannedTargets: regions.map((region) => ({
+        connectionName: "prod-aws-2",
+        accountId: ACCOUNT,
+        region,
+        status: "complete"
+      }))
+    });
+  });
+
+  test("a partial read is read again by the next connection, whose complete read is the one that removes", async () => {
+    const { scanAs, deleteByIds, run } = setup({
+      connectionIds,
+      existing: [{ id: "deleted-cert", arn: certArn("gone") }]
+    });
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID
+        ? snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." })
+        : snapshot([cert("a")])
+    );
+
+    const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+    const third = await scanAs(THIRD_CONNECTION_ID, "prod-aws-3", reader);
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${SECOND_CONNECTION_ID}:us-east-1`]);
+    expect(deleteByIds).toHaveBeenCalledTimes(1);
+    expect([...run.removedInstallationIds]).toEqual(["deleted-cert"]);
+    expect(first.scannedTargets?.[0].status).toBe("partial");
+    expect(second.scannedTargets?.[0].status).toBe("complete");
+    expect(third.scannedTargets?.[0].status).toBe("complete");
+  });
+
+  test("a failed read is read again by the next connection", async () => {
+    const { scanAs } = setup({ connectionIds });
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID ? snapshot([], { kind: "failed", reason: "access denied" }) : snapshot([cert("a")])
+    );
+
+    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(readsBy(reader)).toHaveLength(2);
+    expect(second.scannedTargets?.[0].status).toBe("complete");
+  });
+
+  test("a connection reaching a region another is reading waits for it, and reads only if that read was not complete", async () => {
+    const { scanAs, deleteByIds } = setup({
+      connectionIds: [CONNECTION_ID, SECOND_CONNECTION_ID, THIRD_CONNECTION_ID],
+      existing: [{ id: "deleted-cert", arn: certArn("gone") }]
+    });
+    const firstRead = Promise.withResolvers<TAcmPairSnapshot>();
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID ? firstRead.promise : snapshot([cert("a")])
+    );
+
+    const scans = Promise.all([
+      scanAs(CONNECTION_ID, "prod-aws", reader),
+      scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader),
+      scanAs(THIRD_CONNECTION_ID, "prod-aws-3", reader)
+    ]);
+    await settled();
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
+
+    firstRead.resolve(snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." }));
+    const [first, second, third] = await scans;
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${SECOND_CONNECTION_ID}:us-east-1`]);
+    expect(deleteByIds).toHaveBeenCalledTimes(1);
+    expect([first, second, third].map((outcome) => outcome.scannedTargets?.[0].status)).toEqual([
+      "partial",
+      "complete",
+      "complete"
+    ]);
+  });
+
+  test("a connection waiting on a complete read in progress reuses it without reading", async () => {
+    const { scanAs, deleteByIds } = setup({ connectionIds, existing: [{ id: "deleted-cert", arn: certArn("gone") }] });
+    const firstRead = Promise.withResolvers<TAcmPairSnapshot>();
+    const reader = readerBy(() => firstRead.promise);
+
+    const scans = Promise.all([
+      scanAs(CONNECTION_ID, "prod-aws", reader),
+      scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader)
+    ]);
+    await settled();
+    firstRead.resolve(snapshot([cert("a")]));
+    await scans;
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
+    expect(deleteByIds).toHaveBeenCalledTimes(1);
+  });
+
+  test("a complete read whose connection left the job still writes and removes while another connection to the account remains", async () => {
+    const { scanAs, deleteByIds } = setup({
+      connectionIds,
+      job: { isActive: true, targetConfig: { connectionIds: [SECOND_CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } },
+      existing: [{ id: "deleted-cert", arn: certArn("gone") }]
+    });
+    const firstRead = Promise.withResolvers<TAcmPairSnapshot>();
+    const reader = readerBy(() => firstRead.promise);
+
+    const scans = Promise.all([
+      scanAs(CONNECTION_ID, "prod-aws", reader),
+      scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader)
+    ]);
+    await settled();
+    firstRead.resolve(snapshot([cert("a")]));
+    await scans;
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
+    expect(deleteByIds).toHaveBeenCalledTimes(1);
+  });
+
+  test("a read skipped because the job dropped the account's only connection so far is read again by the next one", async () => {
+    const { scanAs, deps } = setup({
+      connectionIds,
+      job: { isActive: true, targetConfig: { connectionIds: [SECOND_CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } }
+    });
+    const reader = readerBy(() => snapshot([cert("a")]));
+
+    const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
+    await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(messageOf(first)).toMatch(/The job changed/);
+    expect(readsBy(reader)).toHaveLength(2);
+    expect(deps.pkiDiscoveryConfigDAL.findById).toHaveBeenCalledTimes(2);
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
+  });
+
+  test("connections to different accounts each read their own regions", async () => {
+    const { scanAs } = setup({ connectionIds });
+    const reader = readerBy(() => snapshot([cert("a")]));
+    reader.openAcmAccountSession.mockImplementation(async ({ connection }) => ({
+      ...session,
+      connectionId: connection.id,
+      accountId: connection.id === CONNECTION_ID ? ACCOUNT : "999988887777"
+    }));
+
+    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    await scanAs(SECOND_CONNECTION_ID, "other-aws", reader);
+
+    expect(readsBy(reader)).toHaveLength(2);
+  });
+
+  test("a body read again after a partial read is parsed once, so the import sees the same leaf", async () => {
+    const { scanAs } = setup({ connectionIds });
+    const reader = readerBy((connectionId) =>
+      connectionId === CONNECTION_ID
+        ? snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." })
+        : snapshot([cert("a")])
+    );
+
+    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    const [[[firstChain]], [[secondChain]]] = vi.mocked(hostScan.importCertificateChains).mock.calls as [Buffer[][]][];
+    expect(secondChain[0]).toBe(firstChain[0]);
   });
 });
 
@@ -665,13 +888,15 @@ describe("job scope", () => {
     ).toBe(false);
   });
 
-  test("a region is still scanned only while the job is active and lists both the connection and the region", () => {
+  test("a region is still scanned only while the job is active and lists the region and one of the account's connections", () => {
     const job = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } };
 
-    expect(acmPairStillScanned(job, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(true);
-    expect(acmPairStillScanned(job, CONNECTION_ID, AWSRegion.EU_WEST_1)).toBe(false);
-    expect(acmPairStillScanned({ ...job, isActive: false }, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(false);
-    expect(acmPairStillScanned(undefined, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(false);
+    expect(acmPairStillScanned(job, [CONNECTION_ID], AWSRegion.US_EAST_1)).toBe(true);
+    expect(acmPairStillScanned(job, [SECOND_CONNECTION_ID, CONNECTION_ID], AWSRegion.US_EAST_1)).toBe(true);
+    expect(acmPairStillScanned(job, [SECOND_CONNECTION_ID], AWSRegion.US_EAST_1)).toBe(false);
+    expect(acmPairStillScanned(job, [CONNECTION_ID], AWSRegion.EU_WEST_1)).toBe(false);
+    expect(acmPairStillScanned({ ...job, isActive: false }, [CONNECTION_ID], AWSRegion.US_EAST_1)).toBe(false);
+    expect(acmPairStillScanned(undefined, [CONNECTION_ID], AWSRegion.US_EAST_1)).toBe(false);
   });
 
   test("the installation type follows the ARN's service", () => {

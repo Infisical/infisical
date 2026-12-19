@@ -48,12 +48,78 @@ const ACM_SUBJECT = "AWS Certificate Manager";
 
 type TAcmRun = THostScanRun<TAwsAcmTargetConfig>;
 type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
+type TScannedStatus = TPkiDiscoveryScannedTarget["status"];
 
-// A region's results are written only while the job is active and still scans that connection in that region.
-export const acmPairStillScanned = (job: TDiscoveryJobScope, connectionId: string, region: AWSRegion) => {
+// `reusable` once a complete read of the pair was written: later connections to the account then skip the pair.
+type TAcmPairOutcome = { status: TScannedStatus; reusable: boolean };
+
+// Several connections can reach one account, so a run reads each account and region once. Pairs are keyed
+// `${accountId}:${region}`, and the state lives as long as the run object.
+type TAcmRunShare = {
+  // The outcome of the latest connection to claim each pair.
+  latestOutcomes: Map<string, Promise<TAcmPairOutcome>>;
+  // DER chains by PEM text per pair, so a connection reading a pair again after a partial read doesn't parse bodies
+  // again. Dropped once the pair is reusable, since nothing reads it after that.
+  derChains: Map<string, Map<string, Buffer[]>>;
+  // Every connection of the run whose account lookup named the account.
+  connectionIdsByAccount: Map<string, Set<string>>;
+};
+
+const acmRunShares = new WeakMap<TAcmRun, TAcmRunShare>();
+
+const runShareOf = (run: TAcmRun) => {
+  let share = acmRunShares.get(run);
+  if (!share) {
+    share = { latestOutcomes: new Map(), derChains: new Map(), connectionIdsByAccount: new Map() };
+    acmRunShares.set(run, share);
+  }
+  return share;
+};
+
+const derChainsOf = (run: TAcmRun, pairKey: string) => {
+  const { derChains } = runShareOf(run);
+  let chains = derChains.get(pairKey);
+  if (!chains) {
+    chains = new Map();
+    derChains.set(pairKey, chains);
+  }
+  return chains;
+};
+
+const accountConnectionIds = (run: TAcmRun, snapshot: TAcmPairSnapshot) => [
+  ...new Set([snapshot.connectionId, ...(runShareOf(run).connectionIdsByAccount.get(snapshot.accountId) ?? [])])
+];
+
+// Resolves to the outcome of an earlier complete read of the pair, or to a claim the caller must settle once its own
+// read is written. A connection arriving while another holds the claim waits for its outcome, and only one of the
+// waiters claims the pair again when that read was not complete.
+const claimAcmPair = async (
+  latestOutcomes: Map<string, Promise<TAcmPairOutcome>>,
+  pairKey: string
+): Promise<{ shared: TAcmPairOutcome } | { settle: (outcome: TAcmPairOutcome) => void }> => {
+  for (;;) {
+    const pending = latestOutcomes.get(pairKey);
+    if (!pending) break;
+    // eslint-disable-next-line no-await-in-loop
+    const outcome = await pending;
+    if (outcome.reusable) return { shared: outcome };
+    if (latestOutcomes.get(pairKey) === pending) break;
+  }
+  const { promise, resolve } = Promise.withResolvers<TAcmPairOutcome>();
+  latestOutcomes.set(pairKey, promise);
+  return { settle: resolve };
+};
+
+// A region's results are written only while the job is active, scans the region, and still scans one of the run's
+// connections to the account: any of them would have read the same rows.
+export const acmPairStillScanned = (job: TDiscoveryJobScope, connectionIds: readonly string[], region: AWSRegion) => {
   if (!job?.isActive) return false;
   const target = AwsAcmTargetConfigSchema.safeParse(job.targetConfig);
-  return target.success && target.data.connectionIds.includes(connectionId) && target.data.regions.includes(region);
+  return (
+    target.success &&
+    target.data.regions.includes(region) &&
+    connectionIds.some((connectionId) => target.data.connectionIds.includes(connectionId))
+  );
 };
 
 export const widensAwsAcmRegions = (previous: TAwsAcmTargetConfig, next: TAwsAcmTargetConfig) =>
@@ -159,15 +225,20 @@ export const selectAcmInstallationsToRemove = (
   return existing.filter(({ arn }) => arn !== null && !present.has(arn)).map(({ id }) => id);
 };
 
-const pemToDerChain = (pem: string, chainPem: string | null): Buffer[] => {
+// Cached by PEM text, so the same Buffers reach importCertificateChains and its per-leaf cache skips parsing again.
+const pemToDerChain = (pem: string, chainPem: string | null, cache: Map<string, Buffer[]>): Buffer[] => {
+  const text = `${pem}\n${chainPem ?? ""}`;
+  const cached = cache.get(text);
+  if (cached) return cached;
   const ders: Buffer[] = [];
-  for (const block of splitPemChain(`${pem}\n${chainPem ?? ""}`)) {
+  for (const block of splitPemChain(text)) {
     try {
       ders.push(Buffer.from(new x509.X509Certificate(block).rawData));
     } catch {
-      if (ders.length === 0) return [];
+      if (ders.length === 0) break;
     }
   }
+  cache.set(text, ders);
   return ders;
 };
 
@@ -188,7 +259,7 @@ const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot,
       removableInBatch: async (batchIds, tx) =>
         acmPairStillScanned(
           await deps.pkiDiscoveryConfigDAL.findByIdForShare(run.discoveryId, tx),
-          snapshot.connectionId,
+          accountConnectionIds(run, snapshot),
           snapshot.region
         )
           ? batchIds
@@ -198,14 +269,15 @@ const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot,
   );
 };
 
-// Runs inside run.writeLimit. Returns the region's notes. The job is read once before the region's writes rather than
-// per row: a pause or edit landing mid-write saves at most this region's rows, and the removal re-reads the job under
-// each batch's lock, so it never deletes for a job that changed.
+// Runs inside run.writeLimit. Returns the region's notes, and whether the job still scanned the region so its rows were
+// written. The job is read once before the region's writes rather than per row: a pause or edit landing mid-write saves
+// at most this region's rows, and the removal re-reads the job under each batch's lock, so it never deletes for a job
+// that changed.
 export const writeAcmPair = async (
   snapshot: TAcmPairSnapshot,
   run: TAcmRun,
   deps: THostScanDeps
-): Promise<string[]> => {
+): Promise<{ issues: string[]; written: boolean }> => {
   const issues: string[] = [];
   const logContext = `[discoveryId=${run.discoveryId}] [connectionId=${snapshot.connectionId}] [accountId=${snapshot.accountId}] [region=${snapshot.region}]`;
 
@@ -213,18 +285,19 @@ export const writeAcmPair = async (
     run.discoveryId,
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
-  if (!acmPairStillScanned(job, snapshot.connectionId, snapshot.region)) {
+  if (!acmPairStillScanned(job, accountConnectionIds(run, snapshot), snapshot.region)) {
     issues.push("The job changed while this region was being read, so Infisical ignored this region's results.");
-    return issues;
+    return { issues, written: false };
   }
 
+  const derChains = derChainsOf(run, `${snapshot.accountId}:${snapshot.region}`);
   const certificateIdByArn = new Map<string, string | null>();
   const importFailures = new Map<string, number>();
   for (const certificate of snapshot.certificates) {
     let certificateId: string | null = null;
     if (certificate.pem) {
       try {
-        const chain = pemToDerChain(certificate.pem, certificate.chainPem);
+        const chain = pemToDerChain(certificate.pem, certificate.chainPem, derChains);
         const [imported] =
           chain.length > 0
             ? // eslint-disable-next-line no-await-in-loop
@@ -292,10 +365,10 @@ export const writeAcmPair = async (
       issues.push(`Installations that are gone from AWS could not be removed from the list. ${message}`);
     }
   }
-  return issues;
+  return { issues, written: true };
 };
 
-type TRegionResult = { reasons: string[]; status: TPkiDiscoveryScannedTarget["status"]; failure?: string };
+type TRegionResult = { reasons: string[]; status: TScannedStatus; failure?: string };
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
@@ -322,34 +395,53 @@ export const scanAwsAcmConnection = async (
         instanceConfigService: deps.instanceConfigService
       });
 
+      const { connectionIdsByAccount, latestOutcomes, derChains } = runShareOf(run);
+      const accountConnections = connectionIdsByAccount.get(session.accountId) ?? new Set<string>();
+      accountConnections.add(connection.id);
+      connectionIdsByAccount.set(session.accountId, accountConnections);
+
       const regionLimit = pLimit(ACM_REGION_CONCURRENCY);
-      // The region's token is held through its write, so a read snapshot never waits in memory without one.
+      // Claims are taken before a region token, so a connection waiting on another's read of the pair never holds
+      // one. The region's token is held through its write, so a read snapshot never waits in memory without one.
       const results = await Promise.all(
-        regions.map((region) =>
-          regionLimit(async (): Promise<TRegionResult> => {
-            try {
-              const snapshot = await reader.readAcmPair(session, region);
-              if (snapshot.completeness.kind === "failed") {
-                return { reasons: [], status: "failed", failure: snapshot.completeness.reason };
+        regions.map(async (region): Promise<TRegionResult> => {
+          const pairKey = `${session.accountId}:${region}`;
+          const claim = await claimAcmPair(latestOutcomes, pairKey);
+          if ("shared" in claim) return { reasons: [], status: claim.shared.status };
+
+          let outcome: TAcmPairOutcome = { status: "failed", reusable: false };
+          try {
+            return await regionLimit(async (): Promise<TRegionResult> => {
+              try {
+                const snapshot = await reader.readAcmPair(session, region);
+                if (snapshot.completeness.kind === "failed") {
+                  outcome = { status: "failed", reusable: false };
+                  return { reasons: [], status: "failed", failure: snapshot.completeness.reason };
+                }
+                const reasons = [
+                  ...(snapshot.completeness.kind === "partial" ? [snapshot.completeness.reason] : []),
+                  ...snapshot.notes
+                ];
+                const { issues, written } = await run.writeLimit(() => writeAcmPair(snapshot, run, deps));
+                reasons.push(...issues);
+                outcome = { status: snapshot.completeness.kind, reusable: written && isCompleteAcmPair(snapshot) };
+                return { reasons, status: snapshot.completeness.kind };
+              } catch (error) {
+                return {
+                  reasons: [],
+                  status: "failed",
+                  failure: toHostScanErrorMessage(
+                    error,
+                    `AWS ACM discovery region failed [discoveryId=${run.discoveryId}] [connectionId=${connection.id}] [region=${region}]`
+                  )
+                };
               }
-              const reasons = [
-                ...(snapshot.completeness.kind === "partial" ? [snapshot.completeness.reason] : []),
-                ...snapshot.notes
-              ];
-              reasons.push(...(await run.writeLimit(() => writeAcmPair(snapshot, run, deps))));
-              return { reasons, status: snapshot.completeness.kind };
-            } catch (error) {
-              return {
-                reasons: [],
-                status: "failed",
-                failure: toHostScanErrorMessage(
-                  error,
-                  `AWS ACM discovery region failed [discoveryId=${run.discoveryId}] [connectionId=${connection.id}] [region=${region}]`
-                )
-              };
-            }
-          })
-        )
+            });
+          } finally {
+            if (outcome.reusable) derChains.delete(pairKey);
+            claim.settle(outcome);
+          }
+        })
       );
 
       const scannedTargets = results.map(({ status }, index): TPkiDiscoveryScannedTarget => ({
