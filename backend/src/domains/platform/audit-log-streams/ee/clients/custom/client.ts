@@ -41,15 +41,12 @@ export class CustomClient implements TLogStreamProviderClient {
     }
 
     const stored = (await readStored()) as TCustomCredentials;
-    const storedValues: Record<string, string> = {};
-    stored.headers.forEach(({ key, value }) => {
-      storedValues[key] = value;
-    });
+    const storedValues = new Map(stored.headers.map((header) => [header.key, header.value]));
     return {
       ...credentials,
       headers: headers.flatMap((header) => {
         if (header.value !== MASKED_CREDENTIAL_VALUE) return [header];
-        const value = storedValues[header.key];
+        const value = storedValues.get(header.key);
         return value ? [{ key: header.key, value }] : [];
       })
     };
