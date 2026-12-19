@@ -46,7 +46,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
-import { useCustomRoleGate } from "../org/custom-role-gate";
+import { CustomRoleEditUpgradeIntent, useCustomRoleGate } from "../org/custom-role-gate";
 import { useOrgPermission, useProjectPermission } from "../permissions";
 import { useProjectPlanGates } from "../plan-gate";
 import { useProjectScope } from "../project/scope";
@@ -522,7 +522,11 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
   const updateRole = access.useUpdateOrgRole();
   const createRole = access.useCreateOrgRole();
   const deleteRole = access.useDeleteOrgRole();
-  const rbacGate = useCustomRoleGate("organization.org-role");
+  const updateGate = useCustomRoleGate("organization.role", CustomRoleEditUpgradeIntent);
+  const duplicateGate = useCustomRoleGate(
+    "organization.duplicate-org-role",
+    CustomRoleEditUpgradeIntent
+  );
   const backHref = accessLinks.org(orgId, OrgAccessControlTabSections.Roles);
 
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Role);
@@ -562,7 +566,7 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           await updateRole.mutateAsync({ orgId, id: role.id, permissions: orgToApi(permissions) });
         }}
         update={async (draft) => {
-          if (rbacGate.blockedAny()) return false;
+          if (updateGate.blockedAny()) return false;
           try {
             await updateRole.mutateAsync({ orgId, id: role.id, ...draft });
             saved("Successfully updated role");
@@ -573,7 +577,7 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           }
         }}
         duplicate={async (draft) => {
-          if (rbacGate.blockedAny()) return false;
+          if (duplicateGate.blockedAny()) return false;
           try {
             const created = await createRole.mutateAsync({
               orgId,
@@ -598,7 +602,8 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           }
         }}
       />
-      {rbacGate.upgradeGate}
+      {updateGate.upgradeGate}
+      {duplicateGate.upgradeGate}
     </>
   );
 };

@@ -22,6 +22,7 @@ import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  ProjectPermissionAuditLogsActions,
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
@@ -135,6 +136,11 @@ const logColumns = (onOpen: (log: AuditLog) => void): DataTableColumn<AuditLog>[
 const LogsCard = ({ sync }: { sync: TSecretSync }) => {
   const { organization } = useV4Session();
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
+  const { permission } = useProjectPermission(sync.projectId);
+  const readable = permission.can(
+    ProjectPermissionAuditLogsActions.Read,
+    ProjectPermissionSub.AuditLogs
+  );
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const columns = useMemo(() => logColumns(setOpened), []);
@@ -150,7 +156,8 @@ const LogsCard = ({ sync }: { sync: TSecretSync }) => {
       eventMetadata: { syncId: sync.id },
       projectId: sync.projectId
     },
-    sync.projectId
+    sync.projectId,
+    { enabled: readable }
   );
   if (plan && !plan.auditLogs)
     return (
@@ -165,6 +172,12 @@ const LogsCard = ({ sync }: { sync: TSecretSync }) => {
             </Button>
           }
         />
+      </Card>
+    );
+  if (!readable)
+    return (
+      <Card variant="framed" title="Sync logs">
+        <EmptyState size="sm" icon="lock" title="Your role doesn't allow viewing sync logs" />
       </Card>
     );
   const rows = logs.error ? [] : (logs.data?.pages ?? []).flat();

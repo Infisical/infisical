@@ -1,11 +1,12 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
-import type {
-  TGatewayAttachService,
-  TGatewayConnectionService,
-  TGatewayReadService,
-  TGatewayRoutingService
+import {
+  GatewayConfigNotFoundError,
+  type TGatewayAttachService,
+  type TGatewayConnectionService,
+  type TGatewayReadService,
+  type TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -61,6 +62,7 @@ import {
   PamSessionStatus
 } from "../pam/pam-enums";
 import { resolveAccountByPath as resolveAccountByPathFn } from "../pam/pam-fns";
+import { pamGatewayNeverConnectedMessage } from "../pam/pam-gateway-fns";
 import { enforceMfa } from "../pam/pam-mfa";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import {
@@ -108,6 +110,7 @@ type TPamSessionServiceFactoryDep = {
     | "findOne"
     | "create"
     | "endSessionById"
+    | "deleteById"
     | "terminateSessionById"
     | "transaction"
     | "updateById"
@@ -249,9 +252,9 @@ export const pamSessionServiceFactory = ({
     });
   };
 
-  const getSessionById = async (sessionId: string, ctx: TActorContext) => {
+  const getSessionById = async (sessionId: string, projectId: string, ctx: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) return null;
+    if (!session || session.projectId !== projectId) return null;
 
     await checkSession(session, PamResourcePermissionActions.ViewSessions, ctx);
 
@@ -363,12 +366,8 @@ export const pamSessionServiceFactory = ({
       delete credentials.clientSecret;
     }
 
-    const sessionStarted = session.status === PamSessionStatus.Starting;
-
-    let actorDistinctId: string | undefined;
-    if (sessionStarted) {
+    if (session.status === PamSessionStatus.Starting) {
       await pamSessionDAL.activateSession(sessionId);
-      actorDistinctId = await resolvePamSessionDistinctId({ session, userDAL });
     }
 
     const templateSettingsParsed = account.templateSettings
@@ -388,8 +387,13 @@ export const pamSessionServiceFactory = ({
     } | null = null;
 
     let storedSessionKey = session.encryptedSessionKey ?? null;
+    // Status cannot mark the first fetch (CLI sessions arrive active), so the start event follows the recording key claim.
+    let sessionStarted = false;
+    let startDistinctId: string | undefined;
 
     if (!storedSessionKey) {
+      // Resolved before the claim, so a lookup failure cannot strand a claimed key and its one-time upload token.
+      startDistinctId = await resolvePamSessionDistinctId({ session, userDAL });
       const secrets = await generateSessionRecordingSecrets({
         projectId: session.projectId,
         sessionId,
@@ -408,6 +412,7 @@ export const pamSessionServiceFactory = ({
       }
 
       if (claimed.encryptedSessionKey.equals(secrets.encryptedSessionKey)) {
+        sessionStarted = true;
         recording = {
           sessionKey: secrets.sessionKey.toString("base64"),
           uploadToken: secrets.uploadToken.toString("base64"),
@@ -476,6 +481,8 @@ export const pamSessionServiceFactory = ({
         (connectionDetails as { domain: string }).domain
       );
     }
+
+    const actorDistinctId = sessionStarted ? startDistinctId : undefined;
 
     return {
       credentials: { ...normalizedConnectionDetails, ...credentials },
@@ -939,8 +946,7 @@ export const pamSessionServiceFactory = ({
       );
     });
 
-    // A launch that fails after the row exists must not leave it live, or it holds a session cap slot until it expires.
-    // It starts only once the gateway hands out connection details, so a refused launch never counts as use.
+    // A refused launch never started, so it leaves no row behind to hold a session cap slot or show in the list.
     const certs = await (async () => {
       try {
         await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
@@ -964,10 +970,16 @@ export const pamSessionServiceFactory = ({
         return details;
       } catch (err) {
         await pamSessionDAL
-          .endSessionById(session.id)
-          .catch((endErr) =>
-            logger.error(endErr, `Failed to end PAM session after a failed launch [sessionId=${session.id}]`)
+          .deleteById(session.id)
+          .catch((deleteErr) =>
+            logger.error(deleteErr, `Failed to remove PAM session after a failed launch [sessionId=${session.id}]`)
           );
+        if (err instanceof GatewayConfigNotFoundError) {
+          const gateway = await gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId }).catch(() => null);
+          throw new BadRequestError({
+            message: pamGatewayNeverConnectedMessage(gateway?.name ?? effectiveGatewayId)
+          });
+        }
         throw err;
       }
     })();
@@ -1044,9 +1056,9 @@ export const pamSessionServiceFactory = ({
     };
   };
 
-  const terminateSession = async (sessionId: string, ctx: TActorContext) => {
+  const terminateSession = async (sessionId: string, projectId: string, ctx: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) {
+    if (!session || session.projectId !== projectId) {
       throw new NotFoundError({ message: "Session not found" });
     }
 

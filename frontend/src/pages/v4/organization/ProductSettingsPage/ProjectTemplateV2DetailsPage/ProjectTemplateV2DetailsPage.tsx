@@ -9,7 +9,7 @@ import { useProductSettingsRedirect } from "../redirect";
 
 export const ProjectTemplateV2DetailsPage = () => {
   const { orgId, type, templateId } = useParams({
-    from: "/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId"
+    from: "/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId"
   });
   const redirect = useProductSettingsRedirect(orgId, type);
   if (redirect) return <Navigate replace {...redirect} />;

@@ -8,7 +8,7 @@ import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
 
 export const SettingsPage = () => {
   const { selectedTab } = useSearch({
-    from: "/v4/organizations/$orgId/projects/kms/$projectId/settings"
+    from: "/organizations/$orgId/projects/kms/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
   return (

@@ -5,7 +5,7 @@ import { v4Path } from "../../links";
 import { AuthPage } from "../components/AuthPage";
 
 export const RequestNewInvitePage = () => {
-  const { reason } = useSearch({ from: "/v4/_v4-auth/requestnewinvite" });
+  const { reason } = useSearch({ from: "/_v4-auth/requestnewinvite" });
   const isAlreadyMember = reason === "already_member";
   return (
     <AuthPage

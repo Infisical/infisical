@@ -19,6 +19,7 @@ import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -118,7 +119,12 @@ import {
   assertCanRevokeCertificate,
   TCertificateIssuanceCaller
 } from "../certificate-common/certificate-permission-fns";
-import { TCertificateQuotaDeps } from "../certificate-common/certificate-quota-fns";
+import {
+  assertCertificatesPerApplicationLimit,
+  assertPendingCertificateRequestsLimit,
+  isLiveCertificate,
+  TCertificateQuotaDeps
+} from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
 import {
   assertKeyIssuable,
@@ -211,6 +217,8 @@ type TCertificateRenewalServiceFactoryDep = {
     | "getOriginatingRequestByCertId"
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -230,7 +238,7 @@ type TCertificateRenewalServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "attachCertificate" | "transitionFromPending" | "updateById" | "findById"
+    "attachCertificate" | "transitionFromPending" | "updateById" | "findById" | "countPendingInOrgTree"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -273,8 +281,8 @@ const getSelfSignedSignatureForKey = (keyAlgorithm: CertKeyAlgorithm) => {
 class RenewalBlockedError extends BadRequestError {
   readonly renewalError: string;
 
-  constructor(renewalError: string) {
-    super({ message: renewalError });
+  constructor(renewalError: string, cause?: Pick<BadRequestError, "name" | "details">) {
+    super({ message: renewalError, name: cause?.name, details: cause?.details });
     this.renewalError = renewalError;
   }
 }
@@ -1491,6 +1499,27 @@ export const certificateRenewalServiceFactory = ({
     });
   };
 
+  const $assertRenewalOfNonLiveCertificateWithinLimit = async (
+    originalCert: TCertificates,
+    resourceLimits: TResourceLimits,
+    tx: Knex
+  ) => {
+    if (isLiveCertificate(originalCert)) return;
+    try {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits,
+        certificateDAL,
+        projectId: originalCert.projectId,
+        applicationId: originalCert.applicationId,
+        profileId: originalCert.profileId,
+        tx
+      });
+    } catch (err) {
+      if (err instanceof BadRequestError) throw new RenewalBlockedError(err.message, err);
+      throw err;
+    }
+  };
+
   // Callers read this after the renewal has committed, and the name only labels the result, so a failed read
   // mustn't turn a finished renewal into an error.
   const $resolveApplicationName = async (applicationId?: string | null) => {
@@ -1523,7 +1552,8 @@ export const certificateRenewalServiceFactory = ({
       effectiveKeyAlgorithm,
       effectiveSignatureAlgorithm,
       ttl,
-      resolvedCustomExtensions
+      resolvedCustomExtensions,
+      resourceLimits
     }: {
       approval: {
         policy: TCertificateRequestApprovalPolicy;
@@ -1546,6 +1576,7 @@ export const certificateRenewalServiceFactory = ({
       effectiveSignatureAlgorithm: CertSignatureAlgorithm;
       ttl: string;
       resolvedCustomExtensions?: TResolvedCustomExtension[];
+      resourceLimits: TResourceLimits;
     },
     tx: Knex
   ) => {
@@ -1624,6 +1655,7 @@ export const certificateRenewalServiceFactory = ({
           name: approval.requester.requesterName,
           email: approval.requester.requesterEmail
         },
+        resourceLimits,
         tx
       }
     );
@@ -1809,6 +1841,9 @@ export const certificateRenewalServiceFactory = ({
 
     await $assertRequestedAlgorithmsLicensed({ originalCert: certForLicenseChecks, csrRenewalRequest, attributes });
     const quotaUsage = await $assertRenewalQuota({ originalCert: certForLicenseChecks, csrRenewalRequest, attributes });
+    const certificateProject = await projectDAL.findById(certForLicenseChecks.projectId);
+    if (!certificateProject) throw certificateNotFoundError({ id: certificateId });
+    const resourceLimits = await getResourceLimits(licenseService, certificateProject.orgId);
 
     const approvalPolicy = approvedRenewal
       ? null
@@ -1842,6 +1877,7 @@ export const certificateRenewalServiceFactory = ({
             : await $authorizeRenewal({ originalCert, profile, actor, isEditingCertificate }, tx);
 
         assertCertificateNotDeleted(originalCert);
+        await $assertRenewalOfNonLiveCertificateWithinLimit(originalCert, resourceLimits, tx);
 
         if (issuedAltNamesError) {
           throw new RenewalBlockedError(issuedAltNamesError.message);
@@ -2056,7 +2092,8 @@ export const certificateRenewalServiceFactory = ({
               effectiveKeyAlgorithm,
               effectiveSignatureAlgorithm,
               ttl,
-              resolvedCustomExtensions
+              resolvedCustomExtensions,
+              resourceLimits
             },
             tx
           );
@@ -2121,6 +2158,14 @@ export const certificateRenewalServiceFactory = ({
             };
           }
           if (caType && caSupportsCapability(caType, CaCapability.RENEW_CERTIFICATES)) {
+            if (!approvedCertificateRequestId) {
+              await assertPendingCertificateRequestsLimit({
+                resourceLimits,
+                certificateRequestDAL,
+                orgId: certificateProject.orgId,
+                tx
+              });
+            }
             return {
               renewalMode: CertificateRenewalMode.ExternalCa as const,
               ca,

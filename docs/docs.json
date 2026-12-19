@@ -863,6 +863,9 @@
                         "pages": [
                           "documentation/platform/agent-vault/postgresql",
                           "documentation/platform/agent-vault/mysql",
+                          "documentation/platform/agent-vault/cockroachdb",
+                          "documentation/platform/agent-vault/clickhouse",
+                          "documentation/platform/agent-vault/redis",
                           "documentation/platform/agent-vault/ssh"
                         ]
                       }
@@ -6110,6 +6113,42 @@
     }
   },
   "redirects": [
+    {
+      "source": "/documentation/platform/dynamic-secrets/postgres",
+      "destination": "/documentation/platform/dynamic-secrets/postgresql"
+    },
+    {
+      "source": "/documentation/platform/identities/uni-auth",
+      "destination": "/documentation/platform/identities/universal-auth"
+    },
+    {
+      "source": "/integrations/platforms/terraform",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/integrations/terraform/overview",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker",
+      "destination": "/self-hosting/overview"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker-standalone",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/standalone-docker",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/native/linux-package",
+      "destination": "/self-hosting/deployment-options/native/linux-package/installation"
+    },
+    {
+      "source": "/sdks/languages/node/overview",
+      "destination": "/sdks/languages/node"
+    },
     {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"

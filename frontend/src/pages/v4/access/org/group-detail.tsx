@@ -481,7 +481,7 @@ const GroupMembersSection = ({
 
 export const OrgGroupDetail = () => {
   const scope = useOrgPageScope();
-  const { groupId } = useParams({ from: "/v4/organizations/$orgId/groups/$groupId" });
+  const { groupId } = useParams({ from: "/organizations/$orgId/groups/$groupId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();

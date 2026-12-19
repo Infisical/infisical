@@ -7,9 +7,8 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { SecretManagerAppConnectionsRedirect } from "./SecretManagerAppConnectionsRedirect";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/app-connections"
+  "/organizations/$orgId/projects/secret-management/$projectId/app-connections"
 )({
-  staticData: { readiness: "full" },
   component: SecretManagerAppConnectionsRedirect,
   validateSearch: zodValidator(
     z.object({

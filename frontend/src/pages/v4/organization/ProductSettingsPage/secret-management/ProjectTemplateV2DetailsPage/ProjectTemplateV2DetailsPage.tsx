@@ -7,7 +7,7 @@ import { TemplateV2Detail } from "../../components/template-v2-detail";
 
 export const ProjectTemplateV2DetailsPage = () => {
   const { orgId, templateId } = useParams({
-    from: "/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId"
+    from: "/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId"
   });
   const back = orgHref(orgId, "/projects/secret-management/product-settings");
   return (

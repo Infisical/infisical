@@ -19,7 +19,7 @@ import { useProductSettingsRedirect } from "./redirect";
 
 export const ProductSettingsPage = () => {
   const { orgId, type } = useParams({
-    from: "/v4/organizations/$orgId/projects/product-settings/$type/"
+    from: "/organizations/$orgId/projects/product-settings/$type/"
   });
   const { permission } = useOrgPermission();
   const redirect = useProductSettingsRedirect(orgId, type);

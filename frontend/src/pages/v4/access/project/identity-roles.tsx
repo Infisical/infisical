@@ -84,7 +84,7 @@ const EditRoleDialog = ({
   roles: readonly ProjectRoleOption[];
   canEdit: boolean;
   grant?: Grant;
-  blocked: (drafts: readonly GrantDraft[]) => boolean;
+  blocked: (role: string) => boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
   const setRoles = useSetRoles(projectId, membership.identity.id);
@@ -109,7 +109,7 @@ const EditRoleDialog = ({
               const drafts = membership.roles.map((role) =>
                 role.id === grant?.id ? draft : draftOf(role)
               );
-              if (blocked(drafts)) return;
+              if (blocked(draft.role)) return;
               setPending(true);
               try {
                 await setRoles(drafts);
@@ -284,7 +284,7 @@ export const IdentityRoleDetailsSection = ({
         roles={modifying ? optionsFor(grantSlug(modifying)) : assignable}
         canEdit={canEdit}
         grant={modifying}
-        blocked={blocked}
+        blocked={(role) => gates.customRolesBlocked([role], "project.identity-single-role-modify")}
         onOpenChange={(open) => !open && setModifying(undefined)}
       />
       <AlertDialog

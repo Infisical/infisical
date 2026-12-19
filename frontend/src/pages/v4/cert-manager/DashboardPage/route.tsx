@@ -2,8 +2,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { DashboardPage } from "./DashboardPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/overview")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/overview")({
   component: DashboardPage,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

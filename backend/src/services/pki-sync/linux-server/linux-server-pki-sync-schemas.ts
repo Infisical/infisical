@@ -23,6 +23,7 @@ import {
   HostCommandSchema,
   IncludeTruststoreSchema,
   KeystoreAliasSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   PkiSyncTargetHostSchema,
@@ -143,7 +144,7 @@ export const CreateLinuxServerPkiSyncSchema = z
     subscriberId: z.string().nullish(),
     connectionId: z.string(),
     applicationId: z.string().uuid().optional(),
-    certificateIds: z.array(z.string().uuid()).optional(),
+    certificateIds: PkiSyncCertificateIdsSchema.optional(),
     filters: PkiSyncFiltersField
   })
   .superRefine((data, ctx) => {

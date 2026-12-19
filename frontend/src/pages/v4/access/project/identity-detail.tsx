@@ -294,8 +294,8 @@ const DetailsCard = ({
         items={[
           ["Name", identity.name],
           [
-            "ID",
-            <CopyValue key="id" value={identity.id} label="Copy machine identity ID">
+            "Machine ID",
+            <CopyValue key="id" value={identity.id} label="Copy machine ID">
               <code>{identity.id}</code>
             </CopyValue>
           ],
@@ -497,12 +497,12 @@ export const ProjectIdentityDetail = () => {
                     if (await copyText(identity.id))
                       toast({
                         tone: "neutral",
-                        title: "Machine identity ID copied to clipboard"
+                        title: "Machine ID copied to clipboard"
                       });
                   }}
                 >
                   <Icon name="copy" />
-                  Copy machine identity ID
+                  Copy machine ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabledReason={canAssume ? undefined : RESTRICTED}

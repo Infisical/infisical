@@ -17,7 +17,7 @@ const tabs: Record<string, () => React.JSX.Element> = {
 };
 
 export const ResourceOverviewPage = () => {
-  const { selectedTab } = useSearch({ from: "/v4/admin/_v4-admin-shell/resources/overview" });
+  const { selectedTab } = useSearch({ from: "/admin/_v4-admin-shell/resources/overview" });
   const Tab = (selectedTab && tabs[selectedTab]) || OrganizationsTab;
   return (
     <Stack gap={24}>

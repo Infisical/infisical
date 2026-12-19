@@ -1210,7 +1210,7 @@ const ProjectTypeContent = ({
 };
 
 export const ProjectTypePage = () => {
-  const { orgId, type } = useParams({ from: "/v4/organizations/$orgId/projects/$type/" });
+  const { orgId, type } = useParams({ from: "/organizations/$orgId/projects/$type/" });
   const projectType = urlSlugToProjectType(type);
   if (!projectType)
     return <Navigate replace to={v4Path("/organizations/$orgId/projects")} params={{ orgId }} />;
