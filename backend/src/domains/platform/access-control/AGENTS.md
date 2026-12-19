@@ -26,7 +26,7 @@ permission from what Access Control returns.
   A `Grant` is a built-in slug or a custom role or privilege with its own rules; `isBuiltIn("admin")` is never
   true for a custom role, whatever it is called.
 - **Rule order is the precedence.** CASL lets the last matching rule decide. `RuleSet.merge` holds roles together
-  with cannot rules last (a deny from one role is not undone by another's allow); `then` puts a later layer after
+  with cannot rules last (a deny from one role is not undone by another's allow); `followedBy` puts a later layer after
   (it decides where it matches). Product-specific orderings (Secrets' folder grants, a project admin's resource
   rules) live in the product, built from these two.
 - **`Permission` is the check.** `can` / `assert({ action, subject, fields })`; `assert` throws

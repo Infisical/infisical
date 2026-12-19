@@ -42,7 +42,7 @@ export class FakeSecretsPermissionService implements TSecretsPermissionService {
     });
     return {
       permission: ProjectPermission.build({
-        rules: RuleSet.merge([this.rules]).then(folderGrants.rules()),
+        rules: RuleSet.merge([this.rules]).followedBy(folderGrants.rules()),
         project,
         grants: ActorGrants.empty(),
         principal: actor.principal,
