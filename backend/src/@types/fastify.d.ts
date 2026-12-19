@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService } from "@app/domains/domains";
+import type { TAuditLogQueryService, TBlocklistService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
@@ -38,9 +38,6 @@ import { TAgentVaultSessionServiceFactory } from "@app/ee/services/agent-vault-s
 import { TAgentVaultSkillServiceFactory } from "@app/ee/services/agent-vault-skill/agent-vault-skill-service";
 import { TAgentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
 import { TAssumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-types";
-import { TAuditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
-import { TAuditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
-import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
 import { RequestActor, TAuditLogServiceFactory, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { TAuditReportServiceFactory } from "@app/ee/services/audit-report/audit-report-service";
 import { TCertificateAuthorityCrlServiceFactory } from "@app/ee/services/certificate-authority-crl/certificate-authority-crl-types";
@@ -339,10 +336,8 @@ declare module "fastify" {
     auditLog: TAuditLogServiceFactory;
     // Legacy routers only. App Connections routers get their services passed in.
     appConnectionProviders: TProviderLookups;
-    auditLogAiFilter: TAuditLogAiFilterServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
-    auditLogStream: TAuditLogStreamServiceFactory;
-    auditLogSettings: TAuditLogSettingsServiceFactory;
+    auditLogQuery: TAuditLogQueryService;
     certificate: TCertificateServiceFactory;
     certificateCleanup: TCertificateCleanupServiceFactory;
     certificateInventoryView: TCertificateInventoryViewServiceFactory;

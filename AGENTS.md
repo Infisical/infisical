@@ -373,7 +373,8 @@ connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
 builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
 results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
 `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
-approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+approval. For one structured answer (like the audit log search in
+`domains/platform/audit-log-streams/ee/services/audit-log-ai-filter/service.ts`), call
 `aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
 prompt static, since it's cached.
 

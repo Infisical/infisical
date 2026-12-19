@@ -40,6 +40,7 @@ import { AuditLogStreamStore } from "./data-access/audit-log-stream-store";
 import { AuditLogVolumeAlertCache } from "./data-access/audit-log-volume-alert-cache";
 import { StreamDeliveryStore } from "./data-access/stream-delivery-store";
 import { StreamFlushDebounceCache } from "./data-access/stream-flush-debounce-cache";
+import { AuditLogFilter } from "./models/audit-log-filter";
 import { AuditLogStreamAlertProvider } from "./services/alert-provider/provider";
 import { AuditLogAiFilterService, TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
 import { AuditLogAnalyticsService } from "./services/audit-log-analytics/service";
@@ -86,6 +87,10 @@ export type { TAuditLogQueryService } from "./services/audit-log-query/service";
 export type { TAuditLogSettingsService } from "./services/audit-log-settings/service";
 export type { TAuditLogStorageService } from "./services/audit-log-storage/service";
 export type { TAuditLogStreamsService } from "./services/audit-log-streams/service";
+
+// The events a read's environment, secret path and secret key filters apply to, for callers that check those
+// filters before reading.
+export const AUDIT_LOG_SECRET_EVENT_TYPES = AuditLogFilter.SECRET_EVENT_TYPES;
 
 // Frozen: old pods share the queue and its scheduler during a rolling deploy. The scheduler keeps its historical
 // ClickHouse name so the existing Redis scheduler key isn't orphaned. Cast because @app/queue is in an import cycle

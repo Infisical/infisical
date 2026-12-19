@@ -380,7 +380,7 @@ export const auditLogDroppedCounter = infisicalCoreMeter.createCounter("infisica
   unit: "{event}"
 });
 
-// Audit log stream metrics. Wired in audit-log-stream-outbox-service.ts drainStream() per provider send.
+// Audit log stream metrics, recorded by Audit Log Streams' stream delivery per provider send.
 export const auditLogStreamDeliveryDurationHistogram = infisicalCoreMeter.createHistogram(
   "infisical.audit_log_stream.delivery.duration",
   {
@@ -389,8 +389,8 @@ export const auditLogStreamDeliveryDurationHistogram = infisicalCoreMeter.create
   }
 );
 
-// Wired in audit-log-stream-outbox-service.ts. Incremented when stream events are dropped after
-// exhausting all delivery retries (there is no DLQ — the events are gone). Operators should alert on this.
+// Recorded by Audit Log Streams' stream delivery when stream events are dropped after
+// exhausting all delivery retries (there is no DLQ: the events are gone). Operators should alert on this.
 export const auditLogStreamDeliveryExhaustedCounter = infisicalCoreMeter.createCounter(
   "infisical.audit_log_stream.delivery.exhausted.count",
   {

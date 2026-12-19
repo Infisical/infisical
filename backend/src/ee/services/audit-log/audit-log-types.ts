@@ -31,38 +31,6 @@ import type {
   UserActor,
   WebhookTriggeredEvent
 } from "@app/domains/platform/audit-log/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
-import { TActorInput } from "@app/lib/types";
-
-import type { TAuditLogMatchCount } from "./audit-log-count-fns";
-import type { AuditLogEventClass } from "./audit-log-event-classes";
-
-export type TAuditLogReadFilter = {
-  userAgentType?: UserAgentType;
-  eventType?: EventType[];
-  eventClass?: AuditLogEventClass[];
-  endDate: string;
-  startDate: string;
-  projectId?: string;
-  environment?: string;
-  auditLogActorId?: string;
-  actorType?: ActorType;
-  secretPath?: string;
-  secretKey?: string;
-  eventMetadata?: Record<string, string>;
-  certificate?: string;
-};
-
-export type TListProjectAuditLogDTO = {
-  filter: TAuditLogReadFilter & {
-    offset?: number;
-    limit: number;
-  };
-} & TActorInput;
-
-export type TCountProjectAuditLogDTO = {
-  filter: TAuditLogReadFilter;
-} & TActorInput;
 
 export type TCreateAuditLogDTO = {
   event: Event;
@@ -128,37 +96,6 @@ export type TAuditLogServiceFactory = {
   createAuditLog: (data: TCreateAuditLogDTO) => Promise<void>;
   createCollapsedAuditLog: (data: TCreateCollapsedAuditLogDTO) => Promise<void>;
   recordPermissionDenied: (data: TRecordPermissionDeniedDTO) => Promise<void>;
-  countAuditLogs: (arg: TCountProjectAuditLogDTO) => Promise<TAuditLogMatchCount>;
-  listAuditLogs: (arg: TListProjectAuditLogDTO) => Promise<
-    {
-      event: {
-        type: string;
-        class: AuditLogEventClass;
-        metadata: unknown;
-      };
-      actor: {
-        type: string;
-        metadata: unknown;
-      };
-      id: string;
-      createdAt: Date;
-      updatedAt: Date;
-      orgId?: string | null | undefined;
-      userAgent?: string | null | undefined;
-      expiresAt?: Date | null | undefined;
-      ipAddress?: string | null | undefined;
-      userAgentType?: string | null | undefined;
-      projectId?: string | null | undefined;
-      projectName?: string | null | undefined;
-    }[]
-  >;
-  getAuditLogPostgresStorageStatus: (arg: TActorInput) => Promise<{
-    clickHouseConfigured: boolean;
-    auditLogGenerationDisabled: boolean;
-    auditLogStorageDisabled: boolean;
-    auditLogRowCount: number;
-  }>;
-  checkPostgresAuditLogVolumeMigrationAlert: () => Promise<void>;
 };
 
 interface BaseAuthData {
@@ -196,21 +133,5 @@ export type {
 };
 export type Actor = TAuditLogActorRecord;
 export type RequestActor = TAuditLogRequestActorRecord;
-
-export const filterableSecretEvents: EventType[] = [
-  EventType.GET_SECRET,
-  EventType.GET_SECRETS,
-  EventType.DELETE_SECRETS,
-  EventType.CREATE_SECRETS,
-  EventType.UPDATE_SECRETS,
-  EventType.CREATE_SECRET,
-  EventType.UPDATE_SECRET,
-  EventType.DELETE_SECRET,
-  EventType.DASHBOARD_LIST_SECRETS,
-  EventType.DASHBOARD_GET_SECRET_VALUE
-];
-
-// The longest 3 calendar months (92 days) plus a summer time hour, since clients count months in their own time zone
-export const MAX_AUDIT_LOG_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
 
 export type Event = TAuditLogEvent;
