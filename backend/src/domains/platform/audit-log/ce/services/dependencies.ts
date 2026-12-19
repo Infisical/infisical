@@ -16,6 +16,9 @@ export type TAuditLogBuffer = {
   whileHoldingDrainLock(work: () => Promise<void>): Promise<boolean>;
 };
 
+// The side of the buffer ingestion drains.
+export type TAuditLogDrainBuffer = Pick<TAuditLogBuffer, "collect" | "trimThrough" | "whileHoldingDrainLock">;
+
 export type TAuditLogDropReason = "ingest_stream_push_failed" | "recording_refused";
 
 export type TAuditLogMetrics = {

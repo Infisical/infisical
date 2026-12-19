@@ -6,10 +6,11 @@ import type { TAuditLogs } from "@app/db/schemas";
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { AuditLogModule } from "@app/domains/platform/audit-log/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { QueueName } from "@app/queue";
 
-import { AuditLogEeModule } from "./module";
+import { AuditLogStreamsEeModule } from "./module";
 import type { TAuditLogConsumer } from "./services/dependencies";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -19,9 +20,10 @@ const SCHEDULER_ID = "jsv1:audit-log-clickhouse-batch";
 const setup = ({ isGeneralWorkerRunModeEnabled = true, postgresStorageDisabled = false } = {}) => {
   const queue = new FakeQueue();
   const keyStore = new InMemoryKeyStore();
-  const module = new AuditLogEeModule({
+  const module = new AuditLogStreamsEeModule({
     db: {} as never,
-    keyStore,
+    auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
+      .auditLogDrainBuffer,
     queueService: queue as unknown as TDomainQueue,
     instanceConfigService: new FakeInstanceConfigService({
       env: { DISABLE_POSTGRES_AUDIT_LOG_STORAGE: postgresStorageDisabled }
@@ -42,7 +44,7 @@ class RecordingConsumer implements TAuditLogConsumer {
   }
 }
 
-describe("AuditLogEeModule.registerConsumer", () => {
+describe("AuditLogStreamsEeModule.registerConsumer", () => {
   test("should refuse a consumer registered after start", async () => {
     // Setup
     const { module } = setup();
@@ -81,7 +83,7 @@ describe("AuditLogEeModule.registerConsumer", () => {
   });
 });
 
-describe("AuditLogEeModule.start", () => {
+describe("AuditLogStreamsEeModule.start", () => {
   test("should arm the scheduler every 5000 ms and start the worker in the general worker run mode", async () => {
     // Setup
     const { module, queue } = setup({ isGeneralWorkerRunModeEnabled: true });

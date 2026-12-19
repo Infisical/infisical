@@ -10,9 +10,8 @@ import { AuditLogModule, EventType } from "@app/domains/platform/audit-log/ce/mo
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { AuditLogBuffer } from "../../../ce/data-access/audit-log-buffer";
 import { AuditLogStore } from "../../data-access/audit-log-store";
-import { AuditLogEeModule } from "../../module";
+import { AuditLogStreamsEeModule } from "../../module";
 import { FakeAuditLogIngestionMetrics } from "../../testing/fake-audit-log-ingestion-metrics";
 import type { TAuditLogStores } from "../dependencies";
 import { PostgresAuditLogStorageService } from "../postgres-audit-log-storage/service";
@@ -25,11 +24,11 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
 
   const build = () => {
     const keyStore = new InMemoryKeyStore();
-    const recorder = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
-      .auditLogRecorderService;
-    const ingestion = new AuditLogEeModule({
+    const auditLog = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
+    const recorder = auditLog.auditLogRecorderService;
+    const ingestion = new AuditLogStreamsEeModule({
       db: h.db,
-      keyStore,
+      auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
       queueService: new FakeQueue() as never,
       instanceConfigService: new FakeInstanceConfigService(),
       clickhouse: null,
@@ -140,8 +139,8 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     // Setup
     const tn = await h.newTenant();
     const keyStore = new InMemoryKeyStore();
-    const recorder = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
-      .auditLogRecorderService;
+    const auditLog = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
+    const recorder = auditLog.auditLogRecorderService;
     let transactions = 0;
     // The first transaction fails inside Postgres and rolls back, like a lost connection mid-batch.
     const transactionRunner = new TransactionRunner<TAuditLogStores>(h.db, (trx, locks) => {
@@ -159,7 +158,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
       };
     });
     const ingestion = new AuditLogIngestionService(
-      new AuditLogBuffer(keyStore),
+      auditLog.auditLogDrainBuffer,
       new PostgresAuditLogStorageService(transactionRunner, new FakeInstanceConfigService()),
       () => [],
       new FakeAuditLogIngestionMetrics()

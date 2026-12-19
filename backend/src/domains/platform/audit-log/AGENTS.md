@@ -1,9 +1,9 @@
 # Audit Log domain
 
-Writing audit logs: what every domain records through, and the ingestion that stores what was recorded. Reading
-logs, settings, and customer log streams are not here yet (see "Declared exceptions").
+Writing audit logs: what every domain records through. Storing, reading and streaming them is the Audit Log Streams
+domain (`platform/audit-log-streams/`), which drains the buffer through `auditLogDrainBuffer`.
 
-Two services, split by who calls them, like Events:
+Two pieces, split by who calls them, like Events:
 
 - `auditLogRecorderService: TAuditLogRecorderService` (`ce/`) is what every domain takes to record.
   - `record(actor, { event, projectId? })` decides and appends. At most once: a failure is logged and counted
@@ -11,8 +11,8 @@ Two services, split by who calls them, like Events:
   - `recordOrThrow` throws instead, for a caller that retries.
   - `recordResolved` is for the legacy adapter only (`ee/services/audit-log/audit-log-queue.ts`), which resolves
     the org, project and settings itself.
-- `auditLogIngestionService: TAuditLogIngestionService` (`ee/`) is what the ingestion worker calls: `drain()` stores
-  the buffer in Postgres or ClickHouse, hands the stored batch to the consumers, then trims the buffer.
+- `auditLogDrainBuffer: TAuditLogDrainBuffer` is the buffer's drain side (collect, trim, the drain lock), for Audit
+  Log Streams' ingestion only.
 
 ## Recording
 
@@ -59,7 +59,7 @@ Two services, split by who calls them, like Events:
 
 ## Declared exceptions
 
-- **The legacy log stream outbox registers as a consumer** (`AuditLogEeModule.registerConsumer`, sealed by
+- **The legacy log stream outbox registers as a consumer** (`AuditLogStreamsEeModule.registerConsumer`, sealed by
   `start()`), because it is built in `routes/index.ts` after the domains. When log streams become their own domain
   (Audit Log Streams, depending on this one, KMS Core, Alerting and Organizations & Projects), it is passed to the
   constructor instead and `registerConsumer` goes away.

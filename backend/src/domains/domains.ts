@@ -22,8 +22,8 @@ import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
+import { AuditLogStreamsEeModule } from "./platform/audit-log-streams/ee/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
-import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
@@ -814,9 +814,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
-  const auditLogEe = new AuditLogEeModule({
+  const auditLogStreamsEe = new AuditLogStreamsEeModule({
     db: deps.auditLogDb ?? deps.db,
-    keyStore: deps.keyStore,
+    auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
     queueService: deps.queueService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     clickhouse:
@@ -835,7 +835,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     appConnections,
     ai,
     auditLog,
-    auditLogEe,
+    auditLogStreamsEe,
     accessControlEe,
     events,
     inAppNotifications,

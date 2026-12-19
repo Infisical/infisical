@@ -3,12 +3,11 @@ import type { ClickHouseClient as TClickHouseDriver } from "@clickhouse/client";
 import type { TDbClient } from "@app/db";
 import { singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainQueue } from "@app/domains/lib/jobs";
-import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
+import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import type { QueueJobs, QueueName } from "@app/queue";
 
-import { AuditLogBuffer } from "../ce/data-access/audit-log-buffer";
 import { ClickHouseClient } from "./clients/clickhouse/client";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { AuditLogStore } from "./data-access/audit-log-store";
@@ -29,10 +28,10 @@ const IngestionQueue = {
   everyMs: 5000
 };
 
-export type TAuditLogEeDeps = {
+export type TAuditLogStreamsEeDeps = {
   // The audit log database when one is configured, else the main one.
   db: TDbClient;
-  keyStore: TDomainKeyStore;
+  auditLogDrainBuffer: TAuditLogDrainBuffer;
   queueService: TDomainQueue;
   instanceConfigService: TInstanceConfigService;
   clickhouse: {
@@ -44,14 +43,14 @@ export type TAuditLogEeDeps = {
 };
 
 // Ingestion: drains the audit log buffer into Postgres or ClickHouse and hands each stored batch to the consumers.
-export class AuditLogEeModule {
+export class AuditLogStreamsEeModule {
   readonly auditLogIngestionService: TAuditLogIngestionService;
 
   private readonly consumers: TAuditLogConsumer[] = [];
 
   private isStarted = false;
 
-  constructor(private readonly deps: TAuditLogEeDeps) {
+  constructor(private readonly deps: TAuditLogStreamsEeDeps) {
     const writer: TAuditLogWriter = deps.clickhouse
       ? new ClickHouseClient(deps.clickhouse.driver, deps.clickhouse.tableName, deps.clickhouse.insertSettings)
       : new PostgresAuditLogStorageService(
@@ -62,7 +61,7 @@ export class AuditLogEeModule {
           deps.instanceConfigService
         );
     this.auditLogIngestionService = new AuditLogIngestionService(
-      new AuditLogBuffer(deps.keyStore),
+      deps.auditLogDrainBuffer,
       writer,
       () => this.consumers,
       new OtelMetricsClient()
