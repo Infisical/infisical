@@ -41,7 +41,11 @@ export const useUpdateProjectTemplateV2 = () => {
     },
     onSuccess: (template) => {
       queryClient.setQueryData(projectTemplateV2Keys.byId(template.id), template);
-      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+      // Project links carry the template's name.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] }),
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "link"] })
+      ]);
     }
   });
 };
@@ -58,7 +62,10 @@ export const useDeleteProjectTemplateV2 = () => {
     },
     onSuccess: (_, { templateId }) => {
       queryClient.removeQueries({ queryKey: projectTemplateV2Keys.byId(templateId) });
-      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] }),
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "link"] })
+      ]);
     }
   });
 };

@@ -516,6 +516,9 @@ export const projectTemplateV2ServiceFactory = ({
   };
 
   // Records what a project created from a template got from it, so a later apply can find each item's resource.
+  const lockGroupsLinkedToOrg = ({ orgId, groupIds }: { orgId: string; groupIds: string[] }, tx: Knex) =>
+    projectTemplateV2DAL.lockGroupsLinkedToOrg(orgId, groupIds, tx);
+
   const linkProjectToTemplate = async (
     { templateId, revision, projectId, resources, members }: TLinkProjectToTemplateV2DTO,
     tx: Knex
@@ -581,6 +584,7 @@ export const projectTemplateV2ServiceFactory = ({
 
   return {
     getTemplateForProject,
+    lockGroupsLinkedToOrg,
     getProjectTemplateLink,
     linkProjectToTemplate,
     listTemplates,

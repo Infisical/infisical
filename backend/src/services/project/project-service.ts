@@ -182,7 +182,10 @@ type TProjectServiceFactoryDep = {
   roleDAL: Pick<TRoleDALFactory, "find" | "delete">;
   kmsKeyService: TKmsKeyService;
   projectTemplateService: Pick<TProjectTemplateService, "getTemplateByName">;
-  projectTemplateV2Service: Pick<TProjectTemplateV2ServiceFactory, "getTemplateForProject" | "linkProjectToTemplate">;
+  projectTemplateV2Service: Pick<
+    TProjectTemplateV2ServiceFactory,
+    "getTemplateForProject" | "linkProjectToTemplate" | "lockGroupsLinkedToOrg"
+  >;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
@@ -462,6 +465,10 @@ export const projectServiceFactory = ({
           userIds: templateV2.users.map((user) => user.userId),
           identityIds: templateV2.identities.map((identity) => identity.identityId)
         });
+        const linkedGroupIds = await projectTemplateV2Service.lockGroupsLinkedToOrg(
+          { orgId: organization.id, groupIds: templateV2.groups.map((group) => group.groupId) },
+          tx
+        );
         const users = templateV2.users.filter((user) => reachable.userIds.has(user.userId));
         const identities = templateV2.identities.filter((identity) => reachable.identityIds.has(identity.identityId));
         const templateHasAdmin = users.some((user) => user.roles.includes(ProjectMembershipRole.Admin));
@@ -474,6 +481,7 @@ export const projectServiceFactory = ({
           templateV2Members.push({ templateItemId: user.id, userId: user.userId });
         });
         templateV2.groups.forEach((group) => {
+          if (!linkedGroupIds.has(group.groupId)) return;
           templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles });
           templateV2Members.push({ templateItemId: group.id, groupId: group.groupId });
         });

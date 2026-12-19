@@ -341,7 +341,24 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Of these groups, the ones still linked to the org. The rows stay share-locked until the transaction ends, so an
+  // unlink in flight is waited for and one that starts later waits for the caller.
+  const lockGroupsLinkedToOrg = async (orgId: string, groupIds: string[], tx: Knex) => {
+    if (!groupIds.length) return new Set<string>();
+    try {
+      const rows = (await tx(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
+        .whereIn("actorGroupId", groupIds)
+        .select("actorGroupId")
+        .forShare()) as { actorGroupId: string }[];
+      return new Set(rows.map((row) => row.actorGroupId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock groups linked to organization" });
+    }
+  };
+
   return {
+    lockGroupsLinkedToOrg,
     findProjectMemberships,
     findProjectLink,
     findProjectResourceLinks,
