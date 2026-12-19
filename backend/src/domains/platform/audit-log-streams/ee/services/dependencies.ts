@@ -39,8 +39,8 @@ export type TAuditLogStores = {
   locks: TStoreLocks;
 };
 
-// What another domain hands ingestion to receive every stored batch, such as the log streams. A failure leaves the
-// batch in the buffer, so the next drain stores and delivers it again: deliver must be idempotent on the log id.
+// Receives every batch ingestion stores (the log streams' stream events). A failure leaves the batch in the buffer,
+// so the next drain stores and delivers it again: deliver must be idempotent on the log id.
 export type TAuditLogConsumer = {
   // For logs only.
   name: string;
