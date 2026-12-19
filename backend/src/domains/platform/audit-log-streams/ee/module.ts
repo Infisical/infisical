@@ -29,8 +29,9 @@ const IngestionQueue = {
 };
 
 export type TAuditLogStreamsEeDeps = {
-  // The audit log database when one is configured, else the main one.
   db: TDbClient;
+  // The audit log database when one is configured, else the main one.
+  auditLogDb: TDbClient;
   auditLogDrainBuffer: TAuditLogDrainBuffer;
   queueService: TDomainQueue;
   instanceConfigService: TInstanceConfigService;
@@ -54,7 +55,7 @@ export class AuditLogStreamsEeModule {
     const writer: TAuditLogWriter = deps.clickhouse
       ? new ClickHouseClient(deps.clickhouse.driver, deps.clickhouse.tableName, deps.clickhouse.insertSettings)
       : new PostgresAuditLogStorageService(
-          new TransactionRunner<TAuditLogStores>(deps.db, (trx, locks) => ({
+          new TransactionRunner<TAuditLogStores>(deps.auditLogDb, (trx, locks) => ({
             auditLogStore: new AuditLogStore(singleStoreConnection(trx)),
             locks
           })),

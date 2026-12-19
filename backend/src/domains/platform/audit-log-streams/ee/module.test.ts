@@ -22,6 +22,7 @@ const setup = ({ isGeneralWorkerRunModeEnabled = true, postgresStorageDisabled =
   const keyStore = new InMemoryKeyStore();
   const module = new AuditLogStreamsEeModule({
     db: {} as never,
+    auditLogDb: {} as never,
     auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
       .auditLogDrainBuffer,
     queueService: queue as unknown as TDomainQueue,
