@@ -145,17 +145,13 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     // The first transaction fails inside Postgres and rolls back, like a lost connection mid-batch.
     const transactionRunner = new TransactionRunner<TAuditLogStores>(h.db, (trx, locks) => {
       transactions += 1;
-      const failing = transactions === 1;
-      return {
-        auditLogStore: failing
-          ? {
-              insertBatch: async () => {
-                await trx.raw("select 1 / 0");
-              }
-            }
-          : new AuditLogStore(singleStoreConnection(trx)),
-        locks
-      };
+      const auditLogStore = new AuditLogStore(singleStoreConnection(trx));
+      if (transactions === 1) {
+        auditLogStore.insertBatch = async () => {
+          await trx.raw("select 1 / 0");
+        };
+      }
+      return { auditLogStore, locks };
     });
     const ingestion = new AuditLogIngestionService(
       auditLog.auditLogDrainBuffer,
