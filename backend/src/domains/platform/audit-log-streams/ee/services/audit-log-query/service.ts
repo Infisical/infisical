@@ -69,7 +69,7 @@ const COUNT_PLAN_REFUSAL = "Failed to count audit logs due to plan restriction. 
 
 export class AuditLogQueryService implements TAuditLogQueryService {
   constructor(
-    private readonly reader: TAuditLogReader,
+    private readonly auditLogReader: TAuditLogReader,
     private readonly projectsService: TProjectsService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
@@ -89,7 +89,7 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     const read = await this.prepareRead(actor, filter, LIST_PLAN_REFUSAL);
     if (!read) return [];
 
-    const logs = await findAuditLogs(this.reader, this.projectsService, read, {
+    const logs = await findAuditLogs(this.auditLogReader, this.projectsService, read, {
       limit: filter.limit,
       offset: filter.offset ?? 0
     });
@@ -110,7 +110,9 @@ export class AuditLogQueryService implements TAuditLogQueryService {
   }): Promise<TAuditLogMatchCountRecord> {
     const read = await this.prepareRead(actor, filter, COUNT_PLAN_REFUSAL);
     if (!read) return AuditLogMatchCount.NONE.toJSON();
-    return AuditLogMatchCount.fromMatched(await this.reader.countMatches(read, AuditLogMatchCount.READ_LIMIT)).toJSON();
+    return AuditLogMatchCount.fromMatched(
+      await this.auditLogReader.countMatches(read, AuditLogMatchCount.READ_LIMIT)
+    ).toJSON();
   }
 
   // Null when the event classes asked for match none of the event types asked for, so the read is empty.

@@ -20,7 +20,7 @@ import { findAuditLogs } from "../helpers/find-audit-logs";
 export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
   constructor(
     // The backend audit logs are read from, for the lists and the project counts.
-    private readonly reader: TAuditLogReader,
+    private readonly auditLogReader: TAuditLogReader,
     // ClickHouse whenever it is configured, whether or not audit logs are stored there; null otherwise.
     private readonly orgWideReader: TClickHouseAuditLogReader | null,
     private readonly projectsService: TProjectsService
@@ -31,11 +31,11 @@ export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
   }
 
   countProjectEventsByDateAndActor(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogDateActorCount[]> {
-    return this.reader.countProjectEventsByDateAndActor(query);
+    return this.auditLogReader.countProjectEventsByDateAndActor(query);
   }
 
   countProjectEventsByAuthMethod(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogActorCount[]> {
-    return this.reader.countProjectEventsByAuthMethod(query);
+    return this.auditLogReader.countProjectEventsByAuthMethod(query);
   }
 
   async countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]> {
@@ -57,7 +57,7 @@ export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
     limit
   }: TProjectAuditLogEventCountQuery & { limit: number }): Promise<TAuditLogView[]> {
     const filter = AuditLogFilter.create({ orgId, projectId, eventTypes, startDate, endDate });
-    return findAuditLogs(this.reader, this.projectsService, { filter, scopes: [] }, { limit, offset: 0 });
+    return findAuditLogs(this.auditLogReader, this.projectsService, { filter, scopes: [] }, { limit, offset: 0 });
   }
 
   private requireOrgWideReader(): TClickHouseAuditLogReader {

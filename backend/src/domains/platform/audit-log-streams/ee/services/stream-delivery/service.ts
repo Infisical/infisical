@@ -81,12 +81,12 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     private readonly auditLogStreamStore: TAuditLogStreamStore,
     private readonly streamDeliveryStore: TStreamDeliveryStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogStreamsStores>,
-    private readonly providerClients: TLogStreamProviderClients,
+    private readonly logStreamProviderClients: TLogStreamProviderClients,
     private readonly streamCredentialCipher: TStreamCredentialCipher,
     private readonly auditStreamActivityPolicy: TAuditStreamActivityPolicy,
     private readonly eventEmitterService: TEventEmitterService,
     private readonly streamFlushQueue: StreamFlushQueue,
-    private readonly metrics: TStreamDeliveryMetrics
+    private readonly streamDeliveryMetrics: TStreamDeliveryMetrics
   ) {}
 
   async runFlushJob(job: TStreamFlushJob): Promise<void> {
@@ -111,7 +111,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
 
   private async drainStream(job: TStreamFlushJob): Promise<void> {
     const { streamId, provider } = job;
-    const client = this.providerClients[provider as LogProvider] as TLogStreamProviderClient | undefined;
+    const client = this.logStreamProviderClients[provider as LogProvider] as TLogStreamProviderClient | undefined;
     if (!client) {
       logger.error(`audit-log-stream-outbox: unknown provider [provider=${provider}] [streamId=${streamId}]`);
       return;
@@ -154,7 +154,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       retried += outcome.retried;
       dropped += outcome.dropped.reduce((total, { count }) => total + count, 0);
       outcome.dropped.forEach(({ streamId, provider, count }) =>
-        this.metrics.recordDropped({ streamId, provider, count })
+        this.streamDeliveryMetrics.recordDropped({ streamId, provider, count })
       );
       if (outcome.claimed < STALE_SWEEP_BATCH_SIZE) break;
     }
@@ -310,7 +310,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
           `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${MAX_ATTEMPTS}]: ${errorMessage}`
         );
       }
-      this.metrics.recordDropped({ streamId, provider, count: dropped.length });
+      this.streamDeliveryMetrics.recordDropped({ streamId, provider, count: dropped.length });
     }
 
     await this.transactionRunner.run(async ({ stores, tx }) => {
@@ -352,10 +352,18 @@ export class StreamDeliveryService implements TStreamDeliveryService {
         );
       }
     } catch (error) {
-      this.metrics.recordDelivery({ provider, outcome: "failure", seconds: (Date.now() - startedAt) / 1000 });
+      this.streamDeliveryMetrics.recordDelivery({
+        provider,
+        outcome: "failure",
+        seconds: (Date.now() - startedAt) / 1000
+      });
       throw error;
     }
-    this.metrics.recordDelivery({ provider, outcome: "success", seconds: (Date.now() - startedAt) / 1000 });
+    this.streamDeliveryMetrics.recordDelivery({
+      provider,
+      outcome: "success",
+      seconds: (Date.now() - startedAt) / 1000
+    });
   }
 
   private recoverStaleClaimBatch(): Promise<{

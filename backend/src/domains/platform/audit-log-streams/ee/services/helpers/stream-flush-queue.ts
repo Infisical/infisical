@@ -14,14 +14,14 @@ export const StreamDeliveryQueues = {
 
 export class StreamFlushQueue {
   constructor(
-    private readonly debounceCache: TStreamFlushDebounceCache,
+    private readonly streamFlushDebounceCache: TStreamFlushDebounceCache,
     private readonly queueService: TDomainQueue
   ) {}
 
   // False when another writer already covered the window, or the enqueue failed. The job id dedups a flush already
   // waiting for the stream, and retry state lives on the rows.
   async wake({ streamId, orgId, provider }: TStreamFlushJob): Promise<boolean> {
-    if (!(await this.debounceCache.claim(streamId, FLUSH_DEBOUNCE_MS))) return false;
+    if (!(await this.streamFlushDebounceCache.claim(streamId, FLUSH_DEBOUNCE_MS))) return false;
 
     try {
       await this.queueService.queue(

@@ -6,7 +6,7 @@ import type { TStreamEventPayload } from "@app/domains/platform/audit-log-stream
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 
 import { PamSessionActivityEvent, TPamSessionActivitySession } from "../../models/pam-session-activity-event";
-import { FakePamProductRoles } from "../../testing/fake-pam-product-roles";
+import { FakePamProjectRoles } from "../../testing/fake-pam-project-roles";
 import { pamTestActor } from "../../testing/pam-test-actor";
 import { PamStreamActivityPolicyService } from "./service";
 
@@ -26,9 +26,9 @@ const setup = ({ withPamProject = true }: { withPamProject?: boolean } = {}) => 
       type: ProjectType.PAM
     });
   }
-  const productRoles = new FakePamProductRoles();
-  const policy = new PamStreamActivityPolicyService(projectsService, productRoles.asProjectPermissionService());
-  return { actor, pamProjectId, productRoles, policy };
+  const projectRoles = new FakePamProjectRoles();
+  const policy = new PamStreamActivityPolicyService(projectsService, projectRoles.asProjectPermissionService());
+  return { actor, pamProjectId, projectRoles, policy };
 };
 
 const session: TPamSessionActivitySession = {
@@ -55,8 +55,8 @@ const activity = (events: unknown[]) =>
 describe("PamStreamActivityPolicyService.assertCanConfigure", () => {
   test("should let the PAM product admin route session activity", async () => {
     // Setup
-    const { actor, pamProjectId, productRoles, policy } = setup();
-    productRoles.assign(actor.principal.id, pamProjectId, "admin");
+    const { actor, pamProjectId, projectRoles, policy } = setup();
+    projectRoles.assign(actor.principal.id, pamProjectId, "admin");
 
     // Action
     const result = policy.assertCanConfigure(actor);
@@ -68,7 +68,7 @@ describe("PamStreamActivityPolicyService.assertCanConfigure", () => {
   test("should refuse a PAM member and an actor outside the PAM project", async () => {
     // Setup
     const member = setup();
-    member.productRoles.assign(member.actor.principal.id, member.pamProjectId, "member");
+    member.projectRoles.assign(member.actor.principal.id, member.pamProjectId, "member");
     const outsider = setup();
 
     // Action
@@ -84,20 +84,20 @@ describe("PamStreamActivityPolicyService.assertCanConfigure", () => {
 
   test("should refuse when the org has no PAM project, without a permission lookup", async () => {
     // Setup
-    const { actor, productRoles, policy } = setup({ withPamProject: false });
+    const { actor, projectRoles, policy } = setup({ withPamProject: false });
 
     // Action
     const result = policy.assertCanConfigure(actor);
 
     // Assert
     await expect(result).rejects.toThrow(REFUSAL);
-    expect(productRoles.lookups).toEqual([]);
+    expect(projectRoles.lookups).toEqual([]);
   });
 
   test("should rethrow a permission lookup failure that is not a refusal", async () => {
     // Setup
-    const { actor, productRoles, policy } = setup();
-    productRoles.failure = new Error("database unavailable");
+    const { actor, projectRoles, policy } = setup();
+    projectRoles.failure = new Error("database unavailable");
 
     // Action
     const result = policy.assertCanConfigure(actor);

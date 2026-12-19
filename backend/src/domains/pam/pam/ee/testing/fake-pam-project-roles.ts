@@ -1,18 +1,18 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
-type TPamProductRole = "admin" | "member";
+type TPamProjectRole = "admin" | "member";
 
 // The PAM project role each actor holds; an actor without one is refused as a non-member, as Projects refuses it.
 // `failure` replaces every lookup's answer with that error.
-export class FakePamProductRoles {
-  private readonly roles = new Map<string, TPamProductRole>();
+export class FakePamProjectRoles {
+  private readonly roles = new Map<string, TPamProjectRole>();
 
   failure: Error | null = null;
 
   readonly lookups: { actorId: string; projectId: string }[] = [];
 
-  assign(actorId: string, projectId: string, role: TPamProductRole): this {
+  assign(actorId: string, projectId: string, role: TPamProjectRole): this {
     this.roles.set(`${actorId}:${projectId}`, role);
     return this;
   }

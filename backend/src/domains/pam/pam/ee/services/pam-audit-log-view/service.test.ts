@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 
 import { FakePamPermissionService } from "../../../ce/testing/fake-pam-permission-service";
-import { FakePamProductRoles } from "../../testing/fake-pam-product-roles";
+import { FakePamProjectRoles } from "../../testing/fake-pam-project-roles";
 import { InMemoryPamAccountStore } from "../../testing/in-memory-pam-account-store";
 import { pamTestActor } from "../../testing/pam-test-actor";
 import { PamAuditLogViewService } from "./service";
@@ -11,22 +11,22 @@ import { PamAuditLogViewService } from "./service";
 const setup = () => {
   const actor = pamTestActor();
   const projectId = randomUUID();
-  const productRoles = new FakePamProductRoles();
+  const projectRoles = new FakePamProjectRoles();
   const pamPermissionService = new FakePamPermissionService();
   const pamAccountStore = new InMemoryPamAccountStore();
   const view = new PamAuditLogViewService(
-    productRoles.asProjectPermissionService(),
+    projectRoles.asProjectPermissionService(),
     pamPermissionService,
     pamAccountStore
   );
-  return { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view };
+  return { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, view };
 };
 
 describe("PamAuditLogViewService.resolveScope", () => {
   test("should scope a member to the accounts it audits, its folders' own logs and the accounts in them", async () => {
     // Setup
-    const { actor, projectId, productRoles, pamPermissionService, pamAccountStore, view } = setup();
-    productRoles.assign(actor.principal.id, projectId, "member");
+    const { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, view } = setup();
+    projectRoles.assign(actor.principal.id, projectId, "member");
     const folderId = randomUUID();
     const inFolder = pamAccountStore.addAccount(folderId);
     pamAccountStore.addAccount(randomUUID());
@@ -50,8 +50,8 @@ describe("PamAuditLogViewService.resolveScope", () => {
 
   test("should add the logs of no folder or account for the product admin", async () => {
     // Setup
-    const { actor, projectId, productRoles, view } = setup();
-    productRoles.assign(actor.principal.id, projectId, "admin");
+    const { actor, projectId, projectRoles, view } = setup();
+    projectRoles.assign(actor.principal.id, projectId, "admin");
 
     // Action
     const scope = await view.resolveScope({ actor, projectId });
@@ -62,8 +62,8 @@ describe("PamAuditLogViewService.resolveScope", () => {
 
   test("should match no log for a member who audits nothing", async () => {
     // Setup
-    const { actor, projectId, productRoles, view } = setup();
-    productRoles.assign(actor.principal.id, projectId, "member");
+    const { actor, projectId, projectRoles, view } = setup();
+    projectRoles.assign(actor.principal.id, projectId, "member");
 
     // Action
     const scope = await view.resolveScope({ actor, projectId });

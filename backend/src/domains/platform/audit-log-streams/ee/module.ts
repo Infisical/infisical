@@ -84,12 +84,8 @@ export {
   registerProjectAuditLogSettingsRouter
 } from "./router";
 export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./router";
-export type { TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
-export type { TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 export type { TAuditLogQueryService } from "./services/audit-log-query/service";
-export type { TAuditLogSettingsService } from "./services/audit-log-settings/service";
 export type { TAuditLogStorageService } from "./services/audit-log-storage/service";
-export type { TAuditLogStreamsService } from "./services/audit-log-streams/service";
 export type { TStreamFlushJob } from "./services/dependencies";
 
 // The events a read's environment, secret path and secret key filters apply to, for callers that check those

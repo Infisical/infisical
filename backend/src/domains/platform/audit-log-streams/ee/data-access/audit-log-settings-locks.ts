@@ -7,7 +7,7 @@ import type { TAuditLogSettingsLocks } from "../services/dependencies";
 
 // Pods of the previous release take this lock during a deploy, so a change to its key or hash would let an old and a
 // new pod interleave their delete and insert of one scope's settings.
-export const AUDIT_LOG_SETTINGS_LOCK_IDS = {
+const AUDIT_LOG_SETTINGS_LOCK_IDS = {
   settingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
 };
 

@@ -63,10 +63,10 @@ const pause = (ms: number) =>
 export class AuditLogStorageService implements TAuditLogStorageService {
   constructor(
     // The backend audit logs are read from, chosen once for every service of the module.
-    private readonly reader: Pick<TAuditLogReader, "backend">,
+    private readonly auditLogReader: Pick<TAuditLogReader, "backend">,
     private readonly auditLogStore: TAuditLogStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogStores>,
-    private readonly volumeAlertCache: TAuditLogVolumeAlertCache,
+    private readonly auditLogVolumeAlertCache: TAuditLogVolumeAlertCache,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly serverAdminService: TServerAdminService,
@@ -127,7 +127,7 @@ export class AuditLogStorageService implements TAuditLogStorageService {
     const volume = AuditLogVolume.restore({ rowCount: await this.approximateRowCount() });
     if (!volume.isOverWarningThreshold) return;
 
-    const lastAlertedRowCount = await this.volumeAlertCache.findLastAlertedRowCount();
+    const lastAlertedRowCount = await this.auditLogVolumeAlertCache.findLastAlertedRowCount();
     if (!volume.warrantsAlertSince(lastAlertedRowCount)) return;
 
     logger.info(
@@ -141,7 +141,7 @@ export class AuditLogStorageService implements TAuditLogStorageService {
       adminsOnly: true
     });
     if (!admins.length) {
-      await this.volumeAlertCache.saveLastAlertedRowCount(volume.rowCount);
+      await this.auditLogVolumeAlertCache.saveLastAlertedRowCount(volume.rowCount);
       return;
     }
 
@@ -172,16 +172,15 @@ export class AuditLogStorageService implements TAuditLogStorageService {
         logger.error(error, "Failed to create audit log migration alert notifications");
       });
 
-    await this.volumeAlertCache.saveLastAlertedRowCount(volume.rowCount);
+    await this.auditLogVolumeAlertCache.saveLastAlertedRowCount(volume.rowCount);
     logger.info(`checkPostgresAuditLogVolumeMigrationAlert: alert sent to super admins (rowCount=${volume.rowCount})`);
   }
 
   private get storesInClickHouse(): boolean {
-    return this.reader.backend === "clickhouse";
+    return this.auditLogReader.backend === "clickhouse";
   }
 
-  // From the primary. A failure reads as 0, so neither the status page nor the
-  // daily alert fails over a statistic.
+  // From the primary. A failure reads as 0, so neither the status page nor the daily alert fails over a statistic.
   private async approximateRowCount(): Promise<number> {
     try {
       return await this.auditLogStore.getApproximateRowCount({ readFrom: ReadFrom.Primary });

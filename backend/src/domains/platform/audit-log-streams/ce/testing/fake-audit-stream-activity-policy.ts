@@ -6,7 +6,7 @@ import type { TAuditStreamActivityPolicy, TSessionActivityOption, TStreamEventPa
 
 // Activity is any event whose type starts with ACTIVITY_EVENT_PREFIX. Without output, an `${prefix}output` event is
 // withheld and the others lose eventMetadata.output, the way PAM treats command output.
-export const ACTIVITY_EVENT_PREFIX = "activity-";
+const ACTIVITY_EVENT_PREFIX = "activity-";
 
 // Only principals in configurers may route session activity, with the message PAM gives.
 export class FakeAuditStreamActivityPolicy implements TAuditStreamActivityPolicy {

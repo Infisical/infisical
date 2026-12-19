@@ -16,7 +16,7 @@ const FiltersBodySchema = z.object({
   filters: AuditLogStreamFiltersSchema.nullish()
 });
 
-export type TAuditLogStreamProviderSchemas<TCredentials extends TLogStreamCredentials> = {
+type TAuditLogStreamProviderSchemas<TCredentials extends TLogStreamCredentials> = {
   create: z.ZodType<{ credentials: TCredentials }>;
   update: z.ZodType<{ credentials: TCredentials; streamMode?: StreamMode }>;
   sanitized: z.ZodTypeAny;

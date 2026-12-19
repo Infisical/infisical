@@ -63,7 +63,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
   constructor(
     private readonly auditLogSettingsStore: TAuditLogSettingsStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogSettingsStores>,
-    private readonly cache: TAuditLogSettingsCache,
+    private readonly auditLogSettingsCache: TAuditLogSettingsCache,
     private readonly organizationsService: TOrganizationsService,
     private readonly projectsService: TProjectsService,
     private readonly orgPermissionService: TOrgPermissionService,
@@ -75,7 +75,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
   // caller records everything.
   async getEffectiveSettings(orgId: string, projectId?: string | null): Promise<AuditLogSettings | null> {
     try {
-      const cached = await this.cache.read(orgId, projectId ?? undefined);
+      const cached = await this.auditLogSettingsCache.read(orgId, projectId ?? undefined);
 
       let { org } = cached;
       if (!org) {
@@ -86,13 +86,13 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
           overrides: overrides.toJSON(),
           shouldUseNewPrivilegeSystem: organization.toJSON().shouldUseNewPrivilegeSystem
         };
-        await this.cache.saveOrg(orgId, org);
+        await this.auditLogSettingsCache.saveOrg(orgId, org);
       }
 
       let project = projectId ? cached.project : null;
       if (projectId && !project) {
         project = (await this.auditLogSettingsStore.findOverrides({ orgId, projectId })).toJSON();
-        await this.cache.saveProject(orgId, projectId, project);
+        await this.auditLogSettingsCache.saveProject(orgId, projectId, project);
       }
 
       return AuditLogSettings.restore({
@@ -110,7 +110,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
   }
 
   async invalidateOrgSettings(orgId: string): Promise<void> {
-    await this.cache.invalidate({ orgId, projectId: null });
+    await this.auditLogSettingsCache.invalidate({ orgId, projectId: null });
   }
 
   async getOrgSettings(actor: TActorContext): Promise<TAuditLogSettingsView> {
@@ -188,6 +188,6 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
       await stores.auditLogSettingsLocks.settingsUpdate(scope.projectId ?? scope.orgId);
       await stores.auditLogSettingsStore.replaceOverrides(scope, overrides);
     });
-    await this.cache.invalidate(scope);
+    await this.auditLogSettingsCache.invalidate(scope);
   }
 }

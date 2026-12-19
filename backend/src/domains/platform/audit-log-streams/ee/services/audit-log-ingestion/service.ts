@@ -17,19 +17,19 @@ export type TAuditLogIngestionService = {
 
 export class AuditLogIngestionService implements TAuditLogIngestionService {
   constructor(
-    private readonly auditLogBuffer: TAuditLogDrainBuffer,
-    private readonly writer: TAuditLogWriter,
+    private readonly auditLogDrainBuffer: TAuditLogDrainBuffer,
+    private readonly auditLogWriter: TAuditLogWriter,
     private readonly consumers: readonly TAuditLogConsumer[],
-    private readonly metrics: TAuditLogIngestionMetrics
+    private readonly auditLogIngestionMetrics: TAuditLogIngestionMetrics
   ) {}
 
   async drain(): Promise<void> {
     // Another pod draining is not an error: the next tick picks up what's left.
-    await this.auditLogBuffer.whileHoldingDrainLock(() => this.drainOnce());
+    await this.auditLogDrainBuffer.whileHoldingDrainLock(() => this.drainOnce());
   }
 
   private async drainOnce(): Promise<void> {
-    const { entries, lastStreamId } = await this.auditLogBuffer.collect({
+    const { entries, lastStreamId } = await this.auditLogDrainBuffer.collect({
       batchSize: BATCH_SIZE,
       maxEntries: MAX_ENTRIES_PER_DRAIN
     });
@@ -45,12 +45,12 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
       if (!(await this.store(rows))) return;
       if (!(await this.deliver(rows))) return;
       logger.info(
-        { inserted: rows.length, dropped: entries.length - rows.length, backend: this.writer.backend },
+        { inserted: rows.length, dropped: entries.length - rows.length, backend: this.auditLogWriter.backend },
         "audit-log: batch processed audit logs"
       );
     }
     // Also when every entry was skipped, so they don't pile up.
-    await this.auditLogBuffer.trimThrough(lastStreamId);
+    await this.auditLogDrainBuffer.trimThrough(lastStreamId);
   }
 
   // One corrupt entry is skipped, never allowed to sink the batch.
@@ -58,7 +58,7 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
     const rows: TAuditLogs[] = [];
     for (const raw of data) {
       try {
-        const row = toAuditLogRow(JSON.parse(raw), this.writer.backend);
+        const row = toAuditLogRow(JSON.parse(raw), this.auditLogWriter.backend);
         if (row) rows.push(row);
       } catch (error) {
         logger.error(error, "audit-log: skipping unreadable audit log buffer entry");
@@ -70,18 +70,21 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
   private async store(rows: TAuditLogs[]): Promise<boolean> {
     const startedAt = Date.now();
     try {
-      await this.writer.insertBatch(rows);
+      await this.auditLogWriter.insertBatch(rows);
     } catch (error) {
-      this.metrics.recordPersisted({
-        backend: this.writer.backend,
+      this.auditLogIngestionMetrics.recordPersisted({
+        backend: this.auditLogWriter.backend,
         outcome: "failure",
         seconds: (Date.now() - startedAt) / 1000
       });
-      logger.error(error, `audit-log: failed to store ${rows.length} audit logs [backend=${this.writer.backend}]`);
+      logger.error(
+        error,
+        `audit-log: failed to store ${rows.length} audit logs [backend=${this.auditLogWriter.backend}]`
+      );
       return false;
     }
-    this.metrics.recordPersisted({
-      backend: this.writer.backend,
+    this.auditLogIngestionMetrics.recordPersisted({
+      backend: this.auditLogWriter.backend,
       outcome: "success",
       seconds: (Date.now() - startedAt) / 1000
     });

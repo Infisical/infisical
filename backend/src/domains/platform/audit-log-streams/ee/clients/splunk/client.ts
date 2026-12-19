@@ -10,7 +10,8 @@ import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../serv
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, LogStreamHttp } from "../log-stream-http";
 
 // The instant Splunk should report the event at. Delivery can lag the event by minutes (retry backoff) or by months
-// during a backfill, so stamping the send time would misdate the record. Now for payloads with no usable createdAt.
+// during a backfill, so stamping the send time would misdate the record. The send time stands in only for a payload
+// with no usable createdAt.
 const eventTimestamp = (event: { createdAt?: Date | string | null }): Date => {
   if (!event.createdAt) return new Date();
   const createdAt = new Date(event.createdAt);
