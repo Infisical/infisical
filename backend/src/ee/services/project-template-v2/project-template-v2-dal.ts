@@ -342,13 +342,17 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   };
 
   // Of these groups, the ones still linked to the org. The rows stay share-locked until the transaction ends, so an
-  // unlink in flight is waited for and one that starts later waits for the caller.
+  // unlink or delete in flight is waited for and one that starts later waits for the caller. The org, then the groups,
+  // then their links: the order an org or group delete takes them as it cascades, so the two can't deadlock.
   const lockGroupsLinkedToOrg = async (orgId: string, groupIds: string[], tx: Knex) => {
     if (!groupIds.length) return new Set<string>();
     try {
+      await tx(TableName.Organization).where({ id: orgId }).select("id").forKeyShare();
+      await tx(TableName.Groups).whereIn("id", groupIds).orderBy("id").select("id").forShare();
       const rows = (await tx(TableName.Membership)
         .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
         .whereIn("actorGroupId", groupIds)
+        .orderBy("id")
         .select("actorGroupId")
         .forShare()) as { actorGroupId: string }[];
       return new Set(rows.map((row) => row.actorGroupId));
