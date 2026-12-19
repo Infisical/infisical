@@ -440,7 +440,7 @@ export interface ProjectCreateEvent {
     name: string;
     slug?: string;
     type: ProjectType;
-    templateV2?: { templateId: string; templateName: string };
+    template?: { id: string; name: string; version: 1 | 2 };
   };
 }
 

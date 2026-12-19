@@ -169,7 +169,7 @@ export const ProjectTemplatesSection = ({
       <SettingsCard
         flush
         title="Project templates"
-        description="Start new projects from a shared setup. Projects stay linked to their template, so changes reach them when you apply. Legacy templates are applied only when a project is created."
+        description="Start new projects from a shared setup. Projects stay linked to their template."
         action={
           <Inline gap={8} wrap={false}>
             <ListToolbar
@@ -253,33 +253,32 @@ export const ProjectTemplatesSection = ({
           }}
         />
       )}
-      <AlertDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => !open && setDeleting(undefined)}
-      >
-        <AlertDialogContent tone="danger" confirmText="delete">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{`Delete "${deleting?.name ?? "template"}"?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting && isLegacy(deleting)
-                ? "Projects already created from it keep their settings. This cannot be undone."
-                : "Linked projects keep everything the template created. This cannot be undone."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (deleting) remove(deleting);
-                setDeleting(undefined);
-              }}
-            >
-              Delete template
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {deleting && (
+        <AlertDialog open onOpenChange={(open) => !open && setDeleting(undefined)}>
+          <AlertDialogContent tone="danger" confirmText="delete">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{`Delete "${deleting.name}"?`}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {isLegacy(deleting)
+                  ? "Projects already created from it keep their settings. This cannot be undone."
+                  : "Linked projects keep everything the template created. This cannot be undone."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => {
+                  remove(deleting);
+                  setDeleting(undefined);
+                }}
+              >
+                Delete template
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       {upgradeGate}
     </>
   );

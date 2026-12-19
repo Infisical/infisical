@@ -619,7 +619,9 @@ export const projectServiceFactory = ({
 
       return {
         ...project,
-        templateV2: templateV2 && { templateId: templateV2.id, templateName: templateV2.name },
+        template: projectTemplate
+          ? { id: projectTemplate.id, name: projectTemplate.name, version: 1 as const }
+          : templateV2 && { id: templateV2.id, name: templateV2.name, version: 2 as const },
         environments: envs,
         deletedEnvironments: [] as {
           id: string;

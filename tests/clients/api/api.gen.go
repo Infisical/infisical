@@ -65692,8 +65692,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				Slug *string `json:"slug"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"groups,omitempty"`
 
 		// Identities The machine identities added to every linked project.
@@ -65709,8 +65709,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				Roles []string `json:"roles"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"identities,omitempty"`
 
 		// Roles The custom roles every linked project has.
@@ -65726,8 +65726,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				Slug string `json:"slug"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"roles,omitempty"`
 
 		// Users The users added to every linked project.
@@ -65740,8 +65740,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				Username *string `json:"username"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"users,omitempty"`
 	} `json:"accessControl,omitempty"`
 
@@ -65761,8 +65761,8 @@ type CreateProjectTemplateV2JSONBody struct {
 			Slug string `json:"slug"`
 		} `json:"items"`
 
-		// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-		Strict bool `json:"strict"`
+		// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+		Strict *bool `json:"strict,omitempty"`
 	} `json:"environments,omitempty"`
 
 	// Name The name of the project template. Must be slug-friendly.
@@ -65786,8 +65786,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				Slug *string `json:"slug"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"groups"`
 
 		// Identities The machine identities added to every linked project.
@@ -65806,8 +65806,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				Roles []string `json:"roles"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"identities"`
 
 		// Roles The custom roles every linked project has.
@@ -65826,8 +65826,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				Slug string `json:"slug"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"roles"`
 
 		// Users The users added to every linked project.
@@ -65843,8 +65843,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				Username *string `json:"username"`
 			} `json:"items"`
 
-			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-			Strict bool `json:"strict"`
+			// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+			Strict *bool `json:"strict,omitempty"`
 		} `json:"users"`
 	} `json:"accessControl"`
 
@@ -65867,8 +65867,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 			Slug string `json:"slug"`
 		} `json:"items"`
 
-		// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
-		Strict bool `json:"strict"`
+		// Strict Defaults to false, the only value accepted for now: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
+		Strict *bool `json:"strict,omitempty"`
 	} `json:"environments"`
 
 	// Name The name of the project template. Must be slug-friendly.

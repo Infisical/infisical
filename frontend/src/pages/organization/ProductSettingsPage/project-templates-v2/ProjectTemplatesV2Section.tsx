@@ -109,8 +109,7 @@ export const ProjectTemplatesV2Section = ({ getTemplateLink, getLegacyTemplateLi
             Project Templates
           </CardTitle>
           <CardDescription>
-            Start new projects from a shared setup. Projects stay linked to their template, so
-            changes reach them when you apply.
+            Start new projects from a shared setup. Projects stay linked to their template.
           </CardDescription>
           <CardAction>
             <OrgPermissionCan

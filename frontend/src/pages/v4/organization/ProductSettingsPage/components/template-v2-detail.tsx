@@ -438,22 +438,24 @@ const TemplateV2Editor = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogContent tone="danger" confirmText="delete">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{`Delete "${base.name}"?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              Linked projects keep everything the template created. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={remove}>
-              Delete template
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {deleting && (
+        <AlertDialog open onOpenChange={setDeleting}>
+          <AlertDialogContent tone="danger" confirmText="delete">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{`Delete "${base.name}"?`}</AlertDialogTitle>
+              <AlertDialogDescription>
+                Linked projects keep everything the template created. This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={remove}>
+                Delete template
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       <DiscardChangesAlertDialog
         open={blocker.status === "blocked"}
         onOpenChange={(next) => {

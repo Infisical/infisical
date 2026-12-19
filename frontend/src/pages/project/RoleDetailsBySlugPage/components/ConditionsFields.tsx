@@ -382,6 +382,7 @@ export const ConditionsFields = ({
               condition.operator === PermissionConditionOperators.$IN ||
               condition.operator === PermissionConditionOperators.$ALL;
             const isTagLookupUnavailable =
+              Boolean(projectId) &&
               condition.lhs === "secretTags" &&
               (isTagsPending || isTagsFetching || isTagsError || !projectTags);
             const isReferenceRefreshing = condition.lhs === "environment" && isProjectRefreshing;

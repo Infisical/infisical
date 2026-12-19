@@ -23,7 +23,7 @@ const { TEMPLATE, RESPONSE } = ProjectTemplatesV2;
 const sectionSchema = <T extends z.ZodTypeAny>(item: T, description: string) =>
   z
     .object({
-      strict: z.boolean().describe(TEMPLATE.strict),
+      strict: z.boolean().default(false).describe(TEMPLATE.strict),
       items: item.array().max(MAX_SECTION_ITEMS)
     })
     .describe(description);

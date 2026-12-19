@@ -230,8 +230,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      // The template is logged by id and name below, not by the bare id the body carries.
-      const { templateV2Id, ...auditBody } = req.body;
+      // The template is logged by id, name and version below, not by the name or id the body carries.
+      const { template, templateV2Id, ...auditBody } = req.body;
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         orgId: req.actor.orgId,
@@ -240,7 +240,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           type: EventType.CREATE_PROJECT,
           metadata: {
             ...auditBody,
-            ...(project.templateV2 && { templateV2: project.templateV2 }),
+            ...(project.template && { template: project.template }),
             name: req.body.projectName
           }
         }

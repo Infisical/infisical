@@ -982,7 +982,7 @@ const TemplateField = ({
   return (
     <Field
       label="Project template"
-      description="Provisions the project with the template's environments and roles."
+      description="Sets up the project with the template's environments, roles, and members."
       wide
     >
       <Combobox

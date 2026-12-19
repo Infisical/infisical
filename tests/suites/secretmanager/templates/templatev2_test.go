@@ -166,6 +166,30 @@ func TestProjectTemplateV2_Save(t *testing.T) {
 		require.Equal(t, []string{"default"}, templateV2Names(t, tn.Admin))
 	})
 
+	t.Run("should treat a section without strict as not strict", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		body := templateV2Body(nil, nil)
+		body["environments"] = map[string]any{"items": []map[string]any{env("Dev", "dev", 1)}}
+
+		// Action
+		res := requestTemplateV2(t, tn.Admin, body)
+
+		// Assert
+		require.Equalf(t, http.StatusCreated, res.StatusCode(), "creating template returned %s", apierr.Body(res.Body))
+		var created struct {
+			ProjectTemplate struct {
+				Environments struct {
+					Strict bool `json:"strict"`
+				} `json:"environments"`
+			} `json:"projectTemplate"`
+		}
+		require.NoError(t, json.Unmarshal(res.Body, &created))
+		require.False(t, created.ProjectTemplate.Environments.Strict)
+	})
+
 	t.Run("should answer another organization's template as not found", func(t *testing.T) {
 		t.Parallel()
 
