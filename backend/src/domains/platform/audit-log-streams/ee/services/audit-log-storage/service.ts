@@ -9,6 +9,7 @@ import {
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TServerAdminService } from "@app/domains/platform/user-accounts/ce/module";
+import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
 import { AuditLogVolume } from "../../models/audit-log-volume";
@@ -41,7 +42,7 @@ export type TAuditLogStorageService = {
 // The name and schedules are frozen: the previous release registers the same cron.
 export const AuditLogStorageCrons = {
   dailyCleanup: {
-    name: "daily-audit-log-cleanup",
+    name: CronJobName.DailyAuditLogCleanup,
     production: { pattern: "30 3 * * *", timeoutMs: 45 * 60_000 },
     development: { pattern: "*/5 * * * *", timeoutMs: 5 * 60_000 },
     runHashTtlS: 3 * 24 * 60 * 60

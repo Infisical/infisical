@@ -8,7 +8,6 @@ import { GatewayTimeoutError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, Redlock, ResourceLockedError } from "@app/lib/red-lock";
 
-// Also what the admin trigger route accepts, so a cron a domain registers under its own constant stays listed here.
 export const CronJobName = {
   HealthAlert: "health-alert",
   IacLeaseExpiry: "iac-lease-expiry",

@@ -289,7 +289,9 @@ describe("StreamDeliveryService on Postgres", () => {
     await service.sweepStaleClaims();
 
     expect(await rows(stream)).toHaveLength(0);
-    expect((await health(stream)).failingSince).toBeInstanceOf(Date);
+    const after = await health(stream);
+    expect(after.failingSince).toBeInstanceOf(Date);
+    expect(after.lastDeliveryError).toContain("delivery worker stopped");
     const events = await emitted();
     expect(events).toHaveLength(1);
     expect(events[0].payload).toMatchObject({ targetIds: [stream.id], droppedCount: 2 });

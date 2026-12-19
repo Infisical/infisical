@@ -1766,7 +1766,8 @@ export const DASHBOARD = {
   }
 } as const;
 
-// AuditLogMatchCount.CAP in Audit Log Streams. A copy, because the domain's routers import these docs.
+// AuditLogMatchCount.CAP in Audit Log Streams, whose test holds the two equal. A copy, because the domain's routers
+// import these docs.
 const AUDIT_LOG_MATCH_COUNT_CAP_LABEL = (10_000).toLocaleString("en-US");
 
 export const AUDIT_LOGS = {

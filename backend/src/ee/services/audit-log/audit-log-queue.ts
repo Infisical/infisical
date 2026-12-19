@@ -21,14 +21,6 @@ export type TAuditLogQueueServiceFactory = {
   pushToLogOrThrow: (data: TCreateAuditLogDTO) => Promise<void>;
 };
 
-// keep this timeout 5s it must be fast because else the queue will take time to finish
-// audit log is a crowded queue thus needs to be fast
-export const AUDIT_LOG_STREAM_TIMEOUT = 5 * 1000;
-
-// batch deliveries can carry up to AUDIT_LOG_STREAM_BATCH_SIZE events to remote intakes;
-// give them more headroom than the single-event ping timeout above.
-export const AUDIT_LOG_STREAM_BATCH_TIMEOUT = 30 * 1000;
-
 // The legacy writer over the audit log domain's recorder. Callers pass a DTO with an org or a project; this resolves
 // the org, the project and the settings (per request, then cached) and records it through the same policy the
 // domain uses. Storing the buffer is the audit log ingestion (domains/platform/audit-log-streams/ee).

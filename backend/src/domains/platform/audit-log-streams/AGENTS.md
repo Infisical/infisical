@@ -62,7 +62,10 @@ products and the top level implement or call.
 
 ## Testing
 
-- Unit: models, the stream store contract on its in-memory twin, and ingestion on an in-memory writer.
-- Integration (`*.integration-test.ts`): the store contracts (`ee/testing/audit-log-store-contract.ts`,
-  `audit-log-stream-store-contract.ts`) on Postgres, and ingestion into real `audit_logs`, including a failed insert
-  leaving the buffer untrimmed, and oversized text and deep nesting not holding back a batch.
+- Unit: models, every store contract (`ee/testing/*-store-contract.ts`) on its in-memory twin, and the services on
+  in-memory stores.
+- Integration (`*.integration-test.ts`): the same store contracts on Postgres (`ee/data-access/`), so a read the
+  twin answers is checked against real rows; ingestion into real `audit_logs`, including a failed insert leaving the
+  buffer untrimmed, and oversized text and deep nesting not holding back a batch; and stream delivery
+  (`ee/services/stream-delivery/service.integration-test.ts`): the drop, the failing flag and the delivery-failed
+  event committing together, once, under concurrent workers.

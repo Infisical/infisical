@@ -1344,12 +1344,14 @@ look identical. Two layers handle them, both built on `src/lib/validator/log-saf
   reason: auditSafeText(z.string().trim().max(500), { allowMultiline: true }).optional(),
   ```
 
-- **The sink strips them.** `audit-log-queue.ts` runs actor and event metadata through
-  `sanitizeLogPayload` and `ipAddress`, `userAgent` and `projectName` through `sanitizeLogText`. They
-  strip control, ANSI, bidi and zero-width characters, turn CR and U+2028/U+2029 into LF, drop lone
-  surrogates (Postgres jsonb rejects them, failing the whole batch), and suffix metadata keys that
-  collide after cleaning (`email~2`) instead of dropping one. This covers what the API cannot reject
-  (IdP claims, user agents, legacy rows), so do not strip values yourself before logging.
+- **The sink strips them.** `toAuditLogRow`
+  (`src/domains/platform/audit-log-streams/ee/services/helpers/to-row.ts`) runs actor and event metadata
+  through `sanitizeLogPayload` and `ipAddress`, `userAgent`, `projectId` and `projectName` through
+  `sanitizeLogText`. They strip control, ANSI, bidi and zero-width characters, turn CR and
+  U+2028/U+2029 into LF, drop lone surrogates (Postgres jsonb rejects them, failing the whole batch),
+  and suffix metadata keys that collide after cleaning (`email~2`) instead of dropping one. This covers
+  what the API cannot reject (IdP claims, user agents, legacy rows), so do not strip values yourself
+  before logging.
 
 Rules for the route check:
 

@@ -202,7 +202,6 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
     domains.userFederation.start();
     domains.kmsCore.start(cronJob);
     domains.inAppNotifications.start();
-    await domains.auditLogStreamsEe.start();
 
     await server.register(registerRoutes, {
       smtp,
@@ -213,6 +212,9 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       domains,
       cronJob
     });
+    // After the routes: they register Alerting's consumer with Events, and an event emitted before its consumer is
+    // registered writes no outbox row, so a stream failing during boot would never alert.
+    await domains.auditLogStreamsEe.start();
 
     if (appCfg.isApiRunModeEnabled) {
       await server.register(registerServeUI, {

@@ -19,8 +19,8 @@ const STREAM_KEY = "audit-log-stream";
 
 const setup = ({
   config = {},
-  isClickHouseAuditLogEnabled = false
-}: { config?: Partial<TAuditLogStreamsEeConfig>; isClickHouseAuditLogEnabled?: boolean } = {}) => {
+  clickhouse = null
+}: { config?: Partial<TAuditLogStreamsEeConfig>; clickhouse?: { storesAuditLogs: boolean } | null } = {}) => {
   const queue = new FakeQueue();
   const keyStore = new InMemoryKeyStore();
   const crons: Parameters<TDomainCron["register"]>[0][] = [];
@@ -32,9 +32,7 @@ const setup = ({
   const module = new AuditLogStreamsEeModule({
     db: { replicaNode } as never,
     auditLogDb: {} as never,
-    clickhouse: isClickHouseAuditLogEnabled
-      ? { driver: {} as never, tableName: "audit_logs", insertSettings: {}, storesAuditLogs: true }
-      : null,
+    clickhouse: clickhouse && { driver: {} as never, tableName: "audit_logs", insertSettings: {}, ...clickhouse },
     auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
       .auditLogDrainBuffer,
     keyStore,
@@ -171,13 +169,13 @@ describe("AuditLogStreamsEeModule.start", () => {
   });
 
   test.each([
-    { isSecondaryInstance: true, isClickHouseAuditLogEnabled: false },
-    { isSecondaryInstance: false, isClickHouseAuditLogEnabled: true }
+    { isSecondaryInstance: true, clickhouse: null },
+    { isSecondaryInstance: false, clickhouse: { storesAuditLogs: true } }
   ])(
     "should disable the daily audit log cleanup on a secondary instance or with ClickHouse storage (%o)",
-    async ({ isSecondaryInstance, isClickHouseAuditLogEnabled }) => {
+    async ({ isSecondaryInstance, clickhouse }) => {
       // Setup
-      const { module, cron } = setup({ config: { isSecondaryInstance }, isClickHouseAuditLogEnabled });
+      const { module, cron } = setup({ config: { isSecondaryInstance }, clickhouse });
 
       // Action
       await module.start();
@@ -186,6 +184,18 @@ describe("AuditLogStreamsEeModule.start", () => {
       expect(cron("daily-audit-log-cleanup")?.enabled).toBe(false);
     }
   );
+
+  test("should keep org-wide counts and the daily cleanup when ClickHouse does not store audit logs", async () => {
+    // Setup
+    const { module, cron } = setup({ clickhouse: { storesAuditLogs: false } });
+
+    // Action
+    await module.start();
+
+    // Assert
+    expect(module.auditLogAnalyticsService.supportsOrgWideCounts()).toBe(true);
+    expect(cron("daily-audit-log-cleanup")?.enabled).toBe(true);
+  });
 
   test("should refuse a second start", async () => {
     // Setup

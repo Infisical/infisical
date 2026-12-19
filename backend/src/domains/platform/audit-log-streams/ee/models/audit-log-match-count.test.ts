@@ -1,3 +1,5 @@
+import { AUDIT_LOGS } from "@app/lib/api-docs";
+
 import { AuditLogMatchCount } from "./audit-log-match-count";
 
 describe("AuditLogMatchCount.fromMatched", () => {
@@ -23,5 +25,12 @@ describe("AuditLogMatchCount.fromMatched", () => {
 
     // Assert
     expect(count.toJSON()).toEqual({ count: AuditLogMatchCount.CAP, truncated: true });
+  });
+});
+
+describe("AuditLogMatchCount.CAP", () => {
+  test("should be the cap the API docs describe", () => {
+    // Assert
+    expect(AUDIT_LOGS.COUNT.count).toContain(AuditLogMatchCount.CAP.toLocaleString("en-US"));
   });
 });

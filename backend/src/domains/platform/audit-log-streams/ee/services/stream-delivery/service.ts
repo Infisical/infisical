@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { CronJobName } from "@app/lib/cron/cron-job";
 import { chunkArray, groupBy } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 
@@ -32,8 +33,8 @@ import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 // inside the stale claim threshold, so a stuck worker is recovered within about fifteen minutes.
 export const STREAM_FLUSH_WORKER_CONCURRENCY = 5;
 export const StreamDeliveryCrons = {
-  staleClaimSweeper: { name: "audit-log-stream-outbox-stale-claim-sweeper", pattern: "*/5 * * * *" },
-  cleanup: { name: "audit-log-stream-outbox-cleanup", pattern: "*/15 * * * *" }
+  staleClaimSweeper: { name: CronJobName.AuditLogStreamOutboxStaleClaimSweeper, pattern: "*/5 * * * *" },
+  cleanup: { name: CronJobName.AuditLogStreamOutboxCleanup, pattern: "*/15 * * * *" }
 };
 // Only has to outlive one run and its retries: the hash is keyed per scheduled fire.
 export const STREAM_DELIVERY_CRON_RUN_HASH_TTL_S = 60 * 60;
