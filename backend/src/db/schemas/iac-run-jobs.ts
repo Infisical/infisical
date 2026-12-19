@@ -24,10 +24,10 @@ export const IacRunJobsSchema = z.object({
   finishedAt: z.date().nullable().optional(),
   exitCode: z.number().nullable().optional(),
   errorMessage: z.string().nullable().optional(),
-  encryptedIssuedSecrets: zodBuffer.nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  stackId: z.string().uuid()
+  stackId: z.string().uuid(),
+  encryptedIssuedSecrets: zodBuffer.nullable().optional()
 });
 
 export type TIacRunJobs = z.infer<typeof IacRunJobsSchema>;
