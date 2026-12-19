@@ -25,7 +25,6 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
@@ -176,7 +175,7 @@ const memberCol: DataTableColumn<TRow> = {
 
 const agentIcon = (row: TRow) =>
   row.kind === "token" ? (
-    <Media icon="key" size="sm" />
+    <Icon name="key" size={16} label="Access token" />
   ) : (
     <McpAppMedia app={appOfRow(row.session)} />
   );

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical/cipher/ui/card";
 import { DataTable } from "@infisical/cipher/ui/data-table";
-import { Media } from "@infisical/cipher/ui/item";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -95,7 +95,7 @@ export const IdentityAgentVaultSections = ({
       .map((token) => ({
         id: token.id,
         name: token.name,
-        media: <Media icon="key" size="sm" />,
+        media: <Icon name="key" size={16} label="Access token" />,
         onBehalfOf: token.onBehalfOf,
         access: accessText(token),
         lastUsedAt: token.lastUsedAt
