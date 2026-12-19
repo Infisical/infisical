@@ -22,17 +22,14 @@ Postgres or ClickHouse, and log streams. Enterprise only (`ee/`); `ce/` holds th
 - `DISABLE_POSTGRES_AUDIT_LOG_STORAGE` is read per batch from Instance Config Core. With it on, nothing is stored in
   Postgres but consumers still receive the batch, so log streams keep working.
 - **Consumers** (`TAuditLogConsumer`) receive each stored batch. Push, not pull: storing and delivering are retried
-  together, and consumers can't read `audit_logs` because it may not be written.
+  together, and consumers can't read `audit_logs` because it may not be written. The module wires the only one, the
+  log streams' `StreamEventService`, and only while `AUDIT_LOG_STREAMS_ENABLED` is on.
 
 ## Declared exceptions
 
-- **The legacy log stream outbox registers as a consumer** (`registerConsumer`, sealed by `start()`), because it is
-  built in `routes/index.ts` after the domains. `registerConsumer` goes away when this domain's own stream delivery
-  replaces the outbox.
 - **Ingestion writes `audit_logs`; legacy code still reads it** (`audit-log-dal.ts`, `audit-log-clickhouse-dal.ts`:
-  listing, insights, the daily prune) until the query path moves here.
-- **Ingestion starts from `routes/index.ts`, not `main()`**: `start()` seals the consumers, and the legacy outbox
-  registers there. It moves to `main()` with the outbox.
+  listing, insights) until the query path moves here.
+- **`start()` runs from `routes/index.ts`**, not with the other domain starts in `server/app.ts`.
 
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing

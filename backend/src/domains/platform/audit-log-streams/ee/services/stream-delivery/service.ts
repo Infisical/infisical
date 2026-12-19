@@ -6,7 +6,7 @@ import type { TEventEmitterService } from "@app/domains/platform/events/ce/modul
 import { chunkArray, groupBy } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 
-import type { TAuditStreamActivityPolicy } from "../../../ce/services/dependencies";
+import type { TAuditStreamActivityPolicy, TStreamFlushJob } from "../../../ce/services/dependencies";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
 import { StreamDelivery, StreamDeliveryOutcome } from "../../models/stream-delivery";
 import type {
@@ -24,7 +24,7 @@ import {
   MAX_DELIVERY_ERROR_LENGTH,
   toDeliveryFailedPayload
 } from "../helpers/stream-delivery-events";
-import { StreamFlushQueue, TStreamFlushJob } from "../helpers/stream-flush-queue";
+import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 
 // Names and schedules are frozen: the previous release registers the same worker and crons. The sweeper runs well
 // inside the stale claim threshold, so a stuck worker is recovered within about fifteen minutes.

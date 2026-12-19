@@ -61,7 +61,7 @@ const setup = ({ writer }: { writer?: TAuditLogWriter } = {}) => {
   const consumer = new RecordingConsumer();
   const metrics = new FakeAuditLogIngestionMetrics();
   const activeWriter = writer ?? memoryWriter;
-  const service = new AuditLogIngestionService(buffer, activeWriter, () => [consumer], metrics);
+  const service = new AuditLogIngestionService(buffer, activeWriter, [consumer], metrics);
 
   const push = async (...entries: unknown[]) => {
     for (const entry of entries) {
