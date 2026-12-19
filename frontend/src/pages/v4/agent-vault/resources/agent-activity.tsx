@@ -10,7 +10,6 @@ import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Meta, Text } from "@infisical/cipher/ui/text";
 import { endOfMinute, subHours, subMinutes } from "date-fns";
 
@@ -202,11 +201,14 @@ export const AgentActivity = ({
   orgId,
   projectId,
   runs,
+  isActive,
   byDay = false
 }: {
   orgId: string;
   projectId: string;
   runs: TRun[];
+  // A revoked or expired agent can't make new requests, so it is never live.
+  isActive: boolean;
   // MCP apps don't say which chat a call came from, so their activity is one stream with no paths.
   byDay?: boolean;
 }) => {
@@ -217,27 +219,6 @@ export const AgentActivity = ({
   const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
   const isRunning = under.some((entry) => !entry.endedAt);
   const arrivals = useLiveArrivals(lines, under, isRunning && !range);
-  if (!runs.length)
-    return (
-      <Stack gap={16} align="center">
-        <EmptyState
-          size="sm"
-          media="bare"
-          icon="activity"
-          title="No activity yet"
-          description={
-            byDay
-              ? "Every call this app makes shows up here."
-              : "Requests show up here once the agent runs. Add --path to group them, such as by Slack thread or Claude Code session."
-          }
-        />
-        {!byDay && (
-          <div style={{ width: "100%", maxWidth: 360 }}>
-            <Snippet prompt="$" label="Run agent" value="infisical agent-vault run -- claude" />
-          </div>
-        )}
-      </Stack>
-    );
   const term = search.trim().toLowerCase();
   const visible = [...arrivals.filter((line) => startsWith(line.runPath, path)), ...lines]
     .filter(
@@ -249,7 +230,15 @@ export const AgentActivity = ({
     .slice(0, SHOWN_LINES);
   const hasPaths = runs.some((entry) => entry.path.length);
   const requests = under.reduce((sum, entry) => sum + entry.requests, 0);
-  const isLive = isRunning && !range;
+  const isLive = isActive && !range;
+  let emptyTitle = "No requests recorded";
+  let emptyDescription: string | undefined;
+  if (range) emptyTitle = "No requests in this range";
+  else if (term) emptyTitle = "No requests match this search";
+  else if (isLive) {
+    emptyTitle = "Waiting for requests";
+    emptyDescription = "Requests made through a proxy show up here within about a minute.";
+  }
   return (
     <Stack gap={12}>
       {hasPaths && <PathTrail runs={runs} path={path} onChange={setPath} />}
@@ -281,7 +270,7 @@ export const AgentActivity = ({
             align="end"
             withTime
             value={range ?? undefined}
-            presets={isRunning ? livePresets() : undefined}
+            presets={isActive ? livePresets() : undefined}
             disabled={[{ after: new Date() }]}
             onValueChange={(next) =>
               setRange(next?.from && next.to ? { from: next.from, to: endOfMinute(next.to) } : null)
@@ -301,7 +290,15 @@ export const AgentActivity = ({
             ? [pathColumn(path), ...logColumns()]
             : logColumns()
         }
-        empty={<Text muted>No requests match this search.</Text>}
+        empty={
+          <EmptyState
+            size="sm"
+            media="bare"
+            icon="history"
+            title={emptyTitle}
+            description={emptyDescription}
+          />
+        }
       />
     </Stack>
   );

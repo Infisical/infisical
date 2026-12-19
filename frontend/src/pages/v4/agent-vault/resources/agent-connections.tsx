@@ -1052,7 +1052,13 @@ const ConnectionSheet = ({
             <Stack gap={24}>
               {strip}
               {canSeeActivity && (
-                <AgentActivity orgId={orgId} projectId={projectId} runs={runs} byDay={byDay} />
+                <AgentActivity
+                  orgId={orgId}
+                  projectId={projectId}
+                  runs={runs}
+                  isActive={isActive}
+                  byDay={byDay}
+                />
               )}
             </Stack>
           </SheetBody>
