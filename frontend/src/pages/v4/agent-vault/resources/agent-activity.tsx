@@ -1,17 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Badge } from "@infisical/cipher/ui/badge";
 import {
   Breadcrumb,
   type BreadcrumbCrumb,
   type BreadcrumbSwitcher
 } from "@infisical/cipher/ui/breadcrumb";
-import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Snippet } from "@infisical/cipher/ui/snippet";
-import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
+import { Meta, Text } from "@infisical/cipher/ui/text";
+import { endOfMinute, subHours, subMinutes } from "date-fns";
 
 import type { TAgentVaultSessionLogRecord } from "@app/hooks/api/agentVault/types";
 import {
@@ -22,6 +24,8 @@ import {
 import { useV4Adapter } from "../../data/adapters";
 import { logColumns } from "../AgentVaultSessionsPage/session-logs-panel";
 import type { TRun } from "./agent-connections";
+
+import liveCss from "../AgentVaultSessionsPage/session-logs-panel.module.css";
 
 const MAX_DEPTH = 3;
 // Prototype: how many lines one view shows; the real one pages through them.
@@ -84,9 +88,9 @@ const PathTrail = ({
       : [])
   ];
   return (
-    <Card size="sm">
+    <div className="border border-[color:var(--cipher-line-soft)] px-2 py-1">
       <Breadcrumb items={items} lastIsCurrent={!hasChildren} />
-    </Card>
+    </div>
   );
 };
 
@@ -143,15 +147,53 @@ const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
     header: "Path",
     width: 280,
     text: (line) => rest(line) || "No path",
-    render: (line) =>
-      rest(line) ? (
-        <Meta mono truncate>
-          {rest(line)}
-        </Meta>
-      ) : line.runPath.length ? null : (
-        <Text muted>No path</Text>
-      )
+    render: (line) => {
+      if (rest(line))
+        return (
+          <Meta mono truncate>
+            {rest(line)}
+          </Meta>
+        );
+      return line.runPath.length ? null : <Text muted>No path</Text>;
+    }
   };
+};
+
+const livePresets = (): DateRangePreset[] => {
+  const now = new Date();
+  return [
+    { label: "Last 15 minutes", range: { from: subMinutes(now, 15), to: now } },
+    { label: "Last hour", range: { from: subHours(now, 1), to: now } },
+    { label: "Last 24 hours", range: { from: subHours(now, 24), to: now } }
+  ];
+};
+
+// Prototype: while an agent is running, a new request arrives every few seconds, copied from its earlier ones.
+const LIVE_EVERY_MS = 5000;
+
+const useLiveArrivals = (lines: TActivityLine[], runs: TRun[], isLive: boolean) => {
+  const [arrivals, setArrivals] = useState<TActivityLine[]>([]);
+  useEffect(() => {
+    const running = runs.filter((entry) => !entry.endedAt);
+    if (!isLive || !running.length || !lines.length) return undefined;
+    const timer = setInterval(() => {
+      setArrivals((previous) => {
+        const template = lines[previous.length % lines.length];
+        const target = running[previous.length % running.length];
+        return [
+          {
+            ...template,
+            ts: new Date().toISOString(),
+            lineKey: `live-${previous.length}`,
+            runPath: target.path
+          },
+          ...previous
+        ];
+      });
+    }, LIVE_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [isLive, lines, runs]);
+  return arrivals;
 };
 
 export const AgentActivity = ({
@@ -170,6 +212,9 @@ export const AgentActivity = ({
   const [search, setSearch] = useState("");
   const under = useMemo(() => runs.filter((entry) => startsWith(entry.path, path)), [runs, path]);
   const lines = useActivityLines(orgId, projectId, under);
+  const [range, setRange] = useState<{ from: Date; to: Date } | null>(null);
+  const isRunning = under.some((entry) => !entry.endedAt);
+  const arrivals = useLiveArrivals(lines, under, isRunning && !range);
   if (!runs.length)
     return (
       <EmptyState
@@ -194,12 +239,17 @@ export const AgentActivity = ({
       />
     );
   const term = search.trim().toLowerCase();
-  const visible = lines
+  const visible = [...arrivals.filter((line) => startsWith(line.runPath, path)), ...lines]
+    .filter(
+      (line) =>
+        !range ||
+        (Date.parse(line.ts) >= range.from.getTime() && Date.parse(line.ts) <= range.to.getTime())
+    )
     .filter((line) => !term || `${line.host}${line.path}`.toLowerCase().includes(term))
     .slice(0, SHOWN_LINES);
   const hasPaths = runs.some((entry) => entry.path.length);
   const requests = under.reduce((sum, entry) => sum + entry.requests, 0);
-  const isRunning = under.some((entry) => !entry.endedAt);
+  const isLive = isRunning && !range;
   return (
     <Stack gap={12}>
       {byDay && (
@@ -210,22 +260,40 @@ export const AgentActivity = ({
       )}
       {hasPaths && <PathTrail runs={runs} path={path} onChange={setPath} />}
       <Inline gap={12} align="center" justify="between" wrap>
-        <Inline gap={8} align="center">
-          <Meta>{plural(requests, "request")}</Meta>
-          {isRunning && (
-            <StatusText tone="ok" icon="check-c" size="sm">
-              Running
-            </StatusText>
+        <Inline gap={8} align="center" wrap={false}>
+          {isLive ? (
+            <>
+              <Badge tone="ok" dot className={liveCss.liveBadge}>
+                Live
+              </Badge>
+              <Meta>New requests show up here within about a minute.</Meta>
+            </>
+          ) : (
+            <Meta>{plural(requests, "request")}</Meta>
           )}
         </Inline>
-        <Input
-          icon="search"
-          aria-label="Search requests"
-          placeholder="Search hosts and paths..."
-          width="md"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <Inline gap={8} align="center">
+          <Input
+            icon="search"
+            aria-label="Search requests"
+            placeholder="Search hosts and paths..."
+            width="md"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <DateRangePicker
+            aria-label="Time range"
+            placeholder="All time"
+            align="end"
+            withTime
+            value={range ?? undefined}
+            presets={isRunning ? livePresets() : undefined}
+            disabled={[{ after: new Date() }]}
+            onValueChange={(next) =>
+              setRange(next?.from && next.to ? { from: next.from, to: endOfMinute(next.to) } : null)
+            }
+          />
+        </Inline>
       </Inline>
       <DataTable
         label="Requests"
