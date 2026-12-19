@@ -1289,7 +1289,7 @@ those keys, so an event that uses any other key drops out of the certificate's h
 ### Audit Log Storage
 
 Audit logs live in **one** store at a time. When a ClickHouse client is configured and
-`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), the audit log domain's ingestion
+`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), Audit Log Streams' ingestion
 (`domains/platform/audit-log-streams/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
 the store the same way** (`CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL`), as `auditLogService`,
 the audit report generators and insights do. A reader that only queries Postgres goes silently empty on

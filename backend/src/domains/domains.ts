@@ -103,9 +103,6 @@ export type TDomainDeps = {
     | "DISABLE_AUDIT_LOG_GENERATION"
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
-    | "AUDIT_LOG_STREAMS_ENABLED"
-    | "AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP"
-    | "isDailyResourceCleanUpDevelopmentMode"
     | "JWT_REFRESH_LIFETIME"
     | "JWT_AUTH_LIFETIME"
     | "JWT_MFA_LIFETIME"
@@ -818,7 +815,6 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
 
   const auditLogStreamsEe = new AuditLogStreamsEeModule({
-    db: deps.db,
     auditLogDb: deps.auditLogDb ?? deps.db,
     auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
     queueService: deps.queueService,

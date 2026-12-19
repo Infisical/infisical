@@ -96,6 +96,7 @@ export class ProjectStore implements TProjectStore {
       throw new DatabaseError({ error, name: "Find newest project of type" });
     }
   }
+
   async findNewestLiveIdOfType(
     { orgId, type }: { orgId: string; type: ProjectType },
     options?: TReadOptions
@@ -113,6 +114,7 @@ export class ProjectStore implements TProjectStore {
       throw new DatabaseError({ error, name: "Find newest live project of type" });
     }
   }
+
   async findLabelsIncludingDeleted(projectIds: string[], options?: TReadOptions): Promise<TProjectLabel[]> {
     if (!projectIds.length) return [];
     try {

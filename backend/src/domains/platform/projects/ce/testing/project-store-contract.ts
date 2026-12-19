@@ -152,12 +152,12 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       // Setup
       const { store, newOrg } = await setup();
       const orgId = await newOrg();
-      const pam = (slug: string) => store.insert(Project.create({ orgId, name: slug, slug, type: ProjectType.PAM }));
-      const live = await pam("live");
-      await new Promise((resolve) => {
-        setTimeout(resolve, 5);
-      });
-      const deleting = await pam("deleting");
+      const now = Date.now();
+      const pam = (slug: string, createdAt: number) =>
+        store.insert(Project.create({ orgId, name: slug, slug, type: ProjectType.PAM }, new Date(createdAt)));
+      await pam("older-live", now - 2000);
+      const live = await pam("live", now - 1000);
+      const deleting = await pam("deleting", now);
       deleting.softDelete({
         hardDelete: false,
         gracePeriod: true,

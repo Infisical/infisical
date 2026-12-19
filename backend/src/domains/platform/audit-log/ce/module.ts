@@ -36,7 +36,7 @@ export type {
   TRecordAuditLogInput,
   TRecordResolvedAuditLogInput
 } from "./services/audit-log-recorder/service";
-export type { TAuditLogBuffer, TAuditLogDrainBuffer, TBufferedAuditLog } from "./services/dependencies";
+export type { TAuditLogDrainBuffer } from "./services/dependencies";
 export {
   ALWAYS_RECORDED_AUDIT_LOG_EVENT_CLASSES,
   AUDIT_LOG_EVENT_CLASS_DEFAULTS,
