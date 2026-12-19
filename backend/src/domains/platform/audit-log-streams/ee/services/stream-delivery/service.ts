@@ -9,6 +9,7 @@ import { logger } from "@app/lib/logger";
 import type { TAuditStreamActivityPolicy, TStreamFlushJob } from "../../../ce/services/dependencies";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
 import { StreamDelivery, StreamDeliveryOutcome } from "../../models/stream-delivery";
+import { MAX_ATTEMPTS } from "../../models/stream-delivery-limits";
 import type {
   TAuditLogStreamsStores,
   TAuditLogStreamStore,
@@ -304,7 +305,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       // There is no dead letter queue, so this log and the metric are all that is left of a dropped event.
       for (const [errorMessage, rows] of Object.entries(groupBy(dropped, (delivery) => delivery.lastError ?? ""))) {
         logger.error(
-          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${StreamDelivery.MAX_ATTEMPTS}]: ${errorMessage}`
+          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${MAX_ATTEMPTS}]: ${errorMessage}`
         );
       }
       this.metrics.recordDropped({ streamId, provider, count: dropped.length });

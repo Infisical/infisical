@@ -120,10 +120,11 @@ export default defineConfig({
         find: /^\.\/platform\/events\/ce\/module$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/events-module")
       },
-      // Only audit-log-stream-outbox-service.ts imports this specifier.
+      // Audit Log Streams' stream delivery limits, under both specifiers its models and services import them by.
+      // Anchored so the fake's own import of the real module isn't rewritten.
       {
-        find: "./audit-log-stream-outbox-constants",
-        replacement: path.resolve(__dirname, "./e2e-test/fakes/audit-log-stream-outbox-constants")
+        find: /^(\.|\.\.\/\.\.\/models)\/stream-delivery-limits$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/stream-delivery-limits")
       }
     ]
   },
