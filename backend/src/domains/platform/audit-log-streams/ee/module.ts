@@ -71,8 +71,15 @@ import {
 } from "./services/stream-delivery/service";
 import { StreamEventService } from "./services/stream-events/service";
 
-export { registerAuditLogAiFilterRouter } from "./router/audit-log-ai-filter-router";
-export type { TAuditLogAiFilterRouterDeps } from "./router/types";
+export {
+  AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
+  registerAuditLogAiFilterRouter,
+  registerAuditLogStreamRouter,
+  registerDeprecatedProjectAuditLogRouter,
+  registerOrgAuditLogRouter,
+  registerProjectAuditLogSettingsRouter
+} from "./router";
+export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./router";
 export type { TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
 export type { TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 export type { TAuditLogQueryService } from "./services/audit-log-query/service";

@@ -1,16 +1,21 @@
-import { registerIdentityTemplateRouter, type TDomains } from "@app/domains/domains";
+import {
+  AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
+  registerAuditLogStreamRouter,
+  registerDeprecatedProjectAuditLogRouter,
+  registerIdentityTemplateRouter,
+  type TDomains
+} from "@app/domains/domains";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
+import { buildAuditLogRouterDeps } from "@app/server/routes/audit-log-router-deps";
 
 import { registerAccessApprovalPolicyRouter } from "./access-approval-policy-router";
 import { registerAccessApprovalRequestRouter } from "./access-approval-request-router";
 import { registerAgentProxyCaRouter } from "./agent-proxy-ca-router";
 import { registerAgentVaultRouters } from "./agent-vault-routers";
 import { registerAssumePrivilegeRouter } from "./assume-privilege-router";
-import { AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP, registerAuditLogStreamRouter } from "./audit-log-stream-routers";
 import { registerCaCrlRouter } from "./certificate-authority-crl-router";
 import { registerCaOcspRouter } from "./certificate-authority-ocsp-router";
-import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerDeprecatedSecretApprovalPolicyRouter } from "./deprecated-secret-approval-policy-router";
 import { registerDynamicSecretLeaseRouter } from "./dynamic-secret-lease-router";
 import { registerKubernetesDynamicSecretLeaseRouter } from "./dynamic-secret-lease-routers/kubernetes-lease-router";
@@ -40,15 +45,11 @@ import { registerSubOrgRouter } from "./sub-org-router";
 import { registerTrustedIpRouter } from "./trusted-ip-router";
 
 export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
+  const auditLogRouterDeps = buildAuditLogRouterDeps(server, domains);
   await server.register(registerSubOrgRouter, { prefix: "/sub-organizations" });
 
   // depreciated in favour of infisical workspace
-  await server.register(
-    async (projectRouter) => {
-      await projectRouter.register(registerDeprecatedProjectRouter);
-    },
-    { prefix: "/workspace" }
-  );
+  await server.register(registerDeprecatedProjectAuditLogRouter, { prefix: "/workspace", ...auditLogRouterDeps });
 
   await server.register(
     async (projectRouter) => {
@@ -120,12 +121,12 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
 
   await server.register(
     async (auditLogStreamRouter) => {
-      await auditLogStreamRouter.register(registerAuditLogStreamRouter);
+      await auditLogStreamRouter.register(registerAuditLogStreamRouter, auditLogRouterDeps);
 
       // Provider-specific endpoints
       await Promise.all(
         Object.entries(AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP).map(([provider, router]) =>
-          router(withRoutePrefix(auditLogStreamRouter, `/${provider}`))
+          router(withRoutePrefix(auditLogStreamRouter, `/${provider}`), auditLogRouterDeps)
         )
       );
     },
