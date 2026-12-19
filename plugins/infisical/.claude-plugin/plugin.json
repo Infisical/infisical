@@ -1,0 +1,25 @@
+{
+  "name": "infisical",
+  "description": "Skills for Infisical secret management: CLI, SDKs, self-hosting, and the official MCP server.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Infisical",
+    "email": "support@infisical.com",
+    "url": "https://infisical.com"
+  },
+  "homepage": "https://infisical.com",
+  "repository": "https://github.com/Infisical/infisical",
+  "license": "MIT",
+  "keywords": [
+    "infisical",
+    "secrets",
+    "secret-management",
+    "cli",
+    "sdk",
+    "mcp",
+    "self-hosting",
+    "docker",
+    "helm"
+  ],
+  "icon": "./assets/logo.png"
+}

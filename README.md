@@ -165,6 +165,22 @@ infisical scan install --pre-commit-hook
 
 To scan every push to your GitHub, GitLab, and Bitbucket repositories, see [Secret Scanning](https://infisical.com/docs/documentation/platform/secret-scanning/overview).
 
+## Agent skills marketplace
+
+This repository ships an agent-agnostic skills marketplace at [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json), with Codex and Claude Code manifests included under [`plugins/infisical/.codex-plugin/`](plugins/infisical/.codex-plugin/) and [`.claude-plugin/`](.claude-plugin/). The bundled skills teach agents how to use the Infisical CLI, the SDKs, self-hosting, and the official MCP server (`@infisical/mcp`).
+
+```bash
+# Codex
+codex plugin marketplace add Infisical/infisical
+codex plugin add infisical@infisical
+
+# Claude Code
+claude plugin marketplace add Infisical/infisical
+claude plugin install infisical@infisical
+```
+
+Manual option: copy the folders under [`plugins/infisical/skills/`](plugins/infisical/skills/) into your agent's skills directory.
+
 ## Open-source vs. paid
 
 This repo is available under the [MIT expat license](https://github.com/Infisical/infisical/blob/main/LICENSE), with the exception of the `ee` directories, which contain premium enterprise features requiring an Infisical license.
