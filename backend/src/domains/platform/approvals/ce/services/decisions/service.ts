@@ -301,7 +301,9 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     actor: TApprovalActor,
     policyType: ApprovalPolicyType
   ): Promise<ApprovalRequest> {
-    const request = await this.stores.approvalRequestStore.findById(requestId);
+    // This read predicts whether the approval completes the request, which decides whether a grant is prepared. A
+    // replica missing a recent approval predicts wrong on every retry, so the final approver would get a 409.
+    const request = await this.stores.approvalRequestStore.findById(requestId, PRIMARY);
     if (!request) throw new PermissionDeniedError({ message: "Request not found" });
 
     if (!request.isOfType(policyType)) {

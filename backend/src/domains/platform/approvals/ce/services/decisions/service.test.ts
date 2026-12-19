@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { ApproverIdentity } from "../../models/approver-identity";
@@ -143,6 +144,19 @@ describe("ApprovalDecisionService.approveRequest", () => {
     ]);
     expect(await grantsFor(h, request.id)).toHaveLength(1);
     expect(type.hooks("prepareGrant")).toHaveLength(1);
+  });
+
+  test("should read the request from the primary so a lagging replica can't hide an earlier approval", async () => {
+    // Setup
+    const { h, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    const findById = vi.spyOn(h.stores.approvalRequestStore, "findById");
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(findById).toHaveBeenCalledWith(request.id, { readFrom: ReadFrom.Primary });
   });
 
   test("should expire an overdue request and refuse the approval", async () => {
