@@ -36,7 +36,7 @@ export const insightsActor = (userId: string, orgId: string) =>
 
 export const projectScopedInsightsDepStubs: Pick<
   TInsightsServiceFactoryDep,
-  | "auditLogDAL"
+  | "auditLogAnalyticsService"
   | "secretRotationV2DAL"
   | "reminderDAL"
   | "folderDAL"
@@ -48,9 +48,14 @@ export const projectScopedInsightsDepStubs: Pick<
   | "userDAL"
   | "kmsDataKeyService"
 > = {
-  auditLogDAL: {
-    countByDateAndActor: unreachable("auditLogDAL.countByDateAndActor"),
-    countByAuthMethod: unreachable("auditLogDAL.countByAuthMethod")
+  // No ClickHouse, so the org-wide cards that need it refuse before reading.
+  auditLogAnalyticsService: {
+    supportsOrgWideCounts: () => false,
+    countProjectEventsByDateAndActor: unreachable("auditLogAnalyticsService.countProjectEventsByDateAndActor"),
+    countProjectEventsByAuthMethod: unreachable("auditLogAnalyticsService.countProjectEventsByAuthMethod"),
+    countOrgEventsByDate: unreachable("auditLogAnalyticsService.countOrgEventsByDate"),
+    countOrgIdentityEventsByAuthMethod: unreachable("auditLogAnalyticsService.countOrgIdentityEventsByAuthMethod"),
+    listProjectEvents: unreachable("auditLogAnalyticsService.listProjectEvents")
   },
   secretRotationV2DAL: {
     findByProjectAndDateRange: unreachable("secretRotationV2DAL.findByProjectAndDateRange"),

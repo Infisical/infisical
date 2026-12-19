@@ -691,7 +691,7 @@ Adding a new alertable resource type:
 1. Implement `TResourceAlertProvider` (from `@app/domains/platform/alerting/ce/module`; the contract is in the domain's `ce/services/dependencies.ts` and what each optional hook does is under "Provider hooks" in its `AGENTS.md`) next to the code that owns the resource, with its DAL alongside it, importing only the module's exports. You supply a dot-namespaced `resourceType`, an `events` list (each event carries its own `conditionSchema` and `triggerType`), `buildViewUrl` / `buildPayload` / `targetId`, one discovery method per trigger type you declare (below), and the authorization hooks `assertPermission` and `assertResourceInScope`. Every other hook is opt-in. A provider with resource-bound alerts implements `getResourceNames`, because every alert's audit events carry `resourceName`; resolve IDs inside a condition to names in `getFilters` rather than adding ID filters to another domain's list endpoint; and gate paid channel types in `assertChannelTypesAllowed`, which sees only new, retyped or re-enabled channels so a downgraded org can still edit the alert.
 2. Register it with `alerting.registerProvider(...)` (`const { alerting } = domains`) in `src/server/routes/index.ts` (a domain's provider in `src/domains/domains.ts`), before `alerting.start()`, which seals the registry: a later registration throws.
 
-CRUD routes, channels, recipients, encryption, dedup, history, retention, test sends and dispatch metrics come with it. `domains/platform/machine-identities/ce/services/alert-provider/provider.ts` declares both trigger types (`identity.authentication.expiry` scheduled, `identity.authentication.auth-method-changed` event-triggered). `src/ee/services/audit-log-stream/audit-log-stream-alert-provider.ts` is the smallest event-only example: the delivery path emits `audit-log.stream.delivery-failed` only on the healthy to failing edge, in the transaction that drops the rows, and its alerts are org-wide only, because resource-less alerts only hear events with no `resourceId`.
+CRUD routes, channels, recipients, encryption, dedup, history, retention, test sends and dispatch metrics come with it. `domains/platform/machine-identities/ce/services/alert-provider/provider.ts` declares both trigger types (`identity.authentication.expiry` scheduled, `identity.authentication.auth-method-changed` event-triggered). `domains/platform/audit-log-streams/ee/services/alert-provider/provider.ts` is the smallest event-only example: stream delivery emits `audit-log.stream.delivery-failed` only on the healthy to failing edge, after the transaction that drops the rows commits, with the failing flag and the event committing together in a transaction of their own, and its alerts are org-wide only, because resource-less alerts only hear events with no `resourceId`.
 
 **Alerting owns no CASL subject.** Each provider reuses its own resource's permissions inside `assertPermission`, so authorization stays with the domain that owns the resource.
 
@@ -1282,7 +1282,7 @@ actor context's `audit` key supplies them. Legacy code keeps calling `auditLogSe
 through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
 
 An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
-already listed in `ee/services/audit-log/audit-log-certificate-filter.ts` (`certId`, `certificateId`, `serialNumber`,
+already listed in `domains/certificates/cert-manager/ee/models/certificate-log-filter.ts` (`certId`, `certificateId`, `serialNumber`,
 `commonName`, `certificateRequestId`, ...), or adds the new key there. The audit log `certificate` filter matches only
 those keys, so an event that uses any other key drops out of the certificate's history without an error.
 
@@ -1290,10 +1290,12 @@ those keys, so an event that uses any other key drops out of the certificate's h
 
 Audit logs live in **one** store at a time. When a ClickHouse client is configured and
 `CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), Audit Log Streams' ingestion
-(`domains/platform/audit-log-streams/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
-the store the same way** (`CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL`), as `auditLogService`,
-the audit report generators and insights do. A reader that only queries Postgres goes silently empty on
-ClickHouse instances, with no error anywhere; that is how the project insights cards broke. Postgres rows
+(`domains/platform/audit-log-streams/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **read audit logs only through Audit Log Streams**, which picks the
+store once: `auditLogQueryService` for the audit log pages and the MCP server, `auditLogAnalyticsService` for insights
+and audit reports. Never query `audit_logs` or ClickHouse yourself. A reader that only queries Postgres goes silently
+empty on ClickHouse instances, with no error anywhere; that is how the project insights cards broke. Org-wide counts
+read ClickHouse whenever it is configured, so check `auditLogAnalyticsService.supportsOrgWideCounts()` before asking
+for one. Postgres rows
 written before the switch are not backfilled, and readers do not merge the two stores.
 
 Two things to get right in a ClickHouse aggregate. `createdAt` is a `DateTime64(6)` with no column
@@ -1365,29 +1367,31 @@ Rules for the route check:
 ### Audit Log Event Classes and Settings
 
 Every `EventType` belongs to exactly one class in
-`src/ee/services/audit-log/audit-log-event-classes.ts`: `management`, `authentication`,
+`domains/platform/audit-log/ce/models/event-class.ts`: `management`, `authentication`,
 `authorization` (only `PERMISSION_DENIED`), or `data-access`. The class is derived from the event
 type at write and read time, so stored rows carry no class column. **A new event type is
-`management` unless you add it to one of the explicit lists**, and `audit-log-event-classes.test.ts`
+`management` unless you add it to one of the explicit lists**, and `event-class.test.ts`
 fails if a type lands in two lists. Reads, lists, dashboards, insights views, CMEK use operations
 and the dynamic secret lease lifecycle are data access; VIEW_AUDIT_LOGS and privileged session
 lifecycle are management on purpose.
 
-Every class but management can be turned off per scope, and scopes do not inherit: an org (root or sub-org) has its own
+The classes in `CONFIGURABLE_AUDIT_LOG_EVENT_CLASSES` (authentication and authorization) can be turned off per scope;
+management and data access are always recorded. Scopes do not inherit: an org (root or sub-org) has its own
 rows for org-level events, each project has its own rows for its events, and a scope without a row uses
-the default in `AUDIT_LOG_EVENT_CLASS_DEFAULTS` (data access on, authorization off). The rows live in
-`audit_log_settings` (one per scope and class, `projectId` null for the org scope) behind
-`audit-log-settings-service.ts`. `getEffectiveSettings(orgId, projectId?)` caches per scope, not per
+the default in `AUDIT_LOG_EVENT_CLASS_DEFAULTS` (authorization off). The rows live in
+`audit_log_settings` (one per scope and class, `projectId` null for the org scope) behind Audit Log Streams'
+`auditLogSettingsService` (`domains/platform/audit-log-streams/ee/services/audit-log-settings/`).
+`getEffectiveSettings(orgId, projectId?)` caches per scope, not per
 org: one key for the org's rows plus `shouldUseNewPrivilegeSystem`, one key per org and project
 (`{}` when it has no rows), read together in one `MGET` for 10 minutes. Never build a value that
 holds every project in an org, since every event would fetch and parse it. Each write clears only its own scope's key, and
 the lookup never throws: a failure records everything.
-Enforcement is `isAuditLogEventEnabled` in the settings service, called from `buildStreamEntry` in
-`audit-log-queue.ts` with the settings memoized per request so a batch of events costs one read.
-Suppressed events are dropped silently and do not count on the dropped counter. Management is
-always on: the helper returns true for it before looking at any row, `toSettings` reports it as
-enabled, and the update methods reject any request that names it, so the change that turns a
-class off is itself always recorded. An update is a full replacement: `PUT` must name every class in
+Enforcement is the audit log domain's `AuditLogPolicy`, which reads the switches from the actor context's `audit` key
+(filled by `server/lib/audit-config-source.ts` from `getEffectiveSettings`, once per request), so a batch of events
+costs one read. Suppressed events are dropped silently and do not count on the dropped counter. The always-recorded
+classes are enabled before any row is looked at, the settings response reports them as enabled, and the update
+methods reject any request that names one, so the change that turns a class off is itself always recorded. An update
+is a full replacement: `PUT` must name every class in
 `CONFIGURABLE_AUDIT_LOG_EVENT_CLASSES` exactly once, and the service deletes the scope's rows and
 inserts the new set, so there is no merge with what was stored before.
 
@@ -1398,7 +1402,7 @@ only for orgs on the new privilege system whose plan has audit log retention, an
 actor, project, action, subject, route and method for one minute. `recordPermissionDenied` on the
 audit log service never throws to the request. Because a legacy org can never record a denial, the
 settings update methods reject a request that turns the authorization class on for one
-(`assertAuthorizationClassAllowed`), and the UI locks the toggle with a link to the upgrade, so the
+(`EventClassOverrides.assertAllowedFor`), and the UI locks the toggle with a link to the upgrade, so the
 restriction is surfaced in the API error, the response's `shouldUseNewPrivilegeSystem`, the UI, and
 the docs rather than stored as a setting that does nothing.
 

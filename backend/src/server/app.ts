@@ -202,14 +202,13 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
     domains.userFederation.start();
     domains.kmsCore.start(cronJob);
     domains.inAppNotifications.start();
+    await domains.auditLogStreamsEe.start();
 
     await server.register(registerRoutes, {
       smtp,
       queue,
       db,
-      auditLogDb,
       keyStore,
-      clickhouse,
       envConfig,
       domains,
       cronJob

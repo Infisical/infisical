@@ -7,7 +7,8 @@ import {
   TDynamicSecrets,
   TSecretApprovalRequests
 } from "@app/db/schemas";
-import { EventType, filterableSecretEvents, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
+import { AUDIT_LOG_SECRET_EVENT_TYPES } from "@app/domains/domains";
+import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
 import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { DynamicSecretStatus, TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
@@ -1759,12 +1760,12 @@ export const registerSecretManagerTools = ({
           if (
             (environmentSlug || secretPath || secretKey) &&
             eventTypes &&
-            !eventTypes.some((type) => filterableSecretEvents.includes(type))
+            !eventTypes.some((type) => AUDIT_LOG_SECRET_EVENT_TYPES.includes(type))
           ) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["eventTypes"],
-              message: `environmentSlug, secretPath and secretKey only filter these secret events: ${filterableSecretEvents.join(", ")}. Add one of them to eventTypes, or leave those filters out.`
+              message: `environmentSlug, secretPath and secretKey only filter these secret events: ${AUDIT_LOG_SECRET_EVENT_TYPES.join(", ")}. Add one of them to eventTypes, or leave those filters out.`
             });
           }
         }),
@@ -1783,7 +1784,7 @@ export const registerSecretManagerTools = ({
         });
       }
 
-      const auditLogs = await server.services.auditLog.listAuditLogs({
+      const auditLogs = await server.services.auditLogQuery.listAuditLogs({
         ...actor,
         filter: {
           projectId,

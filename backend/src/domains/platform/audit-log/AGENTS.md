@@ -40,8 +40,9 @@ Two pieces, split by who calls them, like Events:
 
 - **The audit configuration comes from legacy code at the top level.** `AuditConfigSource` reads the plan, the
   project (from the request context when the request resolved access to it, `findAccessedProjectAuditConfig`, else
-  a primary read; never cached, so a retention change applies to the next log) and `auditLogSettingsService`. No
-  domain takes them; only that file changes when retention and settings move to their owners.
+  a primary read; never cached, so a retention change applies to the next log) and the event-class switches from
+  Audit Log Streams' `TAuditRecordingSettingsService`. No domain takes them; only that file changes when the plan and
+  retention move to their owners.
 - **Shapes that aren't one-field-per-property models:** `AuditLogActor` wraps its record, a union with a different
   metadata shape per actor type. `models/event-type.ts`, `event-class.ts` and `catalog/` are the event vocabulary
   (enums, the class tables, payload types), like `models/permissions/` elsewhere. `AuditLogBuffer` is neither a store

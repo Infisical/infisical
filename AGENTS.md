@@ -383,7 +383,7 @@ builds the tools from connections it already loaded and authorized, and passes t
 Requester text and tool results are untrusted: they go through `UntrustedData`, stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
-A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
+A feature that needs one structured answer (the audit log search in `domains/platform/audit-log-streams/ee/services/audit-log-ai-filter/service.ts`) calls
 `aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
 static, since it is cached, and put the request's own details in the prompt through `UntrustedData`.
 

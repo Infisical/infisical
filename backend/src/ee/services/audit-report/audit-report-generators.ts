@@ -1,12 +1,10 @@
 import picomatch from "picomatch";
 import { z } from "zod";
 
+import type { TAuditLogAnalyticsService } from "@app/domains/platform/audit-log-streams/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TClickHouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
-import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
-import { getConfig } from "@app/lib/config/env";
 import { TReminderDALFactory } from "@app/services/reminder/reminder-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { containsSecretReference } from "@app/services/secret-v2-bridge/secret-reference-fns";
@@ -30,8 +28,7 @@ export type TAuditReportGeneratorDALs = {
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
   secretRotationV2DAL: Pick<TSecretRotationV2DALFactory, "findByProjectAndDateRange" | "findByProject">;
   reminderDAL: Pick<TReminderDALFactory, "findByProjectAndDateRange">;
-  auditLogDAL: Pick<TAuditLogDALFactory, "find">;
-  clickhouseAuditLogDAL?: Pick<TClickHouseAuditLogDALFactory, "find">;
+  auditLogAnalyticsService: TAuditLogAnalyticsService;
   secretValidationRuleDAL: Pick<TSecretValidationRuleDALFactory, "find">;
   kmsDataKeyService: TKmsDataKeyService;
 };
@@ -390,21 +387,14 @@ const secretAccessLogReport: TReportDefinition = {
   inputsSchema: SecretAccessLogInputsSchema,
   run: async ({ projectId, orgId, dal }, rawInputs) => {
     const { fromDate, toDate } = SecretAccessLogInputsSchema.parse(rawInputs ?? {});
-    const findArgs = {
+    const logs = await dal.auditLogAnalyticsService.listProjectEvents({
       orgId,
       projectId,
-      eventType: SECRET_ACCESS_EVENT_TYPES,
+      eventTypes: SECRET_ACCESS_EVENT_TYPES,
       startDate: fromDate.toISOString(),
       endDate: toDate.toISOString(),
-      offset: 0,
       limit: MAX_AUDIT_REPORT_ROWS + 1
-    };
-
-    const appCfg = getConfig();
-    const clickhouseAuditLogDAL = appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED ? dal.clickhouseAuditLogDAL : undefined;
-    const logs = clickhouseAuditLogDAL
-      ? await clickhouseAuditLogDAL.find(findArgs)
-      : await dal.auditLogDAL.find(findArgs);
+    });
     const { items, truncated } = applyRowCap(logs);
 
     return {

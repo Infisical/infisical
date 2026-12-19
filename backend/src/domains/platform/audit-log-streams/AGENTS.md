@@ -1,7 +1,23 @@
 # Audit Log Streams domain
 
 Everything organization-facing about audit logs after they are recorded: ingestion from Audit Log Core's buffer into
-Postgres or ClickHouse, and log streams. Enterprise only (`ee/`); `ce/` holds the contracts products implement.
+Postgres or ClickHouse, reads (the audit log pages, insights, audit reports, the MCP server), the event-class settings,
+storage upkeep (the daily prune and the Postgres volume alert), the AI filter, and log streams with their delivery and
+failure alert. It owns `audit_logs`, the ClickHouse table, `audit_log_settings`, `audit_log_streams` and
+`audit_log_stream_outbox`, and the routes over them. Enterprise only (`ee/`); `ce/` holds the contracts
+products and the top level implement or call.
+
+## Reads and settings
+
+- **Read only through `auditLogQueryService` or `auditLogAnalyticsService`.** Both read the one store ingestion writes
+  to, so a reader elsewhere can't go silently empty on a ClickHouse instance. Org-wide counts read ClickHouse whenever
+  it is configured; callers check `supportsOrgWideCounts()` first.
+- A project's logs go through its product's `TProjectAuditLogView` (`productAuditLogViews`, filled by `domains.ts`:
+  PAM's), and every other project type gets `StandardProjectAuditLogView`. The certificate filter is Cert Manager's
+  `TAuditLogFilterResolver`.
+- Recording reads the event-class switches through `TAuditRecordingSettingsService` (`ce/`), which
+  `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with the
+  previous release's pods.
 
 ## Ingestion
 
@@ -39,10 +55,6 @@ Postgres or ClickHouse, and log streams. Enterprise only (`ee/`); `ce/` holds th
   question and the project's environments go into the prompt through `UntrustedData`.
 
 ## Declared exceptions
-
-- **Ingestion writes `audit_logs`; legacy code still reads it** (`audit-log-dal.ts`, `audit-log-clickhouse-dal.ts`:
-  listing, insights) until the query path moves here.
-- **`start()` runs from `routes/index.ts`**, not with the other domain starts in `server/app.ts`.
 
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing
