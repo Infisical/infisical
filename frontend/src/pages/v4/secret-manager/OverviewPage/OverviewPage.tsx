@@ -1722,7 +1722,7 @@ const OverviewPageContent = () => {
           resource.path === path &&
           resource.environment === environment
       );
-      const sources: Record<string, string> = {};
+      const sources: Record<string, string> = Object.create(null);
       imported.groups.forEach((group) => {
         const entry = entries.find((candidate) => importGroupOf(candidate) === group);
         if (entry?.revoked) return;
@@ -1733,7 +1733,9 @@ const OverviewPageContent = () => {
               ? `Imported from ${environmentLabel(entry.source.environment)} ${entry.source.path}`
               : `Imported from ${entry.sourceProjectName ?? "another project"} ${entry.source.environment} ${entry.source.path}`;
         group.secrets.forEach((secret) => {
-          sources[secret.key] ??= label;
+          const known = sources[secret.key];
+          sources[secret.key] =
+            known === undefined || known === label ? label : "Imported from multiple sources";
         });
       });
       return [environment, sources];
