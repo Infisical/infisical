@@ -125,6 +125,8 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
         const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
         const result = results?.get(change.address);
         const applied = result && APPLY_STATUS_DISPLAY[result.status];
+        const attributes = change.attributes.map(attributeLine).join("\n");
+        const reason = change.reason ? `# ${change.reason}\n` : "";
         return (
           <AccordionItem key={change.address} value={change.address}>
             <AccordionTrigger>
@@ -139,16 +141,17 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
               </Inline>
             </AccordionTrigger>
             <AccordionContent>
-              <Stack gap={12}>
-                {change.reason && <Meta>Why: {change.reason}</Meta>}
-                {result?.error && (
-                  <p className={styles.changeError}>{applyErrorLines(result.error)}</p>
-                )}
-                <CodeBlock
-                  label={change.provider}
-                  code={change.attributes.map(attributeLine).join("\n")}
-                />
-              </Stack>
+              {result?.error ? (
+                <CodeBlock label={change.provider} copyValue={`${result.error}\n\n${attributes}`}>
+                  <pre data-slot="code-block-content" className={styles.log}>
+                    <span className={styles.changeError}>{applyErrorLines(result.error)}</span>
+                    {reason && <span className={styles.muted}>{reason}</span>}
+                    {attributes}
+                  </pre>
+                </CodeBlock>
+              ) : (
+                <CodeBlock label={change.provider} code={`${reason}${attributes}`} />
+              )}
             </AccordionContent>
           </AccordionItem>
         );

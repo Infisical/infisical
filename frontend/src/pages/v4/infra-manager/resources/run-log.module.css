@@ -39,12 +39,10 @@
   color: var(--cipher-muted);
 }
 .changeError {
-  margin: 0;
-  font-family: var(--cipher-type-mono-font-family);
-  font-size: var(--cipher-type-mono-font-size);
-  line-height: var(--cipher-type-mono-line-height);
-  font-weight: var(--cipher-type-mono-font-weight);
-  letter-spacing: var(--cipher-type-mono-letter-spacing);
+  display: block;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--cipher-bad) 10%, transparent);
   color: var(--cipher-bad);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
