@@ -8,6 +8,7 @@ import { GatewayTimeoutError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, Redlock, ResourceLockedError } from "@app/lib/red-lock";
 
+// Also what the admin trigger route accepts, so a cron a domain registers under its own constant stays listed here.
 export const CronJobName = {
   HealthAlert: "health-alert",
   IacLeaseExpiry: "iac-lease-expiry",
@@ -15,6 +16,7 @@ export const CronJobName = {
   DailyReminders: "daily-reminders",
   DailyResourceCleanup: "daily-resource-cleanup",
   DailySecretVersionCleanup: "daily-secret-version-cleanup",
+  DailyAuditLogCleanup: "daily-audit-log-cleanup",
   DailyResourceNotification: "daily-resource-notification",
   FrequentResourceCleanup: "frequent-resource-cleanup",
   CertificateCleanup: "certificate-cleanup",
@@ -46,6 +48,8 @@ export const CronJobName = {
   SignerDailyAutoRenewal: "signer-daily-auto-renewal",
   SignerIssuancePolling: "signer-issuance-polling",
   SignerPendingRevocationSync: "signer-pending-revocation-sync",
+  AuditLogStreamOutboxStaleClaimSweeper: "audit-log-stream-outbox-stale-claim-sweeper",
+  AuditLogStreamOutboxCleanup: "audit-log-stream-outbox-cleanup",
   LicenseUsageFlush: "license-usage-flush",
   OrgAccessReconcileSweep: "org-access-reconcile-sweep",
   GroupExitCleanupSweep: "group-exit-cleanup-sweep",
