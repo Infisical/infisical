@@ -50,6 +50,8 @@ export type TIacJobSpec = {
   leaseSeconds: number;
   // How long the job may run from its claim. The executor stops it then even if it cannot reach Infisical.
   maxDurationSeconds: number;
+  // Tells the executor this server shows the engine's colors, so it can leave them in the logs it uploads.
+  supportsColoredLogs: boolean;
 };
 
 export type TIacJobVariable = {
@@ -161,7 +163,8 @@ export class IacExecutorService implements TIacExecutorService {
         customCommand: record.customCommand,
         workingDirectory: record.workingDirectory,
         leaseSeconds: Math.round((job.toJSON().leaseExpiresAt!.getTime() - now.getTime()) / 1000),
-        maxDurationSeconds: job.maxDurationSeconds
+        maxDurationSeconds: job.maxDurationSeconds,
+        supportsColoredLogs: true
       };
       return { token, spec };
     });

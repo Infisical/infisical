@@ -36,6 +36,8 @@ import {
   countRunChanges,
   getInfraPlanOmissionNotice,
   formatInfraRelativeTime,
+  getInfraApplyResults,
+  InfraApplyStatus,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
   INFRA_RUN_TRIGGER_LABELS,
@@ -72,12 +74,25 @@ const attributeLine = ({
   key,
   before,
   after,
-  sensitive
+  sensitive,
+  forcesReplacement
 }: TInfraResourceChange["attributes"][number]) => {
   const show = (value: string | null) => (sensitive ? "(sensitive value)" : (value ?? "null"));
-  if (before === null) return `+ ${key} = ${show(after)}`;
-  if (after === null) return `- ${key} = ${show(before)}`;
-  return `~ ${key} = ${show(before)} -> ${show(after)}`;
+  const note = forcesReplacement ? " # forces replacement" : "";
+  if (before === null) return `+ ${key} = ${show(after)}${note}`;
+  if (after === null) return `- ${key} = ${show(before)}${note}`;
+  return `~ ${key} = ${show(before)} -> ${show(after)}${note}`;
+};
+
+const APPLY_STATUS_DISPLAY: Record<
+  InfraApplyStatus,
+  { label: string; tone: "ok" | "bad" | "outline" | "info"; isRunning?: boolean }
+> = {
+  [InfraApplyStatus.Applied]: { label: "Applied", tone: "ok" },
+  [InfraApplyStatus.Failed]: { label: "Failed", tone: "bad" },
+  [InfraApplyStatus.NotApplied]: { label: "Not applied", tone: "outline" },
+  [InfraApplyStatus.Applying]: { label: "Applying", tone: "info", isRunning: true },
+  [InfraApplyStatus.Waiting]: { label: "Waiting", tone: "outline" }
 };
 
 const PlanChangeList = ({ run }: { run: TInfraRun }) => {
@@ -94,23 +109,41 @@ const PlanChangeList = ({ run }: { run: TInfraRun }) => {
         }
       />
     );
+  const results = getInfraApplyResults(run);
   return (
     <Accordion type="multiple" defaultValue={run.resourceChanges.map((change) => change.address)}>
       {run.resourceChanges.map((change) => {
         const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
+        const result = results?.get(change.address);
+        const applied = result && APPLY_STATUS_DISPLAY[result.status];
         return (
           <AccordionItem key={change.address} value={change.address}>
             <AccordionTrigger>
               <Inline gap={8}>
                 <Badge tone={BADGE_TONE[display.tone]}>{display.label}</Badge>
                 <Meta mono>{change.address}</Meta>
+                {applied && (
+                  <Badge tone={applied.tone} dot={applied.isRunning}>
+                    {applied.label}
+                  </Badge>
+                )}
               </Inline>
             </AccordionTrigger>
             <AccordionContent>
-              <CodeBlock
-                label={change.provider}
-                code={change.attributes.map(attributeLine).join("\n")}
-              />
+              <Stack gap={12}>
+                {change.reason && <Meta>Why: {change.reason}</Meta>}
+                {result?.error && (
+                  <Alert tone="bad" title="This change failed to apply">
+                    <Meta mono className="whitespace-pre-wrap">
+                      {result.error}
+                    </Meta>
+                  </Alert>
+                )}
+                <CodeBlock
+                  label={change.provider}
+                  code={change.attributes.map(attributeLine).join("\n")}
+                />
+              </Stack>
             </AccordionContent>
           </AccordionItem>
         );

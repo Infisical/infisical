@@ -35,6 +35,8 @@ export type TInfraAttributeChange = {
   before: string | null;
   after: string | null;
   sensitive?: boolean;
+  // Changing this attribute is what makes the engine replace the resource.
+  forcesReplacement?: boolean;
 };
 
 export type TInfraResourceChange = {
@@ -42,6 +44,8 @@ export type TInfraResourceChange = {
   type: string;
   provider: string;
   action: InfraChangeAction;
+  // Why the engine chose the action, when it gives a reason: a plain create or update has none.
+  reason?: string;
   attributes: TInfraAttributeChange[];
 };
 

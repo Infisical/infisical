@@ -13,6 +13,10 @@ export type TIacReviewableResourceChange = {
   type: string;
   provider_name?: string;
   importing: boolean;
+  // Why the engine chose the action, e.g. "delete_because_no_resource_config". Absent for a plain create or update.
+  action_reason?: string;
+  // The attribute paths that force a replacement.
+  replace_paths?: (string | number)[][];
   // Set when the change is listed without its values because the plan's values passed the review's size.
   values_omitted?: true;
   change: {

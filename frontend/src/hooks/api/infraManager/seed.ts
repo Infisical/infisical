@@ -199,15 +199,26 @@ export const SAMPLE_CHANGE_SETS: TInfraResourceChange[][] = [
     ])
   ],
   [
-    change("aws_db_instance.primary", InfraChangeAction.Replace, [
-      { key: "instance_class", before: "db.r6g.large", after: "db.r6g.xlarge" },
-      { key: "storage_encrypted", before: "false", after: "true" },
-      { key: "password", before: "(sensitive value)", after: "(sensitive value)", sensitive: true }
-    ]),
-    change("aws_s3_bucket.legacy_uploads", InfraChangeAction.Delete, [
-      { key: "bucket", before: "acme-legacy-uploads", after: null },
-      { key: "acl", before: "private", after: null }
-    ])
+    {
+      ...change("aws_db_instance.primary", InfraChangeAction.Replace, [
+        { key: "instance_class", before: "db.r6g.large", after: "db.r6g.xlarge" },
+        { key: "storage_encrypted", before: "false", after: "true", forcesReplacement: true },
+        {
+          key: "password",
+          before: "(sensitive value)",
+          after: "(sensitive value)",
+          sensitive: true
+        }
+      ]),
+      reason: "storage_encrypted cannot be updated in place"
+    },
+    {
+      ...change("aws_s3_bucket.legacy_uploads", InfraChangeAction.Delete, [
+        { key: "bucket", before: "acme-legacy-uploads", after: null },
+        { key: "acl", before: "private", after: null }
+      ]),
+      reason: "Removed from the configuration"
+    }
   ]
 ];
 
@@ -282,21 +293,45 @@ export const buildPlanLog = (
   ].join("\n");
 };
 
+const ESC = String.fromCharCode(27);
+const bold = (text: string) => `${ESC}[0m${ESC}[1m${text}${ESC}[0m`;
+const red = (text: string) => `${ESC}[31m${text}${ESC}[0m`;
+
 export const buildApplyLog = (changes: TInfraResourceChange[]) => {
   const { add, change: changed, destroy } = countChanges(changes);
   return [
     ...changes.flatMap((c) => {
-      const verb =
-        // eslint-disable-next-line no-nested-ternary
-        c.action === InfraChangeAction.Create
-          ? ["Creating...", "Creation complete after 12s"]
-          : c.action === InfraChangeAction.Delete
-            ? ["Destroying...", "Destruction complete after 4s"]
-            : ["Modifying...", "Modifications complete after 8s"];
-      return [`${c.address}: ${verb[0]}`, `${c.address}: ${verb[1]}`];
+      const destroyed = ["Destroying...", "Destruction complete after 4s"];
+      const created = ["Creating...", "Creation complete after 12s"];
+      const steps = {
+        [InfraChangeAction.Create]: created,
+        [InfraChangeAction.Delete]: destroyed,
+        [InfraChangeAction.Replace]: [...destroyed, ...created],
+        [InfraChangeAction.Update]: ["Modifying...", "Modifications complete after 8s"]
+      }[c.action];
+      return steps.map((step) => bold(`${c.address}: ${step}`));
     }),
     "",
-    `Apply complete! Resources: ${add} added, ${changed} changed, ${destroy} destroyed.`
+    `${ESC}[1m${ESC}[32mApply complete! Resources: ${add} added, ${changed} changed, ${destroy} destroyed.${ESC}[0m`
+  ].join("\n");
+};
+
+// The last change fails the way the engine reports it; the ones before it finish.
+const buildFailedApplyLog = (changes: TInfraResourceChange[], errorMessage: string) => {
+  const failed = changes[changes.length - 1];
+  const [title, ...detail] = errorMessage.replace(/^Error: /, "").split(": ");
+  return [
+    buildApplyLog(changes.slice(0, -1)).split("\n").slice(0, -2).join("\n"),
+    bold(
+      `${failed.address}: ${failed.action === InfraChangeAction.Create ? "Creating" : "Destroying"}...`
+    ),
+    red("╷"),
+    `${red("│")} ${ESC}[1m${ESC}[31mError: ${ESC}[0m${bold(title)}`,
+    `${red("│")} `,
+    `${red("│")}   with ${failed.address},`,
+    `${red("│")} `,
+    `${red("│")} ${detail.join(": ")}`,
+    red("╵")
   ].join("\n");
 };
 
@@ -477,7 +512,7 @@ export const seedInfraProject = (projectId: string, isBlank = false): TInfraStac
         seed.status === InfraRunStatus.Applied
           ? buildApplyLog(changes)
           : seed.errorMessage
-            ? `${changes[0]?.address}: Modifying...\n\n${seed.errorMessage}`
+            ? buildFailedApplyLog(changes, seed.errorMessage)
             : undefined,
       errorMessage: seed.errorMessage
     };
