@@ -142,28 +142,26 @@ const TemplateV2RoleEditor = ({
           description: "Save the template to keep the changes."
         });
       }}
-      update={async ({ name, slug }) => {
+      checkUpdate={({ name, slug }) => {
         const problem = templateV2RoleProblem(
           ProjectType.SecretManager,
           draft,
           { key: role.key, name, slug },
           templateV2ToDraft(template)
         );
-        if (problem) {
-          failed(problem.message);
-          return false;
-        }
+        return problem ? { [problem.field]: problem.message } : {};
+      }}
+      checkDuplicate={({ name, slug }) => {
+        const problem = templateV2RoleProblem(ProjectType.SecretManager, draft, { name, slug });
+        return problem ? { [problem.field]: problem.message } : {};
+      }}
+      update={async ({ name, slug }) => {
         setRoles(
           draft.roles.items.map((item) => (item.key === role.key ? { ...item, name, slug } : item))
         );
         return true;
       }}
       duplicate={async ({ name, slug }) => {
-        const problem = templateV2RoleProblem(ProjectType.SecretManager, draft, { name, slug });
-        if (problem) {
-          failed(problem.message);
-          return false;
-        }
         const key = newDraftKey();
         setRoles([...draft.roles.items, { key, name, slug, permissions: role.permissions }]);
         go(roleLink(links.template, key));

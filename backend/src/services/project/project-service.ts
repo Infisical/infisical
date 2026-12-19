@@ -454,8 +454,18 @@ export const projectServiceFactory = ({
       const templateV2Members: { templateItemId: string; userId?: string; groupId?: string; identityId?: string }[] =
         [];
       if (templateV2) {
-        const templateHasAdmin = templateV2.users.some((user) => user.roles.includes(ProjectMembershipRole.Admin));
-        templateV2.users.forEach((user) => {
+        // Rechecked under the org-access locks: a member removed after the template was read must not get project
+        // roles back.
+        const reachable = await membershipService.within(sealKnexTransaction(tx)).lockAndFindActorsWithOrgAccess({
+          orgId: organization.id,
+          rootOrgId: actor.org.rootOrgId,
+          userIds: templateV2.users.map((user) => user.userId),
+          identityIds: templateV2.identities.map((identity) => identity.identityId)
+        });
+        const users = templateV2.users.filter((user) => reachable.userIds.has(user.userId));
+        const identities = templateV2.identities.filter((identity) => reachable.identityIds.has(identity.identityId));
+        const templateHasAdmin = users.some((user) => user.roles.includes(ProjectMembershipRole.Admin));
+        users.forEach((user) => {
           if (user.userId === actor.principal.id) {
             if (!templateHasAdmin) return;
             creatorAddedViaTemplate = true;
@@ -467,7 +477,7 @@ export const projectServiceFactory = ({
           templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles });
           templateV2Members.push({ templateItemId: group.id, groupId: group.groupId });
         });
-        templateV2.identities.forEach((identity) => {
+        identities.forEach((identity) => {
           templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles });
           templateV2Members.push({ templateItemId: identity.id, identityId: identity.identityId });
         });

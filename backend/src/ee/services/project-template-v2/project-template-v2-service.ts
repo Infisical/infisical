@@ -4,6 +4,7 @@ import isEqual from "lodash.isequal";
 import { v5 as uuidv5 } from "uuid";
 
 import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -14,7 +15,6 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { getPredefinedProjectRoles } from "@app/domains/platform/project-management/ce/module";
-import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";

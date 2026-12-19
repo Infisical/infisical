@@ -80,8 +80,8 @@ export const TemplateManagedBanner = ({
             </Link>
           ) : (
             link.templateName
-          )}{" "}
-          · Applied {timeAgo(new Date(link.appliedAt), new Date())}
+          )}
+          , applied {timeAgo(new Date(link.appliedAt), new Date())}
         </>
       }
     >

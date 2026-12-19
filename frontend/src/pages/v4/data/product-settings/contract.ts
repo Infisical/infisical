@@ -75,6 +75,9 @@ export type ProductSettingsAdapter = {
   >;
   useOrgUsers: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
   useOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
+  // Users who reach the org directly or through a group, which v2 templates accept.
+  useOrgUserAccess: (orgId: string) => V4QueryResult<TemplateOrgUser[]>;
+  useAllOrgGroups: (orgId: string) => V4QueryResult<TemplateOrgGroup[]>;
   useSearchOrgIdentities: (
     dto: TSearchIdentitiesDTO
   ) => V4QueryResult<{ identities: TemplateOrgIdentity[] }>;

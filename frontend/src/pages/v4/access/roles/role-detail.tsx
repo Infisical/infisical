@@ -66,7 +66,12 @@ import {
   validatePermissions
 } from "./permissions-model";
 import { PolicyTemplateSheet } from "./policy-template-sheet";
-import { OrgRoleDialog, ProjectRoleSheet, type RoleDraft } from "./role-dialogs";
+import {
+  OrgRoleDialog,
+  ProjectRoleSheet,
+  type RoleDraft,
+  type RoleDraftCheck
+} from "./role-dialogs";
 import { RuleTable } from "./rule-table";
 import { VaultImportSheet } from "./vault-import-sheet";
 
@@ -346,6 +351,9 @@ export type RoleEditorProps = {
   savePermissions: (permissions: RolePermissions) => Promise<void>;
   update: (draft: RoleDraft) => Promise<boolean>;
   duplicate: (draft: RoleDraft) => Promise<boolean>;
+  // Extra rules for the edit and duplicate forms, shown on the field they name.
+  checkUpdate?: RoleDraftCheck;
+  checkDuplicate?: RoleDraftCheck;
   remove: () => Promise<void>;
 };
 
@@ -369,6 +377,8 @@ export const RoleEditor = ({
   savePermissions,
   update,
   duplicate,
+  checkUpdate,
+  checkDuplicate,
   remove
 }: RoleEditorProps) => {
   const go = useGo();
@@ -460,6 +470,7 @@ export const RoleEditor = ({
           withDescription={describable}
           taken={taken}
           onOpenChange={closeOverlay}
+          check={overlay === "edit" ? checkUpdate : checkDuplicate}
           onSubmit={submitWith(overlay === "edit" ? update : duplicate)}
         />
       )}

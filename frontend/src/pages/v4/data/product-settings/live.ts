@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import { useListAppConnections } from "@app/hooks/api/appConnections/queries";
 import {
   useGetHoneyTokenConfig,
@@ -5,7 +7,10 @@ import {
   useUpsertHoneyTokenConfig
 } from "@app/hooks/api/honeyToken";
 import { useSearchOrgIdentityMemberships } from "@app/hooks/api/identities/queries";
-import { useGetOrganizationGroups } from "@app/hooks/api/organization/queries";
+import {
+  useGetAllOrganizationGroups,
+  useGetOrganizationGroups
+} from "@app/hooks/api/organization/queries";
 import {
   useDeleteProjectTemplate,
   useListProjectTemplates,
@@ -20,7 +25,7 @@ import {
   useUpdateProjectTemplateV2
 } from "@app/hooks/api/projectTemplatesV2";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
-import { useGetOrgUsers } from "@app/hooks/api/users/queries";
+import { useGetOrgUserAccess, useGetOrgUsers } from "@app/hooks/api/users/queries";
 
 import type { ProductSettingsAdapter } from "./contract";
 
@@ -41,5 +46,23 @@ export const productSettingsLive: ProductSettingsAdapter = {
   useAppConnections: () => useListAppConnections(),
   useOrgUsers: (orgId) => useGetOrgUsers(orgId),
   useOrgGroups: useGetOrganizationGroups,
+  useOrgUserAccess: (orgId) => {
+    const { data, isPending, error } = useGetOrgUserAccess(orgId);
+    const users = useMemo(
+      () =>
+        data?.map(({ user, membership }) => ({
+          id: membership?.id ?? user.id,
+          user: {
+            username: user.username,
+            email: user.email,
+            firstName: user.firstName,
+            lastName: user.lastName
+          }
+        })),
+      [data]
+    );
+    return { data: users, isPending, error };
+  },
+  useAllOrgGroups: useGetAllOrganizationGroups,
   useSearchOrgIdentities: useSearchOrgIdentityMemberships
 };

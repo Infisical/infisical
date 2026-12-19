@@ -602,9 +602,9 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     return ok({ projectTemplates: rows, totalCount: rows.length });
   },
   useProjectTemplateLink: (projectId) => {
-    const template = templatesV2.use().find((item) => item.id === DEMO_LINKED_TEMPLATE_ID);
-    if (projectId !== DEMO_LINKED_PROJECT_ID || !template) return ok(null);
-    return ok({ ...demoProjectLink, templateName: template.name });
+    const linked = templatesV2.use().find((item) => item.id === DEMO_LINKED_TEMPLATE_ID);
+    if (projectId !== DEMO_LINKED_PROJECT_ID || !linked) return ok(null);
+    return ok({ ...demoProjectLink, templateName: linked.name });
   },
   useProjectTemplateV2: (templateId) => {
     const found = templatesV2.use().find((item) => item.id === templateId);
@@ -710,6 +710,8 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useAppConnections: () => ok(awsConnections),
   useOrgUsers: () => ok(orgUsers),
   useOrgGroups: () => ok(orgGroups),
+  useOrgUserAccess: () => ok(orgUsers),
+  useAllOrgGroups: () => ok(orgGroups),
   useSearchOrgIdentities: ({ search }) => {
     const needle = (search?.name as { $contains?: string } | undefined)?.$contains?.toLowerCase();
     return ok({

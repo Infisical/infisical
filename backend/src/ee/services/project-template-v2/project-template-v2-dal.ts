@@ -12,6 +12,22 @@ export type TProjectTemplateV2DALFactory = ReturnType<typeof projectTemplateV2DA
 
 export const PROJECT_TEMPLATE_V2_VERSION = 2;
 
+type TTemplateListRow = Pick<
+  TProjectTemplatesV2,
+  | "id"
+  | "orgId"
+  | "name"
+  | "description"
+  | "revision"
+  | "lastAppliedRevision"
+  | "lastAppliedAt"
+  | "createdAt"
+  | "updatedAt"
+> & {
+  version: number;
+  linkedProjectCount: string | number;
+};
+
 export const projectTemplateV2DALFactory = (db: TDbClient) => {
   const projectTemplateV2Orm = ormify(db, TableName.ProjectTemplateV2);
 
@@ -80,38 +96,23 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
       const allTemplates = () => conn.unionAll([v2Templates.clone(), v1Templates.clone()]).as("templates");
 
       // A page the built-in default fills entirely still needs the count.
-      const [rows, countResult] = await Promise.all([
+      const rows =
         limit <= 0
           ? []
-          : conn
+          : ((await conn
               .select("*")
               .from(allTemplates())
               // v2 first: v1 templates are legacy.
               .orderBy("version", "desc")
               .orderBy("name", "asc")
               .offset(offset)
-              .limit(limit),
-        conn.count("*", { as: "count" }).from(allTemplates()).first()
-      ]);
+              .limit(limit)) as TTemplateListRow[]);
+      const countResult = (await conn.count("*", { as: "count" }).from(allTemplates()).first()) as
+        | { count?: string | number }
+        | undefined;
 
       return {
-        templates: (
-          rows as unknown as (Pick<
-            TProjectTemplatesV2,
-            | "id"
-            | "orgId"
-            | "name"
-            | "description"
-            | "revision"
-            | "lastAppliedRevision"
-            | "lastAppliedAt"
-            | "createdAt"
-            | "updatedAt"
-          > & {
-            version: number;
-            linkedProjectCount: string | number;
-          })[]
-        ).map((row) => ({
+        templates: rows.map((row) => ({
           ...row,
           version: Number(row.version),
           revision: Number(row.revision),
@@ -164,18 +165,18 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     return updated.length ? updated[0] : undefined;
   };
 
-  // Across a root org and all its sub-orgs.
+  // Across a root org and all its sub-orgs. Legacy Secrets Management templates count too, since both share one plan limit.
   const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
     try {
       const conn = tx || db.replicaNode();
-      const doc = await conn(TableName.ProjectTemplateV2)
-        .whereIn(
-          "orgId",
-          conn(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+      const orgIds = conn(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id");
+      const v2 = await conn(TableName.ProjectTemplateV2).whereIn("orgId", orgIds).count({ count: "id" }).first();
+      const legacy = await conn(TableName.ProjectTemplates)
+        .where({ type: ProjectType.SecretManager })
+        .whereIn("orgId", orgIds)
         .count({ count: "id" })
         .first();
-      return Number(doc?.count ?? 0);
+      return Number(v2?.count ?? 0) + Number(legacy?.count ?? 0);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count project templates v2 in organization tree" });
     }

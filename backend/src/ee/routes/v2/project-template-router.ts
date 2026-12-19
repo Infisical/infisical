@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ProjectTemplatesV2Schema } from "@app/db/schemas";
-import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {

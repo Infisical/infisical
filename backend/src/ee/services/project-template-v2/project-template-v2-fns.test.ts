@@ -119,6 +119,39 @@ describe("resolveProjectTemplateV2", () => {
     ]);
   });
 
+  test("drops a saved machine identity that has left the organization", () => {
+    const IDENTITY_ITEM_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a04";
+    const saved: TProjectTemplateV2Definition = {
+      ...previous,
+      identities: {
+        strict: false,
+        items: [{ id: IDENTITY_ITEM_ID, identityId: "identity-gone", identityName: null, roles: ["viewer"] }]
+      }
+    };
+
+    const { problems, definition } = resolve(
+      template({
+        identities: {
+          strict: false,
+          items: [{ id: IDENTITY_ITEM_ID, identityId: "identity-gone", roles: ["viewer"] }]
+        }
+      }),
+      { previous: saved }
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.identities.items).toEqual([]);
+  });
+
+  test("refuses a machine identity the organization doesn't have and the template didn't hold", () => {
+    const { problems } = resolve(
+      template({ identities: { strict: false, items: [{ identityId: "identity-unknown", roles: ["viewer"] }] } }),
+      { previous }
+    );
+
+    expect(problems).toEqual(['Machine identity "identity-unknown" does not exist in this organization.']);
+  });
+
   test("lets members hold built-in roles and the template's own roles", () => {
     const { problems, definition } = resolve(
       template({

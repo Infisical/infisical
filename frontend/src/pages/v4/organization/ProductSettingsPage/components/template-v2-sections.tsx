@@ -27,7 +27,6 @@ import type { ProjectType } from "@app/hooks/api/projects/types";
 import { slugSchema } from "@app/lib/schemas";
 
 import { useOrgId } from "../../../access/permissions";
-import { failed } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useGo } from "../../../links";
@@ -424,14 +423,14 @@ const MembersTable = ({
           size="sm"
           placeholder="Select roles..."
           disabled={!canEdit || row.missing}
-          options={withOrphans(roleOptions, row.roles)}
+          options={withOrphans(roleOptions, row.roles).map((option) =>
+            row.roles.length === 1 && option.value === row.roles[0]
+              ? { ...option, disabledReason: `Each ${noun.toLowerCase()} needs at least one role` }
+              : option
+          )}
           value={row.roles}
           onChange={(roles) => {
-            if (!roles.length) {
-              failed(`Each ${noun.toLowerCase()} needs at least one role`);
-              return;
-            }
-            onRolesChange(row.key, roles);
+            if (roles.length) onRolesChange(row.key, roles);
           }}
         />
       )
@@ -472,16 +471,16 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
   const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
-  const { data: orgUsers = [] } = useV4Adapter("productSettings").useOrgUsers(orgId);
+  const { data: orgUsers = [] } = useV4Adapter("productSettings").useOrgUserAccess(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
   const { items } = draft.users;
-  const added = new Set(items.map((user) => user.username.toLowerCase()));
-  const byUsername = new Map(orgUsers.map(({ user }) => [user.username.toLowerCase(), user]));
+  const added = new Set(items.map((user) => user.username));
+  const byUsername = new Map(orgUsers.map(({ user }) => [user.username, user]));
   const available = orgUsers
-    .filter(({ user }) => user.username && !added.has(user.username.toLowerCase()))
+    .filter(({ user }) => user.username && !added.has(user.username))
     .map(({ user }) => ({
       value: user.username,
       label:
@@ -522,7 +521,7 @@ export const TemplateV2UsersCard = (props: SectionProps) => {
           missingLabel="Left the organization"
           emptyTitle="No users. Users you add here join every linked project."
           rows={items.map((user) => {
-            const known = byUsername.get(user.username.toLowerCase());
+            const known = byUsername.get(user.username);
             const fullName =
               known?.firstName && known.lastName
                 ? `${known.firstName} ${known.lastName}`
@@ -604,7 +603,7 @@ export const TemplateV2GroupsCard = (props: SectionProps) => {
   const { draft, projectType, canEdit, readOnlyReason, onUpgrade, onChange } = props;
   const blocked = readOnlyReason ?? RESTRICTED;
   const orgId = useOrgId();
-  const { data: orgGroups = [] } = useV4Adapter("productSettings").useOrgGroups(orgId);
+  const { data: orgGroups = [] } = useV4Adapter("productSettings").useAllOrgGroups(orgId);
   const roleOptions = useRoleOptions(projectType, draft);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);

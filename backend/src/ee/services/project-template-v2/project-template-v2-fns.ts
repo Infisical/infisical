@@ -394,7 +394,19 @@ export const resolveProjectTemplateV2 = ({
   orgIdentityIds,
   generateId = randomUUID
 }: TResolveProjectTemplateV2Args): { problems: string[]; definition: TProjectTemplateV2Definition } => {
-  const { environments, accessControl } = template;
+  const { environments } = template;
+  // A saved machine identity that has since left the org reads back with its id and no name. Sending it back drops it,
+  // as a user or group that left is dropped; an unknown id the template didn't already hold is still refused.
+  const savedIdentityIds = new Set(previous?.identities.items.flatMap((identity) => identity.identityId ?? []));
+  const accessControl: TTemplateAccessControl = {
+    ...template.accessControl,
+    identities: {
+      ...template.accessControl.identities,
+      items: template.accessControl.identities.items.filter(
+        ({ identityId }) => !identityId || orgIdentityIds.has(identityId) || !savedIdentityIds.has(identityId)
+      )
+    }
+  };
   const context: TSectionContext = {
     previous,
     generateId,
@@ -416,7 +428,7 @@ export const resolveProjectTemplateV2 = ({
   };
 
   const problems = [
-    ...checkStrictSections(template),
+    ...checkStrictSections({ environments, accessControl }),
     ...[environmentsResult, rolesResult, usersResult, groupsResult, identitiesResult].flatMap(
       (result) => result.problems
     ),
