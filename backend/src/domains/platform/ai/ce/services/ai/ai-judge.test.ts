@@ -1,12 +1,12 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   TAnthropicContentBlock,
   TAnthropicMessageRequest,
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
-import { BadRequestError } from "@app/lib/errors";
 
-import { AI_JUDGE_DECISION_TOOL, AI_JUDGE_LIMITS, runAiJudge } from "./ai-judge-fns";
-import { TAiRequestContext, TAiTool } from "./ai-types";
+import { AI_JUDGE_DECISION_TOOL, AI_JUDGE_LIMITS, failedAiJudgeResult, runAiJudge } from "./ai-judge";
+import type { TAiRequestContext, TAiTool } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -157,7 +157,7 @@ describe("runAiJudge", () => {
         {
           ...tools[0],
           run: async () => {
-            throw new BadRequestError({ message: "INC-9 doesn't exist" });
+            throw new RuleViolationError({ message: "INC-9 doesn't exist" });
           }
         }
       ]
@@ -228,5 +228,34 @@ describe("runAiJudge", () => {
     const result = await run(sendMessage);
 
     expect(result).toMatchObject({ approve: false, error: "The AI gave more than one decision" });
+  });
+});
+
+describe("failedAiJudgeResult", () => {
+  test("should not approve and carry the error as the reason, with no model or tool calls by default", () => {
+    // Action
+    const result = failedAiJudgeResult("The organization has no AI model set up");
+
+    // Assert
+    expect(result).toEqual({
+      approve: false,
+      reason: "The organization has no AI model set up",
+      model: "",
+      toolCalls: [],
+      error: "The organization has no AI model set up"
+    });
+  });
+
+  test("should keep the model and the tool calls made before the failure", () => {
+    // Setup
+    const toolCalls = [
+      { tool: "jira_get_ticket", connectionId: "c1", connectionName: "jira", input: {}, summary: null, error: null }
+    ];
+
+    // Action
+    const result = failedAiJudgeResult("The AI didn't reach a decision", { model: "m", toolCalls });
+
+    // Assert
+    expect(result).toMatchObject({ approve: false, model: "m", toolCalls });
   });
 });

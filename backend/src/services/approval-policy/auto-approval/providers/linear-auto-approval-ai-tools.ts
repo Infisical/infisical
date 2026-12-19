@@ -1,11 +1,16 @@
 import { z } from "zod";
 
-import { AI_JUDGE_LIMITS, toUntrustedJson } from "@app/services/ai/ai-judge-fns";
-import { defineAiTool } from "@app/services/ai/ai-types";
+import { UntrustedData } from "@app/domains/platform/ai/ce/module";
+import {
+  LINEAR_ISSUE_IDENTIFIER_REGEX,
+  LinearClient,
+  TLinearConnection,
+  TLinearIssue,
+  TLinearUser,
+  toLinearToolError
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { TLinearConnection, TLinearIssue, TLinearUser } from "../../models/providers/linear/linear-connection-types";
-import { LINEAR_ISSUE_IDENTIFIER_REGEX, LinearClient } from "./client";
-import { toLinearToolError } from "./errors";
+import { defineAiTool } from "../auto-approval-ai-tool-types";
 
 const MAX_DESCRIPTION_LENGTH = 1500;
 const MAX_COMMENT_LENGTH = 500;
@@ -60,7 +65,7 @@ const toIssueFields = (issue: TLinearIssue) => ({
 });
 
 // The AI judge cuts the end of a result longer than its limit, after escaping, so the result is sized the same way
-const fitsJudgeLimit = (value: unknown) => toUntrustedJson(value).length <= AI_JUDGE_LIMITS.maxToolResultLength;
+const fitsJudgeLimit = (value: unknown) => UntrustedData.of(value).fitsToolResult();
 
 const toIssue = (issue: TLinearIssue) => {
   const { comments, description, ...fields } = toIssueFields(issue);
@@ -77,8 +82,8 @@ const toIssue = (issue: TLinearIssue) => {
   };
 
   // Comments carry the sign-off evidence, so the description gives up space first
-  shortenDescription(
-    () => toUntrustedJson({ ...build(), comments: [] }).length <= AI_JUDGE_LIMITS.maxToolResultLength / 2
+  shortenDescription(() =>
+    UntrustedData.of({ ...build(), comments: [] }).fitsToolResult(UntrustedData.MAX_TOOL_RESULT_LENGTH / 2)
   );
   while (kept.length > 1 && !fitsJudgeLimit(build())) {
     kept = kept.slice(1);

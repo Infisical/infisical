@@ -30,6 +30,13 @@ export type TOrgMfaSettings = {
   ssoMfaTrust: string;
 };
 
+// The org's own AI model: an Anthropic App Connection and a model ID, both null when AI is off. Read and written only
+// for the AI domain, which decides whether the connection is usable.
+export type TOrgAiSettings = {
+  connectionId: string | null;
+  model: string | null;
+};
+
 // The settings on the org's own row that decide what its members' sessions may do: MFA, session lifetime and MCP
 // access. rootOrgId is null for a root org; userTokenExpiration is null when the org has no setting of its own.
 export type TOrganizationSettings = {
@@ -113,6 +120,10 @@ export type TOrganizationStore = {
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
+  // The org's own AI settings, not its root's. Null when the org doesn't exist.
+  findAiSettings(orgId: string, options?: TReadOptions): Promise<TOrgAiSettings | null>;
+  // Only the two AI columns. False when the org doesn't exist.
+  saveAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean>;
   // Root org or sub-org.
   insert(organization: Organization): Promise<Organization>;
   // Name and slug in one statement. Null when the sub-org doesn't exist.

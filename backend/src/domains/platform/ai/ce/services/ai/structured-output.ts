@@ -8,6 +8,8 @@ import {
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 
+import type { TAiStructuredOutputTool } from "./service";
+
 export const AI_STRUCTURED_OUTPUT_LIMITS = {
   maxRounds: 3,
   // Leaves room for thinking, which some models do before the tool call
@@ -21,12 +23,6 @@ export const toAiToolInputSchema = (schema: z.AnyZodObject) => {
   >;
   delete jsonSchema.$schema;
   return jsonSchema;
-};
-
-export type TAiStructuredOutputTool<T extends z.AnyZodObject> = {
-  name: string;
-  description: string;
-  schema: T;
 };
 
 export type TAiStructuredOutputResult<T> = { data: T; error: null } | { data: null; error: string };

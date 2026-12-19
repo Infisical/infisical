@@ -1,11 +1,13 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ORG_AI_CONFIG } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+
+import { TOrgAiConfigRouterDeps } from "./types";
 
 const AiConfigResponseSchema = z
   .object({
@@ -24,7 +26,11 @@ const AiModelSchema = z
   .max(128)
   .refine((model) => AI_MODEL_REGEX.test(model), "Model IDs can only contain letters, numbers and . _ : @ -");
 
-export const registerOrgAiConfigRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/organization.
+export const registerOrgAiConfigRouter = async (
+  server: FastifyZodProvider,
+  { orgAiConfigService, auditLogRecorderService }: TOrgAiConfigRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/ai-config",
@@ -39,7 +45,7 @@ export const registerOrgAiConfigRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const aiConfig = await server.services.ai.getOrgAiConfig(req.actor);
+      const aiConfig = await orgAiConfigService.getOrgAiConfig(req.actor);
       return { aiConfig };
     }
   });
@@ -67,11 +73,9 @@ export const registerOrgAiConfigRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const aiConfig = await server.services.ai.updateOrgAiConfig(req.body, req.actor);
+      const aiConfig = await orgAiConfigService.updateOrgAiConfig(req.body, req.actor);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_ORG_AI_CONFIG,
           metadata: {

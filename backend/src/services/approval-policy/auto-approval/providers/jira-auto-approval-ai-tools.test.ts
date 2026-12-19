@@ -1,13 +1,15 @@
 import { AxiosError, AxiosResponse } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import {
+  AppConnectionProvider,
+  JiraClient,
+  TAppConnection,
+  TJiraConnection
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { AppConnectionProvider } from "../../models/app-connection-enums";
-import { TAppConnection } from "../../models/app-connection-types";
-import { TJiraConnection } from "../../models/providers/jira/jira-connection-types";
-import { buildAppConnectionAiTools } from "../app-connection-ai-tools";
-import { getJiraDescriptionText, JIRA_AI_TOOLS } from "./ai-tools";
-import { JiraClient } from "./client";
+import { buildAppConnectionAiTools } from "../auto-approval-ai-tools";
+import { getJiraDescriptionText, JIRA_AI_TOOLS } from "./jira-auto-approval-ai-tools";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 const getIssue = vi.spyOn(JiraClient.prototype, "getIssue");
