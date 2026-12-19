@@ -1,7 +1,7 @@
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
-import { DataTable } from "@infisical/cipher/ui/data-table";
+import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import {
   Dialog,
   DialogContent,
@@ -15,16 +15,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Media, Tile } from "@infisical/cipher/ui/item";
-import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import {
   Sheet,
+  SheetAside,
   SheetBody,
   SheetContent,
   SheetDescription,
@@ -34,24 +33,26 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Heading, Meta, Text } from "@infisical/cipher/ui/text";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
-import type { TAgentVaultProjectService, TAgentVaultSkill } from "@app/hooks/api/agentVault/types";
 import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import type { TAgentVaultProjectService, TAgentVaultSkill } from "@app/hooks/api/agentVault/types";
 
-import { saved, toast } from "../../access/toast";
-import { useV4Adapter } from "../../data/adapters";
-import { ProviderIcon } from "../../components/provider-icon";
-import { v4Path } from "../../links";
 import { useProjectPermission } from "../../access/permissions";
+import { saved, toast } from "../../access/toast";
+import { ProviderIcon } from "../../components/provider-icon";
+import { useV4Adapter } from "../../data/adapters";
+import { v4Path } from "../../links";
 import { ServicesField, SkillsField } from "../AgentVaultSessionsPage/create-session-sheet";
+import { AgentActivity } from "./agent-activity";
 import { AgentSetup } from "./agent-setup";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
-import { serviceMedia } from "./shared";
 import { connectionsText, IdentityLink, useConnectionCounts } from "./cross-links";
+import { serviceMedia } from "./shared";
 
 // Prototype only: access tokens live in memory until the backend has them.
 export const PROTOTYPE_ME = "Sarah Lin";
@@ -71,32 +72,51 @@ export type TAccessToken = {
   createdAt: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
-  // Each run of the agent, named when it was started with --session.
-  sessions: {
-    id: string;
-    name: string | null;
-    startedAt: string;
-    duration: string;
-    requests: number;
-  }[];
+  // Set once the token is revoked. It stays listed, read-only, for as long as its logs are kept.
+  revokedAt?: string;
+  runs: TRun[];
+};
+
+// One launch of the agent. The caller groups runs with `--path a/b/c` (up to 3 segments); without one, a run stands
+// on its own.
+export type TRun = {
+  id: string;
+  path: string[];
+  startedAt: string;
+  endedAt: string | null;
+  requests: number;
+};
+
+export type TAgentStatus = "active" | "revoked" | "expired";
+
+export const tokenStatus = (token: TAccessToken): TAgentStatus => {
+  if (token.revokedAt) return "revoked";
+  if (token.expiresAt && Date.parse(token.expiresAt) < Date.now()) return "expired";
+  return "active";
+};
+
+export const AGENT_STATUS_LABEL: Record<TAgentStatus, string> = {
+  active: "Active",
+  revoked: "Revoked",
+  expired: "Expired"
 };
 
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-// Prototype: each run's session ID is one of the demo project's sessions, so "open log" lands on a real one.
 const run = (
   index: number,
-  name: string | null,
+  path: string,
   startedMinutesAgo: number,
-  duration: string,
+  // Null while the run is still going.
+  minutes: number | null,
   requests: number
-) => ({
+): TRun => ({
   id: `d1000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-  name,
+  path: path ? path.split("/") : [],
   startedAt: minutesAgo(startedMinutesAgo),
-  duration,
+  endedAt: minutes === null ? null : minutesAgo(startedMinutesAgo - minutes),
   requests
 });
 
@@ -114,13 +134,15 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(DAY_MINUTES * 7),
     expiresAt: daysFromNow(83),
     lastUsedAt: minutesAgo(2),
-    sessions: [
-      run(1, null, 2, "Running", 214),
-      run(3, "incident 4512", 180, "48 min", 1032),
-      run(2, null, 320, "12 min", 96),
-      run(5, "Release notes v2.14", 60 * 22, "1 h 20 min", 2410),
-      run(9, "flaky test hunt", DAY_MINUTES * 2, "2 h 5 min", 3870),
-      run(10, null, DAY_MINUTES * 4, "7 min", 41)
+    runs: [
+      run(1, "claude-code/7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 2, null, 214),
+      run(3, "claude-code/b2e81f07-5c3d-4a96-8e1b-9d4f7a2c6e15", 180, 48, 1032),
+      run(2, "claude-code/7f3a9c2e-41b8-4d0a-9e57-2c6b1d8f4a03", 320, 12, 96),
+      run(5, "claude-code/0c94d6a1-e27f-4b58-a3c0-58e2b9f1d764", 60 * 22, 80, 2410),
+      run(4, "claude-code/0c94d6a1-e27f-4b58-a3c0-58e2b9f1d764", 60 * 26, 35, 610),
+      run(6, "claude-code/e5a07b3d-9f12-4c6e-b871-3a2d0c5e9f48", DAY_MINUTES * 9, 64, 1720),
+      run(9, "claude-code/41f8c2b6-7d09-4e3a-95b1-c6e2a8d0f317", DAY_MINUTES * 2, 125, 3870),
+      run(10, "", DAY_MINUTES * 4, 7, 41)
     ]
   },
   {
@@ -134,7 +156,7 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(DAY_MINUTES * 2),
     expiresAt: daysFromNow(2),
     lastUsedAt: null,
-    sessions: []
+    runs: []
   },
   {
     id: "b94a3e7f-1c58-4d2b-a6f0-3e8c5b1d7a49",
@@ -147,7 +169,28 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(DAY_MINUTES * 3),
     expiresAt: daysFromNow(27),
     lastUsedAt: minutesAgo(90),
-    sessions: [run(7, null, 90, "14 min", 122), run(11, "migrate billing tests", 60 * 26, "52 min", 940)]
+    runs: [
+      run(7, "codex/0193a4f2-6b1e-7c08-9d2a-5e7f1b3c8a64", 90, 14, 122),
+      run(11, "codex/0193a1c7-2e5d-7b94-8f0c-3a6d9e2b1f57", 60 * 26, 52, 940)
+    ]
+  },
+  {
+    id: "5e8b1f37-c2a4-4d69-9b03-a7d4e2f6c158",
+    name: "old-laptop-agent",
+    owner: "Marcus Webb",
+    allServices: false,
+    allSkills: false,
+    services: ["github-api", "internal-billing"],
+    skills: [],
+    createdAt: minutesAgo(DAY_MINUTES * 40),
+    expiresAt: daysFromNow(50),
+    lastUsedAt: minutesAgo(DAY_MINUTES * 3 + 30),
+    revokedAt: minutesAgo(DAY_MINUTES * 3),
+    runs: [
+      run(60, "claude-code/9a6e3c1f-0b74-4d28-a5e9-7f2c4b8d1e06", DAY_MINUTES * 3 + 90, 55, 1408),
+      run(61, "claude-code/9a6e3c1f-0b74-4d28-a5e9-7f2c4b8d1e06", DAY_MINUTES * 4, 22, 377),
+      run(62, "", DAY_MINUTES * 6, 9, 58)
+    ]
   },
   {
     id: "c3a9d5e2-8f17-4b40-a6c3-1d7e9f2b5a86",
@@ -160,10 +203,39 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(DAY_MINUTES * 12),
     expiresAt: daysFromNow(78),
     lastUsedAt: minutesAgo(25),
-    sessions: [
-      run(13, "refund backlog", 25, "Running", 506),
-      run(14, null, 60 * 5, "17 min", 233),
-      run(15, "chargeback SUP-2291", DAY_MINUTES + 120, "36 min", 812)
+    runs: [
+      run(13, "claude-code/3d7b9e2a-c541-4f80-b6d3-1e8a5c9f2b70", 25, null, 506),
+      run(14, "", 60 * 5, 17, 233),
+      run(15, "claude-code/68c1f4e9-2a7d-4b53-9e06-d3b8a1c7f524", DAY_MINUTES + 120, 36, 812),
+      run(16, "claude-code/68c1f4e9-2a7d-4b53-9e06-d3b8a1c7f524", DAY_MINUTES + 200, 20, 301)
+    ]
+  },
+  {
+    // Apollo keeps one token and runs once per message, grouping each Slack thread or Zendesk ticket with --path.
+    id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60",
+    name: "apollo",
+    owner: "support-triage-bot",
+    ownerIsMachine: true,
+    allServices: false,
+    allSkills: false,
+    services: ["zendesk", "orders-db"],
+    skills: ["refund-lookup"],
+    createdAt: minutesAgo(DAY_MINUTES * 17),
+    expiresAt: null,
+    lastUsedAt: minutesAgo(1),
+    runs: [
+      run(30, "slack/C07QK2M4ZP/1797652134.004100", 1, null, 12),
+      run(31, "slack/C07QK2M4ZP/1797652134.004100", 9, 2, 17),
+      run(32, "slack/C07QK2M4ZP/1797652134.004100", 14, 3, 12),
+      run(33, "slack/C07QK2M4ZP/1797648502.001900", 60, 4, 31),
+      run(34, "slack/C07QK2M4ZP/1797648502.001900", 70, 2, 9),
+      run(35, "slack/C07QK2M4ZP/1797648502.001900", 85, 5, 40),
+      run(36, "slack/C07QK2M4ZP/1797648502.001900", 95, 1, 6),
+      run(37, "slack/C07QK2M4ZP/1797648502.001900", 110, 3, 34),
+      run(38, "slack/C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 8),
+      run(39, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 22),
+      run(40, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 11),
+      run(41, "zendesk/ticket-88190", DAY_MINUTES * 2, 7, 45)
     ]
   },
   {
@@ -179,7 +251,7 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(5),
     expiresAt: minutesFromNow(55),
     lastUsedAt: minutesAgo(1),
-    sessions: [run(8, "Ticket 88213", 5, "Running", 61)]
+    runs: [run(8, "zendesk/ticket-88213", 5, null, 61)]
   },
   {
     id: "4a7f2c8e-d315-4b96-8c0a-f6e1b3d9a572",
@@ -193,7 +265,36 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(12),
     expiresAt: minutesFromNow(48),
     lastUsedAt: minutesAgo(3),
-    sessions: [run(20, null, 12, "Running", 143)]
+    runs: [run(20, "nightly/eval-43/attempt-1", 12, null, 143)]
+  },
+  // Per-run tokens from last night's evals: each expired an hour after its run.
+  {
+    id: "8b3e6d21-f4a9-4c07-b5e2-91c7a3d8f046",
+    name: "run-8f2c",
+    owner: "nightly-eval-runner",
+    ownerIsMachine: true,
+    allServices: false,
+    allSkills: false,
+    services: ["github-api", "sentry"],
+    skills: [],
+    createdAt: minutesAgo(DAY_MINUTES - 100),
+    expiresAt: minutesAgo(DAY_MINUTES - 160),
+    lastUsedAt: minutesAgo(DAY_MINUTES - 130),
+    runs: [run(50, "nightly/eval-42/attempt-2", DAY_MINUTES - 100, 30, 388)]
+  },
+  {
+    id: "2c9f4a71-d8e3-4b56-a0c2-6e1b9d7f3a85",
+    name: "run-8e90",
+    owner: "nightly-eval-runner",
+    ownerIsMachine: true,
+    allServices: false,
+    allSkills: false,
+    services: ["github-api", "sentry"],
+    skills: [],
+    createdAt: minutesAgo(DAY_MINUTES - 40),
+    expiresAt: minutesAgo(DAY_MINUTES - 100),
+    lastUsedAt: minutesAgo(DAY_MINUTES - 55),
+    runs: [run(51, "nightly/eval-42/attempt-1", DAY_MINUTES - 40, 15, 207)]
   }
 ];
 const listeners = new Set<() => void>();
@@ -214,7 +315,7 @@ export type TSessionConnection = { name: string; services: string[]; tokenId?: s
 // theirs, picked from its ID. The Sessions list, its filters and the session panel all use this one rule.
 export const tokenOfSession = (all: TAccessToken[], sessionId: string, owner: string) => {
   const exact = all.find(
-    (entry) => entry.owner === owner && entry.sessions.some((session) => session.id === sessionId)
+    (entry) => entry.owner === owner && entry.runs.some((entryRun) => entryRun.id === sessionId)
   );
   const owned = all.filter((entry) => entry.owner === owner);
   const seed = [...sessionId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
@@ -235,7 +336,16 @@ const addToken = (token: TAccessToken) => {
   emit();
 };
 export const revokeAccessToken = (id: string) => {
-  tokens = tokens.filter((token) => token.id !== id);
+  const revokedAt = new Date().toISOString();
+  tokens = tokens.map((token) =>
+    token.id === id
+      ? {
+          ...token,
+          revokedAt,
+          runs: token.runs.map((entry) => ({ ...entry, endedAt: entry.endedAt ?? revokedAt }))
+        }
+      : token
+  );
   emit();
 };
 export type TAccess = Pick<TAccessToken, "allServices" | "allSkills" | "services" | "skills">;
@@ -468,7 +578,7 @@ export const NewAccessTokenSheet = ({
       createdAt: new Date().toISOString(),
       expiresAt: expiry === "never" ? null : daysFromNow(Number(expiry)),
       lastUsedAt: null,
-      sessions: []
+      runs: []
     });
     setCreated({ id, value: randomToken(), name: name.trim() });
   };
@@ -508,7 +618,12 @@ export const NewAccessTokenSheet = ({
               }}
             >
               <Stack gap={16}>
-                <Field label="Name" error={nameError} description="Name it after the agent or machine." wide>
+                <Field
+                  label="Name"
+                  error={nameError}
+                  description="Name it after the agent or machine."
+                  wide
+                >
                   <Input
                     autoFocus
                     placeholder="laptop-claude-code"
@@ -666,7 +781,9 @@ const AccessList = ({
   noun: string;
   mediaOf?: (name: string) => ReactNode;
   // Where a chip goes: the service or skill it names.
-  linkOf?: (name: string) => { to: string; params: Record<string, string>; search: Record<string, string> } | undefined;
+  linkOf?: (
+    name: string
+  ) => { to: string; params: Record<string, string>; search: Record<string, string> } | undefined;
 }) => {
   if (isAll) return <Text muted>{`All your ${noun}, including ones you're given later.`}</Text>;
   if (!names.length) return <Text muted>{`No ${noun}.`}</Text>;
@@ -714,10 +831,10 @@ export const ServiceChips = ({ projectId, names }: { projectId: string; names: s
 export const SkillChips = ({ projectId, names }: { projectId: string; names: string[] }) => {
   const chipAccess = { allServices: false, allSkills: false, services: [], skills: names };
   const chipLinks = useChipLinks(projectId, chipAccess);
-  return <AccessList isAll={false} names={names} icon="book" noun="skills" linkOf={chipLinks.skill} />;
+  return (
+    <AccessList isAll={false} names={names} icon="book" noun="skills" linkOf={chipLinks.skill} />
+  );
 };
-
-type TSessionRow = TAccessToken["sessions"][number];
 
 type TConnectionDetail = { label: string; value: ReactNode };
 
@@ -797,180 +914,164 @@ const ConnectionSheet = ({
   projectId,
   connectionId,
   canEdit,
+  status,
   title,
+  media,
   details,
   access,
-  sessions,
-  emptySessions,
+  runs,
+  byDay,
   revokeLabel,
   editDescription,
   onSaveAccess,
   onRevoke,
-  onOpenChange,
-  onOpenSession,
-  onViewAllSessions
+  onOpenChange
 }: {
   projectId: string;
   connectionId: string;
   // Only the connection's owner changes what it can reach. An admin can see and revoke someone else's.
   canEdit: boolean;
+  status: TAgentStatus;
   title: string;
-  // Everything the connection's row in the list shows, and more.
+  media?: ReactNode;
   details: TConnectionDetail[];
   access: TAccess;
-  sessions: TSessionRow[];
-  emptySessions: ReactNode;
+  runs: TRun[];
+  byDay?: boolean;
   revokeLabel: string;
   editDescription: string;
   onSaveAccess: (access: TAccess) => void;
   onRevoke: () => void;
   onOpenChange: (open: boolean) => void;
-  onOpenSession?: (sessionId: string) => void;
-  onViewAllSessions: () => void;
 }) => {
+  const { orgId = "" } = useParams({ strict: false }) as { orgId?: string };
   const [editing, setEditing] = useState(false);
   const resolved = useResolvedAccess(projectId, access);
   const chipLinks = useChipLinks(projectId, access);
   const { permission } = useProjectPermission(projectId);
-  const canSeeSessions = permission.can(
+  // Activity is an admin view; members see their agents and what each can reach.
+  const canSeeActivity = permission.can(
     ProjectPermissionAgentVaultSessionActions.ReadAny,
     ProjectPermissionSub.AgentVaultSessions
   );
+  const isActive = status === "active";
   const serviceMediaOf = (serviceName: string) => {
     const service = resolved.services.find(({ name }) => name === serviceName);
     return service ? serviceMedia(service) : undefined;
   };
+  let editReason: string | undefined;
+  if (!isActive)
+    editReason = `This agent is ${AGENT_STATUS_LABEL[status].toLowerCase()}, so its access can't change.`;
+  else if (!canEdit)
+    editReason =
+      "Only the connection's owner can change what it reaches. You can revoke it, or change what the owner is granted.";
+  // Gone agents stay readable, so there is nothing left to change or revoke.
+  const actions = isActive && (
+    <Stack gap={8}>
+      <Button
+        variant="outline"
+        icon="pencil"
+        className="w-full"
+        disabledReason={editReason}
+        onClick={() => setEditing(true)}
+      >
+        Edit access
+      </Button>
+      <Button variant="destructive" icon="trash" className="w-full" onClick={onRevoke}>
+        {revokeLabel}
+      </Button>
+    </Stack>
+  );
+  const statusBadge = isActive ? undefined : (
+    <Badge tone={status === "revoked" ? "bad" : "soft"}>{AGENT_STATUS_LABEL[status]}</Badge>
+  );
+  const detailsSection = (
+    <Stack gap={16} role="group" aria-label="Agent details">
+      {details.map((detail) => (
+        <Detail key={detail.label}>
+          <DetailLabel>{detail.label}</DetailLabel>
+          <DetailValue>{detail.value}</DetailValue>
+        </Detail>
+      ))}
+    </Stack>
+  );
+  const accessSection = (
+    <Stack gap={12}>
+      <Heading level={3} size="subsection">
+        Access
+      </Heading>
+      <Stack gap={6}>
+        <Text muted>Services</Text>
+        <AccessList
+          isAll={access.allServices}
+          names={access.services}
+          icon="proxy"
+          noun="services"
+          mediaOf={serviceMediaOf}
+          linkOf={chipLinks.service}
+        />
+      </Stack>
+      <Stack gap={6}>
+        <Text muted>Skills</Text>
+        <AccessList
+          isAll={access.allSkills}
+          names={access.skills}
+          icon="book"
+          noun="skills"
+          linkOf={chipLinks.skill}
+        />
+      </Stack>
+    </Stack>
+  );
   return (
     <>
       <Sheet open onOpenChange={onOpenChange}>
-        <SheetContent size="lg">
-          <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
-            <SheetDescription>
-              <Meta>{connectionId}</Meta>
-            </SheetDescription>
-          </SheetHeader>
-          <SheetBody>
-            <Stack gap={24}>
-              <Grid gap={16} role="group" aria-label="Connection details">
-                {details.map((detail) => (
-                  <Detail key={detail.label}>
-                    <DetailLabel>{detail.label}</DetailLabel>
-                    <DetailValue>{detail.value}</DetailValue>
-                  </Detail>
-                ))}
-              </Grid>
-              <Stack gap={12}>
-                <Inline gap={8} align="center" justify="between">
-                  <Heading level={3} size="subsection">
-                    Access
-                  </Heading>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon="pencil"
-                    disabledReason={
-                      canEdit
-                        ? undefined
-                        : "Only the connection's owner can change what it reaches. You can revoke it, or change what the owner is granted."
-                    }
-                    onClick={() => setEditing(true)}
-                  >
-                    Edit access
-                  </Button>
-                </Inline>
-                <Stack gap={6}>
-                  <Text muted>Services</Text>
-                  <AccessList
-                    isAll={access.allServices}
-                    names={access.services}
-                    icon="proxy"
-                    noun="services"
-                    mediaOf={serviceMediaOf}
-                    linkOf={chipLinks.service}
-                  />
+        <SheetContent
+          size={canSeeActivity ? "workspace" : "md"}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          {canSeeActivity ? (
+            <>
+              <SheetAside
+                mainLabel="Activity"
+                media={media}
+                title={title}
+                description={<Meta>{connectionId}</Meta>}
+                badges={statusBadge}
+              >
+                {/* The actions sit at the foot of the sidebar, below however much the details take. */}
+                <Stack gap={24} style={{ flex: 1 }}>
+                  {detailsSection}
+                  {accessSection}
+                  {actions && <Stack style={{ marginTop: "auto" }}>{actions}</Stack>}
                 </Stack>
-                <Stack gap={6}>
-                  <Text muted>Skills</Text>
-                  <AccessList
-                    isAll={access.allSkills}
-                    names={access.skills}
-                    icon="book"
-                    noun="skills"
-                    linkOf={chipLinks.skill}
-                  />
+              </SheetAside>
+              <SheetHeader>
+                <Heading level={2} size="section">
+                  Activity
+                </Heading>
+              </SheetHeader>
+              <SheetBody>
+                <AgentActivity orgId={orgId} projectId={projectId} runs={runs} byDay={byDay} />
+              </SheetBody>
+            </>
+          ) : (
+            <>
+              <SheetHeader>
+                <SheetTitle>{title}</SheetTitle>
+                <SheetDescription>
+                  <Meta>{connectionId}</Meta>
+                </SheetDescription>
+              </SheetHeader>
+              <SheetBody>
+                <Stack gap={24}>
+                  {detailsSection}
+                  {accessSection}
+                  {actions}
                 </Stack>
-              </Stack>
-              {/* Sessions are an admin view; members see their connections and access only. */}
-              {canSeeSessions && (
-              <Stack gap={8}>
-                <Inline gap={8} align="center" justify="between">
-                  <Heading level={3} size="subsection">
-                    Sessions
-                  </Heading>
-                  {sessions.length > 0 && (
-                    <Button variant="outline" size="sm" iconRight="external" onClick={onViewAllSessions}>
-                      View all sessions
-                    </Button>
-                  )}
-                </Inline>
-                {sessions.length ? (
-                  <DataTable
-                    label="Sessions"
-                    rows={sessions}
-                    getRowId={(row) => row.id}
-                    rowLabel={(row) => row.name ?? `Session started ${startedText(row.startedAt)}`}
-                    onRowActivate={(row) => onOpenSession?.(row.id)}
-                    isRowActivatable={() => Boolean(onOpenSession)}
-                    rowActions={
-                      onOpenSession
-                        ? {
-                            menuLabel: "Session options",
-                            inline: [
-                              {
-                                label: "Open session log in a new tab",
-                                icon: "external",
-                                onSelect: (row) => onOpenSession(row.id)
-                              }
-                            ]
-                          }
-                        : undefined
-                    }
-                    columns={[
-                      {
-                        id: "session",
-                        header: "Session",
-                        primary: true,
-                        grow: true,
-                        minWidth: 220,
-                        text: (row) => row.name ?? "Unnamed",
-                        render: (row) => row.name ?? <Text muted>Unnamed</Text>
-                      },
-                      { id: "started", header: "Started", width: 150, render: (row) => startedText(row.startedAt) },
-                      { id: "duration", header: "Duration", width: 110, render: (row) => row.duration },
-                      {
-                        id: "requests",
-                        header: "Requests",
-                        width: 100,
-                        align: "end",
-                        render: (row) => row.requests.toLocaleString("en-US")
-                      }
-                    ]}
-                  />
-                ) : (
-                  emptySessions
-                )}
-              </Stack>
-              )}
-            </Stack>
-          </SheetBody>
-          <SheetFooter>
-            <Inline gap={8} justify="start" style={{ width: "100%" }}>
-              <Button variant="destructive" onClick={onRevoke}>
-                {revokeLabel}
-              </Button>
-            </Inline>
-          </SheetFooter>
+              </SheetBody>
+            </>
+          )}
         </SheetContent>
       </Sheet>
       {editing && (
@@ -986,32 +1087,11 @@ const ConnectionSheet = ({
   );
 };
 
-// A session row opens its log on the Sessions page in a new tab, so the connection stays open here.
-const useOpenSessionLog = (projectId: string) => {
-  const { orgId } = useParams({ strict: false }) as { orgId?: string };
-  return (sessionId: string) => {
-    const search = new URLSearchParams({ sessionId: sessionId.split("#")[0] });
-    window.open(
-      `/v4/organizations/${orgId ?? ""}/projects/agent-vault/${projectId}/sessions?${search}`,
-      "_blank",
-      "noopener"
-    );
-  };
+const expiresValue = (token: TAccessToken) => {
+  if (!token.expiresAt) return "Never";
+  if (Date.parse(token.expiresAt) < Date.now()) return `Expired ${dateTimeText(token.expiresAt)}`;
+  return `${dateTimeText(token.expiresAt)} (${expiryText(token).replace("Expires in", "in")})`;
 };
-
-// Names aren't unique, so a connection is always referred to by its ID.
-const useViewAllSessions = (projectId: string, connection: string) => {
-  const { orgId } = useParams({ strict: false }) as { orgId?: string };
-  return () => {
-    const search = new URLSearchParams({ connection });
-    window.open(
-      `/v4/organizations/${orgId ?? ""}/projects/agent-vault/${projectId}/sessions?${search}`,
-      "_blank",
-      "noopener"
-    );
-  };
-};
-
 
 export const AccessTokenSheet = ({
   projectId,
@@ -1030,7 +1110,9 @@ export const AccessTokenSheet = ({
     projectId={projectId}
     connectionId={token.id}
     canEdit={token.owner === PROTOTYPE_ME}
+    status={tokenStatus(token)}
     title={token.name}
+    media={<Media icon="key" size="sm" />}
     details={[
       {
         label: "Identity",
@@ -1053,35 +1135,44 @@ export const AccessTokenSheet = ({
       },
       { label: "Created", value: dateTimeText(token.createdAt) },
       { label: "Last used", value: token.lastUsedAt ? startedText(token.lastUsedAt) : "Never" },
-      {
-        label: "Expires",
-        value: token.expiresAt
-          ? `${dateTimeText(token.expiresAt)} (${expiryText(token).replace("Expires in", "in")})`
-          : "Never"
-      }
+      token.revokedAt
+        ? { label: "Revoked", value: dateTimeText(token.revokedAt) }
+        : { label: "Expires", value: expiresValue(token) }
     ]}
-    onViewAllSessions={useViewAllSessions(projectId, token.id)}
     access={token}
-    sessions={token.sessions}
-    emptySessions={
-      <Stack gap={8}>
-        <Text muted>No sessions yet. Each run of the agent shows up here.</Text>
-        <Snippet prompt="$" label="Run agent" value="infisical agent-vault run -- claude" />
-      </Stack>
-    }
+    runs={token.runs}
     revokeLabel="Revoke token"
     editDescription={`${token.name} keeps its token. Only what it can reach changes.`}
     onSaveAccess={(access) => updateTokenAccess(token.id, access)}
     onRevoke={onRevoke}
     onOpenChange={onOpenChange}
-    onOpenSession={useOpenSessionLog(projectId)}
   />
 );
+
+// Prototype: an MCP app's calls are one stream, shown as one row per day.
+const appDays = (id: string): TRun[] =>
+  [
+    [0, null, 18],
+    [1, 70, 44],
+    [2, 35, 9],
+    [5, 50, 61]
+  ].map(([daysAgo, minutes, requests], index) => {
+    const start = Date.now() - (daysAgo as number) * 86_400_000 - (daysAgo ? 5 : 1) * 3_600_000;
+    return {
+      id: `${id}#day${index}`,
+      path: [],
+      startedAt: new Date(start).toISOString(),
+      endedAt:
+        minutes === null ? null : new Date(start + (minutes as number) * 60_000).toISOString(),
+      requests: requests as number
+    };
+  });
 
 export const AppConnectionSheet = ({
   projectId,
   id,
   name,
+  media,
   member,
   connectedAt,
   onOpenChange,
@@ -1091,6 +1182,7 @@ export const AppConnectionSheet = ({
   projectId: string;
   id: string;
   name: string;
+  media?: ReactNode;
   member: string;
   connectedAt: string;
   onOpenChange: (open: boolean) => void;
@@ -1098,19 +1190,15 @@ export const AppConnectionSheet = ({
   onShowIdentity?: () => void;
 }) => {
   const access = appAccessOf(useAppAccess(), id, name);
-  const openSessionLog = useOpenSessionLog(projectId);
-  const viewAllSessions = useViewAllSessions(projectId, id);
-  // Prototype: each conversation the app opens through the gateway is a session.
-  const sessions: TSessionRow[] = [
-    { id, name: "Pricing page copy review", startedAt: new Date(Date.now() - 4 * 60_000).toISOString(), duration: "Running", requests: 18 },
-    { id: `${id}#2`, name: "Q4 roadmap notes", startedAt: connectedAt, duration: "6 min", requests: 44 }
-  ];
+  const days = appDays(id);
   return (
     <ConnectionSheet
       projectId={projectId}
       connectionId={id}
       canEdit={member === PROTOTYPE_ME}
+      status="active"
       title={name}
+      media={media}
       details={[
         {
           label: "Identity",
@@ -1125,13 +1213,12 @@ export const AppConnectionSheet = ({
           )
         },
         { label: "Connected", value: dateTimeText(connectedAt) },
-        { label: "Last used", value: startedText(sessions[0].startedAt) },
+        { label: "Last used", value: startedText(new Date(Date.now() - 4 * 60_000).toISOString()) },
         { label: "Expires", value: "When it's disconnected" }
       ]}
-      onViewAllSessions={viewAllSessions}
       access={access}
-      sessions={sessions}
-      emptySessions={<Text muted>No sessions yet.</Text>}
+      runs={days}
+      byDay
       revokeLabel="Disconnect"
       editDescription={`${name} stays connected. Only what it can reach changes.`}
       onSaveAccess={(next) => {
@@ -1146,7 +1233,6 @@ export const AppConnectionSheet = ({
       }}
       onRevoke={onDisconnect}
       onOpenChange={onOpenChange}
-      onOpenSession={openSessionLog}
     />
   );
 };
@@ -1265,7 +1351,9 @@ export const McpConnectDialog = ({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Connect through the MCP gateway</DialogTitle>
-          <DialogDescription>Your app shows up here once you sign in and approve it.</DialogDescription>
+          <DialogDescription>
+            Your app shows up here once you sign in and approve it.
+          </DialogDescription>
         </DialogHeader>
         <McpGatewayConnectBody
           orgId={orgId}
@@ -1293,7 +1381,7 @@ export const ConnectAgentLinkButton = ({
       variant={variant}
       onChoose={(kind) =>
         navigate({
-          to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"),
+          to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents"),
           params: { orgId, projectId },
           search: { connect: kind } as never
         })

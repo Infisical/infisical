@@ -256,8 +256,9 @@ const requestOriginOf = ({ via, client }: TAgentVaultSessionLogRecord) =>
     client ? `From ${mcpAppLabel(client)}` : null
   ].filter((line): line is string => Boolean(line));
 
-const logColumns = (
-  setOpened: (record: TAgentVaultSessionLogRecord) => void
+export const logColumns = (
+  // Without it, a line is plain text instead of opening its details.
+  setOpened?: (record: TAgentVaultSessionLogRecord) => void
 ): DataTableColumn<TAgentVaultSessionLogRecord>[] => [
   {
     id: "time",
@@ -303,7 +304,11 @@ const logColumns = (
           ) : (
             icon
           )}
-          <RowButton onClick={() => setOpened(record)}>{hostLabelOf(record)}</RowButton>
+          {setOpened ? (
+            <RowButton onClick={() => setOpened(record)}>{hostLabelOf(record)}</RowButton>
+          ) : (
+            <span className="truncate">{hostLabelOf(record)}</span>
+          )}
         </Inline>
       );
     }

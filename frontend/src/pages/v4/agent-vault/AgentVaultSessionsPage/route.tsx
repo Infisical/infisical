@@ -5,7 +5,7 @@ import { z } from "zod";
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 import { agentVaultSheetSearchParams } from "@app/hooks/useAgentVaultSheetState";
 
-import { AgentVaultSessionsPage } from "./AgentVaultSessionsPage";
+import { SessionsRedirect } from "./sessions-redirect";
 
 export const Route = createFileRoute(
   "/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions"
@@ -13,7 +13,7 @@ export const Route = createFileRoute(
   staticData: {
     readiness: "full"
   },
-  component: AgentVaultSessionsPage,
+  component: SessionsRedirect,
   validateSearch: zodValidator(
     agentVaultSheetSearchParams
       .merge(agentVaultCreateIntentSearchParams)

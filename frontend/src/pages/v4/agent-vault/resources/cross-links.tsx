@@ -30,18 +30,17 @@ export type TConnectionsFilter = {
   q?: string;
 };
 
-export type TSessionsFilter = { identity?: string; service?: string; connection?: string };
-
 export const connectionsLink = (orgId: string, projectId: string, filter: TConnectionsFilter) => ({
-  to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"),
+  to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents"),
   params: { orgId, projectId },
   search: filter
 });
 
-export const sessionsLink = (orgId: string, projectId: string, filter: TSessionsFilter) => ({
-  to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions"),
+// An agent's panel, which opens on its activity.
+export const activityLink = (orgId: string, projectId: string, connectionId: string) => ({
+  to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents"),
   params: { orgId, projectId },
-  search: filter
+  search: { connectionId }
 });
 
 // Prototype: the demo's adapters name people and machine identities differently, so links resolve by name.
@@ -93,7 +92,9 @@ export const IdentityLink = ({ name, children }: { name: string; children?: Reac
           params: { orgId, projectId, membershipId: page.id }
         }
       : {
-          to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId"),
+          to: v4Path(
+            "/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId"
+          ),
           params: { orgId, projectId, identityId: page.id }
         };
   return (
@@ -110,7 +111,7 @@ export const CountLink = ({
   link,
   children
 }: {
-  link: ReturnType<typeof connectionsLink> | ReturnType<typeof sessionsLink>;
+  link: ReturnType<typeof connectionsLink>;
   children: ReactNode;
 }) => (
   <Button variant="link" underline="hover" asChild>
@@ -120,8 +121,7 @@ export const CountLink = ({
   </Button>
 );
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export const connectionsText = (count: number) => plural(count, "connection", "connections");
 
@@ -148,7 +148,8 @@ export const useConnectionCounts = (orgId: string, projectId: string) => {
   return {
     byIdentity: (name: string) => all.filter((entry) => entry.owner === name).length,
     byService: (name: string) =>
-      all.filter((entry) => entry.access.allServices || entry.access.services.includes(name)).length,
+      all.filter((entry) => entry.access.allServices || entry.access.services.includes(name))
+        .length,
     bySkill: (name: string) =>
       all.filter((entry) => entry.access.allSkills || entry.access.skills.includes(name)).length,
     byApp: (appName: string) => apps.filter((entry) => entry.appName === appName).length

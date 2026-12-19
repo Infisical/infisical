@@ -50,7 +50,7 @@ export const SessionConnectionDetail = ({
           <Badge tone="soft" size="md" icon="key" asChild={Boolean(connection.tokenId)}>
             {connection.tokenId ? (
               <Link
-                to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections")}
+                to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents")}
                 params={{ orgId, projectId }}
                 search={{ connectionId: connection.tokenId }}
               >
@@ -84,7 +84,7 @@ const ConnectionLink = ({
 }) => (
   <Button variant="link" underline="hover" asChild style={{ maxWidth: "100%" }}>
     <Link
-      to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections")}
+      to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents")}
       params={{ orgId, projectId }}
       search={search}
       onClick={(event) => event.stopPropagation()}

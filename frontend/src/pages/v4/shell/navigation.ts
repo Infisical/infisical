@@ -615,16 +615,10 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
   {
     items: [
       {
-        id: "sessions",
-        label: "Sessions",
-        icon: "id-card",
-        path: `${base}/sessions`
-      },
-      {
-        id: "my-connected-apps",
-        label: "Agent connections",
+        id: "agents",
+        label: "Agents",
         icon: "cable",
-        path: `${base}/agent-connections`
+        path: `${base}/agents`
       }
     ]
   },
@@ -636,7 +630,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
     ]
   },
   {
-    label: "Infrastructure",
+    label: "Administration",
     items: [
       {
         id: "proxies",
@@ -649,12 +643,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         label: "MCP gateways",
         icon: "globe",
         path: `${base}/mcp-gateways`
-      }
-    ]
-  },
-  {
-    label: "Administration",
-    items: [
+      },
       access(base),
       audit(base),
       settings(base, (tab) => [

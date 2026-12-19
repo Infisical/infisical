@@ -2,6 +2,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@infisical/cipher/ui/card";
 import { DataTable } from "@infisical/cipher/ui/data-table";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { RowLink } from "@infisical/cipher/ui/row-link";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -12,17 +13,18 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 
 import { useV4Adapter } from "../../data/adapters";
-import { actorName, SESSION_STATUS } from "../AgentVaultSessionsPage/sessions";
+import { actorName } from "../AgentVaultSessionsPage/sessions";
 import {
   accessText,
   appAccessOf,
   ServiceChips,
   SkillChips,
   startedText,
+  tokenStatus,
   useAccessTokens,
   useAppAccess
 } from "./agent-connections";
-import { CountLink, connectionsLink, sessionsLink } from "./cross-links";
+import { activityLink, CountLink, connectionsLink } from "./cross-links";
 
 // Prototype: what each demo member was granted. Admins can use everything, so they aren't listed.
 const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
@@ -31,13 +33,16 @@ const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
     services: ["zendesk", "orders-db", "stripe-test", "internal-billing"],
     skills: ["refund-lookup"]
   },
-  "Diego Alvarez": { services: ["datadog-us5", "sentry", "jira-cloud"], skills: ["incident-triage"] },
+  "Diego Alvarez": {
+    services: ["datadog-us5", "sentry", "jira-cloud"],
+    skills: ["incident-triage"]
+  },
   "support-triage-bot": { services: ["zendesk", "orders-db"], skills: [] },
   "nightly-eval-runner": { services: ["github-api", "sentry"], skills: [] },
   "ci-release-agent": { services: ["github-api", "build-server"], skills: ["release-notes"] }
 };
 
-const SHOWN_SESSIONS = 5;
+const SHOWN_RUNS = 5;
 
 type TConnectionRow = {
   id: string;
@@ -71,15 +76,10 @@ export const IdentityAgentVaultSections = ({
     limit: 100,
     offset: 0
   });
-  const { data: runs } = agentVault.useSessions(orgId, projectId, {
-    scope: AgentVaultSessionScope.All,
-    limit: 100,
-    offset: 0
-  });
 
   const connections: TConnectionRow[] = [
     ...tokens
-      .filter((token) => token.owner === name)
+      .filter((token) => token.owner === name && tokenStatus(token) === "active")
       .map((token) => ({
         id: token.id,
         name: token.name,
@@ -97,9 +97,12 @@ export const IdentityAgentVaultSections = ({
         lastUsedAt: new Date(Date.now() - 4 * 60_000).toISOString()
       }))
   ];
-  const sessions = (runs?.sessions ?? [])
-    .filter((session) => actorName(session.actor) === name)
-    .slice(0, SHOWN_SESSIONS);
+  // Every run of this identity's agents, newest first, including agents since revoked or expired.
+  const recent = tokens
+    .filter((token) => token.owner === name)
+    .flatMap((token) => token.runs.map((entry) => ({ token, run: entry })))
+    .sort((a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt))
+    .slice(0, SHOWN_RUNS);
   const granted = GRANTED[name] ?? { services: [], skills: [] };
 
   return (
@@ -128,7 +131,7 @@ export const IdentityAgentVaultSections = ({
 
       <Card variant="framed">
         <CardHeader>
-          <CardTitle>{`Agent connections (${connections.length})`}</CardTitle>
+          <CardTitle>{`Agents (${connections.length})`}</CardTitle>
           <CardAction>
             <CountLink link={connectionsLink(orgId, projectId, { identity: name })}>
               View all
@@ -138,7 +141,7 @@ export const IdentityAgentVaultSections = ({
         <CardContent>
           {connections.length ? (
             <DataTable
-              label={`${name}'s agent connections`}
+              label={`${name}'s agents`}
               rows={connections}
               getRowId={(row) => row.id}
               rowLabel={(row) => row.name}
@@ -188,57 +191,55 @@ export const IdentityAgentVaultSections = ({
 
       <Card variant="framed">
         <CardHeader>
-          <CardTitle>Recent sessions</CardTitle>
-          <CardAction>
-            <CountLink link={sessionsLink(orgId, projectId, { identity: name })}>View all</CountLink>
-          </CardAction>
+          <CardTitle>Recent activity</CardTitle>
         </CardHeader>
         <CardContent>
-          {sessions.length ? (
+          {recent.length ? (
             <DataTable
-              label={`${name}'s recent sessions`}
-              rows={sessions}
-              getRowId={(row) => row.id}
-              rowLabel={(row) => row.label ?? "Unnamed session"}
-              onRowActivate={(row) =>
-                navigate({
-                  ...sessionsLink(orgId, projectId, {}),
-                  search: { sessionId: row.id }
-                })
-              }
+              label={`${name}'s recent activity`}
+              rows={recent}
+              getRowId={(row) => row.run.id}
+              rowLabel={(row) => row.run.path.join(" / ") || row.token.name}
               columns={[
                 {
-                  id: "session",
-                  header: "Session",
+                  id: "activity",
+                  header: "Path",
                   primary: true,
                   grow: true,
                   minWidth: 180,
-                  text: (row) => row.label ?? "Unnamed",
-                  render: (row) => row.label ?? <Text muted>Unnamed</Text>
+                  text: (row) => row.run.path.join(" / ") || "No path",
+                  render: (row) => (
+                    <RowLink link={activityLink(orgId, projectId, row.token.id)} opens="panel">
+                      {row.run.path.length ? row.run.path.join(" / ") : <Text muted>No path</Text>}
+                    </RowLink>
+                  )
                 },
+                { id: "agent", header: "Agent", width: 170, render: (row) => row.token.name },
                 {
                   id: "started",
                   header: "Started",
                   width: 150,
-                  render: (row) => startedText(row.createdAt)
+                  render: (row) => startedText(row.run.startedAt)
                 },
                 {
                   id: "status",
                   header: "Status",
-                  width: 120,
-                  render: (row) => {
-                    const { label, tone, icon } = SESSION_STATUS[row.status];
-                    return (
-                      <StatusText tone={tone} icon={icon}>
-                        {label}
+                  width: 110,
+                  render: (row) =>
+                    row.run.endedAt ? (
+                      <StatusText tone="neutral" icon="clock">
+                        Ended
                       </StatusText>
-                    );
-                  }
+                    ) : (
+                      <StatusText tone="ok" icon="check-c">
+                        Running
+                      </StatusText>
+                    )
                 }
               ]}
             />
           ) : (
-            <Text muted>No sessions yet.</Text>
+            <Text muted>No activity yet.</Text>
           )}
         </CardContent>
       </Card>

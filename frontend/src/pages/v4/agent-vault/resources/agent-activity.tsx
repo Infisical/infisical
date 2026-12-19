@@ -1,0 +1,242 @@
+import { useMemo, useState } from "react";
+import {
+  Breadcrumb,
+  type BreadcrumbCrumb,
+  type BreadcrumbSwitcher
+} from "@infisical/cipher/ui/breadcrumb";
+import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Icon } from "@infisical/cipher/ui/icon";
+import { Input } from "@infisical/cipher/ui/input";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Snippet } from "@infisical/cipher/ui/snippet";
+import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
+
+import type { TAgentVaultSessionLogRecord } from "@app/hooks/api/agentVault/types";
+import {
+  sessionLogRecordKey,
+  useAgentVaultSessionLogTimeline
+} from "@app/hooks/api/agentVault/useAgentVaultSessionLogTimeline";
+
+import { useV4Adapter } from "../../data/adapters";
+import { logColumns } from "../AgentVaultSessionsPage/session-logs-panel";
+import type { TRun } from "./agent-connections";
+
+const MAX_DEPTH = 3;
+// Prototype: how many lines one view shows; the real one pages through them.
+const SHOWN_LINES = 200;
+
+type TActivityLine = TAgentVaultSessionLogRecord & { lineKey: string; runPath: string[] };
+
+const plural = (count: number, one: string) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? one : `${one}s`}`;
+
+const startsWith = (path: string[], prefix: string[]) =>
+  prefix.every((segment, index) => path[index] === segment);
+
+// The requests under each next segment of a path, for that level's switcher.
+const childTotals = (runs: TRun[], parent: string[]) => {
+  const totals = new Map<string, number>();
+  runs
+    .filter((entry) => entry.path.length > parent.length && startsWith(entry.path, parent))
+    .forEach((entry) => {
+      const segment = entry.path[parent.length];
+      totals.set(segment, (totals.get(segment) ?? 0) + entry.requests);
+    });
+  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b));
+};
+
+const levelSwitcher = (
+  runs: TRun[],
+  parent: string[],
+  value: string | undefined,
+  onPick: (path: string[]) => void
+): BreadcrumbSwitcher => ({
+  label: "Switch path segment",
+  searchable: true,
+  placeholder: "Search this level",
+  options: childTotals(runs, parent).map(([segment, requests]) => ({
+    value: segment,
+    label: segment,
+    meta: plural(requests, "request")
+  })),
+  value,
+  onChange: (segment) => onPick([...parent, segment])
+});
+
+// The path as a breadcrumb, like the top bar's: a segment shows everything under it, and its switcher jumps to a
+// sibling. The last crumb offers the next level down.
+const PathTrail = ({
+  runs,
+  path,
+  onChange
+}: {
+  runs: TRun[];
+  path: string[];
+  onChange: (path: string[]) => void;
+}) => {
+  const hasChildren = path.length < MAX_DEPTH && childTotals(runs, path).length > 0;
+  const items: BreadcrumbCrumb[] = [
+    { label: "All activity", media: <Icon name="activity" />, onNavigate: () => onChange([]) },
+    ...path.map((segment, index) => ({
+      label: segment,
+      mono: true,
+      onNavigate: () => onChange(path.slice(0, index + 1)),
+      switcher: levelSwitcher(runs, path.slice(0, index), segment, onChange)
+    })),
+    ...(hasChildren
+      ? [{ label: <Meta>Choose…</Meta>, switcher: levelSwitcher(runs, path, undefined, onChange) }]
+      : [])
+  ];
+  return <Breadcrumb items={items} lastIsCurrent={!hasChildren} />;
+};
+
+// Prototype: the demo has logs for only a few sessions, so each run borrows one and moves it to the run's start.
+const DEMO_LOG_SOURCES = [1, 2, 5].map(
+  (index) => `d1000000-0000-4000-8000-${String(index).padStart(12, "0")}`
+);
+
+const useDemoSource = (orgId: string, projectId: string, sessionId: string, now: number) => {
+  const { history } = useV4Adapter("agentVault").useSessionLogs(orgId, projectId, sessionId, {
+    isLive: false
+  });
+  return useAgentVaultSessionLogTimeline(history.data?.pages, now).records;
+};
+
+const useActivityLines = (orgId: string, projectId: string, runs: TRun[]) => {
+  const [now] = useState(() => Date.now());
+  const first = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[0], now);
+  const second = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[1], now);
+  const third = useDemoSource(orgId, projectId, DEMO_LOG_SOURCES[2], now);
+  return useMemo(() => {
+    const sources = [first, second, third];
+    return runs
+      .flatMap((entry): TActivityLine[] => {
+        const source =
+          sources[
+            [...entry.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % sources.length
+          ];
+        const records = source.slice(0, Math.max(3, Math.round(entry.requests / 4)));
+        if (!records.length) return [];
+        const times = records.map((record) => Date.parse(record.ts));
+        const start = Math.min(...times);
+        const span = Math.max(Math.max(...times) - start, 1);
+        const runStart = Date.parse(entry.startedAt);
+        const runSpan = (entry.endedAt ? Date.parse(entry.endedAt) : now) - runStart;
+        // Squeeze the borrowed lines into the run's own start and end.
+        const at = (ts: string) => runStart + ((Date.parse(ts) - start) / span) * runSpan;
+        return records.map((record) => ({
+          ...record,
+          ts: new Date(at(record.ts)).toISOString(),
+          lineKey: `${entry.id}:${sessionLogRecordKey(record)}`,
+          runPath: entry.path
+        }));
+      })
+      .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
+  }, [first, second, third, runs, now]);
+};
+
+// Below a chosen prefix, a line shows only the rest of its path; the breadcrumb already names the prefix.
+const pathColumn = (prefix: string[]): DataTableColumn<TActivityLine> => {
+  const rest = (line: TActivityLine) => line.runPath.slice(prefix.length).join(" / ");
+  return {
+    id: "path",
+    header: "Path",
+    width: 280,
+    text: (line) => rest(line) || "No path",
+    render: (line) =>
+      rest(line) ? (
+        <Meta mono truncate>
+          {rest(line)}
+        </Meta>
+      ) : (
+        <Text muted>{line.runPath.length ? "This path" : "No path"}</Text>
+      )
+  };
+};
+
+export const AgentActivity = ({
+  orgId,
+  projectId,
+  runs,
+  byDay = false
+}: {
+  orgId: string;
+  projectId: string;
+  runs: TRun[];
+  // MCP apps don't say which chat a call came from, so their activity is one stream with no paths.
+  byDay?: boolean;
+}) => {
+  const [path, setPath] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const under = useMemo(() => runs.filter((entry) => startsWith(entry.path, path)), [runs, path]);
+  const lines = useActivityLines(orgId, projectId, under);
+  if (!runs.length)
+    return (
+      <EmptyState
+        size="sm"
+        media="bare"
+        icon="activity"
+        title="No activity yet"
+        description={
+          byDay
+            ? "Every call this app makes shows up here."
+            : "Every request the agent makes shows up here. Add --path to group its work."
+        }
+        actions={
+          byDay ? undefined : (
+            <Snippet
+              prompt="$"
+              label="Run agent"
+              value="infisical agent-vault run --path slack/C07QK2M4ZP/1797652134.004100 -- claude"
+            />
+          )
+        }
+      />
+    );
+  const term = search.trim().toLowerCase();
+  const visible = lines
+    .filter((line) => !term || `${line.host}${line.path}`.toLowerCase().includes(term))
+    .slice(0, SHOWN_LINES);
+  const hasPaths = runs.some((entry) => entry.path.length);
+  const requests = under.reduce((sum, entry) => sum + entry.requests, 0);
+  const isRunning = under.some((entry) => !entry.endedAt);
+  return (
+    <Stack gap={12}>
+      {byDay && (
+        <Text muted>
+          This app doesn&apos;t tell Infisical which chat a call came from, so this is every chat
+          together.
+        </Text>
+      )}
+      {hasPaths && <PathTrail runs={runs} path={path} onChange={setPath} />}
+      <Inline gap={12} align="center" justify="between" wrap>
+        <Inline gap={8} align="center">
+          <Meta>{plural(requests, "request")}</Meta>
+          {isRunning && (
+            <StatusText tone="ok" icon="check-c" size="sm">
+              Running
+            </StatusText>
+          )}
+        </Inline>
+        <Input
+          icon="search"
+          aria-label="Search requests"
+          placeholder="Search hosts and paths..."
+          width="md"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </Inline>
+      <DataTable
+        label="Requests"
+        ghost={false}
+        rows={visible}
+        getRowId={(line) => line.lineKey}
+        rowLabel={(line) => `${line.method} ${line.host}${line.path}`}
+        columns={hasPaths ? [pathColumn(path), ...logColumns()] : logColumns()}
+        empty={<Text muted>No requests match this search.</Text>}
+      />
+    </Stack>
+  );
+};

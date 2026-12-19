@@ -8,7 +8,7 @@ import { agentVaultConnectionSheetSearchParams } from "@app/hooks/useAgentVaultS
 import { AgentVaultConnectedAppsPage } from "./AgentVaultConnectedAppsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"
+  "/v4/organizations/$orgId/projects/agent-vault/$projectId/agents"
 )({
   staticData: { readiness: "full" },
   component: AgentVaultConnectedAppsPage,
@@ -21,6 +21,7 @@ export const Route = createFileRoute(
       skill: z.string().optional().catch(undefined),
       through: z.enum(["app", "token"]).optional().catch(undefined),
       lastUsed: z.string().optional().catch(undefined),
+      status: z.string().optional().catch(undefined),
       q: z.string().optional().catch(undefined),
       // Links shared before the panel moved to ?connectionId=.
       token: z.string().optional().catch(undefined),

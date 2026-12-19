@@ -5,7 +5,6 @@ import { agentVaultSections } from "./navigation";
 
 const base = "/projects/agent-vault/av-1";
 const ADMIN_ROWS = [
-  "sessions",
   "all-resources",
   "all-services",
   "all-skills",
@@ -31,7 +30,7 @@ describe("Agent Vault sidebar", () => {
     expect(rowsOf(withoutNavItems(agentVaultSections(base), ADMIN_ROWS))).toEqual([
       {
         label: "My resources",
-        items: ["services", "skills", "access-bundles", "personal-variables", "my-connected-apps"]
+        items: ["services", "skills", "access-bundles", "personal-variables", "agents"]
       }
     ]);
   });
@@ -80,7 +79,7 @@ describe("Agent Vault sidebar", () => {
     expect(at("/access-bundles/bundle-1").current?.id).toBe("access-bundles");
     expect(at("/variables").current?.id).toBe("personal-variables");
     expect(at("/variables", "global").current?.id).toBe("global-variables");
-    expect(at("/agent-connections").current?.id).toBe("my-connected-apps");
+    expect(at("/agents").current?.id).toBe("agents");
   });
 
   test("Connected apps for admins is a Settings tab", () => {
@@ -106,7 +105,7 @@ describe("Agent Vault sidebar", () => {
   });
 
   test("a member on an admin-only page keeps it as current, so the trail still names it", () => {
-    expect(asMember("/sessions").current?.id).toBe("sessions");
+    expect(asMember("/hooks").current?.id).toBe("hooks");
   });
 
   test("a member on a page in a hidden group keeps that page as current, not the first row", () => {

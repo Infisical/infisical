@@ -14,8 +14,8 @@ import {
 } from "../../agent-vault/setup-checklist/setup-progress";
 import { v4Path } from "../../links";
 
-// Whoever can set the project up opens on the next setup step, an admin then on Sessions, and a member, who can't
-// see Sessions, on their own services.
+// Whoever can set the project up opens on the next setup step, an admin then on Agents, and a member on their own
+// services.
 export const AgentVaultIndexRedirect = () => {
   const { orgId, projectId } = useParams({
     from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/"

@@ -534,7 +534,7 @@ const McpAuthorize = () => {
                 {allServices
                   ? "Includes MCP services you get access to later."
                   : "Only the services you tick."}{" "}
-                You can change this later in Agent connections.
+                You can change this later in Agents.
               </Meta>
             )}
             <Stack gap={8}>

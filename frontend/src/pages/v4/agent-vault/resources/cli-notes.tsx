@@ -18,8 +18,8 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Tabs } from "@infisical/cipher/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Heading, Text } from "@infisical/cipher/ui/text";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 // Prototype only: how the CLI would work with access tokens. None of it is built.
@@ -44,7 +44,7 @@ const GUIDES: TGuide[] = [
     steps: [
       {
         title: "Create an access token",
-        path: "Agent connections → Connect an agent → Access token",
+        path: "Agents → Connect an agent → Access token",
         note: "Pick the services and skills this agent needs."
       },
       {
@@ -53,12 +53,12 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start your agent",
-        code: '$ infisical agent-vault run -- claude\n\n# Name a run to find it later\n$ infisical agent-vault run --session "incident 4512" -- claude',
-        note: "Each run shows up as a session under the token. Revoking the token stops the agent."
+        code: "$ infisical agent-vault run -- claude\n\n# Group runs under a path, up to 3 segments, such as Claude Code's own session ID\n$ ID=$(uuidgen)\n$ infisical agent-vault run --path claude-code/$ID -- claude --session-id $ID",
+        note: "Each run shows up in the agent's Activity tab, and runs with the same path are grouped. Keep secrets and personal data out of paths. Revoking the token stops the agent."
       }
     ],
     today: {
-      text: "Today you create a session in the dashboard and paste its session token for every run. Session tokens and access bundles go away. Your own Infisical login isn't enough to run an agent: without a token, run stops and points you to Agent connections.",
+      text: "Today you create a session in the dashboard and paste its session token for every run. Session tokens and access bundles go away. Your own Infisical login isn't enough to run an agent: without a token, run stops and points you to Agents.",
       code: "$ infisical agent-vault run --session-token <session-token> -- claude"
     },
     deciding: [
@@ -99,8 +99,8 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start the agent with it, then revoke it",
-        code: '$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run -- claude\n$ infisical agent-vault tokens revoke "run 8f2a"',
-        note: "Each token is a row in Agent connections until it's revoked or expires."
+        code: '$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --path nightly/eval-42/attempt-2 -- claude\n$ infisical agent-vault tokens revoke "run 8f2a"',
+        note: "Each token is a row in Agents. Once it's revoked or expires, the Status filter still finds it, with its activity, for as long as its logs are kept."
       }
     ],
     today: {
@@ -134,8 +134,8 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Start the agent with it",
-        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run -- claude",
-        note: "The token belongs to the machine identity. Admins see and revoke it in Agent connections; the person doesn't see it."
+        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --path zendesk/ticket-88213 -- claude",
+        note: "The token belongs to the machine identity. Admins see and revoke it in Agents; the person doesn't see it."
       }
     ],
     today: {
@@ -234,8 +234,7 @@ const withView = (pathname: string, searchStr: string, view: string) => {
 const ViewAsSwitch = () => {
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
-  const isMember =
-    (location.search as { scenario?: unknown }).scenario === MEMBER_SCENARIO;
+  const isMember = (location.search as { scenario?: unknown }).scenario === MEMBER_SCENARIO;
   useEffect(() => {
     if (readView() === "member" && !isMember)
       navigate({ href: withView(location.pathname, location.searchStr, "member"), replace: true });

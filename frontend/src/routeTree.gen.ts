@@ -2438,8 +2438,8 @@ const v4ProjectAuditLogsPageAgentVaultRouteRoute =
 
 const v4AgentVaultAgentVaultConnectedAppsPageRouteRoute =
   v4AgentVaultAgentVaultConnectedAppsPageRouteImport.update({
-    id: '/agent-vault/$projectId/agent-connections',
-    path: '/agent-vault/$projectId/agent-connections',
+    id: '/agent-vault/$projectId/agents',
+    path: '/agent-vault/$projectId/agents',
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
@@ -6351,10 +6351,10 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4ProjectAccessControlPageAgentVaultRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
-    '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections': {
-      id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections'
-      path: '/agent-vault/$projectId/agent-connections'
-      fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections'
+    '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents': {
+      id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents'
+      path: '/agent-vault/$projectId/agents'
+      fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents'
       preLoaderRoute: typeof v4AgentVaultAgentVaultConnectedAppsPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
@@ -11085,7 +11085,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/app-connections/github/manifest/callback': typeof v4OrganizationGitHubManifestCallbackPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof v4CertManagerInstallationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
-  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
@@ -11616,7 +11616,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/app-connections/github/manifest/callback': typeof v4OrganizationGitHubManifestCallbackPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof v4CertManagerInstallationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
-  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
@@ -12144,7 +12144,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/app-connections/github/manifest/callback': typeof v4OrganizationGitHubManifestCallbackPageRouteRoute
   '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof v4CertManagerInstallationDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
-  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents': typeof v4AgentVaultAgentVaultConnectedAppsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
@@ -12696,7 +12696,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
-    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
@@ -13226,7 +13226,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
-    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
@@ -13752,7 +13752,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/app-connections/github/manifest/callback'
     | '/v4/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
-    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/agents'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
@@ -14765,7 +14765,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/secret-management/$projectId/",
         "/v4/organizations/$orgId/projects/secret-management/product-settings/",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management",
-        "/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections",
+        "/v4/organizations/$orgId/projects/agent-vault/$projectId/agents",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways",
@@ -15416,7 +15416,7 @@ export const routeTree = rootRoute
       "filePath": "v4/project/AccessControlPage/agent-vault/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
-    "/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections": {
+    "/v4/organizations/$orgId/projects/agent-vault/$projectId/agents": {
       "filePath": "v4/agent-vault/AgentVaultConnectedAppsPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
