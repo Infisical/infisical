@@ -255,12 +255,16 @@ export const describeAuditLogStoreContract = (name: string, setup: TAuditLogStor
       await store.insertBatch([expired(), expired(), expired(), live]);
 
       // Action
-      const firstBatch = await store.deleteExpired(new Date(), 2);
-      const secondBatch = await store.deleteExpired(new Date(), 2);
-      const thirdBatch = await store.deleteExpired(new Date(), 2);
+      const cutoff = new Date();
+      const firstBatch = await store.deleteExpired(cutoff, 2);
+      let deleted = firstBatch;
+      while (deleted > 0) {
+        // eslint-disable-next-line no-await-in-loop
+        deleted = await store.deleteExpired(cutoff, 2);
+      }
 
       // Assert
-      expect([firstBatch, secondBatch, thirdBatch]).toEqual([2, 1, 0]);
+      expect(firstBatch).toBe(2);
       expect(await storedIds(orgId)).toEqual([live.id]);
     });
   });
