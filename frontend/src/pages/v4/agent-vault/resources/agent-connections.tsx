@@ -19,11 +19,10 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Media, Tile } from "@infisical/cipher/ui/item";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
-  SheetAside,
   SheetBody,
   SheetContent,
   SheetDescription,
@@ -966,62 +965,65 @@ const ConnectionSheet = ({
     editReason =
       "Only the connection's owner can change what it reaches. You can revoke it, or change what the owner is granted.";
   // Gone agents stay readable, so there is nothing left to change or revoke.
-  const actions = isActive && (
-    <Stack gap={8}>
+  const headerActions = isActive ? (
+    <>
       <Button
         variant="outline"
+        size="sm"
         icon="pencil"
-        className="w-full"
         disabledReason={editReason}
         onClick={() => setEditing(true)}
       >
         Edit access
       </Button>
-      <Button variant="destructive" icon="trash" className="w-full" onClick={onRevoke}>
-        {revokeLabel}
-      </Button>
-    </Stack>
-  );
-  const statusBadge = isActive ? undefined : (
-    <Badge tone={status === "revoked" ? "bad" : "soft"}>{AGENT_STATUS_LABEL[status]}</Badge>
-  );
-  const detailsSection = (
-    <Stack gap={16} role="group" aria-label="Agent details">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" iconOnly icon="more" aria-label="Agent options" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onSelect={onRevoke}>
+            <Icon name="trash" />
+            {revokeLabel}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  ) : undefined;
+  // Like a session's strip on main: everything about the agent in one band, so the log below gets the full width.
+  const strip = (
+    <Grid gap={16} role="group" aria-label="Agent details">
       {details.map((detail) => (
         <Detail key={detail.label}>
           <DetailLabel>{detail.label}</DetailLabel>
           <DetailValue>{detail.value}</DetailValue>
         </Detail>
       ))}
-    </Stack>
-  );
-  const accessSection = (
-    <Stack gap={12}>
-      <Heading level={3} size="subsection">
-        Access
-      </Heading>
-      <Stack gap={6}>
-        <Text muted>Services</Text>
-        <AccessList
-          isAll={access.allServices}
-          names={access.services}
-          icon="proxy"
-          noun="services"
-          mediaOf={serviceMediaOf}
-          linkOf={chipLinks.service}
-        />
-      </Stack>
-      <Stack gap={6}>
-        <Text muted>Skills</Text>
-        <AccessList
-          isAll={access.allSkills}
-          names={access.skills}
-          icon="book"
-          noun="skills"
-          linkOf={chipLinks.skill}
-        />
-      </Stack>
-    </Stack>
+      <Detail>
+        <DetailLabel>Services</DetailLabel>
+        <DetailValue>
+          <AccessList
+            isAll={access.allServices}
+            names={access.services}
+            icon="proxy"
+            noun="services"
+            mediaOf={serviceMediaOf}
+            linkOf={chipLinks.service}
+          />
+        </DetailValue>
+      </Detail>
+      <Detail>
+        <DetailLabel>Skills</DetailLabel>
+        <DetailValue>
+          <AccessList
+            isAll={access.allSkills}
+            names={access.skills}
+            icon="book"
+            noun="skills"
+            linkOf={chipLinks.skill}
+          />
+        </DetailValue>
+      </Detail>
+    </Grid>
   );
   return (
     <>
@@ -1030,48 +1032,30 @@ const ConnectionSheet = ({
           size={canSeeActivity ? "workspace" : "md"}
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          {canSeeActivity ? (
-            <>
-              <SheetAside
-                mainLabel="Activity"
-                media={media}
-                title={title}
-                description={<Meta>{connectionId}</Meta>}
-                badges={statusBadge}
-              >
-                {/* The actions sit at the foot of the sidebar, below however much the details take. */}
-                <Stack gap={24} style={{ flex: 1 }}>
-                  {detailsSection}
-                  {accessSection}
-                  {actions && <Stack style={{ marginTop: "auto" }}>{actions}</Stack>}
-                </Stack>
-              </SheetAside>
-              <SheetHeader>
-                <Heading level={2} size="section">
-                  Activity
-                </Heading>
-              </SheetHeader>
-              <SheetBody>
+          <SheetHeader actions={headerActions}>
+            <SheetTitle>
+              <Inline gap={8} align="center" wrap={false}>
+                {media}
+                <span>{title}</span>
+                {!isActive && (
+                  <Badge tone={status === "revoked" ? "bad" : "soft"}>
+                    {AGENT_STATUS_LABEL[status]}
+                  </Badge>
+                )}
+              </Inline>
+            </SheetTitle>
+            <SheetDescription>
+              <Meta>{connectionId}</Meta>
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            <Stack gap={24}>
+              {strip}
+              {canSeeActivity && (
                 <AgentActivity orgId={orgId} projectId={projectId} runs={runs} byDay={byDay} />
-              </SheetBody>
-            </>
-          ) : (
-            <>
-              <SheetHeader>
-                <SheetTitle>{title}</SheetTitle>
-                <SheetDescription>
-                  <Meta>{connectionId}</Meta>
-                </SheetDescription>
-              </SheetHeader>
-              <SheetBody>
-                <Stack gap={24}>
-                  {detailsSection}
-                  {accessSection}
-                  {actions}
-                </Stack>
-              </SheetBody>
-            </>
-          )}
+              )}
+            </Stack>
+          </SheetBody>
         </SheetContent>
       </Sheet>
       {editing && (
