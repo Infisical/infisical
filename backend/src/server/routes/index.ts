@@ -4195,6 +4195,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     connectionAccessService,
+    instanceConfigService,
     queueService,
     cronJob,
     telemetryService,

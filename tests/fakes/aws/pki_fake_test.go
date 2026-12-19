@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"math/big"
 	"net/http"
@@ -556,5 +557,221 @@ func TestAWSFake_Route53(t *testing.T) {
 		// Assert
 		require.Equal(t, http.StatusNotFound, status)
 		require.Equal(t, "NoSuchHostedZone", errorCode(t, raw))
+	})
+}
+
+func (a *account) acmIn(t *testing.T, region, action string, in any) (int, map[string]any) {
+	t.Helper()
+	body, err := json.Marshal(in)
+	require.NoError(t, err)
+	status, raw := a.send(t, aws.ACMIn(region).Host(), "acm", region, map[string]string{
+		"Content-Type": "application/x-amz-json-1.1",
+		"X-Amz-Target": "CertificateManager." + action,
+	}, body)
+	var out map[string]any
+	require.NoErrorf(t, json.Unmarshal(raw, &out), "%s", raw)
+	return status, out
+}
+
+// listAll pages through ListCertificates in region and returns the ARNs listed.
+func (a *account) listAll(t *testing.T, region string, in map[string]any) []string {
+	t.Helper()
+	var arns []string
+	for {
+		status, out := a.acmIn(t, region, "ListCertificates", in)
+		require.Equal(t, http.StatusOK, status, out)
+		for _, s := range out["CertificateSummaryList"].([]any) {
+			arns = append(arns, s.(map[string]any)["CertificateArn"].(string))
+		}
+		next, ok := out["NextToken"].(string)
+		if !ok {
+			return arns
+		}
+		in["NextToken"] = next
+	}
+}
+
+func arnFor(t *testing.T, certs map[string]*aws.ACMCertificate, domain string) string {
+	t.Helper()
+	for arn, c := range certs {
+		if c.DomainName == domain {
+			return arn
+		}
+	}
+	t.Fatalf("no certificate for %s", domain)
+	return ""
+}
+
+func TestAWSFake_CertificateDiscovery(t *testing.T) {
+	r := newRig(t)
+	const region = "eu-west-1"
+	allKeyTypes := []string{"RSA_1024", "RSA_2048", "RSA_3072", "RSA_4096", "EC_prime256v1", "EC_secp384r1", "EC_secp521r1"}
+
+	t.Run("should list only what ACM lists by default, and the rest when asked, a page at a time", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		cp.Seed(t, aws.SeedACMCertificatesIn(region,
+			aws.ACMCertificate{DomainName: "issued.test"},
+			aws.ACMCertificate{DomainName: "expired.test", Status: "EXPIRED", KeyAlgorithm: "EC_prime256v1"},
+			aws.ACMCertificate{DomainName: "inactive.test", Status: "INACTIVE", KeyAlgorithm: "EC_secp384r1"},
+			aws.ACMCertificate{DomainName: "revoked.test", Status: "REVOKED"},
+			aws.ACMCertificate{DomainName: "acme.test", KeyPairOrigin: "ACME"},
+			aws.ACMCertificate{DomainName: "n2.test", RootHierarchyType: "N2_AMAZON_MANAGED"},
+		))
+		certs := cp.CertificatesIn(t, region)
+		require.Len(t, certs, 6)
+		for arn := range certs {
+			require.Regexp(t, `^arn:aws:acm:eu-west-1:`+aws.AccountID(a.id)+`:certificate/`, arn)
+		}
+		require.True(t, certs[arnFor(t, certs, "expired.test")].NotAfter.Before(time.Now()), "an EXPIRED seed has expired")
+
+		// Action
+		defaults := a.listAll(t, region, map[string]any{})
+		full := a.listAll(t, region, map[string]any{
+			"MaxItems":                  1,
+			"CertificateStatuses":       []string{"ISSUED", "EXPIRED", "INACTIVE"},
+			"CertificateKeyPairOrigins": []string{"AWS_MANAGED", "ACME", "CUSTOMER_PROVIDED"},
+			"Includes":                  map[string]any{"keyTypes": allKeyTypes},
+		})
+		n2 := a.listAll(t, region, map[string]any{"RootHierarchyTypes": []string{"N2_AMAZON_MANAGED"}})
+
+		// Assert
+		require.ElementsMatch(t, []string{arnFor(t, certs, "issued.test"), arnFor(t, certs, "revoked.test")}, defaults)
+		require.ElementsMatch(t, []string{arnFor(t, certs, "issued.test"), arnFor(t, certs, "expired.test"),
+			arnFor(t, certs, "inactive.test"), arnFor(t, certs, "acme.test")}, full)
+		require.Equal(t, []string{arnFor(t, certs, "n2.test")}, n2)
+		require.Empty(t, a.listAll(t, aws.Region, map[string]any{}), "another region holds its own certificates")
+	})
+
+	t.Run("should refuse a page size over 1000", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+
+		// Action
+		status, out := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1001})
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Equal(t, "ValidationException", out["__type"])
+	})
+
+	t.Run("should report InUseBy and return bodies for ISSUED, EXPIRED and INACTIVE unless withheld", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		alb := "arn:aws:elasticloadbalancing:" + region + ":" + aws.AccountID(a.id) + ":loadbalancer/app/web/1"
+		cdn := "arn:aws:cloudfront::" + aws.AccountID(a.id) + ":distribution/E1"
+		cp.Seed(t, aws.SeedACMCertificatesIn(region,
+			aws.ACMCertificate{DomainName: "served.test", InUseBy: []string{alb, cdn}},
+			aws.ACMCertificate{DomainName: "expired.test", Status: "EXPIRED"},
+			aws.ACMCertificate{DomainName: "inactive.test", Status: "INACTIVE"},
+			aws.ACMCertificate{DomainName: "withheld.test", Status: "INACTIVE", WithholdBody: true},
+			aws.ACMCertificate{DomainName: "revoked.test", Status: "REVOKED"},
+		))
+		certs := cp.CertificatesIn(t, region)
+
+		// Action
+		_, described := a.acmIn(t, region, "DescribeCertificate", map[string]any{"CertificateArn": arnFor(t, certs, "served.test")})
+		bodies := map[string]int{}
+		for _, d := range []string{"served.test", "expired.test", "inactive.test", "withheld.test", "revoked.test"} {
+			status, out := a.acmIn(t, region, "GetCertificate", map[string]any{"CertificateArn": arnFor(t, certs, d)})
+			if status == http.StatusOK {
+				require.Equal(t, certs[arnFor(t, certs, d)].Certificate, out["Certificate"])
+			}
+			bodies[d] = status
+		}
+
+		// Assert
+		require.ElementsMatch(t, []any{alb, cdn}, described["Certificate"].(map[string]any)["InUseBy"])
+		require.Equal(t, map[string]int{"served.test": 200, "expired.test": 200, "inactive.test": 200, "withheld.test": 400, "revoked.test": 400}, bodies)
+	})
+
+	t.Run("should refuse every call in a region the account has not enabled, and only there", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		cp.Seed(t, aws.RegionNotEnabled("eu-central-1")...)
+
+		// Action
+		status, out := a.acmIn(t, "eu-central-1", "ListCertificates", map[string]any{})
+		stsStatus, stsBody := a.send(t, aws.STSIn("eu-central-1").Host(), "sts", "eu-central-1",
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
+			[]byte(url.Values{"Action": {"GetCallerIdentity"}, "Version": {"2011-06-15"}}.Encode()))
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Equal(t, "UnrecognizedClientException", out["__type"])
+		require.Contains(t, out["message"], "The security token included in the request is invalid")
+		require.Equal(t, http.StatusForbidden, stsStatus)
+		require.Equal(t, "InvalidClientTokenId", errorCode(t, string(stsBody)))
+		okStatus, _ := a.acmIn(t, "eu-west-1", "ListCertificates", map[string]any{})
+		require.Equal(t, http.StatusOK, okStatus)
+
+		cp.Seed(t, aws.RegionEnabled("eu-central-1")...)
+		status, _ = a.acmIn(t, "eu-central-1", "ListCertificates", map[string]any{})
+		require.Equal(t, http.StatusOK, status)
+	})
+
+	t.Run("should throttle past the seeded rate for one account and region only", func(t *testing.T) {
+		// Setup
+		a, other := r.account(t), r.account(t)
+		a.cp(t).Seed(t, aws.ThrottleACM("us-west-2", map[string]float64{"ListCertificates": 2}))
+
+		// Action
+		var statuses []int
+		var last map[string]any
+		for range 3 {
+			status, out := a.acmIn(t, "us-west-2", "ListCertificates", map[string]any{})
+			statuses = append(statuses, status)
+			last = out
+		}
+
+		// Assert
+		require.Equal(t, []int{200, 200, 400}, statuses)
+		require.Equal(t, "ThrottlingException", last["__type"])
+		otherStatus, _ := other.acmIn(t, "us-west-2", "ListCertificates", map[string]any{})
+		require.Equal(t, http.StatusOK, otherStatus)
+		regionStatus, _ := a.acmIn(t, "us-east-2", "ListCertificates", map[string]any{})
+		require.Equal(t, http.StatusOK, regionStatus)
+	})
+
+	t.Run("should wait the seeded latency before answering", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		a.cp(t).Seed(t, aws.SlowACM(region, map[string]time.Duration{"ListCertificates": 200 * time.Millisecond}))
+
+		// Action
+		start := time.Now()
+		status, _ := a.acmIn(t, region, "ListCertificates", map[string]any{})
+
+		// Assert
+		require.Equal(t, http.StatusOK, status)
+		require.GreaterOrEqual(t, time.Since(start), 200*time.Millisecond)
+	})
+}
+
+func TestAWSFake_AccountKey(t *testing.T) {
+	r := newRig(t)
+
+	t.Run("should sign a seeded account key into the same account as the key it names", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		keyID := a.id + "second"
+		cp.Seed(t, aws.SeedAccountKey(a.id, keyID), aws.SeedACMCertificatesIn(aws.Region, aws.ACMCertificate{DomainName: "shared.test"}))
+		second := a.as(keyID, aws.SecretAccessKey(keyID))
+
+		// Action
+		listed := second.listAll(t, aws.Region, map[string]any{})
+		status, identity := second.callerIdentity(t)
+
+		// Assert
+		require.Equal(t, aws.AccountID(a.id), aws.AccountID(keyID))
+		require.Equal(t, []string{arnFor(t, cp.CertificatesIn(t, aws.Region), "shared.test")}, listed)
+		require.Equal(t, http.StatusOK, status, identity)
+		require.Contains(t, identity, "<Account>"+aws.AccountID(a.id)+"</Account>")
+		wrong, _ := a.as(keyID, aws.SecretAccessKey(a.id)).callerIdentity(t)
+		require.Equal(t, http.StatusForbidden, wrong, "the key signs only with its own derived secret")
 	})
 }

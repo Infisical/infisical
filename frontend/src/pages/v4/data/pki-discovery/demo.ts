@@ -53,6 +53,18 @@ const hostConnections: THostConnection[] = [
     projectId,
     gatewayPoolId: US_POOL,
     app: AppConnection.Kubernetes
+  },
+  {
+    id: "a1f3c5e7-9b2d-4f60-8e4a-6c1d3b5f7e92",
+    name: "aws-prod-readonly",
+    projectId,
+    app: AppConnection.AWS
+  },
+  {
+    id: "d6b8e0a2-4c7f-4195-b3d6-8f2a0c4e6b17",
+    name: "aws-staging-readonly",
+    projectId,
+    app: AppConnection.AWS
   }
 ];
 
@@ -100,6 +112,9 @@ const LINUX = "6a2e9d14-8c5b-4f37-b1e0-3d7a9c2f5e84";
 const WINDOWS = "b9d4f2a6-1e7c-4053-8a9b-5c2e0d6f3a71";
 const PARTNER = "e3c8a1f5-9b2d-4e64-a7f0-8d1b6c4e2a95";
 const KUBERNETES = "30da47c9-7701-4919-91c8-5fed471c9729";
+const AWS_ACM = "8e4b2f60-1c9d-4a73-b5e8-0d2f6a4c8b31";
+const ACM_SCAN_NOTE =
+  "aws-staging-readonly: ACM in ap-southeast-2 was skipped because the region isn't enabled for this account.";
 
 const discoveries = createFixtureStore<TPkiDiscovery[]>([
   discovery(
@@ -168,6 +183,22 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
     }
   ),
   discovery(
+    AWS_ACM,
+    "aws-acm-accounts",
+    PkiDiscoveryType.AwsAcm,
+    {
+      connectionIds: [hostConnections[4].id, hostConnections[5].id],
+      regions: ["us-east-1", "eu-west-1", "ap-southeast-2"]
+    },
+    {
+      description: "ACM certificates in the production and staging accounts",
+      lastScanMessage: ACM_SCAN_NOTE,
+      certificatesFound: 2,
+      installationsFound: 3,
+      lastScannedAt: hoursAgo(2)
+    }
+  ),
+  discovery(
     PARTNER,
     "partner-endpoints",
     PkiDiscoveryType.Network,
@@ -231,6 +262,11 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
   {
     ...scan("5b0e2c41-e2", KUBERNETES, 3 + 168, PkiDiscoveryScanStatus.Completed, [1, 2, 2]),
     installationsRemovedCount: 1
+  },
+  scan("5b0e2c41-f1", AWS_ACM, 2, PkiDiscoveryScanStatus.Completed, [6, 2, 3], ACM_SCAN_NOTE),
+  {
+    ...scan("5b0e2c41-f2", AWS_ACM, 2 + 168, PkiDiscoveryScanStatus.Completed, [6, 3, 5]),
+    installationsRemovedCount: 2
   },
   scan("5b0e2c41-c1", WINDOWS, 0.1, PkiDiscoveryScanStatus.Running, [0, 0, 0]),
   scan("5b0e2c41-c2", WINDOWS, 25, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
@@ -298,6 +334,13 @@ const NGINX_FILE = "2d6f9b13-8e4a-4c70-a5b1-9f3e7c2d0a64";
 const KEYSTORE = "9a5c1e70-3f2b-4d98-b6e4-0c7a2d5f8e31";
 const IIS = "c7e2a4b9-6d1f-4053-8b9c-3e5a0f7d2c16";
 const WILDCARD_SECRET = "bda8ea48-02ec-4881-b516-6d8ec2c532ff";
+const ACM_ALB = "5d7f9b1e-3a6c-4e82-9f0b-2c4e6a8d0f53";
+const ACM_API_CERT = "e2a4c6f8-0b3d-4597-a1c3-5e7f9b2d4a68";
+const ACM_PAYMENTS_CERT = "4c6e8a0b-2d5f-4719-b3e5-7a9c1e3f5b80";
+const AWS_PROD_ACCOUNT = "123456789012";
+const ALB_ARN = `arn:aws:elasticloadbalancing:us-east-1:${AWS_PROD_ACCOUNT}:loadbalancer/app/prod-edge/50dc6c495c0c9188`;
+const API_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/7c1e3a5f-9b2d-4e60-8a4c-6f1d3b5e7a92`;
+const PAYMENTS_CERT_ARN = `arn:aws:acm:us-east-1:${AWS_PROD_ACCOUNT}:certificate/2f4a6c8e-0b1d-4395-a7c9-e1b3d5f7a906`;
 
 const installationDiscoveries: Record<string, string[]> = {
   [LB]: [EDGE],
@@ -306,8 +349,37 @@ const installationDiscoveries: Record<string, string[]> = {
   [NGINX_FILE]: [LINUX],
   [KEYSTORE]: [LINUX],
   [IIS]: [WINDOWS],
-  [WILDCARD_SECRET]: [KUBERNETES]
+  [WILDCARD_SECRET]: [KUBERNETES],
+  [ACM_ALB]: [AWS_ACM],
+  [ACM_API_CERT]: [AWS_ACM],
+  [ACM_PAYMENTS_CERT]: [AWS_ACM]
 };
+
+const acmInstallation = (
+  id: string,
+  arn: string,
+  awsService: string,
+  type: PkiInstallationType,
+  certificates: TPkiInstallationCert[]
+) =>
+  installation(
+    id,
+    PkiInstallationLocationType.Cloud,
+    {
+      cloudProvider: "aws",
+      accountId: AWS_PROD_ACCOUNT,
+      region: "us-east-1",
+      arn,
+      awsService
+    },
+    {
+      type,
+      discoveryName: "aws-acm-accounts",
+      connection: { id: hostConnections[4].id, name: hostConnections[4].name },
+      lastSeenAt: hoursAgo(2),
+      certificates
+    }
+  );
 
 const installations = createFixtureStore<TPkiInstallation[]>([
   installation(
@@ -459,7 +531,35 @@ const installations = createFixtureStore<TPkiInstallation[]>([
         )
       ]
     }
-  )
+  ),
+  acmInstallation(ACM_ALB, ALB_ARN, "elasticloadbalancing", PkiInstallationType.LoadBalancer, [
+    cert(ACM_ALB, "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06", "api.acme.dev", "4FA19C2B7E11D0E2", 84),
+    cert(
+      ACM_ALB,
+      "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
+      "payments.acme.dev",
+      "610BE4935AC7284D",
+      13
+    )
+  ]),
+  acmInstallation(ACM_API_CERT, API_CERT_ARN, "acm", PkiInstallationType.Unknown, [
+    cert(
+      ACM_API_CERT,
+      "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
+      "api.acme.dev",
+      "4FA19C2B7E11D0E2",
+      84
+    )
+  ]),
+  acmInstallation(ACM_PAYMENTS_CERT, PAYMENTS_CERT_ARN, "acm", PkiInstallationType.Unknown, [
+    cert(
+      ACM_PAYMENTS_CERT,
+      "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
+      "payments.acme.dev",
+      "610BE4935AC7284D",
+      13
+    )
+  ])
 ]);
 
 const page = <T>(rows: T[], offset = 0, limit = 25) => rows.slice(offset, offset + limit);
@@ -524,7 +624,8 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
             entry.locationDetails.fqdn,
             entry.locationDetails.ipAddress,
             entry.locationDetails.hostname,
-            entry.locationDetails.filePath
+            entry.locationDetails.filePath,
+            entry.locationDetails.arn
           )
       );
     return ok({ installations: page(rows, offset, limit), totalCount: rows.length });
@@ -535,7 +636,8 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
   },
   useHostConnections: (apps) => ({
     connections: hostConnections.filter((connection) => apps.includes(connection.app)),
-    isPending: false
+    isPending: false,
+    error: null
   }),
   useCreateDiscovery: announce("Successfully created discovery job", (dto) => {
     const created = discovery(

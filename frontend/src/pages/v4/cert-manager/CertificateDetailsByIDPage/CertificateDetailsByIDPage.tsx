@@ -42,7 +42,7 @@ import {
 } from "@app/hooks/api/certificates/constants";
 import { type CertKeyAlgorithm, CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
+import { PkiDiscoveryType, type TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 
 import { failed, saved } from "../../access/toast";
@@ -75,6 +75,11 @@ import { exportFormatLabel } from "../components/certificate-export-format";
 import { CertificatePartsDialog } from "../components/certificate-parts-dialog";
 import { AutoRenewalDialog } from "../components/certificate-requests/auto-renewal-dialog";
 import { RenewCertificateSheet } from "../components/certificate-requests/renew-sheet";
+import {
+  DiscoveryTypeIcon,
+  endpointOf as discoveryEndpointOf,
+  isCloudInstallation
+} from "../DiscoveryPage/discovery-shared";
 import { CertificateMetadataCard } from "./certificate-metadata";
 import { CertificateSyncsDialog } from "./certificate-syncs";
 
@@ -122,7 +127,9 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
     : role;
 };
 
-const endpointOf = ({ locationDetails: details }: TPkiInstallation) => {
+const endpointOf = (installation: TPkiInstallation) => {
+  if (isCloudInstallation(installation)) return discoveryEndpointOf(installation);
+  const details = installation.locationDetails;
   if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
@@ -797,7 +804,13 @@ const CertificateDetail = ({
               key={host.id}
               value={host.id}
               label={host.name ?? endpointOf(host)}
-              media={<Icon name="server" />}
+              media={
+                isCloudInstallation(host) ? (
+                  <DiscoveryTypeIcon type={PkiDiscoveryType.AwsAcm} />
+                ) : (
+                  <Icon name="server" />
+                )
+              }
               title={host.name ?? endpointOf(host)}
               description={[endpointOf(host), host.locationDetails.gatewayName]
                 .filter(Boolean)

@@ -7,13 +7,16 @@ import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS,
   HostScanCapability,
   importCertificateChains,
+  recordRemovedInstallations,
   resolveScanConnection,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
   upsertInstallationWithLinks,
+  withConnectionScanSlot,
   writeHostFile
 } from "./pki-discovery-host-scan-fns";
 import {
@@ -77,6 +80,54 @@ describe("scanHost", () => {
   });
 });
 
+describe("recordRemovedInstallations", () => {
+  const run = { discoveryId: "job-1", discoveryName: "prod-cluster-tls", projectId: "project-1" };
+
+  test("records each removal as a deletion by the platform that names the discovery job", async () => {
+    const createAuditLog = vi.fn().mockResolvedValue(undefined);
+
+    await recordRemovedInstallations(
+      run,
+      [
+        { id: "a", name: "prod/web-tls" },
+        { id: "b", name: null }
+      ],
+      { auditLogService: { createAuditLog } }
+    );
+
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
+    expect(createAuditLog).toHaveBeenCalledWith({
+      projectId: "project-1",
+      actor: { type: "platform", metadata: {} },
+      event: {
+        type: "delete-pki-installation",
+        metadata: {
+          installationId: "a",
+          name: "prod/web-tls",
+          discoveryJobId: "job-1",
+          discoveryJobName: "prod-cluster-tls"
+        }
+      }
+    });
+  });
+
+  test("keeps recording the rest when one audit log fails", async () => {
+    const createAuditLog = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      recordRemovedInstallations(
+        run,
+        [
+          { id: "a", name: "prod/web-tls" },
+          { id: "b", name: "prod/api-tls" }
+        ],
+        { auditLogService: { createAuditLog } }
+      )
+    ).resolves.toBeUndefined();
+    expect(createAuditLog).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("resolveScanConnection", () => {
   test("routes through the gateway of the same read its credentials come from", async () => {
     const orgId = "a0f1e2d3-c4b5-4a69-8778-695a4b3c2d1e";
@@ -104,7 +155,7 @@ describe("resolveScanConnection", () => {
         discoveryType: PkiDiscoveryType.Kubernetes,
         label: "Kubernetes",
         app: AppConnectionProvider.Kubernetes,
-        capability: HostScanCapability.KubernetesCertificateScan
+        runsOn: { kind: "gateway", capability: HostScanCapability.KubernetesCertificateScan }
       },
       deps
     );
@@ -135,7 +186,7 @@ describe("resolveScanConnection", () => {
           discoveryType: PkiDiscoveryType.Kubernetes,
           label: "Kubernetes",
           app: AppConnectionProvider.Kubernetes,
-          capability: HostScanCapability.KubernetesCertificateScan
+          runsOn: { kind: "gateway", capability: HostScanCapability.KubernetesCertificateScan }
         },
         deps
       )
@@ -426,4 +477,72 @@ test("importCertificateChains answers a repeated leaf buffer from the scan's cac
   ).resolves.toEqual(["cert-1", "cert-1"]);
   expect(ctx.certificateIdsByLeaf.has(unparsableLeaf)).toBe(true);
   expect(ctx.certificateIdsByLeaf.get(unparsableLeaf)).toBeNull();
+});
+
+describe("withConnectionScanSlot", () => {
+  const slotDeps = () => {
+    const connectionAccessService = {
+      tryClaimJobSlot: vi.fn().mockResolvedValue(true),
+      releaseJobSlot: vi.fn().mockResolvedValue(undefined),
+      renewJobSlot: vi.fn().mockResolvedValue(true)
+    };
+    return { connectionAccessService, deps: { connectionAccessService } as unknown as THostScanDeps };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("renews the slot while a long scan runs and stops once it finishes", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    let finish: (value: string) => void = () => {};
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, () => {
+      return new Promise<string>((resolve) => {
+        finish = resolve;
+      });
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledWith("connection-1");
+
+    finish("done");
+    await expect(scan).resolves.toBe("done");
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(3);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+
+  test("stops renewing when the scan fails", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, async () => {
+      throw new Error("scan failed");
+    });
+
+    await expect(scan).rejects.toThrow("scan failed");
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 3);
+    expect(connectionAccessService.renewJobSlot).not.toHaveBeenCalled();
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the scan running when a renewal fails", async () => {
+    const { connectionAccessService, deps } = slotDeps();
+    connectionAccessService.renewJobSlot.mockRejectedValue(new Error("redis down"));
+    const scan = withConnectionScanSlot("connection-1", AppConnectionProvider.AWS, deps, async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 2 + 1);
+      });
+      return "done";
+    });
+
+    await vi.advanceTimersByTimeAsync(CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS * 2 + 1);
+    await expect(scan).resolves.toBe("done");
+    expect(connectionAccessService.renewJobSlot).toHaveBeenCalledTimes(2);
+    expect(connectionAccessService.releaseJobSlot).toHaveBeenCalledTimes(1);
+  });
 });

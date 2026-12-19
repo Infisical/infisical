@@ -154,6 +154,25 @@ export const awsUseCaseGroups = [
         }
       },
       {
+        id: "acm-discovery",
+        label: "AWS Certificate Manager discovery",
+        policy: {
+          statements: [
+            {
+              Sid: "AllowCertificateManagerDiscovery",
+              Effect: "Allow",
+              Action: [
+                "acm:ListCertificates",
+                "acm:DescribeCertificate",
+                "acm:GetCertificate",
+                "sts:GetCallerIdentity"
+              ],
+              Resource: "*"
+            }
+          ]
+        }
+      },
+      {
         id: "elb-sync",
         label: "AWS Elastic Load Balancer sync",
         policy: {

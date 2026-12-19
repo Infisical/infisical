@@ -85,6 +85,8 @@ export type TAwsListenerInfo = {
   }>;
 };
 
+export type TAwsSessionCredentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
+
 export class AwsClient {
   constructor(
     private readonly connection: TAwsConnectionConfig,
@@ -94,7 +96,7 @@ export class AwsClient {
   async getConfig(
     region = AWSRegion.US_EAST_1,
     { stsRequestHandler }: { stsRequestHandler?: STSClientConfig["requestHandler"] } = {}
-  ) {
+  ): Promise<{ region: AWSRegion; credentials: TAwsSessionCredentials }> {
     let accessKeyId: string;
     let secretAccessKey: string;
     let sessionToken: undefined | string;
@@ -245,6 +247,30 @@ export class AwsClient {
       logger.error(error, "Failed to retrieve AWS account ID via STS");
       return null;
     }
+  }
+
+  // Unlike getAccountId, this throws, so a caller can tell a failed lookup apart and never keys data on a missing ID.
+  // Pass credentials from getConfig to reuse an assumed role's session instead of assuming the role again.
+  async getCallerAccountId(region: AWSRegion, credentials?: TAwsSessionCredentials): Promise<string> {
+    const stsEndpoint =
+      this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
+    const stsRegion = AwsClient.getStsSigningRegion(stsEndpoint);
+
+    const sts = new STSClient({
+      region: stsRegion.region || region,
+      sha256: CustomAWSHasher,
+      credentials: credentials ?? (await this.getConfig(region)).credentials,
+      ...(stsEndpoint && stsRegion.isValidEndpoint
+        ? { endpoint: stsEndpoint }
+        : { useFipsEndpoint: crypto.isFipsModeEnabled() }),
+      requestHandler: { connectionTimeout: 10_000, requestTimeout: 30_000 }
+    });
+
+    const { Account } = await sts.send(new GetCallerIdentityCommand({}));
+    if (!Account) {
+      throw new ExternalSystemError({ message: "AWS STS did not return the connection's account ID" });
+    }
+    return Account;
   }
 
   private async getCallerIdentity() {

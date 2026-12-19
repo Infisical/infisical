@@ -2,7 +2,8 @@ export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
   WindowsServer = "windows-server",
-  Kubernetes = "kubernetes"
+  Kubernetes = "kubernetes",
+  AwsAcm = "aws-acm"
 }
 
 export enum WindowsCertificateStore {
@@ -84,7 +85,10 @@ export type TPkiDiscoveryTargetConfig = {
   certificateStores?: WindowsCertificateStore[];
   importStandaloneCaCertificates?: boolean;
   namespaces?: string[];
+  regions?: string[];
 };
+
+export type TAwsAcmTargetConfig = { connectionIds: string[]; regions: string[] };
 
 export type TPkiDiscovery = {
   id: string;
@@ -136,6 +140,10 @@ export type TPkiInstallation = {
     clusterName?: string;
     namespace?: string;
     secretName?: string;
+    accountId?: string;
+    region?: string;
+    arn?: string;
+    awsService?: string;
   };
   locationFingerprint: string;
   name: string | null;

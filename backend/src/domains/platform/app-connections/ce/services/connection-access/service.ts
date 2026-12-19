@@ -105,6 +105,9 @@ export type TConnectionAccessService = {
   // False when the connection, or the host it targets, already runs as many jobs as it may. Release every claim.
   tryClaimJobSlot(connectionId: string, targetHost?: string): Promise<boolean>;
   releaseJobSlot(connectionId: string, targetHost?: string): Promise<void>;
+  // Keeps a claimed slot from expiring under a long job; call it well inside the 15-minute TTL. False when it had
+  // already expired, which renewal cannot undo.
+  renewJobSlot(connectionId: string, targetHost?: string): Promise<boolean>;
 };
 
 const summarize = (connection: AppConnection): TAppConnectionSummary => {
@@ -283,6 +286,10 @@ export class ConnectionAccessService implements TConnectionAccessService {
 
   releaseJobSlot(connectionId: string, targetHost?: string) {
     return this.connectionJobSlotCache.release(connectionId, targetHost);
+  }
+
+  renewJobSlot(connectionId: string, targetHost?: string) {
+    return this.connectionJobSlotCache.renew(connectionId, targetHost);
   }
 
   within(tx: TTransaction): TConnectionAccessTransaction {

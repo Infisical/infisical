@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { TilePicker } from "@infisical/cipher/patterns/tile-picker";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { Combobox } from "@infisical/cipher/ui/combobox";
@@ -34,6 +35,7 @@ import {
 import { readableFailure } from "../../access/toast";
 import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
+import { awsRegionOptions } from "../../components/region-combobox";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
@@ -148,25 +150,28 @@ const HostsStep = ({
   capability
 }: StepProps & {
   projectId: string;
-  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes;
+  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes | AppConnection.AWS;
   connectionLabel: string;
-  unit?: "server" | "cluster";
-  capability: GatewayCapability;
+  unit?: "server" | "cluster" | "account";
+  /** The gateway capability the scan needs. Omitted for types that run on Infisical and need no gateway. */
+  capability?: GatewayCapability;
 }) => {
-  const { connections, isPending } = useV4Adapter("pkiDiscovery").useHostConnections(
-    [app],
-    projectId
-  );
+  const {
+    connections,
+    isPending,
+    error: loadError
+  } = useV4Adapter("pkiDiscovery").useHostConnections([app], projectId);
   const { data: gateways } = useV4Adapter("networking").useGateways();
   const incapable = new Set(
     (gateways ?? [])
-      .filter((gateway) => gateway.capabilities?.[capability] !== true)
+      .filter((gateway) => capability && gateway.capabilities?.[capability] !== true)
       .map((gateway) => gateway.id)
   );
   const unusableReason = (connection: {
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
   }) => {
+    if (!capability) return undefined;
     if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
     if (connection.gatewayId && incapable.has(connection.gatewayId)) return "Update gateway";
     return undefined;
@@ -216,25 +221,33 @@ const HostsStep = ({
     }))
   ];
   const names = new Map(options.map((option) => [option.value, option.label]));
+  const fieldError =
+    createdError ??
+    errors.connections ??
+    (loadError ? `Couldn't load your ${connectionLabel} connections. Try again later.` : undefined);
+  let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
+  if (!capability) description = "Each connection is scanned in every region you select.";
+  if (!isPending && !loadError && !connections.length && !create.footer)
+    description = `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`;
   return (
     <>
       <Field
         label={`${connectionLabel} connections`}
-        description={
-          !isPending && !connections.length && !create.footer
-            ? `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`
-            : `One connection per ${unit}. Only connections that use a gateway can be selected.`
-        }
-        error={createdError ?? errors.connections}
+        description={description}
+        error={fieldError}
         wide
       >
         <Combobox
           multiple
           label={`${connectionLabel} connections`}
           placeholder="Select connections"
-          emptyText={`No ${connectionLabel} connections`}
+          emptyText={
+            loadError
+              ? `Couldn't load ${connectionLabel} connections`
+              : `No ${connectionLabel} connections`
+          }
           disabled={isPending}
-          invalid={Boolean(createdError ?? errors.connections)}
+          invalid={Boolean(fieldError)}
           options={options}
           footer={create.footer}
           value={draft.connections.map((connection) => connection.id)}
@@ -249,6 +262,40 @@ const HostsStep = ({
       </Field>
       {create.sheet}
     </>
+  );
+};
+
+const RegionsStep = ({ draft, errors, set }: StepProps) => {
+  const known = new Set(awsRegionOptions.map((option) => option.value));
+  const options = [
+    ...awsRegionOptions,
+    ...draft.regions
+      .filter((region) => !known.has(region))
+      .map((region) => ({ value: region, label: region, meta: region }))
+  ];
+  return (
+    <Stack gap={16}>
+      <Field
+        label="Regions"
+        description="CloudFront distributions use certificates in US East (N. Virginia), us-east-1. Include it to find them."
+        error={errors.regions}
+        wide
+      >
+        <Combobox
+          multiple
+          label="Regions"
+          placeholder="Select regions"
+          emptyText="No regions"
+          invalid={Boolean(errors.regions)}
+          options={options}
+          value={draft.regions}
+          onValueChange={(next) => set("regions", next)}
+        />
+      </Field>
+      {draft.connections.length >= 2 && (
+        <Alert tone="info">Each connection needs ACM read access in every selected region.</Alert>
+      )}
+    </Stack>
   );
 };
 
@@ -563,6 +610,11 @@ const ReviewStep = ({ draft }: { draft: JobDraft }) => {
         )
       ]
     );
+  if (draft.discoveryType === PkiDiscoveryType.AwsAcm)
+    items.push(
+      ["Connections", <BadgeList key="accounts" items={connectionNames} max={4} />],
+      ["Regions", <BadgeList key="regions" items={draft.regions} max={4} mono />]
+    );
   return <DataList variant="props" density="compact" items={items} />;
 };
 
@@ -574,6 +626,8 @@ const TYPE_STEP_FIELDS: Record<string, (keyof JobDraft)[]> = {
   stores: ["certificateStores", "importStandaloneCaCertificates"],
   clusters: ["connections"],
   namespaces: ["namespaces", "namespaceDraft"],
+  accounts: ["connections"],
+  regions: ["regions"],
   details: ["name", "description", "isAutoScanEnabled", "scanIntervalDays"]
 };
 
@@ -682,6 +736,35 @@ const JobSheet = ({
           ),
           validate: check("namespaces"),
           content: <NamespacesStep {...stepProps} />
+        }
+      ];
+    if (type === PkiDiscoveryType.AwsAcm)
+      return [
+        {
+          title: "Accounts",
+          aside: stepAside(
+            "Infisical calls AWS directly, so these connections need no gateway. The scan only reads from AWS.",
+            "Each connection needs acm:ListCertificates, acm:DescribeCertificate, acm:GetCertificate and sts:GetCallerIdentity."
+          ),
+          validate: check("accounts"),
+          content: (
+            <HostsStep
+              {...stepProps}
+              projectId={projectId}
+              app={AppConnection.AWS}
+              connectionLabel="AWS"
+              unit="account"
+            />
+          )
+        },
+        {
+          title: "Regions",
+          aside: stepAside(
+            "Every ACM certificate that isn't revoked is imported, with the load balancers, CloudFront distributions and other resources that use it.",
+            "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
+          ),
+          validate: check("regions"),
+          content: <RegionsStep {...stepProps} />
         }
       ];
     if (type === PkiDiscoveryType.WindowsServer)

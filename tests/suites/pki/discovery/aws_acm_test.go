@@ -1,0 +1,649 @@
+package discovery_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/aws"
+	"github.com/Infisical/infisical/tests/fakes/license"
+	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/pki"
+	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
+	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	acmRegionNotEnabled = "AWS rejected the connection's credentials in this region, so the region is likely not enabled for this account. Enable it in the account's AWS settings, or remove it from the job."
+	acmGrant            = "Grant acm:ListCertificates, acm:DescribeCertificate and acm:GetCertificate to the connection's IAM role or user."
+)
+
+func TestPkiDiscoveryAwsAcm_Create(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should refuse a malformed target and store nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		conn := acct.ConnID.String()
+		tooMany := make([]string, 101)
+		for i := range tooMany {
+			tooMany[i] = uuid.NewString()
+		}
+		cases := []struct {
+			name    string
+			target  map[string]any
+			status  int
+			refusal string
+		}{
+			{"no connections", map[string]any{"connectionIds": []string{}, "regions": []string{"us-east-1"}},
+				http.StatusUnprocessableEntity, "targetConfig.connectionIds: Select at least one connection"},
+			{"101 connections", map[string]any{"connectionIds": tooMany, "regions": []string{"us-east-1"}},
+				http.StatusUnprocessableEntity, "targetConfig.connectionIds: Array must contain at most 100 element(s)"},
+			{"a duplicate connection", map[string]any{"connectionIds": []string{conn, conn}, "regions": []string{"us-east-1"}},
+				http.StatusBadRequest, "targetConfig.connectionIds: Each AWS connection can be listed once"},
+			{"an extra key", map[string]any{"connectionIds": []string{conn}, "regions": []string{"us-east-1"}, "namespaces": []string{"default"}},
+				http.StatusBadRequest, "targetConfig: Unrecognized key(s) in object: 'namespaces'"},
+			{"no regions", map[string]any{"connectionIds": []string{conn}, "regions": []string{}},
+				http.StatusUnprocessableEntity, "targetConfig.regions: Select at least one region"},
+			{"a duplicate region", map[string]any{"connectionIds": []string{conn}, "regions": []string{"us-east-1", "us-east-1"}},
+				http.StatusUnprocessableEntity, "targetConfig.regions: Each region can be listed once"},
+			{"an unknown region", map[string]any{"connectionIds": []string{conn}, "regions": []string{"mars-north-1"}},
+				http.StatusUnprocessableEntity, "targetConfig.regions.0: Invalid enum value."},
+		}
+
+		for _, c := range cases {
+			// Action
+			res := createACMJob(t, tn.Admin, proj, map[string]any{"targetConfig": c.target})
+
+			// Assert
+			require.Equalf(t, c.status, res.StatusCode(), "%s: %s", c.name, apierr.Body(res.Body))
+			require.Truef(t, strings.HasPrefix(refusal(t, res.Body), c.refusal), "%s: got %q", c.name, refusal(t, res.Body))
+		}
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse a gateway or gateway pool on the job because ACM discovery calls AWS directly", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+
+		for _, field := range []string{"gatewayId", "gatewayPoolId"} {
+			body := acmTarget([]string{aws.Region}, acct)
+			body[field] = uuid.NewString()
+
+			// Action
+			res := createACMJob(t, tn.Admin, proj, body)
+
+			// Assert
+			require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "%s: %s", field, apierr.Body(res.Body))
+			require.Equal(t, "AWS Certificate Manager discovery calls AWS directly, so a gateway or gateway pool cannot be set on the job", apierr.Message(res.Body))
+		}
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should save a job on a connection with no gateway without calling AWS, even when its credentials no longer work", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		regions := []string{"us-east-1", "eu-west-1"}
+		acct.cp.Seed(t, aws.Deny(aws.STS, "GetCallerIdentity"), aws.Deny(aws.STSIn("eu-west-1"), "GetCallerIdentity"))
+		before := awsCallCount(t, acct, regions)
+
+		// Action
+		res := createACMJob(t, tn.Admin, proj, acmTarget(regions, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "creating the job: %s", apierr.Body(res.Body))
+		require.Equal(t, before, awsCallCount(t, acct, regions))
+		require.Equal(t, 1, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse a connection that is not an AWS connection", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		github := fixture.NewAppConnection(t, tn, fixture.GitHubPATAppConnection)
+
+		// Action
+		res := createACMJob(t, tn.Admin, proj, map[string]any{"targetConfig": map[string]any{
+			"connectionIds": []string{github.ID.String()}, "regions": []string{aws.Region},
+		}})
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "GitHub Connection with ID "+github.ID.String()+" cannot be used to connect to AWS", apierr.Message(res.Body))
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse another organization's AWS connection as not found", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		other := newACMAccount(t, h.NewTenant(t))
+
+		// Action
+		res := createACMJob(t, tn.Admin, proj, acmTarget([]string{aws.Region}, other))
+
+		// Assert
+		require.Equalf(t, http.StatusNotFound, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "Could not find App Connection with ID "+other.ConnID.String(), apierr.Message(res.Body))
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse a project admin who may not connect to the AWS connection", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		admin := tn.NewUser(t, harness.OrgRole("no-access"))
+		fixture.ExistingProject(tn, proj.ID.String()).Grant(t, admin, "admin")
+
+		// Action
+		res := createACMJob(t, admin, proj, acmTarget([]string{aws.Region}, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusForbidden, res.StatusCode(), apierr.Body(res.Body))
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse a job when the plan does not include certificate discovery", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().Without(license.PKIDiscovery)))
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+
+		// Action
+		res := createACMJob(t, tn.Admin, proj, acmTarget([]string{aws.Region}, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "Failed to create certificate discovery due to plan restriction. Upgrade plan to use certificate discovery.", apierr.Message(res.Body))
+		require.Zero(t, discoveryCount(t, tn, proj))
+	})
+
+	t.Run("should refuse a job past the organization's discovery job cap", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		jobCap := license.Feature{V2: "pki_discovery_jobs_per_org_limit"}
+		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(jobCap, 1)))
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+
+		// Action
+		res := createACMJob(t, tn.Admin, proj, acmTarget([]string{aws.Region}, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "Your organization already has the maximum of 1 certificate discovery jobs. Delete discovery jobs you no longer use before creating another.", apierr.Message(res.Body))
+		require.Equal(t, 1, discoveryCount(t, tn, proj))
+	})
+}
+
+// awsCallCount is how many requests the account's ACM and STS hosts in the regions
+// received.
+func awsCallCount(t *testing.T, acct *acmAccount, regions []string) int {
+	t.Helper()
+	n := 0
+	for _, region := range regions {
+		n += len(acct.cp.ACMRegion(t, region).Calls(t)) + len(acct.cp.STSRegion(t, region).Calls(t))
+	}
+	return n
+}
+
+func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should import EC, RSA 3072 and RSA 4096 certificates and count one region per connection and region", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, "eu-west-1",
+			aws.ACMCertificate{DomainName: "ec-" + targetName(), KeyAlgorithm: "EC_prime256v1"},
+			aws.ACMCertificate{DomainName: "rsa3-" + targetName(), KeyAlgorithm: "RSA_3072"},
+			aws.ACMCertificate{DomainName: "rsa4-" + targetName(), KeyAlgorithm: "RSA_4096"},
+		)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "eu-west-1"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Empty(t, scanMessage(got))
+		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount), "Regions scanned is connections x regions")
+		require.Equal(t, 3, count(got.JSON200.CertificatesFoundCount))
+		rows := acmInstallations(t, tn, proj, acct.AccountID)
+		require.Len(t, rows, 3)
+		for _, arn := range arns {
+			require.Equal(t, "aws-acm-certificate", rows[arn].Kind)
+			require.Equal(t, "eu-west-1", rows[arn].Region)
+			require.Len(t, certificatesAt(t, tn, rows[arn].ID), 1)
+		}
+	})
+
+	t.Run("should record an ALB serving three certificates as one load balancer linked to all three", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		alb := acct.loadBalancerARN(aws.Region)
+		arns := acct.seed(t, aws.Region,
+			aws.ACMCertificate{DomainName: "a-" + targetName(), InUseBy: []string{alb}},
+			aws.ACMCertificate{DomainName: "b-" + targetName(), InUseBy: []string{alb}},
+			aws.ACMCertificate{DomainName: "c-" + targetName(), InUseBy: []string{alb}},
+		)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		rows := acmInstallations(t, tn, proj, acct.AccountID)
+		require.Len(t, rows, 4)
+		require.Equal(t, "load_balancer", rows[alb].Type)
+		require.Equal(t, "elasticloadbalancing", rows[alb].Service)
+		var served []uuid.UUID
+		for _, c := range certificatesAt(t, tn, rows[alb].ID) {
+			served = append(served, c.ID)
+		}
+		var stored []uuid.UUID
+		for _, arn := range arns {
+			certs := certificatesAt(t, tn, rows[arn].ID)
+			require.Len(t, certs, 1)
+			stored = append(stored, certs[0].ID)
+		}
+		require.ElementsMatch(t, stored, served)
+	})
+
+	t.Run("should write the same rows once when two connections reach one account", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		first := newACMAccount(t, tn)
+		second := first.secondConnection(t, tn)
+		alb := first.loadBalancerARN(aws.Region)
+		arns := first.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}})
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, first, second)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Equal(t, 1, count(got.JSON200.CertificatesFoundCount))
+		rows := acmInstallations(t, tn, proj, first.AccountID)
+		require.Len(t, rows, 2)
+		require.Contains(t, rows, arns[0])
+		require.Contains(t, rows, alb)
+	})
+
+	t.Run("should read every page when a region holds 150 certificates", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical asks ACM for 100 certificates a page, so 150 needs a second page.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		certs := make([]aws.ACMCertificate, 150)
+		for i := range certs {
+			certs[i] = aws.ACMCertificate{DomainName: targetName()}
+		}
+		acct.seed(t, aws.Region, certs...)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Empty(t, scanMessage(got))
+		require.Equal(t, 150, count(got.JSON200.CertificatesFoundCount))
+		require.Equal(t, 150, count(got.JSON200.InstallationsFoundCount))
+		require.GreaterOrEqual(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), 2*150+3, "both pages listed, every certificate described and downloaded")
+	})
+
+	t.Run("should skip only a region that is not enabled for the account and complete", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		acct.cp.Seed(t, aws.RegionNotEnabled("ap-southeast-2")...)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "ap-southeast-2"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, acct.Name+": AWS Certificate Manager in ap-southeast-2: "+acmRegionNotEnabled, scanMessage(got))
+		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+	})
+
+	t.Run("should fail a region whose connections drop as unreachable without holding up the scan", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		acct.cp.ACMRegion(t, "us-west-2").Fail(t, http.MethodPost, "/", 0, fakenet.Hangup())
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "us-west-2"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, acct.Name+": AWS Certificate Manager in us-west-2: Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later.", scanMessage(got))
+		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+	})
+
+	t.Run("should name the ACM actions to grant, and no ARN, when listing is denied in a region", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		acct.cp.Seed(t, aws.Deny(aws.ACMIn("eu-central-1"), "ListCertificates"))
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "eu-central-1"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, acct.Name+": AWS Certificate Manager in eu-central-1: The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
+		require.NotContains(t, scanMessage(got), "arn:")
+		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+	})
+
+	t.Run("should fail every region of a connection with one reason when STS will not name its account", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		acct.cp.Seed(t, aws.Deny(aws.STS, "GetCallerIdentity"))
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "us-east-2"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "failed", got.JSON200.Status)
+		require.Equal(t, acct.Name+": AWS STS could not confirm which account the AWS connection belongs to (AccessDenied). Check the connection's credentials and allow sts:GetCallerIdentity, then try again.", scanMessage(got))
+		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
+		require.Empty(t, acmInstallations(t, tn, proj, acct.AccountID))
+	})
+
+	t.Run("should fail the scan when every region of every connection failed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		first, second := newACMAccount(t, tn), newACMAccount(t, tn)
+		regions := []string{aws.Region, "us-east-2"}
+		for _, acct := range []*acmAccount{first, second} {
+			acct.cp.Seed(t, aws.Deny(aws.ACM, "ListCertificates"), aws.Deny(aws.ACMIn("us-east-2"), "ListCertificates"))
+		}
+		discovery := newACMDiscovery(t, tn, proj, regions, first, second)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "failed", got.JSON200.Status)
+		require.Equal(t, first.Name+", "+second.Name+": AWS Certificate Manager could not be read in any region. The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
+		require.Equal(t, 4, count(got.JSON200.TargetsScannedCount))
+	})
+}
+
+func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	// rescan reads the same connection and region again with a new job, since a job's
+	// manual scans are one a day; ACM rows belong to the project, keyed by account,
+	// region and ARN, so every job that reads the region sees the same rows.
+	rescan := func(t *testing.T, tn *harness.Tenant, proj *pki.Project, acct *acmAccount) *api.GetPkiDiscoveryLatestScanResponse {
+		t.Helper()
+		return scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region}, acct))
+	}
+
+	t.Run("should remove a deleted ALB's installation, audit and count it, and keep its certificate", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		alb := acct.loadBalancerARN(aws.Region)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}})
+		rescan(t, tn, proj, acct)
+		before := acmInstallations(t, tn, proj, acct.AccountID)
+		require.Contains(t, before, alb)
+		certID := certificatesAt(t, tn, before[arns[0]].ID)[0].ID
+		body := acct.cp.CertificatesIn(t, aws.Region)[arns[0]].Certificate
+		acct.cp.Seed(t, aws.SeedACMCertificatesIn(aws.Region, aws.ACMCertificate{ARN: arns[0], Certificate: body}))
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, 1, count(got.JSON200.InstallationsRemovedCount))
+		after := acmInstallations(t, tn, proj, acct.AccountID)
+		require.NotContains(t, after, alb)
+		require.Contains(t, after, arns[0])
+		require.True(t, certificateExists(t, tn, certID))
+		removed := before[alb].ID.String()
+		events := fixture.WaitForAuditEvents(t, tn, "delete-pki-installation", 1, func(e fixture.AuditEvent) bool {
+			return e.Metadata["installationId"] == removed
+		})
+		require.Equal(t, "platform", events[0].ActorType)
+	})
+
+	t.Run("should remove a deleted ACM certificate's installation and keep the certificate in the inventory", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()}, aws.ACMCertificate{DomainName: targetName()})
+		rescan(t, tn, proj, acct)
+		before := acmInstallations(t, tn, proj, acct.AccountID)
+		certID := certificatesAt(t, tn, before[arns[1]].ID)[0].ID
+		acct.cp.Seed(t, aws.RemoveACMCertificateIn(aws.Region, arns[1]))
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, 1, count(got.JSON200.InstallationsRemovedCount))
+		after := acmInstallations(t, tn, proj, acct.AccountID)
+		require.NotContains(t, after, arns[1])
+		require.Contains(t, after, arns[0])
+		require.True(t, certificateExists(t, tn, certID))
+	})
+
+	t.Run("should remove nothing when the region is read only in part", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		alb := acct.loadBalancerARN(aws.Region)
+		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}})
+		rescan(t, tn, proj, acct)
+		before := acmInstallations(t, tn, proj, acct.AccountID)
+		require.Len(t, before, 2)
+		acct.cp.Seed(t, aws.Deny(aws.ACM, "DescribeCertificate"))
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, acct.Name+": AWS Certificate Manager in us-east-1: 1 certificate could not be read. The connection is not allowed to call acm:DescribeCertificate in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
+		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
+		require.Equal(t, before, acmInstallations(t, tn, proj, acct.AccountID))
+		require.Contains(t, before, arns[0])
+	})
+
+	t.Run("should remove nothing when the region could not be read", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		rescan(t, tn, proj, acct)
+		before := acmInstallations(t, tn, proj, acct.AccountID)
+		require.Len(t, before, 1)
+		acct.cp.Seed(t, aws.Deny(aws.ACM, "ListCertificates"))
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "failed", got.JSON200.Status)
+		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
+		require.Equal(t, before, acmInstallations(t, tn, proj, acct.AccountID))
+	})
+}
+
+func TestPkiDiscoveryAwsAcm_Trigger(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should refuse a second manual scan of a job within a day and keep the first", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+		first := scanned(t, tn, discovery)
+
+		// Action
+		res, err := tn.Admin.API.TriggerPkiDiscoveryScanWithResponse(t.Context(), discovery)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusForbidden, res.StatusCode())
+		require.Equal(t, "Please wait at least 24 hour(s) between manual scans", apierr.Message(res.Body))
+		latest := pki.ScanFinished(t, tn.Admin, discovery)
+		require.Equal(t, first.JSON200.Id, latest.JSON200.Id)
+	})
+
+	t.Run("should refuse a scan while an ACM scan runs in the project", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `The fake waits 10 seconds before answering each ListCertificates call and Infisical
+			lists twice, so the first scan holds the project's scan slot for at least 20 seconds
+			after it starts. Both triggers share an 8-second budget that starts before the first.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.cp.Seed(t, aws.SlowACM(aws.Region, map[string]time.Duration{"ListCertificates": 10 * time.Second}))
+		running := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+		other := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		defer cancel()
+		first, err := tn.Admin.API.TriggerPkiDiscoveryScanWithResponse(ctx, running)
+		require.NoError(t, err, "triggering the first scan to establish overlap")
+		require.Equalf(t, http.StatusOK, first.StatusCode(), "triggering the first scan: %s", apierr.Body(first.Body))
+
+		// Action
+		res, err := tn.Admin.API.TriggerPkiDiscoveryScanWithResponse(ctx, other)
+
+		// Assert
+		require.NoError(t, err, "the competing trigger has to answer while the first scan is certain to hold the slot")
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "Another scan is already running in this project. Only one concurrent scan per project is allowed.", apierr.Message(res.Body))
+		state, err := tn.Admin.API.GetPkiDiscoveryWithResponse(t.Context(), other)
+		require.NoError(t, err)
+		require.NotNil(t, state.JSON200)
+		require.Nil(t, state.JSON200.LastScanStatus)
+	})
+}
+
+// refusal is a 400's message, or a 422's first issue as "<path>: <message>", so a test
+// reads either refusal the same way.
+func refusal(t *testing.T, body []byte) string {
+	t.Helper()
+	var out struct {
+		Message json.RawMessage `json:"message"`
+	}
+	require.NoError(t, json.Unmarshal(body, &out), apierr.Body(body))
+	var issues []struct {
+		Path    []any  `json:"path"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(out.Message, &issues) != nil || len(issues) == 0 {
+		return apierr.Message(body)
+	}
+	path := make([]string, len(issues[0].Path))
+	for i, p := range issues[0].Path {
+		path[i] = fmt.Sprint(p)
+	}
+	return strings.Join(path, ".") + ": " + issues[0].Message
+}

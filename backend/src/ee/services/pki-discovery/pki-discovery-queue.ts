@@ -4,6 +4,7 @@ import {
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -17,14 +18,13 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
-import { executeHostScan, LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
+import { executeHostScan } from "./pki-discovery-host-scan-fns";
+import { getHostScanDefinition, isHostDiscoveryType } from "./pki-discovery-host-types";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
-import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import { PkiDiscoveryType } from "./pki-discovery-types";
-import { WINDOWS_SERVER_SCAN } from "./pki-discovery-windows-scan-fns";
 
 type TPkiDiscoveryQueueFactoryDep = {
   pkiDiscoveryConfigDAL: TPkiDiscoveryConfigDALFactory;
@@ -39,8 +39,15 @@ type TPkiDiscoveryQueueFactoryDep = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
+    | "findById"
+    | "findByIds"
+    | "reveal"
+    | "tryClaimJobSlot"
+    | "releaseJobSlot"
+    | "renewJobSlot"
+    | "saveRefreshedCredentials"
   >;
+  instanceConfigService: TInstanceConfigService;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
   gatewayConnectionService: Pick<
@@ -70,6 +77,7 @@ export const pkiDiscoveryQueueFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   connectionAccessService,
+  instanceConfigService,
   queueService,
   cronJob,
   gatewayConnectionService,
@@ -80,6 +88,7 @@ export const pkiDiscoveryQueueFactory = ({
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
     connectionAccessService,
+    instanceConfigService,
     pkiDiscoveryConfigDAL,
     pkiDiscoveryScanHistoryDAL,
     pkiCertificateInstallationDAL,
@@ -113,21 +122,12 @@ export const pkiDiscoveryQueueFactory = ({
 
             const discoveryType = (discoveryConfig.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
 
-            switch (discoveryType) {
-              case PkiDiscoveryType.Network:
-                await executeScan(discoveryId, scanDeps);
-                break;
-              case PkiDiscoveryType.LinuxServer:
-                await executeHostScan(discoveryId, LINUX_SERVER_SCAN, scanDeps);
-                break;
-              case PkiDiscoveryType.WindowsServer:
-                await executeHostScan(discoveryId, WINDOWS_SERVER_SCAN, scanDeps);
-                break;
-              case PkiDiscoveryType.Kubernetes:
-                await executeHostScan(discoveryId, KUBERNETES_SCAN, scanDeps);
-                break;
-              default:
-                throw new Error(`Unsupported discovery type: ${discoveryType as string}`);
+            if (discoveryType === PkiDiscoveryType.Network) {
+              await executeScan(discoveryId, scanDeps);
+            } else if (isHostDiscoveryType(discoveryType)) {
+              await executeHostScan(discoveryId, getHostScanDefinition(discoveryType), scanDeps);
+            } else {
+              throw new Error(`Unsupported discovery type: ${discoveryType as string}`);
             }
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
             const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan();

@@ -4,8 +4,9 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
 
 - A discovery job (`pki_discovery_configs`) has a `discoveryType`: `network` (TLS handshakes, optional job
   gateway), `linux-server` (files over SSH), `windows-server` (the LocalMachine certificate store over
-  WinRM) or `kubernetes` (`kubernetes.io/tls` secrets through the Kubernetes API). Every type records its run
-  through `pki-discovery-scan-run-fns.ts` and parses certificates with `parseCertificateDer`.
+  WinRM), `kubernetes` (`kubernetes.io/tls` secrets through the Kubernetes API) or `aws-acm` (AWS Certificate
+  Manager through AWS connections). Every type records its run through `pki-discovery-scan-run-fns.ts` and parses
+  certificates with `parseCertificateDer`.
 - Linux Server jobs never have their own gateway. Each SSH connection must use a gateway or pool, and the
   gateway (`packages/gateway-v2/certscan/` in the CLI repo, RPC `/v1/scan-certificates`) lists, reads and parses
   the files. Private keys never reach the backend. Old gateways lack `capabilities.certificateScan` and get an
@@ -19,9 +20,14 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   Kubernetes API cannot return a TLS secret without its key, so the gateway lists the secrets and returns
   only certificates; never list secrets from the backend, not even for a connection that has a token. A TLS
   secret's certificate is imported whether or not it is a CA, and there is no standalone CA option.
-- The host types and Kubernetes share `executeHostScan`, `resolveScanConnection` and `runGatewayScan` in
-  `pki-discovery-host-scan-fns.ts`; a new type supplies one `THostScanDefinition` (label, app, capability,
-  schema, per-connection scan) and adds it to the service's `HOST_DISCOVERY_TYPES` and the queue.
+- Every type but `network` runs through `executeHostScan` in `pki-discovery-host-scan-fns.ts`. A new type supplies one
+  `THostScanDefinition` (label, app, `runsOn`, schema, per-connection scan) and adds it to `HOST_DISCOVERY_TYPES` in
+  `pki-discovery-host-types.ts`, the one registry the service validates and the queue dispatches from. A type with
+  `runsOn: { kind: "gateway" }` scans through `resolveScanConnection` and `runGatewayScan`; a `runsOn: { kind: "backend" }`
+  type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
+- `targetsScannedCount` is the sum of each connection's `THostScanOutcome.targetCount` (1 when unset); ACM counts
+  connections x regions. A scan is Failed only when every connection returns a `failure`, so a type returns one only
+  when nothing of the connection could be read and puts partial problems in `issues`.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or
@@ -37,13 +43,27 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   and the Algorithm filter match on. Do not reintroduce a discovery-only mapping.
 - A scan that finds an existing `source = discovered` certificate refreshes its key and signature algorithms when they
   differ; certificates from any other source are never rewritten by discovery.
-- Host scans only add or refresh certificate links, never remove them. A certificate that left a file keeps its
-  old `lastSeenAt`.
-- A Kubernetes scan is the one that removes. A secret read whole replaces its installation's certificate links,
-  and `removeMissingKubernetesSecrets` deletes the cluster's installations, in the whole project and whichever
-  job found them, whose secret is gone or holds no certificate. It acts only on a scope the gateway reports as
-  `ok` (every page listed); `partial`, `forbidden`, `failed`, `skipped` and any status the backend does not
-  know remove nothing, and a secret that is listed but unreadable keeps its installation.
+- Linux and Windows scans only add or refresh certificate links, never remove them. A certificate that left a file
+  keeps its old `lastSeenAt`.
+- Kubernetes and ACM scans remove, each only per scope it read completely, through `removeStaleInstallations` (which
+  deletes with `lastSeenBefore` the scan's start, audits `DELETE_PKI_INSTALLATION` and counts the removal) with a
+  `removableInBatch` that re-reads the job with `findByIdForShare`. Removal is project-wide, whichever job found the row.
+  - Kubernetes: a secret read whole replaces its installation's certificate links, and
+    `removeMissingKubernetesSecrets` deletes the cluster's installations whose secret is gone or holds no certificate.
+    It acts only on a scope the gateway reports as `ok` (every page listed); `partial`, `forbidden`, `failed`,
+    `skipped` and any status the backend does not know remove nothing, and a secret that is listed but unreadable
+    keeps its installation.
+  - ACM: the reader (`pki-discovery-aws-acm-reader.ts`, the only importer of `@aws-sdk/client-acm` here) returns one
+    snapshot per account and region that is `complete`, `partial` or `failed`; only `selectAcmInstallationsToRemove`
+    decides what is gone, and it takes a `TCompleteAcmPairSnapshot`, so a partial read can't reach a delete. A row is
+    removed when its ARN is in neither the listing nor any certificate's `InUseBy`. Links are replaced only from a
+    complete read where every certificate the location serves imported.
+- An ACM installation's identity is (aws, account ID, region, ARN) (`computeAwsAcmFingerprint`), never the connection,
+  so two connections to one account write the same rows. A CloudFront ARN has no region and is keyed under
+  `us-east-1`. Rows use `locationType: cloud` with `locationDetails.kind` from `PkiCloudLocationKind`: one per ACM
+  certificate and one per resource in its `InUseBy`, linked to every certificate it serves (SNI).
+- Discovery never writes a certificate's status; status comes from `notAfter` at read time. ACM lists only ISSUED,
+  EXPIRED and INACTIVE certificates, so a revoked one is never imported, and its ACM rows go on the next complete read.
 - Keystore passwords live on the installation (`encryptedCredentials`), never on the job, and are never returned
   (`sanitizePkiInstallation`). They are looked up by installation identity, not by the connection that found the
   file. Only PKCS#12 takes a password.

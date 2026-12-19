@@ -39,6 +39,8 @@ import {
 import { DiscoveryJobSheet } from "./job-sheet";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
+  if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
+    return discovery.targetConfig.regions ?? [];
   if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
     const namespaces = discovery.targetConfig.namespaces ?? [];
     return namespaces.length ? namespaces : ["All namespaces"];

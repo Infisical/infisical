@@ -148,7 +148,7 @@ If a scan doesn't check every secret, it keeps the installations of the secrets 
 - If the gateway stops listing secrets early, such as at the limit of 5,000 secrets, the scan doesn't remove any installations
 - If the certificate chains in the cluster add up to more than one scan can import, the secrets the scan didn't import keep their installations, but the scan still removes the installations of deleted secrets
 
-Infisical records each removal in the Certificate Manager [audit logs](/documentation/platform/audit-logs) as a deleted installation event that names the discovery job. On the job's page, the **Removed** column in **Scan Runs** shows how many installations each scan removed.
+Infisical records each removal in the Certificate Manager [audit logs](/documentation/platform/audit-logs) as a deleted installation event that names the discovery job. On the job's page, the **Installations removed** column in **Scan runs** shows how many installations each scan removed. Removing an installation never removes its certificate from your inventory.
 
 ## Create a Kubernetes discovery job
 

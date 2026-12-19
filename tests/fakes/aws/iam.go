@@ -75,6 +75,8 @@ func (a *IAMAccount) Seed(raw []byte) error {
 		Users             map[string]*User `json:"users"`
 		Roles             map[string]*Role `json:"roles"`
 		RemovedAccessKeys []string         `json:"removedAccessKeys"`
+		// AccountKeys maps an extra access key id to the account key it belongs to.
+		AccountKeys map[string]string `json:"accountKeys"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
@@ -121,6 +123,9 @@ func (a *IAMAccount) Seed(raw []byte) error {
 		a.Roles[name] = r
 		registerRole(*r)
 	}
+	for id, accountKey := range in.AccountKeys {
+		registerAccountKey(id, accountKey)
+	}
 	for _, id := range in.RemovedAccessKeys {
 		for _, u := range a.Users {
 			u.AccessKeys = slices.DeleteFunc(u.AccessKeys, func(k AccessKey) bool { return k.AccessKeyID == id })
@@ -128,6 +133,16 @@ func (a *IAMAccount) Seed(raw []byte) error {
 		revokeKey(id)
 	}
 	return nil
+}
+
+// registerAccountKey puts a second long-term key for the account accountKey addresses in
+// the keyring, signing with the secret derived from its id, so two App Connections can
+// reach one account.
+func registerAccountKey(id, accountKey string) {
+	accountOwner := owner(accountKey)
+	keyring.mu.Lock()
+	defer keyring.mu.Unlock()
+	keyring.keys[id] = &issued{owner: accountOwner, user: "infisical", secret: SecretAccessKey(id), active: true}
 }
 
 // registerSeededKey puts a seeded key in the keyring as its own owner, so it scopes to

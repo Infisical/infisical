@@ -65,6 +65,14 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return this.setItemWithExpiry(key, expiryInSeconds, value, prefix);
   };
 
+  // Redis EXPIRE: 0 and nothing written for a missing key, so it never recreates one.
+  setExpiry = async (key: string, expiryInSeconds: number) => {
+    const value = this.read(key);
+    if (value === null) return 0;
+    this.entries.set(key, { value, expiresAt: this.now() + expiryInSeconds * 1000 });
+    return 1;
+  };
+
   deleteItem = async (key: string) => (this.entries.delete(key) ? 1 : 0);
 
   deleteItemIfValue = async (key: string, value: string) => {

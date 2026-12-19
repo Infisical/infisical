@@ -47,7 +47,7 @@ export type PkiDiscoveryAdapter = {
   useHostConnections: (
     apps: AppConnection[],
     projectId: string
-  ) => { connections: THostConnection[]; isPending: boolean };
+  ) => { connections: THostConnection[]; isPending: boolean; error: unknown };
   useCreateDiscovery: V4Mutation<TCreatePkiDiscoveryDTO, TPkiDiscovery>;
   useUpdateDiscovery: V4Mutation<TUpdatePkiDiscoveryDTO, TPkiDiscovery>;
   useDeleteDiscovery: V4Mutation<TDeletePkiDiscoveryDTO, TPkiDiscovery>;

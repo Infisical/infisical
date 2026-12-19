@@ -27,8 +27,13 @@ import { assertCertManagerOrgResourceLimit } from "@app/services/cert-manager-in
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
-import { LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
-import { KUBERNETES_SCAN, widensKubernetesNamespaces } from "./pki-discovery-kubernetes-scan-fns";
+import { isGatewayScanType } from "./pki-discovery-host-scan-fns";
+import {
+  getHostScanDefinition,
+  isHostDiscoveryType,
+  THostDiscoveryType,
+  THostTargetConfig
+} from "./pki-discovery-host-types";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   formatTargetConfigIssue,
@@ -43,8 +48,6 @@ import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
   TGetScanHistoryDTO,
-  TKubernetesTargetConfig,
-  TLinuxServerTargetConfig,
   TListPkiDiscoveriesDTO,
   TNetworkTargetConfig,
   TPkiDiscoveryTargetConfig,
@@ -52,23 +55,9 @@ import {
   TUpdatePkiDiscoveryDTO,
   TWindowsServerTargetConfig
 } from "./pki-discovery-types";
-import { WINDOWS_SERVER_SCAN } from "./pki-discovery-windows-scan-fns";
 
 const SCAN_RATE_LIMIT_HOURS = 24;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
-
-const HOST_DISCOVERY_TYPES = {
-  [PkiDiscoveryType.LinuxServer]: LINUX_SERVER_SCAN,
-  [PkiDiscoveryType.WindowsServer]: WINDOWS_SERVER_SCAN,
-  [PkiDiscoveryType.Kubernetes]: KUBERNETES_SCAN
-} as const;
-
-type THostDiscoveryType = keyof typeof HOST_DISCOVERY_TYPES;
-
-type THostTargetConfig = TLinuxServerTargetConfig | TWindowsServerTargetConfig | TKubernetesTargetConfig;
-
-const isHostDiscoveryType = (discoveryType: string): discoveryType is THostDiscoveryType =>
-  Object.hasOwn(HOST_DISCOVERY_TYPES, discoveryType);
 
 const hostConnectionIds = (discoveryType: string, targetConfig: unknown) =>
   isHostDiscoveryType(discoveryType) ? (targetConfig as THostTargetConfig).connectionIds : [];
@@ -139,7 +128,7 @@ export const pkiDiscoveryServiceFactory = ({
     actor: TActorContext,
     existingConnectionIds?: string[]
   ): Promise<THostTargetConfig> => {
-    const hostType = HOST_DISCOVERY_TYPES[discoveryType];
+    const hostType = getHostScanDefinition(discoveryType);
     const config = $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig);
     const alreadyValidated = new Set(existingConnectionIds);
     const newConnectionIds = config.connectionIds.filter((connectionId) => !alreadyValidated.has(connectionId));
@@ -158,22 +147,27 @@ export const pkiDiscoveryServiceFactory = ({
           "The Intermediate and Trusted Root stores only hold CA certificates. Turn on importStandaloneCaCertificates or remove them from certificateStores."
       });
     }
-    const connectionWithoutGateway = connections.find(
-      (connection) => !connection.gatewayId && !connection.gatewayPoolId
-    );
-    if (connectionWithoutGateway) {
-      throw new BadRequestError({
-        message: hostConnectionWithoutGatewayMessage(hostType, connectionWithoutGateway.name)
-      });
+    if (isGatewayScanType(hostType)) {
+      const connectionWithoutGateway = connections.find(
+        (connection) => !connection.gatewayId && !connection.gatewayPoolId
+      );
+      if (connectionWithoutGateway) {
+        throw new BadRequestError({
+          message: hostConnectionWithoutGatewayMessage(hostType, connectionWithoutGateway.name)
+        });
+      }
     }
     return config;
   };
 
   const $assertJobGatewayAllowed = (discoveryType: PkiDiscoveryType, hasJobGateway: boolean) => {
     if (isHostDiscoveryType(discoveryType) && hasJobGateway) {
-      const hostType = HOST_DISCOVERY_TYPES[discoveryType];
+      const hostType = getHostScanDefinition(discoveryType);
+      const connectionKind = APP_CONNECTION_NAME_MAP[hostType.app];
       throw new BadRequestError({
-        message: `${hostType.label} discovery uses the gateway of each ${APP_CONNECTION_NAME_MAP[hostType.app]} connection, so a gateway or gateway pool cannot be set on the job`
+        message: isGatewayScanType(hostType)
+          ? `${hostType.label} discovery uses the gateway of each ${connectionKind} connection, so a gateway or gateway pool cannot be set on the job`
+          : `${hostType.label} discovery calls ${connectionKind} directly, so a gateway or gateway pool cannot be set on the job`
       });
     }
   };
@@ -199,6 +193,7 @@ export const pkiDiscoveryServiceFactory = ({
       case PkiDiscoveryType.LinuxServer:
       case PkiDiscoveryType.WindowsServer:
       case PkiDiscoveryType.Kubernetes:
+      case PkiDiscoveryType.AwsAcm:
         return $validateHostTarget(discoveryType, targetConfig, projectId, actor, existingConnectionIds);
       default:
         throw new BadRequestError({ message: `Unsupported discovery type: ${discoveryType as string}` });
@@ -351,18 +346,18 @@ export const pkiDiscoveryServiceFactory = ({
 
     $assertJobGatewayAllowed(discoveryType, Boolean(gatewayId || gatewayPoolId));
 
-    // A connection the job already uses skips the Connect check, unless the edit lets the scan read more of the
-    // cluster through it: then everyone the job's connections reach is checked again.
+    // A connection the job already uses skips the Connect check, unless the edit lets the scan read more through it
+    // (more namespaces of a cluster, more regions of an account): then every connection of the job is checked again.
+    const widensHostTarget = (hostDiscoveryType: THostDiscoveryType) => {
+      const hostType = getHostScanDefinition(hostDiscoveryType);
+      if (!targetConfig || !hostType.widensTarget) return false;
+      return hostType.widensTarget(
+        discovery.targetConfig as THostTargetConfig,
+        $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig)
+      );
+    };
     const existingConnectionIds =
-      isHostDiscoveryType(discoveryType) &&
-      !(
-        discoveryType === PkiDiscoveryType.Kubernetes &&
-        targetConfig &&
-        widensKubernetesNamespaces(
-          (discovery.targetConfig as TKubernetesTargetConfig).namespaces ?? [],
-          (targetConfig as TKubernetesTargetConfig).namespaces ?? []
-        )
-      )
+      isHostDiscoveryType(discoveryType) && !widensHostTarget(discoveryType)
         ? hostConnectionIds(discoveryType, discovery.targetConfig)
         : undefined;
 

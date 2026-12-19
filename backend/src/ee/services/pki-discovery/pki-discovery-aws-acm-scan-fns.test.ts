@@ -1,0 +1,613 @@
+import * as x509 from "@peculiar/x509";
+import pLimit from "p-limit";
+import type { Mock } from "vitest";
+
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+
+import {
+  TAcmAccountSession,
+  TAcmCertificate,
+  TAcmPairCompleteness,
+  TAcmPairSnapshot,
+  TAcmReader,
+  TCompleteAcmPairSnapshot
+} from "./pki-discovery-aws-acm-reader";
+import {
+  ACM_REGION_CONCURRENCY,
+  acmPairStillScanned,
+  computeAwsAcmFingerprint,
+  installationTypeForArn,
+  planAcmInstallations,
+  scanAwsAcmConnection,
+  selectAcmInstallationsToRemove,
+  widensAwsAcmRegions
+} from "./pki-discovery-aws-acm-scan-fns";
+import { TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
+import {
+  PkiCloudLocationKind,
+  PkiInstallationLocationType,
+  PkiInstallationType,
+  TAwsAcmTargetConfig
+} from "./pki-discovery-types";
+
+const hostScan = vi.hoisted(() => ({ importCertificateChains: vi.fn(), upsertInstallationWithLinks: vi.fn() }));
+vi.mock("./pki-discovery-host-scan-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pki-discovery-host-scan-fns")>()),
+  ...hostScan
+}));
+vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
+
+const ACCOUNT = "111122223333";
+const CONNECTION_ID = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+const ALB = `arn:aws:elasticloadbalancing:us-east-1:${ACCOUNT}:loadbalancer/app/web/50dc6c495c0c9188`;
+const CLOUDFRONT = `arn:aws:cloudfront::${ACCOUNT}:distribution/E2QWRUHAPOMQZL`;
+
+const certArn = (id: string, region: string = AWSRegion.US_EAST_1) =>
+  `arn:aws:acm:${region}:${ACCOUNT}:certificate/${id}`;
+
+let PEM = "";
+beforeAll(async () => {
+  const keys = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify"
+  ]);
+  const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+    serialNumber: "01",
+    name: "CN=shop.example.com",
+    notBefore: new Date("2026-01-01"),
+    notAfter: new Date("2027-01-01"),
+    keys,
+    signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+  });
+  PEM = certificate.toString("pem");
+});
+
+const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertificate => ({
+  arn: certArn(id),
+  status: "ISSUED",
+  inUseBy: [],
+  pem: PEM,
+  chainPem: null,
+  ...overrides
+});
+
+const snapshot = (
+  certificates: TAcmCertificate[],
+  completeness: TAcmPairCompleteness = { kind: "complete" },
+  region: AWSRegion = AWSRegion.US_EAST_1
+): TAcmPairSnapshot => ({
+  accountId: ACCOUNT,
+  region,
+  connectionId: CONNECTION_ID,
+  certificates,
+  completeness,
+  notes: []
+});
+
+const completeSnapshot = (certificates: TAcmCertificate[]) => snapshot(certificates) as TCompleteAcmPairSnapshot;
+
+const session: TAcmAccountSession = {
+  connectionId: CONNECTION_ID,
+  accountId: ACCOUNT,
+  createClient: () => {
+    throw new Error("the reader is faked");
+  },
+  renew: async () => {}
+};
+
+const fakeReader = (
+  byRegion: Partial<Record<AWSRegion, TAcmPairSnapshot>>
+): {
+  openAcmAccountSession: Mock<TAcmReader["openAcmAccountSession"]>;
+  readAcmPair: Mock<TAcmReader["readAcmPair"]>;
+} => ({
+  openAcmAccountSession: vi.fn<TAcmReader["openAcmAccountSession"]>(async () => session),
+  readAcmPair: vi.fn<TAcmReader["readAcmPair"]>(
+    async (_session: TAcmAccountSession, region: AWSRegion) => byRegion[region] ?? snapshot([], undefined, region)
+  )
+});
+
+type TJob = { isActive: boolean; targetConfig: TAwsAcmTargetConfig } | undefined;
+
+const setup = (
+  options: {
+    regions?: AWSRegion[];
+    job?: TJob;
+    jobForShare?: TJob;
+    existing?: { id: string; arn: string | null }[];
+    claimSlot?: boolean;
+    connectionDeleted?: boolean;
+  } = {}
+) => {
+  const { regions = [AWSRegion.US_EAST_1], existing = [], claimSlot = true, connectionDeleted = false } = options;
+  const job =
+    "job" in options ? options.job : { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions } };
+  const jobForShare = "jobForShare" in options ? options.jobForShare : job;
+  const connection = connectionDeleted
+    ? undefined
+    : { id: CONNECTION_ID, orgId: "org-1", app: AppConnectionProvider.AWS, name: "prod-aws" };
+  const deleteByIds = vi.fn(
+    async (
+      _projectId: string,
+      ids: string[],
+      batch: {
+        removableInBatch: (ids: string[], tx: unknown) => Promise<string[]>;
+        onBatchDeleted: (rows: { id: string; name: string }[]) => Promise<void>;
+      }
+    ) => {
+      const rows = (await batch.removableInBatch(ids, "tx")).map((id) => ({ id, name: id }));
+      await batch.onBatchDeleted(rows);
+      return rows;
+    }
+  );
+  const deps = {
+    pkiDiscoveryConfigDAL: {
+      findById: vi.fn().mockResolvedValue(job),
+      findByIdForShare: vi.fn().mockResolvedValue(jobForShare)
+    },
+    pkiCertificateInstallationDAL: {
+      primaryNode: vi.fn().mockReturnValue("primary"),
+      findAwsAcmInstallations: vi.fn().mockResolvedValue(existing),
+      deleteByIds
+    },
+    certificateDAL: { updateById: vi.fn(), update: vi.fn() },
+    connectionAccessService: {
+      reveal: vi.fn().mockResolvedValue(connection),
+      tryClaimJobSlot: vi.fn().mockResolvedValue(claimSlot),
+      releaseJobSlot: vi.fn().mockResolvedValue(undefined)
+    },
+    instanceConfigService: {},
+    auditLogService: { createAuditLog: vi.fn() }
+  } as unknown as THostScanDeps;
+  const run = {
+    discoveryId: "discovery-1",
+    discoveryName: "acm",
+    projectId: "project-1",
+    orgId: "org-1",
+    targetConfig: { connectionIds: [CONNECTION_ID], regions },
+    ctx: { projectId: "project-1", scanTime: new Date("2026-12-18T00:00:00Z"), certificateIdsByFingerprint: new Map() },
+    writeLimit: (write: () => Promise<unknown>) => write(),
+    certificateIds: new Set<string>(),
+    installationIds: new Set<string>(),
+    removedInstallationIds: new Set<string>()
+  } as unknown as THostScanRun<TAwsAcmTargetConfig>;
+  const scan = (reader: TAcmReader) =>
+    scanAwsAcmConnection(connection as unknown as TAppConnectionRow, "prod-aws", run, deps, reader);
+  return { deps, run, scan, deleteByIds };
+};
+
+const upsertCalls = () =>
+  hostScan.upsertInstallationWithLinks.mock.calls.map(
+    ([input]) => input as Record<string, unknown> & { locationDetails: Record<string, unknown> }
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  let next = 0;
+  hostScan.importCertificateChains.mockImplementation(async () => {
+    next += 1;
+    return [`certificate-${next}`];
+  });
+  hostScan.upsertInstallationWithLinks.mockImplementation(
+    async ({ fingerprint }: { fingerprint: string }) => `installation-${fingerprint.slice(0, 8)}`
+  );
+});
+
+describe("scanAwsAcmConnection outcome", () => {
+  test("a connection deleted before the scan fails with every region counted", async () => {
+    const { scan } = setup({ regions: [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1], connectionDeleted: true });
+
+    const outcome = await scan(fakeReader({}));
+
+    expect(outcome).toEqual({
+      issues: [],
+      targetCount: 2,
+      failure: { label: "prod-aws", message: "The AWS connection no longer exists" }
+    });
+  });
+
+  test("a failed account lookup fails every region with one reason and writes nothing", async () => {
+    const { scan } = setup({ regions: [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1] });
+    const reader = fakeReader({});
+    reader.openAcmAccountSession.mockRejectedValue(
+      new BadRequestError({
+        message: "AWS STS refused to let Infisical assume the AWS connection's role (AccessDenied)."
+      })
+    );
+
+    const outcome = await scan(reader);
+
+    expect(outcome.failure?.message).toMatch(/assume the AWS connection's role/);
+    expect(outcome.targetCount).toBe(2);
+    expect(reader.readAcmPair).not.toHaveBeenCalled();
+    expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
+  });
+
+  test("a connection busy with other jobs fails as busy", async () => {
+    const { scan } = setup({ claimSlot: false });
+
+    const outcome = await scan(fakeReader({}));
+
+    expect(outcome.failure?.message).toMatch(/AWS connection is busy/);
+  });
+
+  test("fails only when every region failed, and otherwise notes the failed region by name", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.AP_EAST_1];
+    const notEnabled = snapshot(
+      [],
+      { kind: "failed", reason: "region not enabled for this account" },
+      AWSRegion.AP_EAST_1
+    );
+
+    const mixed = await setup({ regions }).scan(
+      fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]), [AWSRegion.AP_EAST_1]: notEnabled })
+    );
+    const allFailed = await setup({ regions }).scan(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot([], { kind: "failed", reason: "region not enabled for this account" }),
+        [AWSRegion.AP_EAST_1]: notEnabled
+      })
+    );
+
+    expect(mixed.failure).toBeUndefined();
+    expect(mixed.targetCount).toBe(2);
+    expect(mixed.issues).toEqual([
+      "prod-aws: AWS Certificate Manager in ap-east-1: region not enabled for this account"
+    ]);
+    expect(allFailed.failure).toEqual({
+      label: "prod-aws",
+      message: "AWS Certificate Manager could not be read in any region. region not enabled for this account"
+    });
+  });
+
+  test("never holds more snapshots than the region concurrency while writes are slow", async () => {
+    const regions = [
+      AWSRegion.US_EAST_1,
+      AWSRegion.US_EAST_2,
+      AWSRegion.US_WEST_1,
+      AWSRegion.US_WEST_2,
+      AWSRegion.EU_WEST_1,
+      AWSRegion.EU_WEST_2
+    ];
+    const { run, scan } = setup({ regions });
+    let inFlight = 0;
+    let peak = 0;
+    const reader = fakeReader({});
+    reader.readAcmPair.mockImplementation(async (_session: TAcmAccountSession, region: AWSRegion) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      return snapshot([cert(region)], undefined, region);
+    });
+    const serial = pLimit(1);
+    run.writeLimit = ((write: () => Promise<unknown>) =>
+      serial(async () => {
+        for (let tick = 0; tick < 20; tick += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          await Promise.resolve();
+        }
+        const result = await write();
+        inFlight -= 1;
+        return result;
+      })) as never;
+
+    await scan(reader);
+
+    expect(peak).toBeLessThanOrEqual(ACM_REGION_CONCURRENCY);
+  });
+});
+
+describe("writing a region", () => {
+  test("an ALB serving three certificates is one load balancer linked to all three, plus a row per certificate", async () => {
+    const { scan } = setup();
+
+    await scan(
+      fakeReader({ [AWSRegion.US_EAST_1]: snapshot(["a", "b", "c"].map((id) => cert(id, { inUseBy: [ALB] }))) })
+    );
+
+    const calls = upsertCalls();
+    expect(calls).toHaveLength(4);
+    const alb = calls.find(({ locationDetails }) => locationDetails.arn === ALB);
+    expect(alb).toMatchObject({
+      locationType: PkiInstallationLocationType.Cloud,
+      installationType: PkiInstallationType.LoadBalancer,
+      certificateIds: ["certificate-1", "certificate-2", "certificate-3"],
+      replaceCertificateLinks: true,
+      locationDetails: {
+        kind: PkiCloudLocationKind.AwsResource,
+        accountId: ACCOUNT,
+        region: "us-east-1",
+        awsService: "elasticloadbalancing"
+      }
+    });
+    calls
+      .filter(({ locationDetails }) => locationDetails.arn !== ALB)
+      .forEach((call) =>
+        expect(call).toMatchObject({
+          installationType: PkiInstallationType.Unknown,
+          locationDetails: { kind: PkiCloudLocationKind.AwsAcmCertificate, awsService: "acm" }
+        })
+      );
+  });
+
+  test("an SNI group where one certificate failed to import only adds links", async () => {
+    hostScan.importCertificateChains.mockResolvedValueOnce(["certificate-a"]).mockResolvedValueOnce([]);
+    const { scan } = setup();
+
+    const outcome = await scan(
+      fakeReader({ [AWSRegion.US_EAST_1]: snapshot(["a", "b"].map((id) => cert(id, { inUseBy: [ALB] }))) })
+    );
+
+    const alb = upsertCalls().find(({ locationDetails }) => locationDetails.arn === ALB);
+    expect(alb).toMatchObject({
+      certificateIds: ["certificate-a"],
+      replaceCertificateLinks: false,
+      refreshOnly: false
+    });
+    expect(outcome.issues.join("\n")).toMatch(/1 certificate: Infisical could not read their certificate body/);
+  });
+
+  test("a certificate that could not be downloaded is not imported and only refreshes rows that exist", async () => {
+    const { scan } = setup();
+
+    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { pem: null, inUseBy: [ALB] })]) }));
+
+    expect(hostScan.importCertificateChains).not.toHaveBeenCalled();
+    upsertCalls().forEach((call) =>
+      expect(call).toMatchObject({ certificateIds: [], refreshOnly: true, replaceCertificateLinks: false })
+    );
+  });
+
+  test("imports expired and inactive certificates through the shared import path, and never touches a certificate's status", async () => {
+    const { scan, deps } = setup();
+
+    await scan(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot([cert("e", { status: "EXPIRED" }), cert("i", { status: "INACTIVE" })])
+      })
+    );
+
+    expect(deps.certificateDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.certificateDAL.update).not.toHaveBeenCalled();
+    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(2);
+    expect(hostScan.importCertificateChains).toHaveBeenCalledWith(
+      [[expect.any(Buffer)]],
+      { awsAccountId: ACCOUNT, awsRegion: "us-east-1", acmCertificateArn: certArn("e") },
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test("a partial region imports what it read and removes nothing", async () => {
+    const { scan, deps, deleteByIds } = setup({ existing: [{ id: "old", arn: certArn("gone") }] });
+
+    await scan(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." })
+      })
+    );
+
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
+    expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).not.toHaveBeenCalled();
+    expect(deleteByIds).not.toHaveBeenCalled();
+  });
+
+  test("a complete region removes rows gone from AWS, audits them and counts them, keeping what it saw", async () => {
+    const { scan, run, deps, deleteByIds } = setup({
+      existing: [
+        { id: "kept", arn: certArn("a") },
+        { id: "alb-kept", arn: ALB },
+        { id: "deleted-cert", arn: certArn("gone") },
+        { id: "deleted-alb", arn: `${ALB}-old` }
+      ]
+    });
+
+    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { inUseBy: [ALB] })]) }));
+
+    expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).toHaveBeenCalledWith(
+      "project-1",
+      ACCOUNT,
+      "us-east-1",
+      "primary"
+    );
+    expect(deleteByIds).toHaveBeenCalledWith(
+      "project-1",
+      ["deleted-cert", "deleted-alb"],
+      expect.objectContaining({ lastSeenBefore: run.ctx.scanTime })
+    );
+    expect([...run.removedInstallationIds]).toEqual(["deleted-cert", "deleted-alb"]);
+    expect(deps.auditLogService.createAuditLog).toHaveBeenCalledTimes(2);
+  });
+
+  test("only the complete region of an account can remove rows", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
+    const { scan, deps } = setup({ regions, existing: [{ id: "x", arn: certArn("gone") }] });
+
+    await scan(
+      fakeReader({
+        [AWSRegion.US_EAST_1]: snapshot([cert("a")]),
+        [AWSRegion.EU_WEST_1]: snapshot([], { kind: "failed", reason: "throttled" }, AWSRegion.EU_WEST_1)
+      })
+    );
+
+    expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).toHaveBeenCalledTimes(1);
+    expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).toHaveBeenCalledWith(
+      "project-1",
+      ACCOUNT,
+      "us-east-1",
+      "primary"
+    );
+  });
+
+  test.each([
+    ["paused", { isActive: false, targetConfig: { connectionIds: [CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } }],
+    [
+      "no longer scanning the region",
+      { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions: [AWSRegion.EU_WEST_1] } }
+    ],
+    [
+      "no longer scanning the connection",
+      {
+        isActive: true,
+        targetConfig: { connectionIds: ["9a8b7c6d-5e4f-4a3b-9c1d-0e1f2a3b4c5d"], regions: [AWSRegion.US_EAST_1] }
+      }
+    ],
+    ["deleted", undefined]
+  ])("a job %s by the time the region is written skips its writes and removal with a note", async (_label, job) => {
+    const { scan, deleteByIds } = setup({ job });
+
+    const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
+
+    expect(hostScan.importCertificateChains).not.toHaveBeenCalled();
+    expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
+    expect(deleteByIds).not.toHaveBeenCalled();
+    expect(outcome.issues).toEqual([expect.stringMatching(/us-east-1: The job changed/)]);
+  });
+
+  test("a job edited while rows are being removed keeps them, checked under the batch's lock", async () => {
+    const { scan, run } = setup({
+      existing: [{ id: "deleted-cert", arn: certArn("gone") }],
+      jobForShare: { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions: [AWSRegion.EU_WEST_1] } }
+    });
+
+    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
+
+    expect(run.removedInstallationIds.size).toBe(0);
+  });
+
+  test("a cleanup that throws becomes a note, not a failed scan", async () => {
+    const { scan, deps } = setup();
+    vi.mocked(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).mockRejectedValue(new Error("db down"));
+
+    const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.issues).toEqual([expect.stringMatching(/could not be removed from the list/)]);
+  });
+
+  test("installation names come from the ARN and never from the connection, and a stored name is never replaced", async () => {
+    const { scan } = setup();
+
+    await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { inUseBy: [ALB] })]) }));
+
+    upsertCalls().forEach((call) => {
+      expect(call.name).not.toMatch(/prod-aws/);
+      expect(call.isGeneratedName).toBeUndefined();
+      expect(call.locationDetails).not.toHaveProperty("connectionId");
+    });
+  });
+});
+
+describe("planAcmInstallations", () => {
+  test("a CloudFront distribution is a CDN keyed under us-east-1", () => {
+    const [, distribution] = planAcmInstallations(
+      snapshot([cert("a", { inUseBy: [CLOUDFRONT] })]),
+      new Map([[certArn("a"), "c1"]])
+    );
+
+    expect(distribution).toMatchObject({
+      installationType: PkiInstallationType.Cdn,
+      locationDetails: { region: "us-east-1", awsService: "cloudfront", arn: CLOUDFRONT },
+      fingerprint: computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, CLOUDFRONT)
+    });
+  });
+
+  test.each([
+    [`arn:aws:apigateway:us-east-1::/domainnames/api.example.com`, "apigateway"],
+    [`arn:aws:network-firewall:us-east-1:${ACCOUNT}:firewall/edge`, "network-firewall"],
+    [`arn:aws:someservice:us-east-1:${ACCOUNT}:thing/1`, "someservice"],
+    ["not-an-arn", "unknown"]
+  ])("%s is kept as an unknown installation with its service stored", (resource, service) => {
+    const plans = planAcmInstallations(snapshot([cert("a", { inUseBy: [resource] })]), new Map([[certArn("a"), "c1"]]));
+    const plan = plans.find(({ arn }) => arn === resource);
+
+    expect(plan).toMatchObject({
+      installationType: PkiInstallationType.Unknown,
+      locationDetails: { awsService: service }
+    });
+  });
+
+  test("links are only added, never replaced, from a partial read", () => {
+    const plans = planAcmInstallations(
+      snapshot([cert("a", { inUseBy: [ALB] })], { kind: "partial", reason: "capped" }),
+      new Map([[certArn("a"), "c1"]])
+    );
+
+    plans.forEach((plan) => expect(plan.replaceCertificateLinks).toBe(false));
+  });
+});
+
+describe("computeAwsAcmFingerprint", () => {
+  test("is stable for the same input and changes with the account, region or ARN", () => {
+    const base = computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, certArn("a"));
+
+    expect(computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, certArn("a"))).toBe(base);
+    expect(computeAwsAcmFingerprint("999988887777", AWSRegion.US_EAST_1, certArn("a"))).not.toBe(base);
+    expect(computeAwsAcmFingerprint(ACCOUNT, AWSRegion.EU_WEST_1, certArn("a"))).not.toBe(base);
+    expect(computeAwsAcmFingerprint(ACCOUNT, AWSRegion.US_EAST_1, certArn("b"))).not.toBe(base);
+  });
+
+  test("two connections to one account plan the same rows", () => {
+    const first = planAcmInstallations(snapshot([cert("a", { inUseBy: [ALB] })]), new Map([[certArn("a"), "c1"]]));
+    const second = planAcmInstallations(
+      { ...snapshot([cert("a", { inUseBy: [ALB] })]), connectionId: "another-connection" },
+      new Map([[certArn("a"), "c1"]])
+    );
+
+    expect(second).toEqual(first);
+  });
+});
+
+describe("selectAcmInstallationsToRemove", () => {
+  test("keeps every listed certificate and every resource that uses one", () => {
+    const removed = selectAcmInstallationsToRemove(completeSnapshot([cert("a", { inUseBy: [ALB] })]), [
+      { id: "1", arn: certArn("a") },
+      { id: "2", arn: ALB },
+      { id: "3", arn: certArn("gone") },
+      { id: "4", arn: null }
+    ]);
+
+    expect(removed).toEqual(["3"]);
+  });
+
+  test("refuses a partial snapshot at compile time", () => {
+    const partial = snapshot([], { kind: "partial", reason: "capped" });
+    // @ts-expect-error A partial read never decides what is gone.
+    expect(() => selectAcmInstallationsToRemove(partial, [])).not.toThrow();
+  });
+});
+
+describe("job scope", () => {
+  test("adding a region widens the job; removing or reordering regions does not", () => {
+    const config = (regions: AWSRegion[]) => ({ connectionIds: [CONNECTION_ID], regions });
+
+    expect(widensAwsAcmRegions(config([AWSRegion.US_EAST_1]), config([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).toBe(
+      true
+    );
+    expect(widensAwsAcmRegions(config([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]), config([AWSRegion.US_EAST_1]))).toBe(
+      false
+    );
+    expect(
+      widensAwsAcmRegions(
+        config([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]),
+        config([AWSRegion.EU_WEST_1, AWSRegion.US_EAST_1])
+      )
+    ).toBe(false);
+  });
+
+  test("a region is still scanned only while the job is active and lists both the connection and the region", () => {
+    const job = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } };
+
+    expect(acmPairStillScanned(job, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(true);
+    expect(acmPairStillScanned(job, CONNECTION_ID, AWSRegion.EU_WEST_1)).toBe(false);
+    expect(acmPairStillScanned({ ...job, isActive: false }, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(false);
+    expect(acmPairStillScanned(undefined, CONNECTION_ID, AWSRegion.US_EAST_1)).toBe(false);
+  });
+
+  test("the installation type follows the ARN's service", () => {
+    expect(installationTypeForArn(ALB)).toBe(PkiInstallationType.LoadBalancer);
+    expect(installationTypeForArn(CLOUDFRONT)).toBe(PkiInstallationType.Cdn);
+    expect(installationTypeForArn(certArn("a"))).toBe(PkiInstallationType.Unknown);
+  });
+});

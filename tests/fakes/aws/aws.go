@@ -33,9 +33,15 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 )
 
-// Region is the only region served. A sync configured for another one reaches a host
-// with no fake and fails with a 501 naming it.
+// Region is the only region most services are served in. A sync configured for another
+// one reaches a host with no fake and fails with a 501 naming it. ACM and STS are also
+// served in the other ACMRegions.
 const Region = "us-east-1"
+
+// ACMRegions is every region ACM and STS answer in, so certificate discovery can read
+// several regions of one account. Any other region reaches no fake and fails with a
+// 501, which a product sees as an unreachable endpoint.
+var ACMRegions = []string{Region, "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "eu-west-1", "eu-central-1", "ap-southeast-2"}
 
 var (
 	STS = service{host: "sts." + Region + ".amazonaws.com", name: "sts", region: Region, newFake: newSTS}
@@ -57,8 +63,32 @@ var (
 	IAM = service{host: "iam.amazonaws.com", name: "iam", region: "us-east-1", newFake: newIAM}
 )
 
+// ACMIn is ACM in region. Each region is its own host, so its own state per account.
+func ACMIn(region string) service {
+	if region == Region {
+		return ACM
+	}
+	return service{host: "acm." + region + ".amazonaws.com", name: "acm", region: region, newFake: newCertificateManager}
+}
+
+// STSIn is the regional STS endpoint in region.
+func STSIn(region string) service {
+	if region == Region {
+		return STS
+	}
+	return service{host: "sts." + region + ".amazonaws.com", name: "sts", region: region, newFake: newSTS}
+}
+
 // Services is every AWS host fakenet answers for.
-var Services = []fakenet.Service{STS, STSGlobal, SSM, SecretsManager, IAM, CloudFormation, KMS, ACM, ACMPCA, ELB, Route53}
+var Services = func() []fakenet.Service {
+	out := []fakenet.Service{STS, STSGlobal, SSM, SecretsManager, IAM, CloudFormation, KMS, ACM, ACMPCA, ELB, Route53}
+	for _, region := range ACMRegions {
+		if region != Region {
+			out = append(out, ACMIn(region), STSIn(region))
+		}
+	}
+	return out
+}()
 
 type service struct {
 	host    string
@@ -169,13 +199,24 @@ func owner(accessKeyID string) string {
 // destination refuses a call for a reason a retry cannot fix.
 type Policy struct {
 	Denied []string `json:"denied,omitempty"`
+	// RegionNotEnabled makes the host answer every call the way AWS answers one in an
+	// opt-in region the account has not enabled: the credential is not recognized there
+	// (UnrecognizedClientException for JSON services, InvalidClientTokenId for Query).
+	RegionNotEnabled *bool `json:"regionNotEnabled,omitempty"`
 }
 
 func (p *Policy) denies(svc, action string) bool {
 	return slices.Contains(p.Denied, svc+":"+action)
 }
 
+func (p *Policy) regionNotEnabled() bool {
+	return p.RegionNotEnabled != nil && *p.RegionNotEnabled
+}
+
 func (p *Policy) merge(in Policy) {
+	if in.RegionNotEnabled != nil {
+		p.RegionNotEnabled = in.RegionNotEnabled
+	}
 	for _, d := range in.Denied {
 		if !slices.Contains(p.Denied, d) {
 			p.Denied = append(p.Denied, d)
@@ -282,6 +323,10 @@ type handler struct {
 	mu      *sync.Mutex
 	policy  func() *Policy
 	actions map[string]func(call) (any, *apiError)
+	// admit, when set, runs before the state lock is taken: it refuses a call over the
+	// service's rate limit and says how long to wait before answering, so a slow answer
+	// does not hold up the account's other calls.
+	admit func(action string) (time.Duration, *apiError)
 }
 
 // serve authenticates, resolves the action, applies the policy and renders the answer
@@ -323,9 +368,26 @@ func (h handler) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.admit != nil {
+		delay, admitErr := h.admit(c.action)
+		if admitErr != nil {
+			h.fail(w, admitErr)
+			return
+		}
+		if delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-r.Context().Done():
+				return
+			}
+		}
+	}
+
 	h.mu.Lock()
 	var out any
-	if h.policy().denies(h.svc.name, c.action) {
+	if h.policy().regionNotEnabled() {
+		aErr = invalidToken(h.svc)
+	} else if h.policy().denies(h.svc.name, c.action) {
 		aErr = errf(http.StatusBadRequest, "AccessDeniedException",
 			"User: arn:aws:iam::%s:user/infisical is not authorized to perform: %s:%s because no identity-based policy allows the %s:%s action",
 			c.account(), h.svc.name, c.action, h.svc.name, c.action)

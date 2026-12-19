@@ -14,11 +14,11 @@ import {
   resolveHostConnection,
   runGatewayScan,
   TAppConnectionRow,
+  TGatewayScanType,
   THostScanDefinition,
   THostScanDeps,
   THostScanOutcome,
   THostScanRun,
-  THostScanType,
   toHostScanErrorMessage,
   TScanGateway,
   TWriteContext,
@@ -92,11 +92,11 @@ type TResolvedWindowsHost = TScanGateway & {
 
 type TScannedWindowsHost = TResolvedWindowsHost & { hostname: string };
 
-const WINDOWS_SERVER_SCAN_TYPE: THostScanType = {
+const WINDOWS_SERVER_SCAN_TYPE: TGatewayScanType = {
   discoveryType: PkiDiscoveryType.WindowsServer,
   label: "Windows Server",
   app: AppConnectionProvider.WinRM,
-  capability: HostScanCapability.WindowsCertificateScan
+  runsOn: { kind: "gateway", capability: HostScanCapability.WindowsCertificateScan }
 };
 
 export const resolveWindowsHost = async (

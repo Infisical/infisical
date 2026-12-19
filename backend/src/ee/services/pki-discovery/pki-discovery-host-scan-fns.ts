@@ -20,8 +20,10 @@ import {
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
@@ -92,8 +94,15 @@ export type THostScanDeps = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
+    | "findById"
+    | "findByIds"
+    | "reveal"
+    | "tryClaimJobSlot"
+    | "releaseJobSlot"
+    | "renewJobSlot"
+    | "saveRefreshedCredentials"
   >;
+  instanceConfigService: TInstanceConfigService;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
     "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
@@ -148,24 +157,33 @@ export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["connectionAcce
 
 export type TScanGateway = { gatewayId: string; gatewayName: string; fingerprintGatewayKey: string };
 
+// Where a type's scan runs: on the gateway of each connection, or from the backend itself (cloud APIs).
+export type THostScanRunsOn = { kind: "gateway"; capability: HostScanCapability } | { kind: "backend" };
+
 export type THostScanType = {
   discoveryType: PkiDiscoveryType;
   label: string;
   app: AppConnectionProvider;
-  capability: HostScanCapability;
+  runsOn: THostScanRunsOn;
 };
+
+export type TGatewayScanType = THostScanType & { runsOn: Extract<THostScanRunsOn, { kind: "gateway" }> };
+
+export const isGatewayScanType = <T extends THostScanType>(type: T): type is T & TGatewayScanType =>
+  type.runsOn.kind === "gateway";
 
 const connectionKindOf = (app: AppConnectionProvider) => APP_CONNECTION_NAME_MAP[app];
 
 const selectScanGateway = async (
   connection: { name: string; gatewayId?: string | null; gatewayPoolId?: string | null },
-  type: THostScanType,
+  type: TGatewayScanType,
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
+  const { capability } = type.runsOn;
   if (connection.gatewayPoolId) {
     const selected = await deps.gatewayRoutingService.selectGatewayFromPool({
       poolId: connection.gatewayPoolId,
-      filter: (gateway) => hasCapability(gateway.capabilities, type.capability),
+      filter: (gateway) => hasCapability(gateway.capabilities, capability),
       unavailableMessage:
         "No healthy gateway in the connection's pool supports certificate scanning. Update the pool's gateways to the latest version."
     });
@@ -177,7 +195,7 @@ const selectScanGateway = async (
       message: `The gateway of ${connectionKindOf(type.app)} connection '${connection.name}' no longer exists`
     });
   }
-  if (!hasCapability(gateway.capabilities, type.capability)) {
+  if (!hasCapability(gateway.capabilities, capability)) {
     throw new BadRequestError({
       message: `Gateway '${gateway.name}' is too old for certificate scanning. Update it to the latest version.`
     });
@@ -188,7 +206,7 @@ const selectScanGateway = async (
 export const resolveScanConnection = async <TCredentials>(
   connection: TAppConnectionRow | undefined,
   orgId: string,
-  type: THostScanType,
+  type: TGatewayScanType,
   deps: THostScanDeps
 ) => {
   const isUsable = (c: { orgId: string; app: string } | null | undefined) => c?.orgId === orgId && c.app === type.app;
@@ -212,7 +230,7 @@ export const resolveScanConnection = async <TCredentials>(
 export const resolveHostConnection = async <TCredentials extends { host: string }>(
   connection: TAppConnectionRow | undefined,
   orgId: string,
-  type: THostScanType,
+  type: TGatewayScanType,
   deps: THostScanDeps
 ) => {
   const resolved = await resolveScanConnection<TCredentials>(connection, orgId, type, deps);
@@ -226,11 +244,11 @@ export const resolveHostConnection = async <TCredentials extends { host: string 
   return { ...resolved, targetHost };
 };
 
-const LINUX_SERVER_SCAN_TYPE: THostScanType = {
+const LINUX_SERVER_SCAN_TYPE: TGatewayScanType = {
   discoveryType: PkiDiscoveryType.LinuxServer,
   label: "Linux Server",
   app: AppConnectionProvider.SSH,
-  capability: HostScanCapability.CertificateScan
+  runsOn: { kind: "gateway", capability: HostScanCapability.CertificateScan }
 };
 
 export const resolveHost = async (connection: TAppConnectionRow | undefined, orgId: string, deps: THostScanDeps) => {
@@ -386,6 +404,9 @@ const runCertificateScan = (
     deps
   );
 
+// A third of the slot's 15-minute TTL, so one failed renewal still leaves time for the next.
+export const CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS = 5 * 60 * 1000;
+
 export const withConnectionScanSlot = async <T>(
   connectionId: string,
   app: AppConnectionProvider,
@@ -397,9 +418,25 @@ export const withConnectionScanSlot = async <T>(
       message: `The ${connectionKindOf(app)} connection is busy with other jobs. Try again later.`
     });
   }
+  let renewal: Promise<void> | undefined;
+  const renewTimer = setInterval(() => {
+    renewal = deps.connectionAccessService
+      .renewJobSlot(connectionId)
+      .then((renewed) => {
+        if (!renewed) {
+          logger.warn(`The connection scan slot expired before it was renewed [connectionId=${connectionId}]`);
+        }
+      })
+      .catch((error: unknown) =>
+        logger.error(error, `Failed to renew the connection scan slot [connectionId=${connectionId}]`)
+      );
+  }, CONNECTION_SCAN_SLOT_RENEW_INTERVAL_MS);
+  renewTimer.unref();
   try {
     return await fn();
   } finally {
+    clearInterval(renewTimer);
+    await renewal;
     await deps.connectionAccessService
       .releaseJobSlot(connectionId)
       .catch((error: unknown) =>
@@ -695,13 +732,20 @@ export type THostScanRun<TConfig> = {
   removedInstallationIds: Set<string>;
 };
 
-export type THostScanOutcome = { issues: string[]; failure?: { label: string; message: string } };
+// targetCount is how many targets the connection stands for in targetsScannedCount (1 when left out).
+export type THostScanOutcome = {
+  issues: string[];
+  failure?: { label: string; message: string };
+  targetCount?: number;
+};
 
 type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates?: boolean };
 
 export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostScanTargetConfig> = THostScanType & {
   schema: z.ZodTypeAny;
   hostConcurrency?: number;
+  // Whether an edit lets a scan read more through the connections the job already has, so Connect is checked again.
+  widensTarget?: (previous: TConfig, next: TConfig) => boolean;
   scanConnection: (
     connection: TAppConnectionRow | undefined,
     label: string,
@@ -836,7 +880,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         scanHistoryId,
         status: finalStatus,
         completedAt,
-        targetsScannedCount: targetConfig.connectionIds.length,
+        targetsScannedCount: outcomes.reduce((total, { targetCount }) => total + (targetCount ?? 1), 0),
         certificatesFoundCount: run.certificateIds.size,
         installationsFoundCount: run.installationIds.size,
         installationsRemovedCount: run.removedInstallationIds.size,
@@ -867,6 +911,66 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     await failScanRun(discoveryId, scanHistoryId, new Error(message), deps);
     throw error;
   }
+};
+
+export type TRemovedInstallation = { id: string; name?: string | null };
+
+type TRemovalRun = Pick<THostScanRun<unknown>, "discoveryId" | "discoveryName" | "projectId">;
+
+// The installation is already gone when this runs, so a failure to record it is logged rather than failing the scan.
+export const recordRemovedInstallations = async (
+  run: TRemovalRun,
+  removed: TRemovedInstallation[],
+  deps: Pick<THostScanDeps, "auditLogService">
+) => {
+  for (const installation of removed) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await deps.auditLogService.createAuditLog({
+        projectId: run.projectId,
+        actor: { type: ActorType.PLATFORM, metadata: {} },
+        event: {
+          type: EventType.DELETE_PKI_INSTALLATION,
+          metadata: {
+            installationId: installation.id,
+            name: installation.name ?? null,
+            discoveryJobId: run.discoveryId,
+            discoveryJobName: run.discoveryName
+          }
+        }
+      });
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to record an installation the scan removed [discoveryId=${run.discoveryId}] [installationId=${installation.id}]`
+      );
+    }
+  }
+};
+
+// Deletes the given installations that no scan saw after this one started, audits and counts each removal. Each batch
+// commits on its own and is recorded as it commits, so a later batch failing still reports the earlier ones.
+// removableInBatch runs in the batch's transaction, so it can re-read the job under a lock that makes an edit wait.
+export const removeStaleInstallations = async (
+  run: TRemovalRun & Pick<THostScanRun<unknown>, "removedInstallationIds">,
+  idsToRemove: string[],
+  {
+    lastSeenBefore,
+    removableInBatch
+  }: { lastSeenBefore: Date; removableInBatch: (batchIds: string[], tx: Knex) => Promise<string[]> },
+  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL" | "auditLogService">
+): Promise<number> => {
+  if (idsToRemove.length === 0) return 0;
+  const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(run.projectId, idsToRemove, {
+    lastSeenBefore,
+    removableInBatch,
+    onBatchDeleted: async (batch) => {
+      if (batch.length === 0) return;
+      batch.forEach(({ id }) => run.removedInstallationIds.add(id));
+      await recordRemovedInstallations(run, batch, deps);
+    }
+  });
+  return removed.length;
 };
 
 export const LINUX_SERVER_SCAN: THostScanDefinition<TLinuxServerTargetConfig> = {

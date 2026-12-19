@@ -1,6 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
+
 import { DEFAULT_TLS_PORTS } from "./pki-discovery-fns";
 import { WindowsCertificateStore } from "./pki-discovery-types";
 
@@ -15,6 +17,7 @@ const WINDOWS_SERVER_MAX_CONNECTIONS = 100;
 const KUBERNETES_MAX_CONNECTIONS = 100;
 const KUBERNETES_MAX_NAMESPACES = 100;
 const KUBERNETES_MAX_NAMESPACE_LENGTH = 63;
+export const AWS_ACM_MAX_CONNECTIONS = 100;
 
 export const DEFAULT_WINDOWS_CERTIFICATE_STORES = [
   WindowsCertificateStore.Personal,
@@ -131,6 +134,22 @@ export const KubernetesTargetConfigSchema = z
   })
   .strict();
 
+export const AwsAcmTargetConfigSchema = z
+  .object({
+    connectionIds: z
+      .array(z.string().uuid())
+      .min(1, "Select at least one AWS connection")
+      .max(AWS_ACM_MAX_CONNECTIONS)
+      .refine((ids) => new Set(ids).size === ids.length, "Each AWS connection can be listed once")
+      .describe("IDs of the AWS connections to scan. Every connection is scanned in every region."),
+    regions: z
+      .array(z.nativeEnum(AWSRegion))
+      .min(1, "Select at least one region")
+      .refine((regions) => new Set(regions).size === regions.length, "Each region can be listed once")
+      .describe("AWS regions to scan with every connection.")
+  })
+  .strict();
+
 export const CA_ONLY_WINDOWS_STORES: readonly WindowsCertificateStore[] = [
   WindowsCertificateStore.IntermediateCertificationAuthorities,
   WindowsCertificateStore.TrustedRootCertificationAuthorities
@@ -148,18 +167,26 @@ export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partia
   .merge(LinuxServerTargetConfigSchema.partial())
   .merge(WindowsServerTargetConfigSchema.partial())
   .merge(KubernetesTargetConfigSchema.partial())
+  .merge(AwsAcmTargetConfigSchema.partial())
   .extend({
     connectionIds: z
       .array(z.string().uuid())
       .min(1, "Select at least one connection")
-      .max(Math.max(LINUX_SERVER_MAX_CONNECTIONS, WINDOWS_SERVER_MAX_CONNECTIONS, KUBERNETES_MAX_CONNECTIONS))
+      .max(
+        Math.max(
+          LINUX_SERVER_MAX_CONNECTIONS,
+          WINDOWS_SERVER_MAX_CONNECTIONS,
+          KUBERNETES_MAX_CONNECTIONS,
+          AWS_ACM_MAX_CONNECTIONS
+        )
+      )
       .optional()
       .describe(
-        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster."
+        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster. AWS connections for AWS Certificate Manager jobs."
       )
   })
   .describe(
-    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces."
+    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces. AWS Certificate Manager jobs use connectionIds and regions."
   );
 
 export const formatTargetConfigIssue = ({ path, message }: z.ZodIssue) =>

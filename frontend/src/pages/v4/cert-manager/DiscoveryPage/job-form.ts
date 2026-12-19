@@ -11,6 +11,7 @@ import {
 } from "@app/helpers/pkiDiscovery";
 import {
   PkiDiscoveryType,
+  type TAwsAcmTargetConfig,
   type TPkiDiscovery,
   type TPkiDiscoveryTargetConfig,
   WindowsCertificateStore
@@ -199,11 +200,18 @@ const KubernetesSchema = BaseSchema.extend({
     .refine((draft) => !draft.trim(), "Press Enter to add this namespace, or clear the field")
 });
 
+const AwsAcmSchema = BaseSchema.extend({
+  discoveryType: z.literal(PkiDiscoveryType.AwsAcm),
+  connections: hostConnectionsSchema("AWS"),
+  regions: z.array(z.string()).min(1, "Select at least one region")
+});
+
 const JobSchema = z.discriminatedUnion("discoveryType", [
   NetworkSchema,
   LinuxServerSchema,
   WindowsServerSchema,
-  KubernetesSchema
+  KubernetesSchema,
+  AwsAcmSchema
 ]);
 
 type TJob = z.infer<typeof JobSchema>;
@@ -227,6 +235,7 @@ export type JobDraft = {
   importStandaloneCaCertificates: boolean;
   namespaces: string[];
   namespaceDraft: string;
+  regions: string[];
 };
 
 export type JobErrors = Partial<Record<keyof JobDraft, string>>;
@@ -256,7 +265,8 @@ export const jobDraft = (type: PkiDiscoveryType, discovery?: TPkiDiscovery): Job
     ),
     importStandaloneCaCertificates,
     namespaces: config?.namespaces ?? [],
-    namespaceDraft: ""
+    namespaceDraft: "",
+    regions: config?.regions ?? []
   };
 };
 
@@ -275,6 +285,11 @@ export const jobErrors = (draft: JobDraft, fields: readonly (keyof JobDraft)[]):
 const parsed = (draft: JobDraft) => JobSchema.parse(draft);
 
 const targetConfigOf = (job: TJob): TPkiDiscoveryTargetConfig => {
+  if (job.discoveryType === PkiDiscoveryType.AwsAcm)
+    return {
+      connectionIds: job.connections.map((c) => c.id),
+      regions: job.regions
+    } satisfies TAwsAcmTargetConfig;
   if (job.discoveryType === PkiDiscoveryType.Kubernetes)
     return {
       connectionIds: job.connections.map((c) => c.id),

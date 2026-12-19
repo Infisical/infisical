@@ -100,6 +100,11 @@ const targetItems = (discovery: TPkiDiscovery) => {
         )
       ]
     ] as const;
+  if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
+    return [
+      ["Connections", <BadgeList wrap key="accounts" items={connections} max={3} />],
+      ["Regions", <BadgeList wrap key="regions" items={targetConfig.regions ?? []} max={3} mono />]
+    ] as const;
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return [
       ["Connections", <BadgeList wrap key="hosts" items={connections} max={3} />],
@@ -138,6 +143,23 @@ const targetItems = (discovery: TPkiDiscovery) => {
   ] as const;
 };
 
+const INSTALLATIONS_REMOVED_HINT =
+  "Installations no longer found on a complete scan. Their certificates stay in your inventory.";
+
+const REMOVES_INSTALLATIONS = new Set([PkiDiscoveryType.Kubernetes, PkiDiscoveryType.AwsAcm]);
+
+const MAX_LISTED_REGION_PAIRS = 20;
+
+const scannedRegionPairs = (discovery: TPkiDiscovery) => {
+  const connectionNames = new Map((discovery.connections ?? []).map((c) => [c.id, c.name]));
+  return (discovery.targetConfig.connectionIds ?? []).flatMap((id) =>
+    (discovery.targetConfig.regions ?? []).map((region) => ({
+      key: `${id}:${region}`,
+      label: `${connectionNames.get(id) ?? "Deleted connection"}: ${region}`
+    }))
+  );
+};
+
 const ScanRuns = ({
   discovery,
   projectId,
@@ -158,6 +180,8 @@ const ScanRuns = ({
   );
   const scans = data?.scans ?? [];
   const total = data?.totalCount ?? 0;
+  const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
+  const regionPairs = isAwsAcm ? scannedRegionPairs(discovery) : [];
   let blocked: string | undefined;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)) blocked = RESTRICTED;
   else if (!discovery.isActive) blocked = "This job is paused";
@@ -187,10 +211,28 @@ const ScanRuns = ({
     },
     {
       id: "targets",
-      header: "Targets",
-      width: 88,
+      header: isAwsAcm ? "Regions scanned" : "Targets",
+      width: isAwsAcm ? 136 : 88,
       align: "end",
-      render: (scan) => scan.targetsScannedCount
+      render: (scan) =>
+        isAwsAcm && regionPairs.length ? (
+          <Tooltip
+            content={
+              <Stack gap={2}>
+                {regionPairs.slice(0, MAX_LISTED_REGION_PAIRS).map((pair) => (
+                  <span key={pair.key}>{pair.label}</span>
+                ))}
+                {regionPairs.length > MAX_LISTED_REGION_PAIRS && (
+                  <span>{`and ${regionPairs.length - MAX_LISTED_REGION_PAIRS} more`}</span>
+                )}
+              </Stack>
+            }
+          >
+            <span>{scan.targetsScannedCount}</span>
+          </Tooltip>
+        ) : (
+          scan.targetsScannedCount
+        )
     },
     {
       id: "certs",
@@ -206,14 +248,18 @@ const ScanRuns = ({
       align: "end",
       render: (scan) => scan.installationsFoundCount
     },
-    ...(discovery.discoveryType === PkiDiscoveryType.Kubernetes
+    ...(REMOVES_INSTALLATIONS.has(discovery.discoveryType)
       ? [
           {
             id: "removed",
-            header: "Removed",
-            width: 88,
+            header: "Installations removed",
+            width: 176,
             align: "end",
-            render: (scan) => scan.installationsRemovedCount
+            render: (scan) => (
+              <Tooltip content={INSTALLATIONS_REMOVED_HINT}>
+                <span>{scan.installationsRemovedCount}</span>
+              </Tooltip>
+            )
           } satisfies DataTableColumn<TPkiDiscoveryScan>
         ]
       : []),

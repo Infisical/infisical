@@ -43,9 +43,11 @@ import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
 import {
+  awsServiceLabel,
   canSetKeystorePassword,
   DeleteInstallationDialog,
   installationName,
+  isCloudInstallation,
   isHostFileInstallation,
   isKubernetesSecretInstallation,
   isStoreInstallation,
@@ -73,7 +75,22 @@ const detailItems = (installation: TPkiInstallation) => {
   const isHostFile = isHostFileInstallation(installation);
   const isStore = isStoreInstallation(installation);
   const isKubernetesSecret = isKubernetesSecretInstallation(installation);
+  const isCloud = isCloudInstallation(installation);
   const items: (readonly [string, React.ReactNode])[] = [["Name", installation.name || dash]];
+  if (isCloud)
+    items.push(
+      [
+        "AWS account",
+        locationDetails.accountId ? <code key="account">{locationDetails.accountId}</code> : dash
+      ],
+      [
+        "Region",
+        locationDetails.region ? <code key="region">{locationDetails.region}</code> : dash
+      ],
+      ["Service", awsServiceLabel(locationDetails.awsService) ?? dash],
+      ["ARN", locationDetails.arn ? <code key="arn">{locationDetails.arn}</code> : dash],
+      ["Connection", installation.connection?.name || dash]
+    );
   if (isKubernetesSecret)
     items.push(
       ["Cluster", locationDetails.clusterName || dash],
@@ -121,7 +138,7 @@ const detailItems = (installation: TPkiInstallation) => {
       );
     items.push(["Keystore password", password]);
   }
-  if (endpoint && !isHostFile && !isStore && !isKubernetesSecret)
+  if (endpoint && !isHostFile && !isStore && !isKubernetesSecret && !isCloud)
     items.push([
       "Endpoint",
       <code key="endpoint">{`${endpoint}${locationDetails.port ? `:${locationDetails.port}` : ""}`}</code>

@@ -18,8 +18,6 @@ import {
   TKubernetesCertificateScanRequest,
   TKubernetesCertificateScanRpcFailure
 } from "@app/domains/platform/gateway/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
@@ -27,14 +25,15 @@ import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {
   HostScanCapability,
   importCertificateChains,
+  removeStaleInstallations,
   resolveScanConnection,
   runGatewayScan,
   TAppConnectionRow,
+  TGatewayScanType,
   THostScanDefinition,
   THostScanDeps,
   THostScanOutcome,
   THostScanRun,
-  THostScanType,
   toHostScanErrorMessage,
   TScanGateway,
   TWriteContext,
@@ -122,11 +121,11 @@ type TResolvedCluster = TScanGateway & {
 
 type TScannedCluster = TResolvedCluster & { clusterId: string };
 
-const KUBERNETES_SCAN_TYPE: THostScanType = {
+const KUBERNETES_SCAN_TYPE: TGatewayScanType = {
   discoveryType: PkiDiscoveryType.Kubernetes,
   label: "Kubernetes",
   app: AppConnectionProvider.Kubernetes,
-  capability: HostScanCapability.KubernetesCertificateScan
+  runsOn: { kind: "gateway", capability: HostScanCapability.KubernetesCertificateScan }
 };
 
 export const resolveKubernetesCluster = async (
@@ -359,8 +358,6 @@ export const selectKubernetesSecretsToRemove = (
     .map(({ id }) => id);
 };
 
-type TRemovedInstallation = { id: string; name?: string | null };
-
 type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
 
 // The job can be paused, edited or deleted while the gateway lists the cluster, so a scan writes and removes only what
@@ -402,70 +399,42 @@ export const selectStillScannedByJob = (
 };
 
 export const removeMissingKubernetesSecrets = async (
-  scan: { projectId: string; discoveryId: string; connectionId: string; clusterId: string },
+  run: Pick<
+    THostScanRun<TKubernetesTargetConfig>,
+    "discoveryId" | "discoveryName" | "projectId" | "removedInstallationIds"
+  >,
+  scan: { connectionId: string; clusterId: string },
   response: TKubernetesCertificateScanResponse,
   scanTime: Date,
-  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL" | "pkiDiscoveryConfigDAL">,
-  onRemoved: (removed: TRemovedInstallation[]) => Promise<void>
+  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL" | "pkiDiscoveryConfigDAL" | "auditLogService">
 ): Promise<number> => {
   if (response.truncatedReason || !response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) {
     return 0;
   }
   const existing = await deps.pkiCertificateInstallationDAL.findKubernetesSecretsByCluster(
-    scan.projectId,
+    run.projectId,
     scan.clusterId,
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
-  if (idsToRemove.length === 0) return 0;
   const namespaceById = new Map(existing.map(({ id, namespace }) => [id, namespace]));
   // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
   // this listing, so the check runs in the delete itself, against the row as it is then. The job is read in the same
   // transaction, under a lock that makes an edit or delete of the job wait for the batch.
-  const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(scan.projectId, idsToRemove, {
-    lastSeenBefore: scanTime,
-    removableInBatch: async (batchIds, tx) =>
-      selectStillScannedByJob(
-        await deps.pkiDiscoveryConfigDAL.findByIdForShare(scan.discoveryId, tx),
-        scan.connectionId,
-        batchIds.map((id) => ({ id, namespace: namespaceById.get(id) ?? null }))
-      ),
-    onBatchDeleted: async (batch) => {
-      if (batch.length > 0) await onRemoved(batch);
-    }
-  });
-  return removed.length;
-};
-
-// The installation is already gone when this runs, so a failure to record it is logged rather than failing the scan.
-export const recordRemovedInstallations = async (
-  run: Pick<THostScanRun<TKubernetesTargetConfig>, "discoveryId" | "discoveryName" | "projectId">,
-  removed: TRemovedInstallation[],
-  deps: Pick<THostScanDeps, "auditLogService">
-) => {
-  for (const installation of removed) {
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      await deps.auditLogService.createAuditLog({
-        projectId: run.projectId,
-        actor: { type: ActorType.PLATFORM, metadata: {} },
-        event: {
-          type: EventType.DELETE_PKI_INSTALLATION,
-          metadata: {
-            installationId: installation.id,
-            name: installation.name ?? null,
-            discoveryJobId: run.discoveryId,
-            discoveryJobName: run.discoveryName
-          }
-        }
-      });
-    } catch (error) {
-      logger.error(
-        error,
-        `Failed to record a Kubernetes installation the scan removed [discoveryId=${run.discoveryId}] [installationId=${installation.id}]`
-      );
-    }
-  }
+  return removeStaleInstallations(
+    run,
+    idsToRemove,
+    {
+      lastSeenBefore: scanTime,
+      removableInBatch: async (batchIds, tx) =>
+        selectStillScannedByJob(
+          await deps.pkiDiscoveryConfigDAL.findByIdForShare(run.discoveryId, tx),
+          scan.connectionId,
+          batchIds.map((id) => ({ id, namespace: namespaceById.get(id) ?? null }))
+        )
+    },
+    deps
+  );
 };
 
 // An empty list scans every namespace, so moving to one, or adding a namespace, lets a scan read more of the cluster.
@@ -643,19 +612,11 @@ const scanKubernetesConnection = async (
 
       try {
         const removedCount = await removeMissingKubernetesSecrets(
-          {
-            projectId: run.projectId,
-            discoveryId: run.discoveryId,
-            connectionId: scannedCluster.connectionId,
-            clusterId: scannedCluster.clusterId
-          },
+          run,
+          { connectionId: scannedCluster.connectionId, clusterId: scannedCluster.clusterId },
           response,
           run.ctx.scanTime,
-          deps,
-          async (removed) => {
-            removed.forEach(({ id }) => run.removedInstallationIds.add(id));
-            await recordRemovedInstallations(run, removed, deps);
-          }
+          deps
         );
         if (removedCount > 0) {
           logger.info(
@@ -684,5 +645,6 @@ export const KUBERNETES_SCAN: THostScanDefinition<TKubernetesTargetConfig> = {
   ...KUBERNETES_SCAN_TYPE,
   schema: KubernetesTargetConfigSchema,
   hostConcurrency: KUBERNETES_CLUSTER_CONCURRENCY,
+  widensTarget: (previous, next) => widensKubernetesNamespaces(previous.namespaces, next.namespaces),
   scanConnection: scanKubernetesConnection
 };

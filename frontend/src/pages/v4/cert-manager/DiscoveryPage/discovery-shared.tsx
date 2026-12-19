@@ -69,7 +69,24 @@ export const isStoreInstallation = (installation: TPkiInstallation) =>
 export const isKubernetesSecretInstallation = (installation: TPkiInstallation) =>
   installation.locationType === PkiInstallationLocationType.KubernetesSecret;
 
+export const isCloudInstallation = (installation: TPkiInstallation) =>
+  installation.locationType === PkiInstallationLocationType.Cloud;
+
+const AWS_SERVICE_LABELS: Record<string, string> = {
+  acm: "AWS Certificate Manager",
+  elasticloadbalancing: "Elastic Load Balancing",
+  cloudfront: "CloudFront",
+  apigateway: "API Gateway",
+  "network-firewall": "Network Firewall",
+  apprunner: "App Runner",
+  amplify: "Amplify"
+};
+
+export const awsServiceLabel = (service?: string) =>
+  service ? (AWS_SERVICE_LABELS[service] ?? service) : undefined;
+
 export const installationDiscoveryType = (installation: TPkiInstallation) => {
+  if (isCloudInstallation(installation)) return PkiDiscoveryType.AwsAcm;
   if (isHostFileInstallation(installation)) return PkiDiscoveryType.LinuxServer;
   if (isStoreInstallation(installation)) return PkiDiscoveryType.WindowsServer;
   if (isKubernetesSecretInstallation(installation)) return PkiDiscoveryType.Kubernetes;
@@ -87,8 +104,13 @@ export const storePath = (installation: TPkiInstallation) => {
 };
 
 export const endpointOf = (installation: TPkiInstallation): string => {
-  const { ipAddress, fqdn, port, hostIdentifier, filePath, clusterName } =
+  const { ipAddress, fqdn, port, hostIdentifier, filePath, clusterName, arn, region } =
     installation.locationDetails;
+  if (isCloudInstallation(installation) && arn) {
+    // arn:partition:service:region:account-id:resource, where the resource may itself contain colons
+    const resource = arn.split(":").slice(5).join(":") || arn;
+    return region ? `${region}:${resource}` : resource;
+  }
   if (isKubernetesSecretInstallation(installation))
     return clusterName
       ? `${clusterName}:${kubernetesSecretPath(installation)}`

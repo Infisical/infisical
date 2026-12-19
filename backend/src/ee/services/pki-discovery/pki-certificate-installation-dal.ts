@@ -6,7 +6,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
-import { PkiInstallationLocationType } from "./pki-discovery-types";
+import { PkiCloudLocationKind, PkiInstallationLocationType } from "./pki-discovery-types";
 
 const SEARCHED_LOCATION_DETAILS = [
   "hostname",
@@ -334,6 +334,25 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findAwsAcmInstallations = async (projectId: string, accountId: string, region: string, tx?: Knex) => {
+    try {
+      const knex = tx || db.replicaNode();
+      const docs = await knex(TableName.PkiCertificateInstallation)
+        .select("id", knex.raw(`"locationDetails"->>'arn' as "arn"`))
+        .where({ projectId, locationType: PkiInstallationLocationType.Cloud })
+        .whereRaw(`"locationDetails"->>'kind' in (?, ?)`, [
+          PkiCloudLocationKind.AwsAcmCertificate,
+          PkiCloudLocationKind.AwsResource
+        ])
+        .whereRaw(`"locationDetails"->>'accountId' = ?`, [accountId])
+        .whereRaw(`"locationDetails"->>'region' = ?`, [region]);
+
+      return docs as unknown as { id: string; arn: string | null }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI AWS Certificate Manager installations by account and region" });
+    }
+  };
+
   // Skips the row when a scan saw it after seenAt, checked against the row at update time, so a scan that finishes
   // late cannot overwrite a newer scan's read. Returns undefined when it skipped the row.
   const updateUnlessSeenAfter = async (
@@ -404,6 +423,7 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     ...pkiCertificateInstallationOrm,
     primaryNode,
     findKubernetesSecretsByCluster,
+    findAwsAcmInstallations,
     updateUnlessSeenAfter,
     deleteByIds,
     findKeystoreCredentialsByHost,

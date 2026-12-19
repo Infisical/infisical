@@ -11690,6 +11690,7 @@ const (
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
 const (
+	CreatePkiDiscoveryJSONBodyDiscoveryTypeAwsAcm        CreatePkiDiscoveryJSONBodyDiscoveryType = "aws-acm"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeKubernetes    CreatePkiDiscoveryJSONBodyDiscoveryType = "kubernetes"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeLinuxServer   CreatePkiDiscoveryJSONBodyDiscoveryType = "linux-server"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeNetwork       CreatePkiDiscoveryJSONBodyDiscoveryType = "network"
@@ -11703,6 +11704,39 @@ const (
 	CreatePkiDiscoveryJSONBodyTargetConfigCertificateStoresRemoteDesktop CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "Remote Desktop"
 	CreatePkiDiscoveryJSONBodyTargetConfigCertificateStoresRoot          CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "Root"
 	CreatePkiDiscoveryJSONBodyTargetConfigCertificateStoresWebHosting    CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "WebHosting"
+)
+
+// Defines values for CreatePkiDiscoveryJSONBodyTargetConfigRegions.
+const (
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsAfSouth1     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "af-south-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApEast1      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-east-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast1 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast2 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast3 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-3"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSouth1     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-south-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSouth2     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-south-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast1 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast2 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast3 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-3"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast4 CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-4"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsCaCentral1   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "ca-central-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuCentral1   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-central-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuCentral2   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-central-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuNorth1     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-north-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuSouth1     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-south-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuSouth2     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-south-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest1      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest2      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest3      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-3"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsMeCentral1   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "me-central-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsMeSouth1     CreatePkiDiscoveryJSONBodyTargetConfigRegions = "me-south-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsSaEast1      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "sa-east-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsEast1      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-east-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsEast2      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-east-2"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsGovEast1   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-gov-east-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsGovWest1   CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-gov-west-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest1      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-1"
+	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest2      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-2"
 )
 
 // Defines values for GetPkiDiscovery200JSONResponseBodyConnectionsApp.
@@ -11823,6 +11857,39 @@ const (
 	UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStoresRemoteDesktop UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "Remote Desktop"
 	UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStoresRoot          UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "Root"
 	UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStoresWebHosting    UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "WebHosting"
+)
+
+// Defines values for UpdatePkiDiscoveryJSONBodyTargetConfigRegions.
+const (
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsAfSouth1     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "af-south-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApEast1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-east-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast1 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast2 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApNortheast3 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-northeast-3"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSouth1     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-south-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSouth2     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-south-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast1 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast2 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast3 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-3"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsApSoutheast4 UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ap-southeast-4"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsCaCentral1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "ca-central-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuCentral1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-central-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuCentral2   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-central-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuNorth1     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-north-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuSouth1     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-south-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuSouth2     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-south-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest2      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsEuWest3      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "eu-west-3"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsMeCentral1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "me-central-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsMeSouth1     UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "me-south-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsSaEast1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "sa-east-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsEast1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-east-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsEast2      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-east-2"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsGovEast1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-gov-east-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsGovWest1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-gov-west-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-1"
+	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest2      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-2"
 )
 
 // Defines values for ListSignersParamsOrderBy.
@@ -46363,12 +46430,12 @@ type CreatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces. AWS Certificate Manager jobs use connectionIds and regions.
 	TargetConfig struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster. AWS connections for AWS Certificate Manager jobs.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -46392,6 +46459,9 @@ type CreatePkiDiscoveryJSONBody struct {
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
 
+		// Regions AWS regions to scan with every connection.
+		Regions *[]CreatePkiDiscoveryJSONBodyTargetConfigRegions `json:"regions,omitempty"`
+
 		// SearchFolderPaths Folders to search. Each folder is searched along with the folders below it.
 		SearchFolderPaths *[]string `json:"searchFolderPaths,omitempty"`
 
@@ -46405,6 +46475,9 @@ type CreatePkiDiscoveryJSONBodyDiscoveryType string
 
 // CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores defines parameters for CreatePkiDiscovery.
 type CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores string
+
+// CreatePkiDiscoveryJSONBodyTargetConfigRegions defines parameters for CreatePkiDiscovery.
+type CreatePkiDiscoveryJSONBodyTargetConfigRegions string
 
 // GetPkiDiscovery200JSONResponseBodyConnectionsApp defines parameters for GetPkiDiscovery.
 type GetPkiDiscovery200JSONResponseBodyConnectionsApp string
@@ -46432,12 +46505,12 @@ type UpdatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces. AWS Certificate Manager jobs use connectionIds and regions.
 	TargetConfig *struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster. AWS connections for AWS Certificate Manager jobs.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -46461,6 +46534,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
 
+		// Regions AWS regions to scan with every connection.
+		Regions *[]UpdatePkiDiscoveryJSONBodyTargetConfigRegions `json:"regions,omitempty"`
+
 		// SearchFolderPaths Folders to search. Each folder is searched along with the folders below it.
 		SearchFolderPaths *[]string `json:"searchFolderPaths,omitempty"`
 
@@ -46471,6 +46547,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 
 // UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores defines parameters for UpdatePkiDiscovery.
 type UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores string
+
+// UpdatePkiDiscoveryJSONBodyTargetConfigRegions defines parameters for UpdatePkiDiscovery.
+type UpdatePkiDiscoveryJSONBodyTargetConfigRegions string
 
 // ListPkiInstallationsParams defines parameters for ListPkiInstallations.
 type ListPkiInstallationsParams struct {
