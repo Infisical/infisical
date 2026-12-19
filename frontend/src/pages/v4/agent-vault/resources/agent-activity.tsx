@@ -209,7 +209,11 @@ export const AgentActivity = ({
   // A revoked or expired agent can't make new requests, so it is never live.
   isActive: boolean;
 }) => {
-  const [path, setPath] = useState<string[]>([]);
+  // An agent with one scope opens on it, so its lines don't all repeat it.
+  const [path, setPath] = useState<string[]>(() => {
+    const scopes = new Set(runs.map((entry) => entry.path.join("/")));
+    return scopes.size === 1 ? runs[0].path : [];
+  });
   const [search, setSearch] = useState("");
   const under = useMemo(() => runs.filter((entry) => startsWith(entry.path, path)), [runs, path]);
   const lines = useActivityLines(orgId, projectId, under);
@@ -282,8 +286,8 @@ export const AgentActivity = ({
         getRowId={(line) => line.lineKey}
         rowLabel={(line) => `${line.method} ${line.host}${line.path}`}
         columns={
-          // Once every line sits exactly at the chosen path, the breadcrumb already says it all.
-          visible.some((line) => line.runPath.length !== path.length)
+          // A column of one repeated value says nothing the breadcrumb doesn't.
+          new Set(visible.map((line) => line.runPath.slice(path.length).join("/"))).size > 1
             ? [pathColumn(path), ...logColumns()]
             : logColumns()
         }
