@@ -10,8 +10,12 @@ import {
 } from "./audit-log-stream-schemas";
 import type { TAuditLogStreamRouterDeps } from "./types";
 
+export { registerAuditLogAiFilterRouter } from "./audit-log-ai-filter-router";
 export { registerAuditLogStreamRouter } from "./audit-log-stream-router";
-export type { TAuditLogStreamRouterDeps } from "./types";
+export { registerDeprecatedProjectAuditLogRouter } from "./deprecated-project-audit-log-router";
+export { registerOrgAuditLogRouter } from "./org-audit-log-router";
+export { registerProjectAuditLogSettingsRouter } from "./project-audit-log-settings-router";
+export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./types";
 
 export const AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP: Record<
   LogProvider,

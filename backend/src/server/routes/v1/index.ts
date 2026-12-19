@@ -1,4 +1,9 @@
-import type { TDomains } from "@app/domains/domains";
+import {
+  registerAuditLogAiFilterRouter,
+  registerOrgAuditLogRouter,
+  registerProjectAuditLogSettingsRouter,
+  type TDomains
+} from "@app/domains/domains";
 import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
@@ -53,6 +58,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
+import { buildAuditLogRouterDeps } from "@app/server/routes/audit-log-router-deps";
 import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
 import { registerCmekRouter } from "@app/server/routes/v1/cmek-router";
 import { registerDashboardRouter } from "@app/server/routes/v1/dashboard-router";
@@ -141,6 +147,7 @@ const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TPro
 
 export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   const machineIdentitiesRouterDeps = buildMachineIdentitiesRouterDeps(server, domains);
+  const auditLogRouterDeps = buildAuditLogRouterDeps(server, domains);
   await server.register(
     async (authRouter) => {
       await authRouter.register(registerAuthRouter, {
@@ -192,6 +199,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerOrgAuditLogRouter, auditLogRouterDeps);
+      await orgRouter.register(registerAuditLogAiFilterRouter, {
+        auditLogAiFilterService: domains.auditLogStreamsEe.auditLogAiFilterService
+      });
       await orgRouter.register(registerMcpConnectionRouter, {
         mcpAccessService: domains.oauthServer.mcpAccessService,
         auditLogRecorderService: domains.auditLog.auditLogRecorderService
@@ -299,6 +310,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
+      await projectRouter.register(registerProjectAuditLogSettingsRouter, auditLogRouterDeps);
       await projectRouter.register(registerProjectManagementRouter, {
         projectManagementService: domains.projectManagement.projectManagementService
       });
