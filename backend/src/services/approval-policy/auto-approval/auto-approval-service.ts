@@ -5,7 +5,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TAiJudgeResult, TAiService, TOrgAiConfigService } from "@app/domains/platform/ai/ce/module";
+import { failedAiJudgeResult, TAiService, TOrgAiConfigService } from "@app/domains/platform/ai/ce/module";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
@@ -967,8 +967,7 @@ export const autoApprovalServiceFactory = ({
     const runAiCondition = async (condition: TStoredAutoApproval["rules"][number]["conditions"][number]) => {
       const contextConnections = await Promise.all(condition.contextConnectionIds.map(loadConnection));
       if (contextConnections.some((connection) => !connection)) {
-        const error = "A connection this AI check reads from is no longer available";
-        return { approve: false, reason: error, model: "", toolCalls: [], error } satisfies TAiJudgeResult;
+        return failedAiJudgeResult("A connection this AI check reads from is no longer available");
       }
 
       // The connections the request form fields read from are context too, so the AI can open a linked record

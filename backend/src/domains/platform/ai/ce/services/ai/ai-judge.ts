@@ -60,6 +60,12 @@ Rules:
 ${instructions}
 </admin_instructions>`;
 
+// The result of a judge that couldn't decide, which never approves
+export const failedAiJudgeResult = (
+  error: string,
+  { model = "", toolCalls = [] }: { model?: string; toolCalls?: TAiJudgeToolCall[] } = {}
+): TAiJudgeResult => ({ approve: false, reason: error, model, toolCalls, error });
+
 export type TAiJudgeSendMessage = (body: TAnthropicMessageRequest) => Promise<TAnthropicMessageResponse>;
 
 export const runAiJudge = async ({
@@ -82,7 +88,7 @@ export const runAiJudge = async ({
   limits?: typeof AI_JUDGE_LIMITS;
 }): Promise<TAiJudgeResult> => {
   const toolCalls: TAiJudgeToolCall[] = [];
-  const fail = (error: string): TAiJudgeResult => ({ approve: false, reason: error, model, toolCalls, error });
+  const fail = (error: string) => failedAiJudgeResult(error, { model, toolCalls });
 
   const toolByName = new Map(tools.map((tool) => [tool.name, tool]));
   const system = buildSystemPrompt(instructions);

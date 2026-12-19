@@ -11,7 +11,7 @@ import { logger } from "@app/lib/logger";
 
 import { TAiModelClient } from "../dependencies";
 import { TOrgAiConfigService } from "../org-ai-config/service";
-import { runAiJudge } from "./ai-judge";
+import { failedAiJudgeResult, runAiJudge } from "./ai-judge";
 import { runAiStructuredOutput } from "./structured-output";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
@@ -99,27 +99,19 @@ export class AiService implements TAiService {
   ) {}
 
   async runJudge({ orgId, instructions, request, tools, deadline }: TRunAiJudgeInput): Promise<TAiJudgeResult> {
-    const fail = (error: string, model = ""): TAiJudgeResult => ({
-      approve: false,
-      reason: error,
-      model,
-      toolCalls: [],
-      error
-    });
-
     let connection: TAnthropicConnection;
     let model: string;
     try {
       const configured = await this.orgAiConfigService.getOrgAiModel(orgId);
-      if (!configured) return fail("The organization has no AI model set up");
+      if (!configured) return failedAiJudgeResult("The organization has no AI model set up");
 
       const raw = await this.connectionAccessService.reveal(configured.connectionId);
-      if (!raw) return fail("The organization's AI connection is no longer available");
+      if (!raw) return failedAiJudgeResult("The organization's AI connection is no longer available");
       connection = raw as TAnthropicConnection;
       model = configured.model;
     } catch (error) {
       logger.error(error, `Failed to load the organization's AI model [orgId=${orgId}]`);
-      return fail("Couldn't load the organization's AI model");
+      return failedAiJudgeResult("Couldn't load the organization's AI model");
     }
 
     const controller = new AbortController();
