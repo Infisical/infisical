@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName } from "../schemas";
-import { createOnUpdateTrigger, dropOnUpdateTrigger } from "../utils";
+import { createOnUpdateTrigger } from "../utils";
 
 const ISSUED_SECRETS_COLUMN = "encryptedIssuedSecrets";
 
@@ -59,5 +59,4 @@ export async function down(knex: Knex): Promise<void> {
     });
   }
   await knex.schema.dropTableIfExists(TableName.IacCloudCredential);
-  await dropOnUpdateTrigger(knex, TableName.IacCloudCredential);
 }

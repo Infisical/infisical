@@ -49,7 +49,11 @@ export class IacCloudCredentialService implements TIacCloudCredentialService {
         (await this.stackStore.findById({ projectId, stackId }, { readFrom: ReadFrom.Primary }));
       if (!stack) throw new EntityNotFoundError({ message: `Stack '${stackId}' not found` });
     }
-    return this.cloudCredentialStore.findByScope({ projectId, stackId });
+    const scope = { projectId, stackId };
+    return (
+      (await this.cloudCredentialStore.findByScope(scope)) ??
+      this.cloudCredentialStore.findByScope(scope, { readFrom: ReadFrom.Primary })
+    );
   }
 
   async authorizeSave({ actor, projectId, stackId, ...settings }: TScopeInput & TCredentialSettings): Promise<void> {
