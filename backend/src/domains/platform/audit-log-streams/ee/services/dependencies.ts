@@ -4,6 +4,7 @@ import type { TStoreLocks } from "@app/domains/lib/transactions";
 
 import type { TStreamEventPayload } from "../../ce/services/dependencies";
 import type { AuditLogStream, LogProvider, StreamMode } from "../models/audit-log-stream";
+import type { StreamDelivery } from "../models/stream-delivery";
 import type { TStreamFiltersRecord } from "../models/stream-filters";
 
 export type TAuditLogStorageBackend = "postgres" | "clickhouse";
@@ -104,5 +105,44 @@ export type TAuditLogStreamStore = {
 // The stores on the main database. Never in a transaction with the audit log database's.
 export type TAuditLogStreamsStores = {
   auditLogStreamStore: TAuditLogStreamStore;
+  streamDeliveryStore: TStreamDeliveryStore;
   locks: TStoreLocks;
+};
+
+export type TLogStreamProviderClients = Record<LogProvider, TLogStreamProviderClient>;
+
+export type TNewStreamDelivery = { streamId: string; orgId: string; payload: TStreamEventPayload };
+
+export type TOverdueStream = { streamId: string; orgId: string; provider: string };
+
+// The log stream outbox, on the main database.
+export type TStreamDeliveryStore = {
+  // Skips a payload the stream already holds, delivered or not. Writes in chunks, so call it in a transaction.
+  insertMany(deliveries: TNewStreamDelivery[]): Promise<void>;
+  // Up to limit of the stream's due deliveries, oldest due first, marked processing. Concurrent claims never share
+  // one.
+  claimBatch(streamId: string, limit: number): Promise<StreamDelivery[]>;
+  // Delivered rows stay as the dedup guard, retries wait out their backoff and dropped rows are deleted. One
+  // statement per outcome, so call it in a transaction.
+  saveOutcomes(deliveries: StreamDelivery[]): Promise<void>;
+  // Locks deliveries claimed longer ago than thresholdMs until the transaction ends, and puts a statement timeout on
+  // the rest of it. Only call it inside one.
+  lockStaleClaims(input: { thresholdMs: number; limit: number }): Promise<StreamDelivery[]>;
+  // Streams that still exist and have a delivery due.
+  findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TOverdueStream[]>;
+  // One batch of delivered rows past the retention, by the database clock.
+  deleteDeliveredOlderThan(input: { retentionMs: number; batchSize: number }): Promise<number>;
+  // One batch of a deleted stream's rows, under a statement timeout, so call it in a transaction.
+  deleteOrphanedBatch(batchSize: number): Promise<number>;
+};
+
+export type TStreamFlushDebounceCache = {
+  // True for the first caller in the window.
+  claim(streamId: string, windowMs: number): Promise<boolean>;
+};
+
+export type TStreamDeliveryMetrics = {
+  recordDelivery(params: { provider: string; outcome: "success" | "failure"; seconds: number }): void;
+  // Events gone for good. provider is null when the stream was already deleted.
+  recordDropped(params: { streamId: string; provider: string | null; count: number }): void;
 };
