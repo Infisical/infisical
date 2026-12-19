@@ -1,0 +1,15 @@
+import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+
+import type { TAuditLogQueryService } from "../services/audit-log-query/service";
+import type { TAuditLogSettingsService } from "../services/audit-log-settings/service";
+import type { TAuditLogStorageService } from "../services/audit-log-storage/service";
+
+// What the routes need, handed in where the routers are mounted. Routes never read from server.services.
+export type TAuditLogRouterDeps = {
+  auditLogQueryService: TAuditLogQueryService;
+  auditLogSettingsService: TAuditLogSettingsService;
+  auditLogStorageService: TAuditLogStorageService;
+  auditLogRecorderService: TAuditLogRecorderService;
+  telemetry: TTelemetryRecorder;
+};

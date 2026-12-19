@@ -1,9 +1,17 @@
-import type { TAuditLogs } from "@app/db/schemas";
+import type { IdentityAuthMethod, TAuditLogs } from "@app/db/schemas";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import type { TStoreLocks } from "@app/domains/lib/transactions";
 
-import type { TStreamEventPayload } from "../../ce/services/dependencies";
+import type {
+  TAuditLogEventCountQuery,
+  TAuditLogView,
+  TMetadataScope,
+  TProjectAuditLogEventCountQuery,
+  TStreamEventPayload
+} from "../../ce/services/dependencies";
+import type { AuditLogFilter } from "../models/audit-log-filter";
 import type { AuditLogStream, LogProvider, StreamMode } from "../models/audit-log-stream";
+import type { EventClassOverrides, TEventClassOverridesRecord } from "../models/event-class-overrides";
 import type { TStreamFiltersRecord } from "../models/stream-filters";
 
 export type TAuditLogStorageBackend = "postgres" | "clickhouse";
@@ -16,6 +24,11 @@ export type TAuditLogWriter = {
 
 export type TAuditLogStore = {
   insertBatch(rows: TAuditLogs[]): Promise<void>;
+  // Deletes up to `limit` logs that expired before `before`, answering how many it deleted. Bounds its own statement
+  // time, so it runs inside a transaction.
+  deleteExpired(before: Date, limit: number): Promise<number>;
+  // From the table statistics, partitions included; cheap but approximate.
+  getApproximateRowCount(options?: TReadOptions): Promise<number>;
 };
 
 export type TAuditLogStores = {
@@ -105,4 +118,83 @@ export type TAuditLogStreamStore = {
 export type TAuditLogStreamsStores = {
   auditLogStreamStore: TAuditLogStreamStore;
   locks: TStoreLocks;
+};
+
+export type TAuditLogPage = { limit: number; offset: number };
+
+// What a read asks for: the caller's filter, narrowed by each scope (a log must match all of them).
+export type TAuditLogRead = { filter: AuditLogFilter; scopes: TMetadataScope[] };
+
+export type TAuditLogDateActorCount = { date: string; actor: string; actorMetadata: unknown; count: number };
+
+export type TAuditLogActorCount = { actor: string; actorMetadata: unknown; count: number };
+
+// Where stored audit logs are read from: Postgres or ClickHouse, whichever they are stored in. Read options only
+// apply to Postgres.
+export type TAuditLogReader = {
+  readonly backend: TAuditLogStorageBackend;
+  // Newest first. ClickHouse stores no project name, so its logs come back with projectName null.
+  find(read: TAuditLogRead, page: TAuditLogPage, options?: TReadOptions): Promise<TAuditLogView[]>;
+  // How many logs match, counting at most `limit`.
+  countMatches(read: TAuditLogRead, limit: number, options?: TReadOptions): Promise<number>;
+  countProjectEventsByDateAndActor(
+    query: TProjectAuditLogEventCountQuery,
+    options?: TReadOptions
+  ): Promise<TAuditLogDateActorCount[]>;
+  countProjectEventsByAuthMethod(
+    query: TProjectAuditLogEventCountQuery,
+    options?: TReadOptions
+  ): Promise<TAuditLogActorCount[]>;
+};
+
+// Only ClickHouse can count across an org's logs.
+export type TClickHouseAuditLogReader = TAuditLogReader & {
+  countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]>;
+  countOrgIdentityEventsByAuthMethod(
+    query: TAuditLogEventCountQuery
+  ): Promise<{ authMethod: IdentityAuthMethod; count: number }[]>;
+};
+
+// An org's own settings (projectId null), or one of its projects'.
+export type TAuditLogSettingsScope = { orgId: string; projectId: string | null };
+
+export type TAuditLogSettingsStore = {
+  findOverrides(scope: TAuditLogSettingsScope, options?: TReadOptions): Promise<EventClassOverrides>;
+  // Replaces every setting of the scope.
+  replaceOverrides(scope: TAuditLogSettingsScope, overrides: EventClassOverrides): Promise<void>;
+};
+
+// Frozen ids, shared with pods of the previous release.
+export type TAuditLogSettingsLocks = {
+  settingsUpdate(scopeId: string): Promise<void>;
+};
+
+// On the main database.
+export type TAuditLogSettingsStores = {
+  auditLogSettingsStore: TAuditLogSettingsStore;
+  auditLogSettingsLocks: TAuditLogSettingsLocks;
+  locks: TStoreLocks;
+};
+
+// Frozen: the cached value pods of the previous release read and write.
+export type TCachedOrgAuditLogSettings = {
+  overrides: TEventClassOverridesRecord;
+  shouldUseNewPrivilegeSystem: boolean;
+};
+
+// Losing an entry only costs a database read, so a failed cache call is logged and read as a miss.
+export type TAuditLogSettingsCache = {
+  read(
+    orgId: string,
+    projectId?: string
+  ): Promise<{ org: TCachedOrgAuditLogSettings | null; project: TEventClassOverridesRecord | null }>;
+  saveOrg(orgId: string, settings: TCachedOrgAuditLogSettings): Promise<void>;
+  saveProject(orgId: string, projectId: string, overrides: TEventClassOverridesRecord): Promise<void>;
+  invalidate(scope: TAuditLogSettingsScope): Promise<void>;
+};
+
+export type TAuditLogVolumeAlertCache = {
+  // 0 when no alert was sent within the last week.
+  findLastAlertedRowCount(): Promise<number>;
+  saveLastAlertedRowCount(rowCount: number): Promise<void>;
 };

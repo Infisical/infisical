@@ -1,4 +1,6 @@
+import type { IdentityAuthMethod, TAuditLogs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
 
 // One way an audit log's eventMetadata can match. Keys are code constants of the product that builds the scope,
 // never request input: the stores inline them in SQL.
@@ -52,4 +54,52 @@ export type TStreamEventService = {
   listActivityTargets(orgId: string): Promise<TStreamActivityTarget[]>;
   // Queues each payload for its stream. Idempotent on (stream, payload id).
   enqueueStreamEvents(rows: { streamId: string; orgId: string; payload: TStreamEventPayload }[]): Promise<void>;
+};
+
+// A stored audit log as a read returns it.
+export type TAuditLogView = Omit<TAuditLogs, "updatedAt">;
+
+export type TAuditLogEventCountQuery = {
+  orgId: string;
+  eventTypes: EventType[];
+  startDate: string;
+  endDate: string;
+};
+
+export type TProjectAuditLogEventCountQuery = TAuditLogEventCountQuery & { projectId: string };
+
+// Counts over stored audit logs for Insights and audit reports. No permission or plan check: the caller has made it.
+// Reads ClickHouse when audit logs are stored there, else Postgres.
+export type TAuditLogAnalyticsService = {
+  // The org-wide counts need audit logs in ClickHouse. Callers check this first and word their own refusal.
+  supportsOrgWideCounts(): boolean;
+  countProjectEventsByDateAndActor(
+    query: TProjectAuditLogEventCountQuery
+  ): Promise<{ date: string; actor: string; actorMetadata: unknown; count: number }[]>;
+  countProjectEventsByAuthMethod(
+    query: TProjectAuditLogEventCountQuery
+  ): Promise<{ actor: string; actorMetadata: unknown; count: number }[]>;
+  // Per UTC day. Throws RuleViolationError when supportsOrgWideCounts() is false.
+  countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]>;
+  // Machine identity events per auth method. Throws RuleViolationError when supportsOrgWideCounts() is false.
+  countOrgIdentityEventsByAuthMethod(
+    query: TAuditLogEventCountQuery
+  ): Promise<{ authMethod: IdentityAuthMethod; count: number }[]>;
+  // Newest first.
+  listProjectEvents(query: TProjectAuditLogEventCountQuery & { limit: number }): Promise<TAuditLogView[]>;
+};
+
+// The audit log settings that apply to one org, or to one of its projects.
+export type TAuditRecordingSettings = {
+  readonly shouldUseNewPrivilegeSystem: boolean;
+  isEventClassEnabled(eventClass: AuditLogEventClass): boolean;
+  isEventEnabled(eventType: string): boolean;
+};
+
+// For code that records audit logs.
+export type TAuditRecordingSettingsService = {
+  // Null when the settings can't be read: the caller decides what to record without them.
+  getEffectiveSettings(orgId: string, projectId?: string | null): Promise<TAuditRecordingSettings | null>;
+  // Drops the org's cached settings, which carry its privilege system. Never throws.
+  invalidateOrgSettings(orgId: string): Promise<void>;
 };
