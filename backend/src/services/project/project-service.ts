@@ -184,7 +184,7 @@ type TProjectServiceFactoryDep = {
   projectTemplateService: Pick<TProjectTemplateService, "getTemplateByName">;
   projectTemplateV2Service: Pick<
     TProjectTemplateV2ServiceFactory,
-    "getTemplateForProject" | "linkProjectToTemplate" | "lockGroupsLinkedToOrg"
+    "getTemplateForProject" | "linkProjectToTemplate" | "lockTemplateForProject" | "lockGroupsLinkedToOrg"
   >;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
@@ -457,6 +457,7 @@ export const projectServiceFactory = ({
       const templateV2Members: { templateItemId: string; userId?: string; groupId?: string; identityId?: string }[] =
         [];
       if (templateV2) {
+        await projectTemplateV2Service.lockTemplateForProject({ templateId: templateV2.id, name: templateV2.name }, tx);
         // Rechecked under the org-access locks: a member removed after the template was read must not get project
         // roles back.
         const reachable = await membershipService.within(sealKnexTransaction(tx)).lockAndFindActorsWithOrgAccess({

@@ -98,6 +98,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     deleteById: vi.fn(async () => template),
     transaction: async <T>(fn: (tx: object) => Promise<T>) => fn({}),
     countInOrgTree: vi.fn(async () => 0),
+    lockById: vi.fn(async (id: string) => (id === template.id ? { id } : undefined)),
     findUsersByUsernames: vi.fn(async () => [] as { userId: string; username: string }[])
   };
 
@@ -178,6 +179,17 @@ describe("project template v2 service", () => {
     const { service } = buildService({ template: storedTemplate({ orgId: "org-2" }) });
 
     await expect(service.getTemplateById({ actor, templateId: TEMPLATE_ID })).rejects.toThrow(NotFoundError);
+  });
+
+  test("refuses a project whose template was deleted before the project could link to it", async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.lockTemplateForProject({ templateId: TEMPLATE_ID, name: "backend-service" }, {} as never)
+    ).resolves.toBeUndefined();
+    await expect(service.lockTemplateForProject({ templateId: ENV_ID, name: "gone" }, {} as never)).rejects.toThrow(
+      'Project template "gone" was deleted while the project was being created.'
+    );
   });
 
   test("gives a new project only the members with active access and the identities it creates", async () => {

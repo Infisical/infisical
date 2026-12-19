@@ -516,6 +516,14 @@ export const projectTemplateV2ServiceFactory = ({
   };
 
   // Records what a project created from a template got from it, so a later apply can find each item's resource.
+  // Holds the template for a project being created from it, so it can't be deleted before the project links to it.
+  const lockTemplateForProject = async ({ templateId, name }: { templateId: string; name: string }, tx: Knex) => {
+    if (await projectTemplateV2DAL.lockById(templateId, tx)) return;
+    throw new NotFoundError({
+      message: `Project template "${name}" was deleted while the project was being created. Choose another template and try again.`
+    });
+  };
+
   const lockGroupsLinkedToOrg = ({ orgId, groupIds }: { orgId: string; groupIds: string[] }, tx: Knex) =>
     projectTemplateV2DAL.lockGroupsLinkedToOrg(orgId, groupIds, tx);
 
@@ -584,6 +592,7 @@ export const projectTemplateV2ServiceFactory = ({
 
   return {
     getTemplateForProject,
+    lockTemplateForProject,
     lockGroupsLinkedToOrg,
     getProjectTemplateLink,
     linkProjectToTemplate,

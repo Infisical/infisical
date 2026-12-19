@@ -341,6 +341,17 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Share-locked until the transaction ends, so a delete waits for the caller. Undefined when it's already gone.
+  const lockById = async (id: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.ProjectTemplateV2).where({ id }).select("id").forShare().first()) as
+        | { id: string }
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock project template v2" });
+    }
+  };
+
   // Of these groups, the ones still linked to the org. The rows stay share-locked until the transaction ends, so an
   // unlink or delete in flight is waited for and one that starts later waits for the caller. The org, then the groups,
   // then their links: the order an org or group delete takes them as it cascades, so the two can't deadlock.
@@ -362,6 +373,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   };
 
   return {
+    lockById,
     lockGroupsLinkedToOrg,
     findProjectMemberships,
     findProjectLink,
