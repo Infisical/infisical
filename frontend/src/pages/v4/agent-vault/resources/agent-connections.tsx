@@ -31,7 +31,7 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Snippet } from "@infisical/cipher/ui/snippet";
-import { Heading, Meta, Text } from "@infisical/cipher/ui/text";
+import { Meta, Text } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
