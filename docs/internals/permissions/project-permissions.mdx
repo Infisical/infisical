@@ -336,6 +336,8 @@ Supports conditions and permission inversion.
 | `verify`             | Use keys for signature verification operations                              |
 | `generate-mac`       | Use keys to generate message authentication codes (MACs)                    |
 | `verify-mac`         | Use keys to verify message authentication codes (MACs)                      |
+| `encapsulate`        | Encapsulate shared secrets and wrap data keys with ML-KEM keys              |
+| `decapsulate`        | Decapsulate shared secrets and unwrap data keys with ML-KEM keys            |
 | `rotate`             | Rotate key material for encryption keys                                     |
 | `export-private-key` | Export key material (private key for asymmetric, secret key for symmetric)  |
 | `publish-public-key` | Publish a key's public key at a public JWKS URL (also needs `edit`)         |
