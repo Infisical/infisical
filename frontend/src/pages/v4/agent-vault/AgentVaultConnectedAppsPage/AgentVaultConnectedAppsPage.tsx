@@ -153,8 +153,8 @@ const memberCol: DataTableColumn<TRow> = {
   // A bot acting for people makes many rows that share its name; who it acted for is what tells them apart.
   badges: (row) =>
     row.kind === "token" && row.token.onBehalfOf ? (
-      <Badge tone="soft" size="sm" collapse reason={`On behalf of ${row.token.onBehalfOf}`}>
-        {`for ${row.token.onBehalfOf}`}
+      <Badge tone="soft" size="sm" collapse>
+        {`On behalf of ${row.token.onBehalfOf}`}
       </Badge>
     ) : null
 };
