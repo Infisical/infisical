@@ -51,13 +51,15 @@ export const emitAgentVaultTelemetry = (
 export const domainTelemetryRecorder = (
   getTelemetryService: () => Pick<TTelemetryServiceFactory, "sendPostHogEvents">
 ): TTelemetryRecorder => ({
-  record: (req, { event, organizationId, properties }) => {
+  record: (req, { event, organizationId, properties, dedup }) => {
+    const distinctId = getTelemetryDistinctId(req);
     void getTelemetryService()
       .sendPostHogEvents({
         event,
-        distinctId: getTelemetryDistinctId(req),
+        distinctId,
         organizationId,
-        properties
+        properties,
+        ...(dedup ? { dedup: { key: dedup.key(distinctId), ttlSeconds: dedup.ttlSeconds } } : {})
       } as TPostHogEvent)
       .catch(() => {});
   }
