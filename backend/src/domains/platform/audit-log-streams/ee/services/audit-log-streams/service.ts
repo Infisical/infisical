@@ -161,7 +161,7 @@ export class AuditLogStreamsService implements TAuditLogStreamsService {
     const deleted = await this.transactionRunner.run(({ stores }) =>
       stores.auditLogStreamStore.deleteById(logStreamId)
     );
-    if (!deleted) throw new Error(`Audit Log Stream with ID '${logStreamId}' was deleted while it was being deleted`);
+    if (!deleted) throw streamNotFound(logStreamId);
     return this.toChanged(deleted, await this.decryptCredentials(deleted));
   }
 

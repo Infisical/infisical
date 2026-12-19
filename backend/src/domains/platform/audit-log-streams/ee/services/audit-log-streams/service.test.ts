@@ -493,6 +493,26 @@ describe("AuditLogStreamsService.deleteById", () => {
     );
   });
 
+  test("should refuse a stream deleted between its read and its delete", async () => {
+    // Setup
+    const { service, actor, seedStream, auditLogStreamStore } = setup();
+    const stream = await seedStream();
+    const findById = auditLogStreamStore.findById.bind(auditLogStreamStore);
+    vi.spyOn(auditLogStreamStore, "findById").mockImplementation(async (id: string) => {
+      const found = await findById(id);
+      await auditLogStreamStore.deleteById(id);
+      return found;
+    });
+
+    // Action
+    const remove = service.deleteById({ actor, logStreamId: stream.id, provider: LogProvider.Custom });
+
+    // Assert
+    await expect(remove).rejects.toThrow(
+      new EntityNotFoundError({ message: `Audit Log Stream with ID '${stream.id}' not found` })
+    );
+  });
+
   test("should refuse another provider's stream and keep it", async () => {
     // Setup
     const { service, actor, seedStream, auditLogStreamStore } = setup();
