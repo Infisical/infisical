@@ -49,12 +49,13 @@ const arrange = ({
     findUserMember: vi.fn(async ({ userId }: { userId: string }) => users.find(({ id }) => id === userId) ?? null)
   };
   const findLiveEnvironments = vi.fn(async (projectIds: string[]) => new Map([[projectIds[0], environments]]));
+  const aiService = new FakeAiService().answerStructuredOutput(async () => ({
+    eventType: [],
+    refinesCurrentSearch: false,
+    ...answer
+  }));
   const service = new AuditLogAiFilterService({
-    aiService: new FakeAiService().answerStructuredOutput(async () => ({
-      eventType: [],
-      refinesCurrentSearch: false,
-      ...answer
-    })),
+    aiService,
     orgPermissionService: {
       getOrgPermission: vi.fn(async () =>
         Permission.fromRules({
@@ -82,7 +83,7 @@ const arrange = ({
     orgIdentitySearch: { listMemberships: listIdentities, getMembership: vi.fn() } as never,
     projectIdentitySearch: { listMemberships: listIdentities, getMembership: vi.fn() } as never
   });
-  return { service, orgUserSearch, findLiveEnvironments };
+  return { service, aiService, orgUserSearch, findLiveEnvironments };
 };
 
 const ask = ({ service }: ReturnType<typeof arrange>, projectId?: string) =>
@@ -181,6 +182,19 @@ describe("AuditLogAiFilterService.generateFilter", () => {
     // Assert
     expect(result.filter.environment).toBe("prod");
     expect(harness.findLiveEnvironments).toHaveBeenCalledWith(["project-1"]);
+  });
+
+  test("should give the model each environment's slug and name only", async () => {
+    // Setup
+    const harness = arrange({ answer: {} });
+
+    // Action
+    await ask(harness, "project-1");
+
+    // Assert
+    const [{ prompt }] = harness.aiService.structuredOutputCalls;
+    expect(prompt).toContain('"slug":"prod"');
+    expect(prompt).not.toContain("env-1");
   });
 
   test("should prefer an exact environment slug, and set no environment when a display name matches more than one", async () => {
