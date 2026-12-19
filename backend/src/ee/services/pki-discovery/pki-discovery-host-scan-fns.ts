@@ -818,6 +818,9 @@ type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertif
 export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostScanTargetConfig> = THostScanType & {
   schema: z.ZodTypeAny;
   hostConcurrency?: number;
+  // How many run.writeLimit writes may run at once (1 when left out). Raise it only for a scan type whose concurrent
+  // writes touch disjoint installation rows, since certificate imports are the only writes that recover from a race.
+  writeConcurrency?: number;
   // Whether an edit lets a scan read more through the connections the job already has, so Connect is checked again.
   widensTarget?: (previous: TConfig, next: TConfig) => boolean;
   scanConnection: (
@@ -912,7 +915,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         certificateIdsByFingerprint: new Map(),
         certificateIdsByLeaf: new WeakMap()
       },
-      writeLimit: pLimit(1),
+      writeLimit: pLimit(definition.writeConcurrency ?? 1),
       certificateIds: new Set(),
       installationIds: new Set(),
       removedInstallationIds: new Set()

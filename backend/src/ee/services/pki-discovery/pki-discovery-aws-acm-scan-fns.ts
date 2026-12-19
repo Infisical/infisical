@@ -516,6 +516,9 @@ export const AWS_ACM_SCAN: THostScanDefinition<TAwsAcmTargetConfig> = {
   runsOn: { kind: "backend" },
   schema: AwsAcmTargetConfigSchema,
   hostConcurrency: ACM_CONNECTION_CONCURRENCY,
+  // Two regions write at once: each write covers one account and region, and the pair's claim keeps a second
+  // connection out of it, so concurrent writes never touch the same installation rows.
+  writeConcurrency: 2,
   widensTarget: widensAwsAcmRegions,
   scanConnection: (connection, label, run, deps) => scanAwsAcmConnection(connection, label, run, deps)
 };

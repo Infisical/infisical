@@ -16,6 +16,7 @@ import {
 import {
   ACM_REGION_CONCURRENCY,
   acmPairStillScanned,
+  AWS_ACM_SCAN,
   computeAwsAcmFingerprint,
   installationTypeForArn,
   planAcmInstallations,
@@ -25,6 +26,8 @@ import {
 } from "./pki-discovery-aws-acm-scan-fns";
 import {
   buildHostScanMessage,
+  executeHostScan,
+  LINUX_SERVER_SCAN,
   TAppConnectionRow,
   THostScanDeps,
   THostScanOutcome,
@@ -33,6 +36,7 @@ import {
 import { TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
 import {
   PkiCloudLocationKind,
+  PkiDiscoveryScanStatus,
   PkiInstallationLocationType,
   PkiInstallationType,
   TAwsAcmTargetConfig
@@ -967,6 +971,111 @@ describe("selectAcmInstallationsToRemove", () => {
     const partial = snapshot([], { kind: "partial", reason: "capped" });
     // @ts-expect-error A partial read never decides what is gone.
     expect(() => selectAcmInstallationsToRemove(partial, [])).not.toThrow();
+  });
+});
+
+describe("executeHostScan write concurrency", () => {
+  // Gives setup's deps what a whole scan run needs, for a job over the given connections and regions.
+  const runDeps = (connectionIds: string[], regions: AWSRegion[]) => {
+    const { deps } = setup({ regions, connectionIds });
+    const job = {
+      id: "discovery-1",
+      name: "acm",
+      projectId: "project-1",
+      isActive: true,
+      targetConfig: { connectionIds, regions }
+    };
+    const scanHistoryDAL = {
+      create: vi.fn().mockResolvedValue({ id: "history-1" }),
+      updateById: vi.fn(),
+      deleteById: vi.fn()
+    };
+    Object.assign(deps, {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn().mockResolvedValue(job),
+        findByIdForShare: vi.fn().mockResolvedValue(job),
+        transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
+        updateById: vi.fn()
+      },
+      pkiDiscoveryScanHistoryDAL: scanHistoryDAL,
+      projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      connectionAccessService: {
+        ...deps.connectionAccessService,
+        findByIds: vi.fn(async (ids: string[]) =>
+          ids.map((id) => ({ id, orgId: "org-1", app: AppConnectionProvider.AWS, name: id }))
+        )
+      },
+      telemetryService: { sendPostHogEvents: vi.fn() }
+    });
+    return { deps, scanHistoryDAL };
+  };
+
+  // A write that stays in flight until the event loop turns, so writes allowed to run together overlap.
+  const overlapTracker = () => {
+    let inFlight = 0;
+    let peak = 0;
+    return {
+      write: async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await settled();
+        inFlight -= 1;
+      },
+      peak: () => peak
+    };
+  };
+
+  test("an ACM scan writes two regions at once, never more, and counts every region's installations", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.US_WEST_2];
+    const { deps, scanHistoryDAL } = runDeps([CONNECTION_ID], regions);
+    const reader = fakeReader(
+      Object.fromEntries(
+        regions.map((region) => [region, snapshot([cert(region, { arn: certArn(region, region) })], undefined, region)])
+      )
+    );
+    const tracker = overlapTracker();
+    hostScan.upsertInstallationWithLinks.mockImplementation(async ({ fingerprint }: { fingerprint: string }) => {
+      await tracker.write();
+      return `installation-${fingerprint}`;
+    });
+
+    await executeHostScan(
+      "discovery-1",
+      {
+        ...AWS_ACM_SCAN,
+        scanConnection: (connection, label, run, scanDeps) =>
+          scanAwsAcmConnection(connection, label, run, scanDeps, reader)
+      },
+      deps
+    );
+
+    expect(tracker.peak()).toBe(2);
+    expect(scanHistoryDAL.updateById).toHaveBeenCalledWith(
+      "history-1",
+      expect.objectContaining({ status: PkiDiscoveryScanStatus.Completed, installationsFoundCount: 3 }),
+      "tx"
+    );
+  });
+
+  test("a scan type that sets no write concurrency writes one connection at a time", async () => {
+    const { deps } = runDeps([CONNECTION_ID, SECOND_CONNECTION_ID, THIRD_CONNECTION_ID], [AWSRegion.US_EAST_1]);
+    const tracker = overlapTracker();
+
+    await executeHostScan(
+      "discovery-1",
+      {
+        ...LINUX_SERVER_SCAN,
+        scanConnection: async (_connection, _label, run) => {
+          await run.writeLimit(tracker.write);
+          return { issues: [] };
+        }
+      },
+      deps
+    );
+
+    expect(tracker.peak()).toBe(1);
   });
 });
 
