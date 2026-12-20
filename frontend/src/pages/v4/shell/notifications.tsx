@@ -117,7 +117,10 @@ const InboxBody = ({
 
   const groups = groupNotifications(notifications);
   const unread = notifications.filter((notification) => !notification.isRead).length;
-  const visible = filter === "unread" ? groups.filter((group) => group.unread > 0) : groups;
+  const visible =
+    filter === "unread"
+      ? groups.filter((group) => group.unread > 0 || group.key === expanded)
+      : groups;
   const shown = visible.slice(0, shownCount);
 
   const focusAfterShowMore = useRef<{ content: Element | null; index: number }>(undefined);
