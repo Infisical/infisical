@@ -49,11 +49,15 @@ const arrange = ({
     "userId" in input ? users.filter(({ id }) => id === input.userId) : users
   );
   const findLiveEnvironments = vi.fn(async (projectIds: string[]) => new Map([[projectIds[0], environments]]));
-  const aiService = new FakeAiService().answerStructuredOutput(async () => ({
-    eventType: [],
-    refinesCurrentSearch: false,
-    ...answer
-  }));
+  const prompts: string[] = [];
+  const aiService = new FakeAiService().answerStructuredOutput(async ({ prompt }) => {
+    prompts.push(prompt);
+    return {
+      eventType: [],
+      refinesCurrentSearch: false,
+      ...answer
+    };
+  });
   const service = new AuditLogAiFilterService(
     aiService,
     {
@@ -83,7 +87,7 @@ const arrange = ({
     { listMemberships: listIdentities, getMembership: vi.fn() } as never,
     { findLiveEnvironments }
   );
-  return { service, aiService, searchOrgUserMembers, findLiveEnvironments };
+  return { service, prompts, searchOrgUserMembers, findLiveEnvironments };
 };
 
 const ask = ({ service }: ReturnType<typeof arrange>, projectId?: string) =>
@@ -188,7 +192,7 @@ describe("AuditLogAiFilterService.generateFilter", () => {
     await ask(harness, "project-1");
 
     // Assert
-    const [{ prompt }] = harness.aiService.structuredOutputCalls;
+    const [prompt] = harness.prompts;
     expect(prompt).toContain('"slug":"prod"');
     expect(prompt).not.toContain("env-1");
   });

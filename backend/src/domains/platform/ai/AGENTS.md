@@ -1,31 +1,29 @@
 # AI domain
 
-The organization's AI model and the calls every AI feature makes to it. Owns the org AI config use cases (get, set and
-clear the org's Anthropic connection and model ID, checking the model is one the connection offers;
-`/api/v1/organization/ai-config`), the AI judge (`aiService.runJudge`), structured answers
-(`aiService.generateStructuredOutput`), the tool contract `TAiTool` and `UntrustedData`.
+The org's AI model and every call AI features make to it. Owns the org AI config endpoints
+(`/api/v1/organization/ai-config`: pick an Anthropic connection and a model it offers, or turn AI off), the judge
+(`aiService.runJudge`), structured answers (`aiService.generateStructuredOutput`), `TAiTool` and `UntrustedData`.
 
-**The AI columns on `organizations` are read and written only through `organizationsService.findAiSettings` and
-`updateAiSettings`.** This domain has no table of its own and never queries `organizations`.
+**The AI columns on `organizations` only go through `organizationsService.findAiSettings` / `updateAiSettings`.** This
+domain has no table and never queries `organizations` itself.
 
-Depends on Organizations (permissions, the org row), App Connections (`connectionAccessService` for the Anthropic
-connection and its client) and, for its router, Audit Log Core (`TOrgAiConfigRouterDeps`), so none of those may import
-it. Its callers (audit log search, auto-approval) take `aiService` or `orgAiConfigService` from `AiModule`.
+Depends on Organizations, App Connections (`connectionAccessService`) and, for its router, Audit Log Core, so none of those
+can import it. Callers (audit log search, auto-approval) use `aiService`; `orgAiConfigService` is just the
+permission-checked admin side behind the router.
 
-**The AI domain does not know which tools a feature offers.** The caller builds the `TAiTool[]` the judge may call from
-connections it already loaded and authorized, and passes them to `runJudge`. Auto-approval does this in
+**This domain doesn't know which tools a feature offers.** Callers build `TAiTool[]` from connections they already
+loaded and authorized and pass them to `runJudge`. Auto-approval does that in
 `services/approval-policy/auto-approval/auto-approval-ai-tools.ts`, which is where a new app connection becomes usable
 as AI context. Tools are read-only.
 
 ## Rules
 
-- **Requester text and tool results are untrusted.** They go to the model only through `UntrustedData` (JSON with `<`
-  escaped, wrapped in `<request>`), never into the system prompt. Keep `generateStructuredOutput`'s system prompt
-  static, since it is cached. The judge's system prompt holds the admin's instructions on purpose, apart from the
-  untrusted request; never move them into the user turn.
-- **The judge answers through `submit_decision`, with `tool_choice` left at `auto`.** Thinking models reject a forced
-  tool. A reply without a `submit_decision` call does not approve.
-- **`runJudge` never throws.** Any failure comes back in the result's `error` with `approve: false`, so a caller falls
-  through to its human approvers. `generateStructuredOutput` throws user-readable errors instead.
-- **Prompts, tool names, limits and timeouts are behavior.** Change them only on purpose; tests pin the prompts.
-- Tests use `FakeAiService`, `FakeOrgAiConfigService` and `FakeAiModelClient` from `ce/testing/`, not hand-rolled mocks.
+- **Requester text and tool results are untrusted.** They reach the model only through `UntrustedData`, never the
+  system prompt. Keep `generateStructuredOutput`'s system prompt static, since it's cached. The judge's system prompt
+  holds the admin's instructions on purpose; don't move them into the user turn.
+- **The judge answers through `submit_decision` with `tool_choice: auto`.** Thinking models reject a forced tool. No
+  `submit_decision` call means no approval.
+- **`runJudge` never throws.** Failures come back as `error` with `approve: false`, so callers fall through to human
+  approvers. `generateStructuredOutput` throws user-readable errors instead.
+- **Prompts, tool names, limits and timeouts are behavior.** Only change them on purpose; tests pin the prompts.
+- Test with `buildAi`, `FakeAiService` and `FakeAiModelClient` from `ce/testing/`, not hand-rolled mocks.
