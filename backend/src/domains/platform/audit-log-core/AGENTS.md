@@ -3,16 +3,9 @@
 Writing audit logs: what every domain records through. Storing, reading and streaming them is the Audit Log Storage
 domain (`platform/audit-log-storage/`), which drains the buffer through `auditLogDrainBuffer`.
 
-Two pieces, split by who calls them, like Events:
-
-- `auditLogRecorderService: TAuditLogRecorderService` (`ce/`) is what every domain takes to record.
-  - `record(actor, { event, projectId? })` decides and appends. At most once: a failure is logged and counted
-    (`infisical.audit_log.dropped.count`), never thrown, so it can't fail the caller's request.
-  - `recordOrThrow` throws instead, for a caller that retries.
-  - `recordResolved` is for the legacy adapter only (`ee/services/audit-log/audit-log-queue.ts`), which resolves
-    the org, project and settings itself.
-- `auditLogDrainBuffer: TAuditLogDrainBuffer` is the buffer's drain side (collect, trim, the drain lock), for Audit
-  Log Storage's ingestion only.
+Every domain records through `auditLogRecorderService` (`ce/`). Only Audit Log Storage's ingestion takes
+`auditLogDrainBuffer`, the buffer's drain side; `recordResolved` is for the legacy adapter
+(`ee/services/audit-log/audit-log-queue.ts`) only.
 
 ## Recording
 
@@ -55,11 +48,5 @@ Two pieces, split by who calls them, like Events:
 
 ## Testing
 
-- Unit: models, the recorder (`testing/build-audit-log.ts`), the buffer contract on `InMemoryKeyStore`, and the
-  top-level `server/lib/*` pieces.
-- `src/ee/services/audit-log/audit-log-catalog.test.ts` pins the catalog to its producers at compile time: every
-  enum literal union equals its source enum, and every snapshot type accepts the type it replaced. A failure there
-  means a producer changed: update the catalog deliberately.
-- Integration (`*.integration-test.ts`): the buffer contract on a real Redis (`setupRedis`).
-- Blackbox: `tests/suites/secretmanager/auditlogs/` and `tests/suites/auditlog/` cover recording, retention, settings
-  and stream delivery end to end.
+`src/ee/services/audit-log/audit-log-catalog.test.ts` pins the catalog to its producers at compile time. A failure
+there means a producer changed: update the catalog deliberately, never the test.

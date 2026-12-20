@@ -136,6 +136,28 @@ Not everything is a model. A read-only shape with no rules (a count, a breakdown
 `organizations`) stays a plain type in `services/dependencies.ts`. Make it a model the first time a
 rule about it shows up.
 
+### One owner for every rule and fact
+
+- **Give each caller one service per job.** A permission-checked use case (takes `actor`, sits behind a router) and an
+  unchecked lookup other code runs for its own work go on different services. A caller that needs two services from
+  one domain to do one thing means the split is wrong.
+- **A type, constant or limit has one owner.** Import it from there: another domain's `ce/module.ts`, or the one file
+  in your domain that defines it. Never restate the same shape or number elsewhere, even a small one: the copy
+  compiles today and drifts later. Shapes that share fields extend one named type.
+- **A rule lives in one place.** When two services or a router make the same decision, it becomes one model method (or
+  static), and every caller asks it.
+- **Checks that always run together are one model method,** named for the question it answers, so no caller has to
+  remember the pairing or the order.
+- **Whatever takes a schema or contract validates against it.** Callers pass the schema, not a value they already
+  validated or converted.
+- **Code that serves one consumer lives with that consumer:** wording for one caller (an error phrased for a model, a
+  prompt sentence), a helper one service uses, a constant one router checks. A module exports only what another domain
+  uses.
+- **Test doubles carry only what tests read.** When you remove the last reader of a fake's field or option, remove the
+  field.
+- **After a rename, nothing keeps the old name** (types, builders, test files, error messages), except frozen runtime
+  strings the domain's `AGENTS.md` lists.
+
 ### State and lifecycle
 
 - State is anything kept for the process lifetime (root key holder, caches, HSM clients). The module builds

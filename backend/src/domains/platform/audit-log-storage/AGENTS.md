@@ -9,9 +9,8 @@ other domains implement or call.
 
 ## Reads and settings
 
-- **Read only through `auditLogQueryService` or `auditLogAnalyticsService`.** Both read the one store ingestion writes
-  to, so a reader elsewhere can't go silently empty on a ClickHouse instance. Org-wide counts read ClickHouse whenever
-  it is configured; callers check `supportsOrgWideCounts()` first.
+- **Read only through `auditLogQueryService` or `auditLogAnalyticsService`;** see "Audit Log Storage" in
+  `backend/AGENTS.md` for why.
 - A project's logs go through its product's `TProjectAuditLogView` (`productAuditLogViews`, filled by `domains.ts`:
   PAM's), and every other project type gets `StandardProjectAuditLogViewService`. The certificate filter is Cert Manager's
   `TAuditLogFilterResolver`.
@@ -60,10 +59,7 @@ Pods of the previous release use all of these during a deploy, so never rename t
   (`POST /api/v1/organization/audit-logs/generate-filter`, `ee/router/audit-log-ai-filter-router.ts`). Only org audit
   logs and Secrets Management projects can be asked about. It names an actor only when the question matches exactly
   one member, and checks Member read itself before it searches users.
-- Its ports, filled by `domains.ts`: User Accounts' `userService.searchOrgUserMembers` (whole service),
-  `TOrgIdentitySearch` (Org Management's `identityOrgMembershipService`), `TProjectIdentitySearch` (Project
-  Management's `identityProjectMembershipService`) and `TProjectEnvironments` (Secrets' `secretsEnvironmentService`).
-  The identity ports check identity read themselves; a refusal or a missing identity means no match.
+- The identity search ports check identity read themselves; a refusal or a missing identity means no match.
 - The system prompt is cached, so keep it static: it lists `AuditLogFilter.SECRET_EVENT_TYPES` in order, and the
   question and the project's environments go into the prompt through `UntrustedData`.
 
@@ -78,14 +74,3 @@ Pods of the previous release use all of these during a deploy, so never rename t
   key stay distinct).
 - **`ce/models/stream-event-payload.ts` is a bare type in `models/`**: `ee/models/stream-delivery.ts` needs it, models
   import only models, and `ce/` cannot import `ee/`, so a `ce/` model file is the one place both sides can reach.
-
-## Testing
-
-- Unit: models, every store contract (`ee/testing/*-store-contract.ts`) on its in-memory twin, and the services on
-  in-memory stores.
-- Integration (`*.integration-test.ts`): the same store contracts on Postgres (`ee/data-access/`), so a read the
-  twin answers is checked against real rows; the settings lock holding off the previous release's pods; ingestion
-  into real `audit_logs`, including a failed insert leaving the buffer untrimmed, and oversized text and deep nesting
-  not holding back a batch; and stream delivery (`ee/services/stream-delivery/service.integration-test.ts`): the
-  drop committing first, then the failing flag and the delivery-failed event together in a transaction of their own,
-  once however many workers race.
