@@ -15,7 +15,7 @@ export type TStreamRef = { streamId: string; orgId: string; provider: string };
 
 // A stream's flush job payload. Old pods read the provider from it and skip a job without one, so only add optional
 // fields.
-export type TStreamFlushJob = TStreamRef;
+export type TStreamFlushJob = { streamId: string; orgId: string; provider: string };
 
 export type { TLogStreamBatchLimit } from "../models/stream-delivery";
 
