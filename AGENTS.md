@@ -112,7 +112,7 @@ exception. Keep it to the one or two lines that reason needs.
   "updated to", "previously").
 - Leave correct comments on code you didn't change alone.
 
-Never write: narration restating the next line; section headers inside a function (`// --- validation ---`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; commented-out code.
+Never write: narration restating the next line; section headers inside a function (`// --- validation ---`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; a comment that restates what the method's name and body already say; a comment naming who calls the code today ("for Billing"), which goes stale when a second caller appears; commented-out code.
 
 Before finishing, read every comment line your diff adds or changes, and delete each one that a better name could
 replace or that wouldn't help someone who knows nothing about your change.

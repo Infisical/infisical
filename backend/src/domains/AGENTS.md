@@ -140,7 +140,8 @@ rule about it shows up.
 
 - **Give each caller one service per job.** A permission-checked use case (takes `actor`, sits behind a router) and an
   unchecked lookup other code runs for its own work go on different services. A caller that needs two services from
-  one domain to do one thing means the split is wrong.
+  one domain to do one thing means the split is wrong. A comment telling callers not to expose a method from a route
+  means it is on the wrong service.
 - **A type, constant or limit has one owner.** Import it from there: another domain's `ce/module.ts`, or the one file
   in your domain that defines it. Never restate the same shape or number elsewhere, even a small one: the copy
   compiles today and drifts later. Shapes that share fields extend one named type.
@@ -149,7 +150,8 @@ rule about it shows up.
 - **Checks that always run together are one model method,** named for the question it answers, so no caller has to
   remember the pairing or the order.
 - **Whatever takes a schema or contract validates against it.** Callers pass the schema, not a value they already
-  validated or converted.
+  validated or converted. When you move a check to its owner, make every existing copy call the owner; never leave the
+  old helper with its own copy.
 - **Code that serves one consumer lives with that consumer:** wording for one caller (an error phrased for a model, a
   prompt sentence), a helper one service uses, a constant one router checks. A module exports only what another domain
   uses.
