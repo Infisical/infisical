@@ -94,13 +94,13 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Create a token for the run",
-        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --name run-8f2a --service github-api --service sentry --ttl 1h --plain)",
-        note: "List only the services this run needs."
+        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --agent nightly-evals --name run-8f2a \\\n    --service github-api --service sentry --ttl 1h --plain)",
+        note: "List only the services this run needs. Tokens that share an agent name show as one agent."
       },
       {
         title: "Start the agent with it, then revoke it",
         code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope nightly/eval-43/attempt-1 -- claude\n$ infisical agent-vault tokens revoke run-8f2a",
-        note: "Each token is a row in Agents. Once it's revoked or expires, the Status filter still finds it, with its activity, for as long as its logs are kept."
+        note: "The agent stays one row in Agents however many tokens it makes. Each token is listed under it with its status, and its activity stays for as long as its logs are kept."
       }
     ],
     today: {
@@ -130,7 +130,7 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Create a token for the person's run",
-        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of akhil@acme.dev \\\n    --name akhil-chat --service zendesk --service orders-db --ttl 1h --plain)"
+        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of akhil@acme.dev \\\n    --agent apollo \\\n    --service linear-mcp --service notion-mcp --ttl 15m --plain)"
       },
       {
         title: "Start the agent with it",

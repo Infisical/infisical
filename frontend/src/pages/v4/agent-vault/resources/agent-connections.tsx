@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
@@ -51,11 +51,10 @@ import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ServicesField, SkillsField } from "../AgentVaultSessionsPage/create-session-sheet";
-import { AgentActivity } from "./agent-activity";
+import { AgentActivity, type TActivitySource } from "./agent-activity";
 import { AgentSetup } from "./agent-setup";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
 import { connectionsText, IdentityLink, useConnectionCounts } from "./cross-links";
-import type { TDemoActivity } from "./demo-activity";
 import { serviceMedia } from "./shared";
 
 // Prototype only: access tokens live in memory until the backend has them.
@@ -64,6 +63,9 @@ export const PROTOTYPE_ME = "Saif Rahman";
 export type TAccessToken = {
   id: string;
   name: string;
+  // The agent the token belongs to. Tokens that share one are a single row in Agents; a token without one is its own
+  // agent, named after the token.
+  agent?: { id: string; name: string };
   owner: string;
   // A machine identity's tokens are the ones its code creates for each run.
   ownerIsMachine?: boolean;
@@ -108,7 +110,6 @@ export const AGENT_STATUS_LABEL: Record<TAgentStatus, string> = {
 };
 
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
-const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const run = (
@@ -128,8 +129,127 @@ const run = (
 
 const DAY_MINUTES = 60 * 24;
 
+const APOLLO = { id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60", name: "apollo" };
+const NIGHTLY_EVALS = { id: "b4e7a1c9-2d38-4f65-9a07-3c1e8d5f6b20", name: "nightly-evals" };
+
+// How long an Apollo token lasts when nothing revokes it first.
+const APOLLO_TOKEN_MINUTES = 15;
+const APOLLO_CHANNELS = ["C07QK2M4ZP", "C05HX9B1RT", "C09TL3W8KD"];
+
+type TApolloMessage = {
+  scope: string;
+  startedMinutesAgo: number;
+  // Null while Apollo is still answering.
+  minutes: number | null;
+  requests: number;
+  onBehalfOf?: string;
+};
+
+// Apollo answers in Slack threads and in its own chat. It makes a token for each message and revokes it once the
+// message is answered, so one thread spans several tokens that share a scope. People sign in to the chat, so there
+// Apollo works on their behalf; in Slack it mostly uses its own access.
+const apolloTokens = (): TAccessToken[] => {
+  const slack = (
+    thread: string,
+    startedMinutesAgo: number,
+    minutes: number | null,
+    requests: number,
+    onBehalfOf?: string
+  ): TApolloMessage => ({
+    scope: `slack/${thread}`,
+    startedMinutesAgo,
+    minutes,
+    requests,
+    onBehalfOf
+  });
+  const recent: TApolloMessage[] = [
+    slack("C07QK2M4ZP/1797652134.004100", 1, null, 36),
+    {
+      scope: "chat/e91c4a7d-5b20-4f8e-a316-0d9b2c6e7f14",
+      startedMinutesAgo: 3,
+      minutes: null,
+      requests: 30,
+      onBehalfOf: "Akhil"
+    },
+    // One thread where different people asked: each message has its own token, for whoever sent it.
+    slack("C07QK2M4ZP/1797652134.004100", 9, 2, 42, "Akhil"),
+    slack("C07QK2M4ZP/1797652134.004100", 14, 3, 30, "Scott Wilson"),
+    {
+      scope: "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18",
+      startedMinutesAgo: 35,
+      minutes: 6,
+      requests: 48,
+      onBehalfOf: "Scott Wilson"
+    },
+    {
+      scope: "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18",
+      startedMinutesAgo: 50,
+      minutes: 3,
+      requests: 30,
+      onBehalfOf: "Scott Wilson"
+    },
+    slack("C07QK2M4ZP/1797648502.001900", 60, 4, 54),
+    slack("C07QK2M4ZP/1797648502.001900", 85, 5, 60),
+    slack("C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 48),
+    slack("C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 40),
+    slack("C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 24),
+    {
+      scope: "chat/b27d5c80-1e6f-4a93-9c2d-7e4b1a8f3c65",
+      startedMinutesAgo: DAY_MINUTES * 2 - 120,
+      minutes: 9,
+      requests: 66,
+      onBehalfOf: "Tony"
+    }
+  ];
+  // Two weeks of older Slack threads, three messages each.
+  const older = Array.from({ length: 188 }, (_, index): TApolloMessage => {
+    const thread = Math.floor(index / 3);
+    const channel = APOLLO_CHANNELS[thread % APOLLO_CHANNELS.length];
+    const threadTs = `${1797480000 - thread * 19_800}.00${String(1000 + ((thread * 37) % 9000))}`;
+    return slack(
+      `${channel}/${threadTs}`,
+      DAY_MINUTES * 2 + thread * 330 + (2 - (index % 3)) * 7,
+      2 + (index % 4),
+      20 + ((index * 13) % 50)
+    );
+  });
+  return [...recent, ...older].map((message, index): TAccessToken => {
+    const endedMinutesAgo =
+      message.minutes === null ? null : message.startedMinutesAgo - message.minutes;
+    return {
+      id: `a9000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      // Apollo doesn't name its tokens, so each one goes by a short ID.
+      name: `tok-${(46_000 + index * 7919).toString(36)}`,
+      agent: APOLLO,
+      owner: "apollo",
+      ownerIsMachine: true,
+      onBehalfOf: message.onBehalfOf,
+      allServices: false,
+      allSkills: false,
+      services: message.onBehalfOf
+        ? ["linear-mcp", "notion-mcp"]
+        : ["github-api", "sentry", "linear-mcp"],
+      skills: [],
+      model: "anthropic",
+      createdAt: minutesAgo(message.startedMinutesAgo),
+      expiresAt: minutesAgo(message.startedMinutesAgo - APOLLO_TOKEN_MINUTES),
+      lastUsedAt: minutesAgo(endedMinutesAgo ?? 0),
+      revokedAt: endedMinutesAgo === null ? undefined : minutesAgo(endedMinutesAgo),
+      runs: [
+        run(
+          1000 + index,
+          message.scope,
+          message.startedMinutesAgo,
+          message.minutes,
+          message.requests
+        )
+      ]
+    };
+  });
+};
+
 // Prototype: one scenario per agent. Claude Code and Codex scope each run by their own session ID, Apollo by Slack
-// thread, and the nightly evals by eval and attempt.
+// thread or chat, and the nightly evals by eval and attempt.
 let tokens: TAccessToken[] = [
   {
     id: "7c1e4a52-9b3d-4f6a-8e21-5d0c3a7b9f14",
@@ -185,57 +305,34 @@ let tokens: TAccessToken[] = [
     revokedAt: minutesAgo(DAY_MINUTES * 3),
     runs: [run(20, "", DAY_MINUTES * 3 + 90, 55, 410), run(21, "", DAY_MINUTES * 4, 22, 160)]
   },
-  {
-    // Apollo answers in Slack threads and in its own chat. It keeps one token and runs once per message, scoping each
-    // run by where it answered: a Slack thread, or a conversation in its chat.
-    id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60",
-    name: "apollo-prod",
-    owner: "apollo",
-    ownerIsMachine: true,
-    allServices: false,
-    allSkills: false,
-    services: ["zendesk", "orders-db", "stripe-test"],
-    skills: ["refund-lookup"],
-    model: "anthropic",
-    createdAt: minutesAgo(DAY_MINUTES * 17),
-    expiresAt: null,
-    lastUsedAt: minutesAgo(1),
-    runs: [
-      run(30, "slack/C07QK2M4ZP/1797652134.004100", 1, null, 36),
-      run(31, "slack/C07QK2M4ZP/1797652134.004100", 9, 2, 42),
-      run(32, "slack/C07QK2M4ZP/1797652134.004100", 14, 3, 30),
-      run(33, "slack/C07QK2M4ZP/1797648502.001900", 60, 4, 54),
-      run(34, "slack/C07QK2M4ZP/1797648502.001900", 85, 5, 60),
-      run(35, "slack/C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 48),
-      run(36, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 40),
-      run(37, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 24),
-      run(38, "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18", 35, 6, 48),
-      run(39, "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18", 50, 3, 30),
-      run(41, "chat/b27d5c80-1e6f-4a93-9c2d-7e4b1a8f3c65", DAY_MINUTES * 2, 9, 66)
-    ]
-  },
-  {
-    // Akhil is signed in to Apollo's chat, so Apollo works on his behalf there: a short-lived token that can reach only
-    // what both of them can.
-    id: "e05d9c3a-6b27-48f1-9a4e-c7f2b8d61035",
-    name: "akhil-chat",
-    owner: "apollo",
-    ownerIsMachine: true,
-    onBehalfOf: "Akhil",
-    allServices: false,
-    allSkills: false,
-    services: ["zendesk", "orders-db"],
-    skills: [],
-    model: "anthropic",
-    createdAt: minutesAgo(5),
-    expiresAt: minutesFromNow(55),
-    lastUsedAt: minutesAgo(1),
-    runs: [run(40, "chat/e91c4a7d-5b20-4f8e-a316-0d9b2c6e7f14", 5, null, 30)]
-  },
-  {
+  ...apolloTokens(),
+  ...[
     // The nightly evals make a short-lived token per attempt and let it expire; the last two nights still show.
-    id: "4a7f2c8e-d315-4b96-8c0a-f6e1b3d9a572",
-    name: "run-8f2a",
+    {
+      name: "run-8f2a",
+      startedMinutesAgo: 12,
+      minutes: null,
+      scope: "nightly/eval-43/attempt-1",
+      requests: 143
+    },
+    {
+      name: "run-8f2c",
+      startedMinutesAgo: DAY_MINUTES - 100,
+      minutes: 30,
+      scope: "nightly/eval-42/attempt-2",
+      requests: 388
+    },
+    {
+      name: "run-8e90",
+      startedMinutesAgo: DAY_MINUTES - 40,
+      minutes: 15,
+      scope: "nightly/eval-42/attempt-1",
+      requests: 207
+    }
+  ].map((entry, index): TAccessToken => ({
+    id: `b9000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    name: entry.name,
+    agent: NIGHTLY_EVALS,
     owner: "nightly-evals",
     ownerIsMachine: true,
     allServices: false,
@@ -243,41 +340,11 @@ let tokens: TAccessToken[] = [
     services: ["github-api", "sentry"],
     skills: [],
     model: "anthropic",
-    createdAt: minutesAgo(12),
-    expiresAt: minutesFromNow(48),
-    lastUsedAt: minutesAgo(3),
-    runs: [run(50, "nightly/eval-43/attempt-1", 12, null, 143)]
-  },
-  {
-    id: "8b3e6d21-f4a9-4c07-b5e2-91c7a3d8f046",
-    name: "run-8f2c",
-    owner: "nightly-evals",
-    ownerIsMachine: true,
-    allServices: false,
-    allSkills: false,
-    services: ["github-api", "sentry"],
-    skills: [],
-    model: "anthropic",
-    createdAt: minutesAgo(DAY_MINUTES - 100),
-    expiresAt: minutesAgo(DAY_MINUTES - 160),
-    lastUsedAt: minutesAgo(DAY_MINUTES - 130),
-    runs: [run(51, "nightly/eval-42/attempt-2", DAY_MINUTES - 100, 30, 388)]
-  },
-  {
-    id: "2c9f4a71-d8e3-4b56-a0c2-6e1b9d7f3a85",
-    name: "run-8e90",
-    owner: "nightly-evals",
-    ownerIsMachine: true,
-    allServices: false,
-    allSkills: false,
-    services: ["github-api", "sentry"],
-    skills: [],
-    model: "anthropic",
-    createdAt: minutesAgo(DAY_MINUTES - 40),
-    expiresAt: minutesAgo(DAY_MINUTES - 100),
-    lastUsedAt: minutesAgo(DAY_MINUTES - 55),
-    runs: [run(52, "nightly/eval-42/attempt-1", DAY_MINUTES - 40, 15, 207)]
-  }
+    createdAt: minutesAgo(entry.startedMinutesAgo),
+    expiresAt: minutesAgo(entry.startedMinutesAgo - 60),
+    lastUsedAt: minutesAgo(entry.minutes === null ? 3 : entry.startedMinutesAgo - entry.minutes),
+    runs: [run(50 + index, entry.scope, entry.startedMinutesAgo, entry.minutes, entry.requests)]
+  }))
 ];
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -287,6 +354,71 @@ const subscribe = (listener: () => void) => {
 };
 
 export const useAccessTokens = () => useSyncExternalStore(subscribe, () => tokens);
+
+// What the Agents page lists: every token that shares an agent, or a token on its own.
+export type TAgent = {
+  id: string;
+  name: string;
+  owner: string;
+  ownerIsMachine?: boolean;
+  // Whether its tokens named an agent, so more can join it. Live tokens first, then newest.
+  isNamed: boolean;
+  tokens: TAccessToken[];
+};
+
+export const agentsOf = (all: TAccessToken[]): TAgent[] => {
+  const byId = new Map<string, TAgent>();
+  all.forEach((token) => {
+    const id = token.agent?.id ?? token.id;
+    const agent = byId.get(id) ?? {
+      id,
+      name: token.agent?.name ?? token.name,
+      owner: token.owner,
+      ownerIsMachine: token.ownerIsMachine,
+      isNamed: Boolean(token.agent),
+      tokens: []
+    };
+    agent.tokens.push(token);
+    byId.set(id, agent);
+  });
+  const isLive = (token: TAccessToken) => tokenStatus(token) === "active";
+  return [...byId.values()].map((agent) => ({
+    ...agent,
+    tokens: [...agent.tokens].sort(
+      (a, b) =>
+        Number(isLive(b)) - Number(isLive(a)) || Date.parse(b.createdAt) - Date.parse(a.createdAt)
+    )
+  }));
+};
+
+export const useAgents = () => {
+  const all = useAccessTokens();
+  return useMemo(() => agentsOf(all), [all]);
+};
+
+export const liveTokensOf = (agent: TAgent) =>
+  agent.tokens.filter((token) => tokenStatus(token) === "active");
+
+export const agentLastUsedAt = (agent: TAgent) =>
+  agent.tokens.reduce<string | null>(
+    (latest, token) =>
+      token.lastUsedAt && (!latest || token.lastUsedAt > latest) ? token.lastUsedAt : latest,
+    null
+  );
+
+export const agentCreatedAt = (agent: TAgent) =>
+  agent.tokens.reduce(
+    (first, token) => (token.createdAt < first ? token.createdAt : first),
+    agent.tokens[0].createdAt
+  );
+
+// Everything any of the agent's tokens can reach.
+export const agentAccess = (agent: TAgent): TAccess => ({
+  allServices: agent.tokens.some((token) => token.allServices),
+  allSkills: agent.tokens.some((token) => token.allSkills),
+  services: [...new Set(agent.tokens.flatMap((token) => token.services))],
+  skills: [...new Set(agent.tokens.flatMap((token) => token.skills))]
+});
 
 // Prototype: what a session keeps about the token it ran under. The token can be edited or gone by the time someone
 // reads the session, so the session can't just link to it. `tokenId` is set only while the token still exists.
@@ -924,30 +1056,36 @@ const ConnectionSheet = ({
   media,
   details,
   access,
-  runs,
-  activity,
+  sources,
   revokeLabel,
   editDescription,
   onSaveAccess,
   onRevoke,
-  onOpenChange
+  onOpenChange,
+  narrowed,
+  onPickToken,
+  noEditReason
 }: {
   projectId: string;
   connectionId: string;
   // Only the connection's owner changes what it can reach. An admin can see and revoke someone else's.
   canEdit: boolean;
   status: TAgentStatus;
-  title: string;
+  title: ReactNode;
   media?: ReactNode;
   details: TConnectionDetail[];
   access: TAccess;
-  runs: TRun[];
-  activity: TDemoActivity;
+  sources: TActivitySource[];
   revokeLabel: string;
   editDescription: string;
   onSaveAccess: (access: TAccess) => void;
-  onRevoke: () => void;
+  // Unset when there is nothing live to revoke.
+  onRevoke?: () => void;
   onOpenChange: (open: boolean) => void;
+  narrowed?: { label: string; onClear: () => void };
+  onPickToken?: (tokenId: string) => void;
+  // Why access can't be edited here, when it isn't about who owns the agent.
+  noEditReason?: string;
 }) => {
   const [editing, setEditing] = useState(false);
   const resolved = useResolvedAccess(projectId, access);
@@ -963,8 +1101,10 @@ const ConnectionSheet = ({
     const service = resolved.services.find(({ name }) => name === serviceName);
     return service ? serviceMedia(service) : undefined;
   };
-  let editReason: string | undefined;
-  if (!isActive)
+  let editReason: string | undefined = noEditReason;
+  if (editReason) {
+    // Already explained.
+  } else if (!isActive)
     editReason = `This agent is ${AGENT_STATUS_LABEL[status].toLowerCase()}, so its access can't change.`;
   else if (!canEdit)
     editReason =
@@ -981,17 +1121,19 @@ const ConnectionSheet = ({
       >
         Edit access
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" iconOnly icon="more" aria-label="Agent options" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem variant="destructive" onSelect={onRevoke}>
-            <Icon name="trash" />
-            {revokeLabel}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {onRevoke && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" iconOnly icon="more" aria-label="Agent options" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem variant="destructive" onSelect={onRevoke}>
+              <Icon name="trash" />
+              {revokeLabel}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </>
   ) : undefined;
   // Like a session's strip on main: everything about the agent in one band, so the log below gets the full width.
@@ -1057,7 +1199,14 @@ const ConnectionSheet = ({
             <Stack gap={24}>
               {strip}
               {canSeeActivity && (
-                <AgentActivity runs={runs} activity={activity} isActive={isActive} />
+                <AgentActivity
+                  // Narrowing to one token starts its own scope and filters.
+                  key={narrowed?.label ?? "all"}
+                  sources={sources}
+                  isActive={isActive}
+                  narrowed={narrowed}
+                  onPickToken={onPickToken}
+                />
               )}
             </Stack>
           </SheetBody>
@@ -1082,66 +1231,128 @@ const expiresValue = (token: TAccessToken) => {
   return `${dateTimeText(token.expiresAt)} (${expiryText(token).replace("Expires in", "in")})`;
 };
 
-export const AccessTokenSheet = ({
+const tokenSource = (token: TAccessToken): TActivitySource => ({
+  key: token.id,
+  name: token.name,
+  onBehalfOf: token.onBehalfOf,
+  runs: token.runs,
+  activity: {
+    kind: "proxy",
+    services: token.allServices ? ["github-api", "sentry"] : token.services,
+    model: token.model
+  }
+});
+
+const liveCountText = (agent: TAgent) => {
+  const live = liveTokensOf(agent).length;
+  const gone = agent.tokens.length - live;
+  if (!gone) return `${live} live`;
+  return live ? `${live} live, ${gone} revoked or expired` : `${gone} revoked or expired`;
+};
+
+// One panel for every agent connected with access tokens: all its tokens' activity by scope. Picking a token keeps
+// the same panel and narrows it to that token.
+export const AgentSheet = ({
   projectId,
-  token,
+  agent,
+  tokenId,
+  onPickToken,
   onOpenChange,
   onRevoke,
   onShowIdentity
 }: {
   projectId: string;
-  token: TAccessToken;
+  agent: TAgent;
+  tokenId?: string;
+  onPickToken: (tokenId?: string) => void;
   onOpenChange: (open: boolean) => void;
-  onRevoke: () => void;
+  onRevoke: (tokens: TAccessToken[]) => void;
   onShowIdentity?: () => void;
-}) => (
-  <ConnectionSheet
-    projectId={projectId}
-    connectionId={token.id}
-    canEdit={token.owner === PROTOTYPE_ME}
-    status={tokenStatus(token)}
-    title={token.name}
-    media={<Media icon="key" size="sm" />}
-    details={[
-      {
-        label: "Identity",
-        value: (
-          <IdentityValue
-            name={token.owner}
-            isMachine={token.ownerIsMachine}
-            onBehalfOf={token.onBehalfOf}
-            onShowConnections={onShowIdentity}
-          />
-        )
-      },
-      {
-        label: "Connected through",
-        value: (
-          <Badge tone="ok" icon="key">
-            Access token
-          </Badge>
-        )
-      },
-      { label: "Created", value: dateTimeText(token.createdAt) },
-      { label: "Last used", value: token.lastUsedAt ? startedText(token.lastUsedAt) : "Never" },
-      token.revokedAt
-        ? { label: "Revoked", value: dateTimeText(token.revokedAt) }
-        : { label: "Expires", value: expiresValue(token) }
-    ]}
-    access={token}
-    runs={token.runs}
-    activity={{
-      kind: "proxy",
-      services: token.allServices ? ["github-api", "sentry"] : token.services,
-      model: token.model
-    }}
-    revokeLabel="Revoke token"
-    editDescription={`${token.name} keeps its token. Only what it can reach changes.`}
-    onSaveAccess={(access) => updateTokenAccess(token.id, access)}
-    onRevoke={onRevoke}
-    onOpenChange={onOpenChange}
-  />
-);
+}) => {
+  const isOne = agent.tokens.length === 1;
+  // An agent with a single token is that token; with several, one can be picked out.
+  const token = isOne ? agent.tokens[0] : agent.tokens.find((entry) => entry.id === tokenId);
+  const live = liveTokensOf(agent);
+  const lastUsedAt = token ? token.lastUsedAt : agentLastUsedAt(agent);
+  const identity: TConnectionDetail = {
+    label: "Identity",
+    value: (
+      <IdentityValue
+        name={agent.owner}
+        isMachine={agent.ownerIsMachine}
+        onBehalfOf={token?.onBehalfOf}
+        onShowConnections={onShowIdentity}
+      />
+    )
+  };
+  let ended: TConnectionDetail | undefined;
+  if (token?.revokedAt) ended = { label: "Revoked", value: dateTimeText(token.revokedAt) };
+  else if (token) ended = { label: "Expires", value: expiresValue(token) };
+  const title =
+    token && !isOne ? (
+      <Inline gap={8} align="center" wrap={false}>
+        <Button variant="link" underline="hover" onClick={() => onPickToken(undefined)}>
+          {agent.name}
+        </Button>
+        <Icon name="chev-right" size={16} />
+        <Icon name="key" size={16} label="Access token" />
+        <span>{token.name}</span>
+        {token.onBehalfOf && (
+          <Badge tone="soft" size="sm">{`On behalf of ${token.onBehalfOf}`}</Badge>
+        )}
+      </Inline>
+    ) : (
+      agent.name
+    );
+  const revokable = token ? live.filter((entry) => entry.id === token.id) : live;
+  return (
+    <ConnectionSheet
+      projectId={projectId}
+      connectionId={token?.id ?? agent.id}
+      canEdit={agent.owner === PROTOTYPE_ME}
+      status={token ? tokenStatus(token) : "active"}
+      title={title}
+      media={isOne ? <Media icon="key" size="sm" /> : !token && <Media icon="agent" size="sm" />}
+      details={[
+        identity,
+        token
+          ? {
+              label: "Connected through",
+              value: (
+                <Badge tone="ok" icon="key">
+                  Access token
+                </Badge>
+              )
+            }
+          : { label: "Tokens", value: liveCountText(agent) },
+        {
+          label: token ? "Created" : "First seen",
+          value: dateTimeText(token ? token.createdAt : agentCreatedAt(agent))
+        },
+        { label: "Last used", value: lastUsedAt ? startedText(lastUsedAt) : "Never" },
+        ...(ended ? [ended] : [])
+      ]}
+      access={token ?? agentAccess(agent)}
+      sources={(token ? [token] : agent.tokens).map(tokenSource)}
+      revokeLabel={
+        token || live.length === 1 ? "Revoke token" : `Revoke ${live.length} live tokens`
+      }
+      editDescription={`${token?.name ?? agent.name} keeps its token. Only what it can reach changes.`}
+      noEditReason={
+        token
+          ? undefined
+          : "Each token has its own access. Open a token to change what it can reach."
+      }
+      onSaveAccess={(access) => token && updateTokenAccess(token.id, access)}
+      onRevoke={revokable.length ? () => onRevoke(revokable) : undefined}
+      onOpenChange={onOpenChange}
+      narrowed={
+        token && !isOne ? { label: token.name, onClear: () => onPickToken(undefined) } : undefined
+      }
+      onPickToken={isOne ? undefined : onPickToken}
+    />
+  );
+};
 
 // Prototype: an MCP app's calls are one stream, shown as one row per day.
 export const demoAppLastUsedAt = (appName: string) =>
@@ -1216,8 +1427,13 @@ export const AppConnectionSheet = ({
         { label: "Last used", value: startedText(demoAppLastUsedAt(name)) }
       ]}
       access={access}
-      runs={days}
-      activity={{ kind: "gateway", services: DEMO_APPS[name]?.services ?? [], app }}
+      sources={[
+        {
+          key: id,
+          runs: days,
+          activity: { kind: "gateway", services: DEMO_APPS[name]?.services ?? [], app }
+        }
+      ]}
       revokeLabel="Disconnect"
       editDescription={`${name} stays connected. Only what it can reach changes.`}
       onSaveAccess={(next) => {

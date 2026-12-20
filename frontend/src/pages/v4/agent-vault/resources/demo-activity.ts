@@ -167,8 +167,24 @@ const DISCOVERY: TEntry[] = [
   }
 ];
 
+// An MCP service reached through a proxy still shows as tool calls; only the gateway's mark is missing.
+const proxyToolCalls = (service: string): TEntry[] =>
+  (MCP_TOOLS[service]?.tools ?? []).slice(0, 2).map((tool) => ({
+    method: "POST",
+    host: MCP_TOOLS[service].host,
+    port: "443",
+    path: "/mcp",
+    status: 200,
+    decision: Brokered,
+    service,
+    serviceType: AgentVaultServiceType.Mcp,
+    mcp: { parsed: true, calls: [{ method: "tools/call", tool }] }
+  }));
+
 const proxyEntries = (activity: Extract<TDemoActivity, { kind: "proxy" }>, count: number) => {
-  const calls = activity.services.flatMap((service) => PROXY_CALLS[service] ?? []);
+  const calls = activity.services.flatMap(
+    (service) => PROXY_CALLS[service] ?? proxyToolCalls(service)
+  );
   const entries: TEntry[] = [...DISCOVERY];
   for (let step = 0; entries.length < count; step += 1) {
     if (activity.model && step % 3 === 0) entries.push(MODEL_CALLS[activity.model](step));

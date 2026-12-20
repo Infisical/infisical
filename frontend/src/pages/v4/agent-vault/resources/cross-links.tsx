@@ -17,7 +17,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { actorName } from "../AgentVaultSessionsPage/sessions";
-import { appAccessOf, useAccessTokens, useAppAccess } from "./agent-connections";
+import { agentAccess, appAccessOf, useAgents, useAppAccess } from "./agent-connections";
 
 // Every Agent Vault page follows three rules: a name links to that thing, a count links to the list behind it,
 // and that list's filters live in the URL so the link lands already filtered.
@@ -37,10 +37,16 @@ export const connectionsLink = (orgId: string, projectId: string, filter: TConne
 });
 
 // An agent's panel, which opens on its activity.
-export const activityLink = (orgId: string, projectId: string, connectionId: string) => ({
+export const activityLink = (
+  orgId: string,
+  projectId: string,
+  connectionId: string,
+  // One token of an agent that has several.
+  tokenId?: string
+) => ({
   to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agents"),
   params: { orgId, projectId },
-  search: { connectionId }
+  search: { connectionId, ...(tokenId ? { tokenId } : {}) }
 });
 
 // Prototype: the demo's adapters name people and machine identities differently, so links resolve by name.
@@ -130,7 +136,7 @@ export const connectionsText = (count: number) => plural(count, "connection", "c
 
 // Prototype: counts every connection in the project, access tokens and MCP apps alike.
 export const useConnectionCounts = (orgId: string, projectId: string) => {
-  const tokens = useAccessTokens();
+  const agents = useAgents();
   const appAccess = useAppAccess();
   const { data } = useV4Adapter("agentVault").useSessions(orgId, projectId, {
     scope: AgentVaultSessionScope.All,
@@ -145,7 +151,7 @@ export const useConnectionCounts = (orgId: string, projectId: string) => {
     access: appAccessOf(appAccess, session.id, session.client?.name)
   }));
   const all = [
-    ...tokens.map((token) => ({ owner: token.owner, appName: "", access: token })),
+    ...agents.map((agent) => ({ owner: agent.owner, appName: "", access: agentAccess(agent) })),
     ...apps
   ];
   return {

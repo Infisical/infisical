@@ -19,12 +19,15 @@ import { appOfRow } from "../AgentVaultConnectedAppsPage/connections";
 import { actorName } from "../AgentVaultSessionsPage/sessions";
 import {
   accessText,
+  agentAccess,
+  agentLastUsedAt,
   appAccessOf,
+  liveTokensOf,
   ServiceChips,
   SkillChips,
   startedText,
-  tokenStatus,
   useAccessTokens,
+  useAgents,
   useAppAccess
 } from "./agent-connections";
 import { activityLink, CountLink, connectionsLink } from "./cross-links";
@@ -33,7 +36,14 @@ import { McpAppMedia } from "./mcp-app";
 // Prototype: what each demo member was granted. Admins can use everything, so they aren't listed.
 const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
   Akhil: {
-    services: ["zendesk", "orders-db", "stripe-test", "internal-billing"],
+    services: [
+      "zendesk",
+      "orders-db",
+      "stripe-test",
+      "internal-billing",
+      "linear-mcp",
+      "notion-mcp"
+    ],
     skills: ["refund-lookup"]
   },
   "Adrian Kahali": { services: ["github-api", "sentry", "linear-mcp"], skills: [] },
@@ -41,9 +51,9 @@ const GRANTED: Record<string, { services: string[]; skills: string[] }> = {
     services: ["github-api", "linear-mcp", "notion-mcp"],
     skills: ["release-notes"]
   },
-  Tony: { services: ["notion-mcp", "gmail-mcp", "google-calendar"], skills: [] },
+  Tony: { services: ["linear-mcp", "notion-mcp", "gmail-mcp", "google-calendar"], skills: [] },
   Daniel: { services: ["github-api", "linear-mcp"], skills: [] },
-  apollo: { services: ["zendesk", "orders-db", "stripe-test"], skills: ["refund-lookup"] },
+  apollo: { services: ["github-api", "sentry", "linear-mcp", "notion-mcp"], skills: [] },
   "nightly-evals": { services: ["github-api", "sentry"], skills: [] },
   "ci-release-agent": { services: ["github-api", "build-server"], skills: ["release-notes"] }
 };
@@ -81,6 +91,7 @@ export const IdentityAgentVaultSections = ({
   isAdmin: boolean;
 }) => {
   const tokens = useAccessTokens();
+  const agents = useAgents();
   const appAccess = useAppAccess();
   const agentVault = useV4Adapter("agentVault");
   const { data: apps } = agentVault.useSessions(orgId, projectId, {
@@ -92,15 +103,24 @@ export const IdentityAgentVaultSections = ({
   });
 
   const connections: TConnectionRow[] = [
-    ...tokens
-      .filter((token) => token.owner === name && tokenStatus(token) === "active")
-      .map((token) => ({
-        id: token.id,
-        name: token.name,
-        media: <Icon name="key" size={16} label="Access token" />,
-        onBehalfOf: token.onBehalfOf,
-        access: accessText(token),
-        lastUsedAt: token.lastUsedAt
+    // An agent that makes a token per run stays listed between runs; a single token goes once it's revoked.
+    ...agents
+      .filter(
+        (agent) =>
+          agent.owner === name && (agent.tokens.length > 1 || liveTokensOf(agent).length > 0)
+      )
+      .map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        media:
+          agent.tokens.length > 1 ? (
+            <Icon name="agent" size={16} label="Agent" />
+          ) : (
+            <Icon name="key" size={16} label="Access token" />
+          ),
+        onBehalfOf: agent.tokens.length === 1 ? agent.tokens[0].onBehalfOf : undefined,
+        access: accessText(agentAccess(agent)),
+        lastUsedAt: agentLastUsedAt(agent)
       })),
     ...(apps?.sessions ?? [])
       .filter((session) => actorName(session.actor) === name)
@@ -209,12 +229,25 @@ export const IdentityAgentVaultSections = ({
                   minWidth: 180,
                   text: (row) => row.run.path.join(" / ") || "No scope",
                   render: (row) => (
-                    <RowLink link={activityLink(orgId, projectId, row.token.id)} opens="panel">
+                    <RowLink
+                      link={activityLink(
+                        orgId,
+                        projectId,
+                        row.token.agent?.id ?? row.token.id,
+                        row.token.agent ? row.token.id : undefined
+                      )}
+                      opens="panel"
+                    >
                       {row.run.path.length ? row.run.path.join(" / ") : <Text muted>No scope</Text>}
                     </RowLink>
                   )
                 },
-                { id: "agent", header: "Agent", width: 170, render: (row) => row.token.name },
+                {
+                  id: "agent",
+                  header: "Agent",
+                  width: 170,
+                  render: (row) => row.token.agent?.name ?? row.token.name
+                },
                 {
                   id: "started",
                   header: "Started",

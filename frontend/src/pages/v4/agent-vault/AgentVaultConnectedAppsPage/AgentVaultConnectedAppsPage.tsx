@@ -15,6 +15,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
@@ -25,10 +26,11 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -53,7 +55,10 @@ import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { memberColumn } from "../AgentVaultSettingsPage/connected-apps/connected-apps-tab";
 import {
-  AccessTokenSheet,
+  agentAccess,
+  agentCreatedAt,
+  agentLastUsedAt,
+  AgentSheet,
   AppConnectionSheet,
   appAccessOf,
   ConnectAgentCards,
@@ -66,13 +71,16 @@ import {
   type TAccess,
   type TConnectKind,
   useAppAccess,
+  liveTokensOf,
   revokeAccessToken,
   AGENT_STATUS_LABEL,
   type TAccessToken,
+  type TAgent,
   type TAgentStatus,
   tokenStatus,
-  useAccessTokens
+  useAgents
 } from "../resources/agent-connections";
+import { onBehalfOfBadge, TokenStatus } from "../resources/agent-tokens";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { IdentityLink } from "../resources/cross-links";
 import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
@@ -89,9 +97,18 @@ type TRowMeta = {
   access: TAccess;
 };
 
+// An agent connected with access tokens opens to show its latest tokens, then a row that leads to the full list.
 type TRow =
   | ({ kind: "app"; id: string; session: TAgentVaultSession } & TRowMeta)
-  | ({ kind: "token"; id: string; token: TAccessToken } & TRowMeta);
+  | ({ kind: "agent"; id: string; agent: TAgent } & TRowMeta)
+  // Nested under its agent's row, or a row of its own while the list shows one agent's tokens.
+  | ({ kind: "token"; id: string; agent: TAgent; token: TAccessToken; nested: boolean } & TRowMeta)
+  | ({ kind: "more"; id: string; agent: TAgent } & TRowMeta);
+
+// How many tokens show under an agent before "View all".
+const SHOWN_TOKENS = 3;
+// How many of an agent's tokens one page of the list holds.
+const TOKENS_PER_PAGE = 20;
 
 const DAY = 86_400_000;
 const FILTER_THROUGH = "through";
@@ -100,12 +117,14 @@ const FILTER_SERVICE = "service";
 const FILTER_LAST_USED = "lastUsed";
 const FILTER_SKILL = "skill";
 const FILTER_STATUS = "status";
+const FILTER_AGENT = "agent";
 
 // Each filter field and the URL param that carries it; values are comma-separated.
 const URL_FILTERS: [
   field: string,
-  param: "identity" | "service" | "skill" | "through" | "lastUsed" | "status"
+  param: "identity" | "service" | "skill" | "through" | "lastUsed" | "status" | "agent"
 ][] = [
+  [FILTER_AGENT, "agent"],
   [FILTER_STATUS, "status"],
   [FILTER_MEMBER, "identity"],
   [FILTER_SERVICE, "service"],
@@ -126,6 +145,15 @@ const matchesLastUsed = (row: TRow, value: string) => {
   return age === null || age > 30 * DAY;
 };
 
+// The latest sign of life from any of an agent's tokens: a request, or the moment it was revoked or expired.
+const wasRecentlyActive = (agent: TAgent) =>
+  agent.tokens.some((token) =>
+    [token.lastUsedAt, token.revokedAt, token.expiresAt].some((iso) => {
+      const age = iso ? Date.now() - Date.parse(iso) : -1;
+      return age >= 0 && age <= DAY;
+    })
+  );
+
 const createdText = (iso: string) => {
   const date = new Date(iso);
   const day = date.toLocaleDateString("en-US", {
@@ -141,10 +169,21 @@ const createdText = (iso: string) => {
   return `${day}, ${time}`;
 };
 
-const nameOf = (row: TRow) =>
-  row.kind === "token" ? row.token.name : mcpAppLabel(appOfRow(row.session));
+const nameOf = (row: TRow) => {
+  if (row.kind === "app") return mcpAppLabel(appOfRow(row.session));
+  if (row.kind === "token") return row.token.name;
+  return row.kind === "more" ? `View all ${row.agent.tokens.length} tokens` : row.agent.name;
+};
 
-const isMachineRow = (row: TRow) => row.kind === "token" && Boolean(row.token.ownerIsMachine);
+// A cell with nothing to say stays empty instead of showing the table's dash.
+const BLANK = <span aria-hidden />;
+
+const isMachineRow = (row: TRow) => row.kind !== "app" && Boolean(row.agent.ownerIsMachine);
+const isChildRow = (row: TRow) => (row.kind === "token" && row.nested) || row.kind === "more";
+const hasManyTokens = (row: TRow) => row.kind === "agent" && row.agent.tokens.length > 1;
+// An agent with one token is that token, so the row shows the token's own details.
+const onlyToken = (row: TRow) =>
+  row.kind === "agent" && row.agent.tokens.length === 1 ? row.agent.tokens[0] : undefined;
 
 // Small icons sit on the line they describe (frontend/AGENTS.md, Table rows), so each name is a NameLine.
 const identityIcon = (row: TRow) => (
@@ -154,35 +193,35 @@ const identityIcon = (row: TRow) => (
   />
 );
 
-// A bot acting for people makes many rows that share its name; who it acted for is what tells them apart.
-const onBehalfOfBadge = (row: TRow) =>
-  row.kind === "token" && row.token.onBehalfOf ? (
-    <Badge tone="soft" size="sm" collapse>
-      {`On behalf of ${row.token.onBehalfOf}`}
-    </Badge>
-  ) : undefined;
-
+// A token's rows sit under their agent, which already names the identity.
 const memberCol: DataTableColumn<TRow> = {
   id: "member",
   header: "Identity",
   minWidth: 160,
   text: (row) => row.member,
-  render: (row) => (
-    <NameLine media={identityIcon(row)} badges={onBehalfOfBadge(row)}>
-      <IdentityLink name={row.member} />
-    </NameLine>
-  )
+  render: (row) =>
+    isChildRow(row) ? (
+      BLANK
+    ) : (
+      <NameLine media={identityIcon(row)}>
+        <IdentityLink name={row.member} />
+      </NameLine>
+    )
 };
 
-const agentIcon = (row: TRow) =>
-  row.kind === "token" ? (
-    <Icon name="key" size={16} label="Access token" />
-  ) : (
-    <McpAppMedia app={appOfRow(row.session)} />
-  );
+const agentIcon = (row: TRow) => {
+  // A token under its agent already says "Access token" in the next column.
+  if (row.kind === "token" && row.nested) return undefined;
+  if (row.kind === "app") return <McpAppMedia app={appOfRow(row.session)} />;
+  return <Icon name="key" size={16} label="Access token" />;
+};
 
-// A self-reported app's host rides in its badge's hover, so no row needs a second line.
+// A self-reported app's host rides in its badge's hover, so no row needs a second line. A token that acts for a
+// person says so next to its name, and nothing shows when it doesn't.
 const agentBadges = (row: TRow) => {
+  if (row.kind === "token") return onBehalfOfBadge(row.token);
+  const single = onlyToken(row);
+  if (single?.onBehalfOf && row.status === "active") return onBehalfOfBadge(single);
   if (row.status !== "active")
     return (
       <Badge tone={row.status === "revoked" ? "bad" : "soft"}>
@@ -194,36 +233,93 @@ const agentBadges = (row: TRow) => {
   ) : undefined;
 };
 
+// An agent row carries no status of its own: it says when it last worked and how many of its tokens are live.
+// Status belongs to each token.
+const lastActive = (row: TRow) => {
+  if (row.kind === "more") return BLANK;
+  if (row.kind === "token") return <TokenStatus token={row.token} />;
+  const used = row.lastUsedAt ? startedText(row.lastUsedAt) : "Never";
+  const live = hasManyTokens(row) && row.kind === "agent" ? liveTokensOf(row.agent).length : 0;
+  if (!live) return used;
+  return (
+    <Inline gap={8} align="center" wrap={false}>
+      <Badge tone="ok" dot>{`${live} live`}</Badge>
+      <span>{used}</span>
+    </Inline>
+  );
+};
+
 // The name opens the agent, with the same hover glyph as the Services and Skills tables.
-const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => [
+const agentColumns = ({
+  onOpen,
+  expanded,
+  onToggle
+}: {
+  onOpen: (row: TRow) => void;
+  expanded: Set<string>;
+  onToggle: (id: string) => void;
+}): DataTableColumn<TRow>[] => [
   {
     id: "agent",
     header: "Agent",
     primary: true,
     sortable: true,
     grow: true,
-    minWidth: 200,
+    minWidth: 240,
     text: nameOf,
-    render: (row) => (
-      <NameLine media={agentIcon(row)} badges={agentBadges(row)}>
-        <RowButton title={nameOf(row)} onClick={() => onOpen(row.id)}>
-          {row.kind === "token" ? row.token.name : appOfRow(row.session).name}
-        </RowButton>
-      </NameLine>
-    )
+    render: (row) => {
+      // The toggle takes the icon's place on an agent with several tokens, so it never pushes other rows' names out
+      // of line. A token sits one icon further in, under its agent's name.
+      const indent = <span style={{ width: 20, flex: "none" }} />;
+      if (row.kind === "more")
+        return (
+          <Inline gap={4} align="center" wrap={false}>
+            {indent}
+            <Button variant="link" underline="hover" onClick={() => onOpen(row)}>
+              {nameOf(row)}
+            </Button>
+          </Inline>
+        );
+      const isOpen = expanded.has(row.id);
+      const toggle = (
+        <button
+          type="button"
+          className="flex size-4 cursor-pointer items-center justify-center"
+          aria-expanded={isOpen}
+          aria-label={`${isOpen ? "Hide" : "Show"} ${nameOf(row)}'s tokens`}
+          onClick={() => onToggle(row.id)}
+        >
+          <Icon name={isOpen ? "chev-down" : "chev-right"} size={16} />
+        </button>
+      );
+      return (
+        <Inline gap={4} align="center" wrap={false} style={{ minWidth: 0 }}>
+          {isChildRow(row) && indent}
+          <NameLine media={hasManyTokens(row) ? toggle : agentIcon(row)} badges={agentBadges(row)}>
+            <RowButton title={nameOf(row)} onClick={() => onOpen(row)}>
+              {row.kind === "app" ? appOfRow(row.session).name : nameOf(row)}
+            </RowButton>
+          </NameLine>
+        </Inline>
+      );
+    }
   },
   {
     id: "through",
     header: "Connected through",
     width: 156,
-    render: (row) => (
-      <Badge
-        tone={row.kind === "token" ? "ok" : "info"}
-        icon={row.kind === "token" ? "key" : "globe"}
-      >
-        {row.kind === "token" ? "Access token" : "MCP gateway"}
-      </Badge>
-    )
+    // An agent with several tokens leaves this to the tokens under it, which are what connect.
+    render: (row) =>
+      row.kind === "more" || hasManyTokens(row) ? (
+        BLANK
+      ) : (
+        <Badge
+          tone={row.kind === "app" ? "info" : "ok"}
+          icon={row.kind === "app" ? "globe" : "key"}
+        >
+          {row.kind === "app" ? "MCP gateway" : "Access token"}
+        </Badge>
+      )
   },
   {
     // Tells apart two connections that look the same, such as Claude signed in from two places.
@@ -231,18 +327,21 @@ const agentColumns = (onOpen: (id: string) => void): DataTableColumn<TRow>[] => 
     header: "Created",
     width: 128,
     sortable: true,
-    render: (row) => (
-      <Tooltip content={new Date(row.createdAt).toLocaleString()}>
-        <span>{createdText(row.createdAt)}</span>
-      </Tooltip>
-    )
+    render: (row) =>
+      row.kind === "more" ? (
+        BLANK
+      ) : (
+        <Tooltip content={new Date(row.createdAt).toLocaleString()}>
+          <span>{createdText(row.createdAt)}</span>
+        </Tooltip>
+      )
   },
   {
     id: "lastUsed",
-    header: "Last used",
-    width: 132,
+    header: "Last active",
+    width: 190,
     sortable: true,
-    render: (row) => (row.lastUsedAt ? startedText(row.lastUsedAt) : "Never")
+    render: lastActive
   }
 ];
 
@@ -259,7 +358,11 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       : navigate({
           to: route,
           params: { orgId, projectId },
-          search: (prev) => ({ ...prev, connectionId: undefined })
+          search: (prev) => ({
+            ...prev,
+            connectionId: undefined,
+            tokenId: undefined
+          })
         });
   const legacyConnectionId = legacyTokenId ?? legacyAppId;
   useEffect(() => {
@@ -293,8 +396,15 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     projectId,
     isAll ? AgentVaultSessionScope.All : AgentVaultSessionScope.Mine
   );
-  const allTokens = useAccessTokens();
-  const tokens = isAll ? allTokens : allTokens.filter((token) => token.owner === PROTOTYPE_ME);
+  const allAgents = useAgents();
+  const agents = isAll ? allAgents : allAgents.filter((agent) => agent.owner === PROTOTYPE_ME);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const appAccess = useAppAccess();
   const resources = useV4Adapter("agentVaultResources");
   const { data: projectSkills } = resources.useSkills(projectId, { limit: 100 });
@@ -339,7 +449,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   });
   const openApp = appRows.find((session) => session.id === openConnectionId);
   const [disconnecting, setDisconnecting] = useState<TAgentVaultSession>();
-  const [revoking, setRevoking] = useState<TAccessToken>();
+  const [revoking, setRevoking] = useState<TAccessToken[]>();
   const canDisconnect = permission.can(
     ProjectPermissionAgentVaultSessionActions.Revoke,
     ProjectPermissionSub.AgentVaultSessions
@@ -350,17 +460,73 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       params: { orgId, projectId },
       search: { ...(selectedTab ? { selectedTab } : {}), ...(kind ? { connect: kind } : {}) }
     });
-  const openToken = tokens.find((token) => token.id === openConnectionId);
-  const allRows: TRow[] = [
-    ...tokens.map((token) => ({
-      kind: "token" as const,
-      id: token.id,
-      token,
-      member: token.owner,
-      status: tokenStatus(token),
-      createdAt: token.createdAt,
-      lastUsedAt: token.lastUsedAt,
-      access: token
+  // A link to one token opens its agent, narrowed to that token.
+  const linkedToken = agents
+    .flatMap((agent) => agent.tokens)
+    .find((token) => token.id === (urlSearch.tokenId ?? openConnectionId));
+  const openAgent =
+    agents.find((agent) => agent.id === openConnectionId) ??
+    agents.find((agent) => linkedToken && agent.tokens.includes(linkedToken));
+  const openAgentView = (agent: TAgent, tokenId?: string) =>
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, connectionId: agent.id, tokenId })
+    });
+  // "View all" keeps the same table and narrows it to one agent's tokens, so they get its filters and paging.
+  const [tokenPage, setTokenPage] = useState(1);
+  const showTokensOf = (agent: TAgent) => {
+    setTokenPage(1);
+    setSearch("");
+    setFilters([{ field: FILTER_AGENT, values: [agent.id] }]);
+  };
+  const openRow = (row: TRow) => {
+    if (row.kind === "app") openConnection(row.id);
+    else if (row.kind === "agent") openAgentView(row.agent);
+    else if (row.kind === "token") openAgentView(row.agent, row.token.id);
+    else showTokensOf(row.agent);
+  };
+  const agentMeta = (agent: TAgent): TRowMeta => ({
+    member: agent.owner,
+    // An agent that makes its own tokens is never gone just because none is live right now.
+    status: agent.tokens.length === 1 ? tokenStatus(agent.tokens[0]) : "active",
+    createdAt: agentCreatedAt(agent),
+    lastUsedAt: agentLastUsedAt(agent),
+    access: agentAccess(agent)
+  });
+  const tokenRow = (agent: TAgent, token: TAccessToken, nested: boolean) => ({
+    kind: "token" as const,
+    id: `token:${token.id}`,
+    agent,
+    token,
+    nested,
+    member: agent.owner,
+    status: tokenStatus(token),
+    createdAt: token.createdAt,
+    lastUsedAt: token.lastUsedAt,
+    access: token
+  });
+  const childrenOf = (row: TRow): TRow[] | undefined => {
+    if (row.kind !== "agent" || row.agent.tokens.length < 2 || !expanded.has(row.id))
+      return undefined;
+    const { agent } = row;
+    return [
+      ...agent.tokens.slice(0, SHOWN_TOKENS).map((token) => tokenRow(agent, token, true)),
+      ...(agent.tokens.length > SHOWN_TOKENS
+        ? [{ kind: "more" as const, id: `more:${agent.id}`, agent, ...agentMeta(agent) }]
+        : [])
+    ];
+  };
+  const valuesOf = (field: string) =>
+    filters.find((filter) => filter.field === field)?.values ?? [];
+  const tokenAgents = agents.filter((agent) => valuesOf(FILTER_AGENT).includes(agent.id));
+  const isTokenList = tokenAgents.length > 0;
+  const agentRows: TRow[] = [
+    ...agents.map((agent) => ({
+      kind: "agent" as const,
+      id: agent.id,
+      agent,
+      ...agentMeta(agent)
     })),
     ...appRows.map((session) => ({
       kind: "app" as const,
@@ -373,19 +539,24 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       access: appAccessOf(appAccess, session.id, appOfRow(session).name)
     }))
   ];
-  const valuesOf = (field: string) =>
-    filters.find((filter) => filter.field === field)?.values ?? [];
+  const allRows: TRow[] = isTokenList
+    ? tokenAgents.flatMap((agent) => agent.tokens.map((token) => tokenRow(agent, token, false)))
+    : agentRows;
   const term = search.trim().toLowerCase();
-  const rows = allRows
+  const matchingRows = allRows
     .filter((row) => !term || `${nameOf(row)} ${row.member}`.toLowerCase().includes(term))
-    // Revoked and expired agents stay out of the list unless the Status filter asks for them.
+    // One rule for every agent: it is listed while it has a live token or did something in the last day. Older
+    // ones come back through the Status filter, which matches any of the agent's tokens.
     .filter((row) => {
       const statuses = valuesOf(FILTER_STATUS);
-      return statuses.length ? statuses.includes(row.status) : row.status === "active";
+      if (row.kind !== "agent") return !statuses.length || statuses.includes(row.status);
+      if (statuses.length)
+        return row.agent.tokens.some((token) => statuses.includes(tokenStatus(token)));
+      return liveTokensOf(row.agent).length > 0 || wasRecentlyActive(row.agent);
     })
     .filter((row) => {
       const through = valuesOf(FILTER_THROUGH);
-      return !through.length || through.includes(row.kind);
+      return !through.length || through.includes(row.kind === "app" ? "app" : "token");
     })
     .filter((row) => {
       const members = valuesOf(FILTER_MEMBER);
@@ -419,7 +590,18 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       const time = (row: TRow) => (row.lastUsedAt ? new Date(row.lastUsedAt).getTime() : 0);
       return (time(a) - time(b)) * direction;
     });
+  const rows = isTokenList
+    ? matchingRows.slice((tokenPage - 1) * TOKENS_PER_PAGE, tokenPage * TOKENS_PER_PAGE)
+    : matchingRows;
   const filterFields: FilterBarField[] = [
+    {
+      key: FILTER_AGENT,
+      label: "Agent",
+      type: "multi-select",
+      options: agents
+        .filter((agent) => agent.tokens.length > 1)
+        .map((agent) => ({ value: agent.id, label: agent.name }))
+    },
     {
       key: FILTER_STATUS,
       label: "Status",
@@ -444,7 +626,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
             key: FILTER_MEMBER,
             label: "Identity",
             type: "multi-select" as const,
-            options: [...new Set(allRows.map((row) => row.member))]
+            options: [...new Set(agentRows.map((row) => row.member))]
               .sort()
               .map((member) => ({ value: member, label: member }))
           }
@@ -472,7 +654,31 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
 
   const rowActions: DataTableRowActions<TRow> = {
     menuLabel: "Connection options",
+    menuDisabledReason: (row) =>
+      row.kind === "more" ? "Open the agent to see every token" : undefined,
     renderMenu: (row) => {
+      if (row.kind === "more") return null;
+      if (row.kind !== "app") {
+        const live =
+          row.kind === "token"
+            ? [row.token].filter((token) => tokenStatus(token) === "active")
+            : liveTokensOf(row.agent);
+        const canEditRow = row.member === PROTOTYPE_ME && live.length > 0 && !hasManyTokens(row);
+        return (
+          <>
+            <DropdownMenuItem onSelect={() => openRow(row)}>
+              <Icon name={canEditRow ? "pencil" : "eye"} />
+              {canEditRow ? "View and edit" : "View"}
+            </DropdownMenuItem>
+            {live.length > 0 && (
+              <DropdownMenuItem variant="destructive" onSelect={() => setRevoking(live)}>
+                <Icon name="trash" />
+                {live.length === 1 ? "Revoke token" : `Revoke ${live.length} live tokens`}
+              </DropdownMenuItem>
+            )}
+          </>
+        );
+      }
       if (row.status !== "active")
         return (
           <DropdownMenuItem onSelect={() => openConnection(row.id)}>
@@ -480,18 +686,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
             View
           </DropdownMenuItem>
         );
-      return row.kind === "token" ? (
-        <>
-          <DropdownMenuItem onSelect={() => openConnection(row.token.id)}>
-            <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
-            {row.member === PROTOTYPE_ME ? "View and edit" : "View"}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => setRevoking(row.token)}>
-            <Icon name="trash" />
-            Revoke token
-          </DropdownMenuItem>
-        </>
-      ) : (
+      return (
         <>
           <DropdownMenuItem onSelect={() => openConnection(row.session.id)}>
             <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
@@ -510,7 +705,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     }
   };
 
-  const columns = agentColumns(openConnection);
+  const columns = agentColumns({ onOpen: openRow, expanded, onToggle: toggleExpanded });
   // Onboarding cards only when there really are no agents; a search or filter that matches nothing says so instead.
   const isFiltered = Boolean(term) || filters.length > 0;
   const clearFilters = () => {
@@ -583,12 +778,27 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           columns={isAll ? [columns[0], memberCol, ...columns.slice(1)] : columns}
           loading={isPending}
           getRowId={(row) => row.id}
+          getRowChildren={childrenOf}
+          isRowMuted={(row) => row.kind === "agent" && row.status !== "active"}
           rowLabel={nameOf}
           rowActions={rowActions}
           sort={sort}
           onSortChange={setSort}
           empty={emptyState}
-          pagination={tokens.length ? undefined : pagination}
+          pagination={
+            isTokenList && matchingRows.length > TOKENS_PER_PAGE ? (
+              <Pagination
+                label="Token pages"
+                variant="compact"
+                page={tokenPage}
+                onPageChange={setTokenPage}
+                total={matchingRows.length}
+                pageSize={TOKENS_PER_PAGE}
+              />
+            ) : (
+              !agents.length && pagination
+            )
+          }
         />
       </Stack>
       <McpConnectDialog
@@ -622,13 +832,15 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           }}
         />
       )}
-      {openToken && (
-        <AccessTokenSheet
+      {openAgent && (
+        <AgentSheet
           projectId={projectId}
-          token={openToken}
-          onShowIdentity={isAll ? () => showIdentity(openToken.owner) : undefined}
+          agent={openAgent}
+          tokenId={linkedToken?.id}
+          onPickToken={(tokenId) => openAgentView(openAgent, tokenId)}
+          onShowIdentity={isAll ? () => showIdentity(openAgent.owner) : undefined}
           onOpenChange={(open) => !open && openConnection(undefined)}
-          onRevoke={() => setRevoking(openToken)}
+          onRevoke={setRevoking}
         />
       )}
       <AlertDialog
@@ -637,10 +849,15 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       >
         <AlertDialogContent tone="danger">
           <AlertDialogHeader>
-            <AlertDialogTitle>{`Revoke ${revoking?.name ?? ""}?`}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {revoking?.length === 1
+                ? `Revoke ${revoking[0].name}?`
+                : `Revoke ${revoking?.length ?? 0} live tokens?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Any agent using this token loses access right away. It stays under Status: Revoked,
-              with its activity, for as long as its logs are kept.
+              {revoking?.length === 1
+                ? "Any agent using this token loses access right away. Its activity stays for as long as its logs are kept."
+                : "Whatever the agent is doing right now loses access right away. It can still make new tokens; to stop that, change what its identity is granted."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -649,13 +866,16 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
               variant="destructive"
               onClick={() => {
                 if (!revoking) return;
-                revokeAccessToken(revoking.id);
-                if (openConnectionId === revoking.id) openConnection(undefined);
-                saved(`Revoked ${revoking.name}`);
+                revoking.forEach((token) => revokeAccessToken(token.id));
+                saved(
+                  revoking.length === 1
+                    ? `Revoked ${revoking[0].name}`
+                    : `Revoked ${revoking.length} tokens`
+                );
                 setRevoking(undefined);
               }}
             >
-              Revoke token
+              {revoking?.length === 1 ? "Revoke token" : "Revoke tokens"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

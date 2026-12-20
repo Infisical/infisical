@@ -22,6 +22,9 @@ export const Route = createFileRoute(
       lastUsed: z.string().optional().catch(undefined),
       status: z.string().optional().catch(undefined),
       q: z.string().optional().catch(undefined),
+      // The list narrowed to these agents' tokens, and one token inside an agent's panel.
+      agent: z.string().optional().catch(undefined),
+      tokenId: z.string().uuid().optional().catch(undefined),
       // Links shared before the panel moved to ?connectionId=.
       token: z.string().optional().catch(undefined),
       app: z.string().optional().catch(undefined)
