@@ -66,6 +66,50 @@ describe("LaravelForgeSyncFns", () => {
     expect(secrets.NEXT.value).toBe("1");
   });
 
+  it("reads the escape sequences Laravel decodes inside double quotes", async () => {
+    mockForgeEnv(['MESSAGE="hello\\nwide world"', 'COLUMNS="a\\tb"', 'PRICE="costs \\$5"'].join("\n"));
+
+    const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
+
+    expect(secrets.MESSAGE.value).toBe("hello\nwide world");
+    expect(secrets.COLUMNS.value).toBe("a\tb");
+    // \$ stays as written so that it is not turned into ${VAR} interpolation when written back
+    expect(secrets.PRICE.value).toBe("costs \\$5");
+  });
+
+  it("keeps the meaning of escape sequences in existing variables when it syncs other secrets", async () => {
+    mockForgeEnv(
+      ['MESSAGE="hello\\nwide world"', 'LINE_END="a\\r"', 'PRICE="costs \\$5"', 'GREETING="say \\"hi\\"\\nbye"'].join(
+        "\n"
+      )
+    );
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ API_KEY: "abc" }));
+
+    expect(writtenEnv()).toBe(
+      [
+        'MESSAGE="hello\nwide world"',
+        'LINE_END="a\\r"',
+        'PRICE="costs \\$5"',
+        'GREETING="say \\"hi\\"\nbye"',
+        "API_KEY=abc"
+      ].join("\n")
+    );
+  });
+
+  it("reads a large multiline value without rescanning earlier lines", async () => {
+    const value = Array.from({ length: 10000 }, () => "x".repeat(100)).join("\n");
+    mockForgeEnv(`CERT="${value}"\nNEXT=1`);
+
+    const start = performance.now();
+    const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
+
+    // Rescanning the whole value after each line takes several seconds for this 1 MB value
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(secrets.CERT.value).toBe(value);
+    expect(secrets.NEXT.value).toBe("1");
+  });
+
   it("does not corrupt existing variables when it syncs other secrets", async () => {
     mockForgeEnv(['APP_NAME="My \\"Best\\" App"', "DB_HOST=127.0.0.1", "MAIL_FROM='Ops \"Team\"'"].join("\n"));
 

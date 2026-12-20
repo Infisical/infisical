@@ -39,9 +39,25 @@ const findClosingQuote = (str: string, quoteChar: string) => {
   return -1;
 };
 
-const unescapeDoubleQuoted = (value: string) => value.replace(/\\(["\\])/g, "$1");
+// The escapes Laravel's parser (phpdotenv) decodes inside double quotes. \$ is left as written, because
+// a bare $ there starts ${VAR} interpolation, so decoding it would change the value on the next write.
+const DOUBLE_QUOTED_ESCAPES: Record<string, string> = {
+  '"': '"',
+  "\\": "\\",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  f: "\f",
+  v: "\v"
+};
 
-const escapeDoubleQuoted = (value: string) => value.replace(/[\\"]/g, "\\$&");
+const unescapeDoubleQuoted = (value: string) =>
+  value.replace(/\\(["\\nrtfv])/g, (_, char: string) => DOUBLE_QUOTED_ESCAPES[char]);
+
+// Newlines stay as line breaks, which Laravel reads inside double quotes. A carriage return is escaped
+// because Laravel would read a raw one as a line break.
+const escapeDoubleQuoted = (value: string) =>
+  value.replace(/\\(?!\$)|"|\r/g, (match) => (match === "\r" ? "\\r" : `\\${match}`));
 
 const parseEnv = (str: string) => {
   const lines = str.split("\n");
@@ -70,20 +86,24 @@ const parseEnv = (str: string) => {
       if (startsWithDoubleQuote || startsWithSingleQuote) {
         const quoteChar = startsWithDoubleQuote ? '"' : "'";
 
-        // The value may continue on the following lines until the closing quote is found
-        let buffer = valueRaw.slice(1);
-        let closingQuoteIndex = findClosingQuote(buffer, quoteChar);
+        // The value may continue on the following lines until the closing quote is found. Each line is
+        // scanned once on its own: a backslash at the end of a line escapes the joining newline, which
+        // is never a quote, so no escape state carries over.
+        const valueLines = [valueRaw.slice(1)];
+        let closingQuoteIndex = findClosingQuote(valueLines[0], quoteChar);
         i += 1;
 
         while (closingQuoteIndex === -1 && i < lines.length) {
-          buffer += `\n${lines[i]}`;
-          closingQuoteIndex = findClosingQuote(buffer, quoteChar);
+          valueLines.push(lines[i]);
+          closingQuoteIndex = findClosingQuote(lines[i], quoteChar);
           i += 1;
         }
 
         // An unterminated quote swallows the rest of the file, so there is no value to keep
         if (closingQuoteIndex !== -1) {
-          const value = buffer.slice(0, closingQuoteIndex);
+          const lastLine = valueLines.length - 1;
+          valueLines[lastLine] = valueLines[lastLine].slice(0, closingQuoteIndex);
+          const value = valueLines.join("\n");
           parsed.push({ key, value: startsWithDoubleQuote ? unescapeDoubleQuoted(value) : value });
         }
       } else {
@@ -123,12 +143,13 @@ const buildEnvString = (secrets: LaravelForgeSecret[]) => {
     .map((secret) => {
       const { value } = secret;
 
-      if (value.includes(`"`) && !value.includes(`'`)) {
+      // Laravel only reads a value across lines when it is double quoted
+      if (value.includes(`"`) && !value.includes(`'`) && !/[\r\n]/.test(value)) {
         return `${secret.key}='${value}'`;
       }
 
       // Neither quote style can hold a value with both kinds of quote unescaped, so it is double quoted
-      if (value.includes(" ") || value.includes("\n") || value.includes(`'`) || value.includes(`"`)) {
+      if (/\s/.test(value) || value.includes(`'`) || value.includes(`"`)) {
         return `${secret.key}="${escapeDoubleQuoted(value)}"`;
       }
       return `${secret.key}=${value}`;
