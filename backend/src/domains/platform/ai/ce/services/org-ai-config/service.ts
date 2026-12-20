@@ -70,8 +70,8 @@ export class OrgAiConfigService implements TOrgAiConfigService {
 
     OrgAiConfig.assertModelChosen(model);
 
-    const summary = await this.connectionAccessService.findById(connectionId);
-    OrgAiConfig.assertUsableConnection(connectionId, summary, actor.org.id);
+    const existing = await this.connectionAccessService.findById(connectionId);
+    OrgAiConfig.assertUsableConnection(connectionId, existing, actor.org.id);
 
     const connection = await this.connectionAccessService.connect<TAnthropicConnection>(
       AppConnectionProvider.Anthropic,

@@ -126,7 +126,6 @@ export const buildAi = ({ canConnect = true }: TBuildOptions = {}) => {
   };
 
   return {
-    module,
     orgAiConfigService: module.orgAiConfigService,
     aiService: module.aiService,
     aiModelClient,

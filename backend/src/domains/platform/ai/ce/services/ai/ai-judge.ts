@@ -176,25 +176,23 @@ export const runAiJudge = async ({
         if (!parsed.success) {
           call.error = `Invalid input: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`;
           results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
-          toolCalls.push(call);
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-        try {
-          const output = await tool.run(parsed.data, signal);
-          call.summary = output.summary;
-          call.result = output.result;
-          results.push({
-            type: "tool_result",
-            tool_use_id: use.id,
-            content: UntrustedData.of(output.result).toToolResultContent()
-          });
-        } catch (error) {
-          if (!isBadRequestError(error)) {
-            logger.error(error, `AI tool call failed [tool=${use.name}] [connectionId=${tool.connectionId}]`);
+        } else {
+          try {
+            const output = await tool.run(parsed.data, signal);
+            call.summary = output.summary;
+            call.result = output.result;
+            results.push({
+              type: "tool_result",
+              tool_use_id: use.id,
+              content: UntrustedData.of(output.result).toToolResultContent()
+            });
+          } catch (error) {
+            if (!isBadRequestError(error)) {
+              logger.error(error, `AI tool call failed [tool=${use.name}] [connectionId=${tool.connectionId}]`);
+            }
+            call.error = isBadRequestError(error) ? error.message : "The lookup failed";
+            results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
           }
-          call.error = isBadRequestError(error) ? error.message : "The lookup failed";
-          results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
         }
         toolCalls.push(call);
       }

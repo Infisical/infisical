@@ -22,8 +22,6 @@ export class FakeAiService implements TAiService {
 
   readonly judgeCalls: TRunAiJudgeInput[] = [];
 
-  readonly structuredOutputCalls: TGenerateStructuredOutputInput<z.AnyZodObject>[] = [];
-
   private judge: (input: TRunAiJudgeInput) => Promise<TAiJudgeResult> = async () => fakeJudgeResult();
 
   private structuredOutput: (input: TGenerateStructuredOutputInput<z.AnyZodObject>) => Promise<unknown> = async () => {
@@ -58,7 +56,6 @@ export class FakeAiService implements TAiService {
   async generateStructuredOutput<T extends z.AnyZodObject>(
     input: TGenerateStructuredOutputInput<T>
   ): Promise<z.infer<T>> {
-    this.structuredOutputCalls.push(input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>);
     return (await this.structuredOutput(
       input as unknown as TGenerateStructuredOutputInput<z.AnyZodObject>
     )) as z.infer<T>;
