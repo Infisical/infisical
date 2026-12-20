@@ -36,6 +36,7 @@ import { Meta, Text } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { CodeXmlIcon } from "lucide-react";
 
 import {
   ProjectPermissionAgentVaultSessionActions,
@@ -1557,12 +1558,14 @@ const ConnectOptionTitle = ({ option }: { option: (typeof CONNECT_OPTIONS)[numbe
 
 // The menu's one-line note: the question, the link and who it is for.
 const FromCodeLine = () => (
+  // The menu indents a row with no icon to line up with the titles. The note has none on purpose and starts at
+  // the menu's left edge, so it pulls back by that indent.
   <Inline
     gap={16}
     align="center"
     justify="between"
     wrap={false}
-    style={{ width: "100%", whiteSpace: "nowrap" }}
+    style={{ width: "calc(100% + 24px)", marginLeft: -24, whiteSpace: "nowrap" }}
   >
     <Inline gap={8} align="center" wrap={false}>
       <Text muted>{FROM_CODE_NOTE}</Text>
@@ -1605,7 +1608,6 @@ export const ConnectAgentMenu = ({
       <TooltipProvider>
         <Tooltip side="left" content={<div style={{ maxWidth: 280 }}>{FROM_CODE_FEATURES}</div>}>
           <DropdownMenuItem onSelect={openFromCodeDocs}>
-            <Icon name="book" />
             <FromCodeLine />
           </DropdownMenuItem>
         </Tooltip>
@@ -1631,7 +1633,7 @@ export const ConnectAgentCards = ({ onChoose }: { onChoose: (kind: TConnectKind)
       layout="row"
       // An outline with no fill, so it reads as a pointer to the docs and not a third way to connect here.
       style={{ background: "transparent", border: "1px dashed var(--cipher-line-soft)" }}
-      media={<Media icon="book" />}
+      media={<Media icon={CodeXmlIcon} />}
       title={
         <Inline gap={16} align="center" justify="between" wrap={false} style={{ width: "100%" }}>
           <Text muted>{FROM_CODE_NOTE}</Text>
