@@ -10,7 +10,7 @@ import {
 import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
-import type { TOrgAiModel } from "../../models/org-ai-config";
+import type { TOrgAiConfigRecord } from "../../models/org-ai-config";
 import { TAiModelClient } from "../dependencies";
 import { findOrgAiModel } from "../helpers/find-org-ai-model";
 import { failedAiJudgeResult, runAiJudge } from "./ai-judge";
@@ -87,7 +87,7 @@ export type TGenerateStructuredOutputInput<T extends z.AnyZodObject> = {
 
 export type TAiService = {
   // The org's model, with no permission check. Null when AI is off or its connection no longer works.
-  getOrgAiModel(orgId: string): Promise<TOrgAiModel | null>;
+  getOrgAiModel(orgId: string): Promise<TOrgAiConfigRecord | null>;
   // Never throws: a judge that can't decide returns a result that doesn't approve.
   runJudge(input: TRunAiJudgeInput): Promise<TAiJudgeResult>;
   // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user
@@ -113,7 +113,7 @@ export class AiService implements TAiService {
     private readonly aiModelClient: TAiModelClient
   ) {}
 
-  getOrgAiModel(orgId: string): Promise<TOrgAiModel | null> {
+  getOrgAiModel(orgId: string): Promise<TOrgAiConfigRecord | null> {
     return findOrgAiModel(this.organizationsService, this.connectionAccessService, orgId);
   }
 

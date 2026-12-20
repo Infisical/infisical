@@ -12,7 +12,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
-import { OrgAiConfig, TOrgAiModel } from "../../models/org-ai-config";
+import { OrgAiConfig, TOrgAiConfigRecord } from "../../models/org-ai-config";
 import { TAiModelClient } from "../dependencies";
 import { findOrgAiModel } from "../helpers/find-org-ai-model";
 
@@ -23,9 +23,9 @@ export type TUpdateOrgAiConfigInput = {
 
 export type TOrgAiConfigService = {
   // Needs the Settings Read permission. Null when AI is off.
-  getOrgAiConfig(actor: TActorContext): Promise<TOrgAiModel | null>;
+  getOrgAiConfig(actor: TActorContext): Promise<TOrgAiConfigRecord | null>;
   // Needs Settings Edit, and Connect on the connection. A null connectionId turns AI off.
-  updateOrgAiConfig(input: TUpdateOrgAiConfigInput, actor: TActorContext): Promise<TOrgAiModel | null>;
+  updateOrgAiConfig(input: TUpdateOrgAiConfigInput, actor: TActorContext): Promise<TOrgAiConfigRecord | null>;
 };
 
 export class OrgAiConfigService implements TOrgAiConfigService {
@@ -36,7 +36,7 @@ export class OrgAiConfigService implements TOrgAiConfigService {
     private readonly aiModelClient: TAiModelClient
   ) {}
 
-  async getOrgAiConfig(actor: TActorContext): Promise<TOrgAiModel | null> {
+  async getOrgAiConfig(actor: TActorContext): Promise<TOrgAiConfigRecord | null> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor
     });
@@ -51,7 +51,7 @@ export class OrgAiConfigService implements TOrgAiConfigService {
   async updateOrgAiConfig(
     { connectionId, model }: TUpdateOrgAiConfigInput,
     actor: TActorContext
-  ): Promise<TOrgAiModel | null> {
+  ): Promise<TOrgAiConfigRecord | null> {
     const permission = await this.orgPermissionService.getOrgPermission({
       actor
     });
@@ -71,8 +71,7 @@ export class OrgAiConfigService implements TOrgAiConfigService {
     OrgAiConfig.assertModelChosen(model);
 
     const summary = await this.connectionAccessService.findById(connectionId);
-    OrgAiConfig.assertConnectionInOrg(connectionId, summary, actor.org.id);
-    OrgAiConfig.assertOrgLevel(summary);
+    OrgAiConfig.assertUsableConnection(connectionId, summary, actor.org.id);
 
     const connection = await this.connectionAccessService.connect<TAnthropicConnection>(
       AppConnectionProvider.Anthropic,
@@ -96,6 +95,6 @@ export class OrgAiConfigService implements TOrgAiConfigService {
       offeredModelIds: models.map((candidate) => candidate.id)
     });
     await this.organizationsService.updateAiSettings(actor.org.id, config.toSettings());
-    return config.toModel();
+    return config.toJSON();
   }
 }

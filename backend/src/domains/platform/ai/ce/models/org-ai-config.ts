@@ -1,11 +1,9 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import type { TOrgAiSettings } from "@app/domains/platform/organizations/ce/module";
 
 // The org's AI model as callers see it.
-export type TOrgAiModel = { connectionId: string; connectionName: string; model: string };
-
-// What the org row stores; both null when AI is off.
-export type TOrgAiConfigSettings = { connectionId: string | null; model: string | null };
+export type TOrgAiConfigRecord = { connectionId: string; connectionName: string; model: string };
 
 // The parts of an App Connection the config rules read.
 export type TOrgAiConfigConnection = {
@@ -26,7 +24,7 @@ export class OrgAiConfig {
   ) {}
 
   // The saved connection to look up, or null when AI is off.
-  static connectionIdToLoad(settings: TOrgAiConfigSettings | null): string | null {
+  static connectionIdToLoad(settings: TOrgAiSettings | null): string | null {
     return OrgAiConfig.saved(settings)?.connectionId ?? null;
   }
 
@@ -38,7 +36,7 @@ export class OrgAiConfig {
     connection
   }: {
     orgId: string;
-    settings: TOrgAiConfigSettings | null;
+    settings: TOrgAiSettings | null;
     connection: TOrgAiConfigConnection | null | undefined;
   }): OrgAiConfig | null {
     const saved = OrgAiConfig.saved(settings);
@@ -51,7 +49,8 @@ export class OrgAiConfig {
     if (!model) throw new RuleViolationError({ message: "Choose a model for the AI connection" });
   }
 
-  static assertConnectionInOrg(
+  // The connection exists in the org, and at the org level rather than in a project.
+  static assertUsableConnection(
     connectionId: string,
     connection: TOrgAiConfigConnection | null | undefined,
     orgId: string
@@ -59,9 +58,6 @@ export class OrgAiConfig {
     if (!OrgAiConfig.isInOrg(connection, orgId)) {
       throw new EntityNotFoundError({ message: `Could not find App Connection with ID '${connectionId}'` });
     }
-  }
-
-  static assertOrgLevel(connection: TOrgAiConfigConnection): void {
     if (connection.projectId) {
       throw new RuleViolationError({
         message: `App Connection '${connection.name}' belongs to a project. The organization's AI model needs an organization-level Anthropic connection.`
@@ -87,16 +83,16 @@ export class OrgAiConfig {
     return new OrgAiConfig(connection.id, connection.name, model);
   }
 
-  toSettings(): TOrgAiConfigSettings {
+  toSettings(): TOrgAiSettings {
     return { connectionId: this.connectionId, model: this.model };
   }
 
-  toModel(): TOrgAiModel {
+  toJSON(): TOrgAiConfigRecord {
     return { connectionId: this.connectionId, connectionName: this.connectionName, model: this.model };
   }
 
   // Both set, or AI is off.
-  private static saved(settings: TOrgAiConfigSettings | null): { connectionId: string; model: string } | null {
+  private static saved(settings: TOrgAiSettings | null): { connectionId: string; model: string } | null {
     return settings?.connectionId && settings.model
       ? { connectionId: settings.connectionId, model: settings.model }
       : null;

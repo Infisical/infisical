@@ -6,7 +6,7 @@ import { AiService, TAiService } from "./services/ai/service";
 import { TAiModelClient } from "./services/dependencies";
 import { OrgAiConfigService, TOrgAiConfigService } from "./services/org-ai-config/service";
 
-export type { TOrgAiModel } from "./models/org-ai-config";
+export type { TOrgAiConfigRecord } from "./models/org-ai-config";
 export { UntrustedData } from "./models/untrusted-data";
 export { registerOrgAiConfigRouter } from "./router/org-ai-config-router";
 export type { TOrgAiConfigRouterDeps } from "./router/types";

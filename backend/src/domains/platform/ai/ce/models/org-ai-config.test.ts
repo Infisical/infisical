@@ -25,7 +25,7 @@ describe("OrgAiConfig.resolve", () => {
     });
 
     // Assert
-    expect(config?.toModel()).toEqual({ connectionId: CONNECTION_ID, connectionName: "Claude", model: "claude-x" });
+    expect(config?.toJSON()).toEqual({ connectionId: CONNECTION_ID, connectionName: "Claude", model: "claude-x" });
   });
 
   test.each([
@@ -64,8 +64,9 @@ describe("OrgAiConfig rules", () => {
 
   test("should refuse a missing connection or another org's as not found", () => {
     // Action
-    const missing = () => OrgAiConfig.assertConnectionInOrg(CONNECTION_ID, undefined, ORG_ID);
-    const foreign = () => OrgAiConfig.assertConnectionInOrg(CONNECTION_ID, anthropicConnection({ orgId: "x" }), ORG_ID);
+    const missing = () => OrgAiConfig.assertUsableConnection(CONNECTION_ID, undefined, ORG_ID);
+    const foreign = () =>
+      OrgAiConfig.assertUsableConnection(CONNECTION_ID, anthropicConnection({ orgId: "x" }), ORG_ID);
 
     // Assert
     expect(missing).toThrow(EntityNotFoundError);
@@ -75,7 +76,8 @@ describe("OrgAiConfig rules", () => {
 
   test("should refuse a project-level connection", () => {
     // Action
-    const act = () => OrgAiConfig.assertOrgLevel(anthropicConnection({ projectId: "project-1" }));
+    const act = () =>
+      OrgAiConfig.assertUsableConnection(CONNECTION_ID, anthropicConnection({ projectId: "project-1" }), ORG_ID);
 
     // Assert
     expect(act).toThrow(
@@ -106,7 +108,7 @@ describe("OrgAiConfig rules", () => {
     });
 
     // Assert
-    expect(config.toModel()).toEqual({
+    expect(config.toJSON()).toEqual({
       connectionId: CONNECTION_ID,
       connectionName: "Claude",
       model: "claude-x"
