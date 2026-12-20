@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Identity } from "../models/identity";
@@ -69,6 +70,13 @@ export class FakeIdentityService implements TIdentityService {
       createIdentity: async (input) => {
         const identity = Identity.create(input);
         await this.identityStore.insert(identity);
+        return identity;
+      },
+      renameIdentity: async ({ identityId, name }) => {
+        const identity = await this.identityStore.findById(identityId);
+        if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });
+        identity.rename(name);
+        await this.identityStore.update(identity);
         return identity;
       },
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) => {

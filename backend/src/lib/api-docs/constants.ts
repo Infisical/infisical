@@ -3376,8 +3376,13 @@ export const ProjectTemplatesV2 = {
     groupIds: "The IDs of the groups whose membership in the project the template manages.",
     templateId: "The ID of the project template.",
     templateName: "The name of the project template.",
-    appliedRevision: "The revision of the project template the project was created from.",
-    appliedAt: "When the project was created from the project template."
+    appliedRevision:
+      "The revision of the project template last applied to the project, or the one it was created from when it hasn't been applied since.",
+    appliedAt:
+      "When the project template was last applied to the project, or when the project was created from it when it hasn't been applied since.",
+    status:
+      "The outcome of the latest apply. applied: the project matches appliedRevision. pending: the latest apply hasn't reached the project yet. failed: the latest apply couldn't change the project, which is left as it was; lastError says why. skipped: the template was saved again before the apply reached the project, so apply the new revision.",
+    lastError: "Why the latest apply failed for this project, or null when it didn't fail."
   },
   LIST: {
     offset: "The number of project templates to skip.",
@@ -3458,6 +3463,32 @@ export const ProjectTemplatesV2 = {
   },
   DELETE: {
     templateId: "The ID of the project template to delete."
+  },
+  LINKED_PROJECTS: {
+    templateId: "The ID of the project template.",
+    offset: "The number of linked projects to skip.",
+    limit: "The maximum number of linked projects to return.",
+    projects: "The projects linked to the project template, not counting deleted projects, by name.",
+    projectId: "The ID of the project.",
+    projectName: "The name of the project.",
+    totalCount: "The number of linked projects, across every page."
+  },
+  APPLY: {
+    templateId: "The ID of the project template to apply.",
+    revision:
+      "The revision of the project template you reviewed. If the template has been saved since, the request is refused with a 409 so nothing you haven't reviewed is applied.",
+    projects: "Each project linked to the project template, not counting deleted projects.",
+    projectId: "The ID of the project.",
+    projectName: "The name of the project.",
+    error:
+      "Why the project template can't be applied to this project, or null when it can. A project that can't be applied is left as it is.",
+    operations: "What applying the project template changes in the project. Empty when the project already matches it.",
+    action:
+      "create: added to the project. update: changed to match the template. manage: the project's own item with the same slug, user, group or machine identity is taken over by the template and can then only be changed in the template. unlink: removed from the template, so the project keeps it and can change it again.",
+    section: "The section of the project template the item belongs to.",
+    name: "The name, slug, username or group name of the item.",
+    projectCount: "The number of linked projects the project template is being applied to.",
+    startedAt: "When applying the project template started."
   }
 };
 

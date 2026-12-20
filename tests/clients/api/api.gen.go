@@ -21742,6 +21742,39 @@ const (
 	ListOrgIdentityMembershipsParamsOrderDirectionDesc ListOrgIdentityMembershipsParamsOrderDirection = "desc"
 )
 
+// Defines values for PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction.
+const (
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsActionCreate PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction = "create"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsActionManage PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction = "manage"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsActionUnlink PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction = "unlink"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsActionUpdate PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction = "update"
+)
+
+// Defines values for PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection.
+const (
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSectionEnvironments PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection = "environments"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSectionGroups       PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection = "groups"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSectionIdentities   PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection = "identities"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSectionRoles        PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection = "roles"
+	PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSectionUsers        PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection = "users"
+)
+
+// Defines values for ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus.
+const (
+	ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatusApplied ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus = "applied"
+	ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatusFailed  ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus = "failed"
+	ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatusPending ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus = "pending"
+	ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatusSkipped ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus = "skipped"
+)
+
+// Defines values for GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus.
+const (
+	GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatusApplied GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus = "applied"
+	GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatusFailed  GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus = "failed"
+	GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatusPending GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus = "pending"
+	GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatusSkipped GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus = "skipped"
+)
+
 // Defines values for CreateRelayJSONBodyAuthMethod0Method.
 const (
 	CreateRelayJSONBodyAuthMethod0MethodAws CreateRelayJSONBodyAuthMethod0Method = "aws"
@@ -65881,6 +65914,27 @@ type UpdateProjectTemplateV2JSONBody struct {
 	// Revision The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.
 	Revision int `json:"revision"`
 }
+
+// PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction defines parameters for PreviewProjectTemplateV2Apply.
+type PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction string
+
+// PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection defines parameters for PreviewProjectTemplateV2Apply.
+type PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection string
+
+// ListProjectTemplateV2ProjectsParams defines parameters for ListProjectTemplateV2Projects.
+type ListProjectTemplateV2ProjectsParams struct {
+	// Offset The number of linked projects to skip.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The maximum number of linked projects to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus defines parameters for ListProjectTemplateV2Projects.
+type ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus string
+
+// GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus defines parameters for GetProjectTemplateLink.
+type GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus string
 
 // CreateRelayJSONBody defines parameters for CreateRelay.
 type CreateRelayJSONBody struct {
@@ -152290,16 +152344,134 @@ func (c *ClientWithResponses) UpdateProjectTemplateV2WithBodyWithResponse(ctx co
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ApplyProjectTemplateV2Response is the answer to ApplyProjectTemplateV2.
+type ApplyProjectTemplateV2Response struct {
+	Response
+	JSON202 *struct {
+		ApplyRun struct {
+			// ProjectCount The number of linked projects the project template is being applied to.
+			ProjectCount float32 `json:"projectCount"`
+
+			// Revision The revision of the project template you reviewed. If the template has been saved since, the request is refused with a 409 so nothing you haven't reviewed is applied.
+			Revision float32 `json:"revision"`
+
+			// StartedAt When applying the project template started.
+			StartedAt time.Time `json:"startedAt"`
+
+			// TemplateId The ID of the project template to apply.
+			TemplateId openapi_types.UUID `json:"templateId"`
+		} `json:"applyRun"`
+	}
+}
+
+// ApplyProjectTemplateV2WithResponse calls POST /api/v2/project-templates/{templateId}/apply/{revision}.
+func (c *ClientWithResponses) ApplyProjectTemplateV2WithResponse(ctx context.Context, templateId openapi_types.UUID, revision int, reqEditors ...RequestEditorFn) (*ApplyProjectTemplateV2Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/project-templates/{templateId}/apply/{revision}")
+	req.pathParam("templateId", templateId)
+	req.pathParam("revision", revision)
+	res := new(ApplyProjectTemplateV2Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("202", &res.JSON202))
+}
+
+// PreviewProjectTemplateV2ApplyResponse is the answer to PreviewProjectTemplateV2Apply.
+type PreviewProjectTemplateV2ApplyResponse struct {
+	Response
+	JSON200 *struct {
+		ApplyPreview struct {
+			// Projects Each project linked to the project template, not counting deleted projects.
+			Projects []struct {
+				// Error Why the project template can't be applied to this project, or null when it can. A project that can't be applied is left as it is.
+				Error *string `json:"error"`
+
+				// Operations What applying the project template changes in the project. Empty when the project already matches it.
+				Operations []struct {
+					// Action create: added to the project. update: changed to match the template. manage: the project's own item with the same slug, user, group or machine identity is taken over by the template and can then only be changed in the template. unlink: removed from the template, so the project keeps it and can change it again.
+					Action PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsAction `json:"action"`
+
+					// Name The name, slug, username or group name of the item.
+					Name string `json:"name"`
+
+					// Section The section of the project template the item belongs to.
+					Section PreviewProjectTemplateV2Apply200JSONResponseBodyApplyPreviewProjectsOperationsSection `json:"section"`
+				} `json:"operations"`
+
+				// ProjectId The ID of the project.
+				ProjectId string `json:"projectId"`
+
+				// ProjectName The name of the project.
+				ProjectName string `json:"projectName"`
+			} `json:"projects"`
+
+			// Revision The revision of the project template you reviewed. If the template has been saved since, the request is refused with a 409 so nothing you haven't reviewed is applied.
+			Revision float32 `json:"revision"`
+
+			// TemplateId The ID of the project template to apply.
+			TemplateId openapi_types.UUID `json:"templateId"`
+		} `json:"applyPreview"`
+	}
+}
+
+// PreviewProjectTemplateV2ApplyWithResponse calls POST /api/v2/project-templates/{templateId}/apply/{revision}/preview.
+func (c *ClientWithResponses) PreviewProjectTemplateV2ApplyWithResponse(ctx context.Context, templateId openapi_types.UUID, revision int, reqEditors ...RequestEditorFn) (*PreviewProjectTemplateV2ApplyResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/project-templates/{templateId}/apply/{revision}/preview")
+	req.pathParam("templateId", templateId)
+	req.pathParam("revision", revision)
+	res := new(PreviewProjectTemplateV2ApplyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListProjectTemplateV2ProjectsResponse is the answer to ListProjectTemplateV2Projects.
+type ListProjectTemplateV2ProjectsResponse struct {
+	Response
+	JSON200 *struct {
+		// Projects The projects linked to the project template, not counting deleted projects, by name.
+		Projects []struct {
+			// AppliedAt When the project template was last applied to the project, or when the project was created from it when it hasn't been applied since.
+			AppliedAt time.Time `json:"appliedAt"`
+
+			// AppliedRevision The revision of the project template last applied to the project, or the one it was created from when it hasn't been applied since.
+			AppliedRevision *float32 `json:"appliedRevision"`
+
+			// LastError Why the latest apply failed for this project, or null when it didn't fail.
+			LastError *string `json:"lastError"`
+
+			// ProjectId The ID of the project.
+			ProjectId string `json:"projectId"`
+
+			// ProjectName The name of the project.
+			ProjectName string `json:"projectName"`
+
+			// Status The outcome of the latest apply. applied: the project matches appliedRevision. pending: the latest apply hasn't reached the project yet. failed: the latest apply couldn't change the project, which is left as it was; lastError says why. skipped: the template was saved again before the apply reached the project, so apply the new revision.
+			Status ListProjectTemplateV2Projects200JSONResponseBodyProjectsStatus `json:"status"`
+		} `json:"projects"`
+
+		// TotalCount The number of linked projects, across every page.
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListProjectTemplateV2ProjectsWithResponse calls GET /api/v2/project-templates/{templateId}/projects.
+func (c *ClientWithResponses) ListProjectTemplateV2ProjectsWithResponse(ctx context.Context, templateId openapi_types.UUID, params *ListProjectTemplateV2ProjectsParams, reqEditors ...RequestEditorFn) (*ListProjectTemplateV2ProjectsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/project-templates/{templateId}/projects")
+	req.pathParam("templateId", templateId)
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListProjectTemplateV2ProjectsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetProjectTemplateLinkResponse is the answer to GetProjectTemplateLink.
 type GetProjectTemplateLinkResponse struct {
 	Response
 	JSON200 *struct {
 		// TemplateLink The project template the project is linked to, or null when the project isn't linked to one. Resources it manages can't be changed in the project, only in the template.
 		TemplateLink *struct {
-			// AppliedAt When the project was created from the project template.
+			// AppliedAt When the project template was last applied to the project, or when the project was created from it when it hasn't been applied since.
 			AppliedAt time.Time `json:"appliedAt"`
 
-			// AppliedRevision The revision of the project template the project was created from.
+			// AppliedRevision The revision of the project template last applied to the project, or the one it was created from when it hasn't been applied since.
 			AppliedRevision *float32 `json:"appliedRevision"`
 
 			// EnvironmentIds The IDs of the project's environments the template manages.
@@ -152311,11 +152483,17 @@ type GetProjectTemplateLinkResponse struct {
 			// IdentityIds The IDs of the machine identities the template created in the project.
 			IdentityIds []openapi_types.UUID `json:"identityIds"`
 
+			// LastError Why the latest apply failed for this project, or null when it didn't fail.
+			LastError *string `json:"lastError"`
+
 			// MembershipIds The IDs of the project memberships of users, groups and machine identities the template manages, including the memberships of machine identities it created.
 			MembershipIds []openapi_types.UUID `json:"membershipIds"`
 
 			// RoleIds The IDs of the project's custom roles the template manages.
 			RoleIds []openapi_types.UUID `json:"roleIds"`
+
+			// Status The outcome of the latest apply. applied: the project matches appliedRevision. pending: the latest apply hasn't reached the project yet. failed: the latest apply couldn't change the project, which is left as it was; lastError says why. skipped: the template was saved again before the apply reached the project, so apply the new revision.
+			Status GetProjectTemplateLink200JSONResponseBodyTemplateLinkStatus `json:"status"`
 
 			// TemplateId The ID of the project template.
 			TemplateId openapi_types.UUID `json:"templateId"`

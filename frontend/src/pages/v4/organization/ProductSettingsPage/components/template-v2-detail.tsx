@@ -53,6 +53,11 @@ import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
 import { TemplateDetailsDialog } from "./template-details-dialog";
 import {
+  TemplateV2ApplyAlerts,
+  TemplateV2LinkedProjectsCard,
+  TemplateV2ReviewApply
+} from "./template-v2-apply";
+import {
   type SectionProps,
   TemplateV2EnvironmentsCard,
   TemplateV2GroupsCard,
@@ -70,6 +75,8 @@ const NOT_IN_PLAN = "Project templates are not included in your plan";
 
 const roleLink = (templateHref: string, key: string) =>
   `${templateHref}?role=${encodeURIComponent(key)}`;
+
+const applyLink = (templateHref: string) => `${templateHref}?apply=review`;
 
 const pendingNoun = (count: number) => (count === 1 ? "pending change" : "pending changes");
 
@@ -204,9 +211,11 @@ const TemplateV2Editor = ({
   reload: () => Promise<{ data?: TProjectTemplateV2 }>;
 }) => {
   const go = useGo();
-  const { role } = useSearch({ strict: false }) as { role?: string };
+  const { role, apply } = useSearch({ strict: false }) as { role?: string; apply?: string };
   const productSettings = useV4Adapter("productSettings");
   const update = productSettings.useUpdateProjectTemplateV2();
+  const { data: linkedProjects, isPending: linkedProjectsPending } =
+    productSettings.useProjectTemplateV2Projects(loaded.id, { enabled: !loaded.isDefault });
   const deleteTemplate = productSettings.useDeleteProjectTemplateV2();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const upgrade = isNotInPlan
@@ -248,7 +257,7 @@ const TemplateV2Editor = ({
     setShowErrors(false);
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     if (
       draft.environments.items.some((row) => {
         const errors = templateV2EnvironmentErrors(draft.environments.items, row);
@@ -257,7 +266,7 @@ const TemplateV2Editor = ({
     ) {
       setShowErrors(true);
       failed("Fix the highlighted environments, then save again.");
-      return;
+      return false;
     }
     try {
       const next = await update.mutateAsync({
@@ -270,12 +279,14 @@ const TemplateV2Editor = ({
       reset(next);
       setConflict(false);
       saved(`Project template "${next.name}" saved`);
+      return true;
     } catch (error) {
       if (isTemplateV2ConflictError(error)) {
         setConflict(true);
-        return;
+        return false;
       }
       failed("Couldn't save the project template", error);
+      return false;
     }
   };
 
@@ -312,6 +323,29 @@ const TemplateV2Editor = ({
     onUpgrade: upgrade,
     onChange: setDraft
   };
+
+  const projects = linkedProjects ?? [];
+  const applyDisabledReason = sectionProps.readOnlyReason ?? (canEdit ? undefined : RESTRICTED);
+  const reviewApply = () => (upgrade ? upgrade() : go(applyLink(links.template)));
+
+  if (apply && !base.isDefault)
+    return (
+      <>
+        <TemplateV2ReviewApply
+          template={base}
+          backHref={links.template}
+          canApply={canEdit}
+          applyDisabledReason={sectionProps.readOnlyReason}
+          onApplied={async () => {
+            // The run's start moves the template's last applied revision and time.
+            const { data } = await reload();
+            if (data) setBase(data);
+            go(links.template);
+          }}
+        />
+        {upgradeGate}
+      </>
+    );
 
   return (
     <>
@@ -386,6 +420,15 @@ const TemplateV2Editor = ({
               {`Project template "${base.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`}
             </Alert>
           )}
+          {!base.isDefault && (
+            <TemplateV2ApplyAlerts
+              template={base}
+              projects={projects}
+              hasUnsavedChanges={changes > 0}
+              applyDisabledReason={upgrade ? undefined : applyDisabledReason}
+              onReview={reviewApply}
+            />
+          )}
           <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
           <TemplateV2RolesCard
             {...sectionProps}
@@ -394,6 +437,13 @@ const TemplateV2Editor = ({
           <TemplateV2UsersCard {...sectionProps} />
           <TemplateV2GroupsCard {...sectionProps} />
           <TemplateV2IdentitiesCard {...sectionProps} />
+          {!base.isDefault && (
+            <TemplateV2LinkedProjectsCard
+              template={base}
+              projects={projects}
+              loading={linkedProjectsPending}
+            />
+          )}
         </Stack>
       )}
       {/* The role editor keeps unsaved policies of its own, so the template is saved only from the template page. */}
@@ -412,7 +462,19 @@ const TemplateV2Editor = ({
                 loading: update.isPending,
                 disabledReason: canEdit ? undefined : RESTRICTED,
                 onClick: save
-              }
+              },
+              ...(projects.length
+                ? [
+                    {
+                      label: "Save and apply…",
+                      icon: "sync" as const,
+                      disabledReason: canEdit ? undefined : RESTRICTED,
+                      onClick: async () => {
+                        if (await save()) go(applyLink(links.template));
+                      }
+                    }
+                  ]
+                : [])
             ]}
           />
         </div>

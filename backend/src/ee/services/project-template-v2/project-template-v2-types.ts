@@ -156,7 +156,12 @@ export type TDeleteProjectTemplateV2DTO = {
 };
 
 export enum ProjectTemplateV2LinkStatus {
-  Applied = "applied"
+  Applied = "applied",
+  // Waiting to be applied by the latest run.
+  Pending = "pending",
+  Failed = "failed",
+  // The template was saved again before the run reached the project.
+  Skipped = "skipped"
 }
 
 export enum ProjectTemplateV2ResourceType {
@@ -185,6 +190,8 @@ export type TProjectTemplateV2Link = {
   templateName: string;
   appliedRevision: number | null;
   appliedAt: Date;
+  status: ProjectTemplateV2LinkStatus;
+  lastError: string | null;
   environmentIds: string[];
   roleIds: string[];
   membershipIds: string[];

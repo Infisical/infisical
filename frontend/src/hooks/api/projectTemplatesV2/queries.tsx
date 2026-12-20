@@ -3,10 +3,13 @@ import { useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import {
+  ProjectTemplateV2LinkStatus,
   TListProjectTemplatesV2DTO,
-  TProjectTemplateLink,
   TListProjectTemplatesV2Response,
+  TProjectTemplateLink,
   TProjectTemplateV2,
+  TProjectTemplateV2ApplyPreview,
+  TProjectTemplateV2LinkedProject,
   TProjectTemplateV2Response
 } from "./types";
 
@@ -15,7 +18,10 @@ export const projectTemplateV2Keys = {
   list: (params: TListProjectTemplatesV2DTO = {}) =>
     [...projectTemplateV2Keys.all, "list", params] as const,
   byId: (templateId: string) => [...projectTemplateV2Keys.all, "by-id", templateId] as const,
-  link: (projectId: string) => [...projectTemplateV2Keys.all, "link", projectId] as const
+  link: (projectId: string) => [...projectTemplateV2Keys.all, "link", projectId] as const,
+  projects: (templateId: string) => [...projectTemplateV2Keys.all, "projects", templateId] as const,
+  applyPreview: (templateId: string, revision: number) =>
+    [...projectTemplateV2Keys.all, "apply-preview", templateId, revision] as const
 };
 
 const fetchProjectTemplatesV2 = async (params: TListProjectTemplatesV2DTO) => {
@@ -138,3 +144,53 @@ export const useGetProjectTemplateLink = (
     enabled: Boolean(projectId) && (options?.enabled ?? true)
   });
 };
+
+// Every linked project, paged through, with the outcome of the latest apply. Polled while an apply is still reaching
+// projects, so their statuses update without a reload.
+export const useGetProjectTemplateV2Projects = (
+  templateId: string,
+  options?: { enabled?: boolean }
+) =>
+  useQuery({
+    queryKey: projectTemplateV2Keys.projects(templateId),
+    queryFn: async () => {
+      const projects: TProjectTemplateV2LinkedProject[] = [];
+      let totalCount = 0;
+      do {
+        // eslint-disable-next-line no-await-in-loop
+        const { data } = await apiRequest.get<{
+          projects: TProjectTemplateV2LinkedProject[];
+          totalCount: number;
+        }>(`/api/v2/project-templates/${templateId}/projects`, {
+          params: { offset: projects.length, limit: LIST_PAGE_SIZE }
+        });
+        totalCount = data.totalCount;
+        projects.push(...data.projects);
+        if (!data.projects.length) break;
+      } while (projects.length < totalCount);
+      return projects;
+    },
+    refetchInterval: (query) =>
+      query.state.data?.some((project) => project.status === ProjectTemplateV2LinkStatus.Pending)
+        ? 3000
+        : false,
+    ...options
+  });
+
+// Changes nothing: what applying this revision would do in each linked project.
+export const useGetProjectTemplateV2ApplyPreview = (
+  templateId: string,
+  revision: number,
+  options?: { enabled?: boolean }
+) =>
+  useQuery({
+    queryKey: projectTemplateV2Keys.applyPreview(templateId, revision),
+    queryFn: async () => {
+      const { data } = await apiRequest.post<{ applyPreview: TProjectTemplateV2ApplyPreview }>(
+        `/api/v2/project-templates/${templateId}/apply/${revision}/preview`
+      );
+      return data.applyPreview;
+    },
+    staleTime: 0,
+    ...options
+  });

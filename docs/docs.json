@@ -1856,6 +1856,9 @@
                       "api-reference/endpoints/project-templates-v2/delete",
                       "api-reference/endpoints/project-templates-v2/get-by-id",
                       "api-reference/endpoints/project-templates-v2/list",
+                      "api-reference/endpoints/project-templates-v2/list-projects",
+                      "api-reference/endpoints/project-templates-v2/preview-apply",
+                      "api-reference/endpoints/project-templates-v2/apply",
                       {
                         "group": "Legacy project templates",
                         "pages": [

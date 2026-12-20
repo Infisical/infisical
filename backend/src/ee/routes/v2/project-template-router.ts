@@ -4,11 +4,15 @@ import { ProjectTemplatesV2Schema } from "@app/db/schemas";
 import { InfisicalProjectTemplate } from "@app/domains/domains";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ProjectTemplateV2ApplyAction } from "@app/ee/services/project-template-v2/project-template-v2-apply-fns";
 import {
   DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS,
   EMPTY_PROJECT_TEMPLATE_V2
 } from "@app/ee/services/project-template-v2/project-template-v2-fns";
-import { TProjectTemplateV2View } from "@app/ee/services/project-template-v2/project-template-v2-types";
+import {
+  ProjectTemplateV2LinkStatus,
+  TProjectTemplateV2View
+} from "@app/ee/services/project-template-v2/project-template-v2-types";
 import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -18,7 +22,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MAX_SECTION_ITEMS = 500;
-const { TEMPLATE, RESPONSE } = ProjectTemplatesV2;
+const { TEMPLATE, RESPONSE, APPLY, LINK, LINKED_PROJECTS } = ProjectTemplatesV2;
 
 const sectionSchema = <T extends z.ZodTypeAny>(item: T, description: string) =>
   z
@@ -455,6 +459,163 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         .catch(() => {});
 
       return { projectTemplate };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:templateId/projects",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "listProjectTemplateV2Projects",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description: "List the projects linked to a project template, with the outcome of the latest apply to each.",
+      params: z.object({
+        templateId: z.string().uuid().describe(LINKED_PROJECTS.templateId)
+      }),
+      querystring: z.object({
+        offset: z.coerce.number().int().min(0).default(0).describe(LINKED_PROJECTS.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(100).describe(LINKED_PROJECTS.limit)
+      }),
+      response: {
+        200: z.object({
+          projects: z
+            .object({
+              projectId: z.string().describe(LINKED_PROJECTS.projectId),
+              projectName: z.string().describe(LINKED_PROJECTS.projectName),
+              status: z.nativeEnum(ProjectTemplateV2LinkStatus).describe(LINK.status),
+              appliedRevision: z.number().nullable().describe(LINK.appliedRevision),
+              appliedAt: z.date().describe(LINK.appliedAt),
+              lastError: z.string().nullable().describe(LINK.lastError)
+            })
+            .array()
+            .describe(LINKED_PROJECTS.projects),
+          totalCount: z.number().describe(LINKED_PROJECTS.totalCount)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) =>
+      server.services.projectTemplateV2Apply.listLinkedProjects({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        ...req.query
+      })
+  });
+
+  const applyParams = z.object({
+    templateId: z.string().uuid().describe(APPLY.templateId),
+    revision: z.coerce.number().int().min(1).describe(APPLY.revision)
+  });
+
+  server.route({
+    method: "POST",
+    url: "/:templateId/apply/:revision/preview",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "previewProjectTemplateV2Apply",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Show what applying a revision of a project template would change in each linked project. Nothing is changed.",
+      params: applyParams,
+      response: {
+        200: z.object({
+          applyPreview: z.object({
+            templateId: z.string().uuid().describe(APPLY.templateId),
+            revision: z.number().describe(APPLY.revision),
+            projects: z
+              .object({
+                projectId: z.string().describe(APPLY.projectId),
+                projectName: z.string().describe(APPLY.projectName),
+                error: z.string().nullable().describe(APPLY.error),
+                operations: z
+                  .object({
+                    action: z.nativeEnum(ProjectTemplateV2ApplyAction).describe(APPLY.action),
+                    section: z.enum(["environments", "roles", "users", "groups", "identities"]).describe(APPLY.section),
+                    name: z.string().describe(APPLY.name)
+                  })
+                  .array()
+                  .describe(APPLY.operations)
+              })
+              .array()
+              .describe(APPLY.projects)
+          })
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const applyPreview = await server.services.projectTemplateV2Apply.previewApply({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        revision: req.params.revision
+      });
+      return { applyPreview };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/:templateId/apply/:revision",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "applyProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Apply a revision of a project template to every linked project. Projects are updated in the background, each on its own, and one that fails leaves the others unaffected. A project skips the run if the template is saved again before the project is reached.",
+      params: applyParams,
+      response: {
+        202: z.object({
+          applyRun: z.object({
+            templateId: z.string().uuid().describe(APPLY.templateId),
+            revision: z.number().describe(APPLY.revision),
+            projectCount: z.number().describe(APPLY.projectCount),
+            startedAt: z.date().describe(APPLY.startedAt)
+          })
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req, res) => {
+      const { templateName, ...applyRun } = await server.services.projectTemplateV2Apply.startApply({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        revision: req.params.revision
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.APPLY_PROJECT_TEMPLATE,
+          metadata: {
+            templateId: applyRun.templateId,
+            templateName,
+            revision: applyRun.revision,
+            projectCount: applyRun.projectCount
+          }
+        }
+      });
+
+      void server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.ProjectTemplateApplied,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: { templateId: applyRun.templateId, projectCount: applyRun.projectCount }
+        })
+        .catch(() => {});
+
+      return res.status(202).send({ applyRun });
     }
   });
 };

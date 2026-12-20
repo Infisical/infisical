@@ -1,0 +1,305 @@
+import { packRules } from "@casl/ability/extra";
+import isEqual from "lodash.isequal";
+
+import {
+  ProjectTemplateV2ResourceType,
+  TProjectTemplateV2Definition,
+  TProjectTemplateV2Environment,
+  TProjectTemplateV2Role
+} from "./project-template-v2-types";
+
+export enum ProjectTemplateV2ApplyAction {
+  Create = "create",
+  Update = "update",
+  // The project already had its own resource for the item: the template takes it over and it becomes read-only.
+  Manage = "manage",
+  // The item was removed from the template: the project keeps the resource, which becomes editable again.
+  Unlink = "unlink"
+}
+
+export type TProjectTemplateV2ApplySection = "environments" | "roles" | "users" | "groups" | "identities";
+
+export type TProjectTemplateV2ApplyMember = {
+  id: string;
+  section: "users" | "groups" | "identities";
+  actorId: string;
+  name: string;
+  roles: string[];
+  // False once the user or identity has left the org or the group is no longer in it: the project is left as it is.
+  reachable: boolean;
+};
+
+export type TProjectTemplateV2ApplyTemplate = {
+  environments: TProjectTemplateV2Environment[];
+  roles: TProjectTemplateV2Role[];
+  members: TProjectTemplateV2ApplyMember[];
+  // Machine identities the template creates in each project.
+  createdIdentities: { id: string; name: string; roles: string[] }[];
+};
+
+type TAssignedRole = { slug: string; isTemporary: boolean };
+
+export type TProjectTemplateV2ApplyState = {
+  links: { id: string; resourceType: string; resourceId: string; templateItemId: string }[];
+  environments: { id: string; name: string; slug: string; isPendingDeletion: boolean }[];
+  roles: { id: string; name: string; slug: string; permissions: unknown }[];
+  memberships: {
+    id: string;
+    section: TProjectTemplateV2ApplyMember["section"];
+    actorId: string;
+    name: string | null;
+    roles: TAssignedRole[];
+  }[];
+  // The project's own machine identities, with their membership in the project.
+  identities: { id: string; name: string; membershipId: string | null; roles: TAssignedRole[] }[];
+};
+
+export type TProjectTemplateV2ApplyOperation = {
+  action: ProjectTemplateV2ApplyAction;
+  section: TProjectTemplateV2ApplySection;
+  resourceType: ProjectTemplateV2ResourceType;
+  templateItemId: string;
+  // The project's resource; null for one apply creates.
+  resourceId: string | null;
+  name: string;
+};
+
+export type TProjectTemplateV2ApplyPlan =
+  | { ok: true; operations: TProjectTemplateV2ApplyOperation[]; staleLinkIds: string[] }
+  | { ok: false; reason: string };
+
+export const toProjectTemplateV2ApplyTemplate = (
+  definition: TProjectTemplateV2Definition,
+  {
+    reachable,
+    nameOf
+  }: {
+    reachable: (member: Pick<TProjectTemplateV2ApplyMember, "id" | "section" | "actorId">) => boolean;
+    nameOf: (itemId: string) => string | null | undefined;
+  }
+): TProjectTemplateV2ApplyTemplate => {
+  const member = (
+    section: TProjectTemplateV2ApplyMember["section"],
+    { id, roles }: { id: string; roles: string[] },
+    actorId: string
+  ): TProjectTemplateV2ApplyMember => ({
+    id,
+    section,
+    actorId,
+    name: nameOf(id) ?? actorId,
+    roles,
+    reachable: reachable({ id, section, actorId })
+  });
+
+  return {
+    environments: definition.environments.items,
+    roles: definition.roles.items,
+    members: [
+      ...definition.users.items.map((user) => member("users", user, user.userId)),
+      ...definition.groups.items.map((group) => member("groups", group, group.groupId)),
+      ...definition.identities.items.flatMap((identity) =>
+        identity.identityId ? [member("identities", identity, identity.identityId)] : []
+      )
+    ],
+    createdIdentities: definition.identities.items.flatMap((identity) =>
+      !identity.identityId && identity.identityName
+        ? [{ id: identity.id, name: identity.identityName, roles: identity.roles }]
+        : []
+    )
+  };
+};
+
+// Temporary roles count as a difference: the template gives permanent ones.
+const holdsExactly = (assigned: TAssignedRole[], roles: string[]) =>
+  !assigned.some((role) => role.isTemporary) &&
+  isEqual([...new Set(assigned.map((role) => role.slug))].sort(), [...new Set(roles)].sort());
+
+const RESOURCE_NOUN: Record<"environments" | "roles", string> = { environments: "environment", roles: "role" };
+
+// What applying the template changes in one project. Reads nothing: the caller loads the project's state, so the
+// preview and the apply plan the same way. A template item is matched to the project's resource through its link,
+// then by slug or member for one the project already has on its own.
+export const planProjectTemplateV2Apply = ({
+  template,
+  project,
+  maxEnvironments
+}: {
+  template: TProjectTemplateV2ApplyTemplate;
+  project: TProjectTemplateV2ApplyState;
+  maxEnvironments: number | null;
+}): TProjectTemplateV2ApplyPlan => {
+  const operations: TProjectTemplateV2ApplyOperation[] = [];
+  const problems: string[] = [];
+
+  const existing = new Set([
+    ...project.environments.map((env) => `${ProjectTemplateV2ResourceType.Environment}:${env.id}`),
+    ...project.roles.map((role) => `${ProjectTemplateV2ResourceType.Role}:${role.id}`),
+    ...project.memberships.map((membership) => `${ProjectTemplateV2ResourceType.Membership}:${membership.id}`),
+    ...project.identities.map((identity) => `${ProjectTemplateV2ResourceType.Identity}:${identity.id}`)
+  ]);
+  // A link whose resource is gone (a member removed with its org access) is dropped, and its item planned afresh.
+  const staleLinkIds = project.links
+    .filter((link) => !existing.has(`${link.resourceType}:${link.resourceId}`))
+    .map((link) => link.id);
+  const links = project.links.filter((link) => !staleLinkIds.includes(link.id));
+  const linkByItemId = new Map(links.map((link) => [link.templateItemId, link]));
+  const linkedResourceIds = new Set(links.map((link) => link.resourceId));
+
+  const add = (
+    action: ProjectTemplateV2ApplyAction,
+    section: TProjectTemplateV2ApplySection,
+    resourceType: ProjectTemplateV2ResourceType,
+    templateItemId: string,
+    resourceId: string | null,
+    name: string
+  ) => operations.push({ action, section, resourceType, templateItemId, resourceId, name });
+
+  // Environments and roles are matched by slug. A slug another resource of the project holds can't be taken.
+  const planSlugged = <
+    TItem extends { id: string; name: string; slug: string },
+    TResource extends { id: string; name: string; slug: string; isPendingDeletion?: boolean }
+  >(
+    section: "environments" | "roles",
+    resourceType: ProjectTemplateV2ResourceType,
+    items: TItem[],
+    resources: TResource[],
+    differs: (item: TItem, resource: TResource) => boolean
+  ) => {
+    const noun = RESOURCE_NOUN[section];
+    items.forEach((item) => {
+      const link = linkByItemId.get(item.id);
+      const linked = link && resources.find((resource) => resource.id === link.resourceId);
+      const holder = resources.find((resource) => resource.slug === item.slug && resource.id !== linked?.id);
+      if (holder && (linked || linkedResourceIds.has(holder.id) || holder.isPendingDeletion)) {
+        problems.push(
+          holder.isPendingDeletion
+            ? `The ${noun} slug "${item.slug}" is held by an environment pending deletion. Permanently delete it, then apply the template again.`
+            : `The project already has another ${noun} with the slug "${item.slug}".`
+        );
+        return;
+      }
+      if (linked) {
+        if (differs(item, linked))
+          add(ProjectTemplateV2ApplyAction.Update, section, resourceType, item.id, linked.id, item.name);
+      } else if (holder) {
+        add(ProjectTemplateV2ApplyAction.Manage, section, resourceType, item.id, holder.id, item.name);
+      } else {
+        add(ProjectTemplateV2ApplyAction.Create, section, resourceType, item.id, null, item.name);
+      }
+    });
+  };
+
+  planSlugged(
+    "environments",
+    ProjectTemplateV2ResourceType.Environment,
+    template.environments,
+    project.environments,
+    (item, env) => item.name !== env.name || item.slug !== env.slug
+  );
+  planSlugged(
+    "roles",
+    ProjectTemplateV2ResourceType.Role,
+    template.roles,
+    project.roles,
+    (item, role) =>
+      item.name !== role.name ||
+      item.slug !== role.slug ||
+      !isEqual(packRules(item.permissions as Parameters<typeof packRules>[0]), role.permissions)
+  );
+
+  const activeEnvironments = project.environments.filter((env) => !env.isPendingDeletion).length;
+  const createdEnvironments = operations.filter(
+    (op) => op.section === "environments" && op.action === ProjectTemplateV2ApplyAction.Create
+  ).length;
+  if (maxEnvironments !== null && createdEnvironments && activeEnvironments + createdEnvironments > maxEnvironments)
+    problems.push(
+      `The project would have ${activeEnvironments + createdEnvironments} environments, more than the ${maxEnvironments} your plan allows.`
+    );
+
+  template.members.forEach((member) => {
+    if (!member.reachable) return;
+    const link = linkByItemId.get(member.id);
+    const linked = link && project.memberships.find((membership) => membership.id === link.resourceId);
+    if (linked) {
+      if (!holdsExactly(linked.roles, member.roles))
+        add(
+          ProjectTemplateV2ApplyAction.Update,
+          member.section,
+          ProjectTemplateV2ResourceType.Membership,
+          member.id,
+          linked.id,
+          member.name
+        );
+      return;
+    }
+    const own = project.memberships.find(
+      (membership) => membership.section === member.section && membership.actorId === member.actorId
+    );
+    add(
+      own ? ProjectTemplateV2ApplyAction.Manage : ProjectTemplateV2ApplyAction.Create,
+      member.section,
+      ProjectTemplateV2ResourceType.Membership,
+      member.id,
+      own?.id ?? null,
+      member.name
+    );
+  });
+
+  template.createdIdentities.forEach((item) => {
+    const link = linkByItemId.get(item.id);
+    const linked = link && project.identities.find((identity) => identity.id === link.resourceId);
+    if (!linked) {
+      add(
+        ProjectTemplateV2ApplyAction.Create,
+        "identities",
+        ProjectTemplateV2ResourceType.Identity,
+        item.id,
+        null,
+        item.name
+      );
+    } else if (linked.name !== item.name || !linked.membershipId || !holdsExactly(linked.roles, item.roles)) {
+      add(
+        ProjectTemplateV2ApplyAction.Update,
+        "identities",
+        ProjectTemplateV2ResourceType.Identity,
+        item.id,
+        linked.id,
+        item.name
+      );
+    }
+  });
+
+  const itemIds = new Set([
+    ...template.environments.map((item) => item.id),
+    ...template.roles.map((item) => item.id),
+    ...template.members.map((item) => item.id),
+    ...template.createdIdentities.map((item) => item.id)
+  ]);
+  const sectionOf = (link: (typeof links)[number]): TProjectTemplateV2ApplySection => {
+    if (link.resourceType === ProjectTemplateV2ResourceType.Environment) return "environments";
+    if (link.resourceType === ProjectTemplateV2ResourceType.Role) return "roles";
+    if (link.resourceType === ProjectTemplateV2ResourceType.Identity) return "identities";
+    return project.memberships.find((membership) => membership.id === link.resourceId)?.section ?? "users";
+  };
+  const nameOf = (link: (typeof links)[number]) =>
+    [...project.environments, ...project.roles, ...project.identities].find(
+      (resource) => resource.id === link.resourceId
+    )?.name ??
+    project.memberships.find((membership) => membership.id === link.resourceId)?.name ??
+    link.resourceId;
+  links
+    .filter((link) => !itemIds.has(link.templateItemId))
+    .forEach((link) =>
+      add(
+        ProjectTemplateV2ApplyAction.Unlink,
+        sectionOf(link),
+        link.resourceType as ProjectTemplateV2ResourceType,
+        link.templateItemId,
+        link.resourceId,
+        nameOf(link)
+      )
+    );
+
+  if (problems.length) return { ok: false, reason: problems.join(" ") };
+  return { ok: true, operations, staleLinkIds };
+};

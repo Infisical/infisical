@@ -587,6 +587,7 @@ export type TIdentityTransaction = {
     projectId?: string | null;
     hasDeleteProtection?: boolean;
   }): Promise<Identity>;
+  renameIdentity(input: { identityId: string; name: string }): Promise<Identity>;
   // Attaches Token Auth with the policy and issues its first token, named.
   attachTokenAuth(input: {
     identity: Identity;
