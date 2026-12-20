@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { AuditLogEventClass, EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AUDIT_LOG_SETTINGS, AUDIT_LOGS } from "@app/lib/api-docs";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";

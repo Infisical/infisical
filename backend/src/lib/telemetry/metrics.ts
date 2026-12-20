@@ -359,7 +359,7 @@ export const recordLocalRefreshRunMetric = (params: {
 };
 
 // Audit log lifecycle metrics: enqueued when an event is appended to the Redis ingest stream and dropped when
-// recording fails (Audit Log Core, domains/platform/audit-log), persist duration around the batch insert in
+// recording fails (Audit Log Core, domains/platform/audit-log-core), persist duration around the batch insert in
 // ingestion (Audit Log Streams, domains/platform/audit-log-streams).
 export const auditLogEnqueuedCounter = infisicalCoreMeter.createCounter("infisical.audit_log.enqueued.count", {
   description: "Audit log events appended to the ingest stream for persistence, by event type and actor type.",

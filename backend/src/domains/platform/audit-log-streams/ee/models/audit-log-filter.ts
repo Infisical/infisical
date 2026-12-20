@@ -4,7 +4,7 @@ import {
   AuditLogEventClass,
   EventType,
   resolveEventClassFilter
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 export type TAuditLogFilterRecord = {

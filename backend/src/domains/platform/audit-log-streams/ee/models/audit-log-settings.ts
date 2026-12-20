@@ -1,4 +1,4 @@
-import { AuditLogEventClass, getAuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, getAuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { EventClassOverrides, TEventClassOverridesRecord } from "./event-class-overrides";
 

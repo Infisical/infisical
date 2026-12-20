@@ -53,7 +53,7 @@ export type { TConfigurableAuditLogEventClass } from "./models/event-class";
 export type * from "./models/catalog";
 export { EventType, SecretApprovalEvent, UserAgentType } from "./models/event-type";
 
-export type TAuditLogDeps = {
+export type TAuditLogCoreDeps = {
   keyStore: TDomainKeyStore;
   // ClickHouse orders audit logs by id, so it needs time-ordered ids.
   useTimeOrderedIds: boolean;
@@ -62,12 +62,12 @@ export type TAuditLogDeps = {
 
 // The recorder every domain records audit logs through. Built right after Events, before anything that records.
 // Ingestion (draining the buffer into storage) is in the Audit Log Streams domain.
-export class AuditLogModule {
+export class AuditLogCoreModule {
   readonly auditLogRecorderService: TAuditLogRecorderService;
 
   readonly auditLogDrainBuffer: TAuditLogDrainBuffer;
 
-  constructor(deps: TAuditLogDeps) {
+  constructor(deps: TAuditLogCoreDeps) {
     const buffer = new AuditLogBuffer(deps.keyStore);
     this.auditLogDrainBuffer = buffer;
     this.auditLogRecorderService = new AuditLogRecorderService(

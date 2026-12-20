@@ -1,4 +1,4 @@
-import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { AuditLogSettings, type TAuditLogSettingsRecord } from "./audit-log-settings";
 

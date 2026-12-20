@@ -1279,7 +1279,7 @@ attach a gateway they control could read credentials the API never returns.
 Code in a domain records through `auditLogRecorderService.record(actor, { projectId?, event })` from the audit log
 domain, after its transaction commits, and never reads the plan, the project's retention or the audit settings: the
 actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
-through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
+through the same recorder. Read `src/domains/platform/audit-log-core/AGENTS.md` before changing either.
 
 An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
 already listed in `domains/certificates/cert-manager/ee/models/certificate-log-filter.ts` (`certId`, `certificateId`, `serialNumber`,
@@ -1369,7 +1369,7 @@ Rules for the route check:
 ### Audit Log Event Classes and Settings
 
 Every `EventType` belongs to exactly one class in
-`domains/platform/audit-log/ce/models/event-class.ts`: `management`, `authentication`,
+`domains/platform/audit-log-core/ce/models/event-class.ts`: `management`, `authentication`,
 `authorization` (only `PERMISSION_DENIED`), or `data-access`. The class is derived from the event
 type at write and read time, so stored rows carry no class column. **A new event type is
 `management` unless you add it to one of the explicit lists**, and `event-class.test.ts`
@@ -1388,7 +1388,7 @@ org: one key for the org's rows plus `shouldUseNewPrivilegeSystem`, one key per 
 (`{}` when it has no rows), read together in one `MGET` for 10 minutes. Never build a value that
 holds every project in an org, since every event would fetch and parse it. Each write clears only its own scope's key, and
 the lookup never throws: a failure records everything.
-Enforcement is the audit log domain's `AuditLogPolicy`, which reads the switches from the actor context's `audit` key
+Enforcement is Audit Log Core's `AuditLogPolicy`, which reads the switches from the actor context's `audit` key
 (filled by `server/lib/audit-config-source.ts` from `getEffectiveSettings`, once per request), so a batch of events
 costs one read. Suppressed events are dropped silently and do not count on the dropped counter. The always-recorded
 classes are enabled before any row is looked at, the settings response reports them as enabled, and the update

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { UntrustedData } from "@app/domains/platform/ai/ce/module";
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AuditLogFilter } from "../../models/audit-log-filter";

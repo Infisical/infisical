@@ -1,5 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { recordGithubOrgSyncAudits } from "./github-org-sync-audits";

@@ -20,7 +20,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {

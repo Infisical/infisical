@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AUDIT_LOGS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { aiPromptLimit } from "@app/server/config/rateLimiter";

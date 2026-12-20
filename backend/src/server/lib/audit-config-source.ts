@@ -1,6 +1,6 @@
 import type { TAuditRecordingSettingsService } from "@app/domains/domains";
 import type { TAuditEventClassSwitches, TOrgAuditConfig, TProjectAuditConfig } from "@app/domains/lib/actor-context";
-import { AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TProjectDALFactory } from "@app/services/project/project-dal";
 

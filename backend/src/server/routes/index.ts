@@ -824,7 +824,7 @@ export const registerRoutes = async (
   });
   const { alerting } = domains;
   const recordAlertDeliveryFailure = recordDeliveryFailureAuditLog({
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     actorContextService
   });
   alerting.registerProvider(
@@ -942,7 +942,7 @@ export const registerRoutes = async (
   });
 
   const auditLogQueue = auditLogQueueServiceFactory({
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     auditConfigSource
   });
 
@@ -4415,7 +4415,7 @@ export const registerRoutes = async (
     dynamicSecretLease: dynamicSecretLeaseService,
     auditLog: auditLogService,
     appConnectionProviders: domains.appConnections.providerLookups,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
     auditLogQuery: domains.auditLogStreamsEe.auditLogQueryService,
     certificate: certificateService,
     certificateCleanup: certificateCleanupService,

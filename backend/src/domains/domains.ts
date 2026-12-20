@@ -24,8 +24,8 @@ import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
+import { AuditLogCoreModule } from "./platform/audit-log-core/ce/module";
 import { AuditLogStreamsEeModule } from "./platform/audit-log-streams/ee/module";
-import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
@@ -333,7 +333,7 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   // Built right after Events: any domain may record audit logs through it.
   const isClickHouseAuditLogEnabled = Boolean(deps.clickhouse && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED);
-  const auditLog = new AuditLogModule({
+  const auditLogCore = new AuditLogCoreModule({
     keyStore: deps.keyStore,
     useTimeOrderedIds: isClickHouseAuditLogEnabled,
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
@@ -874,7 +874,7 @@ export const createDomains = async (deps: TDomainDeps) => {
           storesAuditLogs: deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED
         }
       : null,
-    auditLogDrainBuffer: auditLog.auditLogDrainBuffer,
+    auditLogDrainBuffer: auditLogCore.auditLogDrainBuffer,
     keyStore: deps.keyStore,
     queueService: deps.queueService,
     cronJob: deps.cronJob,
@@ -915,7 +915,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     accessControl,
     appConnections,
     ai,
-    auditLog,
+    auditLogCore,
     auditLogStreamsEe,
     accessControlEe,
     events,

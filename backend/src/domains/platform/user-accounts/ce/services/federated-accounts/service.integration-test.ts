@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { UserAliasType } from "../../models/user-alias";

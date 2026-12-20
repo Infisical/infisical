@@ -164,7 +164,7 @@ export const registerApiRoutes = async (
               slackIntegrationService: domains.workflowIntegrations.slackIntegrationService,
               microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
               slackInteractionService: domains.workflowIntegrations.slackInteractionService,
-              auditLogRecorderService: domains.auditLog.auditLogRecorderService
+              auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
             });
           },
           { prefix: "/workflow-integrations" }
@@ -174,7 +174,7 @@ export const registerApiRoutes = async (
             await registerAlertingRouter(alertsServer, {
               alertService: domains.alerting.alertService,
               alertChannelTestService: domains.alerting.alertChannelTestService,
-              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+              auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
               telemetry: domainTelemetryRecorder(() => server.services.telemetry)
             });
           },
@@ -190,7 +190,7 @@ export const registerApiRoutes = async (
           async (iacServer: FastifyZodProvider) => {
             const iacServices = {
               ...domains.iacManagement,
-              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+              auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
               // Legacy services exist only on a running server, so this resolves per request, not at registration.
               get iacIntegrations() {
                 return server.services.iacIntegrations;

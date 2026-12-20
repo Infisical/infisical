@@ -13,7 +13,7 @@ import {
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
 import { InfisicalProjectTemplate } from "@app/domains/domains";
-import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 
 import type { TAuditLogs } from "@app/db/schemas";
-import { buildAuditLog } from "@app/domains/platform/audit-log/ce/testing/build-audit-log";
+import { buildAuditLogCore } from "@app/domains/platform/audit-log-core/ce/testing/build-audit-log-core";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 
 import { FakeAuditLogIngestionMetrics } from "../../testing/fake-audit-log-ingestion-metrics";
@@ -56,7 +56,7 @@ const bufferedEntry = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const setup = ({ writer }: { writer?: TAuditLogWriter } = {}) => {
-  const { keyStore, buffer } = buildAuditLog();
+  const { keyStore, buffer } = buildAuditLogCore();
   const memoryWriter = new InMemoryAuditLogWriter("postgres");
   const consumer = new RecordingConsumer();
   const metrics = new FakeAuditLogIngestionMetrics();

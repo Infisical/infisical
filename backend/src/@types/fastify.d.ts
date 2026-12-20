@@ -6,7 +6,7 @@ import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TAuditLogQueryService, TBlocklistService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";

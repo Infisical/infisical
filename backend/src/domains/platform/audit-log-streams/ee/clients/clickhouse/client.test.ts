@@ -1,7 +1,7 @@
 import type { ClickHouseClient as TClickHouseDriver } from "@clickhouse/client";
 
 import { DependencyTimeoutError } from "@app/domains/lib/errors";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 

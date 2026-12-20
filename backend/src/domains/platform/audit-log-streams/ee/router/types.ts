@@ -1,5 +1,5 @@
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 
 import type { TAuditLogAiFilterService } from "../services/audit-log-ai-filter/service";
 import type { TAuditLogQueryService } from "../services/audit-log-query/service";

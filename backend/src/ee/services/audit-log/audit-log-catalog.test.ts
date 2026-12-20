@@ -6,7 +6,7 @@ import type {
   TCreateAppConnectionDTO,
   TUpdateAppConnectionDTO
 } from "@app/domains/platform/app-connections/ce/module";
-import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
+import type * as Catalog from "@app/domains/platform/audit-log-core/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
 import type { TLdapAllowedField } from "@app/domains/platform/machine-identities/ce/module";
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";

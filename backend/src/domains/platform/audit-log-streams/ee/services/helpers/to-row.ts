@@ -1,5 +1,5 @@
 import type { TAuditLogs } from "@app/db/schemas";
-import type { TAuditLogEntryRecord } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogEntryRecord } from "@app/domains/platform/audit-log-core/ce/module";
 import { logger } from "@app/lib/logger";
 import { sanitizeLogPayload, sanitizeLogText } from "@app/lib/validator/log-safe-text";
 

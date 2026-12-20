@@ -8,7 +8,7 @@ import {
   SortDirection
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
-import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogPolicy } from "@app/domains/platform/audit-log-core/ce/module";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
   microsoftTeamsChannelsResponseSchema,

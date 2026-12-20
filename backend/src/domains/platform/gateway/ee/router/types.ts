@@ -1,6 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import type { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 

@@ -4,7 +4,7 @@ import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TAiService } from "@app/domains/platform/ai/ce/module";
-import type { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import type { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { AuditLogsSchema } from "@app/db/schemas";
-import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { auditLogCountLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";

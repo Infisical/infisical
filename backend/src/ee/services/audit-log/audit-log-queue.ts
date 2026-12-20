@@ -2,7 +2,7 @@ import {
   AuditLogPolicy,
   type TAuditLogRecorderService,
   type TRecordResolvedAuditLogInput
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -21,7 +21,7 @@ export type TAuditLogQueueServiceFactory = {
   pushToLogOrThrow: (data: TCreateAuditLogDTO) => Promise<void>;
 };
 
-// The legacy writer over the audit log domain's recorder. Callers pass a DTO with an org or a project; this resolves
+// The legacy writer over Audit Log Core's recorder. Callers pass a DTO with an org or a project; this resolves
 // the org, the project and the settings (per request, then cached) and records it through the same policy the
 // domain uses. Storing the buffer is the audit log ingestion (domains/platform/audit-log-streams/ee).
 export const auditLogQueueServiceFactory = ({

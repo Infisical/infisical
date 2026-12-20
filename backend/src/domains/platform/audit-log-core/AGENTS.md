@@ -1,4 +1,4 @@
-# Audit Log domain
+# Audit Log Core domain
 
 Writing audit logs: what every domain records through. Storing, reading and streaming them is the Audit Log Streams
 domain (`platform/audit-log-streams/`), which drains the buffer through `auditLogDrainBuffer`.

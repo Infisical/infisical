@@ -5,7 +5,7 @@ import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import { AuditLogModule, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogCoreModule, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -22,7 +22,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
 
   const build = () => {
     const keyStore = new InMemoryKeyStore();
-    const auditLog = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
+    const auditLog = new AuditLogCoreModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
     const recorder = auditLog.auditLogRecorderService;
     const transactionRunner = new TransactionRunner<TAuditLogStores>(h.db, (trx, locks) => ({
       auditLogStore: new AuditLogStore(singleStoreConnection(trx)),
@@ -140,7 +140,7 @@ describe("AuditLogIngestionService.drain on Postgres", () => {
     // Setup
     const tn = await h.newTenant();
     const keyStore = new InMemoryKeyStore();
-    const auditLog = new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
+    const auditLog = new AuditLogCoreModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false });
     const recorder = auditLog.auditLogRecorderService;
     let transactions = 0;
     // The first transaction fails inside Postgres and rolls back, like a lost connection mid-batch.

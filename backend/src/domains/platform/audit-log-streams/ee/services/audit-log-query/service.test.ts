@@ -1,7 +1,7 @@
 import { ProjectType, type TAuditLogs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { ActorType } from "@app/lib/auth/actor-types";

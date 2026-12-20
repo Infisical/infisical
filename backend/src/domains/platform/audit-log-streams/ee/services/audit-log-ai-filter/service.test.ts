@@ -4,7 +4,7 @@ import { ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,

@@ -6,7 +6,7 @@ import {
   CONFIGURABLE_AUDIT_LOG_EVENT_CLASSES,
   isAlwaysRecordedEventClass,
   TConfigurableAuditLogEventClass
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 
 // Missing key = not set at this scope. Stored as is in the settings cache, which pods of the previous release read.
 export type TEventClassOverridesRecord = Partial<Record<AuditLogEventClass, boolean>>;

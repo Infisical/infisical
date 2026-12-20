@@ -1,5 +1,5 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AuditLogFilter } from "./audit-log-filter";

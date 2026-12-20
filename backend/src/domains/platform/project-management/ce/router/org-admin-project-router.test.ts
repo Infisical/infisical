@@ -1,5 +1,5 @@
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { FakeAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/testing/fake-audit-log-recorder-service";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
+import { FakeAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/testing/fake-audit-log-recorder-service";
 import { AuthMode } from "@app/lib/auth/actor-types";
 
 import { registerOrgAdminProjectRouter } from "./org-admin-project-router";

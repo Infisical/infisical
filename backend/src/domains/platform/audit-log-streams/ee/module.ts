@@ -9,7 +9,7 @@ import type { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import type { TAiService } from "@app/domains/platform/ai/ce/module";
 import type { TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
-import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";

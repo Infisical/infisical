@@ -3,7 +3,7 @@ import {
   EventType,
   SecretApprovalEvent,
   UserAgentType
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import type {
   AcmeAccountActor,
   AcmeProfileActor,
@@ -30,7 +30,7 @@ import type {
   UnknownUserActor,
   UserActor,
   WebhookTriggeredEvent
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 
 export type TCreateAuditLogDTO = {
   event: Event;

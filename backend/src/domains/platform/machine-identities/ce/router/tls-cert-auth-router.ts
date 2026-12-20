@@ -3,7 +3,7 @@ import { z } from "zod";
 import { IdentityAuthMethod, IdentityTlsCertAuthsSchema } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log-core/ce/module";
 import { ApiDocsTags, TLS_CERT_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";

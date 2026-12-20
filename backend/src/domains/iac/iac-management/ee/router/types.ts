@@ -1,5 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind } from "../models/iac-run";

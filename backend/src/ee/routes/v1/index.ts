@@ -149,7 +149,7 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
   await server.register(registerIdentityTemplateRouter, {
     prefix: "/identity-templates",
     authTemplateService: domains.machineIdentitiesEe.authTemplateService,
-    auditLogRecorderService: domains.auditLog.auditLogRecorderService
+    auditLogRecorderService: domains.auditLogCore.auditLogRecorderService
   });
 
   await server.register(

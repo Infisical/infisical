@@ -4,7 +4,7 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
-import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   OrgPermissionActions,

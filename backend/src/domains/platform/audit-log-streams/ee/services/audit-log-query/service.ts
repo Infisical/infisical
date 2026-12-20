@@ -4,7 +4,7 @@ import {
   EventType,
   getAuditLogEventClass,
   UserAgentType
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionAuditLogsActions,

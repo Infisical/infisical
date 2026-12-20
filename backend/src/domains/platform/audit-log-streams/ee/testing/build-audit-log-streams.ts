@@ -1,7 +1,7 @@
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
-import { buildAuditLog } from "@app/domains/platform/audit-log/ce/testing/build-audit-log";
+import { buildAuditLogCore } from "@app/domains/platform/audit-log-core/ce/testing/build-audit-log-core";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 
@@ -41,7 +41,7 @@ export const buildAuditLogStreamsStores = () => {
 // provider clients.
 export const buildAuditLogStreams = () => {
   const stores = buildAuditLogStreamsStores();
-  const auditLog = buildAuditLog();
+  const auditLog = buildAuditLogCore();
   const queue = new FakeQueue();
   const domainQueue = queue as unknown as TDomainQueue;
   const providerClients = Object.fromEntries(

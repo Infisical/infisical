@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { AuditLogModule, EventType } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogCoreModule, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
@@ -33,7 +33,7 @@ const setup = ({
     db: { replicaNode } as never,
     auditLogDb: {} as never,
     clickhouse: clickhouse && { driver: {} as never, tableName: "audit_logs", insertSettings: {}, ...clickhouse },
-    auditLogDrainBuffer: new AuditLogModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
+    auditLogDrainBuffer: new AuditLogCoreModule({ keyStore, useTimeOrderedIds: false, isGenerationDisabled: false })
       .auditLogDrainBuffer,
     keyStore,
     queueService: queue as unknown as TDomainQueue,

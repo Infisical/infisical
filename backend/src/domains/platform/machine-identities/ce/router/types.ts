@@ -1,7 +1,7 @@
 import type { IdentityAuthMethod } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 
 import type {

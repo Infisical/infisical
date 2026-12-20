@@ -19,7 +19,7 @@ import {
   managementEvent,
   platformActorRecord
 } from "../../testing/audit-events";
-import { buildAuditLog } from "../../testing/build-audit-log";
+import { buildAuditLogCore } from "../../testing/build-audit-log-core";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -33,7 +33,7 @@ class NoEventClassesAuditConfig extends FakeActorAuditConfig {
 }
 
 const setup = (audit: FakeActorAuditConfig = new FakeActorAuditConfig()) => {
-  const harness = buildAuditLog();
+  const harness = buildAuditLogCore();
   const org = actorOrg();
   const principal = userPrincipal();
   const actor: TActorContext = { ...actorContext({ principal, org }), audit };
@@ -163,7 +163,7 @@ describe("AuditLogRecorderService.record", () => {
     keyStore.streamAdd = async () => {
       throw new Error("redis down");
     };
-    const harness = buildAuditLog({ keyStore });
+    const harness = buildAuditLogCore({ keyStore });
     const org = actorOrg();
     const actor = actorContext({ principal: userPrincipal(), org });
 
@@ -247,7 +247,7 @@ describe("AuditLogRecorderService.record for an unscoped context", () => {
 describe("AuditLogRecorderService when audit log generation is disabled", () => {
   test("should record nothing through record, recordOrThrow or recordResolved", async () => {
     // Setup
-    const { auditLogRecorderService, appended, metrics } = buildAuditLog({ isGenerationDisabled: true });
+    const { auditLogRecorderService, appended, metrics } = buildAuditLogCore({ isGenerationDisabled: true });
     const actor: TActorContext = {
       ...actorContext({ principal: userPrincipal(), org: actorOrg() }),
       audit: new FakeActorAuditConfig()
@@ -276,7 +276,7 @@ describe("AuditLogRecorderService.recordOrThrow", () => {
     keyStore.streamAdd = async () => {
       throw new Error("redis down");
     };
-    const harness = buildAuditLog({ keyStore });
+    const harness = buildAuditLogCore({ keyStore });
     const actor = actorContext({ principal: userPrincipal(), org: actorOrg() });
 
     // Action

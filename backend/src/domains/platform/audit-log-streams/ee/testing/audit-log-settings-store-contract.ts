@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { EventClassOverrides } from "../models/event-class-overrides";
 import type { TAuditLogSettingsStore } from "../services/dependencies";

@@ -3,9 +3,9 @@ import { logger } from "@app/lib/logger";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-// What every Gateway router takes, over the Audit Log domain and the legacy telemetry and update check services.
+// What every Gateway router takes, over Audit Log Core and the legacy telemetry and update check services.
 export const buildGatewayRouterDeps = (server: FastifyZodProvider, domains: TDomains) => {
-  const { auditLogRecorderService } = domains.auditLog;
+  const { auditLogRecorderService } = domains.auditLogCore;
   // Read per call: routes register before the services exist when the OpenAPI spec is generated.
   const actorContextService = {
     system: (input: Parameters<typeof server.services.actorContextService.system>[0]) =>

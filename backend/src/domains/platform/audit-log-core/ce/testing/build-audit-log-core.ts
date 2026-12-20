@@ -16,7 +16,7 @@ class SequentialIdGenerator implements TAuditLogIdGenerator {
 }
 
 // The real recorder over a buffer on an in-memory key store. `appended()` reads back what was recorded, in order.
-export const buildAuditLog = ({
+export const buildAuditLogCore = ({
   keyStore = new InMemoryKeyStore(),
   isGenerationDisabled = false
 }: { keyStore?: InMemoryKeyStore; isGenerationDisabled?: boolean } = {}) => {

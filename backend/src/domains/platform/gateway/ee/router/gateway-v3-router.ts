@@ -3,7 +3,7 @@ import z from "zod";
 import { GatewaysV2Schema } from "@app/db/schemas";
 import { AuthenticationRefusedError, EntityNotFoundError } from "@app/domains/lib/errors";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { EventType, UserAgentType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, UserAgentType } from "@app/domains/platform/audit-log-core/ce/module";
 import {
   AuthMethodViewSchema,
   GcpAuthType,

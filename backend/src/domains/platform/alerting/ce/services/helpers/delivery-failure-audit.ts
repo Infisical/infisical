@@ -1,5 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { EventType, type TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { EventType, type TAuditLogRecorderService } from "@app/domains/platform/audit-log-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TAlertDeliveryFailure } from "../dependencies";

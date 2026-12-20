@@ -1,5 +1,5 @@
 import type { TAuditLogs } from "@app/db/schemas";
-import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log/ce/module";
+import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log-core/ce/module";
 import { logger } from "@app/lib/logger";
 
 import type { TAuditLogConsumer, TAuditLogIngestionMetrics, TAuditLogWriter } from "../dependencies";

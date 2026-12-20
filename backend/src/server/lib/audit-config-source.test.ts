@@ -5,7 +5,7 @@ import {
   AUDIT_LOG_EVENT_CLASS_DEFAULTS,
   AuditLogEventClass,
   getAuditLogEventClass
-} from "@app/domains/platform/audit-log/ce/module";
+} from "@app/domains/platform/audit-log-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 
 import { AuditConfigSource, type TProjectAuditConfigWithOrg } from "./audit-config-source";

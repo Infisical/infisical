@@ -2,7 +2,7 @@ import type { IdentityAuthMethod, TAuditLogs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import type { TStoreLocks } from "@app/domains/lib/transactions";
-import type { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log/ce/module";
+import type { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
 
 import type { TMetadataScope, TStreamEventPayload } from "../../ce/services/dependencies";
 import type { AuditLogFilter } from "../models/audit-log-filter";

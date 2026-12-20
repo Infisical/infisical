@@ -1,6 +1,6 @@
 import Fastify, { FastifyInstance } from "fastify";
 
-import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { fastifyErrHandler } from "@app/server/plugins/error-handler";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";

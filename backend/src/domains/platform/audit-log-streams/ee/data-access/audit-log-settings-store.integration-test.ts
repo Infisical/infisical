@@ -1,7 +1,7 @@
 import { TableName } from "@app/db/schemas";
 import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
+import { AuditLogEventClass } from "@app/domains/platform/audit-log-core/ce/module";
 
 import { describeAuditLogSettingsStoreContract } from "../testing/audit-log-settings-store-contract";
 import { AuditLogSettingsStore } from "./audit-log-settings-store";
