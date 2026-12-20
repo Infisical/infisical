@@ -13,6 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Field } from "@infisical/cipher/ui/field";
@@ -33,6 +34,7 @@ import {
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Meta, Text } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
+import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
 import {
@@ -53,6 +55,7 @@ import { v4Path } from "../../links";
 import { ServicesField, SkillsField } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentActivity, type TActivitySource } from "./agent-activity";
 import { AgentSetup } from "./agent-setup";
+import { AgentVaultDocs } from "./agent-vault-utils";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
 import { connectionsText, IdentityLink, useConnectionCounts } from "./cross-links";
 import { serviceMedia } from "./shared";
@@ -1462,20 +1465,24 @@ export const AppConnectionSheet = ({
 
 export type TConnectKind = "mcp" | "token";
 
-type TAgentLogo = { name: string; logo?: string };
+// `scale` enlarges a logo whose file leaves wide margins around the mark, so it matches its neighbours.
+type TAgentLogo = { name: string; logo?: string; scale?: number };
 
+// Each way in is named for what is being connected, with examples below it and a tag for the mechanism behind it.
 const CONNECT_OPTIONS: {
   kind: TConnectKind;
   icon: "globe" | "key";
   title: string;
+  mechanism: string;
   description: string;
   logos: TAgentLogo[];
 }[] = [
   {
     kind: "mcp",
     icon: "globe",
-    title: "MCP gateway",
-    description: "For MCP apps like Claude and ChatGPT.",
+    title: "An MCP app",
+    mechanism: "MCP gateway",
+    description: "Claude, ChatGPT and more.",
     logos: [
       { name: "Claude", logo: "Claude.svg" },
       { name: "ChatGPT", logo: "OpenAI.png" }
@@ -1484,21 +1491,50 @@ const CONNECT_OPTIONS: {
   {
     kind: "token",
     icon: "key",
-    title: "Access token",
-    description: "For agents in a terminal, container or sandbox.",
+    title: "An agent you run",
+    mechanism: "Access token",
+    description: "Claude Code, Codex or your own scripts.",
     logos: [
-      { name: "Terminal" },
-      { name: "Docker", logo: "Docker.png" },
-      { name: "Modal", logo: "Modal.svg" }
+      { name: "Claude Code", logo: "Claude.svg" },
+      { name: "Codex", logo: "OpenAI.png" },
+      { name: "OpenCode", logo: "OpenCode.svg", scale: 1.5 }
     ]
   }
 ];
+
+// Nothing in the dashboard connects an agent that code starts, so it is a one-line note that leads to the docs,
+// kept small so the two things a person can do here stay the menu.
+const FROM_CODE_NOTE = "Starting agents from your code?";
+const FROM_CODE_FEATURES =
+  "Use a machine identity with the API or SDKs, act on behalf of users, and bring your own credentials and skills on the fly.";
+// Who the note is for, in the same column as the options' logos.
+const FROM_CODE_LOGOS: TAgentLogo[] = [
+  { name: "Docker", logo: "Docker.png" },
+  { name: "Modal", logo: "Modal.svg" },
+  { name: "Kubernetes", logo: "Kubernetes.png" }
+];
+const openFromCodeDocs = () =>
+  window.open(AgentVaultDocs.planYourSetup, "_blank", "noopener,noreferrer");
 
 const AgentLogos = ({ logos }: { logos: TAgentLogo[] }) => (
   <Inline gap={4} align="center" wrap={false} aria-hidden>
     {logos.map((agent) =>
       agent.logo ? (
-        <ProviderIcon key={agent.name} icon={agent.logo} alt="" size="sm" title={agent.name} />
+        // The box clips the enlarged image, so it never widens the row. A row that overflows makes the menu show
+        // its "full label" tip on hover.
+        <span
+          key={agent.name}
+          style={{ display: "flex", width: 16, height: 16, flex: "none", overflow: "hidden" }}
+        >
+          <span
+            style={{
+              display: "flex",
+              transform: agent.scale ? `scale(${agent.scale})` : undefined
+            }}
+          >
+            <ProviderIcon icon={agent.logo} alt="" size="sm" title={agent.name} />
+          </span>
+        </span>
       ) : (
         <Icon key={agent.name} name="terminal" size={16} />
       )
@@ -1506,11 +1542,36 @@ const AgentLogos = ({ logos }: { logos: TAgentLogo[] }) => (
   </Inline>
 );
 
-// The logos sit at the title line's end so both options' logos line up in one column.
+// The logos sit at the title line's end so every option's logos line up in one column.
 const ConnectOptionTitle = ({ option }: { option: (typeof CONNECT_OPTIONS)[number] }) => (
   <Inline gap={16} align="center" justify="between" wrap={false} style={{ width: "100%" }}>
-    {option.title}
+    <Inline gap={8} align="center" wrap={false}>
+      {option.title}
+      <Badge tone="outline" size="sm">
+        {option.mechanism}
+      </Badge>
+    </Inline>
     <AgentLogos logos={option.logos} />
+  </Inline>
+);
+
+// The menu's one-line note: the question, the link and who it is for.
+const FromCodeLine = () => (
+  <Inline
+    gap={16}
+    align="center"
+    justify="between"
+    wrap={false}
+    style={{ width: "100%", whiteSpace: "nowrap" }}
+  >
+    <Inline gap={8} align="center" wrap={false}>
+      <Text muted>{FROM_CODE_NOTE}</Text>
+      <Inline gap={4} align="center" wrap={false}>
+        Read the docs
+        <Icon name="external" size={14} />
+      </Inline>
+    </Inline>
+    <AgentLogos logos={FROM_CODE_LOGOS} />
   </Inline>
 );
 
@@ -1527,7 +1588,8 @@ export const ConnectAgentMenu = ({
         Connect an agent
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    {/* Wide enough for a title, its mechanism and its logos on one line. */}
+    <DropdownMenuContent align="end" style={{ minWidth: 460 }}>
       {CONNECT_OPTIONS.map((option) => (
         <DropdownMenuItem
           key={option.kind}
@@ -1538,6 +1600,16 @@ export const ConnectAgentMenu = ({
           <ConnectOptionTitle option={option} />
         </DropdownMenuItem>
       ))}
+      <DropdownMenuSeparator />
+      {/* The note stays one line; what that path offers shows on hover, so it never grows to an option's size. */}
+      <TooltipProvider>
+        <Tooltip side="left" content={<div style={{ maxWidth: 280 }}>{FROM_CODE_FEATURES}</div>}>
+          <DropdownMenuItem onSelect={openFromCodeDocs}>
+            <Icon name="book" />
+            <FromCodeLine />
+          </DropdownMenuItem>
+        </Tooltip>
+      </TooltipProvider>
     </DropdownMenuContent>
   </DropdownMenu>
 );
@@ -1554,6 +1626,21 @@ export const ConnectAgentCards = ({ onChoose }: { onChoose: (kind: TConnectKind)
         onClick={() => onChoose(option.kind)}
       />
     ))}
+    {/* The page is empty, so there is room to give this path a card of its own; it leads to the docs. */}
+    <Tile
+      layout="row"
+      // An outline with no fill, so it reads as a pointer to the docs and not a third way to connect here.
+      style={{ background: "transparent", border: "1px dashed var(--cipher-line-soft)" }}
+      media={<Media icon="book" />}
+      title={
+        <Inline gap={16} align="center" justify="between" wrap={false} style={{ width: "100%" }}>
+          <Text muted>{FROM_CODE_NOTE}</Text>
+          <AgentLogos logos={FROM_CODE_LOGOS} />
+        </Inline>
+      }
+      description={FROM_CODE_FEATURES}
+      onClick={openFromCodeDocs}
+    />
   </Stack>
 );
 
