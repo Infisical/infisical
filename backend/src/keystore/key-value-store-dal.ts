@@ -20,7 +20,7 @@ export const keyValueStoreDALFactory = (db: TDbClient): TKeyValueStoreDALFactory
 
   const incrementBy: TKeyValueStoreDALFactory["incrementBy"] = async (key, { incr = 1, tx, expiresAt }) => {
     return (tx || db)(TableName.KeyValueStore)
-      .insert({ key, integerValue: 1, expiresAt })
+      .insert({ key, integerValue: incr, expiresAt })
       .onConflict("key")
       .merge({
         integerValue: db.raw(`"${TableName.KeyValueStore}"."integerValue" + ?`, [incr]),
