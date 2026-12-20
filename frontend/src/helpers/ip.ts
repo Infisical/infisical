@@ -31,13 +31,15 @@ export const isIPv6 = (ip: string): boolean => IPv6Reg.test(ip);
  * The prefix length must be 0-32 for IPv4 and 0-128 for IPv6.
  */
 export const isValidCidr = (cidr: string): boolean => {
-  const [ip, prefix] = cidr.split("/");
+  const [ip, prefix, ...rest] = cidr.split("/");
 
   const prefixNum = parseInt(prefix, 10);
 
   // ensure prefix exists and is a number within the appropriate range for each IP version
   if (
+    rest.length > 0 ||
     !prefix ||
+    !/^\d+$/.test(prefix) ||
     Number.isNaN(prefixNum) ||
     (isIPv4(ip) && (prefixNum < 0 || prefixNum > 32)) ||
     (isIPv6(ip) && (prefixNum < 0 || prefixNum > 128))
