@@ -59,13 +59,18 @@ const unescapeDoubleQuoted = (value: string) =>
 const escapeDoubleQuoted = (value: string) =>
   value.replace(/\\(?!\$)|"|\r/g, (match) => (match === "\r" ? "\\r" : `\\${match}`));
 
+// raw is the variable's text as it appears in the file. It is written back unchanged while the value stays the same,
+// because decoding and re-encoding a value cannot always reproduce what was written (\\${VAR} and \${VAR} decode alike).
+type TForgeEnvEntry = LaravelForgeSecret & { raw?: string };
+
 const parseEnv = (str: string) => {
   const lines = str.split("\n");
-  const parsed: { key: string; value: string }[] = [];
+  const parsed: TForgeEnvEntry[] = [];
 
   let i = 0;
   while (i < lines.length) {
-    const trimmed = lines[i].trim();
+    const line = lines[i];
+    const trimmed = line.trim();
 
     // Skip empty lines and comments
     if (trimmed === "" || trimmed.startsWith("#")) {
@@ -85,11 +90,13 @@ const parseEnv = (str: string) => {
 
       if (startsWithDoubleQuote || startsWithSingleQuote) {
         const quoteChar = startsWithDoubleQuote ? '"' : "'";
+        const firstLine = i;
 
         // The value may continue on the following lines until the closing quote is found. Each line is
         // scanned once on its own: a backslash at the end of a line escapes the joining newline, which
         // is never a quote, so no escape state carries over.
-        const valueLines = [valueRaw.slice(1)];
+        // Read from the untrimmed line: trimming would drop spaces inside the quotes at the end of the first line
+        const valueLines = [line.slice(line.indexOf(quoteChar, line.indexOf("=")) + 1)];
         let closingQuoteIndex = findClosingQuote(valueLines[0], quoteChar);
         i += 1;
 
@@ -104,11 +111,15 @@ const parseEnv = (str: string) => {
           const lastLine = valueLines.length - 1;
           valueLines[lastLine] = valueLines[lastLine].slice(0, closingQuoteIndex);
           const value = valueLines.join("\n");
-          parsed.push({ key, value: startsWithDoubleQuote ? unescapeDoubleQuoted(value) : value });
+          parsed.push({
+            key,
+            value: startsWithDoubleQuote ? unescapeDoubleQuoted(value) : value,
+            raw: lines.slice(firstLine, i).join("\n")
+          });
         }
       } else {
         // Unquoted value
-        parsed.push({ key, value: valueRaw });
+        parsed.push({ key, value: valueRaw, raw: line });
         i += 1;
       }
     } else {
@@ -119,7 +130,7 @@ const parseEnv = (str: string) => {
   return parsed;
 };
 
-const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentials): Promise<LaravelForgeSecret[]> => {
+const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentials): Promise<TForgeEnvEntry[]> => {
   const {
     connection,
     destinationConfig: { orgSlug, serverId, siteId }
@@ -134,14 +145,18 @@ const getLaravelForgeSecrets = async (secretSync: TLaravelForgeSyncWithCredentia
   return parsedSecrets;
 };
 
-const buildEnvString = (secrets: LaravelForgeSecret[]) => {
+const buildEnvString = (secrets: TForgeEnvEntry[]) => {
   if (secrets.length === 0) {
     return "# .env";
   }
 
   return secrets
     .map((secret) => {
-      const { value } = secret;
+      const { value, raw } = secret;
+
+      if (raw !== undefined) {
+        return raw;
+      }
 
       // Laravel only reads a value across lines when it is double quoted
       if (value.includes(`"`) && !value.includes(`'`) && !/[\r\n]/.test(value)) {
@@ -192,11 +207,13 @@ export const LaravelForgeSyncFns = {
     const secrets = await getLaravelForgeSecrets(secretSync);
 
     // Create a map of the existing secrets
-    const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret.value]));
+    const updatedSecretsMap = new Map(secrets.map((secret) => [secret.key, secret]));
 
     for (const [key, { value }] of Object.entries(secretMap)) {
-      // Add the new secrets to the map
-      updatedSecretsMap.set(key, value);
+      // Add the new secrets to the map, keeping the existing text of a variable whose value is unchanged
+      if (updatedSecretsMap.get(key)?.value !== value) {
+        updatedSecretsMap.set(key, { key, value });
+      }
     }
 
     if (!disableSecretDeletion) {
@@ -209,9 +226,7 @@ export const LaravelForgeSyncFns = {
       });
     }
 
-    const updatedSecrets = Array.from(updatedSecretsMap.entries()).map(([key, value]) => ({ key, value }));
-
-    const envString = buildEnvString(updatedSecrets);
+    const envString = buildEnvString(Array.from(updatedSecretsMap.values()));
 
     await updateLaravelForgeSecrets(secretSync, envString);
   },

@@ -77,24 +77,44 @@ describe("LaravelForgeSyncFns", () => {
     expect(secrets.PRICE.value).toBe("costs \\$5");
   });
 
-  it("keeps the meaning of escape sequences in existing variables when it syncs other secrets", async () => {
-    mockForgeEnv(
-      ['MESSAGE="hello\\nwide world"', 'LINE_END="a\\r"', 'PRICE="costs \\$5"', 'GREETING="say \\"hi\\"\\nbye"'].join(
-        "\n"
-      )
-    );
+  it("writes existing variables back exactly as they were when it syncs other secrets", async () => {
+    const existing = [
+      'MESSAGE="hello \\nwide world"',
+      'LINE_END="a\\r"',
+      'PRICE="costs \\$5"',
+      'GREETING="say \\"hi\\"\\nbye"',
+      'SPACED="hello \\nworld"',
+      // An escaped backslash before ${BASE} leaves the reference to be expanded by Laravel
+      `URL="prefix \\\\\${BASE}"`
+    ];
+    mockForgeEnv(existing.join("\n"));
 
     await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ API_KEY: "abc" }));
+    const firstWrite = writtenEnv();
+    expect(firstWrite).toBe([...existing, "API_KEY=abc"].join("\n"));
 
-    expect(writtenEnv()).toBe(
-      [
-        'MESSAGE="hello\nwide world"',
-        'LINE_END="a\\r"',
-        'PRICE="costs \\$5"',
-        'GREETING="say \\"hi\\"\nbye"',
-        "API_KEY=abc"
-      ].join("\n")
-    );
+    requestPut.mockClear();
+    mockForgeEnv(firstWrite);
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ API_KEY: "abc" }));
+    expect(writtenEnv()).toBe(firstWrite);
+  });
+
+  it("rewrites an existing variable only when its value changes", async () => {
+    mockForgeEnv([`URL="prefix \\\\\${BASE}"`, 'NAME="old name"'].join("\n"));
+    const { URL: url } = await LaravelForgeSyncFns.getSecrets(secretSync);
+
+    await LaravelForgeSyncFns.syncSecrets(secretSync, payloadOf({ URL: url.value, NAME: "new name" }));
+
+    expect(writtenEnv()).toBe([`URL="prefix \\\\\${BASE}"`, 'NAME="new name"'].join("\n"));
+  });
+
+  it("keeps the spaces at the end of the first line of a multiline value", async () => {
+    mockForgeEnv('MESSAGE="hello \nworld"\nNEXT=1');
+
+    const secrets = await LaravelForgeSyncFns.getSecrets(secretSync);
+
+    expect(secrets.MESSAGE.value).toBe("hello \nworld");
+    expect(secrets.NEXT.value).toBe("1");
   });
 
   it("reads a large multiline value without rescanning earlier lines", async () => {
