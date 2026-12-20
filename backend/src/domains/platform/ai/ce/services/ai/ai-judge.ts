@@ -3,13 +3,13 @@ import { z } from "zod";
 import {
   TAnthropicContentBlock,
   TAnthropicMessage,
-  TAnthropicMessageRequest,
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
 import { UntrustedData } from "../../models/untrusted-data";
+import { TAiModelCall, toolUseBlocks } from "./model-call";
 import type { TAiJudgeResult, TAiJudgeToolCall, TAiRequestContext, TAiTool } from "./service";
 
 export const AI_JUDGE_DECISION_TOOL = "submit_decision";
@@ -66,8 +66,6 @@ export const failedAiJudgeResult = (
   { model = "", toolCalls = [] }: { model?: string; toolCalls?: TAiJudgeToolCall[] } = {}
 ): TAiJudgeResult => ({ approve: false, reason: error, model, toolCalls, error });
 
-export type TAiJudgeSendMessage = (body: TAnthropicMessageRequest) => Promise<TAnthropicMessageResponse>;
-
 export const runAiJudge = async ({
   sendMessage,
   describeError,
@@ -77,9 +75,7 @@ export const runAiJudge = async ({
   tools,
   signal,
   limits = AI_JUDGE_LIMITS
-}: {
-  sendMessage: TAiJudgeSendMessage;
-  describeError: (error: unknown) => string;
+}: TAiModelCall & {
   model: string;
   instructions: string;
   request: TAiRequestContext;
@@ -120,9 +116,7 @@ export const runAiJudge = async ({
       return fail(describeError(error));
     }
 
-    const toolUses = (response.content ?? []).filter(
-      (block): block is Extract<TAnthropicContentBlock, { type: "tool_use" }> => block.type === "tool_use"
-    );
+    const toolUses = toolUseBlocks(response);
 
     const decisions = toolUses.filter((block) => block.name === AI_JUDGE_DECISION_TOOL);
     if (decisions.length > 1) return fail("The AI gave more than one decision");

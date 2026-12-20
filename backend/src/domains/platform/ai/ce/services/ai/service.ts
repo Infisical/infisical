@@ -14,6 +14,7 @@ import type { TOrgAiConfigRecord } from "../../models/org-ai-config";
 import { TAiModelClient } from "../dependencies";
 import { findOrgAiModel } from "../helpers/find-org-ai-model";
 import { failedAiJudgeResult, runAiJudge } from "./ai-judge";
+import { TAiModelCall } from "./model-call";
 import { runAiStructuredOutput } from "./structured-output";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
@@ -95,17 +96,6 @@ export type TAiService = {
   generateStructuredOutput<T extends z.AnyZodObject>(input: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>>;
 };
 
-// Runs the call with a signal that aborts after ms, and always clears the timer.
-const withAbortAfter = async <T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(ms, 0));
-  try {
-    return await run(controller.signal);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 export class AiService implements TAiService {
   constructor(
     private readonly organizationsService: TOrganizationsService,
@@ -134,23 +124,16 @@ export class AiService implements TAiService {
     }
 
     const timeoutMs = Math.min(AI_JUDGE_TIMEOUT_MS, deadline ? deadline - Date.now() : AI_JUDGE_TIMEOUT_MS);
-    return withAbortAfter(timeoutMs, (signal) =>
-      runAiJudge({
-        sendMessage: (body) =>
-          this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: AI_MESSAGE_TIMEOUT_MS }),
-        describeError: (error) => {
-          if (signal.aborted) return `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`;
-          return this.describeModelError(
-            error,
-            `AI judge model call failed [orgId=${orgId}] [connectionId=${connection.id}]`
-          );
-        },
-        model,
-        instructions,
-        request,
-        tools,
-        signal
-      })
+    return this.withModelCall(
+      {
+        connection,
+        timeoutMs,
+        messageTimeoutMs: AI_MESSAGE_TIMEOUT_MS,
+        timeoutMessage: `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`,
+        logMessage: `AI judge model call failed [orgId=${orgId}] [connectionId=${connection.id}]`,
+        toUserMessage: (message) => message
+      },
+      (call, signal) => runAiJudge({ ...call, model, instructions, request, tools, signal })
     );
   }
 
@@ -176,34 +159,60 @@ export class AiService implements TAiService {
       actor
     );
     const { model } = configured;
-    const { data, error } = await withAbortAfter(AI_STRUCTURED_OUTPUT_TIMEOUT_MS, (signal) =>
-      runAiStructuredOutput({
-        sendMessage: (body) =>
-          this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS }),
-        describeError: (err) => {
-          if (signal.aborted) {
-            return `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`;
-          }
-          const message = this.describeModelError(
-            err,
-            `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`
-          );
-          return `The AI model request failed: ${message}`;
-        },
-        model,
-        system,
-        prompt,
-        tool
-      })
+    const { data, error } = await this.withModelCall(
+      {
+        connection,
+        timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS,
+        messageTimeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS,
+        timeoutMessage: `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`,
+        logMessage: `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`,
+        toUserMessage: (message) => `The AI model request failed: ${message}`
+      },
+      (call) => runAiStructuredOutput({ ...call, model, system, prompt, tool })
     );
     if (error !== null) throw new RuleViolationError({ message: error });
     return data;
   }
 
-  // Logs a failed model call with what the client can tell about it, and returns the message a user sees.
-  private describeModelError(error: unknown, logMessage: string): string {
-    const { message, code, status } = this.aiModelClient.describeError(error);
-    logger.warn({ message, code, status }, logMessage);
-    return message;
+  // Runs the calls with a signal that aborts after timeoutMs. A failed call is logged with what the client can tell
+  // about it; the user sees timeoutMessage once the signal aborted, and the client's message otherwise.
+  private async withModelCall<T>(
+    {
+      connection,
+      timeoutMs,
+      messageTimeoutMs,
+      timeoutMessage,
+      logMessage,
+      toUserMessage
+    }: {
+      connection: TAnthropicConnection;
+      timeoutMs: number;
+      messageTimeoutMs: number;
+      timeoutMessage: string;
+      logMessage: string;
+      toUserMessage: (message: string) => string;
+    },
+    run: (call: TAiModelCall, signal: AbortSignal) => Promise<T>
+  ): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 0));
+    const { signal } = controller;
+    try {
+      return await run(
+        {
+          sendMessage: (body) =>
+            this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: messageTimeoutMs }),
+          describeError: (error) => {
+            if (signal.aborted) return timeoutMessage;
+            const { message, code, status } = this.aiModelClient.describeError(error);
+            logger.warn({ message, code, status }, logMessage);
+            return toUserMessage(message);
+          }
+        },
+        signal
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

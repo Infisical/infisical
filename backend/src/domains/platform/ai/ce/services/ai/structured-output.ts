@@ -1,13 +1,9 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-import {
-  TAnthropicContentBlock,
-  TAnthropicMessage,
-  TAnthropicMessageRequest,
-  TAnthropicMessageResponse
-} from "@app/domains/platform/app-connections/ce/module";
+import { TAnthropicMessage, TAnthropicMessageResponse } from "@app/domains/platform/app-connections/ce/module";
 
+import { TAiModelCall, toolUseBlocks } from "./model-call";
 import type { TAiStructuredOutputTool } from "./service";
 
 export const AI_STRUCTURED_OUTPUT_LIMITS = {
@@ -37,9 +33,7 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
   prompt,
   tool,
   limits = AI_STRUCTURED_OUTPUT_LIMITS
-}: {
-  sendMessage: (body: TAnthropicMessageRequest) => Promise<TAnthropicMessageResponse>;
-  describeError: (error: unknown) => string;
+}: TAiModelCall & {
   model: string;
   system: string;
   prompt: string;
@@ -74,9 +68,7 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
       return { data: null, error: "The AI model's answer was cut off. Ask a shorter question and try again." };
     }
 
-    const uses = (response.content ?? []).filter(
-      (block): block is Extract<TAnthropicContentBlock, { type: "tool_use" }> => block.type === "tool_use"
-    );
+    const uses = toolUseBlocks(response);
     const results = uses.map((use) => ({
       use,
       parsed: use.name === tool.name ? tool.schema.safeParse(use.input) : null
