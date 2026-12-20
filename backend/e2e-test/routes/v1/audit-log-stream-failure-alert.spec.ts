@@ -2,7 +2,7 @@ import { OrgMembershipRole } from "@app/db/schemas";
 import {
   AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
   AUDIT_LOG_STREAM_RESOURCE_TYPE
-} from "@app/domains/platform/audit-log-streams/ee/services/helpers/stream-delivery-events";
+} from "@app/domains/platform/audit-log-storage/ee/services/helpers/stream-delivery-events";
 
 import { streamDeliveryLimits } from "e2e-test/fakes/stream-delivery-limits";
 import { createFakeWebhookServer, TFakeWebhookServer } from "e2e-test/fakes/webhook-destination";
@@ -18,7 +18,7 @@ const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).tes
 
 // The one end-to-end check that a stream which cannot deliver ends in a notification. It goes
 // through the public API from stream creation to the alert email; the edge cases (rollback,
-// repeat failures, recovery) are covered in Audit Log Streams' stream-delivery/service.integration-test.ts.
+// repeat failures, recovery) are covered in Audit Log Storage's stream-delivery/service.integration-test.ts.
 //
 // The debounce and retry limit are shortened by a fake (see fakes/stream-delivery-limits.ts)
 // so the first failed delivery exhausts the row, instead of waiting out five backed-off attempts.

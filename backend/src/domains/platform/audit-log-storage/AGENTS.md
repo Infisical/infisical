@@ -1,4 +1,4 @@
-# Audit Log Streams domain
+# Audit Log Storage domain
 
 Everything organization-facing about audit logs after they are recorded: ingestion from Audit Log Core's buffer into
 Postgres or ClickHouse, reads (the audit log pages, insights, audit reports, the MCP server), the event-class settings,

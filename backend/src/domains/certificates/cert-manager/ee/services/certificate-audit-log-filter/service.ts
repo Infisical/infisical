@@ -1,5 +1,5 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import type { TAuditLogFilterResolver, TMetadataScope } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditLogFilterResolver, TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
 import { CertificateLogFilter } from "../../models/certificate-log-filter";
 import { CertificateLookup } from "../../models/certificate-lookup";

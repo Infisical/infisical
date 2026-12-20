@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import type { TStreamEventPayload } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TStreamEventPayload } from "@app/domains/platform/audit-log-storage/ce/module";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 
 import { PamSessionActivityEvent, TPamSessionActivitySession } from "../../models/pam-session-activity-event";

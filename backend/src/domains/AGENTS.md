@@ -15,7 +15,7 @@ src/domains/
 ├── platform/                   # domains other products depend on
 │   ├── events/
 │   ├── audit-log-core/
-│   ├── audit-log-streams/      # ee/ only, contracts in ce/
+│   ├── audit-log-storage/      # ee/ only, contracts in ce/
 │   ├── license/
 │   ├── billing/                # ee/ only
 │   ├── blocklist/              # ee/ only
@@ -49,7 +49,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
-[events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-streams](platform/audit-log-streams/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
+[events](platform/events/AGENTS.md), [audit-log-core](platform/audit-log-core/AGENTS.md), [audit-log-storage](platform/audit-log-storage/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
 [app-connections](platform/app-connections/AGENTS.md), [ai](platform/ai/AGENTS.md), [workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
 [machine-identities](platform/machine-identities/AGENTS.md).

@@ -201,7 +201,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await orgRouter.register(registerOrgRouter);
       await orgRouter.register(registerOrgAuditLogRouter, auditLogRouterDeps);
       await orgRouter.register(registerAuditLogAiFilterRouter, {
-        auditLogAiFilterService: domains.auditLogStreamsEe.auditLogAiFilterService
+        auditLogAiFilterService: domains.auditLogStorageEe.auditLogAiFilterService
       });
       await orgRouter.register(registerMcpConnectionRouter, {
         mcpAccessService: domains.oauthServer.mcpAccessService,

@@ -109,7 +109,7 @@ const IngestionQueue = {
   everyMs: 5000
 };
 
-export type TAuditLogStreamsEeConfig = {
+export type TAuditLogStorageEeConfig = {
   // AUDIT_LOG_STREAMS_ENABLED: whether stored audit logs are fanned out to log streams.
   isAuditLogStreamsEnabled: boolean;
   // AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP.
@@ -124,7 +124,7 @@ export type TAuditLogStreamsEeConfig = {
   isDailyResourceCleanUpDevelopmentMode: boolean;
 };
 
-export type TAuditLogStreamsEeDeps = {
+export type TAuditLogStorageEeDeps = {
   db: TDbClient;
   // The audit log database when one is configured, else the main one.
   auditLogDb: TDbClient;
@@ -160,12 +160,12 @@ export type TAuditLogStreamsEeDeps = {
   orgIdentitySearch: TOrgIdentitySearch;
   projectIdentitySearch: TProjectIdentitySearch;
   projectEnvironments: TProjectEnvironments;
-  config: TAuditLogStreamsEeConfig;
+  config: TAuditLogStorageEeConfig;
 };
 
 // Organization-facing audit logs: ingestion into Postgres or ClickHouse, reads, settings, storage upkeep and log
 // streams. Audit logs live on their own database; nothing here runs one transaction across both.
-export class AuditLogStreamsEeModule {
+export class AuditLogStorageEeModule {
   readonly auditLogIngestionService: TAuditLogIngestionService;
 
   readonly auditLogQueryService: TAuditLogQueryService;
@@ -189,7 +189,7 @@ export class AuditLogStreamsEeModule {
 
   private isStarted = false;
 
-  constructor(private readonly deps: TAuditLogStreamsEeDeps) {
+  constructor(private readonly deps: TAuditLogStorageEeDeps) {
     const { config } = deps;
     const metrics = new OtelMetricsClient();
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import type { TMetadataScope } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
 import { InMemoryCertificateRequestStore } from "../../testing/in-memory-certificate-request-store";
 import { InMemoryCertificateStore, TInMemoryCertificate } from "../../testing/in-memory-certificate-store";

@@ -374,7 +374,7 @@ builds tools from connections it already authorized and passes them to `aiServic
 results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
 `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
 approval. For one structured answer (like the audit log search in
-`domains/platform/audit-log-streams/ee/services/audit-log-ai-filter/service.ts`), call
+`domains/platform/audit-log-storage/ee/services/audit-log-ai-filter/service.ts`), call
 `aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
 prompt static, since it's cached.
 

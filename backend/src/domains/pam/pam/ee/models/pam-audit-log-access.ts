@@ -1,4 +1,4 @@
-import type { TMetadataScope } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
 export type TPamAuditLogAccessRecord = {
   accountIds: string[];

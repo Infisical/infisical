@@ -1,4 +1,4 @@
-import * as RealLimits from "../../src/domains/platform/audit-log-streams/ee/models/stream-delivery-limits";
+import * as RealLimits from "../../src/domains/platform/audit-log-storage/ee/models/stream-delivery-limits";
 
 // Replaces stream delivery's debounce and retry limit so a spec can watch a stream fail without waiting
 // out the real timings (a 5s debounce, then five attempts spread over backoff). Wired up by

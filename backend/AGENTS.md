@@ -691,7 +691,7 @@ Adding a new alertable resource type:
 1. Implement `TResourceAlertProvider` (from `@app/domains/platform/alerting/ce/module`; the contract is in the domain's `ce/services/dependencies.ts` and what each optional hook does is under "Provider hooks" in its `AGENTS.md`) next to the code that owns the resource, with its DAL alongside it, importing only the module's exports. You supply a dot-namespaced `resourceType`, an `events` list (each event carries its own `conditionSchema` and `triggerType`), `buildViewUrl` / `buildPayload` / `targetId`, one discovery method per trigger type you declare (below), and the authorization hooks `assertPermission` and `assertResourceInScope`. Every other hook is opt-in. A provider with resource-bound alerts implements `getResourceNames`, because every alert's audit events carry `resourceName`; resolve IDs inside a condition to names in `getFilters` rather than adding ID filters to another domain's list endpoint; and gate paid channel types in `assertChannelTypesAllowed`, which sees only new, retyped or re-enabled channels so a downgraded org can still edit the alert.
 2. Register it with `alerting.registerProvider(...)` (`const { alerting } = domains`) in `src/server/routes/index.ts` (a domain's provider in `src/domains/domains.ts`), before `alerting.start()`, which seals the registry: a later registration throws.
 
-CRUD routes, channels, recipients, encryption, dedup, history, retention, test sends and dispatch metrics come with it. `domains/platform/machine-identities/ce/services/alert-provider/provider.ts` declares both trigger types (`identity.authentication.expiry` scheduled, `identity.authentication.auth-method-changed` event-triggered). `domains/platform/audit-log-streams/ee/services/alert-provider/provider.ts` is the smallest event-only example: stream delivery emits `audit-log.stream.delivery-failed` only on the healthy to failing edge, after the transaction that drops the rows commits, with the failing flag and the event committing together in a transaction of their own, and its alerts are org-wide only, because resource-less alerts only hear events with no `resourceId`.
+CRUD routes, channels, recipients, encryption, dedup, history, retention, test sends and dispatch metrics come with it. `domains/platform/machine-identities/ce/services/alert-provider/provider.ts` declares both trigger types (`identity.authentication.expiry` scheduled, `identity.authentication.auth-method-changed` event-triggered). `domains/platform/audit-log-storage/ee/services/alert-provider/provider.ts` is the smallest event-only example: stream delivery emits `audit-log.stream.delivery-failed` only on the healthy to failing edge, after the transaction that drops the rows commits, with the failing flag and the event committing together in a transaction of their own, and its alerts are org-wide only, because resource-less alerts only hear events with no `resourceId`.
 
 **Alerting owns no CASL subject.** Each provider reuses its own resource's permissions inside `assertPermission`, so authorization stays with the domain that owns the resource.
 
@@ -1289,8 +1289,8 @@ those keys, so an event that uses any other key drops out of the certificate's h
 ### Audit Log Storage
 
 Audit logs live in **one** store at a time. When a ClickHouse client is configured and
-`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), Audit Log Streams' ingestion
-(`domains/platform/audit-log-streams/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **read audit logs only through Audit Log Streams**, which picks the
+`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), Audit Log Storage's ingestion
+(`domains/platform/audit-log-storage/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **read audit logs only through Audit Log Storage**, which picks the
 store once: `auditLogQueryService` for the audit log pages and the MCP server, `auditLogAnalyticsService` for insights
 and audit reports. Never query `audit_logs` or ClickHouse yourself. A reader that only queries Postgres goes silently
 empty on ClickHouse instances, with no error anywhere; that is how the project insights cards broke. Org-wide counts
@@ -1345,7 +1345,7 @@ look identical. Two layers handle them, both built on `src/lib/validator/log-saf
   ```
 
 - **The sink strips them.** `toAuditLogRow`
-  (`src/domains/platform/audit-log-streams/ee/services/helpers/to-row.ts`) runs actor and event metadata
+  (`src/domains/platform/audit-log-storage/ee/services/helpers/to-row.ts`) runs actor and event metadata
   through `sanitizeLogPayload` and `ipAddress`, `userAgent`, `projectId` and `projectName` through
   `sanitizeLogText`. They strip control, ANSI, bidi and zero-width characters, turn CR and
   U+2028/U+2029 into LF, drop lone surrogates (Postgres jsonb rejects them, failing the whole batch),
@@ -1381,8 +1381,8 @@ The classes in `CONFIGURABLE_AUDIT_LOG_EVENT_CLASSES` (authentication and author
 management and data access are always recorded. Scopes do not inherit: an org (root or sub-org) has its own
 rows for org-level events, each project has its own rows for its events, and a scope without a row uses
 the default in `AUDIT_LOG_EVENT_CLASS_DEFAULTS` (authorization off). The rows live in
-`audit_log_settings` (one per scope and class, `projectId` null for the org scope) behind Audit Log Streams'
-`auditLogSettingsService` (`domains/platform/audit-log-streams/ee/services/audit-log-settings/`).
+`audit_log_settings` (one per scope and class, `projectId` null for the org scope) behind Audit Log Storage's
+`auditLogSettingsService` (`domains/platform/audit-log-storage/ee/services/audit-log-settings/`).
 `getEffectiveSettings(orgId, projectId?)` caches per scope, not per
 org: one key for the org's rows plus `shouldUseNewPrivilegeSystem`, one key per org and project
 (`{}` when it has no rows), read together in one `MGET` for 10 minutes. Never build a value that

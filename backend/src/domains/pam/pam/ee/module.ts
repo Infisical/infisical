@@ -3,7 +3,7 @@ import { poolStoreConnection } from "@app/domains/lib/data-access";
 import type {
   TAuditStreamActivityPolicy,
   TProjectAuditLogView
-} from "@app/domains/platform/audit-log-streams/ce/module";
+} from "@app/domains/platform/audit-log-storage/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { TPamPermissionService } from "../ce/services/pam-permission/service";
@@ -20,7 +20,7 @@ export type TPamEeDeps = {
   pamPermissionService: TPamPermissionService;
 };
 
-// What PAM hands Audit Log Streams: how its projects' audit logs are scoped, and who may stream session activity.
+// What PAM hands Audit Log Storage: how its projects' audit logs are scoped, and who may stream session activity.
 export class PamEeModule {
   readonly pamAuditLogViewService: TProjectAuditLogView;
 

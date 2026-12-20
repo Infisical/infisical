@@ -1,6 +1,6 @@
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TMetadataScope, TProjectAuditLogView } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TMetadataScope, TProjectAuditLogView } from "@app/domains/platform/audit-log-storage/ce/module";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
 import { PamResourcePermissionActions } from "../../../ce/models/permissions/pam-roles";

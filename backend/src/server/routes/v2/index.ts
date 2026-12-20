@@ -94,7 +94,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
       await orgRouter.register(registerOrganizationV2Router, {
         organizationsService,
         auditLogSettingsCache: {
-          invalidate: (orgId) => domains.auditLogStreamsEe.auditLogSettingsService.invalidateOrgSettings(orgId)
+          invalidate: (orgId) => domains.auditLogStorageEe.auditLogSettingsService.invalidateOrgSettings(orgId)
         }
       });
       await orgRouter.register(registerOrgIdentityMembershipsRouter, {

@@ -61,7 +61,7 @@ export type TAuditLogCoreDeps = {
 };
 
 // The recorder every domain records audit logs through. Built right after Events, before anything that records.
-// Ingestion (draining the buffer into storage) is in the Audit Log Streams domain.
+// Ingestion (draining the buffer into storage) is in the Audit Log Storage domain.
 export class AuditLogCoreModule {
   readonly auditLogRecorderService: TAuditLogRecorderService;
 

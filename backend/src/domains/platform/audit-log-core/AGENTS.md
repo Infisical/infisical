@@ -1,7 +1,7 @@
 # Audit Log Core domain
 
-Writing audit logs: what every domain records through. Storing, reading and streaming them is the Audit Log Streams
-domain (`platform/audit-log-streams/`), which drains the buffer through `auditLogDrainBuffer`.
+Writing audit logs: what every domain records through. Storing, reading and streaming them is the Audit Log Storage
+domain (`platform/audit-log-storage/`), which drains the buffer through `auditLogDrainBuffer`.
 
 Two pieces, split by who calls them, like Events:
 
@@ -12,7 +12,7 @@ Two pieces, split by who calls them, like Events:
   - `recordResolved` is for the legacy adapter only (`ee/services/audit-log/audit-log-queue.ts`), which resolves
     the org, project and settings itself.
 - `auditLogDrainBuffer: TAuditLogDrainBuffer` is the buffer's drain side (collect, trim, the drain lock), for Audit
-  Log Streams' ingestion only.
+  Log Storage's ingestion only.
 
 ## Recording
 
@@ -41,12 +41,12 @@ Two pieces, split by who calls them, like Events:
 - **The audit configuration comes from legacy code at the top level.** `AuditConfigSource` reads the plan, the
   project (from the request context when the request resolved access to it, `findAccessedProjectAuditConfig`, else
   a primary read; never cached, so a retention change applies to the next log) and the event-class switches from
-  Audit Log Streams' `TAuditRecordingSettingsService`. No domain takes them; only that file changes when the plan and
+  Audit Log Storage's `TAuditRecordingSettingsService`. No domain takes them; only that file changes when the plan and
   retention move to their owners.
 - **Shapes that aren't one-field-per-property models:** `AuditLogActor` wraps its record, a union with a different
   metadata shape per actor type. `models/event-type.ts`, `event-class.ts` and `catalog/` are the event vocabulary
   (enums, the class tables, payload types), like `models/permissions/` elsewhere. `AuditLogBuffer` is neither a store
-  nor a cache: a Redis stream Audit Log Streams' ingestion drains.
+  nor a cache: a Redis stream Audit Log Storage's ingestion drains.
 - **`AuditLogPolicy.MAX_PROJECT_RETENTION_DAYS` came from EE code.** It sits on the CE policy next to `isWithinPlan`,
   the plan retention check every project route uses, because those routes bound `auditLogsRetentionDays` with it and
   CE never imports EE.

@@ -23,7 +23,7 @@ export type TAuditLogQueueServiceFactory = {
 
 // The legacy writer over Audit Log Core's recorder. Callers pass a DTO with an org or a project; this resolves
 // the org, the project and the settings (per request, then cached) and records it through the same policy the
-// domain uses. Storing the buffer is the audit log ingestion (domains/platform/audit-log-streams/ee).
+// domain uses. Storing the buffer is the audit log ingestion (domains/platform/audit-log-storage/ee).
 export const auditLogQueueServiceFactory = ({
   auditLogRecorderService,
   auditConfigSource

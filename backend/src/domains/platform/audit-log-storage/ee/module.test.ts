@@ -9,7 +9,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
 
 import { AuditLogStream, LogProvider } from "./models/audit-log-stream";
-import { AuditLogStreamsEeModule, type TAuditLogStreamsEeConfig } from "./module";
+import { AuditLogStorageEeModule, type TAuditLogStorageEeConfig } from "./module";
 import { buildAuditLogStreams } from "./testing/build-audit-log-streams";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -20,7 +20,7 @@ const STREAM_KEY = "audit-log-stream";
 const setup = ({
   config = {},
   clickhouse = null
-}: { config?: Partial<TAuditLogStreamsEeConfig>; clickhouse?: { storesAuditLogs: boolean } | null } = {}) => {
+}: { config?: Partial<TAuditLogStorageEeConfig>; clickhouse?: { storesAuditLogs: boolean } | null } = {}) => {
   const queue = new FakeQueue();
   const keyStore = new InMemoryKeyStore();
   const crons: Parameters<TDomainCron["register"]>[0][] = [];
@@ -29,7 +29,7 @@ const setup = ({
   const replicaNode = vi.fn(() => {
     throw new Error("main database unavailable");
   });
-  const module = new AuditLogStreamsEeModule({
+  const module = new AuditLogStorageEeModule({
     db: { replicaNode } as never,
     auditLogDb: {} as never,
     clickhouse: clickhouse && { driver: {} as never, tableName: "audit_logs", insertSettings: {}, ...clickhouse },
@@ -86,7 +86,7 @@ const setup = ({
   return { module, queue, crons, cron, replicaNode, bufferEntry, buffered };
 };
 
-describe("AuditLogStreamsEeModule.start", () => {
+describe("AuditLogStorageEeModule.start", () => {
   test("should arm the scheduler every 5000 ms and start the worker in the general worker run mode", async () => {
     // Setup
     const { module, queue } = setup({ config: { isGeneralWorkerRunModeEnabled: true } });
@@ -210,7 +210,7 @@ describe("AuditLogStreamsEeModule.start", () => {
   });
 });
 
-describe("AuditLogStreamsEeModule log streams gate", () => {
+describe("AuditLogStorageEeModule log streams gate", () => {
   test("should hand stored batches to log streams when AUDIT_LOG_STREAMS_ENABLED is on", async () => {
     // Setup
     const { module, queue, replicaNode, bufferEntry, buffered } = setup({ config: { isAuditLogStreamsEnabled: true } });

@@ -1,7 +1,7 @@
 # PAM domain
 
 Holds the `pam_identities` usage counter, the PAM roles and permission, and (in `ee/`) what PAM hands Audit Log
-Streams, for now. More moves in later.
+Storage, for now. More moves in later.
 
 - Counts through Projects (`projectsService.countProjectIdentities`), which owns the
   membership queries.

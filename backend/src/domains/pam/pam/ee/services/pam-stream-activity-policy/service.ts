@@ -5,7 +5,7 @@ import type {
   TAuditStreamActivityPolicy,
   TSessionActivityOption,
   TStreamEventPayload
-} from "@app/domains/platform/audit-log-streams/ce/module";
+} from "@app/domains/platform/audit-log-storage/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { PamSessionActivityEvent, TPamSessionActivityEventRecord } from "../../models/pam-session-activity-event";

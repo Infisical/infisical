@@ -25,7 +25,7 @@ import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogCoreModule } from "./platform/audit-log-core/ce/module";
-import { AuditLogStreamsEeModule } from "./platform/audit-log-streams/ee/module";
+import { AuditLogStorageEeModule } from "./platform/audit-log-storage/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
@@ -279,7 +279,7 @@ export {
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
-// Audit Log Streams is EE only; the daily notification cron runs its volume alert, the MCP server reads logs, the
+// Audit Log Storage is EE only; the daily notification cron runs its volume alert, the MCP server reads logs, the
 // queue types its flush job, Insights and audit reports count logs, recording reads the event-class settings and PAM
 // session activity goes straight to streams.
 export type {
@@ -291,8 +291,8 @@ export type {
   TStreamActivityTarget,
   TStreamEventService,
   TStreamFlushJob
-} from "./platform/audit-log-streams/ee/module";
-// Audit Log Streams' routers, for the same reason as Organizations'.
+} from "./platform/audit-log-storage/ee/module";
+// Audit Log Storage's routers, for the same reason as Organizations'.
 export {
   AUDIT_LOG_SECRET_EVENT_TYPES,
   AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
@@ -301,12 +301,12 @@ export {
   registerDeprecatedProjectAuditLogRouter,
   registerOrgAuditLogRouter,
   registerProjectAuditLogSettingsRouter
-} from "./platform/audit-log-streams/ee/module";
+} from "./platform/audit-log-storage/ee/module";
 export type {
   TAuditLogAiFilterRouterDeps,
   TAuditLogRouterDeps,
   TAuditLogStreamRouterDeps
-} from "./platform/audit-log-streams/ee/module";
+} from "./platform/audit-log-storage/ee/module";
 
 // PAM's session activity event, for the export job that builds it from recording chunks.
 export {
@@ -863,7 +863,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
-  const auditLogStreamsEe = new AuditLogStreamsEeModule({
+  const auditLogStorageEe = new AuditLogStorageEeModule({
     db: deps.db,
     auditLogDb: deps.auditLogDb ?? deps.db,
     clickhouse: deps.clickhouse
@@ -909,14 +909,14 @@ export const createDomains = async (deps: TDomainDeps) => {
       isDailyResourceCleanUpDevelopmentMode: Boolean(deps.envConfig.isDailyResourceCleanUpDevelopmentMode)
     }
   });
-  alerting.registerProvider(auditLogStreamsEe.alertProvider);
+  alerting.registerProvider(auditLogStorageEe.alertProvider);
 
   return {
     accessControl,
     appConnections,
     ai,
     auditLogCore,
-    auditLogStreamsEe,
+    auditLogStorageEe,
     accessControlEe,
     events,
     inAppNotifications,

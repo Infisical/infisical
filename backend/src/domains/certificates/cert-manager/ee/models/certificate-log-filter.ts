@@ -1,5 +1,5 @@
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
-import type { TMetadataMatcher, TMetadataScope } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TMetadataMatcher, TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
 import type { CertificateLookup } from "./certificate-lookup";
 import { CertificateSerialSpellings } from "./certificate-serial-spellings";

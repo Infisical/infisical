@@ -68,7 +68,7 @@ docs/integrations/app-connections/qovery.mdx:generic-api-key:96
 backend/src/services/pki-sync/gcp-certificate-manager/gcp-certificate-manager-pki-sync-reconcile.test.ts:private-key:38
 backend/src/services/certificate-v3/certificate-renewal-fns.test.ts:private-key:167
 backend/e2e-test/routes/v1/oauth-token-exchange.spec.ts:generic-api-key:216
-backend/src/domains/platform/audit-log-streams/ee/models/providers/splunk-credentials.test.ts:generic-api-key:9
+backend/src/domains/platform/audit-log-storage/ee/models/providers/splunk-credentials.test.ts:generic-api-key:9
 frontend/src/hooks/api/agentVault/sessionLogDecrypt.test.ts:generic-api-key:161
 docs/documentation/platform/secret-scanning/scan-locally.mdx:generic-api-key:65
 backend/src/ee/services/pki-discovery/pki-discovery-host-scan-fns.test.ts:generic-api-key:23

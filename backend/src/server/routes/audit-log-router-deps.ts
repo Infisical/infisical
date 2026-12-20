@@ -1,13 +1,13 @@
 import type { TAuditLogRouterDeps, TAuditLogStreamRouterDeps, TDomains } from "@app/domains/domains";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
-// What every Audit Log Streams router takes, over Audit Log Core and the legacy telemetry service.
+// What every Audit Log Storage router takes, over Audit Log Core and the legacy telemetry service.
 export const buildAuditLogRouterDeps = (
   server: FastifyZodProvider,
   domains: TDomains
 ): TAuditLogRouterDeps & TAuditLogStreamRouterDeps => {
   const { auditLogQueryService, auditLogSettingsService, auditLogStorageService, auditLogStreamsService } =
-    domains.auditLogStreamsEe;
+    domains.auditLogStorageEe;
   return {
     auditLogQueryService,
     auditLogSettingsService,

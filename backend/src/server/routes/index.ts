@@ -642,7 +642,7 @@ export const registerRoutes = async (
   const pamSessionDAL = pamSessionDALFactory(db);
   const pamAccountDAL = pamAccountDALFactory(db);
 
-  const { auditLogSettingsService } = domains.auditLogStreamsEe;
+  const { auditLogSettingsService } = domains.auditLogStorageEe;
 
   // Every actor context carries its org's audit configuration; see server/lib/actor-context-builder.ts.
   const auditConfigSource = new AuditConfigSource(
@@ -2908,7 +2908,7 @@ export const registerRoutes = async (
     orgPermissionService,
     secretsPermissionService,
     licenseService,
-    auditLogAnalyticsService: domains.auditLogStreamsEe.auditLogAnalyticsService,
+    auditLogAnalyticsService: domains.auditLogStorageEe.auditLogAnalyticsService,
     secretRotationV2DAL,
     reminderDAL,
     folderDAL,
@@ -2950,7 +2950,7 @@ export const registerRoutes = async (
     folderDAL,
     secretRotationV2DAL,
     reminderDAL,
-    auditLogAnalyticsService: domains.auditLogStreamsEe.auditLogAnalyticsService,
+    auditLogAnalyticsService: domains.auditLogStorageEe.auditLogAnalyticsService,
     secretValidationRuleDAL,
     kmsDataKeyService,
     insightsDAL,
@@ -3347,7 +3347,7 @@ export const registerRoutes = async (
   // DAILY
   const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
     scimService: domains.userFederationEe.scimService,
-    auditLogStorageService: domains.auditLogStreamsEe.auditLogStorageService,
+    auditLogStorageService: domains.auditLogStorageEe.auditLogStorageService,
     cronJob,
     secretVersionDAL,
     secretFolderVersionDAL: folderVersionDAL,
@@ -3732,7 +3732,7 @@ export const registerRoutes = async (
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
     queueService,
-    streamEventService: domains.auditLogStreamsEe.streamEventService,
+    streamEventService: domains.auditLogStorageEe.streamEventService,
     pamSessionDAL,
     pamSessionChunkService
   });
@@ -4416,7 +4416,7 @@ export const registerRoutes = async (
     auditLog: auditLogService,
     appConnectionProviders: domains.appConnections.providerLookups,
     auditLogRecorderService: domains.auditLogCore.auditLogRecorderService,
-    auditLogQuery: domains.auditLogStreamsEe.auditLogQueryService,
+    auditLogQuery: domains.auditLogStorageEe.auditLogQueryService,
     certificate: certificateService,
     certificateCleanup: certificateCleanupService,
     certificateInventoryView: certificateInventoryViewService,

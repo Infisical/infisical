@@ -21,7 +21,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   username lookups and email verification Org Management's invitations call (`findUserByUsername`,
   `listUsersByUsernames`, `markEmailVerified`), and `listUsersByIds` (ghosts left out) for domains that hold user
   ids from another owner, and `searchOrgUserMembers` (an org's members by name or id, no permission check; Audit Log
-  Streams' AI filter), which takes the member ids from Access Control's `listUserMemberIdsHoldingRole`, so a member
+  Storage's AI filter), which takes the member ids from Access Control's `listUserMemberIdsHoldingRole`, so a member
   counts whenever their own org row holds a role in any status, and matches names in one `UserStore.searchByIds`
   statement. `userActionService` records user actions (find, then insert in one transaction, so a repeat
   returns the first record). Project favorites live on the org membership row: the user router calls Access Control's
