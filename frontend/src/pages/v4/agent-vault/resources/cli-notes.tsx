@@ -130,11 +130,11 @@ const GUIDES: TGuide[] = [
       },
       {
         title: "Create a token for the person's run",
-        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of akhil@acme.dev \\\n    --name akhil-dm --service zendesk --service orders-db --ttl 1h --plain)"
+        code: "$ TOKEN=$(infisical agent-vault tokens create \\\n    --on-behalf-of akhil@acme.dev \\\n    --name akhil-chat --service zendesk --service orders-db --ttl 1h --plain)"
       },
       {
         title: "Start the agent with it",
-        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope slack/D07NV2Q8RL/1797651190.000300 -- claude",
+        code: "$ INFISICAL_AGENT_VAULT_TOKEN=$TOKEN infisical agent-vault run \\\n    --scope chat/e91c4a7d-5b20-4f8e-a316-0d9b2c6e7f14 -- claude",
         note: "The token belongs to the machine identity. Admins see and revoke it in Agents; the person doesn't see it."
       }
     ],

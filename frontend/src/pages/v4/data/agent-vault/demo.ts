@@ -1020,7 +1020,7 @@ onDemoProjectIdentityChange(({ identityId, projectId, name, removed }) =>
 const delegationKey = (projectId: string, identityId: string) => `${projectId}:${identityId}`;
 const now = () => new Date().toISOString();
 const NOTHING_MISSING = { missingAccessBundles: [], missingServices: [], missingSkills: [] };
-// Apollo acts for Akhil when he asks it in a DM, which is where the Agents page's on-behalf-of token comes from.
+// Apollo acts for Akhil in its own chat, where he signs in; that is the Agents page's on-behalf-of token.
 const delegations = createFixtureStore<Record<string, TAgentVaultDelegationDetail | null>>({
   [delegationKey("agent-platform", machines[1].id as string)]: {
     machineIdentity: { id: machines[1].id as string, name: "apollo" },

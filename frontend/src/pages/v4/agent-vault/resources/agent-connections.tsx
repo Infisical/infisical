@@ -186,9 +186,10 @@ let tokens: TAccessToken[] = [
     runs: [run(20, "", DAY_MINUTES * 3 + 90, 55, 410), run(21, "", DAY_MINUTES * 4, 22, 160)]
   },
   {
-    // Apollo keeps one token and runs once per Slack message, scoping each run by the thread it answers in.
+    // Apollo answers in Slack threads and in its own chat. It keeps one token and runs once per message, scoping each
+    // run by where it answered: a Slack thread, or a conversation in its chat.
     id: "f61a2d84-7c3e-4b15-8e9a-2d5c7b1f4e60",
-    name: "slack-bot",
+    name: "apollo-prod",
     owner: "apollo",
     ownerIsMachine: true,
     allServices: false,
@@ -207,13 +208,17 @@ let tokens: TAccessToken[] = [
       run(34, "slack/C07QK2M4ZP/1797648502.001900", 85, 5, 60),
       run(35, "slack/C07QK2M4ZP/1797566311.007300", DAY_MINUTES - 60, 6, 48),
       run(36, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 30, 4, 40),
-      run(37, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 24)
+      run(37, "slack/C05HX9B1RT/1797561047.000200", DAY_MINUTES + 50, 2, 24),
+      run(38, "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18", 35, 6, 48),
+      run(39, "chat/6a1f0e2b-93c4-4d1e-8b7a-2f5c9d0e4a18", 50, 3, 30),
+      run(41, "chat/b27d5c80-1e6f-4a93-9c2d-7e4b1a8f3c65", DAY_MINUTES * 2, 9, 66)
     ]
   },
   {
-    // Akhil asked Apollo in a DM, so Apollo got a short-lived token that can reach only what both of them can.
+    // Akhil is signed in to Apollo's chat, so Apollo works on his behalf there: a short-lived token that can reach only
+    // what both of them can.
     id: "e05d9c3a-6b27-48f1-9a4e-c7f2b8d61035",
-    name: "akhil-dm",
+    name: "akhil-chat",
     owner: "apollo",
     ownerIsMachine: true,
     onBehalfOf: "Akhil",
@@ -225,7 +230,7 @@ let tokens: TAccessToken[] = [
     createdAt: minutesAgo(5),
     expiresAt: minutesFromNow(55),
     lastUsedAt: minutesAgo(1),
-    runs: [run(40, "slack/D07NV2Q8RL/1797651190.000300", 5, null, 30)]
+    runs: [run(40, "chat/e91c4a7d-5b20-4f8e-a316-0d9b2c6e7f14", 5, null, 30)]
   },
   {
     // The nightly evals make a short-lived token per attempt and let it expire; the last two nights still show.
