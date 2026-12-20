@@ -9,13 +9,13 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { EventResultStatus, EventsModule, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
-import { FakeAuditStreamActivityPolicy } from "../../../ce/testing/fake-audit-stream-activity-policy";
 import { AuditLogStreamStore } from "../../data-access/audit-log-stream-store";
 import { StreamDeliveryStore } from "../../data-access/stream-delivery-store";
 import { StreamFlushDebounceCache } from "../../data-access/stream-flush-debounce-cache";
 import { AuditLogStream, LogProvider } from "../../models/audit-log-stream";
 import { StreamDeliveryStatus } from "../../models/stream-delivery";
 import { MAX_ATTEMPTS } from "../../models/stream-delivery-limits";
+import { FakeAuditStreamActivityPolicy } from "../../testing/fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
 import { FakeStreamCredentialCipher } from "../../testing/fake-stream-credential-cipher";
 import { FakeStreamDeliveryMetrics } from "../../testing/fake-stream-delivery-metrics";

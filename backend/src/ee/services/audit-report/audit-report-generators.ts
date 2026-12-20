@@ -1,7 +1,7 @@
 import picomatch from "picomatch";
 import { z } from "zod";
 
-import type { TAuditLogAnalyticsService } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditLogAnalyticsService } from "@app/domains/domains";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";

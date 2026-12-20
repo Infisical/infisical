@@ -1,6 +1,6 @@
 import { requestContext } from "@fastify/request-context";
 
-import type { TAuditRecordingSettingsService } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditRecordingSettingsService } from "@app/domains/domains";
 import { AuditLogPolicy } from "@app/domains/platform/audit-log/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";

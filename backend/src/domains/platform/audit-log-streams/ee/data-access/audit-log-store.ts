@@ -7,14 +7,15 @@ import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
 
-import type { TAuditLogView, TProjectAuditLogEventCountQuery } from "../../ce/services/dependencies";
 import type {
   TAuditLogActorCount,
   TAuditLogDateActorCount,
   TAuditLogPage,
   TAuditLogRead,
   TAuditLogReader,
-  TAuditLogStore
+  TAuditLogStore,
+  TAuditLogView,
+  TProjectAuditLogEventCountQuery
 } from "../services/dependencies";
 import { compileMetadataScope } from "./metadata-scope-sql";
 

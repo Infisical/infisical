@@ -8,17 +8,15 @@ import { DatabaseError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import type {
-  TAuditLogEventCountQuery,
-  TAuditLogView,
-  TProjectAuditLogEventCountQuery
-} from "../../../ce/services/dependencies";
-import type {
   TAuditLogActorCount,
   TAuditLogDateActorCount,
+  TAuditLogEventCountQuery,
   TAuditLogPage,
   TAuditLogRead,
+  TAuditLogView,
   TAuditLogWriter,
-  TClickHouseAuditLogReader
+  TClickHouseAuditLogReader,
+  TProjectAuditLogEventCountQuery
 } from "../../services/dependencies";
 import { compileMetadataScope } from "./metadata-scope-clause";
 

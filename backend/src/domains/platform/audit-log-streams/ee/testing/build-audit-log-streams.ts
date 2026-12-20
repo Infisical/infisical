@@ -5,7 +5,6 @@ import { buildAuditLog } from "@app/domains/platform/audit-log/ce/testing/build-
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 
-import { FakeAuditStreamActivityPolicy } from "../../ce/testing/fake-audit-stream-activity-policy";
 import { StreamFlushDebounceCache } from "../data-access/stream-flush-debounce-cache";
 import { LogProvider } from "../models/audit-log-stream";
 import { AuditLogIngestionService } from "../services/audit-log-ingestion/service";
@@ -14,6 +13,7 @@ import { StreamDeliveryQueues, StreamFlushQueue } from "../services/helpers/stre
 import { StreamDeliveryService } from "../services/stream-delivery/service";
 import { StreamEventService } from "../services/stream-events/service";
 import { FakeAuditLogIngestionMetrics } from "./fake-audit-log-ingestion-metrics";
+import { FakeAuditStreamActivityPolicy } from "./fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "./fake-log-stream-provider-client";
 import { FakeStreamCredentialCipher } from "./fake-stream-credential-cipher";
 import { FakeStreamDeliveryMetrics } from "./fake-stream-delivery-metrics";

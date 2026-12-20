@@ -18,10 +18,10 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
 
-import { FakeAuditStreamActivityPolicy } from "../../../ce/testing/fake-audit-stream-activity-policy";
 import { AuditLogStream, LogProvider, MASKED_CREDENTIAL_VALUE, StreamMode } from "../../models/audit-log-stream";
 import { TStreamFiltersRecord } from "../../models/stream-filters";
 import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
+import { FakeAuditStreamActivityPolicy } from "../../testing/fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
 import { TLogStreamCredentials, TLogStreamProviderClients } from "../dependencies";
 import { StreamCredentialCipher } from "../helpers/stream-credential-cipher";

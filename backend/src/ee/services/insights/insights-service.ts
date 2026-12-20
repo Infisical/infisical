@@ -1,6 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
+import type { TAuditLogAnalyticsService } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import type { TAuditLogAnalyticsService } from "@app/domains/platform/audit-log-streams/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 // import geoip from "geoip-lite";

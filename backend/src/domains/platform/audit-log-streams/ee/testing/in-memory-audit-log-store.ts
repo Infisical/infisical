@@ -1,7 +1,7 @@
 import type { TAuditLogs } from "@app/db/schemas";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
-import type { TAuditLogView, TMetadataMatcher, TProjectAuditLogEventCountQuery } from "../../ce/services/dependencies";
+import type { TMetadataMatcher } from "../../ce/services/dependencies";
 import type {
   TAuditLogActorCount,
   TAuditLogDateActorCount,
@@ -9,7 +9,9 @@ import type {
   TAuditLogRead,
   TAuditLogReader,
   TAuditLogStore,
-  TAuditLogStores
+  TAuditLogStores,
+  TAuditLogView,
+  TProjectAuditLogEventCountQuery
 } from "../services/dependencies";
 
 type TMetadata = Record<string, unknown>;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { TAuditLogAnalyticsService } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditLogAnalyticsService } from "@app/domains/domains";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TInsightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import {

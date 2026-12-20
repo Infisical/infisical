@@ -14,14 +14,14 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { logger } from "@app/lib/logger";
 
-import type { TAuditRecordingSettingsService } from "../../../ce/services/dependencies";
 import { AuditLogSettings } from "../../models/audit-log-settings";
 import { EventClassOverrides, type TEventClassSetting } from "../../models/event-class-overrides";
 import type {
   TAuditLogSettingsCache,
   TAuditLogSettingsScope,
   TAuditLogSettingsStore,
-  TAuditLogSettingsStores
+  TAuditLogSettingsStores,
+  TAuditRecordingSettingsService
 } from "../dependencies";
 import {
   assertOrgAuditLogPermission,

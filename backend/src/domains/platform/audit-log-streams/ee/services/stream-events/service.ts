@@ -4,12 +4,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { groupBy } from "@app/lib/fn";
 
-import type {
-  TStreamActivityTarget,
-  TStreamEventPayload,
-  TStreamEventRow,
-  TStreamEventService
-} from "../../../ce/services/dependencies";
+import type { TStreamEventPayload } from "../../../ce/services/dependencies";
 import { AuditLogStream } from "../../models/audit-log-stream";
 import { StreamFilters } from "../../models/stream-filters";
 import type {
@@ -17,6 +12,9 @@ import type {
   TAuditLogStreamsStores,
   TAuditLogStreamStore,
   TNewStreamDelivery,
+  TStreamActivityTarget,
+  TStreamEventRow,
+  TStreamEventService,
   TStreamFlushJob
 } from "../dependencies";
 import { StreamFlushQueue } from "../helpers/stream-flush-queue";

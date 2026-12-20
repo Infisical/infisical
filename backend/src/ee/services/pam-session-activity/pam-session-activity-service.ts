@@ -1,9 +1,10 @@
 import {
   PamSessionActivityEvent,
   PamSessionActivitySkipReason,
-  type TPamSessionActivityEventRecord
+  type TPamSessionActivityEventRecord,
+  type TStreamActivityTarget,
+  type TStreamEventService
 } from "@app/domains/domains";
-import type { TStreamActivityTarget, TStreamEventService } from "@app/domains/platform/audit-log-streams/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";

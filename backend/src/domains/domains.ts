@@ -279,11 +279,17 @@ export {
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
-// Audit Log Streams is EE only; the daily notification cron runs its volume alert, the MCP server reads logs and the
-// queue types its flush job.
+// Audit Log Streams is EE only; the daily notification cron runs its volume alert, the MCP server reads logs, the
+// queue types its flush job, Insights and audit reports count logs, recording reads the event-class settings and PAM
+// session activity goes straight to streams.
 export type {
+  TAuditLogAnalyticsService,
   TAuditLogQueryService,
   TAuditLogStorageService,
+  TAuditRecordingSettings,
+  TAuditRecordingSettingsService,
+  TStreamActivityTarget,
+  TStreamEventService,
   TStreamFlushJob
 } from "./platform/audit-log-streams/ee/module";
 // Audit Log Streams' routers, for the same reason as Organizations'.

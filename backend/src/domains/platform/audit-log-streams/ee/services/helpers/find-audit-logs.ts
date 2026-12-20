@@ -1,8 +1,7 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 
-import type { TAuditLogView } from "../../../ce/services/dependencies";
-import type { TAuditLogPage, TAuditLogRead, TAuditLogReader } from "../dependencies";
+import type { TAuditLogPage, TAuditLogRead, TAuditLogReader, TAuditLogView } from "../dependencies";
 
 // ClickHouse stores no project name, so its logs get their project's current name. The names are read from the primary
 // and include projects scheduled for deletion, whose logs are still listed.

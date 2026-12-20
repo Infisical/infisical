@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { PamSessionActivityEventType, type TPamSessionActivitySession } from "@app/domains/domains";
-import { FakeStreamEventService } from "@app/domains/platform/audit-log-streams/ce/testing/fake-stream-event-service";
+import {
+  PamSessionActivityEventType,
+  type TPamSessionActivitySession,
+  type TStreamEventService
+} from "@app/domains/domains";
 import { NotFoundError } from "@app/lib/errors";
 import { QueueJobs, QueueName } from "@app/queue";
 
@@ -58,8 +61,14 @@ const buildService = (
       handler = jobHandler;
     })
   };
-  const streamEventService = new FakeStreamEventService();
-  streamEventService.targets = streams;
+  const enqueued: Parameters<TStreamEventService["enqueueStreamEvents"]>[0] = [];
+  const streamEventService = {
+    enqueued,
+    listActivityTargets: async (orgId: string) => streams.filter((target) => target.orgId === orgId),
+    enqueueStreamEvents: async (rows: typeof enqueued) => {
+      enqueued.push(...rows);
+    }
+  } satisfies TStreamEventService & { enqueued: typeof enqueued };
   const pamSessionDAL = { findById: vi.fn(async () => storedSession) };
   const pamSessionChunkService = { readChunkEvents: vi.fn(async () => chunk) };
 

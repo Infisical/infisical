@@ -4,8 +4,8 @@ Everything organization-facing about audit logs after they are recorded: ingesti
 Postgres or ClickHouse, reads (the audit log pages, insights, audit reports, the MCP server), the event-class settings,
 storage upkeep (the daily prune and the Postgres volume alert), the AI filter, and log streams with their delivery and
 failure alert. It owns `audit_logs`, the ClickHouse table, `audit_log_settings`, `audit_log_streams` and
-`audit_log_stream_outbox`, and the routes over them. Enterprise only (`ee/`); `ce/` holds the contracts
-products and the top level implement or call.
+`audit_log_stream_outbox`, and the routes over them. Enterprise only (`ee/`); `ce/` holds only the contracts
+other domains implement or call.
 
 ## Reads and settings
 
@@ -15,9 +15,9 @@ products and the top level implement or call.
 - A project's logs go through its product's `TProjectAuditLogView` (`productAuditLogViews`, filled by `domains.ts`:
   PAM's), and every other project type gets `StandardProjectAuditLogViewService`. The certificate filter is Cert Manager's
   `TAuditLogFilterResolver`.
-- Recording reads the event-class switches through `TAuditRecordingSettingsService` (`ce/`), which
-  `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with the
-  previous release's pods.
+- Recording reads the event-class switches through `TAuditRecordingSettingsService` (re-exported from `domains.ts`),
+  which `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with
+  the previous release's pods.
 
 ## Frozen for rolling deploys
 
@@ -69,8 +69,9 @@ Pods of the previous release use all of these during a deploy, so never rename t
 
 ## Declared exceptions
 
-- **EE only, with a types-only `ce/`.** `ce/` holds the contracts products implement and the types legacy code and
-  other domains consume (and their test doubles); everything that runs is in `ee/`, so the contract builds in CE while
+- **EE only, with a types-only `ce/`.** `ce/` holds only the contracts another domain implements or calls (PAM's
+  project view and stream activity policy, Cert Manager's filter resolver) and the types they reference. Everything
+  else is in `ee/`, including the types legacy code reads through `domains.ts`, so the contracts build in CE while
   the working code stays EE.
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing

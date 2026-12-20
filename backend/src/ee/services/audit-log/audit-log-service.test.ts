@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { TAuditRecordingSettings } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditRecordingSettings } from "@app/domains/domains";
 import { AuditLogEventClass, getAuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { QueueJobs, QueueName } from "@app/queue";

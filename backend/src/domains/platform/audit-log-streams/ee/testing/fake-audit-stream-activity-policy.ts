@@ -2,7 +2,11 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 
-import type { TAuditStreamActivityPolicy, TSessionActivityOption, TStreamEventPayload } from "../services/dependencies";
+import type {
+  TAuditStreamActivityPolicy,
+  TSessionActivityOption,
+  TStreamEventPayload
+} from "../../ce/services/dependencies";
 
 // Activity is any event whose type starts with ACTIVITY_EVENT_PREFIX. Without output, an `${prefix}output` event is
 // withheld and the others lose eventMetadata.output, the way PAM treats command output.

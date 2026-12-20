@@ -7,12 +7,12 @@ import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing
 import { logger } from "@app/lib/logger";
 
 import type { TStreamEventPayload } from "../../../ce/services/dependencies";
-import { FakeAuditStreamActivityPolicy } from "../../../ce/testing/fake-audit-stream-activity-policy";
 import { StreamFlushDebounceCache } from "../../data-access/stream-flush-debounce-cache";
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
 import { StreamDelivery, StreamDeliveryStatus } from "../../models/stream-delivery";
 import { TStreamFiltersRecord } from "../../models/stream-filters";
 import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
+import { FakeAuditStreamActivityPolicy } from "../../testing/fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
 import { FakeStreamCredentialCipher } from "../../testing/fake-stream-credential-cipher";
 import { FakeStreamDeliveryMetrics } from "../../testing/fake-stream-delivery-metrics";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import type { TAuditRecordingSettings } from "@app/domains/platform/audit-log-streams/ce/module";
+import type { TAuditRecordingSettings } from "@app/domains/domains";
 import {
   AUDIT_LOG_EVENT_CLASS_DEFAULTS,
   AuditLogEventClass,

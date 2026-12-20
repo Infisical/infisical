@@ -2,18 +2,16 @@ import type { IdentityAuthMethod } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 
-import type {
-  TAuditLogAnalyticsService,
-  TAuditLogEventCountQuery,
-  TAuditLogView,
-  TProjectAuditLogEventCountQuery
-} from "../../../ce/services/dependencies";
 import { AuditLogFilter } from "../../models/audit-log-filter";
 import type {
   TAuditLogActorCount,
+  TAuditLogAnalyticsService,
   TAuditLogDateActorCount,
+  TAuditLogEventCountQuery,
   TAuditLogReader,
-  TClickHouseAuditLogReader
+  TAuditLogView,
+  TClickHouseAuditLogReader,
+  TProjectAuditLogEventCountQuery
 } from "../dependencies";
 import { findAuditLogs } from "../helpers/find-audit-logs";
 

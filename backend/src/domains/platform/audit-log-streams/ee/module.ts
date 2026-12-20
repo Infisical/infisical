@@ -22,11 +22,9 @@ import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName } from "@app/queue";
 
 import type {
-  TAuditLogAnalyticsService,
   TAuditLogFilterResolver,
   TAuditStreamActivityPolicy,
-  TProjectAuditLogView,
-  TStreamEventService
+  TProjectAuditLogView
 } from "../ce/services/dependencies";
 import { ClickHouseClient } from "./clients/clickhouse/client";
 import { createLogStreamProviderClients } from "./clients/log-stream-provider-clients";
@@ -53,6 +51,7 @@ import {
 } from "./services/audit-log-storage/service";
 import { AuditLogStreamsService, TAuditLogStreamsService } from "./services/audit-log-streams/service";
 import type {
+  TAuditLogAnalyticsService,
   TAuditLogReader,
   TAuditLogSettingsStores,
   TAuditLogStores,
@@ -60,7 +59,8 @@ import type {
   TAuditLogWriter,
   TOrgIdentitySearch,
   TProjectEnvironments,
-  TProjectIdentitySearch
+  TProjectIdentitySearch,
+  TStreamEventService
 } from "./services/dependencies";
 import { StreamCredentialCipher } from "./services/helpers/stream-credential-cipher";
 import { StreamDeliveryQueues, StreamFlushQueue } from "./services/helpers/stream-flush-queue";
@@ -86,7 +86,14 @@ export {
 export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./router";
 export type { TAuditLogQueryService } from "./services/audit-log-query/service";
 export type { TAuditLogStorageService } from "./services/audit-log-storage/service";
-export type { TStreamFlushJob } from "./services/dependencies";
+export type {
+  TAuditLogAnalyticsService,
+  TAuditRecordingSettings,
+  TAuditRecordingSettingsService,
+  TStreamActivityTarget,
+  TStreamEventService,
+  TStreamFlushJob
+} from "./services/dependencies";
 
 // The events a read's environment, secret path and secret key filters apply to, for callers that check those
 // filters before reading.
