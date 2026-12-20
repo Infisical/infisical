@@ -193,8 +193,8 @@ export const AllowedAppsSheet = ({
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {isOtherApps
-                  ? `Members can't connect unlisted apps to ${projectName} anymore, and their existing connections stop at the MCP gateway's next poll.`
-                  : `Members can't connect ${turningOff?.name ?? ""} to ${projectName} anymore, and existing ${turningOff?.name ?? ""} connections stop at the MCP gateway's next poll.`}
+                  ? `Members can't connect unlisted apps to ${projectName} anymore, and the ones already connected lose access.`
+                  : `Members can't connect ${turningOff?.name ?? ""} to ${projectName} anymore, and ${turningOff?.name ?? ""} loses access where it's already connected.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

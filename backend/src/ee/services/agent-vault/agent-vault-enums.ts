@@ -113,6 +113,12 @@ export enum AgentVaultProxyType {
   McpGateway = "mcp-gateway"
 }
 
+/** Who runs a row of agent_vault_proxies: the customer, with a token, or Infisical itself (MCP gateways only). */
+export enum AgentVaultProxyHosting {
+  SelfHosted = "self-hosted",
+  Managed = "managed"
+}
+
 /** How a session was created: a minted `agv_` token, or an app's sign-in to an MCP gateway. */
 export enum AgentVaultSessionSource {
   Token = "token",

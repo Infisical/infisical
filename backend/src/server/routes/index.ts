@@ -35,6 +35,12 @@ import { agentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-gran
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { agentVaultManagedMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-managed-mcp-gateway/agent-vault-managed-mcp-gateway-service";
+import {
+  managedSessionLogBufferFactory,
+  startManagedMcpBackgroundJobs
+} from "@app/ee/services/agent-vault-managed-mcp-gateway/session-logs";
+import { managedMcpUsageFactory } from "@app/ee/services/agent-vault-managed-mcp-gateway/usage";
 import { agentVaultMcpEndpointOauthResourceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-oauth-resource";
 import { agentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
 import { agentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
@@ -1658,7 +1664,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     licenseService,
     agentVaultLlmUsageDAL,
-    sessionService: domains.userAccounts.sessionService
+    sessionService: domains.userAccounts.sessionService,
+    keyStore
   });
 
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
@@ -1816,7 +1823,8 @@ export const registerRoutes = async (
     agentVaultAllowedAppConfigDAL,
     agentVaultProxyDAL,
     agentVaultSessionDAL,
-    accessBundlePermissionService
+    accessBundlePermissionService,
+    keyStore
   });
 
   const kmipServerService = kmipServerServiceFactory({
@@ -2120,6 +2128,7 @@ export const registerRoutes = async (
   });
 
   const projectService = projectServiceFactory({
+    agentVaultMcpGatewayService,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
@@ -2763,6 +2772,43 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     objectStorage: objectStorageService
+  });
+
+  // The limits that keep tenants on shared pods from crowding each other apply where the rate limiter is registered,
+  // which is Infisical Cloud; a single-tenant instance has nobody to be fair to.
+  const enforceManagedMcpTenantLimits = server.hasDecorator("createRateLimit");
+  const managedMcpSessionLogBuffer = managedSessionLogBufferFactory({
+    keyStore,
+    queueService,
+    enforceTenantLimits: enforceManagedMcpTenantLimits
+  });
+  const managedMcpUsage = managedMcpUsageFactory({ keyStore });
+  startManagedMcpBackgroundJobs({
+    keyStore,
+    queueService,
+    cronJob,
+    agentVaultProxyDAL,
+    agentVaultSessionDAL,
+    agentVaultSessionLogConfigDAL,
+    agentVaultSessionStatsDAL,
+    agentVaultLlmUsageDAL,
+    licenseService,
+    kmsDataKeyService,
+    objectStorage: objectStorageService,
+    agentVaultUsageService: domains.agentVault.agentVaultUsageService,
+    agentVaultFreeUsageNotice: agentVaultFreeUsageNoticeService,
+    telemetryService
+  });
+
+  const agentVaultManagedMcpGatewayService = agentVaultManagedMcpGatewayServiceFactory({
+    keyStore,
+    agentVaultProxyDAL,
+    agentVaultProxyService,
+    agentVaultAccessService: domains.agentVault.agentVaultAccessService,
+    blocklistService: domains.blocklist.blocklistService,
+    managedMcpSessionLogBuffer,
+    managedMcpUsage,
+    enforceTenantLimits: enforceManagedMcpTenantLimits
   });
 
   const hsmConnectorService = hsmConnectorServiceFactory({
@@ -4552,6 +4598,7 @@ export const registerRoutes = async (
     agentVaultSkill: agentVaultSkillService,
     agentVaultHook: agentVaultHookService,
     agentVaultProxy: agentVaultProxyService,
+    agentVaultManagedMcpGateway: agentVaultManagedMcpGatewayService,
     agentVaultMcpEndpoint: agentVaultMcpEndpointService,
     agentVaultMcpGateway: agentVaultMcpGatewayService,
     agentVaultAllowedApps: agentVaultAllowedAppsService,
@@ -4716,6 +4763,7 @@ export const registerRoutes = async (
   });
 
   server.addHook("onClose", async () => {
+    await agentVaultManagedMcpGatewayService.stop();
     domains.gatewayEe.stop();
     domains.machineIdentities.stop();
     cronJobs.forEach((job) => job.stop());

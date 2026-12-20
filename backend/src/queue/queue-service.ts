@@ -141,7 +141,9 @@ export enum QueueName {
   MeteringEvent = "metering-event",
   IntegrationDeprecationNotice = "integration-deprecation-notice",
   LegacyPkiDeprecationNotice = "legacy-pki-deprecation-notice",
-  ZeroSslDcvCleanup = "zerossl-dcv-cleanup"
+  ZeroSslDcvCleanup = "zerossl-dcv-cleanup",
+  AgentVaultSessionLogFlush = "agent-vault-session-log-flush",
+  AgentVaultManagedMcpUsageReport = "agent-vault-managed-mcp-usage-report"
 }
 
 export enum QueueJobs {
@@ -240,7 +242,9 @@ export enum QueueJobs {
   UsageEvent = "usage-event-job",
   MeteringEvent = "metering-event-job",
   SendIntegrationDeprecationNotice = "send-integration-deprecation-notice",
-  SendLegacyPkiDeprecationNotice = "send-legacy-pki-deprecation-notice"
+  SendLegacyPkiDeprecationNotice = "send-legacy-pki-deprecation-notice",
+  AgentVaultSessionLogFlush = "agent-vault-session-log-flush-job",
+  AgentVaultManagedMcpUsageReport = "agent-vault-managed-mcp-usage-report-job"
 }
 
 export enum JobState {
@@ -679,6 +683,15 @@ export type TQueueJobTypes = {
       orgId: string;
       events: { eventId: string; dimensionKey: string; quantity: number; occurredAt: string }[];
     };
+  };
+  [QueueName.AgentVaultSessionLogFlush]: {
+    name: QueueJobs.AgentVaultSessionLogFlush;
+    payload: { sessionId: string; orgId: string; proxyId: string };
+  };
+  [QueueName.AgentVaultManagedMcpUsageReport]: {
+    name: QueueJobs.AgentVaultManagedMcpUsageReport;
+    // minute is the epoch minute the calls were counted in.
+    payload: { orgId: string; minute: number };
   };
   [QueueName.IntegrationDeprecationNotice]: {
     name: QueueJobs.SendIntegrationDeprecationNotice;

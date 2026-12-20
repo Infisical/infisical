@@ -33,6 +33,7 @@ import { OauthResourceService, TOauthResourceService } from "./services/oauth-re
 import { OauthTokenExchangeService, TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
 import { OauthTokenService, TOauthTokenService } from "./services/oauth-tokens/service";
 
+export { OauthResourceUnavailableError } from "./models/oauth-resource-unavailable-error";
 export { registerMcpConnectionRouter } from "./router/mcp-connection-router";
 export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
 export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";

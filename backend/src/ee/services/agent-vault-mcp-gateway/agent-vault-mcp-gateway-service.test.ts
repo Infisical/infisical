@@ -7,7 +7,10 @@ import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT } from "../agent-vault-proxy/agent-
 import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
 import { agentVaultMcpGatewayServiceFactory } from "./agent-vault-mcp-gateway-service";
 
-const config: { SITE_URL?: string } = { SITE_URL: "https://app.infisical.com" };
+const config: { SITE_URL?: string; AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED?: boolean } = {
+  SITE_URL: "https://app.infisical.com",
+  AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED: true
+};
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -21,6 +24,8 @@ const storedGateway = {
   name: "apps",
   description: null,
   publicUrl: "https://mcp.example.com",
+  hosting: "self-hosted",
+  enabled: true,
   trafficPolicy: "any-host",
   allowedHosts: null,
   pollInterval: 60,
@@ -250,6 +255,36 @@ describe("deleting an MCP gateway", () => {
   });
 });
 
+describe("what the managed MCP gateway refuses", () => {
+  const managed = { ...storedGateway, name: "Managed by Infisical", hosting: "managed", publicUrl: null };
+
+  test("a token, without advice that only fits stopping it", async () => {
+    const { service, ctx, updateById } = setup({ current: managed });
+    await expect(
+      service.rotateMcpGatewayToken({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" })
+    ).rejects.toThrow(
+      new BadRequestError({
+        message: "The managed MCP gateway can't be given a token. Infisical runs it, so it has no token to rotate."
+      })
+    );
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["deleteMcpGateway", "deleted"],
+    ["revokeMcpGatewayAccess", "revoked"]
+  ] as const)("%s, pointing at Disable instead", async (call, action) => {
+    const { service, ctx, deleteById, updateById } = setup({ current: managed });
+    await expect(service[call]({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" })).rejects.toThrow(
+      new BadRequestError({
+        message: `The managed MCP gateway can't be ${action}. Disable it instead if apps shouldn't use it.`
+      })
+    );
+    expect(deleteById).not.toHaveBeenCalled();
+    expect(updateById).not.toHaveBeenCalled();
+  });
+});
+
 describe("the MCP gateway routes only reach MCP gateways", () => {
   test("a proxy's ID is a 404", async () => {
     const { update, findByIdInProject } = setup({ isMissing: true });
@@ -301,7 +336,17 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
     });
     expect(findForList).toHaveBeenCalledWith(expect.objectContaining({ type: AgentVaultProxyType.McpGateway }));
     expect(mcpGateways).toEqual([
-      { id: "gateway-1", name: "apps", mcpUrl: "https://mcp.example.com/mcp", heartbeat: null, isHealthy: false }
+      {
+        id: "gateway-1",
+        name: "apps",
+        hosting: "self-hosted",
+        enabled: true,
+        isAvailable: true,
+        unavailableReason: null,
+        mcpUrl: "https://mcp.example.com/mcp",
+        heartbeat: null,
+        isHealthy: false
+      }
     ]);
   });
 });

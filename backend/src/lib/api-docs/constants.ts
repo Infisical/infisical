@@ -5601,16 +5601,27 @@ export const AGENT_VAULT = {
     name: "The name of the MCP gateway. Unique among the project's MCP gateways. A proxy may have the same name.",
     description: "A description of what this MCP gateway is for.",
     publicUrl:
-      "The public HTTPS address apps reach the MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization.",
-    mcpUrl: "The MCP URL members paste into an app: the public URL followed by `/mcp`.",
-    pollInterval: "How often, in seconds, the MCP gateway refreshes its settings. Between 10 and 300.",
+      "The public HTTPS address apps reach a self-hosted MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization. `null` for the managed MCP gateway, which Infisical serves at its own address; see `mcpUrl`.",
+    mcpUrl:
+      "The MCP URL members paste into an app: the public URL followed by `/mcp`, or the managed MCP gateway's address on Infisical. `null` when the MCP gateway is unavailable.",
+    hosting:
+      "Who runs the MCP gateway: `managed`, which Infisical serves for every project, or `self-hosted`, which you run.",
+    enabled:
+      "Whether the managed MCP gateway serves apps. Disabling it keeps connected apps, which work again once it is enabled. Always `true` for a self-hosted MCP gateway.",
+    isAvailable:
+      "Whether the managed MCP gateway can serve apps on this instance. Always `true` for a self-hosted one.",
+    unavailableReason: "Why the managed MCP gateway can't serve apps, such as a missing `SITE_URL`, or `null`.",
+    pollInterval:
+      "How often, in seconds, a self-hosted MCP gateway refreshes its settings. Between 10 and 300. The managed MCP gateway reads its settings on every request, so its value means nothing and can't be changed.",
     orderBy: "What to sort MCP gateways by: name or createdAt.",
     orderDirection: "Which way to sort: asc or desc.",
     search: "Match MCP gateways by name or description.",
     limit: "The maximum number of MCP gateways to return.",
     offset: "How many MCP gateways to skip.",
-    heartbeat: "When the MCP gateway last checked in, or `null` if it never has.",
-    isHealthy: "Whether the MCP gateway has checked in recently enough to be considered up.",
+    heartbeat:
+      "When a self-hosted MCP gateway last checked in, or `null` if it never has. Always `null` for the managed MCP gateway, which doesn't check in.",
+    isHealthy:
+      "For a self-hosted MCP gateway, whether it has checked in recently enough to be considered up. For the managed MCP gateway, whether it is enabled and available on this instance.",
     mcpGatewayToken:
       "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
     createdAt: "When the MCP gateway was created.",

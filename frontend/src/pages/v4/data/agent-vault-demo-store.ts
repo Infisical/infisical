@@ -1,5 +1,7 @@
 import { MCP_APP_MAP } from "@app/helpers/agentVaultMcpApps";
+import { isManagedMcpGateway } from "@app/helpers/agentVaultMcpGateways";
 import {
+  AgentVaultMcpGatewayHosting,
   AgentVaultServiceType,
   AgentVaultSessionSource,
   AgentVaultSessionStatus,
@@ -10,6 +12,7 @@ import type {
   TAgentVaultAllowedApps,
   TAgentVaultGrantTarget,
   TAgentVaultHook,
+  TAgentVaultManagedMcpGateway,
   TAgentVaultMcpGateway,
   TAgentVaultMember,
   TAgentVaultProxy,
@@ -92,6 +95,46 @@ export const updateDemoProject = (
 
 export const seedDemoProject = (projectId: string, seed: Partial<TDemoProject>) =>
   updateDemoProject(projectId, (project) => ({ ...project, ...seed }));
+
+const MANAGED_MCP_GATEWAY_CREATED_AT = new Date(Date.now() - 40 * 24 * 60 * 60_000).toISOString();
+
+export const demoManagedMcpUrl = (mcpGatewayId: string) =>
+  `${window.location.origin}/api/agent-vault/mcp-gateways/${mcpGatewayId}/mcp`;
+
+const demoManagedMcpGateway = (projectId: string, isOff: boolean): TAgentVaultManagedMcpGateway => {
+  const id = `managed-mcp-gateway-${projectId}`;
+  return {
+    id,
+    projectId,
+    name: "Managed by Infisical",
+    description: null,
+    hosting: AgentVaultMcpGatewayHosting.Managed,
+    enabled: !isOff,
+    isAvailable: true,
+    unavailableReason: null,
+    mcpUrl: demoManagedMcpUrl(id),
+    publicUrl: null,
+    heartbeat: null,
+    isHealthy: !isOff,
+    pollInterval: 60,
+    createdAt: MANAGED_MCP_GATEWAY_CREATED_AT,
+    updatedAt: MANAGED_MCP_GATEWAY_CREATED_AT
+  };
+};
+
+// The server gives every Agent Vault project a managed MCP gateway, first in its list, so a demo project that hasn't
+// stored one lists it as it was created. isOff (?managedMcpGateway=off) shows it turned off until someone turns it on.
+export const withDemoManagedMcpGateway = (
+  project: TDemoProject,
+  projectId: string,
+  isOff = false
+): TAgentVaultMcpGateway[] =>
+  project.mcpGateways.some(isManagedMcpGateway)
+    ? project.mcpGateways
+    : [demoManagedMcpGateway(projectId, isOff), ...project.mcpGateways];
+
+export const demoManagedMcpGatewayOf = (project: TDemoProject, projectId: string) =>
+  project.mcpGateways.find(isManagedMcpGateway) ?? demoManagedMcpGateway(projectId, false);
 
 const hostPatternsOf = (service: TAgentVaultService) =>
   service.type === AgentVaultServiceType.Http || service.type === AgentVaultServiceType.Mcp

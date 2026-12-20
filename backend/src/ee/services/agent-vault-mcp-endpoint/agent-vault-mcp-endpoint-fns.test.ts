@@ -1,19 +1,108 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { OauthResourceUnavailableError } from "@app/domains/platform/oauth-server/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 
 import { deriveSessionStatus, isOrphanedSession } from "../agent-vault-session/agent-vault-session-fns";
-import { AgentVaultProxyType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import { AgentVaultProxyHosting, AgentVaultProxyType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
 import { findKnownMcpApp, KNOWN_MCP_APP_NAMES, toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
-import { fromMcpResource, parseMcpPublicUrl, toMcpGatewayConfig } from "./agent-vault-mcp-endpoint-fns";
+import {
+  fromMcpResource,
+  isManagedMcpGatewayPath,
+  isManagedMcpGatewayServedOnInstance,
+  parseMcpPublicUrl,
+  parseMcpResource,
+  toMcpGatewayConfig
+} from "./agent-vault-mcp-endpoint-fns";
 import { agentVaultMcpEndpointOauthResourceFactory } from "./agent-vault-mcp-endpoint-oauth-resource";
 
-const config: { SITE_URL?: string; MCP_SERVER_URL?: string } = {};
+const config: { SITE_URL?: string; MCP_SERVER_URL?: string; AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED?: boolean } = {};
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
 
 beforeEach(() => {
   config.SITE_URL = "https://app.infisical.com";
   config.MCP_SERVER_URL = undefined;
+  config.AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED = true;
+});
+
+describe("which MCP gateway a resource names", () => {
+  const ID = "0b5c1f6e-3a53-4c0e-9d0a-6c1f2f8f9a10";
+  const managed = { hosting: AgentVaultProxyHosting.Managed, mcpGatewayId: ID };
+
+  test("the managed one by the id in its path on Infisical's own address", () => {
+    expect(parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp`)).toEqual(managed);
+  });
+
+  test("a trailing slash, an upper-case host and the default port name the same gateway", () => {
+    expect(parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp/`)).toEqual(managed);
+    expect(parseMcpResource(`HTTPS://APP.Infisical.com:443/api/agent-vault/mcp-gateways/${ID}/mcp`)).toEqual(managed);
+  });
+
+  test("an id that isn't a lower-case UUID names nothing, since the path is compared as sent", () => {
+    const at = (id: string) => parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${id}/mcp`);
+    expect(at(ID.toUpperCase())).toBeNull();
+    expect(at("not-a-uuid")).toBeNull();
+    expect(at(`${ID}/extra`)).toBeNull();
+    expect(at("")).toBeNull();
+  });
+
+  test("a self-hosted origin on SITE_URL's host is the self-hosted one, never the managed one", () => {
+    expect(parseMcpResource("https://app.infisical.com/mcp")).toEqual({
+      hosting: AgentVaultProxyHosting.SelfHosted,
+      publicUrl: "https://app.infisical.com"
+    });
+    expect(parseMcpResource("https://app.infisical.com:8443/mcp")).toEqual({
+      hosting: AgentVaultProxyHosting.SelfHosted,
+      publicUrl: "https://app.infisical.com:8443"
+    });
+  });
+
+  test("the managed path on another instance's address names nothing here", () => {
+    expect(parseMcpResource(`https://eu.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBeNull();
+    expect(
+      parseMcpResource(`https://app.infisical.com.evil.example/api/agent-vault/mcp-gateways/${ID}/mcp`)
+    ).toBeNull();
+    expect(parseMcpResource(`https://app.infisical.com:8443/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBeNull();
+    expect(parseMcpResource(`http://app.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBeNull();
+  });
+
+  test("anything between Infisical's address and the managed path names nothing", () => {
+    expect(parseMcpResource(`https://app.infisical.com/x/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBeNull();
+    expect(parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${ID}`)).toBeNull();
+    expect(parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp?x=1`)).toBeNull();
+  });
+
+  test("without SITE_URL no managed gateway can be named, and a self-hosted one still can", () => {
+    config.SITE_URL = undefined;
+    expect(parseMcpResource(`https://app.infisical.com/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBeNull();
+    expect(parseMcpResource("https://mcp.example.com/mcp")).toEqual({
+      hosting: AgentVaultProxyHosting.SelfHosted,
+      publicUrl: "https://mcp.example.com"
+    });
+  });
+
+  test("the request path that skips the API's own authentication is only the gateway's one route", () => {
+    expect(isManagedMcpGatewayPath(`/api/agent-vault/mcp-gateways/${ID}/mcp`)).toBe(true);
+    // The route answers for an id that isn't one, so it has to be reached.
+    expect(isManagedMcpGatewayPath("/api/agent-vault/mcp-gateways/not-a-uuid/mcp")).toBe(true);
+    expect(isManagedMcpGatewayPath("/api/agent-vault/mcp-gateways/")).toBe(false);
+    expect(isManagedMcpGatewayPath(`/api/agent-vault/mcp-gateways/${ID}`)).toBe(false);
+    expect(isManagedMcpGatewayPath(`/api/agent-vault/mcp-gateways/${ID}/settings`)).toBe(false);
+    expect(isManagedMcpGatewayPath(`/api/agent-vault/mcp-gateways/${ID}/admin/mcp`)).toBe(false);
+    expect(isManagedMcpGatewayPath("/api/agent-vault/mcp-gateways//mcp")).toBe(false);
+  });
+
+  test.each([
+    ["an https SITE_URL", "https://app.infisical.com", true, true],
+    ["a loopback http SITE_URL, as in development", "http://localhost:8080", true, true],
+    ["no SITE_URL", undefined, true, false],
+    ["a plain http SITE_URL", "http://infisical.internal", true, false],
+    ["the instance's switch off", "https://app.infisical.com", false, false]
+  ])("the route and metadata are served with %s: %s", (_name, siteUrl, enabled, served) => {
+    config.SITE_URL = siteUrl;
+    config.AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED = enabled;
+    expect(isManagedMcpGatewayServedOnInstance()).toBe(served);
+  });
 });
 
 describe("MCP public URL", () => {
@@ -248,6 +337,53 @@ describe("refresh check", () => {
   ])("refuses %s", async (_, found, foundGateway) => {
     const { provider: p } = provider(found, foundGateway);
     await expect(p.checkRefresh(args)).resolves.toMatchObject({ refused: true });
+  });
+
+  describe("for the managed MCP gateway", () => {
+    const MANAGED_ID = "0b5c1f6e-3a53-4c0e-9d0a-6c1f2f8f9a10";
+    const managedSession = { ...session, mcpGatewayId: MANAGED_ID };
+    const managedGateway = { ...gateway, id: MANAGED_ID, publicUrl: null, hosting: "managed", enabled: true };
+    const managedArgs = {
+      ...args,
+      resourceUrl: `https://app.infisical.com/api/agent-vault/mcp-gateways/${MANAGED_ID}/mcp`
+    };
+
+    test("allows a refresh while it is on", async () => {
+      const { provider: p } = provider(managedSession, managedGateway);
+      await expect(p.checkRefresh(managedArgs)).resolves.toEqual({ refused: false });
+    });
+
+    test("a turned-off gateway fails the refresh without refusing it, so the sign-in is kept", async () => {
+      const { provider: p } = provider(managedSession, { ...managedGateway, enabled: false });
+      const failure = await p.checkRefresh(managedArgs).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(OauthResourceUnavailableError);
+      expect((failure as Error).message).toBe(
+        "The MCP gateway for this project is turned off. Ask a project admin to turn it on."
+      );
+    });
+
+    test("with the instance's switch off the refresh fails the same way, and names no project admin", async () => {
+      config.AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED = false;
+      const { provider: p } = provider(managedSession, managedGateway);
+      const failure = await p.checkRefresh(managedArgs).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(OauthResourceUnavailableError);
+      expect((failure as Error).message).toBe("The MCP gateway for this project is turned off.");
+    });
+
+    test("a removed member still loses the sign-in while the gateway is off", async () => {
+      const { provider: p } = provider(managedSession, { ...managedGateway, enabled: false }, false);
+      await expect(p.checkRefresh(managedArgs)).resolves.toMatchObject({ refused: true });
+    });
+
+    test("a sign-in made at another managed gateway's URL is refused", async () => {
+      const { provider: p } = provider(managedSession, managedGateway);
+      await expect(
+        p.checkRefresh({
+          ...managedArgs,
+          resourceUrl: "https://app.infisical.com/api/agent-vault/mcp-gateways/11111111-1111-4111-8111-111111111111/mcp"
+        })
+      ).resolves.toMatchObject({ refused: true });
+    });
   });
 
   test("lets a database error throw, so it never ends the sign-in", async () => {

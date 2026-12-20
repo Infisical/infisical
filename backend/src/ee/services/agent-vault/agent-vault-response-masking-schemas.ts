@@ -6,6 +6,7 @@ import { AGENT_VAULT } from "@app/lib/api-docs";
 import { hasLoneSurrogate } from "./agent-vault-credential-schemas";
 import { AgentVaultCredentialType } from "./agent-vault-enums";
 import { refineNoDuplicates } from "./agent-vault-list-schema-fns";
+import { isMaskingPatternTooComplex } from "./agent-vault-masking-complexity";
 
 export enum AgentVaultResponseMaskingPreset {
   Email = "email",
@@ -129,6 +130,8 @@ const patternError = (pattern: string) => {
   }
   const incompatible = goIncompatibleSyntax(pattern);
   if (incompatible) return incompatible;
+  if (isMaskingPatternTooComplex(pattern))
+    return `"${pattern}" is too complex. Replace counted repeats such as {1,40} with +.`;
   // Almost always a slip for +. The proxy skips empty matches, so the + form masks the same text.
   if (compiled.test(""))
     return `"${pattern}" also matches empty text. Make it match at least one character, such as with + instead of *.`;

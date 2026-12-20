@@ -61,7 +61,9 @@ export const CronJobName = {
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
   SecretReadActivityPrune: "secret-read-activity-prune",
-  CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance"
+  CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance",
+  AgentVaultSessionLogSweep: "agent-vault-session-log-sweep",
+  AgentVaultManagedMcpUsageReport: "agent-vault-managed-mcp-usage-report"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire

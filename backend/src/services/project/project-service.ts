@@ -63,6 +63,7 @@ import {
   TProjectChatConfigService,
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
@@ -136,6 +137,7 @@ export const DEFAULT_PROJECT_ENVS = [
 ];
 
 type TProjectServiceFactoryDep = {
+  agentVaultMcpGatewayService: Pick<TAgentVaultMcpGatewayServiceFactory, "createManagedMcpGateway">;
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
@@ -210,6 +212,7 @@ const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>
 };
 
 export const projectServiceFactory = ({
+  agentVaultMcpGatewayService,
   projectDAL,
   projectsService,
   projectManagementService,
@@ -474,6 +477,12 @@ export const projectServiceFactory = ({
         template: projectTemplate ? { roles: projectTemplate.packedRoles, members: templateMembers } : null,
         creator
       });
+
+      // Every Agent Vault project has a managed MCP gateway from the start, so apps can connect without anyone
+      // hosting one.
+      if (type === ProjectType.AgentVault) {
+        await agentVaultMcpGatewayService.createManagedMcpGateway(project.id, tx);
+      }
 
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];

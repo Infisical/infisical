@@ -34,6 +34,11 @@ type SafeRequestSharedOptions = {
   allowPrivateIps?: boolean;
   // Refuse internal addresses even when ALLOW_INTERNAL_IP_CONNECTIONS is on, for URLs an anonymous caller chose
   requirePublicAddress?: boolean;
+  // Resolves the host instead of dns.lookup, which runs on libuv's small thread pool with no timeout. Opt-in, for
+  // callers that need lookups bounded in time (the managed MCP gateway).
+  resolve?: (hostname: string) => Promise<LookupAddress[]>;
+  // Reuse a lookup of Infisical's own hosts this recent, for a caller on a hot path.
+  reservedIpsMaxAgeMs?: number;
 };
 
 // Validates the URL and resolves its IPs in a single DNS lookup. Returning the
@@ -76,7 +81,7 @@ export const validateAndPinUrl = async (
       logger.warn(`safeRequest: rejecting literal local hostname [hostname=${rawHost}]`);
       throw new BadRequestError({ message: PRIVATE_ADDRESS_REFUSED_MESSAGE });
     }
-    const lookups = await dns.lookup(rawHost, { all: true });
+    const lookups = options?.resolve ? await options.resolve(rawHost) : await dns.lookup(rawHost, { all: true });
 
     if (!lookups || lookups.length === 0) {
       logger.warn(`safeRequest: DNS returned no addresses [hostname=${rawHost}]`);
@@ -96,7 +101,8 @@ export const validateAndPinUrl = async (
     host: rawHost,
     isGateway: false,
     isDynamicSecret: false,
-    preResolvedIps: entries.map((e) => e.address)
+    preResolvedIps: entries.map((e) => e.address),
+    reservedIpsMaxAgeMs: options?.reservedIpsMaxAgeMs
   });
 
   logger.debug(`safeRequest: validated and pinned [hostname=${rawHost}] [entries=${formatEntries(entries)}]`);
@@ -271,26 +277,61 @@ const releaseEvictedAgent = (agent: http.Agent | https.Agent) => {
 const hostnameFromCacheKey = (key: string) => key.split("|")[1] || "unknown";
 
 const EVICTION_WARN_INTERVAL_MS = 60_000;
-let evictionsSinceLastWarn = 0;
-let lastEvictionWarnAt = 0;
 
-const evictLeastRecentlyUsedAgents = () => {
-  while (agentCache.size >= AGENT_CACHE_MAX) {
-    const oldest = agentCache.entries().next();
+type TAgentPool = {
+  name: string;
+  cache: Map<string, http.Agent | https.Agent>;
+  max: number;
+  // Only the shared pool feeds the eviction metric, whose alarms are tuned to it.
+  countsEvictions: boolean;
+  evictionsSinceLastWarn: number;
+  lastEvictionWarnAt: number;
+};
+
+const sharedAgentPool: TAgentPool = {
+  name: "shared",
+  cache: agentCache,
+  max: AGENT_CACHE_MAX,
+  countsEvictions: true,
+  evictionsSinceLastWarn: 0,
+  lastEvictionWarnAt: 0
+};
+
+// openSafeHttpsStream's own agents. Its callers reach hosts tenants choose, resolved fresh on every call, so a host
+// behind a CDN yields a new address set, and a new agent, again and again. Kept apart so that churn evicts only its
+// own agents and never the ones secret syncs and app connections keep warm in the shared pool.
+export const STREAM_AGENT_CACHE_MAX = 200;
+const streamAgentPool: TAgentPool = {
+  name: "stream",
+  cache: new Map<string, http.Agent | https.Agent>(),
+  max: STREAM_AGENT_CACHE_MAX,
+  countsEvictions: false,
+  evictionsSinceLastWarn: 0,
+  lastEvictionWarnAt: 0
+};
+
+export const getStreamAgentPoolStats = () => ({ size: streamAgentPool.cache.size, max: streamAgentPool.max });
+
+const evictLeastRecentlyUsedAgents = (pool: TAgentPool) => {
+  while (pool.cache.size >= pool.max) {
+    const oldest = pool.cache.entries().next();
     if (oldest.done) return;
     const [key, agent] = oldest.value;
-    agentCache.delete(key);
+    pool.cache.delete(key);
     releaseEvictedAgent(agent);
-    recordSafeRequestAgentEvictionMetric();
+    if (pool.countsEvictions) recordSafeRequestAgentEvictionMetric();
 
-    evictionsSinceLastWarn += 1;
+    // eslint-disable-next-line no-param-reassign
+    pool.evictionsSinceLastWarn += 1;
     const now = Date.now();
-    if (now - lastEvictionWarnAt >= EVICTION_WARN_INTERVAL_MS) {
+    if (now - pool.lastEvictionWarnAt >= EVICTION_WARN_INTERVAL_MS) {
       logger.warn(
-        `safeRequest: agent pool at capacity, evicting least recently used [cacheSize=${agentCache.size}] [max=${AGENT_CACHE_MAX}] [evictionsSinceLastWarn=${evictionsSinceLastWarn}] [evictedHostname=${hostnameFromCacheKey(key)}]`
+        `safeRequest: agent pool at capacity, evicting least recently used [pool=${pool.name}] [cacheSize=${pool.cache.size}] [max=${pool.max}] [evictionsSinceLastWarn=${pool.evictionsSinceLastWarn}] [evictedHostname=${hostnameFromCacheKey(key)}]`
       );
-      lastEvictionWarnAt = now;
-      evictionsSinceLastWarn = 0;
+      // eslint-disable-next-line no-param-reassign
+      pool.lastEvictionWarnAt = now;
+      // eslint-disable-next-line no-param-reassign
+      pool.evictionsSinceLastWarn = 0;
     }
   }
 };
@@ -356,7 +397,8 @@ const constructAgent = (
 const buildPinnedAgent = (
   validated: TValidatedHost | undefined,
   protocol: string,
-  opts: TBuildAgentOptions = {}
+  opts: TBuildAgentOptions = {},
+  pool: TAgentPool = sharedAgentPool
 ): http.Agent | https.Agent | undefined => {
   // Nothing to pin and no other customization — fall through to Axios's
   // default agent.
@@ -368,21 +410,21 @@ const buildPinnedAgent = (
   }
 
   const cacheKey = buildAgentCacheKey(validated, protocol, opts);
-  const cached = agentCache.get(cacheKey);
+  const cached = pool.cache.get(cacheKey);
   if (cached) {
     // Re-insert so the map's insertion order tracks recency of use.
-    agentCache.delete(cacheKey);
-    agentCache.set(cacheKey, cached);
+    pool.cache.delete(cacheKey);
+    pool.cache.set(cacheKey, cached);
     logger.debug(`safeRequest: pinned agent cache hit [hostname=${validated?.hostname ?? "n/a"}]`);
     return cached;
   }
 
-  evictLeastRecentlyUsedAgents();
+  evictLeastRecentlyUsedAgents(pool);
 
   const agent = constructAgent(validated, protocol, opts);
-  agentCache.set(cacheKey, agent);
+  pool.cache.set(cacheKey, agent);
   logger.debug(
-    `safeRequest: pinned agent cache miss, built new agent [hostname=${validated?.hostname ?? "n/a"}] [cacheSize=${agentCache.size}]`
+    `safeRequest: pinned agent cache miss, built new agent [hostname=${validated?.hostname ?? "n/a"}] [cacheSize=${pool.cache.size}]`
   );
   return agent;
 };
@@ -667,4 +709,71 @@ export const buildSsrfSafeJwksFetcher = async (jwksUri: string, options: { ca?: 
     });
     return data;
   };
+};
+
+type TOpenSafeHttpsStreamOptions = {
+  url: string;
+  method: "GET" | "POST";
+  headers: Record<string, string>;
+  body?: Buffer;
+  // Aborts the request and the response body, whatever stage they are at.
+  signal: AbortSignal;
+  // Until the TLS handshake completes; a reused connection skips it.
+  connectTimeoutMs: number;
+  resolve?: SafeRequestSharedOptions["resolve"];
+  reservedIpsMaxAgeMs?: number;
+  // An http:// URL is refused unless the caller allows it for a private address it has already checked.
+  allowHttp?: boolean;
+};
+
+export class SafeStreamConnectTimeoutError extends Error {
+  constructor() {
+    super("Timed out connecting");
+    this.name = "SafeStreamConnectTimeoutError";
+  }
+}
+
+// One request to a URL someone outside Infisical chose, with the response handed back unread so the caller can stream
+// and cap it. Pinned to the addresses that passed the private-address check, no redirects, no retries and no ambient
+// proxy; the caller sets Accept-Encoding: identity so nothing it caps arrives compressed.
+export const openSafeHttpsStream = async ({
+  url,
+  method,
+  headers,
+  body,
+  signal,
+  connectTimeoutMs,
+  resolve,
+  reservedIpsMaxAgeMs,
+  allowHttp = false
+}: TOpenSafeHttpsStreamOptions): Promise<http.IncomingMessage> => {
+  const target = new URL(url);
+  if (target.protocol !== "https:" && !(allowHttp && target.protocol === "http:")) {
+    throw new BadRequestError({ message: "Only https:// URLs can be reached." });
+  }
+  const validated = await validateAndPinUrl(url, { resolve, reservedIpsMaxAgeMs });
+  signal.throwIfAborted();
+  // In development validateAndPinUrl pins nothing, and Node's default agent is used.
+  const agent = buildPinnedAgent(validated, target.protocol, {}, streamAgentPool);
+  const send = target.protocol === "https:" ? https.request : http.request;
+
+  return new Promise<http.IncomingMessage>((resolvePromise, reject) => {
+    const req = send(target, { method, headers, agent, signal });
+    const connectTimer = setTimeout(() => req.destroy(new SafeStreamConnectTimeoutError()), connectTimeoutMs);
+    req.once("socket", (socket) => {
+      const connected = () => clearTimeout(connectTimer);
+      // A pooled connection is already open and past its handshake.
+      if (!socket.connecting) connected();
+      else socket.once(target.protocol === "https:" ? "secureConnect" : "connect", connected);
+    });
+    req.once("response", (res) => {
+      clearTimeout(connectTimer);
+      resolvePromise(res);
+    });
+    req.once("error", (err) => {
+      clearTimeout(connectTimer);
+      reject(err);
+    });
+    req.end(body);
+  });
 };
