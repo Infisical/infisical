@@ -75,6 +75,10 @@ describe("parseEnvFile", () => {
     expect(parseEnvFile("FOO=bar\nBAZ=qux")).toEqual({ FOO: "bar", BAZ: "qux" });
   });
 
+  test("parses CRLF line endings", () => {
+    expect(parseEnvFile('FOO=bar\r\nBAZ="qux"\r\n')).toEqual({ FOO: "bar", BAZ: "qux" });
+  });
+
   test("parses double-quoted values and unescapes sequences", () => {
     expect(parseEnvFile('KEY="line1\\nline2"')).toEqual({ KEY: "line1\nline2" });
   });
