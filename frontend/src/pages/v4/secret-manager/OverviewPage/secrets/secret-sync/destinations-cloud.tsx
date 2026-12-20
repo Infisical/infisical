@@ -8,12 +8,16 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import {
   CLOUDFLARE_PAGES_VARIABLE_TYPE_LABELS,
   CLOUDFLARE_SECRETS_STORE_SCOPE_LABELS,
+  CLOUDFLARE_WORKERS_SYNC_SCOPE_LABELS,
   CLOUDFLARE_WORKERS_VARIABLE_TYPE_LABELS
 } from "@app/helpers/secretSyncs";
 import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import { CloudflarePagesVariableType } from "@app/hooks/api/secretSyncs/types/cloudflare-pages-sync";
 import { CloudflareSecretsStoreScope } from "@app/hooks/api/secretSyncs/types/cloudflare-secrets-store-sync";
-import { CloudflareWorkersVariableType } from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
+import {
+  CloudflareWorkersSyncScope,
+  CloudflareWorkersVariableType
+} from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { OptionSelect } from "@app/pages/v4/components/option-select";
 
@@ -386,6 +390,18 @@ const WORKERS_VARIABLE_TYPES = Object.values(CloudflareWorkersVariableType).map(
   label: CLOUDFLARE_WORKERS_VARIABLE_TYPE_LABELS[value]
 }));
 
+const WORKERS_BUILD_VARIABLE_TYPES = WORKERS_VARIABLE_TYPES.filter(
+  ({ value }) => value !== CloudflareWorkersVariableType.Json
+);
+
+const WORKERS_SCOPES = Object.values(CloudflareWorkersSyncScope).map((value) => ({
+  value,
+  label: CLOUDFLARE_WORKERS_SYNC_SCOPE_LABELS[value]
+}));
+
+// Syncs created before scope existed have none, and are runtime syncs.
+const isWorkersBuildScope = (scope: unknown) => scope === CloudflareWorkersSyncScope.Build;
+
 function CloudflarePagesOptions() {
   return (
     <VariableTypeField
@@ -401,23 +417,45 @@ function CloudflareWorkersDestination() {
   const adapter = useV4Adapter("secrets");
   const scripts = useConnectionOptions(adapter.useCloudflareWorkersScripts);
   const connectionId = useConnectionId();
-  const scriptId = useWatch({ control, name: "destinationConfig.scriptId" }) as string | undefined;
+  const [scriptId, scope] = useWatch({
+    control,
+    name: ["destinationConfig.scriptId", "destinationConfig.scope"]
+  }) as [string | undefined, string | undefined];
+  const isBuild = isWorkersBuildScope(scope);
   const [isPreview, setIsPreview] = useState(
     () => getValues("destinationConfig.previewName") !== undefined
   );
   const previews = adapter.useCloudflareWorkersPreviews(
     { connectionId: connectionId ?? "", scriptId: scriptId ?? "" },
-    { enabled: isPreview && Boolean(connectionId && scriptId) }
+    { enabled: !isBuild && isPreview && Boolean(connectionId && scriptId) }
   );
-  const clearPreview = () => {
+  const triggers = adapter.useCloudflareWorkersBuildTriggers(
+    { connectionId: connectionId ?? "", scriptId: scriptId ?? "" },
+    { enabled: isBuild && Boolean(connectionId && scriptId) }
+  );
+  // A preview and a build trigger both belong to one Worker, so picking another Worker clears them.
+  const clearWorkerTargets = () => {
     if (isPreview) setValue("destinationConfig.previewName", "");
+    if (isBuild) setValue("destinationConfig.triggerId", "");
+  };
+  const selectScope = (value: string) => {
+    if (isWorkersBuildScope(value)) {
+      setIsPreview(false);
+      setValue("destinationConfig.previewName", undefined);
+      setValue("destinationConfig.triggerId", "");
+      if (getValues("destinationConfig.variableType") === CloudflareWorkersVariableType.Json)
+        setValue("destinationConfig.variableType", CloudflareWorkersVariableType.Secret);
+      setValue("syncOptions.syncNonSecretBindings", false);
+    } else {
+      setValue("destinationConfig.triggerId", undefined, { shouldValidate: true });
+    }
   };
   return (
     <Stack gap={16}>
       <ConnectionField
         onChange={() => {
           setValue("destinationConfig.scriptId", "");
-          clearPreview();
+          clearWorkerTargets();
         }}
       />
       <ComboField
@@ -427,35 +465,77 @@ function CloudflareWorkersDestination() {
         placeholder="Select a worker script..."
         emptyText="No worker scripts found."
         mono
-        onSelect={clearPreview}
+        onSelect={clearWorkerTargets}
       />
-      <Switch
-        layout="row"
-        label="Sync to a preview"
-        description="Sync to one of this Worker's previews instead of production."
-        checked={isPreview}
-        onCheckedChange={(checked) => {
-          setIsPreview(checked);
-          setValue("destinationConfig.previewName", checked ? "" : undefined, {
-            shouldDirty: true,
-            shouldValidate: !checked
-          });
-        }}
+      <Controller
+        control={control}
+        name="destinationConfig.scope"
+        render={({ field, fieldState: { error } }) => (
+          <SyncField
+            label="Scope"
+            description="Runtime variables reach the running Worker. Build variables are only available while Workers Builds builds it."
+            error={error?.message}
+          >
+            <OptionSelect
+              label="Scope"
+              value={field.value ?? CloudflareWorkersSyncScope.Runtime}
+              onChange={(value) => {
+                field.onChange(value);
+                selectScope(value);
+              }}
+              options={WORKERS_SCOPES}
+              invalid={Boolean(error)}
+            />
+          </SyncField>
+        )}
       />
-      {isPreview && (
+      {isBuild ? (
         <ComboField
-          name="destinationConfig.previewName"
-          label="Preview"
-          options={(previews.data ?? []).map((preview) => ({
-            value: preview.name,
-            label: preview.name
+          name="destinationConfig.triggerId"
+          label="Build trigger"
+          description="Build variables are set per trigger, such as one for production and one for previews."
+          options={(triggers.data ?? []).map((trigger) => ({
+            value: trigger.id,
+            label: trigger.branches.length
+              ? `${trigger.name} (${trigger.branches.join(", ")})`
+              : trigger.name
           }))}
-          placeholder="Select a preview..."
-          emptyText="No previews found."
-          loading={previews.isPending && Boolean(connectionId && scriptId)}
+          placeholder="Select a build trigger..."
+          emptyText="No build triggers found. Connect the Worker to a Git repository in Cloudflare first."
+          loading={triggers.isPending && Boolean(connectionId && scriptId)}
           disabled={!scriptId}
-          mono
         />
+      ) : (
+        <>
+          <Switch
+            layout="row"
+            label="Sync to a preview"
+            description="Sync to one of this Worker's previews instead of production."
+            checked={isPreview}
+            onCheckedChange={(checked) => {
+              setIsPreview(checked);
+              setValue("destinationConfig.previewName", checked ? "" : undefined, {
+                shouldDirty: true,
+                shouldValidate: !checked
+              });
+            }}
+          />
+          {isPreview && (
+            <ComboField
+              name="destinationConfig.previewName"
+              label="Preview"
+              options={(previews.data ?? []).map((preview) => ({
+                value: preview.name,
+                label: preview.name
+              }))}
+              placeholder="Select a preview..."
+              emptyText="No previews found."
+              loading={previews.isPending && Boolean(connectionId && scriptId)}
+              disabled={!scriptId}
+              mono
+            />
+          )}
+        </>
       )}
     </Stack>
   );
@@ -463,28 +543,34 @@ function CloudflareWorkersDestination() {
 
 function CloudflareWorkersOptions() {
   const { control, setValue } = useSyncForm();
-  const [variableType, syncNonSecretBindings, disableSecretDeletion] = useWatch({
+  const [variableType, scope, syncNonSecretBindings, disableSecretDeletion] = useWatch({
     control,
     name: [
       "destinationConfig.variableType",
+      "destinationConfig.scope",
       "syncOptions.syncNonSecretBindings",
       "syncOptions.disableSecretDeletion"
     ]
-  }) as [string | undefined, boolean | undefined, boolean | undefined];
+  }) as [string | undefined, string | undefined, boolean | undefined, boolean | undefined];
+  const isBuild = isWorkersBuildScope(scope);
   const isSecret =
     (variableType ?? CloudflareWorkersVariableType.Secret) === CloudflareWorkersVariableType.Secret;
   return (
     <Stack gap={16}>
       <VariableTypeField
-        options={WORKERS_VARIABLE_TYPES}
+        options={isBuild ? WORKERS_BUILD_VARIABLE_TYPES : WORKERS_VARIABLE_TYPES}
         fallback={CloudflareWorkersVariableType.Secret}
-        description="Secrets are encrypted in Cloudflare, while text and JSON variables stay readable."
+        description={
+          isBuild
+            ? "Build secrets are encrypted in Cloudflare, while text build variables stay readable."
+            : "Secrets are encrypted in Cloudflare, while text and JSON variables stay readable."
+        }
         onSelect={(value) => {
           if (value !== CloudflareWorkersVariableType.Secret)
             setValue("syncOptions.syncNonSecretBindings", false);
         }}
       />
-      {isSecret && (
+      {isSecret && !isBuild && (
         <>
           <SwitchField
             name="syncOptions.syncNonSecretBindings"
@@ -630,11 +716,13 @@ export const CLOUD_SYNC_VIEWS: Record<
     Destination: CloudflareWorkersDestination,
     Options: CloudflareWorkersOptions,
     defaults: {
-      destinationConfig: { scriptId: "" },
+      destinationConfig: { scriptId: "", scope: CloudflareWorkersSyncScope.Runtime },
       syncOptions: { syncNonSecretBindings: false }
     },
     destinationReview: (config) => [
       ["Script", config.scriptId],
+      ["Scope", labelFor(WORKERS_SCOPES, config.scope ?? CloudflareWorkersSyncScope.Runtime)],
+      ...(isWorkersBuildScope(config.scope) ? [["Build trigger", config.triggerId] as const] : []),
       ...(config.previewName ? [["Preview", config.previewName] as const] : []),
       variableTypeReview(WORKERS_VARIABLE_TYPES, CloudflareWorkersVariableType.Secret, config)
     ],

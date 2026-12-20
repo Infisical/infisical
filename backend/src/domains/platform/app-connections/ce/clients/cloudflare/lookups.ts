@@ -65,6 +65,24 @@ export class CloudflareLookups {
     }
   }
 
+  async listWorkersBuildTriggers(connectionId: string, scriptId: string, actor: TActorContext) {
+    const appConnection = await this.getAppConnection<TCloudflareConnection>(
+      AppConnectionProvider.Cloudflare,
+      connectionId,
+      actor
+    );
+    try {
+      const triggers = await new CloudflareClient(appConnection).listWorkersBuildTriggers(scriptId);
+      return triggers;
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to list Cloudflare Workers build triggers for Cloudflare connection [connectionId=${connectionId}] [scriptId=${scriptId}]`
+      );
+      return [];
+    }
+  }
+
   async listSecretsStores(connectionId: string, actor: TActorContext) {
     const appConnection = await this.getAppConnection<TCloudflareConnection>(
       AppConnectionProvider.Cloudflare,

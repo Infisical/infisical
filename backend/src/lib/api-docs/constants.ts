@@ -3594,7 +3594,7 @@ export const SecretSyncs = {
     },
     CLOUDFLARE_WORKERS: {
       syncNonSecretBindings:
-        "Whether Infisical should also sync plaintext and JSON variable bindings in addition to secret bindings. Only applies when variableType is secret_text or omitted."
+        "Whether Infisical should also sync plaintext and JSON variable bindings in addition to secret bindings. Only applies when variableType is secret_text or omitted and scope is runtime."
     },
     SPACELIFT: {
       writeOnly:
@@ -3789,7 +3789,11 @@ export const SecretSyncs = {
       variableType:
         "The type of variable to sync secrets as: secret_text (default), plain_text or json. If a secret already exists on the Worker as a different type, the sync fails and nothing is changed, except that with syncNonSecretBindings on, a secret_text sync updates existing plaintext and JSON variables as they are. Syncs created before this option existed have no type and skip those secrets instead. Infisical only deletes variables of this type.",
       previewName:
-        "The name of a Preview on the Worker to sync secrets to. Omit it to sync to production. The Preview must already have a deployment, and each sync creates a new deployment of it."
+        "The name of a Preview on the Worker to sync secrets to. Omit it to sync to production. The Preview must already have a deployment, and each sync creates a new deployment of it. Only applies when scope is runtime.",
+      scope:
+        "Where on the Worker to sync secrets to: runtime (default) for the Worker's variables and secrets, or build for the build variables and secrets of one of its Workers Builds triggers. Build variables are only available while the Worker builds. Syncs created before this option existed are runtime syncs.",
+      triggerId:
+        "The UUID of the Workers Builds trigger to sync build variables to. Required when scope is build, and not allowed otherwise. Build variables can only be secret_text or plain_text."
     },
     CLOUDFLARE_SECRETS_STORE: {
       storeId: "The ID of the Cloudflare Secrets Store to sync secrets to.",
