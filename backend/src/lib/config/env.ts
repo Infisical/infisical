@@ -503,9 +503,9 @@ const envSchema = z
       .min(1)
       .default(10)
       .describe("Maximum audit log Postgres pool connections"),
-    BCRYPT_SALT_ROUND: z.number().optional(), // note(daniel): this is deprecated, use SALT_ROUNDS instead. only keeping this for backwards compatibility.
+    BCRYPT_SALT_ROUND: z.coerce.number().optional(), // note(daniel): this is deprecated, use SALT_ROUNDS instead. only keeping this for backwards compatibility.
     NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
-    SALT_ROUNDS: z.coerce.number().default(10),
+    SALT_ROUNDS: z.coerce.number().optional(),
     INITIAL_ORGANIZATION_NAME: zpStr(z.string().optional()),
     INSTANCE_SETUP_TOKEN: zpStr(z.string().min(6).max(32).optional()),
     // TODO(akhilmhdh): will be changed to one
@@ -883,7 +883,7 @@ const envSchema = z
   .transform((data) => ({
     ...data,
     SECRET_SCANNING_STUCK_SCAN_TIMEOUT: getSecretScanningStuckScanTimeout(data),
-    SALT_ROUNDS: data.SALT_ROUNDS || data.BCRYPT_SALT_ROUND || 12,
+    SALT_ROUNDS: data.SALT_ROUNDS || data.BCRYPT_SALT_ROUND || 10,
     DB_READ_REPLICAS: data.DB_READ_REPLICAS
       ? databaseReadReplicaSchema.parse(JSON.parse(data.DB_READ_REPLICAS))
       : undefined,
