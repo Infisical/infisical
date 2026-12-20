@@ -279,9 +279,9 @@ export {
 export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
-// Audit Log Storage is EE only; the daily notification cron runs its volume alert, the MCP server reads logs, the
-// queue types its flush job, Insights and audit reports count logs, recording reads the event-class settings and PAM
-// session activity goes straight to streams.
+// Audit Log Storage is EE only; the daily notification cron runs its volume alert, the MCP server reads logs and
+// checks their secret filters, the queue types its flush job, Insights and audit reports count logs, recording reads
+// the event-class settings and PAM session activity goes straight to streams.
 export type {
   TAuditLogAnalyticsService,
   TAuditLogQueryService,
@@ -292,9 +292,9 @@ export type {
   TStreamEventService,
   TStreamFlushJob
 } from "./platform/audit-log-storage/ee/module";
+export { AuditLogFilter } from "./platform/audit-log-storage/ee/module";
 // Audit Log Storage's routers, for the same reason as Organizations'.
 export {
-  AUDIT_LOG_SECRET_EVENT_TYPES,
   AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
   registerAuditLogAiFilterRouter,
   registerAuditLogStreamRouter,
@@ -303,9 +303,9 @@ export {
   registerProjectAuditLogSettingsRouter
 } from "./platform/audit-log-storage/ee/module";
 export type {
-  TAuditLogAiFilterRouterDeps,
-  TAuditLogRouterDeps,
-  TAuditLogStreamRouterDeps
+  TAuditLogAiFilterRouterServices,
+  TAuditLogRouterServices,
+  TAuditLogStreamRouterServices
 } from "./platform/audit-log-storage/ee/module";
 
 // PAM's session activity event, for the export job that builds it from recording chunks.
@@ -889,7 +889,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     serverAdminService: userAccounts.serverAdminService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
     eventEmitterService: events.eventEmitterService,
-    productAuditLogViews: { [ProjectType.PAM]: pamEe.pamAuditLogViewService },
+    productAuditLogScopes: { [ProjectType.PAM]: pamEe.pamAuditLogScopeService },
     certificateFilterResolver: certManagerEe.certificateAuditLogFilterService,
     auditStreamActivityPolicy: pamEe.pamStreamActivityPolicyService,
     aiService: ai.aiService,

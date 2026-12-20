@@ -53,8 +53,8 @@ describe("AuditLogStream", () => {
       lastDeliveryError: "down"
     });
 
-    const updated = failing.update({ encryptedCredentials: Buffer.from("new") });
-    const changed = failing.update({
+    const updated = failing.reconfigure({ encryptedCredentials: Buffer.from("new") });
+    const changed = failing.reconfigure({
       encryptedCredentials: Buffer.from("new"),
       streamMode: StreamMode.Batch,
       filters: null

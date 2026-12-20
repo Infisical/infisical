@@ -6,12 +6,12 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { aiPromptLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import type { TAuditLogAiFilterRouterDeps } from "./types";
+import type { TAuditLogAiFilterRouterServices } from "./types";
 
 // Mounted under /organization.
 export const registerAuditLogAiFilterRouter = async (
   server: FastifyZodProvider,
-  { auditLogAiFilterService }: TAuditLogAiFilterRouterDeps
+  { auditLogAiFilterService }: TAuditLogAiFilterRouterServices
 ) => {
   server.route({
     method: "POST",

@@ -33,7 +33,7 @@ const COLLAPSE_FLUSH_BACKOFF_MS = 3_000;
 
 type TAuditLogServiceFactoryDep = {
   auditLogQueue: TAuditLogQueueServiceFactory;
-  auditLogSettingsService: TAuditRecordingSettingsService;
+  auditRecordingSettingsService: TAuditRecordingSettingsService;
   licenseService: TLicenseService;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
@@ -41,7 +41,7 @@ type TAuditLogServiceFactoryDep = {
 
 export const auditLogServiceFactory = ({
   auditLogQueue,
-  auditLogSettingsService,
+  auditRecordingSettingsService,
   licenseService,
   queueService,
   keyStore
@@ -163,7 +163,7 @@ export const auditLogServiceFactory = ({
 
     try {
       const settings = await requestMemoize(requestMemoKeys.auditLogSettings(orgId, projectId), () =>
-        auditLogSettingsService.getEffectiveSettings(orgId, projectId)
+        auditRecordingSettingsService.getEffectiveSettings(orgId, projectId)
       );
       if (!settings?.shouldUseNewPrivilegeSystem) return;
 

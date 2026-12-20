@@ -24,7 +24,7 @@ import type { QueueJobs, QueueName } from "@app/queue";
 import type {
   TAuditLogFilterResolver,
   TAuditStreamActivityPolicy,
-  TProjectAuditLogView
+  TProjectAuditLogScope
 } from "../ce/services/dependencies";
 import { ClickHouseClient } from "./clients/clickhouse/client";
 import { createLogStreamProviderClients } from "./clients/log-stream-provider-clients";
@@ -37,10 +37,9 @@ import { AuditLogStreamStore } from "./data-access/audit-log-stream-store";
 import { AuditLogVolumeAlertCache } from "./data-access/audit-log-volume-alert-cache";
 import { StreamDeliveryStore } from "./data-access/stream-delivery-store";
 import { StreamFlushDebounceCache } from "./data-access/stream-flush-debounce-cache";
-import { AuditLogFilter } from "./models/audit-log-filter";
 import { AuditLogStreamAlertProvider } from "./services/alert-provider/provider";
 import { AuditLogAiFilterService, TAuditLogAiFilterService } from "./services/audit-log-ai-filter/service";
-import { AuditLogAnalyticsService } from "./services/audit-log-analytics/service";
+import { AuditLogAnalyticsService, TAuditLogAnalyticsService } from "./services/audit-log-analytics/service";
 import { AuditLogIngestionService, TAuditLogIngestionService } from "./services/audit-log-ingestion/service";
 import { AuditLogQueryService, TAuditLogQueryService } from "./services/audit-log-query/service";
 import { AuditLogSettingsService, TAuditLogSettingsService } from "./services/audit-log-settings/service";
@@ -50,8 +49,11 @@ import {
   TAuditLogStorageService
 } from "./services/audit-log-storage/service";
 import { AuditLogStreamsService, TAuditLogStreamsService } from "./services/audit-log-streams/service";
+import {
+  AuditRecordingSettingsService,
+  TAuditRecordingSettingsService
+} from "./services/audit-recording-settings/service";
 import type {
-  TAuditLogAnalyticsService,
   TAuditLogReader,
   TAuditLogSettingsStores,
   TAuditLogStores,
@@ -59,13 +61,12 @@ import type {
   TAuditLogWriter,
   TOrgIdentitySearch,
   TProjectEnvironments,
-  TProjectIdentitySearch,
-  TStreamEventService
+  TProjectIdentitySearch
 } from "./services/dependencies";
 import { StreamCredentialCipher } from "./services/helpers/stream-credential-cipher";
 import { StreamDeliveryQueues, StreamFlushQueue } from "./services/helpers/stream-flush-queue";
 import { PostgresAuditLogStorageService } from "./services/postgres-audit-log-storage/service";
-import { StandardProjectAuditLogViewService } from "./services/standard-project-audit-log-view/service";
+import { StandardProjectAuditLogScopeService } from "./services/standard-project-audit-log-scope/service";
 import {
   STREAM_DELIVERY_CRON_RUN_HASH_TTL_S,
   STREAM_FLUSH_WORKER_CONCURRENCY,
@@ -73,7 +74,7 @@ import {
   StreamDeliveryService,
   TStreamDeliveryService
 } from "./services/stream-delivery/service";
-import { StreamEventService } from "./services/stream-events/service";
+import { StreamEventService, TStreamEventService } from "./services/stream-events/service";
 
 export {
   AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP,
@@ -83,21 +84,18 @@ export {
   registerOrgAuditLogRouter,
   registerProjectAuditLogSettingsRouter
 } from "./router";
-export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./router";
+export type { TAuditLogAiFilterRouterServices, TAuditLogRouterServices, TAuditLogStreamRouterServices } from "./router";
+export type { TAuditLogAnalyticsService } from "./services/audit-log-analytics/service";
 export type { TAuditLogQueryService } from "./services/audit-log-query/service";
 export type { TAuditLogStorageService } from "./services/audit-log-storage/service";
 export type {
-  TAuditLogAnalyticsService,
   TAuditRecordingSettings,
-  TAuditRecordingSettingsService,
-  TStreamActivityTarget,
-  TStreamEventService,
-  TStreamFlushJob
-} from "./services/dependencies";
+  TAuditRecordingSettingsService
+} from "./services/audit-recording-settings/service";
+export type { TStreamFlushJob } from "./services/dependencies";
+export type { TStreamActivityTarget, TStreamEventService } from "./services/stream-events/service";
 
-// The events a read's environment, secret path and secret key filters apply to, for callers that check those
-// filters before reading.
-export const AUDIT_LOG_SECRET_EVENT_TYPES = AuditLogFilter.SECRET_EVENT_TYPES;
+export { AuditLogFilter } from "./models/audit-log-filter";
 
 // Frozen: old pods share the queue and its scheduler during a rolling deploy. The scheduler keeps its historical
 // ClickHouse name so the existing Redis scheduler key isn't orphaned. Cast because @app/queue is in an import cycle
@@ -151,8 +149,8 @@ export type TAuditLogStorageEeDeps = {
   serverAdminService: TServerAdminService;
   inAppNotificationService: TInAppNotificationService;
   eventEmitterService: TEventEmitterService;
-  // The products' own views; every other project type gets the standard one.
-  productAuditLogViews: Partial<Record<ProjectType, TProjectAuditLogView>>;
+  // The products' own scopes; every other project type gets the standard one.
+  productAuditLogScopes: Partial<Record<ProjectType, TProjectAuditLogScope>>;
   certificateFilterResolver: TAuditLogFilterResolver;
   auditStreamActivityPolicy: TAuditStreamActivityPolicy;
   aiService: TAiService;
@@ -173,6 +171,8 @@ export class AuditLogStorageEeModule {
   readonly auditLogAnalyticsService: TAuditLogAnalyticsService;
 
   readonly auditLogSettingsService: TAuditLogSettingsService;
+
+  readonly auditRecordingSettingsService: TAuditRecordingSettingsService;
 
   readonly auditLogStorageService: TAuditLogStorageService;
 
@@ -223,11 +223,11 @@ export class AuditLogStorageEeModule {
       locks
     }));
 
-    const standardProjectAuditLogViewService = new StandardProjectAuditLogViewService(deps.projectPermissionService);
-    const projectViews = new Map(
+    const standardProjectAuditLogScopeService = new StandardProjectAuditLogScopeService(deps.projectPermissionService);
+    const projectScopes = new Map(
       Object.values(ProjectType).map((type) => [
         type,
-        deps.productAuditLogViews[type] ?? standardProjectAuditLogViewService
+        deps.productAuditLogScopes[type] ?? standardProjectAuditLogScopeService
       ])
     );
     this.auditLogQueryService = new AuditLogQueryService(
@@ -235,20 +235,25 @@ export class AuditLogStorageEeModule {
       deps.projectsService,
       deps.orgPermissionService,
       deps.licenseService,
-      projectViews,
-      standardProjectAuditLogViewService,
+      projectScopes,
+      standardProjectAuditLogScopeService,
       deps.certificateFilterResolver
     );
     this.auditLogAnalyticsService = new AuditLogAnalyticsService(reader, clickHouseClient, deps.projectsService);
+    const auditLogSettingsCache = new AuditLogSettingsCache(deps.keyStore);
     this.auditLogSettingsService = new AuditLogSettingsService(
       auditLogSettingsStore,
       settingsTransactionRunner,
-      new AuditLogSettingsCache(deps.keyStore),
-      deps.organizationsService,
+      auditLogSettingsCache,
       deps.projectsService,
       deps.orgPermissionService,
       deps.projectPermissionService,
       deps.licenseService
+    );
+    this.auditRecordingSettingsService = new AuditRecordingSettingsService(
+      auditLogSettingsStore,
+      auditLogSettingsCache,
+      deps.organizationsService
     );
     this.auditLogStorageService = new AuditLogStorageService(
       reader,
@@ -325,7 +330,7 @@ export class AuditLogStorageEeModule {
   }
 
   async start(): Promise<void> {
-    if (this.isStarted) throw new Error("Audit Log Streams was already started");
+    if (this.isStarted) throw new Error("Audit Log Storage was already started");
     this.isStarted = true;
     const { queueService, cronJob, config } = this.deps;
 

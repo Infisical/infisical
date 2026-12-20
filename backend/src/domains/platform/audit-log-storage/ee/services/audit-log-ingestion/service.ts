@@ -3,7 +3,7 @@ import type { TAuditLogDrainBuffer } from "@app/domains/platform/audit-log-core/
 import { logger } from "@app/lib/logger";
 
 import type { TAuditLogConsumer, TAuditLogIngestionMetrics, TAuditLogWriter } from "../dependencies";
-import { toAuditLogRow } from "../helpers/to-row";
+import { toAuditLogRow } from "./to-row";
 
 const BATCH_SIZE = 10_000;
 // Past this the buffer is backing up and Redis' MAXLEN cap risks dropping the oldest entries.
@@ -29,11 +29,11 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
   }
 
   private async drainOnce(): Promise<void> {
-    const { entries, lastStreamId } = await this.auditLogDrainBuffer.collect({
+    const { entries, lastBufferEntryId } = await this.auditLogDrainBuffer.collect({
       batchSize: BATCH_SIZE,
       maxEntries: MAX_ENTRIES_PER_DRAIN
     });
-    if (entries.length === 0 || !lastStreamId) return;
+    if (entries.length === 0 || !lastBufferEntryId) return;
     if (entries.length >= MAX_ENTRIES_PER_DRAIN) {
       logger.warn(
         `audit-log: buffer backlog hit the collection ceiling [collected=${entries.length}] [maxEntries=${MAX_ENTRIES_PER_DRAIN}]; the oldest entries risk being dropped by the Redis MAXLEN cap`
@@ -50,7 +50,7 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
       );
     }
     // Also when every entry was skipped, so they don't pile up.
-    await this.auditLogDrainBuffer.trimThrough(lastStreamId);
+    await this.auditLogDrainBuffer.trimThrough(lastBufferEntryId);
   }
 
   // One corrupt entry is skipped, never allowed to sink the batch.
@@ -69,26 +69,23 @@ export class AuditLogIngestionService implements TAuditLogIngestionService {
 
   private async store(rows: TAuditLogs[]): Promise<boolean> {
     const startedAt = Date.now();
+    let outcome: "success" | "failure" = "failure";
     try {
       await this.auditLogWriter.insertBatch(rows);
+      outcome = "success";
     } catch (error) {
-      this.auditLogIngestionMetrics.recordPersisted({
-        backend: this.auditLogWriter.backend,
-        outcome: "failure",
-        seconds: (Date.now() - startedAt) / 1000
-      });
       logger.error(
         error,
         `audit-log: failed to store ${rows.length} audit logs [backend=${this.auditLogWriter.backend}]`
       );
-      return false;
+    } finally {
+      this.auditLogIngestionMetrics.recordPersisted({
+        backend: this.auditLogWriter.backend,
+        outcome,
+        seconds: (Date.now() - startedAt) / 1000
+      });
     }
-    this.auditLogIngestionMetrics.recordPersisted({
-      backend: this.auditLogWriter.backend,
-      outcome: "success",
-      seconds: (Date.now() - startedAt) / 1000
-    });
-    return true;
+    return outcome === "success";
   }
 
   private async deliver(rows: TAuditLogs[]): Promise<boolean> {

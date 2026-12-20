@@ -33,8 +33,12 @@ export class EventClassOverrides {
     );
   }
 
-  // An update replaces the scope's settings, so every configurable class has to be sent exactly once.
-  static fromUpdate(eventClasses: TEventClassSetting[]): EventClassOverrides {
+  // An update replaces the scope's settings, so every configurable class has to be sent exactly once. Legacy
+  // privilege orgs never record denials, so they can't save a toggle that would do nothing.
+  static fromUpdate(
+    eventClasses: TEventClassSetting[],
+    org: { shouldUseNewPrivilegeSystem: boolean }
+  ): EventClassOverrides {
     const alwaysRecorded = eventClasses.find((el) => isAlwaysRecordedEventClass(el.eventClass));
     if (alwaysRecorded) {
       throw new RuleViolationError({
@@ -54,22 +58,21 @@ export class EventClassOverrides {
         message: `Every event class except management and data-access must be included. Missing: ${missing.join(", ")}`
       });
     }
-    return new EventClassOverrides(Object.fromEntries(eventClasses.map((el) => [el.eventClass, el.isEnabled])));
-  }
-
-  isEnabled(eventClass: AuditLogEventClass): boolean {
-    if (isAlwaysRecordedEventClass(eventClass)) return true;
-    return this.overrides[eventClass] ?? AUDIT_LOG_EVENT_CLASS_DEFAULTS[eventClass];
-  }
-
-  // Legacy privilege orgs never record denials, so they can't save a toggle that would do nothing.
-  assertAllowedFor(org: { shouldUseNewPrivilegeSystem: boolean }): void {
-    if (this.overrides[AuditLogEventClass.Authorization] && !org.shouldUseNewPrivilegeSystem) {
+    const overrides: TEventClassOverridesRecord = Object.fromEntries(
+      eventClasses.map((el) => [el.eventClass, el.isEnabled])
+    );
+    if (overrides[AuditLogEventClass.Authorization] && !org.shouldUseNewPrivilegeSystem) {
       throw new RuleViolationError({
         message:
           "Permission denials are only recorded for organizations on the new privilege system. Upgrade the privilege system under Access Control before turning on the authorization class."
       });
     }
+    return new EventClassOverrides(overrides);
+  }
+
+  isEnabled(eventClass: AuditLogEventClass): boolean {
+    if (isAlwaysRecordedEventClass(eventClass)) return true;
+    return this.overrides[eventClass] ?? AUDIT_LOG_EVENT_CLASS_DEFAULTS[eventClass];
   }
 
   // Every class, as the API shows it.

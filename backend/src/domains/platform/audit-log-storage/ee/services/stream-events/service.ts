@@ -4,7 +4,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { groupBy } from "@app/lib/fn";
 
-import type { TStreamEventPayload } from "../../../ce/services/dependencies";
+import type { TSessionActivityOption, TStreamEventPayload } from "../../../ce/services/dependencies";
 import { AuditLogStream } from "../../models/audit-log-stream";
 import { StreamFilters } from "../../models/stream-filters";
 import type {
@@ -12,12 +12,23 @@ import type {
   TAuditLogStreamsStores,
   TAuditLogStreamStore,
   TNewStreamDelivery,
-  TStreamActivityTarget,
-  TStreamEventRow,
-  TStreamEventService,
-  TStreamFlushJob
+  TStreamFlushJob,
+  TStreamRef
 } from "../dependencies";
 import { StreamFlushQueue } from "../helpers/stream-flush-queue";
+
+// provider is what the stream's flush job needs, so a producer hands it back with each row.
+export type TStreamActivityTarget = TStreamRef & TSessionActivityOption;
+
+export type TStreamEventRow = TStreamRef & { payload: TStreamEventPayload };
+
+// For producers that send events straight to streams (PAM session activity).
+export type TStreamEventService = {
+  // The org's streams that receive session activity, read from the primary so a stream just turned on is seen.
+  listActivityTargets(orgId: string): Promise<TStreamActivityTarget[]>;
+  // Queues each payload for its stream. Idempotent on (stream, payload id).
+  enqueueStreamEvents(rows: TStreamEventRow[]): Promise<void>;
+};
 
 // Fans stored audit logs and product events out to the org's streams, and wakes a flush for each stream that got
 // rows. The outbox insert is idempotent on (stream, payload id), so a retried batch is safe.

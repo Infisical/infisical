@@ -1,8 +1,8 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-import type { TStreamEventPayload } from "../models/stream-event-payload";
+import type { TSessionActivityOption, TStreamEventPayload } from "../models/stream-event-payload";
 
-export type { TStreamEventPayload } from "../models/stream-event-payload";
+export type { TSessionActivityOption, TStreamEventPayload } from "../models/stream-event-payload";
 
 // One way an audit log's eventMetadata can match. Keys are code constants of the product that builds the scope,
 // never request input: the stores inline them in SQL.
@@ -23,7 +23,7 @@ export type TMetadataScope = { anyOf: TMetadataMatcher[] };
 
 // How a project type reads its own audit logs. Throws when the actor may not read the project's logs; returns the
 // logs it may read, or null for all of them.
-export type TProjectAuditLogView = {
+export type TProjectAuditLogScope = {
   resolveScope(input: { actor: TActorContext; projectId: string }): Promise<TMetadataScope | null>;
 };
 
@@ -31,8 +31,6 @@ export type TProjectAuditLogView = {
 export type TAuditLogFilterResolver = {
   resolve(input: { orgId: string; projectId?: string; value: string }): Promise<TMetadataScope>;
 };
-
-export type TSessionActivityOption = { includeOutput: boolean };
 
 // PAM session activity in streams. Audit decides when a change touches session activity; the policy decides who may
 // make it and what a stream receives.

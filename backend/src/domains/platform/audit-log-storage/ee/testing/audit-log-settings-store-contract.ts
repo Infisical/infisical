@@ -13,10 +13,13 @@ export type TAuditLogSettingsStoreContractSetup = () => Promise<{
 }>;
 
 const overridesOf = (authentication: boolean, authorization: boolean) =>
-  EventClassOverrides.fromUpdate([
-    { eventClass: AuditLogEventClass.Authentication, isEnabled: authentication },
-    { eventClass: AuditLogEventClass.Authorization, isEnabled: authorization }
-  ]);
+  EventClassOverrides.fromUpdate(
+    [
+      { eventClass: AuditLogEventClass.Authentication, isEnabled: authentication },
+      { eventClass: AuditLogEventClass.Authorization, isEnabled: authorization }
+    ],
+    { shouldUseNewPrivilegeSystem: true }
+  );
 
 // The cases every TAuditLogSettingsStore passes, Postgres and in memory alike.
 export const describeAuditLogSettingsStoreContract = (name: string, setup: TAuditLogSettingsStoreContractSetup) => {

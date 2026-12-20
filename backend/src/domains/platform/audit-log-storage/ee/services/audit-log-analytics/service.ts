@@ -5,7 +5,6 @@ import type { TProjectsService } from "@app/domains/platform/projects/ce/module"
 import { AuditLogFilter } from "../../models/audit-log-filter";
 import type {
   TAuditLogActorCount,
-  TAuditLogAnalyticsService,
   TAuditLogDateActorCount,
   TAuditLogEventCountQuery,
   TAuditLogReader,
@@ -14,6 +13,25 @@ import type {
   TProjectAuditLogEventCountQuery
 } from "../dependencies";
 import { findAuditLogs } from "../helpers/find-audit-logs";
+
+// Counts over stored audit logs for Insights and audit reports. No permission or plan check: the caller has made it.
+// Reads ClickHouse when audit logs are stored there, else Postgres.
+export type TAuditLogAnalyticsService = {
+  // True when ClickHouse is configured, which the org-wide counts read even when audit logs are not stored there.
+  // Callers check this first and word their own refusal; a caller that also needs ClickHouse audit log storage
+  // enabled checks that itself.
+  supportsOrgWideCounts(): boolean;
+  countProjectEventsByDateAndActor(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogDateActorCount[]>;
+  countProjectEventsByAuthMethod(query: TProjectAuditLogEventCountQuery): Promise<TAuditLogActorCount[]>;
+  // Per UTC day. Throws RuleViolationError when supportsOrgWideCounts() is false.
+  countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]>;
+  // Machine identity events per auth method. Throws RuleViolationError when supportsOrgWideCounts() is false.
+  countOrgIdentityEventsByAuthMethod(
+    query: TAuditLogEventCountQuery
+  ): Promise<{ authMethod: IdentityAuthMethod; count: number }[]>;
+  // Newest first.
+  listProjectEvents(query: TProjectAuditLogEventCountQuery & { limit: number }): Promise<TAuditLogView[]>;
+};
 
 export class AuditLogAnalyticsService implements TAuditLogAnalyticsService {
   constructor(

@@ -3,7 +3,7 @@ export type {
   TAuditStreamActivityPolicy,
   TMetadataMatcher,
   TMetadataScope,
-  TProjectAuditLogView,
+  TProjectAuditLogScope,
   TSessionActivityOption,
   TStreamEventPayload
 } from "./services/dependencies";

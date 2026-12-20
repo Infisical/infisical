@@ -43,6 +43,15 @@ export class AuditLogFilter {
     EventType.DASHBOARD_GET_SECRET_VALUE
   ];
 
+  // How far apart a read's start and end may be: the API checks days, the AI filter's model answers in months.
+  static readonly MAX_RANGE_DAYS = 93;
+
+  static readonly MAX_RANGE_MONTHS = 3;
+
+  static includesSecretEvent(eventTypes: readonly EventType[]): boolean {
+    return eventTypes.some((type) => AuditLogFilter.SECRET_EVENT_TYPES.includes(type));
+  }
+
   private constructor(
     private readonly filterOrgId: string,
     private readonly filterProjectId: string | undefined,
@@ -166,8 +175,7 @@ export class AuditLogFilter {
   get secretFilters(): { environment?: string; secretPath?: string; secretKey?: string } | undefined {
     if (!this.filterProjectId) return undefined;
     const isSecretRead =
-      !this.includedEventTypes?.length ||
-      this.includedEventTypes.some((type) => AuditLogFilter.SECRET_EVENT_TYPES.includes(type));
+      !this.includedEventTypes?.length || AuditLogFilter.includesSecretEvent(this.includedEventTypes);
     if (!isSecretRead || !(this.environment || this.secretPath || this.secretKey)) return undefined;
     return {
       ...(this.environment && { environment: this.environment }),

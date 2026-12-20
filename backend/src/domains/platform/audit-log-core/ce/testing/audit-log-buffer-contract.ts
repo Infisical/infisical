@@ -40,7 +40,7 @@ export const describeAuditLogBufferContract = (name: string, setup: TSetup) => {
 
       // Assert
       expect(idsOf(collected)).toEqual(entries.map((e) => e.toJSON().id));
-      expect(collected.lastStreamId).toBe(collected.entries[2].streamId);
+      expect(collected.lastBufferEntryId).toBe(collected.entries[2].bufferEntryId);
     });
 
     test("should collect nothing and no last id when the buffer is empty", async () => {
@@ -52,7 +52,7 @@ export const describeAuditLogBufferContract = (name: string, setup: TSetup) => {
 
       // Assert
       expect(collected.entries).toEqual([]);
-      expect(collected.lastStreamId).toBeNull();
+      expect(collected.lastBufferEntryId).toBeNull();
     });
 
     test("should cap a collect at the ceiling when more is buffered", async () => {
@@ -76,7 +76,7 @@ export const describeAuditLogBufferContract = (name: string, setup: TSetup) => {
       const first = await buffer.collect({ batchSize: 100, maxEntries: 100 });
 
       // Action
-      await buffer.trimThrough(first.entries[1].streamId);
+      await buffer.trimThrough(first.entries[1].bufferEntryId);
 
       // Assert
       const rest = await buffer.collect({ batchSize: 100, maxEntries: 100 });

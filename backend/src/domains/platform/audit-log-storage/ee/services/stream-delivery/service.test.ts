@@ -11,7 +11,7 @@ import { StreamFlushDebounceCache } from "../../data-access/stream-flush-debounc
 import { AuditLogStream, LogProvider, StreamMode } from "../../models/audit-log-stream";
 import { StreamDelivery, StreamDeliveryStatus } from "../../models/stream-delivery";
 import { TStreamFiltersRecord } from "../../models/stream-filters";
-import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
+import { buildAuditLogStreamStores } from "../../testing/build-audit-log-storage";
 import { FakeAuditStreamActivityPolicy } from "../../testing/fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
 import { FakeStreamCredentialCipher } from "../../testing/fake-stream-credential-cipher";
@@ -26,7 +26,7 @@ const MINUTE_MS = 60_000;
 const CREDENTIALS = { url: "https://logs.example.com" };
 
 const setup = () => {
-  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamsStores();
+  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamStores();
   const clients = Object.fromEntries(
     Object.values(LogProvider).map((provider) => [
       provider,
@@ -66,7 +66,9 @@ const setup = () => {
       AuditLogStream.create({ orgId, provider, encryptedCredentials, filters })
     );
     if (!streamMode) return stream;
-    return (await auditLogStreamStore.update(stream.update({ encryptedCredentials, streamMode }))) as AuditLogStream;
+    return (await auditLogStreamStore.update(
+      stream.reconfigure({ encryptedCredentials, streamMode })
+    )) as AuditLogStream;
   };
   const enqueue = (stream: AuditLogStream, payloads: TStreamEventPayload[]) =>
     streamDeliveryStore.insertMany(payloads.map((payload) => ({ streamId: stream.id, orgId: stream.orgId, payload })));
@@ -387,7 +389,7 @@ describe("StreamDeliveryService.runFlushJob", () => {
     clients.datadog.sendBatch = async (_credentials, events) => {
       if (sent.length === 0) {
         await auditLogStreamStore.update(
-          stream.update({ encryptedCredentials: stream.encryptedCredentials, filters: null })
+          stream.reconfigure({ encryptedCredentials: stream.encryptedCredentials, filters: null })
         );
       }
       sent.push(...events.map((event) => event.id));

@@ -4,8 +4,7 @@ import { logger } from "@app/lib/logger";
 import type { AuditLogEntry } from "../models/audit-log-entry";
 import type { TAuditLogBuffer, TBufferedAuditLog } from "../services/dependencies";
 
-// Frozen: old pods append to and drain the same stream, under the same lock, during a rolling deploy. The lock key
-// is cast rather than imported because the key store module is in an import cycle with crypto.
+// Frozen: old pods append to and drain the same stream, under the same lock, during a rolling deploy.
 const BufferKeys = {
   stream: "audit-log-stream",
   drainLock: "audit-log-ingest:consumer-lock"
@@ -24,13 +23,13 @@ export class AuditLogBuffer implements TAuditLogBuffer {
   async collect({ batchSize, maxEntries }: { batchSize: number; maxEntries: number }) {
     const { entries, lastId } = await this.keyStore.streamCollect(BufferKeys.stream, batchSize, maxEntries);
     return {
-      entries: entries.map(([streamId, fields]): TBufferedAuditLog => ({ streamId, data: fields[1] })),
-      lastStreamId: lastId
+      entries: entries.map(([bufferEntryId, fields]): TBufferedAuditLog => ({ bufferEntryId, data: fields[1] })),
+      lastBufferEntryId: lastId
     };
   }
 
-  async trimThrough(lastStreamId: string): Promise<void> {
-    await this.keyStore.streamTrim(BufferKeys.stream, lastStreamId, true);
+  async trimThrough(lastBufferEntryId: string): Promise<void> {
+    await this.keyStore.streamTrim(BufferKeys.stream, lastBufferEntryId, true);
   }
 
   async whileHoldingDrainLock(work: () => Promise<void>): Promise<boolean> {

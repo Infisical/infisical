@@ -2,7 +2,7 @@ import type { IdentityAuthMethod, TAuditLogs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import type { TStoreLocks } from "@app/domains/lib/transactions";
-import type { AuditLogEventClass, EventType } from "@app/domains/platform/audit-log-core/ce/module";
+import type { EventType } from "@app/domains/platform/audit-log-core/ce/module";
 
 import type { TMetadataScope, TStreamEventPayload } from "../../ce/services/dependencies";
 import type { AuditLogFilter } from "../models/audit-log-filter";
@@ -10,9 +10,12 @@ import type { AuditLogStream, LogProvider } from "../models/audit-log-stream";
 import type { EventClassOverrides, TEventClassOverridesRecord } from "../models/event-class-overrides";
 import type { StreamDelivery, TLogStreamBatchLimit } from "../models/stream-delivery";
 
+// A log stream, with the provider its flush job needs.
+export type TStreamRef = { streamId: string; orgId: string; provider: string };
+
 // A stream's flush job payload. Old pods read the provider from it and skip a job without one, so only add optional
 // fields.
-export type TStreamFlushJob = { streamId: string; orgId: string; provider: string };
+export type TStreamFlushJob = TStreamRef;
 
 export type { TLogStreamBatchLimit } from "../models/stream-delivery";
 
@@ -80,9 +83,6 @@ export type TStreamCredentialCipher = {
   decrypt(orgId: string, encryptedCredentials: Buffer): Promise<TLogStreamCredentials>;
 };
 
-// An edit always replaces the credentials, which just passed validateCredentials, so it also starts health tracking
-// over: a stream that is still broken alerts again instead of staying silent behind its old failingSince. Undefined
-// streamMode or filters leave the stored value.
 export type TAuditLogStreamStore = {
   insert(stream: AuditLogStream): Promise<AuditLogStream>;
   // Null when the stream is gone.
@@ -121,8 +121,6 @@ export type TLogStreamProviderClients = Record<LogProvider, TLogStreamProviderCl
 
 export type TNewStreamDelivery = { streamId: string; orgId: string; payload: TStreamEventPayload };
 
-export type TOverdueStream = { streamId: string; orgId: string; provider: string };
-
 // The log stream outbox, on the main database.
 export type TStreamDeliveryStore = {
   // Skips a payload the stream already holds, delivered or not. Writes in chunks, so call it in a transaction.
@@ -137,7 +135,7 @@ export type TStreamDeliveryStore = {
   // the rest of that transaction only, so it does not cover work run after the commit. Only call it inside one.
   lockStaleClaims(input: { thresholdMs: number; limit: number }): Promise<StreamDelivery[]>;
   // Streams that still exist and have a delivery due.
-  findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TOverdueStream[]>;
+  findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TStreamRef[]>;
   // One batch of delivered rows past the retention, by the database clock.
   deleteDeliveredOlderThan(input: { retentionMs: number; batchSize: number }): Promise<number>;
   // One batch of a deleted stream's rows, under a statement timeout, so call it in a transaction.
@@ -267,19 +265,6 @@ export type TProjectEnvironments = {
   findLiveEnvironments(projectIds: string[]): Promise<Map<string, { slug: string; name: string }[]>>;
 };
 
-// provider is what the stream's flush job needs, so a producer hands it back with each row.
-export type TStreamActivityTarget = { streamId: string; orgId: string; provider: string; includeOutput: boolean };
-
-export type TStreamEventRow = { streamId: string; orgId: string; provider: string; payload: TStreamEventPayload };
-
-// For producers that send events straight to streams (PAM session activity).
-export type TStreamEventService = {
-  // The org's streams that receive session activity, read from the primary so a stream just turned on is seen.
-  listActivityTargets(orgId: string): Promise<TStreamActivityTarget[]>;
-  // Queues each payload for its stream. Idempotent on (stream, payload id).
-  enqueueStreamEvents(rows: TStreamEventRow[]): Promise<void>;
-};
-
 // A stored audit log as a read returns it.
 export type TAuditLogView = Omit<TAuditLogs, "updatedAt">;
 
@@ -291,41 +276,3 @@ export type TAuditLogEventCountQuery = {
 };
 
 export type TProjectAuditLogEventCountQuery = TAuditLogEventCountQuery & { projectId: string };
-
-// Counts over stored audit logs for Insights and audit reports. No permission or plan check: the caller has made it.
-// Reads ClickHouse when audit logs are stored there, else Postgres.
-export type TAuditLogAnalyticsService = {
-  // True when ClickHouse is configured, which the org-wide counts read even when audit logs are not stored there.
-  // Callers check this first and word their own refusal; a caller that also needs ClickHouse audit log storage
-  // enabled checks that itself.
-  supportsOrgWideCounts(): boolean;
-  countProjectEventsByDateAndActor(
-    query: TProjectAuditLogEventCountQuery
-  ): Promise<{ date: string; actor: string; actorMetadata: unknown; count: number }[]>;
-  countProjectEventsByAuthMethod(
-    query: TProjectAuditLogEventCountQuery
-  ): Promise<{ actor: string; actorMetadata: unknown; count: number }[]>;
-  // Per UTC day. Throws RuleViolationError when supportsOrgWideCounts() is false.
-  countOrgEventsByDate(query: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]>;
-  // Machine identity events per auth method. Throws RuleViolationError when supportsOrgWideCounts() is false.
-  countOrgIdentityEventsByAuthMethod(
-    query: TAuditLogEventCountQuery
-  ): Promise<{ authMethod: IdentityAuthMethod; count: number }[]>;
-  // Newest first.
-  listProjectEvents(query: TProjectAuditLogEventCountQuery & { limit: number }): Promise<TAuditLogView[]>;
-};
-
-// The audit log settings that apply to one org, or to one of its projects.
-export type TAuditRecordingSettings = {
-  readonly shouldUseNewPrivilegeSystem: boolean;
-  isEventClassEnabled(eventClass: AuditLogEventClass): boolean;
-  isEventEnabled(eventType: string): boolean;
-};
-
-// For code that records audit logs.
-export type TAuditRecordingSettingsService = {
-  // Null when the settings can't be read: the caller decides what to record without them.
-  getEffectiveSettings(orgId: string, projectId?: string | null): Promise<TAuditRecordingSettings | null>;
-  // Drops the org's cached settings, which carry its privilege system. Never throws.
-  invalidateOrgSettings(orgId: string): Promise<void>;
-};

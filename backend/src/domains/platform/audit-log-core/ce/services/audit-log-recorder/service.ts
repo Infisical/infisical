@@ -45,8 +45,8 @@ export type TAuditLogRecorderService = {
 export class AuditLogRecorderService implements TAuditLogRecorderService {
   constructor(
     private readonly auditLogBuffer: TAuditLogBuffer,
-    private readonly idGenerator: TAuditLogIdGenerator,
-    private readonly metrics: TAuditLogMetrics,
+    private readonly auditLogIdGenerator: TAuditLogIdGenerator,
+    private readonly auditLogMetrics: TAuditLogMetrics,
     // An operator's DISABLE_AUDIT_LOG_GENERATION: nothing is recorded.
     private readonly isGenerationDisabled: boolean
   ) {}
@@ -57,7 +57,7 @@ export class AuditLogRecorderService implements TAuditLogRecorderService {
     } catch (error) {
       // An unscoped context's org throws when read, which is likely why recording failed.
       const orgId = AuditLogRecorderService.orgIdOf(actor);
-      this.metrics.recordDropped({
+      this.auditLogMetrics.recordDropped({
         eventType: input.event.type,
         actorType: input.actor?.type ?? actor.principal.type,
         reason: error instanceof EntityNotFoundError ? "recording_refused" : "ingest_stream_push_failed",
@@ -92,7 +92,7 @@ export class AuditLogRecorderService implements TAuditLogRecorderService {
         projectRetentionDays: project?.retentionDays,
         eventClasses
       }),
-      id: this.idGenerator.next(createdAt),
+      id: this.auditLogIdGenerator.next(createdAt),
       createdAt,
       orgId: actor.org.id,
       ...(input.projectId && project ? { projectId: input.projectId, projectName: project.name } : {}),
@@ -111,7 +111,7 @@ export class AuditLogRecorderService implements TAuditLogRecorderService {
     const entry = AuditLogEntry.create({
       ...input,
       policy: AuditLogPolicy.create(policy),
-      id: this.idGenerator.next(createdAt),
+      id: this.auditLogIdGenerator.next(createdAt),
       createdAt,
       orgId,
       ...(project ? { projectId: project.id, ...(project.name ? { projectName: project.name } : {}) } : {})
@@ -130,6 +130,6 @@ export class AuditLogRecorderService implements TAuditLogRecorderService {
   private async append(entry: AuditLogEntry | null): Promise<void> {
     if (!entry) return;
     await this.auditLogBuffer.append(entry);
-    this.metrics.recordEnqueued({ eventType: entry.eventType, actorType: entry.actorType });
+    this.auditLogMetrics.recordEnqueued({ eventType: entry.eventType, actorType: entry.actorType });
   }
 }

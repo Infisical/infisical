@@ -1,3 +1,5 @@
+import type { TSessionActivityOption } from "../../ce/models/stream-event-payload";
+
 // Products a stream can be scoped to. The product values match ProjectType, so a project's type is its product;
 // "organization" covers logs with no project.
 export enum AuditLogStreamProduct {
@@ -10,12 +12,10 @@ export enum AuditLogStreamProduct {
   Organization = "organization"
 }
 
-export type TStreamSessionActivity = { includeOutput: boolean };
-
 // Frozen: the stored JSON of a stream's `filters` column, which old pods read too.
 export type TStreamFiltersRecord = {
   products?: AuditLogStreamProduct[];
-  pamSessionActivity?: TStreamSessionActivity | null;
+  pamSessionActivity?: TSessionActivityOption | null;
 };
 
 const deepFreeze = <T>(value: T): T => {
@@ -48,7 +48,7 @@ export class StreamFilters {
     return (this.record?.products?.length ?? 0) > 0;
   }
 
-  get sessionActivity(): TStreamSessionActivity | null {
+  get sessionActivity(): TSessionActivityOption | null {
     return this.record?.pamSessionActivity ?? null;
   }
 

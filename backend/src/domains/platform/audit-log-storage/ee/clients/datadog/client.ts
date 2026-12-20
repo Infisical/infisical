@@ -7,6 +7,8 @@ import { LOG_PROVIDER_NAMES } from "../../models/providers/provider-names";
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, hostOf, LogStreamHttp } from "../log-stream-http";
 
+const asDatadogCredentials = (credentials: TLogStreamCredentials) => credentials as TDatadogCredentials;
+
 const headersOf = ({ token }: TDatadogCredentials): RawAxiosRequestHeaders => ({
   "Content-Type": "application/json",
   "DD-API-KEY": token
@@ -24,14 +26,14 @@ export class DatadogClient implements TLogStreamProviderClient {
   ) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const datadog = credentials as TDatadogCredentials;
+    const datadog = asDatadogCredentials(credentials);
     await this.http.testSend(this.option.name, datadog.url, this.toDatadogEvent({ ping: "ok" }), headersOf(datadog));
     return credentials;
   }
 
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const datadog = credentials as TDatadogCredentials;
+    const datadog = asDatadogCredentials(credentials);
     await this.http.post(
       datadog.url,
       events.map((event) => this.toDatadogEvent(event)),
@@ -41,7 +43,7 @@ export class DatadogClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return hostOf((credentials as TDatadogCredentials).url);
+    return hostOf(asDatadogCredentials(credentials).url);
   }
 
   private toDatadogEvent(event: Record<string, unknown>) {

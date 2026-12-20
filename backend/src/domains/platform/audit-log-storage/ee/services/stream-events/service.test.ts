@@ -10,14 +10,14 @@ import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/f
 import { StreamFlushDebounceCache } from "../../data-access/stream-flush-debounce-cache";
 import { AuditLogStream, LogProvider } from "../../models/audit-log-stream";
 import { AuditLogStreamProduct, TStreamFiltersRecord } from "../../models/stream-filters";
-import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
+import { buildAuditLogStreamStores } from "../../testing/build-audit-log-storage";
 import { StreamFlushQueue } from "../helpers/stream-flush-queue";
 import { StreamEventService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const setup = () => {
-  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamsStores();
+  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamStores();
   const projectsService = new FakeProjectsService();
   const keyStore = new InMemoryKeyStore();
   const queue = new FakeQueue();

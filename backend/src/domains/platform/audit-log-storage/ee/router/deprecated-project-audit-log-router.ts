@@ -9,13 +9,13 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { auditLogDateRange, withinAuditLogDateRange } from "./audit-log-schemas";
 import { recordAuditLogsViewed } from "./audit-logs-viewed";
-import type { TAuditLogRouterDeps } from "./types";
+import type { TAuditLogRouterServices } from "./types";
 
 // Mounted under /workspace. Kept because it has long been in the public API docs; GET /api/v1/organization/audit-logs
 // does the same and more.
 export const registerDeprecatedProjectAuditLogRouter = async (
   server: FastifyZodProvider,
-  { auditLogQueryService, telemetry }: Pick<TAuditLogRouterDeps, "auditLogQueryService" | "telemetry">
+  { auditLogQueryService, telemetry }: Pick<TAuditLogRouterServices, "auditLogQueryService" | "telemetry">
 ) => {
   server.route({
     method: "GET",

@@ -68,7 +68,7 @@ Gotchas:
   `getProjectPermissionByRoles` resolves the project type too, so the privilege-boundary comparison
   measures a product admin against the PAM rule sets and not the generic ones.
 - **Audit logs** are served through the shared org audit-log endpoint but scoped by the PAM model
-  (`PamAuditLogViewService` in `domains/pam/pam/ee/`), not the generic project `AuditLogs` permission. Any new account- or
+  (`PamAuditLogScopeService` in `domains/pam/pam/ee/`), not the generic project `AuditLogs` permission. Any new account- or
   folder-scoped event **must** put `accountId`/`folderId` in its `eventMetadata`, or it lands in the
   product-level bucket and is hidden from resource viewers.
 - Gated accounts (`requiresApproval`) require `LaunchSessions` **and** a valid approval grant, enforced in

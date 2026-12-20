@@ -34,14 +34,13 @@ const DeliveryFailedConditionSchema = z.object({}).nullish();
 
 export type TAuditLogStreamAlertTarget = {
   streamId: string;
-  provider: string;
+  provider: LogProvider;
   errorMessage: string;
   droppedCount: number;
   failingSince: Date;
 };
 
-const providerLabel = ({ provider }: TAuditLogStreamAlertTarget): string =>
-  LOG_PROVIDER_NAMES[provider as LogProvider] ?? provider;
+const providerLabel = ({ provider }: TAuditLogStreamAlertTarget): string => LOG_PROVIDER_NAMES[provider] ?? provider;
 
 // What Alerting needs to send `audit-log.stream.delivery-failed`, which stream delivery emits when a stream starts
 // failing.

@@ -75,7 +75,7 @@ const createHarness = ({
   };
   const licenseService = new FakeLicenseService();
   licenseService.defaultPlan = { ...licenseService.defaultPlan, auditLogsRetentionDays: retentionDays };
-  const auditLogSettingsService = {
+  const auditRecordingSettingsService = {
     getEffectiveSettings: vi.fn<(orgId: string, projectId?: string | null) => Promise<TAuditRecordingSettings | null>>(
       async () => recordingSettings({ authorization: true })
     ),
@@ -84,7 +84,7 @@ const createHarness = ({
 
   const service = auditLogServiceFactory({
     auditLogQueue: auditLogQueue as never,
-    auditLogSettingsService,
+    auditRecordingSettingsService,
     licenseService,
     queueService: queueService as never,
     keyStore: keyStore as never
@@ -93,7 +93,7 @@ const createHarness = ({
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);
   if (!flush) throw new Error("flush worker was not registered");
 
-  return { service, queueService, keyStore, auditLogQueue, auditLogSettingsService, flush };
+  return { service, queueService, keyStore, auditLogQueue, auditRecordingSettingsService, flush };
 };
 
 describe("recordPermissionDenied", () => {
@@ -178,8 +178,10 @@ describe("recordPermissionDenied", () => {
   });
 
   test("nothing is recorded when the authorization class is off", async () => {
-    const { service, keyStore, auditLogQueue, auditLogSettingsService } = createHarness();
-    auditLogSettingsService.getEffectiveSettings.mockResolvedValueOnce(recordingSettings({ authorization: false }));
+    const { service, keyStore, auditLogQueue, auditRecordingSettingsService } = createHarness();
+    auditRecordingSettingsService.getEffectiveSettings.mockResolvedValueOnce(
+      recordingSettings({ authorization: false })
+    );
 
     await service.recordPermissionDenied(denial());
 

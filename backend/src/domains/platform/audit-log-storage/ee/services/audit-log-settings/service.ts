@@ -4,7 +4,6 @@ import type { TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionAuditLogsActions,
-  type TOrganizationsService,
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -12,16 +11,13 @@ import {
   type TProjectPermissionService,
   type TProjectsService
 } from "@app/domains/platform/projects/ce/module";
-import { logger } from "@app/lib/logger";
 
-import { AuditLogSettings } from "../../models/audit-log-settings";
 import { EventClassOverrides, type TEventClassSetting } from "../../models/event-class-overrides";
 import type {
   TAuditLogSettingsCache,
   TAuditLogSettingsScope,
   TAuditLogSettingsStore,
-  TAuditLogSettingsStores,
-  TAuditRecordingSettingsService
+  TAuditLogSettingsStores
 } from "../dependencies";
 import {
   assertOrgAuditLogPermission,
@@ -31,8 +27,7 @@ import {
 
 export type TAuditLogSettingsView = { eventClasses: TEventClassSetting[]; shouldUseNewPrivilegeSystem: boolean };
 
-export type TAuditLogSettingsService = TAuditRecordingSettingsService & {
-  getEffectiveSettings(orgId: string, projectId?: string | null): Promise<AuditLogSettings | null>;
+export type TAuditLogSettingsService = {
   getOrgSettings(actor: TActorContext): Promise<TAuditLogSettingsView>;
   // Replaces the org's settings: every configurable class has to be sent.
   updateOrgSettings(input: {
@@ -64,54 +59,11 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     private readonly auditLogSettingsStore: TAuditLogSettingsStore,
     private readonly transactionRunner: TTransactionRunner<TAuditLogSettingsStores>,
     private readonly auditLogSettingsCache: TAuditLogSettingsCache,
-    private readonly organizationsService: TOrganizationsService,
     private readonly projectsService: TProjectsService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: TLicenseService
   ) {}
-
-  // Read on every recorded event, so it is cached and never throws: null when the settings can't be read, and the
-  // caller records everything.
-  async getEffectiveSettings(orgId: string, projectId?: string | null): Promise<AuditLogSettings | null> {
-    try {
-      const cached = await this.auditLogSettingsCache.read(orgId, projectId ?? undefined);
-
-      let { org } = cached;
-      if (!org) {
-        const organization = await this.organizationsService.findAnyOrganization(orgId);
-        if (!organization) return null;
-        const overrides = await this.auditLogSettingsStore.findOverrides({ orgId, projectId: null });
-        org = {
-          overrides: overrides.toJSON(),
-          shouldUseNewPrivilegeSystem: organization.shouldUseNewPrivilegeSystem
-        };
-        await this.auditLogSettingsCache.saveOrg(orgId, org);
-      }
-
-      let project = projectId ? cached.project : null;
-      if (projectId && !project) {
-        project = (await this.auditLogSettingsStore.findOverrides({ orgId, projectId })).toJSON();
-        await this.auditLogSettingsCache.saveProject(orgId, projectId, project);
-      }
-
-      return AuditLogSettings.restore({
-        org: org.overrides,
-        ...(project && { project }),
-        shouldUseNewPrivilegeSystem: org.shouldUseNewPrivilegeSystem
-      });
-    } catch (error) {
-      logger.warn(
-        error,
-        `audit-log-settings: failed to load settings, recording all events [orgId=${orgId}] [projectId=${projectId}]`
-      );
-      return null;
-    }
-  }
-
-  async invalidateOrgSettings(orgId: string): Promise<void> {
-    await this.auditLogSettingsCache.invalidate({ orgId, projectId: null });
-  }
 
   async getOrgSettings(actor: TActorContext): Promise<TAuditLogSettingsView> {
     await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
@@ -127,11 +79,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
     eventClasses: TEventClassSetting[];
   }): Promise<TAuditLogSettingsView> {
     await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Edit);
-    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, PLAN_REFUSAL);
-    const overrides = EventClassOverrides.fromUpdate(eventClasses);
-    overrides.assertAllowedFor(actor.org);
-    await this.replaceSettings({ orgId: actor.org.id, projectId: null }, overrides);
-    return toView(overrides, actor.org);
+    return this.replaceSettings(actor, { orgId: actor.org.id, projectId: null }, eventClasses);
   }
 
   async getProjectSettings({
@@ -168,11 +116,7 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
       ProjectPermissionAuditLogsActions.Edit
     );
     const project = await this.findProjectOrThrow(projectId);
-    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, PLAN_REFUSAL);
-    const overrides = EventClassOverrides.fromUpdate(eventClasses);
-    overrides.assertAllowedFor(actor.org);
-    await this.replaceSettings({ orgId: actor.org.id, projectId: project.id }, overrides);
-    return toView(overrides, actor.org);
+    return this.replaceSettings(actor, { orgId: actor.org.id, projectId: project.id }, eventClasses);
   }
 
   private async findProjectOrThrow(projectId: string) {
@@ -183,11 +127,18 @@ export class AuditLogSettingsService implements TAuditLogSettingsService {
 
   // The lock keeps two updates of one scope from interleaving their delete and insert. The cache is dropped after the
   // commit, so an entry cached from the old settings while the transaction ran doesn't outlive it.
-  private async replaceSettings(scope: TAuditLogSettingsScope, overrides: EventClassOverrides): Promise<void> {
+  private async replaceSettings(
+    actor: TActorContext,
+    scope: TAuditLogSettingsScope,
+    eventClasses: TEventClassSetting[]
+  ): Promise<TAuditLogSettingsView> {
+    await assertPlanIncludesAuditLogs(this.licenseService, actor.org.id, PLAN_REFUSAL);
+    const overrides = EventClassOverrides.fromUpdate(eventClasses, actor.org);
     await this.transactionRunner.run(async ({ stores }) => {
       await stores.auditLogSettingsLocks.settingsUpdate(scope.projectId ?? scope.orgId);
       await stores.auditLogSettingsStore.replaceOverrides(scope, overrides);
     });
     await this.auditLogSettingsCache.invalidate(scope);
+    return toView(overrides, actor.org);
   }
 }

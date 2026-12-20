@@ -13,7 +13,7 @@ import {
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { ActorType } from "@app/lib/auth/actor-types";
 
-import type { TAuditLogFilterResolver, TMetadataScope, TProjectAuditLogView } from "../../../ce/services/dependencies";
+import type { TAuditLogFilterResolver, TMetadataScope, TProjectAuditLogScope } from "../../../ce/services/dependencies";
 import { AuditLogFilter } from "../../models/audit-log-filter";
 import { AuditLogMatchCount, type TAuditLogMatchCountRecord } from "../../models/audit-log-match-count";
 import type { TAuditLogRead, TAuditLogReader } from "../dependencies";
@@ -74,8 +74,8 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     // Keyed by project type.
-    private readonly projectViews: ReadonlyMap<string, TProjectAuditLogView>,
-    private readonly standardProjectAuditLogViewService: TProjectAuditLogView,
+    private readonly projectScopes: ReadonlyMap<string, TProjectAuditLogScope>,
+    private readonly standardProjectAuditLogScopeService: TProjectAuditLogScope,
     private readonly certificateFilterResolver: TAuditLogFilterResolver
   ) {}
 
@@ -124,9 +124,9 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     const scopes: TMetadataScope[] = [];
     const { projectId } = filter;
     if (projectId) {
-      const view = await this.projectViewOf(projectId);
-      const viewScope = await view.resolveScope({ actor, projectId });
-      if (viewScope) scopes.push(viewScope);
+      const projectScope = await this.projectScopeOf(projectId);
+      const metadataScope = await projectScope.resolveScope({ actor, projectId });
+      if (metadataScope) scopes.push(metadataScope);
     } else {
       await assertOrgAuditLogPermission(this.orgPermissionService, actor, OrgPermissionAuditLogsActions.Read);
     }
@@ -162,9 +162,9 @@ export class AuditLogQueryService implements TAuditLogQueryService {
     return { filter: auditLogFilter, scopes };
   }
 
-  // A project that doesn't exist gets the standard view, whose permission check refuses it.
-  private async projectViewOf(projectId: string): Promise<TProjectAuditLogView> {
+  // A project that doesn't exist gets the standard scope, whose permission check refuses it.
+  private async projectScopeOf(projectId: string): Promise<TProjectAuditLogScope> {
     const project = await this.projectsService.findProject(projectId);
-    return (project && this.projectViews.get(project.type)) || this.standardProjectAuditLogViewService;
+    return (project && this.projectScopes.get(project.type)) || this.standardProjectAuditLogScopeService;
   }
 }

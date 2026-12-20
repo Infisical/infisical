@@ -16,7 +16,7 @@ import {
   updateAuditLogSettingsBodySchema
 } from "./audit-log-schemas";
 import { recordAuditLogsViewed } from "./audit-logs-viewed";
-import type { TAuditLogRouterDeps } from "./types";
+import type { TAuditLogRouterServices } from "./types";
 
 // Mounted under /organization.
 export const registerOrgAuditLogRouter = async (
@@ -27,7 +27,7 @@ export const registerOrgAuditLogRouter = async (
     auditLogStorageService,
     auditLogRecorderService,
     telemetry
-  }: TAuditLogRouterDeps
+  }: TAuditLogRouterServices
 ) => {
   server.route({
     method: "GET",

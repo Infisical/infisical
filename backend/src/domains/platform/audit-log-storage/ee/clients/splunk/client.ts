@@ -9,6 +9,8 @@ import { SPLUNK_DEFAULT_HEC_PORT, TSplunkCredentials } from "../../models/provid
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, LogStreamHttp } from "../log-stream-http";
 
+const asSplunkCredentials = (credentials: TLogStreamCredentials) => credentials as TSplunkCredentials;
+
 // The instant Splunk should report the event at. Delivery can lag the event by minutes (retry backoff) or by months
 // during a backfill, so stamping the send time would misdate the record. The send time stands in only for a payload
 // with no usable createdAt.
@@ -48,7 +50,7 @@ export class SplunkClient implements TLogStreamProviderClient {
   ) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const splunk = credentials as TSplunkCredentials;
+    const splunk = asSplunkCredentials(credentials);
     await this.http.testSend(
       this.option.name,
       collectorUrl(splunk),
@@ -65,14 +67,14 @@ export class SplunkClient implements TLogStreamProviderClient {
     credentials: TLogStreamCredentials,
     readStored: () => Promise<TLogStreamCredentials>
   ): Promise<TLogStreamCredentials> {
-    if ((credentials as TSplunkCredentials).port !== undefined) return credentials;
-    const stored = (await readStored()) as TSplunkCredentials;
+    if (asSplunkCredentials(credentials).port !== undefined) return credentials;
+    const stored = asSplunkCredentials(await readStored());
     return { ...credentials, port: stored.port };
   }
 
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const splunk = credentials as TSplunkCredentials;
+    const splunk = asSplunkCredentials(credentials);
     // HEC takes several events as concatenated JSON objects, which is not itself JSON. Axios' default transform
     // re-stringifies a JSON-typed string body it cannot parse, wrapping the batch in one quoted string HEC rejects, so
     // the body goes out as built.
@@ -86,7 +88,7 @@ export class SplunkClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return (credentials as TSplunkCredentials).hostname;
+    return asSplunkCredentials(credentials).hostname;
   }
 
   private toHecEvent(event: Record<string, unknown> & { createdAt?: Date | string }) {

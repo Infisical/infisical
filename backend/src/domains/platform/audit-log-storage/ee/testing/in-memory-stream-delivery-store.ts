@@ -1,11 +1,6 @@
 import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
 import { StreamDelivery, StreamDeliveryOutcome, StreamDeliveryStatus } from "../models/stream-delivery";
-import {
-  TAuditLogStreamStore,
-  TNewStreamDelivery,
-  TOverdueStream,
-  TStreamDeliveryStore
-} from "../services/dependencies";
+import { TAuditLogStreamStore, TNewStreamDelivery, TStreamDeliveryStore, TStreamRef } from "../services/dependencies";
 
 export type TInMemoryStreamDeliveryRow = {
   id: string;
@@ -107,8 +102,8 @@ export class InMemoryStreamDeliveryStore implements TStreamDeliveryStore {
       .map(toModel);
   }
 
-  async findStreamsWithOverdueDeliveries(): Promise<TOverdueStream[]> {
-    const overdue: TOverdueStream[] = [];
+  async findStreamsWithOverdueDeliveries(): Promise<TStreamRef[]> {
+    const overdue: TStreamRef[] = [];
     for (const streamId of new Set(this.rows.filter(isDue).map((row) => row.streamId))) {
       // eslint-disable-next-line no-await-in-loop
       const stream = await this.auditLogStreamStore.findById(streamId);

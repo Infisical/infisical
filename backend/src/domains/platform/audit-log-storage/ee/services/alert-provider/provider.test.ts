@@ -202,7 +202,7 @@ describe("AuditLogStreamAlertProvider.buildPayload", () => {
     // Action
     const payload = provider.buildPayload(
       alertContext,
-      [target(), target({ streamId: "stream-2", provider: "unknown" })],
+      [target(), target({ streamId: "stream-2", provider: "unknown" as LogProvider })],
       "https://view"
     );
 

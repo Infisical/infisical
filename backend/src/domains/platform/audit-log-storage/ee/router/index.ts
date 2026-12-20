@@ -8,18 +8,18 @@ import {
   SplunkStreamSchemas,
   SumoLogicStreamSchemas
 } from "./audit-log-stream-schemas";
-import type { TAuditLogStreamRouterDeps } from "./types";
+import type { TAuditLogStreamRouterServices } from "./types";
 
 export { registerAuditLogAiFilterRouter } from "./audit-log-ai-filter-router";
 export { registerAuditLogStreamRouter } from "./audit-log-stream-router";
 export { registerDeprecatedProjectAuditLogRouter } from "./deprecated-project-audit-log-router";
 export { registerOrgAuditLogRouter } from "./org-audit-log-router";
 export { registerProjectAuditLogSettingsRouter } from "./project-audit-log-settings-router";
-export type { TAuditLogAiFilterRouterDeps, TAuditLogRouterDeps, TAuditLogStreamRouterDeps } from "./types";
+export type { TAuditLogAiFilterRouterServices, TAuditLogRouterServices, TAuditLogStreamRouterServices } from "./types";
 
 export const AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP: Record<
   LogProvider,
-  (server: FastifyZodProvider, deps: TAuditLogStreamRouterDeps) => Promise<void>
+  (server: FastifyZodProvider, deps: TAuditLogStreamRouterServices) => Promise<void>
 > = {
   [LogProvider.Azure]: registerAuditLogStreamEndpoints(LogProvider.Azure, AzureStreamSchemas),
   [LogProvider.Custom]: registerAuditLogStreamEndpoints(LogProvider.Custom, CustomStreamSchemas),

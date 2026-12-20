@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { AuditLogStream, LogProvider } from "../models/audit-log-stream";
-import { buildAuditLogStreamsStores } from "../testing/build-audit-log-streams";
+import { buildAuditLogStreamStores } from "../testing/build-audit-log-storage";
 import { describeStreamDeliveryStoreContract } from "../testing/stream-delivery-store-contract";
 
 describeStreamDeliveryStoreContract("StreamDeliveryStore contract: in memory", async () => {
-  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamsStores();
+  const { auditLogStreamStore, streamDeliveryStore, transactionRunner } = buildAuditLogStreamStores();
   return {
     store: streamDeliveryStore,
     transaction: (work) => transactionRunner.run(({ stores }) => work(stores.streamDeliveryStore)),

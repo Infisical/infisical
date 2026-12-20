@@ -20,7 +20,7 @@ export class AuditConfigSource implements TAuditConfigSource {
   constructor(
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly projectDAL: Pick<TProjectDALFactory, "findByIdIncludingExpired">,
-    private readonly auditLogSettingsService: TAuditRecordingSettingsService,
+    private readonly auditRecordingSettingsService: TAuditRecordingSettingsService,
     private readonly findAccessedProject: (projectId: string) => TProjectAuditConfigWithOrg | undefined = () =>
       undefined
   ) {}
@@ -39,7 +39,7 @@ export class AuditConfigSource implements TAuditConfigSource {
   // A project's own settings replace the org's for its events, falling back to the defaults. Settings that can't be
   // read record every class: losing an audit log is worse than recording one an admin switched off.
   async eventClasses(orgId: string, projectId?: string): Promise<TAuditEventClassSwitches> {
-    const settings = await this.auditLogSettingsService.getEffectiveSettings(orgId, projectId);
+    const settings = await this.auditRecordingSettingsService.getEffectiveSettings(orgId, projectId);
     if (!settings) return { authentication: true, authorization: true };
     return {
       authentication: settings.isEventClassEnabled(AuditLogEventClass.Authentication),

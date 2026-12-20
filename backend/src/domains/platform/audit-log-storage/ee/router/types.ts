@@ -8,13 +8,13 @@ import type { TAuditLogStorageService } from "../services/audit-log-storage/serv
 import type { TAuditLogStreamsService } from "../services/audit-log-streams/service";
 
 // What the routes need, handed in where the routers are mounted. Routes never read from server.services.
-export type TAuditLogStreamRouterDeps = {
+export type TAuditLogStreamRouterServices = {
   auditLogStreamsService: TAuditLogStreamsService;
   auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TTelemetryRecorder;
 };
 
-export type TAuditLogRouterDeps = {
+export type TAuditLogRouterServices = {
   auditLogQueryService: TAuditLogQueryService;
   auditLogSettingsService: TAuditLogSettingsService;
   auditLogStorageService: TAuditLogStorageService;
@@ -22,6 +22,6 @@ export type TAuditLogRouterDeps = {
   telemetry: TTelemetryRecorder;
 };
 
-export type TAuditLogAiFilterRouterDeps = {
+export type TAuditLogAiFilterRouterServices = {
   auditLogAiFilterService: TAuditLogAiFilterService;
 };

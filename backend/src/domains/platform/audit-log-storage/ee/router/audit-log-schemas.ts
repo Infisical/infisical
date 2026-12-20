@@ -6,7 +6,9 @@ import { AUDIT_LOG_SETTINGS, AUDIT_LOGS } from "@app/lib/api-docs";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";
 
-const MAX_AUDIT_LOG_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
+import { AuditLogFilter } from "../models/audit-log-filter";
+
+const MAX_AUDIT_LOG_RANGE_MS = AuditLogFilter.MAX_RANGE_DAYS * 24 * 60 * 60 * 1000;
 
 const commaSeparatedEnumList = <T extends z.EnumLike>(enumObj: T) => {
   const values = Object.values(enumObj);

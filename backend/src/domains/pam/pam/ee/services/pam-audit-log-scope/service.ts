@@ -1,6 +1,6 @@
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TMetadataScope, TProjectAuditLogView } from "@app/domains/platform/audit-log-storage/ce/module";
+import type { TMetadataScope, TProjectAuditLogScope } from "@app/domains/platform/audit-log-storage/ce/module";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
 import { PamResourcePermissionActions } from "../../../ce/models/permissions/pam-roles";
@@ -9,8 +9,8 @@ import { PamAuditLogAccess } from "../../models/pam-audit-log-access";
 import type { TPamAccountStore } from "../dependencies";
 
 // PAM gives no project-wide audit log permission: an actor reads the logs of the folders and accounts it may audit.
-// The audit domain calls this view only for PAM projects.
-export class PamAuditLogViewService implements TProjectAuditLogView {
+// The audit domain calls this scope only for PAM projects.
+export class PamAuditLogScopeService implements TProjectAuditLogScope {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly pamPermissionService: TPamPermissionService,

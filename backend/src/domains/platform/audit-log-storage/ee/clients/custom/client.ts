@@ -7,6 +7,8 @@ import { LOG_PROVIDER_NAMES } from "../../models/providers/provider-names";
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, AUDIT_LOG_STREAM_TIMEOUT, hostOf, LogStreamHttp } from "../log-stream-http";
 
+const asCustomCredentials = (credentials: TLogStreamCredentials) => credentials as TCustomCredentials;
+
 const headersOf = ({ headers }: TCustomCredentials): RawAxiosRequestHeaders => {
   const streamHeaders: RawAxiosRequestHeaders = { "Content-Type": "application/json" };
   headers.forEach(({ key, value }) => {
@@ -23,7 +25,7 @@ export class CustomClient implements TLogStreamProviderClient {
   constructor(private readonly http: LogStreamHttp) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const custom = credentials as TCustomCredentials;
+    const custom = asCustomCredentials(credentials);
     await this.http.testSend("upstream source", custom.url, { ping: "ok" }, headersOf(custom));
     return credentials;
   }
@@ -35,12 +37,12 @@ export class CustomClient implements TLogStreamProviderClient {
     credentials: TLogStreamCredentials,
     readStored: () => Promise<TLogStreamCredentials>
   ): Promise<TLogStreamCredentials> {
-    const { headers } = credentials as TCustomCredentials;
+    const { headers } = asCustomCredentials(credentials);
     if (!Array.isArray(headers) || !headers.some((header) => header.value === MASKED_CREDENTIAL_VALUE)) {
       return credentials;
     }
 
-    const stored = (await readStored()) as TCustomCredentials;
+    const stored = asCustomCredentials(await readStored());
     const storedValues = new Map(stored.headers.map((header) => [header.key, header.value]));
     return {
       ...credentials,
@@ -54,17 +56,17 @@ export class CustomClient implements TLogStreamProviderClient {
 
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const custom = credentials as TCustomCredentials;
+    const custom = asCustomCredentials(credentials);
     await this.http.post(custom.url, events, { headers: headersOf(custom), timeout: AUDIT_LOG_STREAM_BATCH_TIMEOUT });
   }
 
   async sendOne(credentials: TLogStreamCredentials, event: TStreamEventPayload): Promise<void> {
-    const custom = credentials as TCustomCredentials;
+    const custom = asCustomCredentials(credentials);
     await this.http.post(custom.url, event, { headers: headersOf(custom), timeout: AUDIT_LOG_STREAM_TIMEOUT });
   }
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return hostOf((credentials as TCustomCredentials).url);
+    return hostOf(asCustomCredentials(credentials).url);
   }
 }

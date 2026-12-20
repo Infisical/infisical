@@ -7,7 +7,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { AuditLogFilter } from "../../models/audit-log-filter";
 
 const RELATIVE_TIME_RANGE_REGEX = /^([1-9]\d{0,2})([mhdwM])$/;
-const MAX_RANGE_MONTHS = 3;
 
 export const AUDIT_LOG_AI_FILTER_TOOL = {
   name: "set_audit_log_filter",
@@ -67,7 +66,7 @@ Fields:
 - userAgentType: the client the request came from. "web" is the Infisical web app and "cli" is the Infisical CLI.
 - environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${AuditLogFilter.SECRET_EVENT_TYPES.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names.
 - certificate: only at the organization level. One certificate the question names, as the question gives it: its common name (such as api.example.com), ID, serial number, or SHA-1 or SHA-256 thumbprint. It matches every event about that certificate, such as its issuance, renewal and revocation, so set eventType too only when the question asks for certain events.
-- timeRange: the period the question asks about. Use "last" for a window that ends now: a number and a unit, m (minutes), h (hours), d (days), w (weeks) or M (months), up to ${MAX_RANGE_MONTHS}M. Use "start" and "end" for a fixed period such as yesterday or last Sunday, as ISO 8601 times with the user's UTC offset. Leave timeRange out when the question doesn't name a period.
+- timeRange: the period the question asks about. Use "last" for a window that ends now: a number and a unit, m (minutes), h (hours), d (days), w (weeks) or M (months), up to ${AuditLogFilter.MAX_RANGE_MONTHS}M. Use "start" and "end" for a fixed period such as yesterday or last Sunday, as ISO 8601 times with the user's UTC offset. Leave timeRange out when the question doesn't name a period.
 
 Event guide. Event names don't always say what they cover, so use these sets:
 - Reading or accessing secrets: get-secrets and get-secret (the API, CLI, SDKs and integrations fetching values), dashboard-list-secrets (the web app listing secrets without their values), dashboard-get-secret-value (revealing a value in the web app) and dashboard-get-secret-version-value (revealing an earlier version's value). Leave out dashboard-list-secrets only when the question is about secret values.
@@ -148,8 +147,12 @@ export const resolveAuditLogAiTimeRange = (
     const unit = relative[2];
     const startDate =
       unit === "M" ? addMonths(now, -amount) : new Date(now.getTime() - amount * RELATIVE_UNIT_MS[unit]);
-    if (addMonths(startDate, MAX_RANGE_MONTHS) < now) {
-      return { relativeTimeRange: `${MAX_RANGE_MONTHS}M`, startDate: addMonths(now, -MAX_RANGE_MONTHS), endDate: now };
+    if (addMonths(startDate, AuditLogFilter.MAX_RANGE_MONTHS) < now) {
+      return {
+        relativeTimeRange: `${AuditLogFilter.MAX_RANGE_MONTHS}M`,
+        startDate: addMonths(now, -AuditLogFilter.MAX_RANGE_MONTHS),
+        endDate: now
+      };
     }
     return { relativeTimeRange: `${amount}${unit}`, startDate, endDate: now };
   }
@@ -162,7 +165,10 @@ export const resolveAuditLogAiTimeRange = (
 
   return {
     relativeTimeRange: null,
-    startDate: addMonths(startDate, MAX_RANGE_MONTHS) < endDate ? addMonths(endDate, -MAX_RANGE_MONTHS) : startDate,
+    startDate:
+      addMonths(startDate, AuditLogFilter.MAX_RANGE_MONTHS) < endDate
+        ? addMonths(endDate, -AuditLogFilter.MAX_RANGE_MONTHS)
+        : startDate,
     endDate
   };
 };

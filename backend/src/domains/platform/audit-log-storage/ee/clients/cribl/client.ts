@@ -7,6 +7,8 @@ import { LOG_PROVIDER_NAMES } from "../../models/providers/provider-names";
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, AUDIT_LOG_STREAM_TIMEOUT, hostOf, LogStreamHttp } from "../log-stream-http";
 
+const asCriblCredentials = (credentials: TLogStreamCredentials) => credentials as TCriblCredentials;
+
 const headersOf = ({ token }: TCriblCredentials, contentType: string): RawAxiosRequestHeaders => ({
   "Content-Type": contentType,
   Authorization: `Bearer ${token}`
@@ -20,7 +22,7 @@ export class CriblClient implements TLogStreamProviderClient {
   constructor(private readonly http: LogStreamHttp) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const cribl = credentials as TCriblCredentials;
+    const cribl = asCriblCredentials(credentials);
     await this.http.testSend(
       this.option.name,
       cribl.url,
@@ -33,7 +35,7 @@ export class CriblClient implements TLogStreamProviderClient {
   // A batch is newline-delimited JSON, which Cribl's HTTP source ingests.
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const cribl = credentials as TCriblCredentials;
+    const cribl = asCriblCredentials(credentials);
     await this.http.post(cribl.url, events.map((event) => JSON.stringify(event)).join("\n"), {
       headers: headersOf(cribl, "application/x-ndjson"),
       timeout: AUDIT_LOG_STREAM_BATCH_TIMEOUT
@@ -41,7 +43,7 @@ export class CriblClient implements TLogStreamProviderClient {
   }
 
   async sendOne(credentials: TLogStreamCredentials, event: TStreamEventPayload): Promise<void> {
-    const cribl = credentials as TCriblCredentials;
+    const cribl = asCriblCredentials(credentials);
     await this.http.post(cribl.url, JSON.stringify(event), {
       headers: headersOf(cribl, "application/json"),
       timeout: AUDIT_LOG_STREAM_TIMEOUT
@@ -50,6 +52,6 @@ export class CriblClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return hostOf((credentials as TCriblCredentials).url);
+    return hostOf(asCriblCredentials(credentials).url);
   }
 }

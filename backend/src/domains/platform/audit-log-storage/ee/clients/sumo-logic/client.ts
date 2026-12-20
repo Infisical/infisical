@@ -7,6 +7,8 @@ import { TSumoLogicCredentials } from "../../models/providers/sumo-logic-credent
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, hostOf, LogStreamHttp } from "../log-stream-http";
 
+const asSumoLogicCredentials = (credentials: TLogStreamCredentials) => credentials as TSumoLogicCredentials;
+
 const headersOf = ({ token }: TSumoLogicCredentials, contentType: string): RawAxiosRequestHeaders => ({
   "Content-Type": contentType,
   "x-sumo-token": token
@@ -20,7 +22,7 @@ export class SumoLogicClient implements TLogStreamProviderClient {
   constructor(private readonly http: LogStreamHttp) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const sumoLogic = credentials as TSumoLogicCredentials;
+    const sumoLogic = asSumoLogicCredentials(credentials);
     await this.http.testSend(
       this.option.name,
       sumoLogic.url,
@@ -36,14 +38,14 @@ export class SumoLogicClient implements TLogStreamProviderClient {
     credentials: TLogStreamCredentials,
     readStored: () => Promise<TLogStreamCredentials>
   ): Promise<TLogStreamCredentials> {
-    if ((credentials as TSumoLogicCredentials).token !== MASKED_CREDENTIAL_VALUE) return credentials;
-    const stored = (await readStored()) as TSumoLogicCredentials;
+    if (asSumoLogicCredentials(credentials).token !== MASKED_CREDENTIAL_VALUE) return credentials;
+    const stored = asSumoLogicCredentials(await readStored());
     return { ...credentials, token: stored.token };
   }
 
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const sumoLogic = credentials as TSumoLogicCredentials;
+    const sumoLogic = asSumoLogicCredentials(credentials);
     await this.http.post(sumoLogic.url, events.map((event) => JSON.stringify(event)).join("\n"), {
       headers: headersOf(sumoLogic, "application/x-ndjson"),
       timeout: AUDIT_LOG_STREAM_BATCH_TIMEOUT
@@ -52,6 +54,6 @@ export class SumoLogicClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return hostOf((credentials as TSumoLogicCredentials).url);
+    return hostOf(asSumoLogicCredentials(credentials).url);
   }
 }

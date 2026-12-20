@@ -7,7 +7,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AuditLogSettingsResponseSchema, updateAuditLogSettingsBodySchema } from "./audit-log-schemas";
-import type { TAuditLogRouterDeps } from "./types";
+import type { TAuditLogRouterServices } from "./types";
 
 // Mounted under /projects.
 export const registerProjectAuditLogSettingsRouter = async (
@@ -15,7 +15,7 @@ export const registerProjectAuditLogSettingsRouter = async (
   {
     auditLogSettingsService,
     auditLogRecorderService
-  }: Pick<TAuditLogRouterDeps, "auditLogSettingsService" | "auditLogRecorderService">
+  }: Pick<TAuditLogRouterServices, "auditLogSettingsService" | "auditLogRecorderService">
 ) => {
   server.route({
     method: "GET",

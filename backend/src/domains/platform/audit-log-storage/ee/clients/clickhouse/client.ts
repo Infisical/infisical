@@ -165,9 +165,8 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     startDate,
     endDate
   }: TAuditLogEventCountQuery): Promise<{ date: string; count: number }[]> {
-    try {
-      const rows = await this.aggregate<TCountRow & { date: string }>(
-        `
+    const rows = await this.aggregate<TCountRow & { date: string }>(
+      `
       SELECT
         toDate(createdAt, 'UTC') AS date,
         count() AS count
@@ -178,13 +177,10 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
         AND eventType IN ({eventTypes:Array(String)})
       GROUP BY date
     `,
-        { orgId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes }
-      );
-      return rows.map((row) => ({ ...row, count: Number(row.count) }));
-    } catch (error) {
-      logger.error(error, `Failed to aggregate audit logs by date from ClickHouse [orgId=${orgId}]`);
-      throw new DatabaseError({ error });
-    }
+      { orgId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes },
+      `Failed to aggregate audit logs by date from ClickHouse [orgId=${orgId}]`
+    );
+    return rows.map((row) => ({ ...row, count: Number(row.count) }));
   }
 
   async countOrgIdentityEventsByAuthMethod({
@@ -193,9 +189,8 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     startDate,
     endDate
   }: TAuditLogEventCountQuery): Promise<{ authMethod: IdentityAuthMethod; count: number }[]> {
-    try {
-      const rows = await this.aggregate<TCountRow & { authMethod: IdentityAuthMethod }>(
-        `
+    const rows = await this.aggregate<TCountRow & { authMethod: IdentityAuthMethod }>(
+      `
       SELECT
         JSONExtractString(actorMetadata, 'authMethod') AS authMethod,
         count() AS count
@@ -208,20 +203,17 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
       GROUP BY authMethod
       HAVING authMethod IN ({authMethods:Array(String)})
     `,
-        {
-          orgId,
-          startDate: toDateTime64(startDate),
-          endDate: toDateTime64(endDate),
-          eventTypes,
-          actorType: ActorType.IDENTITY,
-          authMethods: Object.values(IdentityAuthMethod)
-        }
-      );
-      return rows.map((row) => ({ ...row, count: Number(row.count) }));
-    } catch (error) {
-      logger.error(error, `Failed to aggregate audit logs by identity auth method from ClickHouse [orgId=${orgId}]`);
-      throw new DatabaseError({ error });
-    }
+      {
+        orgId,
+        startDate: toDateTime64(startDate),
+        endDate: toDateTime64(endDate),
+        eventTypes,
+        actorType: ActorType.IDENTITY,
+        authMethods: Object.values(IdentityAuthMethod)
+      },
+      `Failed to aggregate audit logs by identity auth method from ClickHouse [orgId=${orgId}]`
+    );
+    return rows.map((row) => ({ ...row, count: Number(row.count) }));
   }
 
   // FINAL collapses rows a retried batch inserted twice (same id), which ReplacingMergeTree otherwise removes only at
@@ -233,9 +225,8 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     startDate,
     endDate
   }: TProjectAuditLogEventCountQuery): Promise<TAuditLogDateActorCount[]> {
-    try {
-      const rows = await this.aggregate<TProjectActorCountRow>(
-        `
+    const rows = await this.aggregate<TProjectActorCountRow>(
+      `
       SELECT
         toDate(createdAt, 'UTC') AS date,
         actor,
@@ -253,21 +244,15 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
         AND eventType IN ({eventTypes:Array(String)})
       GROUP BY date, actor, userId, email, username, identityId, name
     `,
-        { orgId, projectId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes }
-      );
-      return rows.map(({ date, actor, count, ...actorMetadata }) => ({
-        date,
-        actor,
-        actorMetadata: compactActorMetadata(actorMetadata),
-        count: Number(count)
-      }));
-    } catch (error) {
-      logger.error(
-        error,
-        `Failed to aggregate audit logs by date and actor from ClickHouse [orgId=${orgId}] [projectId=${projectId}]`
-      );
-      throw new DatabaseError({ error });
-    }
+      { orgId, projectId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes },
+      `Failed to aggregate audit logs by date and actor from ClickHouse [orgId=${orgId}] [projectId=${projectId}]`
+    );
+    return rows.map(({ date, actor, count, ...actorMetadata }) => ({
+      date,
+      actor,
+      actorMetadata: compactActorMetadata(actorMetadata),
+      count: Number(count)
+    }));
   }
 
   async countProjectEventsByAuthMethod({
@@ -277,9 +262,8 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
     startDate,
     endDate
   }: TProjectAuditLogEventCountQuery): Promise<TAuditLogActorCount[]> {
-    try {
-      const rows = await this.aggregate<TCountRow & { actor: string; authMethod: string }>(
-        `
+    const rows = await this.aggregate<TCountRow & { actor: string; authMethod: string }>(
+      `
       SELECT
         actor,
         JSONExtractString(actorMetadata, 'authMethod') AS authMethod,
@@ -292,30 +276,29 @@ export class ClickHouseClient implements TAuditLogWriter, TClickHouseAuditLogRea
         AND eventType IN ({eventTypes:Array(String)})
       GROUP BY actor, authMethod
     `,
-        { orgId, projectId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes }
-      );
-      return rows.map(({ actor, authMethod, count }) => ({
-        actor,
-        actorMetadata: compactActorMetadata({ authMethod }),
-        count: Number(count)
-      }));
-    } catch (error) {
-      logger.error(
-        error,
-        `Failed to aggregate audit logs by auth method from ClickHouse [orgId=${orgId}] [projectId=${projectId}]`
-      );
-      throw new DatabaseError({ error });
-    }
+      { orgId, projectId, startDate: toDateTime64(startDate), endDate: toDateTime64(endDate), eventTypes },
+      `Failed to aggregate audit logs by auth method from ClickHouse [orgId=${orgId}] [projectId=${projectId}]`
+    );
+    return rows.map(({ actor, authMethod, count }) => ({
+      actor,
+      actorMetadata: compactActorMetadata({ authMethod }),
+      count: Number(count)
+    }));
   }
 
-  private async aggregate<T>(query: string, params: Record<string, unknown>): Promise<T[]> {
-    const result = await this.driver.query({
-      query,
-      query_params: params,
-      clickhouse_settings: AGGREGATE_SETTINGS,
-      format: "JSONEachRow"
-    });
-    return result.json<T>();
+  private async aggregate<T>(query: string, params: Record<string, unknown>, failureMessage: string): Promise<T[]> {
+    try {
+      const result = await this.driver.query({
+        query,
+        query_params: params,
+        clickhouse_settings: AGGREGATE_SETTINGS,
+        format: "JSONEachRow"
+      });
+      return await result.json<T>();
+    } catch (error) {
+      logger.error(error, failureMessage);
+      throw new DatabaseError({ error });
+    }
   }
 
   private static whereOf({ filter, scopes }: TAuditLogRead) {

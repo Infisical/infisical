@@ -7,7 +7,7 @@ Storage, for now. More moves in later.
   membership queries.
 - **Declared exception:** `PamAccountStore` (`ee/`) reads `pam_accounts`, which legacy PAM code still writes, for the
   accounts in the folders an actor audits.
-- **Audit logs (`PamEeModule`):** `PamAuditLogViewService` scopes a PAM project's logs to the folders and accounts the actor
+- **Audit logs (`PamEeModule`):** `PamAuditLogScopeService` scopes a PAM project's logs to the folders and accounts the actor
   holds `ViewAuditLogs` on (a folder grant covers its accounts) plus, for the product admin, the logs of neither.
   `PamStreamActivityPolicyService` lets only the product admin of the org's newest live PAM project route session activity
   to a stream, and decides what a stream receives of it.

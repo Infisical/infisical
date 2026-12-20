@@ -6,7 +6,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import type { TAuditLogFilterResolver, TMetadataScope, TProjectAuditLogView } from "../../../ce/services/dependencies";
+import type { TAuditLogFilterResolver, TMetadataScope, TProjectAuditLogScope } from "../../../ce/services/dependencies";
 import { InMemoryAuditLogStore } from "../../testing/in-memory-audit-log-store";
 import type { TAuditLogReader } from "../dependencies";
 import { AuditLogQueryService } from "./service";
@@ -63,9 +63,9 @@ const createHarness = ({ reader }: { reader?: TAuditLogReader } = {}) => {
   const orgAssert = vi.fn();
   const orgPermissionService = { getOrgPermission: vi.fn(async () => ({ assert: orgAssert })) };
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, { auditLogs: true });
-  const resolveStandardScope = vi.fn<TProjectAuditLogView["resolveScope"]>(async () => null);
+  const resolveStandardScope = vi.fn<TProjectAuditLogScope["resolveScope"]>(async () => null);
   const pamScope: TMetadataScope = { anyOf: [{ kind: "value", key: "accountId", values: ["a1"] }] };
-  const resolvePamScope = vi.fn<TProjectAuditLogView["resolveScope"]>(async () => pamScope);
+  const resolvePamScope = vi.fn<TProjectAuditLogScope["resolveScope"]>(async () => pamScope);
   const certificateScope: TMetadataScope = { anyOf: [{ kind: "value", key: "certificateId", values: ["c1"] }] };
   const resolveCertificate = vi.fn<TAuditLogFilterResolver["resolve"]>(async () => certificateScope);
   const effectiveReader = reader ?? store;

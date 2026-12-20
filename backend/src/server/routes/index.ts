@@ -642,13 +642,13 @@ export const registerRoutes = async (
   const pamSessionDAL = pamSessionDALFactory(db);
   const pamAccountDAL = pamAccountDALFactory(db);
 
-  const { auditLogSettingsService } = domains.auditLogStorageEe;
+  const { auditRecordingSettingsService } = domains.auditLogStorageEe;
 
   // Every actor context carries its org's audit configuration; see server/lib/actor-context-builder.ts.
   const auditConfigSource = new AuditConfigSource(
     licenseService,
     projectDAL,
-    auditLogSettingsService,
+    auditRecordingSettingsService,
     findAccessedProjectAuditConfig
   );
   const actorContextService = new ActorContextBuilder(domains.organizations.actorContextService, auditConfigSource);
@@ -952,7 +952,7 @@ export const registerRoutes = async (
   const certificateRequestDAL = certificateRequestDALFactory(db);
   const auditLogService = auditLogServiceFactory({
     auditLogQueue,
-    auditLogSettingsService,
+    auditRecordingSettingsService,
     licenseService,
     queueService,
     keyStore

@@ -20,7 +20,8 @@ import type {
   TStreamCredentialCipher,
   TStreamDeliveryMetrics,
   TStreamDeliveryStore,
-  TStreamFlushJob
+  TStreamFlushJob,
+  TStreamRef
 } from "../dependencies";
 import {
   AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
@@ -64,7 +65,7 @@ const STREAM_CREDENTIALS_DECRYPT_MESSAGE =
 
 type TStreamCredentials = { from: Buffer; credentials: TLogStreamCredentials; error: Error | null };
 
-type TFailingStream = { streamId: string; orgId: string; provider: string | null };
+type TFailingStream = Omit<TStreamRef, "provider"> & { provider: string | null };
 
 export type TStreamDeliveryService = {
   // The flush worker: claims the stream's due deliveries, sends them and records the outcome, in bounded batches.
@@ -340,6 +341,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     chunk: StreamDelivery[];
   }): Promise<void> {
     const startedAt = Date.now();
+    let outcome: "success" | "failure" = "failure";
     try {
       if (credentials.error) throw credentials.error;
       if (isSingleMode) {
@@ -351,19 +353,10 @@ export class StreamDeliveryService implements TStreamDeliveryService {
           chunk.map((delivery) => delivery.outgoingPayload)
         );
       }
-    } catch (error) {
-      this.streamDeliveryMetrics.recordDelivery({
-        provider,
-        outcome: "failure",
-        seconds: (Date.now() - startedAt) / 1000
-      });
-      throw error;
+      outcome = "success";
+    } finally {
+      this.streamDeliveryMetrics.recordDelivery({ provider, outcome, seconds: (Date.now() - startedAt) / 1000 });
     }
-    this.streamDeliveryMetrics.recordDelivery({
-      provider,
-      outcome: "success",
-      seconds: (Date.now() - startedAt) / 1000
-    });
   }
 
   private recoverStaleClaimBatch(): Promise<{

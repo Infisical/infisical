@@ -20,7 +20,7 @@ import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce
 
 import { AuditLogStream, LogProvider, MASKED_CREDENTIAL_VALUE, StreamMode } from "../../models/audit-log-stream";
 import { TStreamFiltersRecord } from "../../models/stream-filters";
-import { buildAuditLogStreamsStores } from "../../testing/build-audit-log-streams";
+import { buildAuditLogStreamStores } from "../../testing/build-audit-log-storage";
 import { FakeAuditStreamActivityPolicy } from "../../testing/fake-audit-stream-activity-policy";
 import { FakeLogStreamProviderClient } from "../../testing/fake-log-stream-provider-client";
 import { TLogStreamCredentials, TLogStreamProviderClients } from "../dependencies";
@@ -35,7 +35,7 @@ const SESSION_ACTIVITY: TStreamFiltersRecord = { pamSessionActivity: { includeOu
 const CREDENTIALS = { url: "https://hooks.example.com/infisical", token: "token-1" };
 
 const setup = ({ rules = MANAGE_STREAMS, streamLimit = 5 }: { rules?: TRules; streamLimit?: number } = {}) => {
-  const { auditLogStreamStore, transactionRunner } = buildAuditLogStreamsStores();
+  const { auditLogStreamStore, transactionRunner } = buildAuditLogStreamStores();
   const cipher = new StreamCredentialCipher(new FakeKmsCore().kmsDataKeyService);
   const clients = Object.fromEntries(
     Object.values(LogProvider).map((provider) => [provider, new FakeLogStreamProviderClient(provider)])
@@ -373,7 +373,7 @@ describe("AuditLogStreamsService.updateById", () => {
     const stream = await seedStream();
     vi.spyOn(clients[LogProvider.Custom], "validateCredentials").mockImplementation(async (credentials) => {
       await auditLogStreamStore.update(
-        stream.update({ encryptedCredentials: stream.encryptedCredentials, filters: SESSION_ACTIVITY })
+        stream.reconfigure({ encryptedCredentials: stream.encryptedCredentials, filters: SESSION_ACTIVITY })
       );
       return credentials;
     });

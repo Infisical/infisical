@@ -9,6 +9,8 @@ import { LOG_PROVIDER_NAMES } from "../../models/providers/provider-names";
 import type { TLogStreamCredentials, TLogStreamProviderClient } from "../../services/dependencies";
 import { AUDIT_LOG_STREAM_BATCH_TIMEOUT, hostOf, LogStreamHttp } from "../log-stream-http";
 
+const asAzureCredentials = (credentials: TLogStreamCredentials) => credentials as TAzureCredentials;
+
 const toAzureEvent = (event: { createdAt?: Date | string } & Record<string, unknown>) => ({
   ...event,
   TimeGenerated: (event.createdAt ? new Date(event.createdAt) : new Date()).toISOString()
@@ -26,7 +28,7 @@ export class AzureClient implements TLogStreamProviderClient {
   constructor(private readonly http: LogStreamHttp) {}
 
   async validateCredentials(credentials: TLogStreamCredentials): Promise<TLogStreamCredentials> {
-    const azure = credentials as TAzureCredentials;
+    const azure = asAzureCredentials(credentials);
     const headers = await AzureClient.streamHeaders(azure);
     await this.http.testSend(this.option.name, streamUrl(azure), [toAzureEvent({ ping: "ok" })], headers);
     return credentials;
@@ -34,7 +36,7 @@ export class AzureClient implements TLogStreamProviderClient {
 
   async sendBatch(credentials: TLogStreamCredentials, events: TStreamEventPayload[]): Promise<void> {
     if (events.length === 0) return;
-    const azure = credentials as TAzureCredentials;
+    const azure = asAzureCredentials(credentials);
     const headers = await AzureClient.streamHeaders(azure);
     await this.http.post(streamUrl(azure), events.map(toAzureEvent), {
       headers,
@@ -44,7 +46,7 @@ export class AzureClient implements TLogStreamProviderClient {
 
   // eslint-disable-next-line class-methods-use-this
   destinationHost(credentials: TLogStreamCredentials): string {
-    return hostOf((credentials as TAzureCredentials).dceUrl);
+    return hostOf(asAzureCredentials(credentials).dceUrl);
   }
 
   private static async streamHeaders({

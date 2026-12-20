@@ -5,11 +5,11 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { ProviderOptionsSchema, SanitizedAuditLogStreamSchema } from "./audit-log-stream-schemas";
-import type { TAuditLogStreamRouterDeps } from "./types";
+import type { TAuditLogStreamRouterServices } from "./types";
 
 export const registerAuditLogStreamRouter = async (
   server: FastifyZodProvider,
-  { auditLogStreamsService }: TAuditLogStreamRouterDeps
+  { auditLogStreamsService }: TAuditLogStreamRouterServices
 ) => {
   server.route({
     method: "GET",

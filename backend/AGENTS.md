@@ -1345,7 +1345,7 @@ look identical. Two layers handle them, both built on `src/lib/validator/log-saf
   ```
 
 - **The sink strips them.** `toAuditLogRow`
-  (`src/domains/platform/audit-log-storage/ee/services/helpers/to-row.ts`) runs actor and event metadata
+  (`src/domains/platform/audit-log-storage/ee/services/audit-log-ingestion/to-row.ts`) runs actor and event metadata
   through `sanitizeLogPayload` and `ipAddress`, `userAgent`, `projectId` and `projectName` through
   `sanitizeLogText`. They strip control, ANSI, bidi and zero-width characters, turn CR and
   U+2028/U+2029 into LF, drop lone surrogates (Postgres jsonb rejects them, failing the whole batch),
@@ -1382,8 +1382,8 @@ management and data access are always recorded. Scopes do not inherit: an org (r
 rows for org-level events, each project has its own rows for its events, and a scope without a row uses
 the default in `AUDIT_LOG_EVENT_CLASS_DEFAULTS` (authorization off). The rows live in
 `audit_log_settings` (one per scope and class, `projectId` null for the org scope) behind Audit Log Storage's
-`auditLogSettingsService` (`domains/platform/audit-log-storage/ee/services/audit-log-settings/`).
-`getEffectiveSettings(orgId, projectId?)` caches per scope, not per
+`auditLogSettingsService` (`domains/platform/audit-log-storage/ee/services/audit-log-settings/`). Recording reads them
+through `auditRecordingSettingsService`, whose `getEffectiveSettings(orgId, projectId?)` caches per scope, not per
 org: one key for the org's rows plus `shouldUseNewPrivilegeSystem`, one key per org and project
 (`{}` when it has no rows), read together in one `MGET` for 10 minutes. Never build a value that
 holds every project in an org, since every event would fetch and parse it. Each write clears only its own scope's key, and
@@ -1404,7 +1404,7 @@ only for orgs on the new privilege system whose plan has audit log retention, an
 actor, project, action, subject, route and method for one minute. `recordPermissionDenied` on the
 audit log service never throws to the request. Because a legacy org can never record a denial, the
 settings update methods reject a request that turns the authorization class on for one
-(`EventClassOverrides.assertAllowedFor`), and the UI locks the toggle with a link to the upgrade, so the
+(`EventClassOverrides.fromUpdate`), and the UI locks the toggle with a link to the upgrade, so the
 restriction is surfaced in the API error, the response's `shouldUseNewPrivilegeSystem`, the UI, and
 the docs rather than stored as a setting that does nothing.
 

@@ -149,7 +149,7 @@ export class AuditLogStream {
   }
 
   // Restarts health tracking: the change may be what fixes a failing destination, so the next failure alerts again.
-  update({ encryptedCredentials, streamMode, filters }: TAuditLogStreamChange): AuditLogStream {
+  reconfigure({ encryptedCredentials, streamMode, filters }: TAuditLogStreamChange): AuditLogStream {
     return new AuditLogStream(
       this.idValue,
       this.orgIdValue,

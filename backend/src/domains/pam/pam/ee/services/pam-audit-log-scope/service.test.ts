@@ -6,7 +6,7 @@ import { FakePamPermissionService } from "../../../ce/testing/fake-pam-permissio
 import { FakePamProjectRoles } from "../../testing/fake-pam-project-roles";
 import { InMemoryPamAccountStore } from "../../testing/in-memory-pam-account-store";
 import { pamTestActor } from "../../testing/pam-test-actor";
-import { PamAuditLogViewService } from "./service";
+import { PamAuditLogScopeService } from "./service";
 
 const setup = () => {
   const actor = pamTestActor();
@@ -14,18 +14,18 @@ const setup = () => {
   const projectRoles = new FakePamProjectRoles();
   const pamPermissionService = new FakePamPermissionService();
   const pamAccountStore = new InMemoryPamAccountStore();
-  const view = new PamAuditLogViewService(
+  const scopeService = new PamAuditLogScopeService(
     projectRoles.asProjectPermissionService(),
     pamPermissionService,
     pamAccountStore
   );
-  return { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, view };
+  return { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, scopeService };
 };
 
-describe("PamAuditLogViewService.resolveScope", () => {
+describe("PamAuditLogScopeService.resolveScope", () => {
   test("should scope a member to the accounts it audits, its folders' own logs and the accounts in them", async () => {
     // Setup
-    const { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, view } = setup();
+    const { actor, projectId, projectRoles, pamPermissionService, pamAccountStore, scopeService } = setup();
     projectRoles.assign(actor.principal.id, projectId, "member");
     const folderId = randomUUID();
     const inFolder = pamAccountStore.addAccount(folderId);
@@ -37,7 +37,7 @@ describe("PamAuditLogViewService.resolveScope", () => {
       .assignAccountRole({ actorId: actor.principal.id, accountId: randomUUID(), role: "operator" });
 
     // Action
-    const scope = await view.resolveScope({ actor, projectId });
+    const scope = await scopeService.resolveScope({ actor, projectId });
 
     // Assert
     expect(scope).toEqual({
@@ -50,11 +50,11 @@ describe("PamAuditLogViewService.resolveScope", () => {
 
   test("should add the logs of no folder or account for the product admin", async () => {
     // Setup
-    const { actor, projectId, projectRoles, view } = setup();
+    const { actor, projectId, projectRoles, scopeService } = setup();
     projectRoles.assign(actor.principal.id, projectId, "admin");
 
     // Action
-    const scope = await view.resolveScope({ actor, projectId });
+    const scope = await scopeService.resolveScope({ actor, projectId });
 
     // Assert
     expect(scope).toEqual({ anyOf: [{ kind: "withoutKeys", keys: ["accountId", "folderId"] }] });
@@ -62,11 +62,11 @@ describe("PamAuditLogViewService.resolveScope", () => {
 
   test("should match no log for a member who audits nothing", async () => {
     // Setup
-    const { actor, projectId, projectRoles, view } = setup();
+    const { actor, projectId, projectRoles, scopeService } = setup();
     projectRoles.assign(actor.principal.id, projectId, "member");
 
     // Action
-    const scope = await view.resolveScope({ actor, projectId });
+    const scope = await scopeService.resolveScope({ actor, projectId });
 
     // Assert
     expect(scope).toEqual({ anyOf: [] });
@@ -74,10 +74,10 @@ describe("PamAuditLogViewService.resolveScope", () => {
 
   test("should refuse an actor outside the PAM project", async () => {
     // Setup
-    const { actor, projectId, view } = setup();
+    const { actor, projectId, scopeService } = setup();
 
     // Action
-    const result = view.resolveScope({ actor, projectId });
+    const result = scopeService.resolveScope({ actor, projectId });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);

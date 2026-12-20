@@ -135,9 +135,7 @@ export class AuditLogAiFilterService implements TAuditLogAiFilterService {
     // Environment, folder and secret filters only exist in a project, and only events that read or change secrets
     // record them
     const secretFiltersApply =
-      Boolean(projectId) &&
-      (!answer.eventType.length ||
-        answer.eventType.some((eventType) => AuditLogFilter.SECRET_EVENT_TYPES.includes(eventType)));
+      Boolean(projectId) && (!answer.eventType.length || AuditLogFilter.includesSecretEvent(answer.eventType));
     const environmentSearch = answer.environment?.toLowerCase();
     // A slug is unique in a project and a display name may not be, so a slug wins and a name must match only one
     const namedEnvironments = environments.filter(({ name }) => name.toLowerCase() === environmentSearch);

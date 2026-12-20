@@ -11,12 +11,12 @@ other domains implement or call.
 
 - **Read only through `auditLogQueryService` or `auditLogAnalyticsService`;** see "Audit Log Storage" in
   `backend/AGENTS.md` for why.
-- A project's logs go through its product's `TProjectAuditLogView` (`productAuditLogViews`, filled by `domains.ts`:
-  PAM's), and every other project type gets `StandardProjectAuditLogViewService`. The certificate filter is Cert Manager's
-  `TAuditLogFilterResolver`.
-- Recording reads the event-class switches through `TAuditRecordingSettingsService` (re-exported from `domains.ts`),
-  which `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its cache keys and TTL are shared with
-  the previous release's pods.
+- A project's logs go through its product's `TProjectAuditLogScope` (`productAuditLogScopes`, filled by `domains.ts`:
+  PAM's), and every other project type gets `StandardProjectAuditLogScopeService`. The certificate filter is Cert
+  Manager's `TAuditLogFilterResolver`.
+- Recording reads the event-class switches through `auditRecordingSettingsService` (`TAuditRecordingSettingsService`,
+  re-exported from `domains.ts`), which `server/lib/audit-config-source.ts` and `recordPermissionDenied` take. Its
+  cache keys and TTL are shared with the previous release's pods.
 
 ## Frozen for rolling deploys
 
@@ -66,11 +66,12 @@ Pods of the previous release use all of these during a deploy, so never rename t
 ## Declared exceptions
 
 - **EE only, with a types-only `ce/`.** `ce/` holds only the contracts another domain implements or calls (PAM's
-  project view and stream activity policy, Cert Manager's filter resolver) and the types they reference. Everything
+  project scope and stream activity policy, Cert Manager's filter resolver) and the types they reference. Everything
   else is in `ee/`, including the types legacy code reads through `domains.ts`, so the contracts build in CE while
   the working code stays EE.
 - **`StreamFilters` wraps its record** (deep-frozen) instead of one field per property: it is the stream's stored
   `filters` JSON, which old pods read too, so a write must put back exactly what was read (`null`, `{}` and a missing
   key stay distinct).
-- **`ce/models/stream-event-payload.ts` is a bare type in `models/`**: `ee/models/stream-delivery.ts` needs it, models
-  import only models, and `ce/` cannot import `ee/`, so a `ce/` model file is the one place both sides can reach.
+- **`ce/models/stream-event-payload.ts` holds bare types in `models/`**: `ee/models/stream-delivery.ts` and
+  `stream-filters.ts` need them, models import only models, and `ce/` cannot import `ee/`, so a `ce/` model file is
+  the one place both sides can reach.

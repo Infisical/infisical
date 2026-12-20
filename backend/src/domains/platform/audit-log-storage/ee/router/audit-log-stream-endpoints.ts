@@ -9,7 +9,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { LogProvider, StreamMode } from "../models/audit-log-stream";
 import type { TLogStreamCredentials } from "../services/dependencies";
 import { AuditLogStreamFiltersSchema } from "./audit-log-stream-schemas";
-import type { TAuditLogStreamRouterDeps } from "./types";
+import type { TAuditLogStreamRouterServices } from "./types";
 
 // Filters are common to every provider, so they're merged onto each provider's body schema here.
 const FiltersBodySchema = z.object({
@@ -33,7 +33,7 @@ export const registerAuditLogStreamEndpoints =
   ) =>
   async (
     server: FastifyZodProvider,
-    { auditLogStreamsService, auditLogRecorderService, telemetry }: TAuditLogStreamRouterDeps
+    { auditLogStreamsService, auditLogRecorderService, telemetry }: TAuditLogStreamRouterServices
   ) => {
     const providerNameForOpId = provider
       .split("-")

@@ -5,7 +5,7 @@ import { chunkArray, groupBy } from "@app/lib/fn";
 
 import type { TStreamEventPayload } from "../../ce/models/stream-event-payload";
 import { StreamDelivery, StreamDeliveryOutcome, StreamDeliveryStatus } from "../models/stream-delivery";
-import { TNewStreamDelivery, TOverdueStream, TStreamDeliveryStore } from "../services/dependencies";
+import { TNewStreamDelivery, TStreamDeliveryStore, TStreamRef } from "../services/dependencies";
 
 const INSERT_CHUNK_SIZE = 1_000;
 const STALE_SWEEP_STATEMENT_TIMEOUT_MS = 30_000;
@@ -125,7 +125,7 @@ export class StreamDeliveryStore implements TStreamDeliveryStore {
     }
   }
 
-  async findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TOverdueStream[]> {
+  async findStreamsWithOverdueDeliveries(options?: TReadOptions): Promise<TStreamRef[]> {
     try {
       const reader = this.connection.reader(options);
       return await reader(`${TableName.AuditLogStream} as s`)
@@ -137,7 +137,7 @@ export class StreamDeliveryStore implements TStreamDeliveryStore {
             .whereIn("o.status", StreamDelivery.DUE_STATUSES)
             .andWhere("o.nextRetryAt", "<=", reader.fn.now());
         })
-        .select<TOverdueStream[]>("s.id as streamId", "s.orgId as orgId", "s.provider as provider");
+        .select<TStreamRef[]>("s.id as streamId", "s.orgId as orgId", "s.provider as provider");
     } catch (error) {
       throw new DatabaseError({ error, name: "FindStreamsWithOverdueDeliveries" });
     }

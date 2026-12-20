@@ -10,7 +10,7 @@ import { QueueName } from "@app/queue";
 
 import { AuditLogStream, LogProvider } from "./models/audit-log-stream";
 import { AuditLogStorageEeModule, type TAuditLogStorageEeConfig } from "./module";
-import { buildAuditLogStreams } from "./testing/build-audit-log-streams";
+import { buildAuditLogStorage } from "./testing/build-audit-log-storage";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -49,7 +49,7 @@ const setup = ({
     serverAdminService: {} as never,
     inAppNotificationService: {} as never,
     eventEmitterService: {} as never,
-    productAuditLogViews: {},
+    productAuditLogScopes: {},
     certificateFilterResolver: {} as never,
     auditStreamActivityPolicy: {} as never,
     aiService: {} as never,
@@ -206,7 +206,7 @@ describe("AuditLogStorageEeModule.start", () => {
     const result = module.start();
 
     // Assert
-    await expect(result).rejects.toThrow("Audit Log Streams was already started");
+    await expect(result).rejects.toThrow("Audit Log Storage was already started");
   });
 });
 
@@ -242,11 +242,11 @@ describe("AuditLogStorageEeModule log streams gate", () => {
   });
 });
 
-describe("audit logs to log streams, as buildAuditLogStreams() wires them", () => {
+describe("audit logs to log streams, as buildAuditLogStorage() wires them", () => {
   test("should deliver a recorded audit log to the stream of its org", async () => {
     // Setup
     const { auditLogStreamStore, auditLogRecorderService, auditLogIngestionService, providerClients, queue } =
-      buildAuditLogStreams();
+      buildAuditLogStorage();
     const credentials = { url: "https://logs.example.com" };
     await auditLogStreamStore.insert(
       AuditLogStream.create({

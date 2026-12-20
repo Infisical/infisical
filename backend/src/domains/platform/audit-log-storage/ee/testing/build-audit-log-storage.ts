@@ -22,7 +22,7 @@ import { InMemoryAuditLogWriter } from "./in-memory-audit-log-writer";
 import { InMemoryStreamDeliveryStore } from "./in-memory-stream-delivery-store";
 
 // The main database's stores in memory, with a runner that rolls them back together.
-export const buildAuditLogStreamsStores = () => {
+export const buildAuditLogStreamStores = () => {
   const auditLogStreamStore = new InMemoryAuditLogStreamStore();
   const streamDeliveryStore = new InMemoryStreamDeliveryStore(auditLogStreamStore);
   const snapshotted = [auditLogStreamStore, streamDeliveryStore];
@@ -39,8 +39,8 @@ export const buildAuditLogStreamsStores = () => {
 // Recorded audit logs on their way to log streams, wired as the module wires them: ingestion stores each batch and
 // hands it to the stream events, whose flush jobs wait on `queue` until `queue.drain()` delivers them to the fake
 // provider clients.
-export const buildAuditLogStreams = () => {
-  const stores = buildAuditLogStreamsStores();
+export const buildAuditLogStorage = () => {
+  const stores = buildAuditLogStreamStores();
   const auditLog = buildAuditLogCore();
   const queue = new FakeQueue();
   const domainQueue = queue as unknown as TDomainQueue;
@@ -66,22 +66,18 @@ export const buildAuditLogStreams = () => {
     streamFlushQueue,
     new FakeStreamDeliveryMetrics()
   );
-  const writer = new InMemoryAuditLogWriter();
   const auditLogIngestionService = new AuditLogIngestionService(
     auditLog.buffer,
-    writer,
+    new InMemoryAuditLogWriter(),
     [streamEventService],
     new FakeAuditLogIngestionMetrics()
   );
   domainQueue.start(StreamDeliveryQueues.flush, async (job) => streamDeliveryService.runFlushJob(job.data));
 
   return {
-    ...stores,
+    auditLogStreamStore: stores.auditLogStreamStore,
     auditLogRecorderService: auditLog.auditLogRecorderService,
     auditLogIngestionService,
-    streamEventService,
-    streamDeliveryService,
-    writer,
     providerClients,
     queue
   };
