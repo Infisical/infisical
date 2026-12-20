@@ -345,9 +345,19 @@ describe("application policies validation", () => {
       ["allowed", { allowed: [`${SERVER_AUTH},${CLIENT_AUTH}`] }],
       ["required", { required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }]
     ])("refuses a request under a %s entry saved with several OIDs", (_, rule) => {
-      expect(errorsFor(rule, `${SERVER_AUTH},${CLIENT_AUTH}`)).toContain(
+      expect(errorsFor(rule, `${SERVER_AUTH},${CLIENT_AUTH}`)).toEqual([
         `This policy's rule for custom extension '${APPLICATION_POLICIES_OID}' lists '${SERVER_AUTH},${CLIENT_AUTH}', but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`
-      );
+      ]);
+    });
+
+    it("asks for a policy edit, not the stale entry, when a request leaves out a required extension", () => {
+      const { errors } = resolveCustomExtensions({
+        rules: [{ oid: APPLICATION_POLICIES_OID, required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }]
+      });
+
+      expect(errors).toEqual([
+        `This policy's rule for custom extension '${APPLICATION_POLICIES_OID}' lists '${SERVER_AUTH},${CLIENT_AUTH}', but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`
+      ]);
     });
 
     it("accepts any list under an asterisk", () => {

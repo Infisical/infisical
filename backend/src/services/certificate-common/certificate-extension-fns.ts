@@ -537,18 +537,25 @@ const resolveCriticality = ({
 
 // Order means nothing in an Application policies list, so each OID is checked on its own, the way
 // extended key usage rules check each usage.
+// Rules saved before Application policies became a preset matched the whole value, so an entry can still hold
+// several OIDs. It would never match a single OID, and a denied one would stop blocking anything.
+const findMultiOidEntriesError = (oid: string, rule: TCustomExtensionRule) => {
+  const multiOidEntries = [...(rule.denied ?? []), ...(rule.required ?? []), ...(rule.allowed ?? [])].filter(
+    (pattern) => pattern.includes(",")
+  );
+  return multiOidEntries.length
+    ? `This policy's rule for custom extension '${oid}' lists ${quotePolicyValues(multiOidEntries)}, but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`
+    : null;
+};
+
 const findApplicationPoliciesRuleError = (oid: string, displayValue: string, rule: TCustomExtensionRule) => {
   const listed = displayValue.split(",");
   const denied = rule.denied ?? [];
   const required = rule.required ?? [];
   const accepted = [...required, ...(rule.allowed ?? [])];
 
-  // Rules saved before Application policies became a preset matched the whole value, so an entry can still hold
-  // several OIDs. It would never match a single OID, and a denied one would stop blocking anything.
-  const multiOidEntries = [...denied, ...accepted].filter((pattern) => pattern.includes(","));
-  if (multiOidEntries.length) {
-    return `This policy's rule for custom extension '${oid}' lists ${quotePolicyValues(multiOidEntries)}, but each entry must be a single OID. Edit the policy so each entry is one OID, then save it.`;
-  }
+  const multiOidEntriesError = findMultiOidEntriesError(oid, rule);
+  if (multiOidEntriesError) return multiOidEntriesError;
 
   const deniedOids = listed.filter((item) => matchesAnyPattern(item, denied));
   if (deniedOids.length) {
@@ -749,11 +756,15 @@ export const resolveCustomExtensions = ({
         continue;
       }
       if (!resolvedOids.has(rule.oid)) {
-        const requirement =
-          rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES
-            ? `listing ${quotePolicyValues(rule.required)}`
-            : `matching one of: ${quotePolicyValues(rule.required)}`;
-        errors.push(`This policy requires custom extension '${rule.oid}' ${requirement}. Supply it on the request.`);
+        const isApplicationPolicies = rule.oid === CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES;
+        const multiOidEntriesError = isApplicationPolicies ? findMultiOidEntriesError(rule.oid, rule) : null;
+        const requirement = isApplicationPolicies
+          ? `listing ${quotePolicyValues(rule.required)}`
+          : `matching one of: ${quotePolicyValues(rule.required)}`;
+        const message =
+          multiOidEntriesError ??
+          `This policy requires custom extension '${rule.oid}' ${requirement}. Supply it on the request.`;
+        if (!errors.includes(message)) errors.push(message);
       }
     }
   }

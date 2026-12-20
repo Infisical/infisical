@@ -368,6 +368,22 @@ describe("application policies rules check each OID on its own", () => {
     expect(validateCustomExtensionPattern(OID, "*")).toBeNull();
   });
 
+  it("says the policy needs editing when a saved rule entry holds several OIDs", () => {
+    const stale = `This policy's rule lists ${SERVER_AUTH},${CLIENT_AUTH}, but each entry must be a single OID. The policy needs editing so each entry is one OID.`;
+
+    expect(
+      errorFor({ allowed: [`${SERVER_AUTH},${CLIENT_AUTH}`] }, `${SERVER_AUTH},${CLIENT_AUTH}`)
+    ).toBe(stale);
+    expect(errorFor({ required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }, SERVER_AUTH)).toBe(stale);
+    expect(
+      evaluateCustomExtensions({
+        declarations: [],
+        rows: [],
+        rules: [{ oid: OID, required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }]
+      }).errorsByOid[OID]
+    ).toBe(stale);
+  });
+
   it("points an entry that is not an OID at a single-OID example", () => {
     expect(validateCustomExtensionPattern(OID, "serverAuth")).toBe(
       "Enter a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1"

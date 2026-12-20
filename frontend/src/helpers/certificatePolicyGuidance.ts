@@ -870,7 +870,23 @@ export type CustomExtensionsGuidance = {
 
 // Mirrors findApplicationPoliciesRuleError in backend/src/services/certificate-common/certificate-extension-fns.ts:
 // order means nothing in the list, so each OID is checked on its own.
+// Mirrors findMultiOidEntriesError in backend/src/services/certificate-common/certificate-extension-fns.ts: a rule
+// saved before the per-OID check can hold an entry with several OIDs, which only an edit to the policy fixes.
+const findMultiOidEntriesError = (rule: TCustomExtensionPolicyRule) => {
+  const multiOidEntries = [
+    ...(rule.denied ?? []),
+    ...(rule.required ?? []),
+    ...(rule.allowed ?? [])
+  ].filter((pattern) => pattern.includes(","));
+  return multiOidEntries.length
+    ? `This policy's rule lists ${multiOidEntries.join(" and ")}, but each entry must be a single OID. The policy needs editing so each entry is one OID.`
+    : null;
+};
+
 const findApplicationPoliciesRuleError = (value: string, rule: TCustomExtensionPolicyRule) => {
+  const multiOidEntriesError = findMultiOidEntriesError(rule);
+  if (multiOidEntriesError) return multiOidEntriesError;
+
   const listed = value.split(",");
   const matchesAnyOid = (item: string, patterns: string[]) =>
     patterns.some((pattern) => matchesNormalizedPattern(item, pattern));
@@ -929,7 +945,9 @@ export const evaluateCustomExtensions = ({
 
     if (!value) {
       if (rule?.required?.length) {
-        errorsByOid[oid] = "A value is required by this policy";
+        errorsByOid[oid] =
+          (oid === MS_APPLICATION_POLICIES_OID && findMultiOidEntriesError(rule)) ||
+          "A value is required by this policy";
       }
       return;
     }
