@@ -11,7 +11,7 @@ import {
   signingService
 } from "@app/lib/crypto/sign";
 
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 export enum KmsKeyUsage {
   ENCRYPT_DECRYPT = "encrypt-decrypt",
@@ -202,7 +202,7 @@ export class KeyMaterial {
     }
   }
 
-  wrap(rootKeys: LoadedRootKeys): Buffer {
+  wrap(rootKeys: LiveRootKeys): Buffer {
     return rootKeys.encrypt(this.bytes);
   }
 

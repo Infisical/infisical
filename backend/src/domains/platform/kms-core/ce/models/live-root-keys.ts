@@ -6,13 +6,13 @@ import { FIRST_INTERNAL_ROOT_KEY_VERSION } from "./root-key-config";
 
 // The root keys a pod unwrapped at boot, one per version: the active one encrypts, every one decrypts what it wrote.
 // Held in memory only. RootKeyRing describes the same keys as stored: KEK-wrapped rows, several per version.
-export class LoadedRootKeys {
+export class LiveRootKeys {
   private constructor(
     private readonly loadedKeys: ReadonlyMap<number, RootKey>,
     readonly writeVersion: number
   ) {}
 
-  static of(keys: { version: number; rootKey: RootKey }[], writeVersion: number): LoadedRootKeys {
+  static of(keys: { version: number; rootKey: RootKey }[], writeVersion: number): LiveRootKeys {
     const loadedKeys = new Map<number, RootKey>();
     for (const { version, rootKey } of keys) {
       const existing = loadedKeys.get(version);
@@ -29,12 +29,12 @@ export class LoadedRootKeys {
         message: `Root key version ${writeVersion} encrypts new values, but this instance could not load it.`
       });
     }
-    return new LoadedRootKeys(loadedKeys, writeVersion);
+    return new LiveRootKeys(loadedKeys, writeVersion);
   }
 
   // An instance that has never rotated its root key.
-  static single(rootKey: RootKey): LoadedRootKeys {
-    return LoadedRootKeys.of([{ version: FIRST_INTERNAL_ROOT_KEY_VERSION, rootKey }], FIRST_INTERNAL_ROOT_KEY_VERSION);
+  static single(rootKey: RootKey): LiveRootKeys {
+    return LiveRootKeys.of([{ version: FIRST_INTERNAL_ROOT_KEY_VERSION, rootKey }], FIRST_INTERNAL_ROOT_KEY_VERSION);
   }
 
   get versions(): number[] {
@@ -44,6 +44,11 @@ export class LoadedRootKeys {
   // Only for wrapping it under another KEK or HSM; values are encrypted through encrypt().
   get writeKey(): RootKey {
     return this.loadedKeys.get(this.writeVersion) as RootKey;
+  }
+
+  // Only for wrapping it under another KEK, as writeKey.
+  keyFor(version: number): RootKey | null {
+    return this.loadedKeys.get(version) ?? null;
   }
 
   has(version: number): boolean {

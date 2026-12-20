@@ -1,10 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
-import { InternalRootKeyStatus, KMS_ROOT_CONFIG_UUID } from "../models/root-key-config";
+import { InternalRootKeyStatus, KekState, KMS_ROOT_CONFIG_UUID } from "../models/root-key-config";
 import { describeRootKeyConfigStoreContract } from "../testing/root-key-config-store-contract";
 import { RootKeyConfigStore } from "./root-key-config-store";
 
@@ -36,5 +36,26 @@ describe("RootKeyConfigStore with rows written by the previous release", () => {
       InternalRootKeyStatus.Active,
       null
     ]);
+  });
+
+  test("should tell apart the KEK copies it inserts by their timestamps", async () => {
+    // Setup
+    await h.db(TableName.KmsServerRootConfig).delete();
+    const stagedId = randomUUID();
+    const retainedId = randomUUID();
+    await h.db(TableName.KmsServerRootConfig).insert([
+      { id: KMS_ROOT_CONFIG_UUID, encryptedRootKey: randomBytes(60), activatedAt: new Date() },
+      { id: stagedId, encryptedRootKey: randomBytes(60) },
+      { id: retainedId, encryptedRootKey: randomBytes(60), activatedAt: new Date(), supersededAt: new Date() }
+    ] as never);
+    const store = new RootKeyConfigStore(poolStoreConnection(h.db));
+
+    // Action
+    const roles = await Promise.all(
+      [KMS_ROOT_CONFIG_UUID, stagedId, retainedId].map(async (id) => (await store.findById(id))?.kekState)
+    );
+
+    // Assert
+    expect(roles).toEqual([KekState.Active, KekState.Staged, KekState.Retained]);
   });
 });

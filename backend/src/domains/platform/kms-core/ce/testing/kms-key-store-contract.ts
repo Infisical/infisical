@@ -6,7 +6,7 @@ import { OrderByDirection } from "@app/lib/types";
 
 import { KeyMaterial, KmsKeyUsage } from "../models/key-material";
 import { KmsKey } from "../models/kms-key";
-import { LoadedRootKeys } from "../models/loaded-root-keys";
+import { LiveRootKeys } from "../models/live-root-keys";
 import { RootKey } from "../models/root-key";
 import { TKmsKeyStore, TKmsKeyVersionStore } from "../services/dependencies";
 import { InMemoryKmsKeyStore } from "./in-memory-kms-key-store";
@@ -40,7 +40,7 @@ export const inMemoryKmsKeyStoreFixture = async (): Promise<TKmsKeyStoreFixture>
   };
 };
 
-export const rootKeyForTests = LoadedRootKeys.single(RootKey.generate());
+export const rootKeyForTests = LiveRootKeys.single(RootKey.generate());
 
 type TInternalOverrides = Partial<Parameters<typeof KmsKey.createInternal>[0]>;
 

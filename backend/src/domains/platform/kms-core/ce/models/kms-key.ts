@@ -20,7 +20,7 @@ import { KeyMaterial, KmsKeyUsage, TKmsKeyAlgorithmName } from "./key-material";
 import { KeyMaterialVersions } from "./key-material-versions";
 import { KmsCiphertext } from "./kms-ciphertext";
 import { KmsKeyVersion } from "./kms-key-version";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 // Defined beside the material that validates them, so the two files do not import each other.
 export { KmsKeyUsage } from "./key-material";
@@ -111,7 +111,7 @@ export class KmsKey {
     name?: string;
     description?: string | null;
     material: KeyMaterial;
-    rootKeys: LoadedRootKeys;
+    rootKeys: LiveRootKeys;
     isReserved?: boolean;
     isExportable?: boolean;
     hasDeleteProtection?: boolean;
@@ -140,7 +140,7 @@ export class KmsKey {
   }
 
   // The key an org or project gets on first use.
-  static createReserved(input: { orgId: string; rootKeys: LoadedRootKeys }): KmsKey {
+  static createReserved(input: { orgId: string; rootKeys: LiveRootKeys }): KmsKey {
     return KmsKey.createInternal({
       orgId: input.orgId,
       material: KeyMaterial.generateSymmetric(SymmetricKeyAlgorithm.AES_GCM_256),
@@ -301,7 +301,7 @@ export class KmsKey {
   }
 
   // Ciphertext written under the old material stays readable only once the caller stores `archived`.
-  rotate(rootKeys: LoadedRootKeys): { archived: KmsKeyVersion; version: number } {
+  rotate(rootKeys: LiveRootKeys): { archived: KmsKeyVersion; version: number } {
     this.assertRotatable();
     if (!this.internal)
       throw new RuleViolationError({ message: `Internal KMS not found for KMS with ID '${this.id}'` });
@@ -351,12 +351,12 @@ export class KmsKey {
     return !this.deleteProtected;
   }
 
-  exportMaterial(rootKeys: LoadedRootKeys, suffix = ""): Buffer {
+  exportMaterial(rootKeys: LiveRootKeys, suffix = ""): Buffer {
     this.assertExportable(suffix);
     return this.requireInternal().open(rootKeys, this.keyUsage).exportBytes();
   }
 
-  encryptor(rootKeys: LoadedRootKeys): TEncryptor {
+  encryptor(rootKeys: LiveRootKeys): TEncryptor {
     const internal = this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT);
     const material = internal.open(rootKeys, this.keyUsage);
     const { version } = internal;
@@ -365,7 +365,7 @@ export class KmsKey {
 
   // `loadArchived` runs at most once, on the first miss, and its failure propagates: a database error is never a
   // failed decrypt.
-  decryptor(rootKeys: LoadedRootKeys, loadArchived: () => Promise<readonly KmsKeyVersion[]>): TKeyDecryptor {
+  decryptor(rootKeys: LiveRootKeys, loadArchived: () => Promise<readonly KmsKeyVersion[]>): TKeyDecryptor {
     let versions = KeyMaterialVersions.of(rootKeys, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT));
     return async ({ cipherTextBlob }) => {
       const ciphertext = KmsCiphertext.decode(cipherTextBlob);
@@ -377,22 +377,22 @@ export class KmsKey {
   }
 
   // `archived` is only needed when this key was rotated after it wrapped the data key.
-  openDataKey(rootKeys: LoadedRootKeys, encryptedDataKey: Buffer, archived: readonly KmsKeyVersion[] = []): DataKey {
+  openDataKey(rootKeys: LiveRootKeys, encryptedDataKey: Buffer, archived: readonly KmsKeyVersion[] = []): DataKey {
     const versions = KeyMaterialVersions.of(rootKeys, this.requireInternal(KmsKeyUsage.ENCRYPT_DECRYPT), archived);
     return DataKey.fromBytes(versions.decryptOrThrow(KmsCiphertext.decode(encryptedDataKey)));
   }
 
-  sealDataKey(rootKeys: LoadedRootKeys, dataKey: DataKey): Buffer {
+  sealDataKey(rootKeys: LiveRootKeys, dataKey: DataKey): Buffer {
     return this.encryptor(rootKeys)({ plainText: dataKey.exportForWrapping() }).cipherTextBlob;
   }
 
-  publicKey(rootKeys: LoadedRootKeys): Promise<Buffer> {
+  publicKey(rootKeys: LiveRootKeys): Promise<Buffer> {
     this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
     return this.openMaterial(rootKeys).publicKey();
   }
 
   async sign(
-    rootKeys: LoadedRootKeys,
+    rootKeys: LiveRootKeys,
     input: { data: Buffer; signingAlgorithm: SigningAlgorithm; isDigest: boolean }
   ): Promise<{ signature: Buffer; algorithm: SigningAlgorithm }> {
     this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
@@ -401,7 +401,7 @@ export class KmsKey {
   }
 
   async verify(
-    rootKeys: LoadedRootKeys,
+    rootKeys: LiveRootKeys,
     input: { data: Buffer; signature: Buffer; signingAlgorithm: SigningAlgorithm; isDigest: boolean }
   ): Promise<{ signatureValid: boolean; algorithm: SigningAlgorithm }> {
     this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
@@ -414,7 +414,7 @@ export class KmsKey {
     return { signatureValid, algorithm: input.signingAlgorithm };
   }
 
-  generateMac(rootKeys: LoadedRootKeys, data: Buffer): { mac: Buffer; algorithm: HmacAlgorithm } {
+  generateMac(rootKeys: LiveRootKeys, data: Buffer): { mac: Buffer; algorithm: HmacAlgorithm } {
     const internal = this.requireInternal(KmsKeyUsage.GENERATE_VERIFY_MAC);
     return {
       mac: this.openMaterial(rootKeys).generateMac(data),
@@ -422,7 +422,7 @@ export class KmsKey {
     };
   }
 
-  verifyMac(rootKeys: LoadedRootKeys, data: Buffer, mac: Buffer): { macValid: boolean; algorithm: HmacAlgorithm } {
+  verifyMac(rootKeys: LiveRootKeys, data: Buffer, mac: Buffer): { macValid: boolean; algorithm: HmacAlgorithm } {
     const internal = this.requireInternal(KmsKeyUsage.GENERATE_VERIFY_MAC);
     return {
       macValid: this.openMaterial(rootKeys).verifyMac(data, mac),
@@ -474,7 +474,7 @@ export class KmsKey {
   }
 
   // Unwrapped at use, so the material is not held for the life of a request.
-  private openMaterial(rootKeys: LoadedRootKeys): KeyMaterial {
+  private openMaterial(rootKeys: LiveRootKeys): KeyMaterial {
     return this.requireInternal().open(rootKeys, this.keyUsage);
   }
 

@@ -2,12 +2,7 @@ import { TableName, TKmsRootConfig } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import {
-  FIRST_INTERNAL_ROOT_KEY_VERSION,
-  InternalRootKeyStatus,
-  KMS_ROOT_CONFIG_UUID,
-  RootKeyConfig
-} from "../models/root-key-config";
+import { FIRST_INTERNAL_ROOT_KEY_VERSION, InternalRootKeyStatus, RootKeyConfig } from "../models/root-key-config";
 import { TRootKeyConfigStore } from "../services/dependencies";
 
 const toModel = (row: TKmsRootConfig) =>
@@ -112,18 +107,6 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
       return (await this.connection.writer()(TableName.KmsServerRootConfig).where({ id }).delete()) > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete root key config" });
-    }
-  }
-
-  async deleteAllStaged(): Promise<void> {
-    try {
-      await this.connection
-        .writer()(TableName.KmsServerRootConfig)
-        .whereNull("activatedAt")
-        .whereNot("id", KMS_ROOT_CONFIG_UUID)
-        .delete();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete staged root key configs" });
     }
   }
 }

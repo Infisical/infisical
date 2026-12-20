@@ -1,12 +1,12 @@
 import { LegacyEncryptionKey } from "../models/legacy-encryption-key";
-import { LoadedRootKeys } from "../models/loaded-root-keys";
+import { LiveRootKeys } from "../models/live-root-keys";
 import { RootKey } from "../models/root-key";
 import { TLegacyEncryptionKeyStore } from "../services/dependencies";
 
 type TSetup = () => Promise<{ store: TLegacyEncryptionKeyStore }>;
 
 const keyFor = (value: string) =>
-  LegacyEncryptionKey.create({ current: { ENCRYPTION_KEY: value } }, LoadedRootKeys.single(RootKey.generate()));
+  LegacyEncryptionKey.create({ current: { ENCRYPTION_KEY: value } }, LiveRootKeys.single(RootKey.generate()));
 
 export const describeLegacyEncryptionKeyStoreContract = (name: string, setup: TSetup) => {
   describe(`${name} legacy encryption key contract`, () => {

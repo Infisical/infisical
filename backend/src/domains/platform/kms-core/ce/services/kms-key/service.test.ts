@@ -6,7 +6,7 @@ import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey, KmsKeyUsage } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
 import { TExternalKmsHook } from "../dependencies";
@@ -15,7 +15,7 @@ import { KmsKeyService } from "./service";
 
 const setup = (options: { withHook?: boolean } = {}) => {
   const memory = new InMemoryKmsCoreStores();
-  const rootKeys = LoadedRootKeys.single(RootKey.generate());
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   const orgDataKey = DataKey.generate();
 
   const encrypt = vi.fn(async (_ref: unknown, _cipher: TCipherPair, plainText: Buffer) =>

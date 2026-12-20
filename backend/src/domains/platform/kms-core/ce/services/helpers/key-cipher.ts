@@ -3,7 +3,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 
 import { DataKey, TCipherPair } from "../../models/data-key";
 import { KmsKey } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { TExternalKmsHook, TKmsCoreStores, TKmsKeyStore } from "../dependencies";
 
 export type TAsyncEncryptor = (input: { plainText: Buffer }) => Promise<{ cipherTextBlob: Buffer<ArrayBuffer> }>;
@@ -34,7 +34,7 @@ const requireExternalKms = (externalKms: TExternalKmsHook | undefined): TExterna
 export class KeyCipher {
   constructor(
     private readonly stores: TKeyCipherStores,
-    private readonly rootKeys: LoadedRootKeys,
+    private readonly rootKeys: LiveRootKeys,
     private readonly externalKms: TExternalKmsHook | undefined,
     // Set for stores bound to a caller's transaction: a decryptor called after it ends cannot use them, so archived
     // versions load when the decryptor is made instead of on the first ciphertext the current material can't open.

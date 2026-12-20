@@ -1,11 +1,11 @@
 import { KMS_LEGACY_ENCRYPTION_KEY_UUID, LegacyEncryptionKey } from "./legacy-encryption-key";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 
 describe("LegacyEncryptionKey.create and open", () => {
   test("should open to the snapshot it was created with, under the same root key", () => {
     // Setup
-    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     const material = { current: { ENCRYPTION_KEY: "a" }, original: { ROOT_ENCRYPTION_KEY: "b" } };
 
     // Action
@@ -21,11 +21,11 @@ describe("LegacyEncryptionKey.create and open", () => {
     // Setup
     const key = LegacyEncryptionKey.create(
       { current: { ENCRYPTION_KEY: "a" } },
-      LoadedRootKeys.single(RootKey.generate())
+      LiveRootKeys.single(RootKey.generate())
     );
 
     // Action
-    const result = () => key.open(LoadedRootKeys.single(RootKey.generate()));
+    const result = () => key.open(LiveRootKeys.single(RootKey.generate()));
 
     // Assert
     expect(result).toThrow();

@@ -7,13 +7,13 @@ product built on it.
 
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LoadedRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
+| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LiveRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                     |
 | `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
 | `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
 `KmsCoreModule.create` loads the root keys (from the env key or the HSM, bootstrapping one on a new instance) before any
-service exists and passes the same `LoadedRootKeys` to each, so a service never runs without them. The module
+service exists and passes the same `LiveRootKeys` to each, so a service never runs without them. The module
 exposes `kmsDataKeyService`, `kmsKeyService` and `kmsRootKeyService`, and consumers take the one they call under the
 same name. The `kms` prefix keeps a deps list readable next to DALs and other services.
 
@@ -65,19 +65,31 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
 ## Root key rows
 
 - **`internalRootKeyVersion` says which root key a `kms_root_config` row holds.** Rows with the same version are KEK
-  copies of one root key (active, staged, retained), so never number root keys by `createdAt` or row order.
+  copies of one root key, so never number root keys by `createdAt` or row order.
   `internalRootKeyStatus` (`InternalRootKeyStatus`) and `internalRootKeyActivatedAt` belong to the root key, so every
   copy of one key carries the same values. `activatedAt` is when that row's KEK wrapping took effect, and every KEK
-  promotion rewrites it, so never show it as the root key's activation date.
-- **The fixed-id row (`KMS_ROOT_CONFIG_UUID`) holds root key 1 for good**; which key encrypts comes from the status,
-  never from the id. A pod of the previous release reads that row and writes values with no version, which every pod
-  reads as root key 1, so a KEK promotion refuses a staged copy of another root key (`RootKeyConfig.promote`).
+  promotion sets it, so never show it as the root key's activation date.
+- **A row's KEK state comes from its timestamps, read only through `RootKeyConfig.kekState`** (`KekState`):
+  `supersededAt` set is retained, no `activatedAt` is staged, anything else is active. The fixed-id row is never
+  staged, because migrations create it without `activatedAt`. There is no state column: pods of the previous release
+  write the same timestamps, including when they promote by rewriting the fixed-id row, so a stored state could fall
+  out of step with them. Never tell copies apart by id.
+- **A KEK rotation is one copy per root key a pod loads.** `createRotation` stages a copy of each and refuses when the
+  pod has not loaded one; `RootKeyRing.promote` flips the roles of every copy and never rewrites a row; a strategy
+  switch rewraps the active copy of every root key that is not retired, in one transaction. Discard or remove a KEK's
+  copies together (`stagedCopies`, `retainedWith`), and let `removeRootKeyConfig` retire its history entry, which it
+  does only with the last copy.
+- **The fixed-id row (`KMS_ROOT_CONFIG_UUID`) is only root key 1's original row.** After a KEK promotion it is a
+  retained copy, and the cleanup deletes it after `KMS_ROOT_KEY_RETENTION_DAYS` like any other, so never look a key
+  up by that id: use `RootKeyRing.active`. Once it is gone the previous release has no root key admin page and cannot
+  boot while a KEK rotation is staged. The cleanup only ever removes retained KEK copies: a retired root key keeps
+  its active copy.
 - **A row read or inserted before the columns exist is root key 1, `active`**: `RootKeyConfig.restore` defaults them
   and `RootKeyConfigStore.insert` leaves the defaults to the database, because migrations bootstrap the root key
   before the columns are added.
-- **Encrypt and decrypt with the root key only through `LoadedRootKeys`**, never a bare `RootKey`: it writes
+- **Encrypt and decrypt with the root key only through `LiveRootKeys`**, never a bare `RootKey`: it writes
   the active version's trailer and reads every live version. `RootKey` is for generating, wrapping and unwrapping a
-  key. Don't confuse it with `RootKeyRing`, the KEK-wrapped rows in the table: `LoadedRootKeys` is the unwrapped
+  key. Don't confuse it with `RootKeyRing`, the KEK-wrapped rows in the table: `LiveRootKeys` is the unwrapped
   keys a pod holds.
 - **A pod loads the `active` and `retiring` root keys only** (`RootKeyRing.liveVersions`, one unwrap per version, an
   HSM round trip each): a `staged` key has encrypted nothing yet and a `retired` one decrypts nothing. It refuses to

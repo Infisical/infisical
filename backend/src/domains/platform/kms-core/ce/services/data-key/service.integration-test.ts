@@ -4,7 +4,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { pgAdvisoryLockHashText } from "@app/lib/crypto/hashtext";
 
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey, KmsType } from "./service";
@@ -14,7 +14,7 @@ describe("KmsDataKeyService on Postgres", () => {
 
   const newService = () => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
-    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     return new KmsDataKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
   };
 

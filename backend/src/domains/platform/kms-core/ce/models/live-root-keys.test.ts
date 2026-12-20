@@ -1,15 +1,15 @@
 import { ExternalSystemError } from "@app/domains/lib/errors";
 
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 import { RootKeyCiphertext } from "./root-key-ciphertext";
 import { RootKeyCiphertextUndecryptableError } from "./root-key-ciphertext-undecryptable-error";
 
-describe("LoadedRootKeys", () => {
+describe("LiveRootKeys", () => {
   test("should write root key 1 values the bare root key reads, as a pod of the previous release does", () => {
     // Setup
     const rootKey = RootKey.generate();
-    const rootKeys = LoadedRootKeys.single(rootKey);
+    const rootKeys = LiveRootKeys.single(rootKey);
 
     // Action
     const cipherText = rootKeys.encrypt(Buffer.from("secret"));
@@ -22,8 +22,8 @@ describe("LoadedRootKeys", () => {
     // Setup
     const first = RootKey.generate();
     const second = RootKey.generate();
-    const before = LoadedRootKeys.single(first).encrypt(Buffer.from("old"));
-    const rootKeys = LoadedRootKeys.of(
+    const before = LiveRootKeys.single(first).encrypt(Buffer.from("old"));
+    const rootKeys = LiveRootKeys.of(
       [
         { version: 1, rootKey: first },
         { version: 2, rootKey: second }
@@ -43,8 +43,8 @@ describe("LoadedRootKeys", () => {
   test("should name the version it has not loaded when a value cannot be decrypted", () => {
     // Setup
     const second = RootKey.generate();
-    const written = LoadedRootKeys.of([{ version: 2, rootKey: second }], 2).encrypt(Buffer.from("x"));
-    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    const written = LiveRootKeys.of([{ version: 2, rootKey: second }], 2).encrypt(Buffer.from("x"));
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
 
     // Action
     const result = () => rootKeys.decrypt(written);
@@ -56,7 +56,7 @@ describe("LoadedRootKeys", () => {
 
   test("should refuse a set that cannot encrypt", () => {
     // Action
-    const result = () => LoadedRootKeys.of([{ version: 1, rootKey: RootKey.generate() }], 2);
+    const result = () => LiveRootKeys.of([{ version: 1, rootKey: RootKey.generate() }], 2);
 
     // Assert
     expect(result).toThrow(ExternalSystemError);
@@ -66,7 +66,7 @@ describe("LoadedRootKeys", () => {
   test("should refuse two copies of one version that hold different keys", () => {
     // Action
     const result = () =>
-      LoadedRootKeys.of(
+      LiveRootKeys.of(
         [
           { version: 1, rootKey: RootKey.generate() },
           { version: 1, rootKey: RootKey.generate() }
@@ -82,7 +82,7 @@ describe("LoadedRootKeys", () => {
     // Setup
     const first = RootKey.generate();
     const second = RootKey.generate();
-    const rootKeys = LoadedRootKeys.of(
+    const rootKeys = LiveRootKeys.of(
       [
         { version: 1, rootKey: first },
         { version: 2, rootKey: second }

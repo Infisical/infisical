@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { DatabaseError } from "@app/lib/errors";
 
-import { InternalRootKeyStatus, RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
+import { InternalRootKeyStatus, KekState, RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
 import { TRootKeyConfigStore } from "../services/dependencies";
 
 type TSetup = () => Promise<{ store: TRootKeyConfigStore }>;
@@ -15,12 +15,7 @@ const activeConfig = () =>
   });
 
 const stagedConfig = () =>
-  RootKeyConfig.stage({
-    internalRootKeyVersion: 1,
-    encryptedRootKey: randomBytes(60),
-    kekLabel: "staged-label",
-    internalRootKeyActivatedAt: null
-  });
+  RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "staged-label", copyOf: activeConfig() });
 
 export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) => {
   describe(`${name} root key config contract`, () => {
@@ -111,37 +106,61 @@ export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) 
       expect(all.map((config) => config.id).sort()).toEqual([active.id, staged.id].sort());
     });
 
-    test("should persist a promotion: the active row takes the staged key and a retained copy is kept", async () => {
+    test("should persist a promotion: the staged row becomes active and the active row is retained", async () => {
       // Setup
       const { store } = await setup();
       const active = activeConfig();
       const staged = stagedConfig();
       await store.insert(active);
       await store.insert(staged);
-      const previousKey = active.encryptedRootKey;
+      const now = new Date("2030-01-02T03:04:05.000Z");
 
       // Action
-      const retained = active.promote(staged, null, new Date());
-      await store.insert(retained);
+      active.supersedeKek(now);
+      staged.activateKek(null, now);
       await store.save(active);
-      await store.deleteAllStaged();
+      await store.save(staged);
 
       // Assert
-      const reloadedActive = await store.findById(active.id);
-      const reloadedRetained = await store.findById(retained.id);
-      expect(reloadedActive?.encryptedRootKey.equals(staged.encryptedRootKey)).toBe(true);
-      expect(reloadedActive?.kekLabel).toBe("staged-label");
-      expect(reloadedActive?.supersededAt).toBeNull();
-      expect(reloadedRetained?.isRetained).toBe(true);
-      expect(reloadedRetained?.encryptedRootKey.equals(previousKey)).toBe(true);
-      expect(await store.findById(staged.id)).toBeNull();
+      const reloadedActive = await store.findById(staged.id);
+      const reloadedRetained = await store.findById(active.id);
+      expect([reloadedActive?.kekState, reloadedActive?.activatedAt, reloadedActive?.kekLabel]).toEqual([
+        KekState.Active,
+        now,
+        "staged-label"
+      ]);
+      expect([reloadedRetained?.kekState, reloadedRetained?.supersededAt]).toEqual([KekState.Retained, now]);
+      expect(reloadedRetained?.encryptedRootKey.equals(active.encryptedRootKey)).toBe(true);
+    });
+
+    test("should read a row's KEK state from its stored timestamps", async () => {
+      // Setup
+      const { store } = await setup();
+      const fromMigration = RootKeyConfig.bootstrap({
+        encryptedRootKey: randomBytes(60),
+        strategy: RootKeyEncryptionStrategy.Software,
+        withRotationState: false
+      });
+      const staged = stagedConfig();
+      await store.insert(fromMigration);
+      await store.insert(staged);
+
+      // Action
+      const roles = [(await store.findById(fromMigration.id))?.kekState, (await store.findById(staged.id))?.kekState];
+
+      // Assert
+      expect(roles).toEqual([KekState.Active, KekState.Staged]);
     });
 
     test("should persist a label and a resolution stamp", async () => {
       // Setup
       const { store } = await setup();
       const active = activeConfig();
-      const retained = active.retainedCopy(new Date());
+      const retained = RootKeyConfig.restore({
+        ...stagedConfig().toJSON(),
+        activatedAt: new Date("2029-01-01T00:00:00.000Z"),
+        supersededAt: new Date("2030-01-01T00:00:00.000Z")
+      });
       await store.insert(active);
       await store.insert(retained);
       const resolvedAt = new Date("2030-01-02T03:04:05.000Z");
@@ -203,24 +222,6 @@ export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) 
 
       // Assert
       expect([first, second]).toEqual([true, false]);
-    });
-
-    test("should delete every staged row and nothing else", async () => {
-      // Setup
-      const { store } = await setup();
-      const active = activeConfig();
-      const retained = active.retainedCopy(new Date());
-      const staged = stagedConfig();
-      await store.insert(active);
-      await store.insert(retained);
-      await store.insert(staged);
-
-      // Action
-      await store.deleteAllStaged();
-
-      // Assert
-      const remaining = await store.findAll();
-      expect(remaining.map((config) => config.id).sort()).toEqual([active.id, retained.id].sort());
     });
   });
 };

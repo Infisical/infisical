@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { KeyMaterial, KmsKeyUsage, TKmsKeyAlgorithmName } from "./key-material";
 import { KmsKeyVersion } from "./kms-key-version";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 export type TInternalKeyMaterialRecord = {
   id: string;
@@ -20,7 +20,7 @@ export class InternalKeyMaterial {
     readonly version: number
   ) {}
 
-  static create(material: KeyMaterial, rootKeys: LoadedRootKeys): InternalKeyMaterial {
+  static create(material: KeyMaterial, rootKeys: LiveRootKeys): InternalKeyMaterial {
     return new InternalKeyMaterial(randomUUID(), material.wrap(rootKeys), material.algorithm, 1);
   }
 
@@ -33,11 +33,11 @@ export class InternalKeyMaterial {
     );
   }
 
-  open(rootKeys: LoadedRootKeys, usage: KmsKeyUsage): KeyMaterial {
+  open(rootKeys: LiveRootKeys, usage: KmsKeyUsage): KeyMaterial {
     return KeyMaterial.restore(rootKeys.decrypt(this.encryptedKey), usage, this.algorithm);
   }
 
-  succeededBy(material: KeyMaterial, rootKeys: LoadedRootKeys): InternalKeyMaterial {
+  succeededBy(material: KeyMaterial, rootKeys: LiveRootKeys): InternalKeyMaterial {
     return new InternalKeyMaterial(this.id, material.wrap(rootKeys), this.algorithm, this.version + 1);
   }
 

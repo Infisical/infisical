@@ -77,8 +77,6 @@ export type TRootKeyConfigStore = {
   save(config: RootKeyConfig): Promise<void>;
   // False when the row was already gone.
   delete(id: string): Promise<boolean>;
-  // An abandoned staged row is a live working key that would promote itself if it reached a deployment.
-  deleteAllStaged(): Promise<void>;
 };
 
 // Owns kms_kek_history. Never read it unbounded: it's never pruned.

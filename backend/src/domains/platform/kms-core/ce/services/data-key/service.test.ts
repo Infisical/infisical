@@ -4,7 +4,7 @@ import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-k
 import { ProjectDataKeyCache, projectDataKeyCacheKey } from "../../data-access/project-data-key-cache";
 import { EncryptedDataKey } from "../../models/encrypted-data-key";
 import { KmsKey } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { ProjectKey } from "../../models/project-key";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
@@ -28,7 +28,7 @@ const fakeExternalKms = (): TExternalKmsHook => ({
 const build = (externalKms?: TExternalKmsHook) => {
   const mem = new InMemoryKmsCoreStores();
   mem.platformRows.addProject("project-1", "org-1");
-  const rootKeys = LoadedRootKeys.single(RootKey.generate());
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   const service = new KmsDataKeyService(
     mem.transactionRunner,
     mem.stores,
@@ -41,7 +41,7 @@ const build = (externalKms?: TExternalKmsHook) => {
 const buildCached = (externalKms?: TExternalKmsHook) => {
   const mem = new InMemoryKmsCoreStores();
   mem.platformRows.addProject("project-1", "org-1");
-  const rootKeys = LoadedRootKeys.single(RootKey.generate());
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   const keyStore = new InMemoryKeyStore();
   const cache = new ProjectDataKeyCache(keyStore);
   const service = new KmsDataKeyService(
@@ -77,7 +77,7 @@ const withLaggingReplica = (mem: InMemoryKmsCoreStores, projectId: string) => {
   projectKeyStore.find = async (id: string, options?: TReadOptions) =>
     id === projectId && options?.readFrom !== ReadFrom.Primary ? null : mem.stores.projectKeyStore.find(id, options);
   const replica: TKmsCoreStores = { ...mem.stores, projectKeyStore };
-  const rootKeys = LoadedRootKeys.single(RootKey.generate());
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   return new KmsDataKeyService(mem.transactionRunner, replica, rootKeys, new KeyCipher(replica, rootKeys, undefined));
 };
 
@@ -280,7 +280,7 @@ describe("KmsDataKeyService.getProjectCertificateKmsKeyId", () => {
   test("should return the key another writer set first and keep none of its own", async () => {
     // Setup
     const { mem, service } = build();
-    const winner = KmsKey.createReserved({ orgId: "org-1", rootKeys: LoadedRootKeys.single(RootKey.generate()) });
+    const winner = KmsKey.createReserved({ orgId: "org-1", rootKeys: LiveRootKeys.single(RootKey.generate()) });
     await mem.kmsKeyStore.insert(winner);
     const find = mem.projectKeyStore.find.bind(mem.projectKeyStore);
     vi.spyOn(mem.stores.projectKeyStore, "find").mockImplementationOnce(async (projectId) => {
@@ -922,7 +922,7 @@ describe("KmsDataKeyService.within", () => {
   test("should return the winner's certificate key and delete the reserved key it inserted when its claim is lost", async () => {
     // Setup
     const { mem, service } = build();
-    const winner = KmsKey.createReserved({ orgId: "org-1", rootKeys: LoadedRootKeys.single(RootKey.generate()) });
+    const winner = KmsKey.createReserved({ orgId: "org-1", rootKeys: LiveRootKeys.single(RootKey.generate()) });
     await mem.kmsKeyStore.insert(winner);
     vi.spyOn(mem.stores.projectKeyStore, "claimCertificateKey").mockImplementationOnce(async () => {
       setProjectRow(mem, "project-1", { kmsCertificateKeyId: winner.id });

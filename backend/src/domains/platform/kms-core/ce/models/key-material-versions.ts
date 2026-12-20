@@ -3,7 +3,7 @@ import { KeyMaterial, KmsKeyUsage } from "./key-material";
 import { KmsCiphertext } from "./kms-ciphertext";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKeyVersion } from "./kms-key-version";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 type TVersionSource = InternalKeyMaterial | KmsKeyVersion;
 
@@ -11,7 +11,7 @@ type TVersionSource = InternalKeyMaterial | KmsKeyVersion;
 // after a miss.
 export class KeyMaterialVersions {
   private constructor(
-    private readonly rootKeys: LoadedRootKeys,
+    private readonly rootKeys: LiveRootKeys,
     private readonly current: InternalKeyMaterial,
     private readonly archived: readonly KmsKeyVersion[] | null,
     // Cached so one decryptor unwraps each version once.
@@ -19,7 +19,7 @@ export class KeyMaterialVersions {
   ) {}
 
   static of(
-    rootKeys: LoadedRootKeys,
+    rootKeys: LiveRootKeys,
     current: InternalKeyMaterial,
     archived?: readonly KmsKeyVersion[]
   ): KeyMaterialVersions {

@@ -4,6 +4,7 @@ import { ExternalSystemError, StateConflictError } from "@app/domains/lib/errors
 
 import {
   InternalRootKeyStatus,
+  KekState,
   KMS_ROOT_CONFIG_UUID,
   RootKeyConfig,
   RootKeyEncryptionStrategy,
@@ -31,6 +32,21 @@ const staged = (overrides: Partial<TRootKeyConfigRecord> = {}) =>
   RootKeyConfig.restore(record({ activatedAt: null, ...overrides }));
 const retained = (supersededDaysAgo: number, overrides: Partial<TRootKeyConfigRecord> = {}) =>
   RootKeyConfig.restore(record({ activatedAt: daysAgo(90), supersededAt: daysAgo(supersededDaysAgo), ...overrides }));
+
+const copy = (
+  internalRootKeyVersion: number,
+  internalRootKeyStatus: InternalRootKeyStatus,
+  kekState: KekState.Active | KekState.Staged,
+  overrides: Partial<TRootKeyConfigRecord> = {}
+) =>
+  RootKeyConfig.restore(
+    record({
+      activatedAt: kekState === KekState.Staged ? null : daysAgo(90),
+      internalRootKeyVersion,
+      internalRootKeyStatus,
+      ...overrides
+    })
+  );
 
 describe("RootKeyRing.resolutionOrder", () => {
   test("should try the active row first, then staged rows, then retained rows", () => {
@@ -79,10 +95,10 @@ describe("RootKeyRing accessors", () => {
 });
 
 describe("RootKeyRing.promote", () => {
-  test("should move the staged key into the active row and keep only the key it replaced", () => {
+  test("should flip flags: the staged copy becomes active and the active copy is retained, both rows kept", () => {
     // Setup
     const current = active({ kekLabel: "old" });
-    const previousWrapped = Buffer.from(current.encryptedRootKey);
+    const currentWrapped = Buffer.from(current.encryptedRootKey);
     const next = staged({ kekLabel: "new" });
     const older = [retained(3), retained(8)];
     const ring = RootKeyRing.of([current, next, ...older]);
@@ -91,12 +107,33 @@ describe("RootKeyRing.promote", () => {
     const promotion = ring.promote(next.id, "fallback", NOW);
 
     // Assert
-    expect(promotion?.active.id).toBe(KMS_ROOT_CONFIG_UUID);
-    expect(promotion?.active.kekLabel).toBe("new");
-    expect(promotion?.active.encryptedRootKey).toEqual(next.encryptedRootKey);
-    expect(promotion?.retained.encryptedRootKey).toEqual(previousWrapped);
-    expect(promotion?.retained.supersededAt).toEqual(NOW);
+    expect(promotion?.activated.map((config) => [config.id, config.kekState, config.activatedAt])).toEqual([
+      [next.id, KekState.Active, NOW]
+    ]);
+    expect(promotion?.retained.map((config) => [config.id, config.kekState, config.supersededAt])).toEqual([
+      [KMS_ROOT_CONFIG_UUID, KekState.Retained, NOW]
+    ]);
+    expect(current.encryptedRootKey.equals(currentWrapped)).toBe(true);
     expect(promotion?.superseded.map((config) => config.id)).toEqual(older.map((config) => config.id));
+    expect(ring.active?.id).toBe(next.id);
+  });
+
+  test("should promote the copy of every root key the rotation staged and leave a retired root key alone", () => {
+    // Setup
+    const v1 = active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring });
+    const v2 = copy(2, InternalRootKeyStatus.Active, KekState.Active);
+    const v0 = copy(3, InternalRootKeyStatus.Retired, KekState.Active);
+    const nextV1 = staged({ internalRootKeyStatus: InternalRootKeyStatus.Retiring });
+    const nextV2 = copy(2, InternalRootKeyStatus.Active, KekState.Staged);
+    const ring = RootKeyRing.of([v1, v2, v0, nextV1, nextV2]);
+
+    // Action
+    const promotion = ring.promote(nextV2.id, null, NOW);
+
+    // Assert
+    expect(promotion?.activated.map((config) => config.id).sort()).toEqual([nextV1.id, nextV2.id].sort());
+    expect(promotion?.retained.map((config) => config.id).sort()).toEqual([v1.id, v2.id].sort());
+    expect(v0.kekState).toBe(KekState.Active);
   });
 
   test("should do nothing for a key that is no longer staged", () => {
@@ -110,7 +147,7 @@ describe("RootKeyRing.promote", () => {
     expect(promotion).toBeNull();
   });
 
-  test("should refuse a ring without an active row", () => {
+  test("should refuse a staged copy whose root key has no active copy, changing nothing", () => {
     // Setup
     const next = staged();
     const ring = RootKeyRing.of([next]);
@@ -119,7 +156,56 @@ describe("RootKeyRing.promote", () => {
     const result = () => ring.promote(next.id, null, NOW);
 
     // Assert
-    expect(result).toThrow("KMS root config is missing its active row");
+    expect(result).toThrow("The staged encryption key wraps a root key that has no active copy");
+    expect(next.kekState).toBe(KekState.Staged);
+  });
+});
+
+describe("RootKeyRing with a pod of the previous release", () => {
+  test("should retain every active copy of a root key on the next promotion", () => {
+    // Setup
+    const flagged = copy(1, InternalRootKeyStatus.Active, KekState.Active, { activatedAt: daysAgo(5) });
+    const rewritten = active({ supersededAt: null, activatedAt: daysAgo(1) });
+    const next = staged();
+    const ring = RootKeyRing.of([flagged, rewritten, next]);
+
+    // Action
+    const promotion = ring.promote(next.id, null, NOW);
+
+    // Assert
+    expect(promotion?.retained.map((config) => config.id).sort()).toEqual([flagged.id, KMS_ROOT_CONFIG_UUID].sort());
+  });
+});
+
+describe("RootKeyRing.retainedWith", () => {
+  test("should group the copies one promotion retained, leaving out older ones", () => {
+    // Setup
+    const v1 = retained(2);
+    const v2 = retained(2, { internalRootKeyVersion: 2 });
+    const older = retained(9);
+    const ring = RootKeyRing.of([active(), v1, v2, older]);
+
+    // Action
+    const group = ring.retainedWith(ring.retained as RootKeyConfig).map((config) => config.id);
+
+    // Assert
+    expect(group.sort()).toEqual([v1.id, v2.id].sort());
+  });
+});
+
+describe("RootKeyRing.activeCopiesInUse", () => {
+  test("should list the active copy of every root key that is not retired", () => {
+    // Setup
+    const v1 = active({ internalRootKeyStatus: InternalRootKeyStatus.Retired });
+    const v2 = copy(2, InternalRootKeyStatus.Retiring, KekState.Active);
+    const v3 = copy(3, InternalRootKeyStatus.Active, KekState.Active);
+    const ring = RootKeyRing.of([v1, v2, v3, retained(3, { internalRootKeyVersion: 3 })]);
+
+    // Action
+    const copies = ring.activeCopiesInUse().map((config) => config.id);
+
+    // Assert
+    expect(copies.sort()).toEqual([v2.id, v3.id].sort());
   });
 });
 

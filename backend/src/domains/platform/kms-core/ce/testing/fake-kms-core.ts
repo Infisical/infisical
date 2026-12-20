@@ -1,5 +1,5 @@
 import { InstanceEncryptionKey } from "../models/instance-encryption-key";
-import { LoadedRootKeys } from "../models/loaded-root-keys";
+import { LiveRootKeys } from "../models/live-root-keys";
 import { RootKey } from "../models/root-key";
 import { RootKeyConfig, RootKeyEncryptionStrategy } from "../models/root-key-config";
 import { KmsCoreModule } from "../module";
@@ -37,7 +37,7 @@ export class FakeKmsCore {
 
   private readonly rootKey = RootKey.generate();
 
-  private readonly rootKeys = LoadedRootKeys.single(this.rootKey);
+  private readonly rootKeys = LiveRootKeys.single(this.rootKey);
 
   constructor({ hooks = {} }: { hooks?: TKmsCoreHooks } = {}) {
     const env = rootKeyTestEnv();

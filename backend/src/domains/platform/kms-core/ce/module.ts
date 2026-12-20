@@ -9,7 +9,7 @@ import type { TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
 import { buildKmsCoreStoreAccess } from "./data-access/kms-core-stores";
 import { ProjectDataKeyCache } from "./data-access/project-data-key-cache";
-import { LoadedRootKeys } from "./models/loaded-root-keys";
+import { LiveRootKeys } from "./models/live-root-keys";
 import { KmsDataKeyService, TKmsDataKeyService } from "./services/data-key/service";
 import { TKmsCoreHooks, TKmsCoreStores } from "./services/dependencies";
 import { KeyCipher } from "./services/helpers/key-cipher";
@@ -82,7 +82,7 @@ export class KmsCoreModule {
     const { rootKeyWrapper, externalKms } = deps.hooks;
     const rootKeyWrappings = new RootKeyWrappings(deps.env, isFipsEnabled, rootKeyWrapper);
 
-    const rootKeys: LoadedRootKeys = await new RootKeyLoader(
+    const rootKeys: LiveRootKeys = await new RootKeyLoader(
       transactionRunner,
       stores,
       deps.env,

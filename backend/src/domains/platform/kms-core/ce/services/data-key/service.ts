@@ -7,7 +7,7 @@ import { DataKey, TCipherPair } from "../../models/data-key";
 import { DataKeyOwner } from "../../models/data-key-owner";
 import { EncryptedDataKey } from "../../models/encrypted-data-key";
 import { KmsKey, TKmsKeyDetails } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { OrganizationKey } from "../../models/organization-key";
 import { ProjectKey } from "../../models/project-key";
 import { ProjectKeyBackup } from "../../models/project-key-backup";
@@ -110,7 +110,7 @@ export class KmsDataKeyService implements TKmsDataKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKeys: LoadedRootKeys,
+    private readonly rootKeys: LiveRootKeys,
     private readonly keyCipher: KeyCipher,
     private readonly cache?: TProjectDataKeyCache
   ) {}

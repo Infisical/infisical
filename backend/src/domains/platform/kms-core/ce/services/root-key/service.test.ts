@@ -1,10 +1,15 @@
+import { randomUUID } from "node:crypto";
+
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
+import { InstanceEncryptionKey } from "../../models/instance-encryption-key";
 import { KekHistoryEntry } from "../../models/kek-history-entry";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import {
+  InternalRootKeyStatus,
+  KekState,
   KMS_ROOT_CONFIG_UUID,
   RootKeyConfig,
   RootKeyEncryptionStrategy,
@@ -18,6 +23,8 @@ import {
   rootKeyTestEnv,
   rootKeyWrappingsFor
 } from "../../testing/root-key-fixture";
+import { TRootKeyWrapper } from "../dependencies";
+import { removeRootKeyConfig } from "./root-key-helpers";
 import { KmsRootKeyService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -58,7 +65,7 @@ const buildCleanup = async ({
   const service = new KmsRootKeyService(
     memory.transactionRunner,
     memory.stores,
-    LoadedRootKeys.single(RootKey.generate()),
+    LiveRootKeys.single(RootKey.generate()),
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
     rootKeyWrappingsFor(rootKeyTestEnv())
   );
@@ -268,7 +275,7 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
     const service = new KmsRootKeyService(
       memory.transactionRunner,
       memory.stores,
-      LoadedRootKeys.single(RootKey.generate()),
+      LiveRootKeys.single(RootKey.generate()),
       rootKeyTestEnv(),
       rootKeyWrappingsFor(rootKeyTestEnv())
     );
@@ -765,5 +772,180 @@ describe("KmsRootKeyService.updateKeyName", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
     await expect(result).rejects.toThrow(`Encryption key with label '${"f".repeat(32)}' not found.`);
+  });
+});
+
+describe("KmsRootKeyService with several root keys", () => {
+  const env = rootKeyTestEnv();
+
+  // Root key 2 encrypts and root key 1 is retiring, both wrapped under the env key, as after a root key rotation.
+  const addSecondRootKey = async (memory: InMemoryKmsCoreStores) => {
+    const first = (await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID)) as RootKeyConfig;
+    await memory.rootKeyConfigStore.save(
+      RootKeyConfig.restore({ ...first.toJSON(), internalRootKeyStatus: InternalRootKeyStatus.Retiring })
+    );
+    const at = new Date();
+    await memory.rootKeyConfigStore.insert(
+      RootKeyConfig.restore({
+        id: randomUUID(),
+        encryptedRootKey: InstanceEncryptionKey.fromEnv(env).wrapRootKey(RootKey.generate()),
+        encryptionStrategy: RootKeyEncryptionStrategy.Software,
+        kekLabel: first.kekLabel,
+        activatedAt: at,
+        createdAt: at,
+        updatedAt: at,
+        internalRootKeyVersion: 2,
+        internalRootKeyStatus: InternalRootKeyStatus.Active,
+        internalRootKeyActivatedAt: at
+      })
+    );
+  };
+
+  const bootWithTwoRootKeys = async ({ rootKeyWrapper }: { rootKeyWrapper?: TRootKeyWrapper } = {}) => {
+    const memory = new InMemoryKmsCoreStores();
+    const rootKeyWrappings = rootKeyWrappingsFor(env, { rootKeyWrapper });
+    const deps = { transactionRunner: memory.transactionRunner, stores: memory.stores, env, rootKeyWrappings };
+    await loadRootKeyWith(deps);
+    await addSecondRootKey(memory);
+    const rootKeys = await loadRootKeyWith(deps);
+    const service = new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKeys, env, rootKeyWrappings);
+    return { memory, service, rootKeys };
+  };
+
+  const applyRotation = async (memory: InMemoryKmsCoreStores, key: string) => {
+    const rotatedEnv = rootKeyTestEnv({ ENCRYPTION_KEY: undefined, ROOT_ENCRYPTION_KEY: key });
+    return loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env: rotatedEnv,
+      rootKeyWrappings: rootKeyWrappingsFor(rotatedEnv)
+    });
+  };
+
+  test("should remove the fixed-id row with the other retained copies once the retention window ends", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+    const pastRetention = new Date(Date.now() - (env.KMS_ROOT_KEY_RETENTION_DAYS + 1) * DAY_MS);
+    for (const row of (await memory.rootKeyConfigStore.findAll()).filter((config) => config.isRetained)) {
+      // eslint-disable-next-line no-await-in-loop
+      await memory.rootKeyConfigStore.save(RootKeyConfig.restore({ ...row.toJSON(), supersededAt: pastRetention }));
+    }
+
+    // Action
+    await service.removeInactiveKeys();
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.find((row) => row.id === KMS_ROOT_CONFIG_UUID)).toBeUndefined();
+    expect(rows.map((row) => [row.internalRootKeyVersion, row.kekState]).sort()).toEqual([
+      [1, KekState.Active],
+      [2, KekState.Active]
+    ]);
+    expect((await applyRotation(memory, key)).versions).toEqual([1, 2]);
+  });
+
+  test("should remove every copy of the previous key and retire its history entry once", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const previousLabel = (await memory.kekHistoryStore.findCurrent())?.kekLabel as string;
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+
+    // Action
+    await service.deleteExpiringKey({ label: previousLabel });
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.filter((row) => row.isRetained)).toHaveLength(0);
+    expect(rows).toHaveLength(2);
+    expect(await memory.kekHistoryStore.findActiveByLabel(previousLabel)).toBeNull();
+  });
+
+  test("should keep the previous key's history entry while one of its copies remains", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const previousLabel = (await memory.kekHistoryStore.findCurrent())?.kekLabel as string;
+    const { key } = await service.createRotation({});
+    await applyRotation(memory, key);
+    const [firstCopy] = (await memory.rootKeyConfigStore.findAll()).filter((row) => row.isRetained);
+
+    // Action
+    await memory.transactionRunner.run(({ stores }) => removeRootKeyConfig(stores, firstCopy));
+
+    // Assert
+    expect(await memory.kekHistoryStore.findActiveByLabel(previousLabel)).not.toBeNull();
+  });
+
+  test("should discard every copy of a staged key", async () => {
+    // Setup
+    const { memory, service } = await bootWithTwoRootKeys();
+    const { label } = await service.createRotation({});
+
+    // Action
+    await service.deleteStagedKey({ label });
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(rows.filter((row) => row.isStaged)).toHaveLength(0);
+    expect(rows).toHaveLength(2);
+  });
+
+  test("should refuse to stage a key while a root key this instance has not loaded is in use", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const deps = {
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env,
+      rootKeyWrappings: rootKeyWrappingsFor(env)
+    };
+    const onlyFirst = await loadRootKeyWith(deps);
+    await addSecondRootKey(memory);
+    const stale = new KmsRootKeyService(memory.transactionRunner, memory.stores, onlyFirst, env, deps.rootKeyWrappings);
+
+    // Action
+    const result = stale.createRotation({});
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    await expect(result).rejects.toThrow("Root key version 2 was added after this instance started");
+    expect((await memory.rootKeyConfigStore.findAll()).filter((row) => row.isStaged)).toHaveLength(0);
+  });
+
+  test("should re-wrap every root key in use when switching to HSM, and leave a retired one alone", async () => {
+    // Setup
+    const configured = { value: false };
+    const { memory, service } = await bootWithTwoRootKeys({
+      rootKeyWrapper: fakeHsm({ entitled: true, configured })
+    });
+    const retired = RootKeyConfig.restore({
+      id: randomUUID(),
+      encryptedRootKey: InstanceEncryptionKey.fromEnv(env).wrapRootKey(RootKey.generate()),
+      encryptionStrategy: RootKeyEncryptionStrategy.Software,
+      activatedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      internalRootKeyVersion: 3,
+      internalRootKeyStatus: InternalRootKeyStatus.Retired
+    });
+    await memory.rootKeyConfigStore.insert(retired);
+    configured.value = true;
+    const blob = service.encryptWithRootKey()(Buffer.from("kept"));
+
+    // Action
+    await service.updateEncryptionStrategy(RootKeyEncryptionStrategy.HSM);
+
+    // Assert
+    const rows = await memory.rootKeyConfigStore.findAll();
+    expect(
+      rows.map((row) => [row.internalRootKeyVersion, row.strategy]).sort((a, b) => Number(a[0]) - Number(b[0]))
+    ).toEqual([
+      [1, RootKeyEncryptionStrategy.HSM],
+      [2, RootKeyEncryptionStrategy.HSM],
+      [3, RootKeyEncryptionStrategy.Software]
+    ]);
+    expect(service.decryptWithRootKey()(blob).toString()).toBe("kept");
   });
 });

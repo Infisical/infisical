@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { KeyMaterial, KmsKeyUsage, TKmsKeyAlgorithmName } from "./key-material";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 export type TKmsKeyVersionRecord = {
   id: string;
@@ -29,7 +29,7 @@ export class KmsKeyVersion {
   }
 
   // Versions exist only for encrypt-decrypt keys, the only ones a rotation accepts.
-  open(rootKeys: LoadedRootKeys, algorithm: TKmsKeyAlgorithmName): KeyMaterial {
+  open(rootKeys: LiveRootKeys, algorithm: TKmsKeyAlgorithmName): KeyMaterial {
     return KeyMaterial.restore(rootKeys.decrypt(this.encryptedKey), KmsKeyUsage.ENCRYPT_DECRYPT, algorithm);
   }
 

@@ -1,6 +1,6 @@
 import { TLegacyKeyMaterial, TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 
 // Fixed so a concurrent seed is a primary key conflict rather than a second row.
 export const KMS_LEGACY_ENCRYPTION_KEY_UUID = "00000000-0000-0000-0000-000000000001";
@@ -38,7 +38,7 @@ export class LegacyEncryptionKey {
     return { current, original };
   }
 
-  static create(material: TLegacyKeyMaterial, rootKeys: LoadedRootKeys): LegacyEncryptionKey {
+  static create(material: TLegacyKeyMaterial, rootKeys: LiveRootKeys): LegacyEncryptionKey {
     return new LegacyEncryptionKey(
       KMS_LEGACY_ENCRYPTION_KEY_UUID,
       rootKeys.encrypt(Buffer.from(JSON.stringify(material), "utf8"))
@@ -49,7 +49,7 @@ export class LegacyEncryptionKey {
     return new LegacyEncryptionKey(record.id, record.encryptedKeySnapshot);
   }
 
-  open(rootKeys: LoadedRootKeys): TLegacyKeyMaterial {
+  open(rootKeys: LiveRootKeys): TLegacyKeyMaterial {
     return JSON.parse(rootKeys.decrypt(this.encryptedKeySnapshot).toString("utf8")) as TLegacyKeyMaterial;
   }
 

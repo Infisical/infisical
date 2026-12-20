@@ -8,7 +8,7 @@ import { OrderByDirection } from "@app/lib/types";
 
 import { KeyMaterial } from "../../models/key-material";
 import { KmsKey, KmsKeyUsage, TKmsKeyDetails } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { TKmsCoreStores, TKmsKeyFilter } from "../dependencies";
 import { KeyCipher, notFoundKey, requireKey, TAsyncDecryptor, TAsyncEncryptor } from "../helpers/key-cipher";
 
@@ -134,7 +134,7 @@ export class KmsKeyService implements TKmsKeyService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TKmsCoreStores>,
     private readonly stores: TKmsCoreStores,
-    private readonly rootKeys: LoadedRootKeys,
+    private readonly rootKeys: LiveRootKeys,
     private readonly keyCipher: KeyCipher
   ) {}
 

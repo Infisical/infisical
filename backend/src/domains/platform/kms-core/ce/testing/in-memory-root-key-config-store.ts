@@ -1,6 +1,6 @@
 import { DatabaseError } from "@app/lib/errors";
 
-import { KMS_ROOT_CONFIG_UUID, RootKeyConfig, TRootKeyConfigRecord } from "../models/root-key-config";
+import { RootKeyConfig, TRootKeyConfigRecord } from "../models/root-key-config";
 import { TRootKeyConfigStore } from "../services/dependencies";
 
 export class InMemoryRootKeyConfigStore implements TRootKeyConfigStore {
@@ -34,12 +34,6 @@ export class InMemoryRootKeyConfigStore implements TRootKeyConfigStore {
 
   async delete(id: string) {
     return this.rows.delete(id);
-  }
-
-  async deleteAllStaged() {
-    [...this.rows.values()]
-      .filter((row) => row.id !== KMS_ROOT_CONFIG_UUID && !row.activatedAt)
-      .forEach((row) => this.rows.delete(row.id));
   }
 
   snapshot(): unknown {

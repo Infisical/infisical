@@ -2,7 +2,7 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { KmsKey } from "../../models/kms-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { OrganizationKey } from "../../models/organization-key";
 import { RootKey } from "../../models/root-key";
 import { InMemoryKmsCoreStores } from "../../testing/in-memory-kms-core-stores";
@@ -28,7 +28,7 @@ const laggingKeyStore = (mem: InMemoryKmsCoreStores, lagging: string) => {
 };
 
 const newKey = async (mem: InMemoryKmsCoreStores) => {
-  const key = KmsKey.createReserved({ orgId: "org-1", rootKeys: LoadedRootKeys.single(RootKey.generate()) });
+  const key = KmsKey.createReserved({ orgId: "org-1", rootKeys: LiveRootKeys.single(RootKey.generate()) });
   await mem.kmsKeyStore.insert(key);
   return key;
 };
@@ -98,7 +98,7 @@ const fakeExternalKms = (): TExternalKmsHook => ({
 const cipherOnLaggingOrgReplica = async ({ orgHasDataKey = true, isLagging = true } = {}) => {
   const mem = new InMemoryKmsCoreStores();
   mem.platformRows.addProject("project-1", "org-1");
-  const rootKeys = LoadedRootKeys.single(RootKey.generate());
+  const rootKeys = LiveRootKeys.single(RootKey.generate());
   if (orgHasDataKey) {
     const service = new KmsDataKeyService(
       mem.transactionRunner,

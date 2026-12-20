@@ -6,7 +6,7 @@ import { DataKey } from "./data-key";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKey } from "./kms-key";
 import { KmsKeyVersion } from "./kms-key-version";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 import { WrappedKeyPayload } from "./wrapped-key";
 
@@ -18,7 +18,7 @@ const loadFixture = () => {
   const fixture = kmsWireFormatFixture();
   const kek = Buffer.from(fixture.encryptionKey, "utf8");
   const [config] = fixture.rows.kmsRootConfig;
-  const rootKeys = LoadedRootKeys.single(
+  const rootKeys = LiveRootKeys.single(
     RootKey.fromBytes(
       symmetricCipherService(SymmetricKeyAlgorithm.AES_GCM_256).decrypt(config.encryptedRootKey as Buffer, kek)
     )

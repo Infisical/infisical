@@ -6,7 +6,7 @@ import { logger } from "@app/lib/logger";
 
 import { KekHistoryEntry } from "../../models/kek-history-entry";
 import { LegacyEncryptionKey } from "../../models/legacy-encryption-key";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KMS_ROOT_CONFIG_UUID, RootKeyConfig, RootKeyEncryptionStrategy } from "../../models/root-key-config";
 import { RootKeyRing } from "../../models/root-key-ring";
@@ -38,11 +38,10 @@ export class RootKeyLoader {
     private readonly skipRotationState = false
   ) {}
 
-  async load(): Promise<LoadedRootKeys> {
-    const active = await this.stores.rootKeyConfigStore
-      .findById(KMS_ROOT_CONFIG_UUID, { readFrom: ReadFrom.Primary })
+  async load(): Promise<LiveRootKeys> {
+    const strategy = await this.readRing()
+      .then((ring) => ring.active?.strategy ?? null)
       .catch(() => null);
-    const strategy = active?.strategy ?? null;
     const isHsmConfigured = await this.rootKeyWrappings.isHsmConfigured();
 
     // A new instance bootstraps on the HSM when one is plugged in, otherwise on the env key.
@@ -58,16 +57,17 @@ export class RootKeyLoader {
     return rootKeys;
   }
 
-  // The active and retiring root keys, since values encrypted with either may still be stored. The write key opens
-  // first, and only its copy gets the KEK bookkeeping a boot owns.
-  private async resolve(isHsmConfigured: boolean): Promise<LoadedRootKeys> {
-    const ring = RootKeyRing.of(await this.stores.rootKeyConfigStore.findAll({ readFrom: ReadFrom.Primary }));
+  // The active and retiring root keys, since values encrypted with either may still be stored. Every one opens before
+  // any KEK bookkeeping runs, so a pod that cannot load them all promotes nothing.
+  private async resolve(isHsmConfigured: boolean): Promise<LiveRootKeys> {
+    const ring = await this.readRing();
     if (ring.isEmpty)
-      return LoadedRootKeys.single(await this.rootKeyWrappings.unwrap(await this.bootstrap(isHsmConfigured)));
+      return LiveRootKeys.single(await this.rootKeyWrappings.unwrap(await this.bootstrap(isHsmConfigured)));
 
     const writeVersion = ring.writeVersion();
     const versions = [writeVersion, ...ring.liveVersions().filter((version) => version !== writeVersion)];
     const keys: { version: number; rootKey: RootKey }[] = [];
+    const openedRows: RootKeyConfig[] = [];
     for (const version of versions) {
       // eslint-disable-next-line no-await-in-loop -- one unwrap per root key, each an HSM round trip under HSM
       const unwrapped = await this.unwrapVersion(ring, version);
@@ -76,11 +76,12 @@ export class RootKeyLoader {
         if (version === writeVersion) throw await this.undecryptableError(unwrapped.errors);
         throw missingOlderKeyError(version, writeVersion, unwrapped.errors);
       }
-      // eslint-disable-next-line no-await-in-loop
-      if (version === writeVersion && !this.skipRotationState) await this.recordResolution(unwrapped.row);
       keys.push({ version, rootKey: unwrapped.rootKey });
+      openedRows.push(unwrapped.row);
     }
-    return LoadedRootKeys.of(keys, writeVersion);
+    const rootKeys = LiveRootKeys.of(keys, writeVersion);
+    if (!this.skipRotationState) await this.recordResolution(openedRows);
+    return rootKeys;
   }
 
   // Root key `version`, from the first of its KEK copies the configured KEK or HSM unwraps. Several copies exist
@@ -149,28 +150,36 @@ export class RootKeyLoader {
     });
   }
 
-  // Rotation bookkeeping for the row that opened: promote it if staged, label it, stamp a retained copy.
-  private async recordResolution(row: RootKeyConfig) {
+  // Rotation bookkeeping for the rows that opened, the write key's first: promote a staged rotation, label them,
+  // stamp retained copies.
+  private async recordResolution(rows: RootKeyConfig[]) {
     const label = this.rootKeyWrappings.currentKekLabel;
-    if (row.isStaged && (await this.promote(row.id, label))) {
-      logger?.info(`KMS: Promoted staged encryption key rotation [label=${label ?? "hsm"}] [rotationId=${row.id}]`);
-    }
-
-    if (!row.kekLabel && label) {
-      await this.updateRow(row.id, (current) => current.labelWith(label)).catch((err: unknown) =>
-        logger?.warn({ err }, "KMS: Failed to label a root key row")
+    const [writeRow] = rows;
+    if (writeRow.isStaged && (await this.promote(writeRow.id, label))) {
+      logger?.info(
+        `KMS: Promoted staged encryption key rotation [label=${label ?? "hsm"}] [rotationId=${writeRow.id}]`
       );
     }
 
-    if (row.supersededAt) {
-      await this.updateRow(row.id, (current) => current.recordResolution(new Date())).catch((err: unknown) =>
-        logger?.warn({ err }, "KMS: Failed to record use of a superseded root key")
-      );
-      logger?.warn(
-        `KMS: This instance started on a superseded encryption key [rootConfigId=${row.id}] [label=${
-          label ?? "hsm"
-        }]. Roll it onto the current key before the previous one is removed.`
-      );
+    for (const row of rows) {
+      if (!row.kekLabel && label) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key a pod loads
+        await this.updateRow(row.id, (current) => current.labelWith(label)).catch((err: unknown) =>
+          logger?.warn({ err }, "KMS: Failed to label a root key row")
+        );
+      }
+
+      if (row.isRetained) {
+        // eslint-disable-next-line no-await-in-loop
+        await this.updateRow(row.id, (current) => current.recordResolution(new Date())).catch((err: unknown) =>
+          logger?.warn({ err }, "KMS: Failed to record use of a superseded root key")
+        );
+        logger?.warn(
+          `KMS: This instance started on a superseded encryption key [rootConfigId=${row.id}] [label=${
+            label ?? "hsm"
+          }]. Roll it onto the current key before the previous one is removed.`
+        );
+      }
     }
   }
 
@@ -182,11 +191,13 @@ export class RootKeyLoader {
       const promotion = RootKeyRing.of(await stores.rootKeyConfigStore.findAll()).promote(stagedId, label, now);
       if (!promotion) return false;
 
-      const { active, retained, superseded } = promotion;
-      await stores.rootKeyConfigStore.insert(retained);
-      await stores.rootKeyConfigStore.save(active);
-      await stores.rootKeyConfigStore.deleteAllStaged();
+      const { activated, retained, superseded } = promotion;
+      for (const row of [...retained, ...activated]) {
+        // eslint-disable-next-line no-await-in-loop -- one row per root key a pod loads
+        await stores.rootKeyConfigStore.save(row);
+      }
 
+      const [active] = activated;
       const previous = await stores.kekHistoryStore.findCurrent();
       if (previous) {
         previous.supersede(now);
@@ -218,8 +229,12 @@ export class RootKeyLoader {
     });
   }
 
+  private async readRing(): Promise<RootKeyRing> {
+    return RootKeyRing.of(await this.stores.rootKeyConfigStore.findAll({ readFrom: ReadFrom.Primary }));
+  }
+
   // Snapshots the legacy tier's env keys under the root key, which survives an env key rotation.
-  private async ensureLegacyKeyMaterial(rootKeys: LoadedRootKeys) {
+  private async ensureLegacyKeyMaterial(rootKeys: LiveRootKeys) {
     const findExisting = () => this.stores.legacyEncryptionKeyStore.find({ readFrom: ReadFrom.Primary });
 
     const existing = await findExisting();
@@ -252,9 +267,7 @@ export class RootKeyLoader {
 
     const current = await this.stores.kekHistoryStore.findCurrent({ readFrom: ReadFrom.Primary });
     if (current) return;
-    const active = await this.stores.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID, {
-      readFrom: ReadFrom.Primary
-    });
+    const { active } = await this.readRing();
 
     await this.transactionRunner
       .run(async ({ stores }) => {

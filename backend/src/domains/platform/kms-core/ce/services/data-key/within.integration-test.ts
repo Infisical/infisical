@@ -3,7 +3,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 
 import { buildKmsCoreStoreAccess } from "../../data-access/kms-core-stores";
-import { LoadedRootKeys } from "../../models/loaded-root-keys";
+import { LiveRootKeys } from "../../models/live-root-keys";
 import { RootKey } from "../../models/root-key";
 import { KeyCipher } from "../helpers/key-cipher";
 import { KmsDataKeyService, KmsDataKey } from "./service";
@@ -15,7 +15,7 @@ vi.mock("@app/lib/logger", () => ({
 describe("KmsDataKeyService.within on Postgres", () => {
   const h = setupIntegration();
 
-  const newService = (rootKeys = LoadedRootKeys.single(RootKey.generate())) => {
+  const newService = (rootKeys = LiveRootKeys.single(RootKey.generate())) => {
     const { transactionRunner, stores } = buildKmsCoreStoreAccess(h.db, () => h.db);
     return new KmsDataKeyService(transactionRunner, stores, rootKeys, new KeyCipher(stores, rootKeys, undefined));
   };
@@ -95,7 +95,7 @@ describe("KmsDataKeyService.within on Postgres", () => {
   test("should see a project the caller created in the same uncommitted transaction", async () => {
     // Setup
     const tn = await h.newTenant();
-    const rootKeys = LoadedRootKeys.single(RootKey.generate());
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
     const service = newService(rootKeys);
     const suffix = crypto.randomUUID();
 

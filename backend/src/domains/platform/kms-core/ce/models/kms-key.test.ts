@@ -8,10 +8,10 @@ import { KeyMaterial, KmsKeyUsage } from "./key-material";
 import { KmsCiphertextUndecryptableError } from "./kms-ciphertext-undecryptable-error";
 import { KmsKey } from "./kms-key";
 import { KmsKeyVersion } from "./kms-key-version";
-import { LoadedRootKeys } from "./loaded-root-keys";
+import { LiveRootKeys } from "./live-root-keys";
 import { RootKey } from "./root-key";
 
-const rootKeys = LoadedRootKeys.single(RootKey.generate());
+const rootKeys = LiveRootKeys.single(RootKey.generate());
 
 const internalKey = (overrides: Partial<Parameters<typeof KmsKey.createInternal>[0]> = {}) =>
   KmsKey.createInternal({
@@ -74,7 +74,7 @@ describe("KmsKey.createInternal", () => {
     const encrypt = key.encryptor(rootKeys);
 
     // Action
-    const wrongRoot = () => key.encryptor(LoadedRootKeys.single(RootKey.generate()))({ plainText: Buffer.from("x") });
+    const wrongRoot = () => key.encryptor(LiveRootKeys.single(RootKey.generate()))({ plainText: Buffer.from("x") });
 
     // Assert
     expect(encrypt({ plainText: Buffer.from("x") }).cipherTextBlob.length).toBeGreaterThan(0);

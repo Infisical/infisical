@@ -13,7 +13,12 @@ const ROTATION_IN_PROGRESS =
 const ALREADY_STAGED =
   "A key is already staged. Deploy that key, discard it, or retry with replaceStaged=true to replace it.";
 
-// At most one staged and at most one retained copy next to the active one.
+const STAGED_KEY_MISSING_ACTIVE_COPY =
+  "The staged encryption key wraps a root key that has no active copy, so it cannot be promoted. Discard it and stage a new one.";
+
+// Every KEK copy of every root key. A KEK rotation stages one copy per root key a pod loads, and its promotion swaps
+// each one's active copy, so one KEK rotation is several rows sharing a label. At most one rotation is staged and one
+// promotion's copies are retained at a time.
 export class RootKeyRing {
   private constructor(private readonly configs: readonly RootKeyConfig[]) {}
 
@@ -25,12 +30,19 @@ export class RootKeyRing {
     return this.configs.length === 0;
   }
 
+  // The write key's active copy: what the admin page shows as the current encryption key and strategy.
   get active(): RootKeyConfig | null {
-    return this.configs.find((config) => config.isActive) ?? null;
+    if (this.isEmpty) return null;
+    return this.activeCopyOf(this.writeVersion());
   }
 
+  // Every copy of one staged KEK rotation carries the same label and name, so any one stands for it.
   get staged(): RootKeyConfig | null {
-    return this.configs.find((config) => config.isStaged) ?? null;
+    return this.stagedCopies()[0] ?? null;
+  }
+
+  stagedCopies(): RootKeyConfig[] {
+    return this.configs.filter((config) => config.isStaged);
   }
 
   // The newest one: what the cleanup and the operator's "previous key" mean.
@@ -38,11 +50,28 @@ export class RootKeyRing {
     return this.retainedNewestFirst()[0] ?? null;
   }
 
-  // A promotion keeps exactly one, so it removes every older one.
+  // A promotion keeps only the copies it retained, so it removes every older one.
   retainedNewestFirst(): RootKeyConfig[] {
     return this.configs
       .filter((config) => config.isRetained)
       .sort((a, b) => (b.supersededAt as Date).getTime() - (a.supersededAt as Date).getTime());
+  }
+
+  // The copies one promotion retained, one per root key, which the operator removes together as the previous key.
+  retainedWith(row: RootKeyConfig): RootKeyConfig[] {
+    const supersededAt = row.supersededAt?.getTime();
+    return this.retainedNewestFirst().filter((config) => config.supersededAt?.getTime() === supersededAt);
+  }
+
+  activeCopyOf(version: number): RootKeyConfig | null {
+    return this.configs.find((config) => config.isActive && config.internalRootKeyVersion === version) ?? null;
+  }
+
+  // What a strategy switch rewraps: a retired root key decrypts nothing, so its rows stay as they are.
+  activeCopiesInUse(): RootKeyConfig[] {
+    return this.configs.filter(
+      (config) => config.isActive && config.internalRootKeyStatus !== InternalRootKeyStatus.Retired
+    );
   }
 
   // The root key that encrypts new values. Exactly one version is active: the write switch changes it in one
@@ -90,30 +119,36 @@ export class RootKeyRing {
   // Order matters: it keeps resolution deterministic when a key is rotated away and back (two rows then open with
   // the same key), and makes the steady state one decrypt, which under HSM is a device round trip.
   resolutionOrder(): RootKeyConfig[] {
-    const sentinel = this.configs.filter((config) => config.isActive);
-    const others = this.configs.filter((config) => !config.isActive);
     return [
-      ...sentinel,
-      ...others.filter((config) => !config.activatedAt),
-      ...others.filter((config) => config.activatedAt)
+      ...this.configs.filter((config) => config.isActive),
+      ...this.stagedCopies(),
+      ...this.retainedNewestFirst()
     ];
   }
 
-  // Null when `stagedId` is no longer staged (another pod promoted it first). The replaced key becomes the one
-  // retained copy so pods that haven't rolled over can still boot. Older retained keys come back for removal.
+  // Null when `stagedId` is no longer staged (another pod promoted it first). Every staged copy becomes its root
+  // key's active copy and the copies they replace are retained, so pods that haven't rolled over can still boot.
+  // Flags change, rows are not rewritten. Retained copies of earlier promotions come back for removal.
   promote(
     stagedId: string,
     fallbackKekLabel: string | null,
     now: Date
-  ): { active: RootKeyConfig; retained: RootKeyConfig; superseded: RootKeyConfig[] } | null {
+  ): { activated: RootKeyConfig[]; retained: RootKeyConfig[]; superseded: RootKeyConfig[] } | null {
     const staged = this.configs.find((config) => config.id === stagedId);
     if (!staged?.isStaged) return null;
-    const { active } = this;
-    if (!active) throw new ExternalSystemError({ message: "KMS root config is missing its active row" });
+
+    const activated = this.stagedCopies();
+    const versions = new Set(activated.map((config) => config.internalRootKeyVersion));
+    // Only a pod that loaded every root key stages a rotation, so each copy has an active copy to replace.
+    if ([...versions].some((version) => !this.activeCopyOf(version))) {
+      throw new ExternalSystemError({ message: STAGED_KEY_MISSING_ACTIVE_COPY });
+    }
+    const retained = this.configs.filter((config) => config.isActive && versions.has(config.internalRootKeyVersion));
 
     const superseded = this.retainedNewestFirst();
-    const retained = active.promote(staged, fallbackKekLabel, now);
-    return { active, retained, superseded };
+    retained.forEach((config) => config.supersedeKek(now));
+    activated.forEach((config) => config.activateKek(fallbackKekLabel, now));
+    return { activated, retained, superseded };
   }
 
   // A strategy change is a fleet-wide cutover: a pod holding the retained software copy would boot without the device.
