@@ -390,7 +390,10 @@ export const shellDemo: ShellAdapter = {
       viewingProjectId: scenario === "optimal" ? "internal-pki" : "legacy-pki"
     });
   },
-  useNotifications: () => ok(notifications.use()[useShellScenario()]),
+  useNotifications: () => ({
+    ...ok(notifications.use()[useShellScenario()]),
+    refetch: async () => undefined
+  }),
   useMarkAllNotificationsRead: () => {
     const scenario = useShellScenario();
     return {
