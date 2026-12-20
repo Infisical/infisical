@@ -1355,8 +1355,16 @@ export const AgentSheet = ({
 };
 
 // Prototype: an MCP app's calls are one stream, shown as one row per day.
-export const demoAppLastUsedAt = (appName: string) =>
-  minutesAgo(DEMO_APPS[appName]?.lastUsedMinutesAgo ?? 60);
+// The demo's tokens get their times once, when the page loads. An app's times are fixed at the same moment, or
+// the two drift apart while the page stays open and the list reorders on the next render.
+const DEMO_LOADED_AT = Date.now();
+const DEMO_APP_LAST_USED_AT: Record<string, string> = {};
+export const demoAppLastUsedAt = (appName: string) => {
+  DEMO_APP_LAST_USED_AT[appName] ??= new Date(
+    DEMO_LOADED_AT - (DEMO_APPS[appName]?.lastUsedMinutesAgo ?? 60) * 60_000
+  ).toISOString();
+  return DEMO_APP_LAST_USED_AT[appName];
+};
 
 // An MCP app's calls are one stream, so its activity is a day per row, ending at its last use.
 const appDays = (id: string, appName: string): TRun[] => {
@@ -1366,7 +1374,7 @@ const appDays = (id: string, appName: string): TRun[] => {
     [1, 70, 44],
     [3, 35, 9]
   ].map(([daysLater, minutes, requests], index) => {
-    const end = Date.now() - (lastUsed + daysLater * DAY_MINUTES) * 60_000;
+    const end = DEMO_LOADED_AT - (lastUsed + daysLater * DAY_MINUTES) * 60_000;
     return {
       id: `${id}#day${index}`,
       path: [],
