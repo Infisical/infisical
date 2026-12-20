@@ -1,8 +1,8 @@
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log-core/ce/module";
 import type { TMetadataMatcher, TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
+import { CertificateSerialNumber } from "../../ce/models/certificate-serial-number";
 import type { CertificateLookup } from "./certificate-lookup";
-import { CertificateSerialSpellings } from "./certificate-serial-spellings";
 
 // An open-ended metadata type (`Record<string, string>`) would widen the union to `string` and let any key through.
 type TKnownKeys<T> = keyof { [K in keyof T as string extends K ? never : K]: T[K] };
@@ -92,7 +92,7 @@ export class CertificateLogFilter {
       [
         ...new Set([
           ...serialNumbers,
-          ...matches.flatMap((match) => CertificateSerialSpellings.of(match.serialNumber).inEitherCase())
+          ...matches.flatMap((match) => CertificateSerialNumber.of(match.serialNumber).spellingsInEitherCase())
         ])
       ],
       [...new Set(certificateRequestIds)],

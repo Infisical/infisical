@@ -21,6 +21,7 @@ describeCertificateStoreContract("CertificateStore contract: in memory", async (
         commonName: commonName ?? randomUUID(),
         fingerprintSha1,
         fingerprintSha256
-      })
+      }),
+    addRequest: async (_projectId, certificateId) => store.addRequest(certificateId)
   };
 });

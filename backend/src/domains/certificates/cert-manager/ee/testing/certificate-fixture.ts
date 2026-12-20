@@ -6,7 +6,7 @@ import { TPlatformFactories } from "@app/domains/lib/testing/integration";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// Certificate Manager projects and certificates as the certificate lookups read them.
+// Certificate Manager projects, certificates and certificate requests as the certificate lookups read them.
 export const certificateFixture = (db: TDbClient, factories: TPlatformFactories) => {
   const newProject = async (orgId?: string) => {
     const projectOrgId = orgId ?? (await factories.organization()).id;
@@ -50,5 +50,12 @@ export const certificateFixture = (db: TDbClient, factories: TPlatformFactories)
     return row.id as string;
   };
 
-  return { newProject, addCertificate };
+  const addRequest = async (projectId: string, certificateId: string | null) => {
+    const [row] = await db(TableName.CertificateRequests)
+      .insert({ projectId, status: "issued", certificateId })
+      .returning("id");
+    return row.id as string;
+  };
+
+  return { newProject, addCertificate, addRequest };
 };

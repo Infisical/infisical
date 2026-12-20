@@ -2,7 +2,6 @@ import { TDbClient } from "@app/db";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import type { TAuditLogFilterResolver } from "@app/domains/platform/audit-log-storage/ce/module";
 
-import { CertificateRequestStore } from "./data-access/certificate-request-store";
 import { CertificateStore } from "./data-access/certificate-store";
 import { CertificateAuditLogFilterService } from "./services/certificate-audit-log-filter/service";
 
@@ -15,10 +14,8 @@ export class CertManagerEeModule {
   readonly certificateAuditLogFilterService: TAuditLogFilterResolver;
 
   constructor({ db }: TCertManagerEeDeps) {
-    const connection = poolStoreConnection(db);
     this.certificateAuditLogFilterService = new CertificateAuditLogFilterService(
-      new CertificateStore(connection),
-      new CertificateRequestStore(connection)
+      new CertificateStore(poolStoreConnection(db))
     );
   }
 }

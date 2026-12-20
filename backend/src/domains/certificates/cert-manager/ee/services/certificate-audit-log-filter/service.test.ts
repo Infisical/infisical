@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import type { TMetadataScope } from "@app/domains/platform/audit-log-storage/ce/module";
 
-import { InMemoryCertificateRequestStore } from "../../testing/in-memory-certificate-request-store";
 import { InMemoryCertificateStore, TInMemoryCertificate } from "../../testing/in-memory-certificate-store";
 import { CertificateAuditLogFilterService } from "./service";
 
@@ -13,8 +12,7 @@ const setup = () => {
   const orgId = randomUUID();
   const projectId = randomUUID();
   const certificateStore = new InMemoryCertificateStore();
-  const certificateRequestStore = new InMemoryCertificateRequestStore();
-  const filter = new CertificateAuditLogFilterService(certificateStore, certificateRequestStore);
+  const filter = new CertificateAuditLogFilterService(certificateStore);
   const addCertificate = (certificate: Partial<TInMemoryCertificate> = {}) =>
     certificateStore.addCertificate({
       orgId,
@@ -24,7 +22,7 @@ const setup = () => {
       ...certificate
     });
   const resolve = (value: string, inProject?: string) => filter.resolve({ orgId, projectId: inProject, value });
-  return { orgId, projectId, certificateStore, certificateRequestStore, addCertificate, resolve };
+  return { orgId, projectId, certificateStore, addCertificate, resolve };
 };
 
 const valuesOf = (scope: TMetadataScope, key: string) => {
@@ -64,10 +62,10 @@ describe("CertificateAuditLogFilterService.resolve", () => {
 
   test("should cover every certificate that uses a common name, and their requests", async () => {
     // Setup
-    const { projectId, certificateRequestStore, addCertificate, resolve } = setup();
+    const { projectId, certificateStore, addCertificate, resolve } = setup();
     const first = addCertificate({ serialNumber: SERIAL, commonName: "api.acme.internal" });
     const renewed = addCertificate({ serialNumber: "5".repeat(40), commonName: "API.acme.internal" });
-    const requests = [certificateRequestStore.addRequest(first), certificateRequestStore.addRequest(renewed)];
+    const requests = [certificateStore.addRequest(first), certificateStore.addRequest(renewed)];
 
     // Action
     const scope = await resolve("API.acme.internal", projectId);
@@ -132,9 +130,9 @@ describe("CertificateAuditLogFilterService.resolve", () => {
 
   test("should match the requests that issued a certificate found by ID, without a common name lookup", async () => {
     // Setup
-    const { certificateStore, certificateRequestStore, addCertificate, resolve } = setup();
+    const { certificateStore, addCertificate, resolve } = setup();
     const certificateId = addCertificate({ serialNumber: SERIAL });
-    const request = certificateRequestStore.addRequest(certificateId);
+    const request = certificateStore.addRequest(certificateId);
     const byCommonName = vi.spyOn(certificateStore, "findByCommonNameInOrg");
 
     // Action

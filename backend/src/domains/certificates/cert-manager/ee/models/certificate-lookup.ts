@@ -3,7 +3,7 @@ import RE2 from "re2";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { CertificateFingerprint } from "../../ce/models/certificate-fingerprint";
-import { CertificateSerialSpellings } from "./certificate-serial-spellings";
+import { CertificateSerialNumber } from "../../ce/models/certificate-serial-number";
 
 export type TCertificateLookupRecord = {
   certificateId?: string;
@@ -44,7 +44,7 @@ export class CertificateLookup {
 
     return new CertificateLookup(
       undefined,
-      isHex ? CertificateSerialSpellings.of(hex).inEitherCase() : [],
+      isHex ? CertificateSerialNumber.of(hex).spellingsInEitherCase() : [],
       isHex && hex.length === 40 ? CertificateFingerprint.fromHexDigest(hex).toJSON() : undefined,
       isHex && hex.length === 64 ? CertificateFingerprint.fromHexDigest(hex).toJSON() : undefined,
       trimmed.toLowerCase()
@@ -65,7 +65,7 @@ export class CertificateLookup {
   serialsOfCopies(matches: { serialNumber: string }[]): string[] {
     const searched = new Set(this.serialNumbers);
     return [
-      ...new Set(matches.flatMap((match) => CertificateSerialSpellings.of(match.serialNumber).inEitherCase()))
+      ...new Set(matches.flatMap((match) => CertificateSerialNumber.of(match.serialNumber).spellingsInEitherCase()))
     ].filter((serialNumber) => !searched.has(serialNumber));
   }
 

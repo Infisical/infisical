@@ -1,11 +1,11 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import type { TCertificateIdentifierQuery } from "../models/certificate-lookup";
 import { TCertificateMatch, TCertificateStore } from "../services/dependencies";
 
-// Reads certificates, which no domain owns yet. Declared exception, see ../../AGENTS.md.
+// Reads certificates and certificate_requests, which no domain owns yet. Declared exception, see ../../AGENTS.md.
 export class CertificateStore implements TCertificateStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -63,6 +63,19 @@ export class CertificateStore implements TCertificateStore {
       return (await query) as TCertificateMatch[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find certificates by common name in org" });
+    }
+  }
+
+  async listRequestIdsByCertificateIds(certificateIds: string[], options?: TReadOptions): Promise<string[]> {
+    if (!certificateIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.CertificateRequests)
+        .where(inList(knex, "certificateId", certificateIds, "uuid"))
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List certificate request IDs by certificate IDs" });
     }
   }
 }

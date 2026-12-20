@@ -16,8 +16,5 @@ export type TCertificateStore = {
     input: { orgId: string; projectId?: string; commonName: string; limit: number },
     options?: TReadOptions
   ): Promise<TCertificateMatch[]>;
-};
-
-export type TCertificateRequestStore = {
-  listIdsByCertificateIds(certificateIds: string[], options?: TReadOptions): Promise<string[]>;
+  listRequestIdsByCertificateIds(certificateIds: string[], options?: TReadOptions): Promise<string[]>;
 };

@@ -3,7 +3,7 @@ import type { TAuditLogFilterResolver, TMetadataScope } from "@app/domains/platf
 
 import { CertificateLogFilter } from "../../models/certificate-log-filter";
 import { CertificateLookup } from "../../models/certificate-lookup";
-import type { TCertificateRequestStore, TCertificateStore } from "../dependencies";
+import type { TCertificateStore } from "../dependencies";
 
 const MAX_CERTIFICATES_PER_COMMON_NAME = 1000;
 
@@ -13,10 +13,7 @@ const MAX_CERTIFICATES_PER_COMMON_NAME = 1000;
 // every copy of a certificate that was deleted and imported again, whose events carry a different ID. A common name
 // covers every certificate that uses it, renewals included.
 export class CertificateAuditLogFilterService implements TAuditLogFilterResolver {
-  constructor(
-    private readonly certificateStore: TCertificateStore,
-    private readonly certificateRequestStore: TCertificateRequestStore
-  ) {}
+  constructor(private readonly certificateStore: TCertificateStore) {}
 
   async resolve({
     orgId,
@@ -55,7 +52,7 @@ export class CertificateAuditLogFilterService implements TAuditLogFilterResolver
     }
 
     const matches = [...identifierMatches, ...copies, ...commonNameMatches];
-    const certificateRequestIds = await this.certificateRequestStore.listIdsByCertificateIds([
+    const certificateRequestIds = await this.certificateStore.listRequestIdsByCertificateIds([
       ...new Set(matches.map((match) => match.id))
     ]);
 

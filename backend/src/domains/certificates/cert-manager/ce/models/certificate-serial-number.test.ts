@@ -32,6 +32,27 @@ describe("CertificateSerialNumber.spellings", () => {
   });
 });
 
+describe("CertificateSerialNumber.spellingsInEitherCase", () => {
+  const spellingsInEitherCase = (serialNumber: string) =>
+    CertificateSerialNumber.of(serialNumber).spellingsInEitherCase();
+
+  test("should cover a stored serial whose second byte starts with a zero digit", () => {
+    const stored = `000a${"bc".repeat(18)}`;
+    const parsed = `0a${"bc".repeat(18)}`;
+
+    expect(spellingsInEitherCase(parsed)).toContain(stored);
+    expect(spellingsInEitherCase(stored)).toContain(parsed);
+  });
+
+  test("should keep the value as given first, then each spelling in both cases without duplicates", () => {
+    const result = spellingsInEitherCase("8A1B2C");
+
+    expect(result[0]).toBe("8A1B2C");
+    expect(result).toEqual(expect.arrayContaining(["8a1b2c", "8a1b2c".padStart(40, "0"), "8A1B2C".padStart(40, "0")]));
+    expect(new Set(result).size).toBe(result.length);
+  });
+});
+
 describe("CertificateSerialNumber.minimal", () => {
   test("should lowercase and drop leading zeros, keeping a lone zero", () => {
     expect(CertificateSerialNumber.of("000A1B").minimal).toBe("a1b");

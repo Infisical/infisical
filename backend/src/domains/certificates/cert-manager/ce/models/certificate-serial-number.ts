@@ -31,6 +31,13 @@ export class CertificateSerialNumber {
     ];
   }
 
+  // spellings() in lowercase and uppercase, after the value as given. Discovery stores serials in uppercase (Node's
+  // X509Certificate) and issuance in lowercase, and every lookup compares strings exactly.
+  spellingsInEitherCase(): string[] {
+    const spellings = CertificateSerialNumber.of(this.value.toLowerCase()).spellings();
+    return [...new Set([this.value, ...spellings, ...spellings.map((spelling) => spelling.toUpperCase())])];
+  }
+
   toJSON(): string {
     return this.value;
   }

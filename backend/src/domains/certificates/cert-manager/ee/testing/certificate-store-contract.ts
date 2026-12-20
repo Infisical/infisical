@@ -15,6 +15,8 @@ type TCertificateStoreFixture = {
   store: TCertificateStore;
   newProject: (orgId?: string) => Promise<{ orgId: string; projectId: string }>;
   addCertificate: (certificate: TNewCertificate) => Promise<string>;
+  // A request in the project for the certificate, or one that issued none for null.
+  addRequest: (projectId: string, certificateId: string | null) => Promise<string>;
 };
 
 const randomSerial = () => randomUUID().replaceAll("-", "");
@@ -140,6 +142,42 @@ export const describeCertificateStoreContract = (name: string, setup: () => Prom
       // Assert
       expect(limited).toHaveLength(2);
       expect(inProject.map(({ id }) => id)).toEqual([inSibling]);
+    });
+  });
+
+  describe(`${name}: listRequestIdsByCertificateIds`, () => {
+    test("should return the requests of the certificates and no others", async () => {
+      // Setup
+      const { store, newProject, addCertificate, addRequest } = await setup();
+      const { projectId } = await newProject();
+      const [first, second, other] = [
+        await addCertificate({ projectId }),
+        await addCertificate({ projectId }),
+        await addCertificate({ projectId })
+      ];
+      const forFirst = await addRequest(projectId, first);
+      const forSecond = await addRequest(projectId, second);
+      await addRequest(projectId, other);
+      await addRequest(projectId, null);
+
+      // Action
+      const ids = await store.listRequestIdsByCertificateIds([first, second]);
+
+      // Assert
+      expect(ids.sort()).toEqual([forFirst, forSecond].sort());
+    });
+
+    test("should return nothing for no certificates", async () => {
+      // Setup
+      const { store, newProject, addRequest } = await setup();
+      const { projectId } = await newProject();
+      await addRequest(projectId, null);
+
+      // Action
+      const ids = await store.listRequestIdsByCertificateIds([]);
+
+      // Assert
+      expect(ids).toEqual([]);
     });
   });
 };

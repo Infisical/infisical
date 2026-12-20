@@ -15,9 +15,17 @@ export type TInMemoryCertificate = {
 export class InMemoryCertificateStore implements TCertificateStore {
   private readonly rows = new Map<string, TInMemoryCertificate>();
 
+  private readonly certificateOfRequest = new Map<string, string | null>();
+
   addCertificate(certificate: TInMemoryCertificate): string {
     const id = randomUUID();
     this.rows.set(id, certificate);
+    return id;
+  }
+
+  addRequest(certificateId: string | null): string {
+    const id = randomUUID();
+    this.certificateOfRequest.set(id, certificateId);
     return id;
   }
 
@@ -55,6 +63,13 @@ export class InMemoryCertificateStore implements TCertificateStore {
       .filter(([, row]) => row.commonName.toLowerCase() === commonName.toLowerCase())
       .slice(0, limit)
       .map(([id, row]) => ({ id, serialNumber: row.serialNumber }));
+  }
+
+  async listRequestIdsByCertificateIds(certificateIds: string[]): Promise<string[]> {
+    const wanted = new Set(certificateIds);
+    return [...this.certificateOfRequest.entries()]
+      .filter(([, certificateId]) => certificateId !== null && wanted.has(certificateId))
+      .map(([id]) => id);
   }
 
   private inScope(orgId: string, projectId?: string): [string, TInMemoryCertificate][] {
