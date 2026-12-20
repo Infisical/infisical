@@ -82,18 +82,12 @@ const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
       caption="More services that use this variable."
       shown={SERVICES_SHOWN}
       wrap={false}
-      items={services.map((service) => {
-        const bundles = service.accessBundles ?? [];
-        return {
-          id: service.id,
-          name: service.name,
-          media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
-          tooltip: bundles.length
-            ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
-            : "Not in an access bundle yet",
-          detail: service.hostPattern
-        };
-      })}
+      items={services.map((service) => ({
+        id: service.id,
+        name: service.name,
+        media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
+        detail: service.hostPattern
+      }))}
     />
   );
 };

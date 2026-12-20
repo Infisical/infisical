@@ -39,7 +39,7 @@ import type {
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { AppAvailabilityBadge, BadgeList, ServiceNameCell, serviceMedia } from "./shared";
+import { AppAvailabilityBadge, ServiceNameCell, serviceMedia } from "./shared";
 
 import css from "./resources.module.css";
 
@@ -55,20 +55,11 @@ const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
 const countLabel = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
-// Everyone who can use the service, whether granted directly or through a bundle.
+// Everyone who can use the service.
 const AccessCell = ({ service }: { service: TListedService }) => {
-  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
-  if (!service.accessCounts) {
-    const bundles = service.accessBundles ?? [];
-    if (!bundles.length) return <EmptyCell />;
-    return (
-      <BadgeList
-        label={`Access bundles with ${service.name}`}
-        caption="Access bundles"
-        items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
-      />
-    );
-  }
+  // The API leaves the counts out for whoever can't manage members. Prototype: access bundles are gone, so there
+  // is nothing else to show them.
+  if (!service.accessCounts) return <EmptyCell />;
   const { users, groups, machineIdentities } = service.accessCounts;
   const total = users + groups + machineIdentities;
   if (!total) return <EmptyCell />;
@@ -90,7 +81,6 @@ const AccessCell = ({ service }: { service: TListedService }) => {
           {breakdown.map(({ key, label }) => (
             <span key={key}>{label}</span>
           ))}
-          <span className={css.mutedText}>Directly or through an access bundle</span>
         </Stack>
       }
     >
@@ -317,7 +307,7 @@ export const ServicesTable = ({
             <AlertDialogDescription>
               {isBundle
                 ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it another way lose their personal values for it."
-                : "It leaves every access bundle it's in, its direct grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
+                : "Its grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

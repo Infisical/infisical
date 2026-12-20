@@ -108,7 +108,6 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       render: (skill) => (
         <SkillNameCell
           skill={skill}
-          bundles={skill.accessBundles}
           link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
         />
       )
@@ -169,8 +168,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       title="No skills granted to you"
       description={
         canManageSkills
-          ? "Skills granted to you, directly or through an access bundle, show up here."
-          : "Ask an admin to grant you the skills you need, directly or through an access bundle."
+          ? "Skills granted to you show up here."
+          : "Ask an admin to grant you the skills you need."
       }
       actions={
         canManageSkills ? (
@@ -189,7 +188,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         media="bare"
         icon="book"
         title="No skills yet"
-        description="A skill holds instructions agents follow, delivered through access bundles or direct grants."
+        description="A skill holds instructions agents follow, granted to the members who need them."
         actions={
           canCreate ? (
             <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
@@ -207,8 +206,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
           title={isAll ? "All skills" : "Skills"}
           description={
             isAll
-              ? "Write the instructions agents follow once, then add each skill to the access bundles that need it or grant it to members directly."
-              : "The instructions your agents get, granted to you directly or through access bundles."
+              ? "Write the instructions agents follow once, then grant each skill to the members who need it."
+              : "The instructions your agents get, granted to you by an admin."
           }
           badges={<DocumentationLink href={AgentVaultDocs.skills} subject="skills" />}
           actions={
