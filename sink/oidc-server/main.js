@@ -1,4 +1,4 @@
-import Provider from "oidc-provider";
+import Provider, { errors } from "oidc-provider";
 import express from "express";
 
 const configuration = {
