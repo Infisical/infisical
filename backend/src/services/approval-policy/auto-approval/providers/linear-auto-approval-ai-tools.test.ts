@@ -150,7 +150,7 @@ describe("LINEAR_AI_TOOLS", () => {
     expect(result).toMatchObject({ issues: [{ identifier: "INC-1", title: "DB outage" }], hasMore: true });
   });
 
-  test("tools validate the model's input", async () => {
+  test("tools hand the judge their input schema", async () => {
     const tools = buildAppConnectionAiTools([conn as unknown as TAppConnection], {});
 
     expect(tools.map((tool) => tool.name)).toEqual([
@@ -159,8 +159,7 @@ describe("LINEAR_AI_TOOLS", () => {
       "linear_search_issues"
     ]);
     expect(tools[0].description).toContain("'linear-eng'");
-    await expect(tools[0].run({ identifier: "not an issue" })).rejects.toThrow(
-      "Expected a Linear issue ID like ENG-123"
-    );
+    const parsed = tools[0].inputSchema.safeParse({ identifier: "not an issue" });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual(["Expected a Linear issue ID like ENG-123"]);
   });
 });

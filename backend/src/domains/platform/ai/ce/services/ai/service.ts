@@ -24,14 +24,14 @@ const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 export type TAiToolResult = { result: unknown; summary: string };
 
 // A read-only lookup bound to one connection, ready to hand to a model. The caller builds it from a connection it
-// already loaded and authorized; the AI judge only runs it.
-export type TAiTool = {
+// already loaded and authorized; the AI judge checks the model's input against inputSchema and runs it.
+export type TAiTool<TInput extends z.AnyZodObject = z.AnyZodObject> = {
   name: string;
   description: string;
-  inputSchema: Record<string, unknown>;
+  inputSchema: TInput;
   connectionId: string;
   connectionName: string;
-  run: (input: unknown, signal?: AbortSignal) => Promise<TAiToolResult>;
+  run: (input: z.infer<TInput>, signal?: AbortSignal) => Promise<TAiToolResult>;
 };
 
 export type TAiJudgeToolCall = {

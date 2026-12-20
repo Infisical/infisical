@@ -20,7 +20,6 @@ export type {
   TAiToolResult
 } from "./services/ai/service";
 export { failedAiJudgeResult } from "./services/ai/ai-judge";
-export { toAiToolInputSchema } from "./services/ai/structured-output";
 export type { TOrgAiConfigService } from "./services/org-ai-config/service";
 
 export type TAiDeps = {

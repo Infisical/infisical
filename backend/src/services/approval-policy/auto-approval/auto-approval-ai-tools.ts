@@ -1,7 +1,4 @@
-import { z } from "zod";
-
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { TAiTool, toAiToolInputSchema } from "@app/domains/platform/ai/ce/module";
+import { TAiTool } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_NAME_MAP,
   AppConnectionProvider,
@@ -49,18 +46,10 @@ export const buildAppConnectionAiTools = (
     return Object.entries(tools).map(([toolName, tool]) => ({
       name: `${prefix}_${toolName}`,
       description: `${tool.description} Reads from the ${appName} connection '${connection.name}'.`,
-      inputSchema: toAiToolInputSchema(tool.inputSchema),
+      inputSchema: tool.inputSchema,
       connectionId: connection.id,
       connectionName: connection.name,
-      run: async (input: unknown, signal?: AbortSignal) => {
-        const parsed = tool.inputSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new RuleViolationError({
-            message: `Invalid input: ${parsed.error.issues.map((issue: z.ZodIssue) => issue.message).join("; ")}`
-          });
-        }
-        return tool.run(connection, parsed.data, { ...deps, signal });
-      }
+      run: (input, signal) => tool.run(connection, input, { ...deps, signal })
     }));
   });
 };

@@ -9,7 +9,7 @@ import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
 import { UntrustedData } from "../../models/untrusted-data";
-import { TAiModelCall, toolUseBlocks } from "./model-call";
+import { TAiModelCall, toAiToolInputSchema, toolUseBlocks } from "./model-call";
 import type { TAiJudgeResult, TAiJudgeToolCall, TAiRequestContext, TAiTool } from "./service";
 
 export const AI_JUDGE_DECISION_TOOL = "submit_decision";
@@ -89,7 +89,11 @@ export const runAiJudge = async ({
   const toolByName = new Map(tools.map((tool) => [tool.name, tool]));
   const system = buildSystemPrompt(instructions);
   const modelTools = [
-    ...tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.inputSchema })),
+    ...tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: toAiToolInputSchema(tool.inputSchema)
+    })),
     DECISION_TOOL
   ];
   const messages: TAnthropicMessage[] = [
@@ -169,8 +173,16 @@ export const runAiJudge = async ({
         toolCalls.push(call);
         results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
       } else {
+        const parsed = tool.inputSchema.safeParse(use.input);
+        if (!parsed.success) {
+          call.error = `Invalid input: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`;
+          results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
+          toolCalls.push(call);
+          // eslint-disable-next-line no-continue
+          continue;
+        }
         try {
-          const output = await tool.run(use.input, signal);
+          const output = await tool.run(parsed.data, signal);
           call.summary = output.summary;
           call.result = output.result;
           results.push({

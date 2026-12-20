@@ -6,7 +6,8 @@ import {
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 
-import { runAiStructuredOutput, toAiToolInputSchema } from "./structured-output";
+import { toAiToolInputSchema } from "./model-call";
+import { runAiStructuredOutput } from "./structured-output";
 
 const tool = { name: "set_color", description: "Set the color", schema: z.object({ color: z.enum(["red", "blue"]) }) };
 

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   TAnthropicContentBlock,
@@ -39,7 +41,7 @@ const tools: TAiTool[] = [
   {
     name: "jira_get_ticket",
     description: "Get one Jira ticket",
-    inputSchema: { type: "object", properties: { key: { type: "string" } } },
+    inputSchema: z.object({ key: z.string().regex(/^[A-Z]+-\d+$/, "Expected a Jira issue key like PAY-123") }),
     connectionId: "jira-1",
     connectionName: "jira-cloud",
     run: getTicket
@@ -96,6 +98,11 @@ describe("runAiJudge", () => {
     const body = sendMessage.mock.calls[0][0] as TAnthropicMessageRequest;
     expect(body.system).toContain("<admin_instructions>\nApprove if the linked ticket is open");
     expect(body.tool_choice).toEqual({ type: "auto" });
+    expect(body.tools?.[0]).toMatchObject({
+      name: "jira_get_ticket",
+      input_schema: { type: "object", required: ["key"] }
+    });
+    expect(body.tools?.[0].input_schema).not.toHaveProperty("$schema");
     const userMessage = body.messages[0].content as string;
     expect(userMessage.split("</request>")).toHaveLength(2);
     expect(userMessage).toContain("\\u003c/request>");
@@ -170,6 +177,37 @@ describe("runAiJudge", () => {
     const results = (sendMessage.mock.calls[1][0] as TAnthropicMessageRequest).messages[2]
       .content as TAnthropicContentBlock[];
     expect(results.every((block) => block.type === "tool_result" && block.is_error)).toBe(true);
+  });
+
+  test("reports invalid tool input to the model and records it without running the tool", async () => {
+    const sendMessage = vi
+      .fn()
+      .mockResolvedValueOnce(reply(toolUse("t1", "jira_get_ticket", { key: "not a key" })))
+      .mockResolvedValueOnce(reply(toolUse("t2", AI_JUDGE_DECISION_TOOL, { approve: false, reason: "No ticket" })));
+
+    const result = await run(sendMessage);
+
+    expect(getTicket).not.toHaveBeenCalled();
+    expect(result.toolCalls).toEqual([
+      {
+        tool: "jira_get_ticket",
+        connectionId: "jira-1",
+        connectionName: "jira-cloud",
+        input: { key: "not a key" },
+        summary: null,
+        error: "Invalid input: Expected a Jira issue key like PAY-123"
+      }
+    ]);
+    const results = (sendMessage.mock.calls[1][0] as TAnthropicMessageRequest).messages[2]
+      .content as TAnthropicContentBlock[];
+    expect(results).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "t1",
+        content: "Invalid input: Expected a Jira issue key like PAY-123",
+        is_error: true
+      }
+    ]);
   });
 
   test("fails closed when the model keeps calling tools past the last round", async () => {

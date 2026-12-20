@@ -96,7 +96,7 @@ describe("JIRA_AI_TOOLS", () => {
 });
 
 describe("buildAppConnectionAiTools", () => {
-  test("names tools per connection and validates the model's input", async () => {
+  test("names tools per connection and hands the judge each tool's input schema", async () => {
     const second = { ...conn, id: "jira-2", name: "jira-dc" } as unknown as TAppConnection;
     const tools = buildAppConnectionAiTools([conn as unknown as TAppConnection, second], {});
 
@@ -111,9 +111,7 @@ describe("buildAppConnectionAiTools", () => {
       "jira2_search_tickets"
     ]);
     expect(tools[4].description).toContain("'jira-dc'");
-    expect(tools[0].inputSchema).toMatchObject({ type: "object", required: ["key"] });
-    expect(tools[0].inputSchema).not.toHaveProperty("$schema");
-
-    await expect(tools[0].run({ key: "not a key" })).rejects.toThrow("Expected a Jira issue key like PAY-123");
+    const parsed = tools[0].inputSchema.safeParse({ key: "not a key" });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual(["Expected a Jira issue key like PAY-123"]);
   });
 });
