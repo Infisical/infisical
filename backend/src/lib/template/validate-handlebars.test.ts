@@ -36,6 +36,10 @@ describe("validateHandlebarTemplate", () => {
   it("rejects a disallowed expression regardless of mode", () => {
     expect(() => validateHandlebarTemplate("test", "{{secret.value}}", strict)).toThrow(/Template sanitization failed/);
   });
+
+  it("rejects a template that does not parse", () => {
+    expect(() => validateHandlebarTemplate("test", "{{identity.id", strict)).toThrow(/Template sanitization failed/);
+  });
 });
 
 describe("isValidHandleBarTemplate", () => {
@@ -49,5 +53,9 @@ describe("isValidHandleBarTemplate", () => {
 
   it("lenient (default): returns true for an unescaped expression with an allowed path", () => {
     expect(isValidHandleBarTemplate("{{{identity.id}}}", lenient)).toBe(true);
+  });
+
+  it("returns false for a template that does not parse", () => {
+    expect(isValidHandleBarTemplate("{{identity.id", strict)).toBe(false);
   });
 });

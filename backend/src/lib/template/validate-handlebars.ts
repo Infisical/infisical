@@ -21,8 +21,19 @@ const isValidExpression = (expression: string, dto: SanitizationArg): boolean =>
   return dto?.allowedExpressions?.(expression) || false;
 };
 
+const parseTemplate = (template: string) => {
+  try {
+    return handlebars.parse(template);
+  } catch {
+    return null;
+  }
+};
+
 export const validateHandlebarTemplate = (templateName: string, template: string, dto: SanitizationArg) => {
-  const parsedAst = handlebars.parse(template);
+  const parsedAst = parseTemplate(template);
+  if (!parsedAst) {
+    throw new BadRequestError({ message: `Template sanitization failed: ${templateName}` });
+  }
   parsedAst.body.forEach((el) => {
     if (el.type === "ContentStatement") return;
     if (el.type === "MustacheStatement" && "path" in el) {
@@ -42,7 +53,8 @@ export const validateHandlebarTemplate = (templateName: string, template: string
 };
 
 export const isValidHandleBarTemplate = (template: string, dto: SanitizationArg) => {
-  const parsedAst = handlebars.parse(template);
+  const parsedAst = parseTemplate(template);
+  if (!parsedAst) return false;
   return parsedAst.body.every((el) => {
     if (el.type === "ContentStatement") return true;
     if (el.type === "MustacheStatement" && "path" in el) {
