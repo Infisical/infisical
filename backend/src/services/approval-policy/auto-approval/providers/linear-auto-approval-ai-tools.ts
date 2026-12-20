@@ -1,13 +1,15 @@
 import { z } from "zod";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { UntrustedData } from "@app/domains/platform/ai/ce/module";
 import {
+  isLinearNotFoundError,
   LINEAR_ISSUE_IDENTIFIER_REGEX,
   LinearClient,
+  linearErrorMessage,
   TLinearConnection,
   TLinearIssue,
-  TLinearUser,
-  toLinearToolError
+  TLinearUser
 } from "@app/domains/platform/app-connections/ce/module";
 
 import { defineAiTool } from "../auto-approval-ai-tool-types";
@@ -25,6 +27,14 @@ const IdentifierSchema = z
   .max(64)
   .transform((identifier) => identifier.toUpperCase())
   .refine((identifier) => LINEAR_ISSUE_IDENTIFIER_REGEX.test(identifier), "Expected a Linear issue ID like ENG-123");
+
+// The model reads the message, so a missing issue names the identifier it asked for.
+const toLinearToolError = (error: unknown, identifier?: string) => {
+  if (identifier && isLinearNotFoundError(error)) {
+    return new RuleViolationError({ message: `${identifier} doesn't exist, or the Linear connection can't see it` });
+  }
+  return new RuleViolationError({ message: linearErrorMessage(error) });
+};
 
 const truncate = (text: string | null | undefined, max: number) => {
   const trimmed = (text ?? "").trim();

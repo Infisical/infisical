@@ -5,10 +5,10 @@ import {
   isJiraNotFoundError,
   JIRA_ISSUE_KEY_REGEX,
   JiraClient,
+  jiraErrorMessage,
   TJiraConnection,
   TJiraIssue,
-  TJiraUser,
-  toJiraToolError
+  TJiraUser
 } from "@app/domains/platform/app-connections/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 
@@ -39,6 +39,14 @@ const IssueKeySchema = z
   .max(64)
   .transform((key) => key.toUpperCase())
   .refine((key) => JIRA_ISSUE_KEY_REGEX.test(key), "Expected a Jira issue key like PAY-123");
+
+// The model reads the message, so a missing ticket names the key it asked for.
+const toJiraToolError = (error: unknown, key?: string) => {
+  if (key && isJiraNotFoundError(error)) {
+    return new RuleViolationError({ message: `${key} doesn't exist, or the Jira connection can't see it` });
+  }
+  return new RuleViolationError({ message: jiraErrorMessage(error) });
+};
 
 type TAdfNode = { type?: string; text?: string; content?: TAdfNode[] };
 
