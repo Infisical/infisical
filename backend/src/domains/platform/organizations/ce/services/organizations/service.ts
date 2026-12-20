@@ -59,9 +59,9 @@ export type TOrganizationsService = {
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
   // The org's own settings, not its root's. Null when the org does not exist.
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
-  // For the AI domain, which checks permissions and the connection. Null when the org does not exist.
+  // AI domain only; it does the permission and connection checks. Null when the org doesn't exist.
   findAiSettings(orgId: string): Promise<TOrgAiSettings | null>;
-  // For the AI domain, which checks permissions and the connection. False when the org does not exist.
+  // AI domain only, same as findAiSettings. False when the org doesn't exist.
   updateAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean>;
   // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;

@@ -59,7 +59,6 @@ Rules:
 ${instructions}
 </admin_instructions>`;
 
-// The result of a judge that couldn't decide, which never approves
 export const failedAiJudgeResult = (
   error: string,
   { model = "", toolCalls = [] }: { model?: string; toolCalls?: TAiJudgeToolCall[] } = {}

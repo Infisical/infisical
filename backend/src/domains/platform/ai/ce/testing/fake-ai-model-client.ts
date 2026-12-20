@@ -10,7 +10,8 @@ export type TAiFakeResponse =
   | TAnthropicMessageResponse
   | ((body: TAnthropicMessageRequest, options: { signal?: AbortSignal }) => Promise<TAnthropicMessageResponse>);
 
-// Answers the queued responses in order; a queued Error is thrown and a queued function decides, e.g. to wait for the abort signal. Lists the models the test set.
+// Answers queued responses in order. A queued Error gets thrown; a queued function decides (say, to wait for the
+// abort signal).
 export class FakeAiModelClient implements TAiModelClient {
   readonly messages: {
     connectionId: string;

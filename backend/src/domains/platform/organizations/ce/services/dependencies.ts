@@ -30,8 +30,7 @@ export type TOrgMfaSettings = {
   ssoMfaTrust: string;
 };
 
-// The org's own AI model: an Anthropic App Connection and a model ID, both null when AI is off. Read and written only
-// for the AI domain, which decides whether the connection is usable.
+// Both null when AI is off. Only the AI domain uses these, and it decides whether the connection still works.
 export type TOrgAiSettings = {
   connectionId: string | null;
   model: string | null;

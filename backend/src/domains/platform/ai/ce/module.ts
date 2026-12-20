@@ -26,13 +26,12 @@ export type TAiDeps = {
   orgPermissionService: TOrgPermissionService;
   organizationsService: TOrganizationsService;
   connectionAccessService: TConnectionAccessService;
-  // Tests pass a fake; the server uses Anthropic.
+  // Tests pass a fake.
   aiModelClient?: TAiModelClient;
 };
 
-// The org's AI model (one Anthropic connection and a model ID, stored on the org row through Organizations) and the
-// calls every AI feature makes to it: the auto-approval judge and structured answers. Callers build the tools the
-// judge may use. Depends on Organizations (permissions, the org row) and App Connections (the Anthropic connection).
+// The org's AI model and the calls AI features make to it (the judge and structured output). Callers bring their own
+// tools. Depends on Organizations (permissions, the org row) and App Connections (the Anthropic connection).
 export class AiModule {
   readonly orgAiConfigService: TOrgAiConfigService;
 

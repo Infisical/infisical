@@ -22,7 +22,7 @@ export type TUpdateOrgAiConfigInput = {
 };
 
 export type TOrgAiConfigService = {
-  // Needs the Settings Read permission. Null when AI is off.
+  // Needs Settings Read. Null when AI is off.
   getOrgAiConfig(actor: TActorContext): Promise<TOrgAiConfigRecord | null>;
   // Needs Settings Edit, and Connect on the connection. A null connectionId turns AI off.
   updateOrgAiConfig(input: TUpdateOrgAiConfigInput, actor: TActorContext): Promise<TOrgAiConfigRecord | null>;
@@ -89,7 +89,7 @@ export class OrgAiConfigService implements TOrgAiConfigService {
     }
 
     const config = OrgAiConfig.choose({
-      // The id as the caller sent it, which the response and audit log echo back.
+      // Echo back the id the caller sent; the response and audit log use it.
       connection: { id: connectionId, name: connection.name },
       model,
       offeredModelIds: models.map((candidate) => candidate.id)

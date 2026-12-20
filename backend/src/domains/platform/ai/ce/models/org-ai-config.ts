@@ -2,10 +2,8 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import type { TOrgAiSettings } from "@app/domains/platform/organizations/ce/module";
 
-// The org's AI model as callers see it.
 export type TOrgAiConfigRecord = { connectionId: string; connectionName: string; model: string };
 
-// The parts of an App Connection the config rules read.
 export type TOrgAiConfigConnection = {
   id: string;
   name: string;
@@ -14,8 +12,8 @@ export type TOrgAiConfigConnection = {
   projectId?: string | null;
 };
 
-// The org's AI model: an org-level Anthropic connection and a model it can use. The rules run in the order the API has
-// always refused in, so a client sees the same first error.
+// An org-level Anthropic connection plus a model it can use. Rules run in the same order the API always refused in,
+// so clients still get the same first error.
 export class OrgAiConfig {
   private constructor(
     private readonly connectionId: string,
@@ -23,13 +21,12 @@ export class OrgAiConfig {
     private readonly model: string
   ) {}
 
-  // The saved connection to look up, or null when AI is off.
+  // Null when AI is off.
   static connectionIdToLoad(settings: TOrgAiSettings | null): string | null {
     return OrgAiConfig.saved(settings)?.connectionId ?? null;
   }
 
-  // What the org has saved, if it still works: null when AI is off, or the connection is gone, another org's or not
-  // Anthropic.
+  // Null when AI is off, or the saved connection is gone, in another org, or not Anthropic.
   static resolve({
     orgId,
     settings,
@@ -49,7 +46,6 @@ export class OrgAiConfig {
     if (!model) throw new RuleViolationError({ message: "Choose a model for the AI connection" });
   }
 
-  // The connection exists in the org, and at the org level rather than in a project.
   static assertUsableConnection(
     connectionId: string,
     connection: TOrgAiConfigConnection | null | undefined,
@@ -65,7 +61,6 @@ export class OrgAiConfig {
     }
   }
 
-  // After the connection's models were listed from Anthropic.
   static choose({
     connection,
     model,

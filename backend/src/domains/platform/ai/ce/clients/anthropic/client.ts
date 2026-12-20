@@ -10,7 +10,7 @@ import {
 
 import { TAiModelCallError, TAiModelClient } from "../../services/dependencies";
 
-// The org's model through App Connections' Anthropic client, which also validates the connection there.
+// Thin wrapper over App Connections' Anthropic client so tests can swap in a fake.
 export class AnthropicModelClient implements TAiModelClient {
   // eslint-disable-next-line class-methods-use-this
   listModels(connection: TAnthropicConnection): Promise<{ id: string }[]> {

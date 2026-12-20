@@ -24,12 +24,12 @@ import { AiModule } from "../module";
 import { FakeAiModelClient } from "./fake-ai-model-client";
 
 type TBuildOptions = {
-  // Whether every actor may Connect to App Connections; the Settings permissions come from the actor's org roles.
+  // Whether every actor can Connect to App Connections. Settings permissions come from org roles.
   canConnect?: boolean;
 };
 
-// The real module over real org permissions, orgs in memory and a real Connection Access Service over in-memory
-// connections, with a fake Anthropic client. `member(role)` makes an actor in a new org holding that org role.
+// The real module on real org permissions and connection access, in-memory orgs and connections, and a fake Anthropic
+// client. `member(role)` makes an actor in a new org with that role.
 export const buildAi = ({ canConnect = true }: TBuildOptions = {}) => {
   const access = buildAccessControl();
   const organizations = buildOrganizations(access);
@@ -78,7 +78,7 @@ export const buildAi = ({ canConnect = true }: TBuildOptions = {}) => {
     });
   };
 
-  // An actor whose only org role is a custom one holding exactly these rules (none: no org permission at all).
+  // An actor with one custom role holding exactly these rules (empty means no org permissions).
   const memberWithRules = async (
     rules: TPermissionRule<OrgPermissionSet>[],
     orgId = randomUUID()

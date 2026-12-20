@@ -13,8 +13,8 @@ export const fakeJudgeResult = (overrides: Partial<TAiJudgeResult> = {}): TAiJud
   ...overrides
 });
 
-// For features that run the org's model: records each call and answers with what the test set, a judge that doesn't
-// approve by default. An org missing from `models` has AI off.
+// Records calls and answers with what the test set. The judge doesn't approve by default, and an org missing from
+// `models` has AI off.
 export class FakeAiService implements TAiService {
   readonly models = new Map<string, TOrgAiConfigRecord>();
 

@@ -3,7 +3,7 @@ import type { TOrganizationsService } from "@app/domains/platform/organizations/
 
 import { OrgAiConfig, TOrgAiConfigRecord } from "../../models/org-ai-config";
 
-// The org's AI model with no permission check. Null when AI is off or its connection no longer works.
+// No permission check. Null when AI is off or its connection stopped working.
 export const findOrgAiModel = async (
   organizationsService: TOrganizationsService,
   connectionAccessService: TConnectionAccessService,

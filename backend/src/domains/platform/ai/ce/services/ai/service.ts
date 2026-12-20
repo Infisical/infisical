@@ -23,8 +23,8 @@ const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 
 export type TAiToolResult = { result: unknown; summary: string };
 
-// A read-only lookup bound to one connection, ready to hand to a model. The caller builds it from a connection it
-// already loaded and authorized; the AI judge checks the model's input against inputSchema and runs it.
+// Read-only lookup bound to one connection. The caller builds it from a connection it already loaded and authorized.
+// The judge validates the model's input against inputSchema before calling run.
 export type TAiTool<TInput extends z.AnyZodObject = z.AnyZodObject> = {
   name: string;
   description: string;
@@ -74,7 +74,6 @@ export type TRunAiJudgeInput = {
   orgId: string;
   instructions: string;
   request: TAiRequestContext;
-  // Built by the caller from connections it already loaded and authorized.
   tools: TAiTool[];
   deadline?: number;
 };
@@ -87,12 +86,11 @@ export type TGenerateStructuredOutputInput<T extends z.AnyZodObject> = {
 };
 
 export type TAiService = {
-  // The org's model, with no permission check. Null when AI is off or its connection no longer works.
+  // No permission check. Null when AI is off or its connection stopped working.
   getOrgAiModel(orgId: string): Promise<TOrgAiConfigRecord | null>;
   // Never throws: a judge that can't decide returns a result that doesn't approve.
   runJudge(input: TRunAiJudgeInput): Promise<TAiJudgeResult>;
-  // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user
-  // can act on when the org has no model or the model can't answer.
+  // Throws a user-readable error when the org has no model or the model can't answer.
   generateStructuredOutput<T extends z.AnyZodObject>(input: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>>;
 };
 
@@ -174,8 +172,7 @@ export class AiService implements TAiService {
     return data;
   }
 
-  // Runs the calls with a signal that aborts after timeoutMs. A failed call is logged with what the client can tell
-  // about it; the user sees timeoutMessage once the signal aborted, and the client's message otherwise.
+  // Aborts after timeoutMs. Failed calls get logged; the user sees timeoutMessage if we aborted, else the client's error.
   private async withModelCall<T>(
     {
       connection,
