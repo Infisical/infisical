@@ -1,13 +1,15 @@
 import { AxiosError, AxiosResponse } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import {
+  AppConnectionProvider,
+  JiraClient,
+  TAppConnection,
+  TJiraConnection
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { AppConnectionProvider } from "../../models/app-connection-enums";
-import { TAppConnection } from "../../models/app-connection-types";
-import { TJiraConnection } from "../../models/providers/jira/jira-connection-types";
-import { buildAppConnectionAiTools } from "../app-connection-ai-tools";
-import { getJiraDescriptionText, JIRA_AI_TOOLS } from "./ai-tools";
-import { JiraClient } from "./client";
+import { buildAppConnectionAiTools } from "../auto-approval-ai-tools";
+import { getJiraDescriptionText, JIRA_AI_TOOLS } from "./jira-auto-approval-ai-tools";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 const getIssue = vi.spyOn(JiraClient.prototype, "getIssue");
@@ -94,7 +96,7 @@ describe("JIRA_AI_TOOLS", () => {
 });
 
 describe("buildAppConnectionAiTools", () => {
-  test("names tools per connection and validates the model's input", async () => {
+  test("names tools per connection and hands the judge each tool's input schema", async () => {
     const second = { ...conn, id: "jira-2", name: "jira-dc" } as unknown as TAppConnection;
     const tools = buildAppConnectionAiTools([conn as unknown as TAppConnection, second], {});
 
@@ -109,9 +111,7 @@ describe("buildAppConnectionAiTools", () => {
       "jira2_search_tickets"
     ]);
     expect(tools[4].description).toContain("'jira-dc'");
-    expect(tools[0].inputSchema).toMatchObject({ type: "object", required: ["key"] });
-    expect(tools[0].inputSchema).not.toHaveProperty("$schema");
-
-    await expect(tools[0].run({ key: "not a key" })).rejects.toThrow("Expected a Jira issue key like PAY-123");
+    const parsed = tools[0].inputSchema.safeParse({ key: "not a key" });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual(["Expected a Jira issue key like PAY-123"]);
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
 import {
   OrgPermissionAuditLogsActions,
   OrgPermissionMemberActions,
@@ -38,9 +39,11 @@ const createHarness = ({
   environments?: { slug: string; name: string }[];
 }) =>
   auditLogAiFilterServiceFactory({
-    aiService: {
-      generateStructuredOutput: vi.fn(async () => ({ eventType: [], refinesCurrentSearch: false, ...answer }))
-    } as never,
+    aiService: new FakeAiService().answerStructuredOutput(async () => ({
+      eventType: [],
+      refinesCurrentSearch: false,
+      ...answer
+    })),
     orgPermissionService: {
       getOrgPermission: vi.fn(async () =>
         Permission.fromRules({

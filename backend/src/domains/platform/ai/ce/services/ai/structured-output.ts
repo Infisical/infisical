@@ -1,32 +1,14 @@
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 
-import {
-  TAnthropicContentBlock,
-  TAnthropicMessage,
-  TAnthropicMessageRequest,
-  TAnthropicMessageResponse
-} from "@app/domains/platform/app-connections/ce/module";
+import { TAnthropicMessage, TAnthropicMessageResponse } from "@app/domains/platform/app-connections/ce/module";
+
+import { TAiModelCall, toAiToolInputSchema, toolUseBlocks } from "./model-call";
+import type { TAiStructuredOutputTool } from "./service";
 
 export const AI_STRUCTURED_OUTPUT_LIMITS = {
   maxRounds: 3,
   // Leaves room for thinking, which some models do before the tool call
   maxTokens: 8192
-};
-
-export const toAiToolInputSchema = (schema: z.AnyZodObject) => {
-  const jsonSchema = zodToJsonSchema(schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<
-    string,
-    unknown
-  >;
-  delete jsonSchema.$schema;
-  return jsonSchema;
-};
-
-export type TAiStructuredOutputTool<T extends z.AnyZodObject> = {
-  name: string;
-  description: string;
-  schema: T;
 };
 
 export type TAiStructuredOutputResult<T> = { data: T; error: null } | { data: null; error: string };
@@ -41,9 +23,7 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
   prompt,
   tool,
   limits = AI_STRUCTURED_OUTPUT_LIMITS
-}: {
-  sendMessage: (body: TAnthropicMessageRequest) => Promise<TAnthropicMessageResponse>;
-  describeError: (error: unknown) => string;
+}: TAiModelCall & {
   model: string;
   system: string;
   prompt: string;
@@ -78,9 +58,7 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
       return { data: null, error: "The AI model's answer was cut off. Ask a shorter question and try again." };
     }
 
-    const uses = (response.content ?? []).filter(
-      (block): block is Extract<TAnthropicContentBlock, { type: "tool_use" }> => block.type === "tool_use"
-    );
+    const uses = toolUseBlocks(response);
     const results = uses.map((use) => ({
       use,
       parsed: use.name === tool.name ? tool.schema.safeParse(use.input) : null

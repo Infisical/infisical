@@ -1,13 +1,15 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { AI_JUDGE_LIMITS, toUntrustedJson } from "@app/services/ai/ai-judge-fns";
+import { UntrustedData } from "@app/domains/platform/ai/ce/module";
+import {
+  AppConnectionProvider,
+  LinearClient,
+  LinearGraphqlError,
+  TAppConnection,
+  TLinearConnection
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { AppConnectionProvider } from "../../models/app-connection-enums";
-import { TAppConnection } from "../../models/app-connection-types";
-import { TLinearConnection } from "../../models/providers/linear/linear-connection-types";
-import { buildAppConnectionAiTools } from "../app-connection-ai-tools";
-import { LINEAR_AI_TOOLS } from "./ai-tools";
-import { LinearClient } from "./client";
-import { LinearGraphqlError } from "./errors";
+import { buildAppConnectionAiTools } from "../auto-approval-ai-tools";
+import { LINEAR_AI_TOOLS } from "./linear-auto-approval-ai-tools";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -80,7 +82,7 @@ describe("LINEAR_AI_TOOLS", () => {
       olderCommentsOmitted: boolean;
     };
 
-    expect(toUntrustedJson(result).length).toBeLessThanOrEqual(AI_JUDGE_LIMITS.maxToolResultLength);
+    expect(UntrustedData.of(result).fitsToolResult()).toBe(true);
     expect(olderCommentsOmitted).toBe(true);
     expect(comments.at(-1)?.body.startsWith("19 ")).toBe(true);
   });
@@ -105,7 +107,7 @@ describe("LINEAR_AI_TOOLS", () => {
       olderCommentsOmitted: boolean;
     };
 
-    expect(toUntrustedJson(result).length).toBeLessThanOrEqual(AI_JUDGE_LIMITS.maxToolResultLength);
+    expect(UntrustedData.of(result).fitsToolResult()).toBe(true);
     expect(comments.at(-1)?.body).toBe("revoked");
     expect(olderCommentsOmitted).toBe(true);
   });
@@ -148,7 +150,7 @@ describe("LINEAR_AI_TOOLS", () => {
     expect(result).toMatchObject({ issues: [{ identifier: "INC-1", title: "DB outage" }], hasMore: true });
   });
 
-  test("tools validate the model's input", async () => {
+  test("tools hand the judge their input schema", async () => {
     const tools = buildAppConnectionAiTools([conn as unknown as TAppConnection], {});
 
     expect(tools.map((tool) => tool.name)).toEqual([
@@ -157,8 +159,7 @@ describe("LINEAR_AI_TOOLS", () => {
       "linear_search_issues"
     ]);
     expect(tools[0].description).toContain("'linear-eng'");
-    await expect(tools[0].run({ identifier: "not an issue" })).rejects.toThrow(
-      "Expected a Linear issue ID like ENG-123"
-    );
+    const parsed = tools[0].inputSchema.safeParse({ identifier: "not an issue" });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual(["Expected a Linear issue ID like ENG-123"]);
   });
 });

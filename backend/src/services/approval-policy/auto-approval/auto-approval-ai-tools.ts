@@ -1,16 +1,15 @@
-import { z } from "zod";
+import { TAiTool } from "@app/domains/platform/ai/ce/module";
+import {
+  APP_CONNECTION_NAME_MAP,
+  AppConnectionProvider,
+  TAppConnection
+} from "@app/domains/platform/app-connections/ce/module";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { toAiToolInputSchema } from "@app/services/ai/ai-structured-output-fns";
-import { TAiTool, TAiToolDeps, TAppConnectionAiTool } from "@app/services/ai/ai-types";
+import { TAiToolDeps, TAppConnectionAiTool } from "./auto-approval-ai-tool-types";
+import { JIRA_AI_TOOLS } from "./providers/jira-auto-approval-ai-tools";
+import { LINEAR_AI_TOOLS } from "./providers/linear-auto-approval-ai-tools";
 
-import { AppConnectionProvider } from "../models/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
-import { TAppConnection } from "../models/app-connection-types";
-import { JIRA_AI_TOOLS } from "./jira/ai-tools";
-import { LINEAR_AI_TOOLS } from "./linear/ai-tools";
-
-// Apps listed here can be added as context to any AI feature
+// Apps listed here can be added as context to auto-approval AI checks
 const APP_CONNECTION_AI_TOOLS: Partial<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Record<AppConnectionProvider, Record<string, TAppConnectionAiTool<any, any>>>
@@ -47,18 +46,10 @@ export const buildAppConnectionAiTools = (
     return Object.entries(tools).map(([toolName, tool]) => ({
       name: `${prefix}_${toolName}`,
       description: `${tool.description} Reads from the ${appName} connection '${connection.name}'.`,
-      inputSchema: toAiToolInputSchema(tool.inputSchema),
+      inputSchema: tool.inputSchema,
       connectionId: connection.id,
       connectionName: connection.name,
-      run: async (input: unknown, signal?: AbortSignal) => {
-        const parsed = tool.inputSchema.safeParse(input);
-        if (!parsed.success) {
-          throw new RuleViolationError({
-            message: `Invalid input: ${parsed.error.issues.map((issue: z.ZodIssue) => issue.message).join("; ")}`
-          });
-        }
-        return tool.run(connection, parsed.data, { ...deps, signal });
-      }
+      run: (input, signal) => tool.run(connection, input, { ...deps, signal })
     }));
   });
 };

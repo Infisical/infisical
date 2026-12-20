@@ -9,6 +9,7 @@ import { Organization, TOrganizationRecord } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrgAiSettings,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
@@ -374,6 +375,31 @@ export class OrganizationStore implements TOrganizationStore {
       return row ? { ...row, allowedMfaMethods: row.allowedMfaMethods ?? null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find root org MFA settings" });
+    }
+  }
+
+  async findAiSettings(orgId: string, options?: TReadOptions): Promise<TOrgAiSettings | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where("id", orgId)
+        .select("aiConnectionId", "aiModel")
+        .first()) as { aiConnectionId?: string | null; aiModel?: string | null } | undefined;
+      return row ? { connectionId: row.aiConnectionId ?? null, model: row.aiModel ?? null } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization AI settings" });
+    }
+  }
+
+  async saveAiSettings(orgId: string, { connectionId, model }: TOrgAiSettings): Promise<boolean> {
+    try {
+      const updated = await this.connection
+        .writer()(TableName.Organization)
+        .where("id", orgId)
+        .update({ aiConnectionId: connectionId, aiModel: model });
+      return updated > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save organization AI settings" });
     }
   }
 
