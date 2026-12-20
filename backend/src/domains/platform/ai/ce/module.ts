@@ -49,6 +49,6 @@ export class AiModule {
       connectionAccessService,
       aiModelClient
     );
-    this.aiService = new AiService(this.orgAiConfigService, connectionAccessService, aiModelClient);
+    this.aiService = new AiService(organizationsService, connectionAccessService, aiModelClient);
   }
 }

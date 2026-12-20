@@ -10,7 +10,8 @@ clear the org's Anthropic connection and model ID, checking the model is one the
 
 Depends on Organizations (permissions, the org row), App Connections (`connectionAccessService` for the Anthropic
 connection and its client) and, for its router, Audit Log (`TOrgAiConfigRouterDeps`), so none of those may import it.
-Its callers (audit log search, auto-approval) take `aiService` or `orgAiConfigService` from `AiModule`.
+Its callers (audit log search, auto-approval) take `aiService` from `AiModule`; `orgAiConfigService` holds only the
+permission-checked admin use cases behind the router.
 
 **The AI domain does not know which tools a feature offers.** The caller builds the `TAiTool[]` the judge may call from
 connections it already loaded and authorized, and passes them to `runJudge`. Auto-approval does this in
@@ -28,4 +29,4 @@ as AI context. Tools are read-only.
 - **`runJudge` never throws.** Any failure comes back in the result's `error` with `approve: false`, so a caller falls
   through to its human approvers. `generateStructuredOutput` throws user-readable errors instead.
 - **Prompts, tool names, limits and timeouts are behavior.** Change them only on purpose; tests pin the prompts.
-- Tests use `FakeAiService`, `FakeOrgAiConfigService` and `FakeAiModelClient` from `ce/testing/`, not hand-rolled mocks.
+- Tests use `FakeAiService` and `FakeAiModelClient` from `ce/testing/`, not hand-rolled mocks.

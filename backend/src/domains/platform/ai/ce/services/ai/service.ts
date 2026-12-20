@@ -7,10 +7,12 @@ import {
   TAnthropicConnection,
   TConnectionAccessService
 } from "@app/domains/platform/app-connections/ce/module";
+import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
+import type { TOrgAiModel } from "../../models/org-ai-config";
 import { TAiModelClient } from "../dependencies";
-import { TOrgAiConfigService } from "../org-ai-config/service";
+import { findOrgAiModel } from "../helpers/find-org-ai-model";
 import { failedAiJudgeResult, runAiJudge } from "./ai-judge";
 import { runAiStructuredOutput } from "./structured-output";
 
@@ -84,6 +86,8 @@ export type TGenerateStructuredOutputInput<T extends z.AnyZodObject> = {
 };
 
 export type TAiService = {
+  // The org's model, with no permission check. Null when AI is off or its connection no longer works.
+  getOrgAiModel(orgId: string): Promise<TOrgAiModel | null>;
   // Never throws: a judge that can't decide returns a result that doesn't approve.
   runJudge(input: TRunAiJudgeInput): Promise<TAiJudgeResult>;
   // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user
@@ -104,16 +108,20 @@ const withAbortAfter = async <T>(ms: number, run: (signal: AbortSignal) => Promi
 
 export class AiService implements TAiService {
   constructor(
-    private readonly orgAiConfigService: TOrgAiConfigService,
+    private readonly organizationsService: TOrganizationsService,
     private readonly connectionAccessService: TConnectionAccessService,
     private readonly aiModelClient: TAiModelClient
   ) {}
+
+  getOrgAiModel(orgId: string): Promise<TOrgAiModel | null> {
+    return findOrgAiModel(this.organizationsService, this.connectionAccessService, orgId);
+  }
 
   async runJudge({ orgId, instructions, request, tools, deadline }: TRunAiJudgeInput): Promise<TAiJudgeResult> {
     let connection: TAnthropicConnection;
     let model: string;
     try {
-      const configured = await this.orgAiConfigService.getOrgAiModel(orgId);
+      const configured = await this.getOrgAiModel(orgId);
       if (!configured) return failedAiJudgeResult("The organization has no AI model set up");
 
       const raw = await this.connectionAccessService.reveal(configured.connectionId);
@@ -153,7 +161,7 @@ export class AiService implements TAiService {
     tool
   }: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>> {
     const orgId = actor.org.id;
-    const configured = await this.orgAiConfigService.getOrgAiModel(orgId);
+    const configured = await this.getOrgAiModel(orgId);
     if (!configured) {
       throw new RuleViolationError({
         message:

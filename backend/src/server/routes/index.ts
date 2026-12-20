@@ -1905,7 +1905,6 @@ export const registerRoutes = async (
   const autoApprovalService = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL,
     connectionAccessService,
-    orgAiConfigService: domains.ai.orgAiConfigService,
     aiService: domains.ai.aiService,
     membershipDAL,
     userDAL,

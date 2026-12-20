@@ -14,6 +14,7 @@ import {
 
 import { OrgAiConfig, TOrgAiModel } from "../../models/org-ai-config";
 import { TAiModelClient } from "../dependencies";
+import { findOrgAiModel } from "../helpers/find-org-ai-model";
 
 export type TUpdateOrgAiConfigInput = {
   connectionId: string | null;
@@ -25,8 +26,6 @@ export type TOrgAiConfigService = {
   getOrgAiConfig(actor: TActorContext): Promise<TOrgAiModel | null>;
   // Needs Settings Edit, and Connect on the connection. A null connectionId turns AI off.
   updateOrgAiConfig(input: TUpdateOrgAiConfigInput, actor: TActorContext): Promise<TOrgAiModel | null>;
-  // No permission check, for features that run the org's model. Null when AI is off or its connection no longer works.
-  getOrgAiModel(orgId: string): Promise<TOrgAiModel | null>;
 };
 
 export class OrgAiConfigService implements TOrgAiConfigService {
@@ -46,7 +45,7 @@ export class OrgAiConfigService implements TOrgAiConfigService {
       subject: OrgPermissionSubjects.Settings
     });
 
-    return this.getOrgAiModel(actor.org.id);
+    return findOrgAiModel(this.organizationsService, this.connectionAccessService, actor.org.id);
   }
 
   async updateOrgAiConfig(
@@ -98,13 +97,5 @@ export class OrgAiConfigService implements TOrgAiConfigService {
     });
     await this.organizationsService.updateAiSettings(actor.org.id, config.toSettings());
     return config.toModel();
-  }
-
-  async getOrgAiModel(orgId: string): Promise<TOrgAiModel | null> {
-    const settings = await this.organizationsService.findAiSettings(orgId);
-    const connectionId = OrgAiConfig.connectionIdToLoad(settings);
-    const connection = connectionId ? await this.connectionAccessService.findById(connectionId) : null;
-    const config = OrgAiConfig.resolve({ orgId, settings, connection });
-    return config?.toModel() ?? null;
   }
 }

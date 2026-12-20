@@ -1,7 +1,6 @@
 import { OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TPermissionRule } from "@app/domains/platform/access-control/ce/module";
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSet,
@@ -10,7 +9,6 @@ import {
 
 import { buildAi } from "../../testing/build-ai";
 
-const ORG_ID = "6f0a3b1e-2c4d-4e5f-8a9b-0c1d2e3f4a5b";
 const OTHER_ORG_ID = "7a1b4c2f-3d5e-4f60-9bac-1d2e3f4a5b6c";
 
 const settingsRule = (action: OrgPermissionActions) =>
@@ -60,54 +58,6 @@ describe("OrgAiConfigService.getOrgAiConfig", () => {
       connectionName: "claude",
       model: "claude-test"
     });
-  });
-});
-
-describe("OrgAiConfigService.getOrgAiModel", () => {
-  test("should return null for a connection that is not Anthropic", async () => {
-    // Setup
-    const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
-    const orgId = ORG_ID;
-    const connection = addConnection(orgId, { app: AppConnectionProvider.AWS });
-    await setAiSettings(orgId, {
-      connectionId: connection.id,
-      model: "claude-test"
-    });
-
-    // Action
-    const result = await orgAiConfigService.getOrgAiModel(orgId);
-
-    // Assert
-    expect(result).toBeNull();
-  });
-
-  test("should return null for another org's connection", async () => {
-    // Setup
-    const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
-    const connection = addConnection(OTHER_ORG_ID);
-    await setAiSettings(ORG_ID, {
-      connectionId: connection.id,
-      model: "claude-test"
-    });
-
-    // Action
-    const result = await orgAiConfigService.getOrgAiModel(ORG_ID);
-
-    // Assert
-    expect(result).toBeNull();
-  });
-
-  test("should return null when the org has no model chosen", async () => {
-    // Setup
-    const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
-    const connection = addConnection(ORG_ID);
-    await setAiSettings(ORG_ID, { connectionId: connection.id, model: null });
-
-    // Action
-    const result = await orgAiConfigService.getOrgAiModel(ORG_ID);
-
-    // Assert
-    expect(result).toBeNull();
   });
 });
 
@@ -258,7 +208,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
 
   test("should save the connection and model through Organizations and return them", async () => {
     // Setup
-    const { orgAiConfigService, member, addConnection, aiModelClient, organizationsService } = buildAi();
+    const { orgAiConfigService, aiService, member, addConnection, aiModelClient, organizationsService } = buildAi();
     const actor = await member(OrgMembershipRole.Admin);
     const connection = addConnection(actor.org.id, { name: "claude" });
     aiModelClient.offerModels("claude-other", "claude-test");
@@ -279,6 +229,6 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
       connectionId: connection.id,
       model: "claude-test"
     });
-    expect(await orgAiConfigService.getOrgAiModel(actor.org.id)).toEqual(result);
+    expect(await aiService.getOrgAiModel(actor.org.id)).toEqual(result);
   });
 });

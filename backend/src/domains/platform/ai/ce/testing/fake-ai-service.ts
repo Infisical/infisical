@@ -1,6 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { z } from "zod";
 
+import { TOrgAiModel } from "../models/org-ai-config";
 import { TAiJudgeResult, TAiService, TGenerateStructuredOutputInput, TRunAiJudgeInput } from "../services/ai/service";
 
 export const fakeJudgeResult = (overrides: Partial<TAiJudgeResult> = {}): TAiJudgeResult => ({
@@ -13,8 +14,12 @@ export const fakeJudgeResult = (overrides: Partial<TAiJudgeResult> = {}): TAiJud
 });
 
 // For features that run the org's model: records each call and answers with what the test set, a judge that doesn't
-// approve by default.
+// approve by default. An org missing from `models` has AI off.
 export class FakeAiService implements TAiService {
+  readonly models = new Map<string, TOrgAiModel>();
+
+  readonly modelLookups: string[] = [];
+
   readonly judgeCalls: TRunAiJudgeInput[] = [];
 
   readonly structuredOutputCalls: TGenerateStructuredOutputInput<z.AnyZodObject>[] = [];
@@ -25,6 +30,11 @@ export class FakeAiService implements TAiService {
     throw new Error("No structured output answer set; call answerStructuredOutput");
   };
 
+  setModel(orgId: string, model: TOrgAiModel): this {
+    this.models.set(orgId, model);
+    return this;
+  }
+
   answerJudge(judge: (input: TRunAiJudgeInput) => Promise<TAiJudgeResult>): this {
     this.judge = judge;
     return this;
@@ -33,6 +43,11 @@ export class FakeAiService implements TAiService {
   answerStructuredOutput(answer: (input: TGenerateStructuredOutputInput<z.AnyZodObject>) => Promise<unknown>): this {
     this.structuredOutput = answer;
     return this;
+  }
+
+  async getOrgAiModel(orgId: string): Promise<TOrgAiModel | null> {
+    this.modelLookups.push(orgId);
+    return this.models.get(orgId) ?? null;
   }
 
   async runJudge(input: TRunAiJudgeInput): Promise<TAiJudgeResult> {

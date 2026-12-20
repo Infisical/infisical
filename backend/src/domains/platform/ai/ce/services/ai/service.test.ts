@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TAnthropicContentBlock, TAnthropicMessageResponse } from "@app/domains/platform/app-connections/ce/module";
+import {
+  AppConnectionProvider,
+  TAnthropicContentBlock,
+  TAnthropicMessageResponse
+} from "@app/domains/platform/app-connections/ce/module";
 
 import { buildAi } from "../../testing/build-ai";
 import { AI_JUDGE_DECISION_TOOL } from "./ai-judge";
@@ -10,6 +14,9 @@ import { TAiRequestContext } from "./service";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
+
+const ORG_ID = "6f0a3b1e-2c4d-4e5f-8a9b-0c1d2e3f4a5b";
+const OTHER_ORG_ID = "7a1b4c2f-3d5e-4f60-9bac-1d2e3f4a5b6c";
 
 const request: TAiRequestContext = {
   policyType: "pam-access",
@@ -272,5 +279,53 @@ describe("AiService.generateStructuredOutput", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
     await expect(result).rejects.toThrow("The AI model request failed: Anthropic is down");
+  });
+});
+
+describe("AiService.getOrgAiModel", () => {
+  test("should return null for a connection that is not Anthropic", async () => {
+    // Setup
+    const { aiService, addConnection, setAiSettings } = buildAi();
+    const orgId = ORG_ID;
+    const connection = addConnection(orgId, { app: AppConnectionProvider.AWS });
+    await setAiSettings(orgId, {
+      connectionId: connection.id,
+      model: "claude-test"
+    });
+
+    // Action
+    const result = await aiService.getOrgAiModel(orgId);
+
+    // Assert
+    expect(result).toBeNull();
+  });
+
+  test("should return null for another org's connection", async () => {
+    // Setup
+    const { aiService, addConnection, setAiSettings } = buildAi();
+    const connection = addConnection(OTHER_ORG_ID);
+    await setAiSettings(ORG_ID, {
+      connectionId: connection.id,
+      model: "claude-test"
+    });
+
+    // Action
+    const result = await aiService.getOrgAiModel(ORG_ID);
+
+    // Assert
+    expect(result).toBeNull();
+  });
+
+  test("should return null when the org has no model chosen", async () => {
+    // Setup
+    const { aiService, addConnection, setAiSettings } = buildAi();
+    const connection = addConnection(ORG_ID);
+    await setAiSettings(ORG_ID, { connectionId: connection.id, model: null });
+
+    // Action
+    const result = await aiService.getOrgAiModel(ORG_ID);
+
+    // Assert
+    expect(result).toBeNull();
   });
 });

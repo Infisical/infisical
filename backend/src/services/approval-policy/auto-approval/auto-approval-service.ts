@@ -5,7 +5,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { failedAiJudgeResult, TAiService, TOrgAiConfigService } from "@app/domains/platform/ai/ce/module";
+import { failedAiJudgeResult, TAiService } from "@app/domains/platform/ai/ce/module";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
@@ -144,7 +144,6 @@ type TAutoApprovalServiceFactoryDep = {
     TConnectionAccessService,
     "findById" | "findByIds" | "connectForProject" | "listAvailable" | "within" | "reveal"
   >;
-  orgAiConfigService: TOrgAiConfigService;
   aiService: TAiService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
@@ -184,7 +183,6 @@ const getAppName = (app: string) => APP_CONNECTION_NAME_MAP[app as keyof typeof 
 export const autoApprovalServiceFactory = ({
   approvalPolicyAutoApprovalDAL,
   connectionAccessService,
-  orgAiConfigService,
   aiService,
   gatewayConnectionService,
   gatewayRoutingService,
@@ -339,7 +337,7 @@ export const autoApprovalServiceFactory = ({
 
     if (
       config.rules.some((rule) => rule.conditions.some(isAiCondition)) &&
-      !(await orgAiConfigService.getOrgAiModel(actor.org.id))
+      !(await aiService.getOrgAiModel(actor.org.id))
     ) {
       throw new BadRequestError({
         message:
@@ -1109,7 +1107,7 @@ export const autoApprovalServiceFactory = ({
     const apps = [...new Set([...AUTO_APPROVAL_APPS, ...AI_CONTEXT_APPS])];
     const [listed, aiModel] = await Promise.all([
       Promise.all(apps.map(async (app) => [app, await listConnections(app)] as const)),
-      orgAiConfigService.getOrgAiModel(actor.org.id)
+      aiService.getOrgAiModel(actor.org.id)
     ]);
     const connectionsByApp = new Map(listed);
 

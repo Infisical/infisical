@@ -1,7 +1,6 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
 import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
-import { FakeOrgAiConfigService } from "@app/domains/platform/ai/ce/testing/fake-org-ai-config-service";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
@@ -115,7 +114,6 @@ const judge = (approve: boolean): TAiJudgeResult => ({
 
 const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult>) => {
   const aiService = new FakeAiService().answerJudge(runJudge);
-  const orgAiConfigService = new FakeOrgAiConfigService();
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {
@@ -123,7 +121,6 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
       reveal: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
       findByIds: vi.fn()
     } as never,
-    orgAiConfigService,
     aiService,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
@@ -253,7 +250,6 @@ describe("autoApprovalService requester checks", () => {
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
       connectionAccessService: {} as never,
-      orgAiConfigService: new FakeOrgAiConfigService(),
       aiService: new FakeAiService(),
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
@@ -429,7 +425,7 @@ describe("autoApprovalService.validateConfig availability", () => {
   };
 
   const setupValidate = () => {
-    const orgAiConfigService = new FakeOrgAiConfigService().setModel("org-1", {
+    const aiService = new FakeAiService().setModel("org-1", {
       connectionId: "anthropic-1",
       connectionName: "Anthropic",
       model: "claude-test"
@@ -443,8 +439,7 @@ describe("autoApprovalService.validateConfig availability", () => {
           name: "Change tickets"
         })
       } as never,
-      orgAiConfigService,
-      aiService: new FakeAiService(),
+      aiService,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -467,7 +462,7 @@ describe("autoApprovalService.validateConfig availability", () => {
         availability
       });
 
-    return { orgAiConfigService, validate };
+    return { aiService, validate };
   };
 
   test("saves checks the availability lists", async () => {
@@ -524,7 +519,7 @@ describe("autoApprovalService.validateConfig availability", () => {
   });
 
   test("refuses an AI check the availability leaves out without reading the organization's AI settings", async () => {
-    const { orgAiConfigService, validate } = setupValidate();
+    const { aiService, validate } = setupValidate();
 
     await expect(
       validate(
@@ -542,7 +537,7 @@ describe("autoApprovalService.validateConfig availability", () => {
     ).rejects.toThrow(
       "Rule 'Approved change ticket' has an AI check, which can't be used for auto-approval on this type of policy"
     );
-    expect(orgAiConfigService.modelLookups).toHaveLength(0);
+    expect(aiService.modelLookups).toHaveLength(0);
   });
 
   test("refuses a device posture check when an availability is given", async () => {
@@ -619,12 +614,11 @@ describe("autoApprovalService catalog availability", () => {
           name: "Change tickets"
         })
       } as never,
-      orgAiConfigService: new FakeOrgAiConfigService().setModel("org-1", {
+      aiService: new FakeAiService().setModel("org-1", {
         connectionId: "anthropic-1",
         connectionName: "Anthropic",
         model: "claude-test"
       }),
-      aiService: new FakeAiService(),
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -726,7 +720,6 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {} as never,
-    orgAiConfigService: new FakeOrgAiConfigService(),
     aiService: new FakeAiService(),
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
@@ -763,7 +756,6 @@ describe("autoApprovalService.areInputsRequiredTogether", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
     connectionAccessService: {} as never,
-    orgAiConfigService: new FakeOrgAiConfigService(),
     aiService: new FakeAiService(),
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
@@ -812,7 +804,6 @@ describe("autoApprovalService checks that need another check", () => {
     connectionAccessService: {
       connectForProject: async () => ({ app: "jira", name: "Jira" })
     } as never,
-    orgAiConfigService: new FakeOrgAiConfigService(),
     aiService: new FakeAiService(),
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
@@ -865,7 +856,6 @@ describe("autoApprovalService.evaluate loading a condition's connection", () => 
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
       connectionAccessService: connectionAccessService as never,
-      orgAiConfigService: new FakeOrgAiConfigService(),
       aiService: new FakeAiService(),
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
