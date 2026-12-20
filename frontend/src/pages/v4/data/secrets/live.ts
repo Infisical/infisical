@@ -1,6 +1,8 @@
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { matchQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 import {
+  dashboardKeys,
   secretKeyExistsQueryOptions,
   useGetProjectSecretsOverview,
   useGetSecretValue
@@ -55,7 +57,20 @@ export const secretsLive: SecretsAdapter = {
   useTags: useGetWsTags,
   useCreateTag: (options) => useCreateWsTag({ meta: options?.meta }),
   useOverview: (dto, options) =>
-    useGetProjectSecretsOverview({ ...dto, includeImportDetails: true }, options),
+    useGetProjectSecretsOverview(
+      { ...dto, includeImportDetails: true },
+      {
+        ...options,
+        // Rows link to childPath(current path, name), so a page from another folder can't stand in.
+        placeholderData: (previous, previousQuery) =>
+          previousQuery &&
+          matchQuery({ queryKey: dashboardKeys.getDashboardSecrets(dto) }, previousQuery)
+            ? previous
+            : undefined,
+        retry: (failureCount, error) =>
+          failureCount < 1 && !(isAxiosError(error) && error.response?.status === 404)
+      }
+    ),
   useSecretValue: useGetSecretValue,
   useImportedSecrets: ({ projectId, environments, path }) => {
     const { secretImports } = useGetImportedSecretsAllEnvs({ projectId, environments, path });

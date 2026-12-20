@@ -57,19 +57,23 @@ const requestDomainComponentSequenceSchema = requestSubjectValueSchema
     `A domain component sequence cannot exceed ${MAX_DOMAIN_COMPONENTS} components`
   );
 
+const MAX_POLICY_RULE_VALUES = 100;
+
 const buildPolicySubjectSchema = (
   valueSchema: z.ZodType<string>,
   domainComponentValueSchema: z.ZodType<string>,
-  maxSequences?: number
+  maxSequences?: number,
+  maxValues?: number
 ) => {
   const sequenceList = z.array(domainComponentValueSchema);
   const domainComponentListSchema = maxSequences ? sequenceList.max(maxSequences) : sequenceList;
+  const valueList = maxValues ? z.array(valueSchema).max(maxValues) : z.array(valueSchema);
 
   const singleValuedSchema = z.object({
     type: singleValuedAttributeTypeSchema.describe(CERTIFICATE_POLICIES.subjectType),
-    allowed: z.array(valueSchema).optional().describe(CERTIFICATE_POLICIES.subjectAllowed),
-    required: z.array(valueSchema).optional().describe(CERTIFICATE_POLICIES.subjectRequired),
-    denied: z.array(valueSchema).optional().describe(CERTIFICATE_POLICIES.subjectDenied)
+    allowed: valueList.optional().describe(CERTIFICATE_POLICIES.subjectAllowed),
+    required: valueList.optional().describe(CERTIFICATE_POLICIES.subjectRequired),
+    denied: valueList.optional().describe(CERTIFICATE_POLICIES.subjectDenied)
   });
 
   const domainComponentSchemaShape = z.object({
@@ -87,7 +91,8 @@ const buildPolicySubjectSchema = (
 export const policySubjectSchema = buildPolicySubjectSchema(
   requestSubjectValueSchema,
   requestDomainComponentSequenceSchema,
-  MAX_DOMAIN_COMPONENT_SEQUENCES
+  MAX_DOMAIN_COMPONENT_SEQUENCES,
+  MAX_POLICY_RULE_VALUES
 ).refine((data) => Boolean(data.allowed || data.required || data.denied), {
   message: "Subject attribute must have at least one allowed, required, or denied value"
 });
@@ -130,27 +135,31 @@ const policyExtendedKeyUsagesSchema = z
     }
   );
 
-export const policyCustomExtensionSchema = z
-  .object({
-    oid: certificateExtensionOidSchema.describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.oid),
-    label: customExtensionLabelSchema.optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.label),
-    critical: z
-      .nativeEnum(CertExtensionCriticality)
-      .optional()
-      .describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.critical),
-    allowed: z
-      .array(customExtensionValueSchema)
-      .optional()
-      .describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.allowed),
-    required: z
-      .array(customExtensionValueSchema)
-      .optional()
-      .describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.required),
-    denied: z.array(customExtensionValueSchema).optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.denied)
-  })
-  .refine((data) => Boolean(data.allowed?.length || data.required?.length || data.denied?.length), {
-    message: "Custom extension rule must have at least one allowed, required, or denied value"
-  });
+const buildPolicyCustomExtensionSchema = (maxValues?: number) => {
+  const valueList = maxValues
+    ? z.array(customExtensionValueSchema).max(maxValues)
+    : z.array(customExtensionValueSchema);
+
+  return z
+    .object({
+      oid: certificateExtensionOidSchema.describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.oid),
+      label: customExtensionLabelSchema.optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.label),
+      critical: z
+        .nativeEnum(CertExtensionCriticality)
+        .optional()
+        .describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.critical),
+      allowed: valueList.optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.allowed),
+      required: valueList.optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.required),
+      denied: valueList.optional().describe(CERTIFICATE_POLICIES.CUSTOM_EXTENSION_RULE.denied)
+    })
+    .refine((data) => Boolean(data.allowed?.length || data.required?.length || data.denied?.length), {
+      message: "Custom extension rule must have at least one allowed, required, or denied value"
+    });
+};
+
+export const policyCustomExtensionSchema = buildPolicyCustomExtensionSchema(MAX_POLICY_RULE_VALUES);
+
+const storedPolicyCustomExtensionSchema = buildPolicyCustomExtensionSchema();
 
 const policySanSchema = z
   .object({
@@ -220,7 +229,7 @@ export const certificatePolicyResponseSchema = z.object({
   validity: policyValiditySchema.optional(),
   basicConstraints: policyBasicConstraintsSchema.optional(),
   allowWildcardCertificates: z.boolean().describe(CERTIFICATE_POLICIES.allowWildcardCertificates),
-  customExtensions: z.array(policyCustomExtensionSchema).optional(),
+  customExtensions: z.array(storedPolicyCustomExtensionSchema).optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });

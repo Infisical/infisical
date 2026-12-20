@@ -1,13 +1,14 @@
 import slugify from "@sindresorhus/slugify";
 import RE2 from "re2";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TableName } from "@app/db/schemas";
 import {
   ApplicationPermissionActions,
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionSub,
@@ -19,8 +20,10 @@ import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-uti
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { normalizeSubjectValue } from "@app/services/certificate-authority/certificate-authority-fns";
 
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
@@ -81,6 +84,7 @@ type TCertificatePolicyServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 const findDuplicates = (values: string[]): string[] => {
@@ -112,7 +116,8 @@ export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
   projectPermissionService,
   applicationPermissionService,
-  projectDAL
+  projectDAL,
+  licenseService
 }: TCertificatePolicyServiceFactoryDep) => {
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {
     const consolidated = new Map<string, T>();
@@ -877,6 +882,16 @@ export const certificatePolicyServiceFactory = ({
     if (!data.name) {
       throw new BadRequestError({ message: "A certificate policy needs a name. Set name in the request." });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: certificatePolicyDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiCertificatePoliciesPerOrg,
+      table: TableName.PkiCertificatePolicy,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate policies. Delete policies you no longer use before creating another.`
+    });
 
     const slug = generateTemplateSlug(data.name);
     const uniqueSlug = await ensureUniqueSlug(projectId, slug);

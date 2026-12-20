@@ -48,6 +48,8 @@ export const domainComponentSchema = z
 
 export const MAX_DOMAIN_COMPONENTS = 50;
 
+export const MAX_IMPORT_PEM_LENGTH = 64 * 1024;
+
 /**
  * Domain components are persisted comma-joined into a single `varchar(255)` column
  * (certificate_requests.domainComponents, certificates.subjectDomainComponents), so the combined

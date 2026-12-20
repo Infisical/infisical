@@ -12,7 +12,6 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { toV3Href } from "@app/helpers/v4Bridge";
 import {
   PamApproverType,
   SlackDirectMessageReadiness,
@@ -112,7 +111,7 @@ export const SlackApproversCard = ({
     try {
       const url = await pamAccess.fetchSlackReinstallUrl({
         id: selected.value,
-        returnTo: toV3Href(`${window.location.pathname}${window.location.search}`)
+        returnTo: `${window.location.pathname}${window.location.search}`
       });
       if (url) window.location.href = url;
       else setReconnecting(false);

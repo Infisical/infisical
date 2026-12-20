@@ -57,6 +57,7 @@ const shellLevel = (
         badge: badges[item.id],
         ...(item.children
           ? {
+              defaultOpen: item.defaultOpen,
               children: item.children.map((child) => ({
                 id: `${id}:${child.id}`,
                 label: child.label,
