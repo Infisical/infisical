@@ -3,7 +3,8 @@ import {
   canonicalizeSecretPathPattern,
   escapeMarkdown,
   hasDotPathSegment,
-  sanitizeSqlLikeString
+  sanitizeSqlLikeString,
+  sanitizeString
 } from "./string";
 
 describe("canonicalizeSecretPathPattern", () => {
@@ -77,6 +78,30 @@ describe("sanitizeSqlLikeString", () => {
     ["mix_%\\", "mix\\_\\%\\\\"]
   ])("escapes LIKE wildcards in %p", (input, expected) => {
     expect(sanitizeSqlLikeString(input)).toBe(expected);
+  });
+});
+
+describe("sanitizeString", () => {
+  test("redacts a token that contains punctuation", () => {
+    expect(sanitizeString({ unsanitizedString: "password P@ssw0rd! rejected", tokens: ["P@ssw0rd!"] })).toBe(
+      "password [REDACTED] rejected"
+    );
+  });
+
+  test("redacts a token that spans separators", () => {
+    expect(sanitizeString({ unsanitizedString: "invalid token abc-123-def", tokens: ["abc-123-def"] })).toBe(
+      "invalid token [REDACTED]"
+    );
+  });
+
+  test("prefers the longest overlapping token", () => {
+    expect(sanitizeString({ unsanitizedString: "token abc123", tokens: ["abc", "abc123"] })).toBe(
+      "token [REDACTED]"
+    );
+  });
+
+  test("keeps the message when there is nothing to redact", () => {
+    expect(sanitizeString({ unsanitizedString: "nothing secret", tokens: [""] })).toBe("nothing secret");
   });
 });
 
