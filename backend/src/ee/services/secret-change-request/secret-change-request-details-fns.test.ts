@@ -195,7 +195,13 @@ describe("listing the lines of a secret import's change request as commits", () 
     ...overrides
   });
   const format = (lines: TSecretChangeRequestImportVersionLine[], canRead = true) =>
-    formatImportPinLinesAsCommits({ lines, tagsBySecretId: {}, decryptor, canReadSecretValue: () => canRead });
+    formatImportPinLinesAsCommits({
+      lines,
+      tagsBySecretId: {},
+      lastRecordedTagsBySecretId: {},
+      decryptor,
+      canReadSecretValue: () => canRead
+    });
 
   test("reports a new pin as a create with the approved value and nothing to compare it to", () => {
     const [formatted] = format([line({ op: "add", toSecretVersionId: "v-1", toVersion: version("v-1", 1, "new") })]);
@@ -239,12 +245,46 @@ describe("listing the lines of a secret import's change request as commits", () 
     const [formatted] = formatImportPinLinesAsCommits({
       lines: [line({ op: "add", toSecretVersionId: "v-1", toVersion: version("v-1", 1, "new") })],
       tagsBySecretId: { "secret-a": [{ slug: "billing" }] },
+      lastRecordedTagsBySecretId: {},
       decryptor,
       canReadSecretValue
     });
 
-    expect(canReadSecretValue).toHaveBeenCalledWith("folder-source", [{ slug: "billing" }]);
+    expect(canReadSecretValue).toHaveBeenCalledExactlyOnceWith("folder-source", [{ slug: "billing" }]);
     expect(formatted.tags).toEqual([]);
+  });
+
+  describe("a line of a secret that was deleted at the source", () => {
+    const deletedLine = line({ op: "delete", fromSecretVersionId: "v-2", fromVersion: version("v-2", 2, "old") });
+    const formatDeleted = (canReadSecretValue: (folderId: string, tags: { slug: string }[]) => boolean) =>
+      formatImportPinLinesAsCommits({
+        lines: [deletedLine],
+        tagsBySecretId: {},
+        lastRecordedTagsBySecretId: { "secret-a": [{ slug: "public" }] },
+        decryptor,
+        canReadSecretValue
+      })[0];
+
+    test("masks the value for a caller who reads only what carries its last recorded tags", () => {
+      const formatted = formatDeleted((_folderId, tags) => tags.some(({ slug }) => slug === "public"));
+
+      expect(formatted.secretValueHidden).toBe(true);
+      expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    });
+
+    test("masks the value for a caller who is denied what carries its last recorded tags", () => {
+      const formatted = formatDeleted((_folderId, tags) => !tags.some(({ slug }) => slug === "public"));
+
+      expect(formatted.secretValueHidden).toBe(true);
+      expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
+    });
+
+    test("shows the value to a caller whose access does not depend on tags", () => {
+      const formatted = formatDeleted(() => true);
+
+      expect(formatted.secretValueHidden).toBe(false);
+      expect(formatted.secretVersion?.secretValue).toBe("plain:old");
+    });
   });
 
   test("masks a line when either of its versions sits in a folder the caller may not read", () => {
@@ -258,6 +298,7 @@ describe("listing the lines of a secret import's change request as commits", () 
         })
       ],
       tagsBySecretId: {},
+      lastRecordedTagsBySecretId: {},
       decryptor,
       canReadSecretValue: (folderId) => folderId === "folder-public"
     });

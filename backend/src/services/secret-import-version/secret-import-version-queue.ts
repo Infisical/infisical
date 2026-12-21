@@ -159,7 +159,8 @@ export const secretImportVersionQueueFactory = ({
       if (pinChanges === null) return skipped;
 
       const hasChanged = pinChanges.upsertedCount + pinChanges.deletedCount > 0;
-      if (hasChanged || shouldSyncUnchanged) {
+      const isSyncOwed = secretImport.isReplicationSuccess === false;
+      if (hasChanged || shouldSyncUnchanged || isSyncOwed) {
         await secretQueueService.syncSecrets({
           projectId,
           orgId,
@@ -181,7 +182,7 @@ export const secretImportVersionQueueFactory = ({
           ]
         });
       }
-      if (hasChanged || isResync || secretImport.isReplicationSuccess === false) {
+      if (hasChanged || isResync || isSyncOwed) {
         await secretImportDAL.updateById(secretImport.id, {
           lastReplicated: new Date(),
           replicationStatus: null,

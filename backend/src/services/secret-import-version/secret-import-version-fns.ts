@@ -253,6 +253,14 @@ export const resolvePinnedKeyWinners = ({ sourceFolderId, versions }: TFnResolve
   return versions.filter((version) => winnerByKey.get(version.key) === version);
 };
 
+export const toAuthorizingTagSets = <T extends { slug: string }>({
+  tags,
+  lastRecordedTags
+}: {
+  tags: T[];
+  lastRecordedTags?: T[];
+}) => (lastRecordedTags?.length ? [tags, lastRecordedTags] : [tags]);
+
 const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
   id: version.secretId,
   version: version.version,
@@ -284,6 +292,7 @@ export const pinnedImportReaderFactory = ({
     decryptor,
     viewSecretValue,
     hasSecretAccess,
+    hasSecretValueAccess,
     importAccessScopeByFolderId,
     abortSignal,
     onSecretsLoaded
@@ -306,6 +315,18 @@ export const pinnedImportReaderFactory = ({
       const sourceFolderId = sourceFolders[index]?.id;
       const versions = resolvePinnedKeyWinners({ sourceFolderId, versions: pinnedVersionsByImportId[id] ?? [] });
       const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
+      const passesWithEveryTagSet = (
+        version: TPinnedSecretVersion,
+        hasAccess: TGetSecretsFromPinnedImportsDTO["hasSecretAccess"]
+      ) =>
+        toAuthorizingTagSets(version).every((tags) =>
+          hasAccess(
+            importEnv.slug,
+            importPath,
+            version.key,
+            tags.map((tag) => tag.slug)
+          )
+        );
       pinnedImportSecrets.push({
         secretPath: importPath,
         environment: importEnv.slug,
@@ -318,16 +339,16 @@ export const pinnedImportReaderFactory = ({
         crossProjectImport: false,
         position,
         secrets: versions
-          .filter((version) =>
-            hasSecretAccess(
-              importEnv.slug,
-              importPath,
-              version.key,
-              version.tags.map((tag) => tag.slug)
-            )
-          )
+          .filter((version) => passesWithEveryTagSet(version, hasSecretAccess))
           .map((version) =>
-            toPinnedImportedSecret({ version, decryptor, viewSecretValue, environment: importEnv.slug, secretPath })
+            toPinnedImportedSecret({
+              version,
+              decryptor,
+              viewSecretValue:
+                viewSecretValue && (!hasSecretValueAccess || passesWithEveryTagSet(version, hasSecretValueAccess)),
+              environment: importEnv.slug,
+              secretPath
+            })
           )
       });
     }

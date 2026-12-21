@@ -240,20 +240,24 @@ func TestPinnedImport_Resync(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should refuse a resync of an import that pins secret versions", func(t *testing.T) {
+	t.Run("should resync an import that pins secret versions", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		importID := createPinnedImport(t, proj, "dev", stagingRoot)
+		created := importRun(t, proj, "dev", "/", importID)
 
 		// Action
 		res := resync(t, tn.Admin, proj, "dev", importID)
 
 		// Assert
-		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "resyncing returned %s", apierr.Body(res.Body))
-		require.Equal(t, "This import pins secret versions and cannot be resynced yet.", res.JSON400.Message)
+		require.NotNilf(t, res.JSON200, "resyncing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "replication started", res.JSON200.Message)
+		waitReplicated(t, proj, "dev", "/", importID, created)
+		require.Equal(t, map[string][]string{"KEY": {"value"}}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 		require.Equal(t, []importRow{{ID: importID, Env: "staging", Path: "/", Position: 1, Replication: true, Pinned: true}},
 			importRowsWithoutRun(listImports(t, proj, "dev", "/")))
 	})

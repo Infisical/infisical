@@ -360,7 +360,9 @@ const buildService = ({
       findPinsByImportId: vi.fn().mockResolvedValue([]),
       upsertNewerPins: vi.fn().mockResolvedValue(0),
       delete: vi.fn().mockResolvedValue([]),
-      findTagsBySecretIds: vi.fn().mockResolvedValue(new Map())
+      findTagsBySecretIds: vi
+        .fn()
+        .mockResolvedValue({ tagsBySecretId: new Map(), lastRecordedTagsBySecretId: new Map() })
     },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     secretQueueService: { syncSecrets: vi.fn().mockResolvedValue(undefined) },
@@ -3140,9 +3142,10 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
     built.deps.secretChangeRequestDAL.findBySecretChangeIdBridgeSecretV2.mockResolvedValue([]);
     built.deps.secretChangeRequestDAL.findImportVersionsBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
-    built.deps.secretImportVersionDAL.findTagsBySecretIds.mockResolvedValue(
-      new Map([["secret-a", [{ id: "tag-billing", slug: "billing", name: "billing", color: null }]]])
-    );
+    built.deps.secretImportVersionDAL.findTagsBySecretIds.mockResolvedValue({
+      tagsBySecretId: new Map([["secret-a", [{ id: "tag-billing", slug: "billing", name: "billing", color: null }]]]),
+      lastRecordedTagsBySecretId: new Map()
+    });
     built.deps.folderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, folderIds: string[]) =>
       Promise.resolve(folderIds.map((folderId) => FOLDERS_BY_ID[folderId]))
     );

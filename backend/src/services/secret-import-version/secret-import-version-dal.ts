@@ -296,12 +296,17 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     try {
       const conn = tx || db.replicaNode();
       const tagsBySecretId = new Map<string, TPinnedSecretTag[]>();
-      const addTag = (secretId: string, { tagId, tagColor, tagSlug }: TTagRow) => {
-        const tags = tagsBySecretId.get(secretId) ?? [];
+      const lastRecordedTagsBySecretId = new Map<string, TPinnedSecretTag[]>();
+      const addTag = (
+        tagsOfSecrets: Map<string, TPinnedSecretTag[]>,
+        secretId: string,
+        { tagId, tagColor, tagSlug }: TTagRow
+      ) => {
+        const tags = tagsOfSecrets.get(secretId) ?? [];
         // the tag junctions have no unique constraint on their pair, so a secret can hold one tag twice
         if (tags.some(({ id }) => id === tagId)) return;
         tags.push({ id: tagId, color: tagColor, slug: tagSlug, name: tagSlug });
-        tagsBySecretId.set(secretId, tags);
+        tagsOfSecrets.set(secretId, tags);
       };
 
       for (const secretIdChunk of chunkArray([...new Set(secretIds)], SECRET_ID_CHUNK_SIZE)) {
@@ -324,11 +329,14 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
             .orderBy(`${TableName.SecretTag}.id`, "asc"),
           conn(TableName.SecretV2).whereIn("id", secretIdChunk).select("id")
         ]);
-        (liveTagRows as (TTagRow & { secretId: string })[]).forEach((row) => addTag(row.secretId, row));
+        (liveTagRows as (TTagRow & { secretId: string })[]).forEach((row) =>
+          addTag(tagsBySecretId, row.secretId, row)
+        );
 
         // A held import keeps the pin of a deleted secret until its change request merges, and the secret's tag rows
-        // went with it. Versions get tag rows only when a write set tags, so the newest version that has any holds the
-        // last tags the secret was given.
+        // went with it. Versions get tag rows only when a write set tags, and a write that clears them leaves none, so
+        // the newest version that has any holds either the secret's final tags or tags it lost before it was deleted.
+        // They are returned apart from the live ones, for callers to require access with and without them.
         const liveSecretIds = new Set(liveSecrets.map(({ id }) => id as string));
         const deletedSecretIds = secretIdChunk.filter((secretId) => !liveSecretIds.has(secretId));
         if (deletedSecretIds.length) {
@@ -361,10 +369,10 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           });
           versionTagRows
             .filter(({ secretId, version }) => newestTaggedVersion.get(secretId) === version)
-            .forEach((row) => addTag(row.secretId, row));
+            .forEach((row) => addTag(lastRecordedTagsBySecretId, row.secretId, row));
         }
       }
-      return tagsBySecretId;
+      return { tagsBySecretId, lastRecordedTagsBySecretId };
     } catch (error) {
       throw new DatabaseError({ error, name: "Find tags by secret ids" });
     }
@@ -390,9 +398,10 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
       if (!versions.length) return [];
 
       // A version gets tag rows and metadata only when its write passed them, so a value-only update leaves the pinned
-      // version with none. Tags come from the live secret, the same ones a direct read checks (findTagsBySecretIds
-      // falls back to the versions for a deleted secret). Metadata is the pinned version's own: the live rows only
-      // while the pin is the secret's current version, otherwise what the newest version up to the pin stored.
+      // version with none. Tags come from the live secret, the same ones a direct read checks. A deleted secret has
+      // none left, only the last tags its versions recorded (lastRecordedTags). Metadata is the pinned version's own:
+      // the live rows only while the pin is the secret's current version, otherwise what the newest version up to the
+      // pin stored.
       const livePinSecretIds = new Set<string>();
       const olderPinSecretIds = new Set<string>();
       versions.forEach(({ secretId, version, liveVersion }) => {
@@ -424,7 +433,7 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
         }
         return storedRows;
       };
-      const [tagsBySecretId, liveMetadataRows, storedMetadataRows] = await Promise.all([
+      const [{ tagsBySecretId, lastRecordedTagsBySecretId }, liveMetadataRows, storedMetadataRows] = await Promise.all([
         findTagsBySecretIds(
           versions.map(({ secretId }) => secretId as string),
           tx
@@ -442,6 +451,7 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           ...parsedVersion,
           secretImportId: secretImportId as string,
           tags: tagsBySecretId.get(parsedVersion.secretId) ?? [],
+          lastRecordedTags: lastRecordedTagsBySecretId.get(parsedVersion.secretId) ?? [],
           secretMetadata: pickPinnedVersionMetadata({
             version: parsedVersion.version,
             liveVersion: liveVersion as number | null,

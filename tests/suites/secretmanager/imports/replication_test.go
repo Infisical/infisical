@@ -16,8 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const planRestriction = "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
-
 func TestSecretReplication_Copy(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -274,7 +272,7 @@ func TestSecretReplication_Resync(t *testing.T) {
 		require.Equal(t, "Import is not in replication mode", res.JSON400.Message)
 	})
 
-	t.Run("should refuse a resync after the plan loses secret approval, and keep the replica", func(t *testing.T) {
+	t.Run("should resync after the plan loses secret approval, and keep the replica", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -282,15 +280,16 @@ func TestSecretReplication_Resync(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		created := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
 		tn.SetPlan(t, license.Enterprise().Without(license.SecretApproval))
 
 		// Action
 		res := resync(t, tn.Admin, proj, "dev", devImport)
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.StatusCode(), "[LICENSE] today the resync is gated on the plan")
-		require.Equal(t, planRestriction, res.JSON400.Message)
+		require.NotNilf(t, res.JSON200, "resyncing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "replication started", res.JSON200.Message)
+		waitReplicated(t, proj, "dev", "/", devImport, created)
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "KEY").Value)
 	})
 }

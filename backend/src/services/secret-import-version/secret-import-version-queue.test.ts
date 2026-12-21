@@ -7,6 +7,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
 
 import { PIN_RECONCILE_FAILED_STATUS, secretImportVersionQueueFactory } from "./secret-import-version-queue";
+import { PIN_DESTINATION_SYNC_FAILED_STATUS } from "./secret-import-version-types";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -582,6 +583,29 @@ describe("a destination that fails to reconcile", () => {
 
     // Assert
     expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: null,
+      isReplicationSuccess: true
+    });
+  });
+
+  test("syncs the destination of an import whose sync could not be queued, even with nothing left to change", async () => {
+    // Setup
+    const { run, secretImportDAL, secretQueueService } = createQueue({
+      imports: [
+        { ...stagingImport, isReplicationSuccess: false, replicationStatus: PIN_DESTINATION_SYNC_FAILED_STATUS },
+        prodImport
+      ]
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ environmentSlug: "staging", _depth: 1 })
+    );
+    expect(secretImportDAL.updateById).toHaveBeenCalledExactlyOnceWith("import-staging", {
       lastReplicated: expect.any(Date) as Date,
       replicationStatus: null,
       isReplicationSuccess: true

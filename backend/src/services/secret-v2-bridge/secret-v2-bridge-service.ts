@@ -2096,6 +2096,13 @@ export const secretV2BridgeServiceFactory = ({
               secretTags: expandSecretTags
             });
           },
+          hasPinnedSecretValueAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
+            SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+              environment: expandEnvironment,
+              secretPath: expandSecretPath,
+              secretName: expandSecretKey,
+              secretTags: expandSecretTags
+            }),
           projectId,
           projectFolderGrantDAL,
           actorOrgId: actor.org.id,
@@ -2126,12 +2133,13 @@ export const secretV2BridgeServiceFactory = ({
 
             if (viewSecretValue) {
               if (
-                !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
-                  environment: importedSecrets[i].accessScope.environment,
-                  secretPath: importedSecrets[i].accessScope.secretPath,
-                  secretName: importedSecret.key,
-                  secretTags: (importedSecret.secretTags || []).map((el) => el.slug)
-                }) &&
+                (importedSecret.secretValueHidden ||
+                  !SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+                    environment: importedSecrets[i].accessScope.environment,
+                    secretPath: importedSecrets[i].accessScope.secretPath,
+                    secretName: importedSecret.key,
+                    secretTags: (importedSecret.secretTags || []).map((el) => el.slug)
+                  })) &&
                 secretType !== SecretType.Personal
               ) {
                 throw new ForbiddenRequestError({

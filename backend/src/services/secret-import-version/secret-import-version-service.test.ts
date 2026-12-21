@@ -10,7 +10,11 @@ import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { secretImportVersionServiceFactory } from "./secret-import-version-service";
-import { ImportPinLineOp, PINS_AWAITING_APPROVAL_STATUS } from "./secret-import-version-types";
+import {
+  ImportPinLineOp,
+  PIN_DESTINATION_SYNC_FAILED_STATUS,
+  PINS_AWAITING_APPROVAL_STATUS
+} from "./secret-import-version-types";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ isCloud: false })
@@ -648,6 +652,7 @@ type TPinnedVersionFixture = {
   metadata?: unknown;
   secretMetadata?: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
   tags?: { id: string; slug: string; name: string; color?: string | null }[];
+  lastRecordedTags?: { id: string; slug: string; name: string; color?: string | null }[];
 };
 
 const pinnedVersion = ({
@@ -660,7 +665,8 @@ const pinnedVersion = ({
   createdAt = new Date(0),
   metadata = null,
   secretMetadata = [],
-  tags = []
+  tags = [],
+  lastRecordedTags = []
 }: TPinnedVersionFixture) => ({
   id: `version-${secretId}`,
   secretId,
@@ -677,7 +683,8 @@ const pinnedVersion = ({
   userId: null,
   createdAt,
   updatedAt: createdAt,
-  tags
+  tags,
+  lastRecordedTags
 });
 
 const pinnedImport = (id: string, folderId: string, importPath: string, position: number) => ({
@@ -860,6 +867,79 @@ describe("reading secrets from pinned imports", () => {
     // Assert
     expect(imports[0].secrets.map(({ secretKey }) => secretKey)).toEqual(["API_KEY"]);
     expect(hasSecretAccess).toHaveBeenCalledWith("staging", "/shared", "DB_URL", ["restricted"]);
+  });
+
+  describe("a pin kept for a secret that was deleted at the source", () => {
+    const readDeletedPin = async (hasSecretAccess: (tags: string[]) => boolean) => {
+      const { service } = createReadService({
+        pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+        versions: [
+          pinnedVersion({
+            secretId: "secret-a",
+            key: "API_KEY",
+            folderId: "folder-shared",
+            lastRecordedTags: [{ id: "tag-1", slug: "public", name: "public" }]
+          })
+        ]
+      });
+      const [pinned] = await readPinned(service, {
+        hasSecretAccess: (_environment, _secretPath, _secretName, tags) => hasSecretAccess(tags)
+      });
+      return pinned.secrets;
+    };
+
+    test("is not served to a reader who reads only what carries its last recorded tags", async () => {
+      // Action
+      const secrets = await readDeletedPin((tags) => tags.includes("public"));
+
+      // Assert
+      expect(secrets).toEqual([]);
+    });
+
+    test("is not served to a reader who is denied what carries its last recorded tags", async () => {
+      // Action
+      const secrets = await readDeletedPin((tags) => !tags.includes("public"));
+
+      // Assert
+      expect(secrets).toEqual([]);
+    });
+
+    test("is served without tags to a reader whose access does not depend on them", async () => {
+      // Action
+      const secrets = await readDeletedPin(() => true);
+
+      // Assert
+      expect(secrets).toMatchObject([{ secretKey: "API_KEY", secretTags: [] }]);
+    });
+
+    test.each([
+      { reader: "reads values only of what carries its last recorded tags", canReadValue: true },
+      { reader: "is denied the values of what carries its last recorded tags", canReadValue: false }
+    ])("is listed with its value hidden for a reader who $reader", async ({ canReadValue }) => {
+      // Setup
+      const { service } = createReadService({
+        pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+        versions: [
+          pinnedVersion({
+            secretId: "secret-a",
+            key: "API_KEY",
+            folderId: "folder-shared",
+            lastRecordedTags: [{ id: "tag-1", slug: "public", name: "public" }]
+          })
+        ]
+      });
+
+      // Action
+      const [pinned] = await readPinned(service, {
+        hasSecretValueAccess: (_environment, _secretPath, _secretName, tags) =>
+          tags.includes("public") === canReadValue
+      });
+
+      // Assert
+      expect(pinned.secrets).toMatchObject([
+        { secretKey: "API_KEY", secretValue: "<hidden-by-infisical>", secretValueHidden: true }
+      ]);
+    });
   });
 
   test("reports the rows it loaded before decrypting any of them", async () => {
@@ -1053,6 +1133,7 @@ const createWriteService = ({
       const found = knownImports.find((secretImport) => secretImport.id === id && secretImport.folderId === folderId);
       return found ? { isPinned: true, ...found } : undefined;
     }),
+    update: vi.fn(),
     updateById: vi.fn()
   };
   const secretImportVersionDAL = {
@@ -1897,6 +1978,45 @@ describe("syncing the destinations whose pins a secret write changed", () => {
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(2);
   });
 
+  test("marks only the imports of a destination whose sync could not be queued", async () => {
+    // Setup
+    const { service, secretImportDAL, secretQueueService } = createWriteService({
+      directImports: [
+        { id: "import-staging", folderId: "folder-staging" },
+        { id: "import-dev", folderId: "folder-dev" }
+      ],
+      destinationFolders: [stagingFolder, devFolder]
+    });
+    secretQueueService.syncSecrets.mockRejectedValueOnce(new Error("queue unavailable"));
+
+    // Action
+    await service.syncPinnedImportDestinations({ ...syncRequest, secretImportIds: ["import-staging", "import-dev"] });
+
+    // Assert
+    expect(secretImportDAL.update).toHaveBeenCalledExactlyOnceWith(
+      { $in: { id: ["import-staging"] }, replicationStatus: null },
+      {
+        lastReplicated: expect.any(Date) as Date,
+        replicationStatus: PIN_DESTINATION_SYNC_FAILED_STATUS,
+        isReplicationSuccess: false
+      }
+    );
+  });
+
+  test("marks no import when every destination sync is queued", async () => {
+    // Setup
+    const { service, secretImportDAL } = createWriteService({
+      directImports: [{ id: "import-staging", folderId: "folder-staging" }],
+      destinationFolders: [stagingFolder]
+    });
+
+    // Action
+    await service.syncPinnedImportDestinations({ ...syncRequest, secretImportIds: ["import-staging"] });
+
+    // Assert
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+  });
+
   test("does not fail the committed write when the destinations cannot be read", async () => {
     // Setup
     const { service, secretImportDAL, secretQueueService } = createWriteService();
@@ -1942,6 +2062,7 @@ describe("the pins of an environment that is deleted or restored", () => {
         { id: "import-inside-deleted", folderId: "folder-deleted" }
       ]),
       findOne: vi.fn(async ({ id }: { id: string }) => ({ ...heldImport, id, isPinned: true, replicationStatus: null })),
+      update: vi.fn(),
       updateById: vi.fn()
     };
     const secretImportVersionDAL = {
@@ -2032,6 +2153,47 @@ describe("the pins of an environment that is deleted or restored", () => {
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
   });
 
+  test("a soft delete leaves an import that was repointed away while it waited for the folder lock", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretChangeRequestService, secretQueueService } =
+      createEnvironmentPinService();
+    secretImportDAL.findPinnedReadingEnvironment
+      .mockResolvedValueOnce([freeImport, heldImport])
+      .mockResolvedValueOnce([heldImport]);
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx as never);
+    commit();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    // Assert
+    expect(secretImportVersionDAL.softDeletePinsByImportIds).toHaveBeenCalledExactlyOnceWith([], tx);
+    expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ secretImportId: "import-held" }),
+      tx
+    );
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+  });
+
+  test("a soft delete skips an import that started reading the environment in a folder it did not lock", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL } = createEnvironmentPinService();
+    const lateImport = { ...freeImport, id: "import-late", folderId: "folder-unlocked" };
+    secretImportDAL.findPinnedReadingEnvironment
+      .mockResolvedValueOnce([freeImport])
+      .mockResolvedValueOnce([freeImport, lateImport]);
+    const { tx } = transactionCommitting();
+
+    // Action
+    await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx as never);
+
+    // Assert
+    expect(secretImportVersionDAL.softDeletePinsByImportIds).toHaveBeenCalledExactlyOnceWith(["import-free"], tx);
+  });
+
   test("a soft delete keeps the pins of an import under a change policy and requests the delete of each one", async () => {
     // Setup
     const { service, folderDAL, secretChangeRequestService } = createEnvironmentPinService();
@@ -2095,6 +2257,31 @@ describe("the pins of an environment that is deleted or restored", () => {
       { ...environmentRequest, secretPath: "/", environmentSlug: "prod", environmentName: "Production" },
       { ...environmentRequest, secretPath: "/app", environmentSlug: "prod", environmentName: "Production" }
     ]);
+  });
+
+  test("a restore marks the import whose destination sync could not be queued", async () => {
+    // Setup
+    const { service, secretImportDAL, secretQueueService } = createEnvironmentPinService();
+    secretQueueService.syncSecrets.mockRejectedValueOnce(new Error("queue unavailable"));
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.restorePinsOfEnvironment(
+      { ...environmentRequest, environment: { id: ENV_ID, slug: "prod", name: "Production" } },
+      tx as never
+    );
+    commit();
+    await vi.waitFor(() => expect(secretImportDAL.update).toHaveBeenCalled());
+
+    // Assert
+    expect(secretImportDAL.update).toHaveBeenCalledExactlyOnceWith(
+      { $in: { id: ["import-free"] }, replicationStatus: null },
+      {
+        lastReplicated: expect.any(Date) as Date,
+        replicationStatus: PIN_DESTINATION_SYNC_FAILED_STATUS,
+        isReplicationSuccess: false
+      }
+    );
   });
 
   test("a restore that rolls back syncs and queues nothing", async () => {

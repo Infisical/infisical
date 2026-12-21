@@ -77,6 +77,9 @@ export const PINS_AWAITING_APPROVAL_STATUS =
 export const PINS_CHANGE_REQUEST_CLOSED_STATUS =
   "The change request with the source's newer secret versions was closed. The import keeps serving its current versions until its source changes again.";
 
+export const PIN_DESTINATION_SYNC_FAILED_STATUS =
+  "This import pins the source's latest secret versions, but the secret syncs and imports that read its folder could not be notified. They are updated on the next change to the source, or when this import is resynced.";
+
 export enum ImportPinLineOp {
   Add = "add",
   Update = "update",
@@ -129,6 +132,12 @@ export type TGetSecretsFromPinnedImportsDTO = {
   decryptor: (value?: Buffer | null) => string;
   viewSecretValue: boolean;
   hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
+  hasSecretValueAccess?: (
+    environment: string,
+    secretPath: string,
+    secretName: string,
+    secretTagSlugs: string[]
+  ) => boolean;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   abortSignal?: AbortSignal;
   onSecretsLoaded?: (loadedSecretCount: number) => void;
@@ -200,6 +209,10 @@ export type TSyncPinnedImportDestinationsDTO = TPinSyncScope & {
 
 export type TSyncDestinationFoldersDTO = TPinSyncScope & {
   folderIds: string[];
+};
+
+export type TSyncDestinationsOfImportsDTO = TPinSyncScope & {
+  secretImports: { id: string; folderId: string }[];
 };
 
 export type TSoftDeletePinsOfEnvironmentDTO = TPinSyncScope & {

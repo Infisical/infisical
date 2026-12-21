@@ -50,7 +50,11 @@ folder.
   `syncPinnedImportDestinations` after its own commit; `pitService.processNewCommitRaw` does. Without it the call skips
   the pins, since nothing would sync the destinations.
 - **After commit the write syncs each destination it changed** (`syncPinnedImportDestinations`), because the
-  reconcile worker finds those pins already right and syncs nothing for them. The worker still runs from the write's
+  reconcile worker finds those pins already right and syncs nothing for them. When that sync cannot be queued, the
+  import is marked `isReplicationSuccess = false` with `PIN_DESTINATION_SYNC_FAILED_STATUS`, only over an empty
+  `replicationStatus`, and the worker syncs the destination of a marked import even when no pin changed, on the next
+  change to the source or a resync. An environment restore marks the same way; a soft delete only logs, because the
+  worker skips an environment pending deletion. The worker still runs from the write's
   own `syncSecrets`: it finishes the imports the write left alone (the pins of a busy one, the change request of a held
   one), and it is the only thing that moves pins for writers that are not hooked (change request merge, moves, reference
   rewrites, point-in-time rollback, and a new secret reaching a chained import). Rotation and honey token writes pass
@@ -67,11 +71,19 @@ folder.
   functions, built from DALs alone. Only code that runs for `shouldUseSecretV2Bridge` projects may pass either, since
   pins point at `secret_versions_v2`.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
-  id and its tags from `findTagsBySecretIds`: the live secret's tags while it exists, and once it is deleted (a held
-  import keeps its pin until the change request merges) the tags of its newest version that has any. Versions get
-  tag rows only when a write sets tags, so never read the pinned version's own tags. A pin with `deletedAt` set is not
-  served (see the environment bullet below). The read checks access against the import's source environment and path
-  with those tags, as a direct import does, so don't drop them.
+  id and its live tags from `findTagsBySecretIds`. Versions get tag rows only when a write sets tags, so never read
+  the pinned version's own tags. A pin with `deletedAt` set is not served (see the environment bullet below). The read
+  checks access against the import's source environment and path with those tags, as a direct import does, so don't
+  drop them.
+- **A pin kept for a deleted secret is authorized with two sets of tags, and must pass with both.** A held import keeps
+  the pin until its change request merges, and the secret's tag rows went with the secret. A write that clears tags
+  leaves no version tag rows, so the newest version that has any (`lastRecordedTags`) holds either the final tags or
+  tags the secret lost before it was deleted. `toAuthorizingTagSets` returns no tags plus that set, and both
+  `getSecretsFromPinnedImports` and `formatImportPinLinesAsCommits` grant only when every set passes: with the
+  recorded set alone a reader allowed by a removed tag gets in, with no tags alone a reader a tag forbids does. The
+  secret is returned with no tags, so a caller that checks an action the reader was not asked about (the value check
+  in `getSecretByName`) passes it as `hasPinnedSecretValueAccess` to `fnSecretsV2FromImports` and reads
+  `secretValueHidden`, instead of checking the returned tags itself.
 - **A pinned secret is served with the pinned version's metadata, never the live secret's unless they are the same
   version** (`pickPinnedVersionMetadata`). A held import pins an older version, and the live rows would give its
   destination metadata nobody approved, or a renamed secret's metadata under the key the reader was allowed to see.
@@ -109,7 +121,8 @@ folder.
   `reconcileImportPins` removes pins under the folder lock from the same read it upserts from.
 - **A job that reruns syncs every destination it reconciles**, changed or not (`job.attemptsStarted > 1`). A run that
   died after committing pins finds nothing left to change, and without this the rest of the chain would never hear
-  about it.
+  about it. An import with `isReplicationSuccess = false` is synced the same way, which is the retry of a destination
+  sync that could not be queued.
 - **A destination under a secret change policy gets a change request instead of new pins**, unless its import has
   `ignoreChangePolicy` or `shouldApplyPolicy` lets the writer through (the platform, or an identity the policy
   bypasses). Only the reconcile worker opens that request (`holdImportPinsForApproval`). Every inline writer asks
@@ -167,7 +180,8 @@ folder.
   when a source secret is deleted or created. All three run in the environment's own transaction, before any
   environment row is written, so the destination folder lock is taken first.
   - **Soft delete** (`softDeletePinsOfEnvironment`) sets `secret_import_versions.deletedAt` on every pin of those
-    imports. An import under a change policy keeps its pins and gets a request with a `delete` line per pin instead
+    imports. It reads the imports again once it holds their folder locks and writes only those: a repoint that held
+    a lock has moved its import to another source, whose pins must stay served. An import under a change policy keeps its pins and gets a request with a `delete` line per pin instead
     (`holdImportPinsForApproval` with `isSourceDeleted`, the one request opened outside the worker, because the worker
     returns early for an environment it cannot resolve). After commit it syncs the destinations that stopped serving.
   - **Restore** (`restorePinsOfEnvironment`) clears `deletedAt`, syncs those destinations and queues
