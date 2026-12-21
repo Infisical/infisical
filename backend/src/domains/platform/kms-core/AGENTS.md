@@ -8,8 +8,8 @@ product built on it.
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LiveRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                     |
-| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis), `root-key-value-table.ts` (re-encryptors for its own tables)                                                                                                                                                                 |
-| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
+| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis), `root-key-value-table.ts` (re-encryptors for its own tables), `root-key-reencryption-store.ts` (Redis)                                                                                                                       |
+| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `root-key-reencryption/` (`RootKeyReencryptionService`), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `helpers/root-key-reencryption-queue.ts` (`RootKeyReencryptionQueue`), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
 `KmsCoreModule.create` loads the root keys (from the env key or the HSM, bootstrapping one on a new instance) before any
@@ -109,7 +109,7 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   (`RootKeyReloader`), so the request waits instead of failing; concurrent misses share one load. Every service holds
   the pod's one `LiveRootKeys`, and `admit` adds the key for decrypting only: the write key and the cookie key change
   only at boot. Run anything in the domain that opens something wrapped with the root key through
-  `RootKeyReloader.retrying` (`KeyCipher.openingRootKeys` in services). It must only read, since it runs again after
+  `RootKeyReloader.retrying` (`KeyCipher.withRootKeyReload` in services). It must only read, since it runs again after
   the load. Inside a caller's transaction, pass that transaction's stores (a joined `KeyCipher` does), so the load
   reads on it: a load that waits for another pool connection deadlocks once every connection is held by a
   transaction waiting on that load.
@@ -119,7 +119,20 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   `saveIfUnchanged` is one conditional `UPDATE`, so a request that wrote the row first wins and nothing stays locked.
   `root-key-value-writers.test.ts` maps every file that encrypts with the root key to its tables and fails when a
   table has no re-encryptor; empty `AWAITING_REENCRYPTOR` rather than add to it. Run each re-encryptor through
-  `describeRootKeyReencryptorContract` on Postgres.
+  `describeRootKeyReencryptorContract` on Postgres. A root key value copied into a new row is resealed with
+  `LiveRootKeys.reseal`, never copied as it is (`InternalKeyMaterial.archive`): the new row's id can land where the walk
+  has already passed, and the copy would keep the old root key alive.
+- **Re-encryption runs only after an admin starts it** (`RootKeyReencryptionService.start`), which is refused unless a root
+  key is `retiring` and this pod writes with the active key. Its run is one Redis record with no expiry
+  (`RootKeyReencryptionStore`); after a Redis loss nothing runs until an admin starts again. Starting queues one
+  `kms-root-key-reencryption` job, keyed by the run's versions (`rootKeyReencryptionJobId`) so it is never queued
+  twice. The job calls `tick` until the run is complete (`runUntilComplete`); each tick works for up to 45
+  seconds under the run lock and saves the position after every batch. A failed or blocked tick fails the attempt,
+  and nothing queues the run again once the attempts run out: no cron drives it, and `start` on an unfinished run
+  queues it again from the saved position, so never make `start` refuse a run that is still going. Never let a pod
+  whose write key is not the run's `toVersion` touch a row: it would reseal values back to the retiring key. A table
+  is complete only after a pass that found nothing on an older key; a value no root key opens is logged and left, and
+  does not hold the run back.
 
 ## Formats
 

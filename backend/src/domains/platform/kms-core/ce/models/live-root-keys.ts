@@ -79,6 +79,17 @@ export class LiveRootKeys {
     return RootKeyCiphertext.open(cipherText, (version) => this.loadedKeys.get(version) ?? null);
   }
 
+  // Read from the trailer, without decrypting. A root key 1 value whose tag spells the write key's trailer by chance
+  // (about one in 2^56) reads as already on it.
+  isOnWriteKey(cipherText: Buffer): boolean {
+    return RootKeyCiphertext.readings(cipherText)[0].keyVersion === this.writeVersion;
+  }
+
+  // The same value sealed with the write key, for a copy that must not keep an older root key alive.
+  reseal(cipherText: Buffer): Buffer<ArrayBuffer> {
+    return this.encrypt(this.decrypt(cipherText));
+  }
+
   cookieSigningKey(): string {
     return this.writeKey.cookieSigningKey();
   }

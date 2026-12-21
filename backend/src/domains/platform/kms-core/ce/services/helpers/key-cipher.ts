@@ -49,7 +49,7 @@ export class KeyCipher {
 
   // For model calls that open material wrapped with the root key: one written by a pod that has promoted a newer
   // root key loads it and runs again. On joined stores the load reads on the caller's transaction.
-  openingRootKeys<T>(op: () => T | Promise<T>): Promise<T> {
+  withRootKeyReload<T>(op: () => T | Promise<T>): Promise<T> {
     return this.rootKeyReloader.retrying(op, this.loadArchivedNow ? this.stores : undefined);
   }
 
@@ -57,7 +57,7 @@ export class KeyCipher {
   async encryptor(key: KmsKey, options?: TReadOptions): Promise<TAsyncEncryptor> {
     const ref = key.externalRef();
     if (!ref) {
-      const encrypt = await this.openingRootKeys(() => key.encryptor(this.rootKeys));
+      const encrypt = await this.withRootKeyReload(() => key.encryptor(this.rootKeys));
       return ({ plainText }) => Promise.resolve(encrypt({ plainText }));
     }
     const provider = requireExternalKms(this.externalKms);
@@ -97,7 +97,7 @@ export class KeyCipher {
 
   // The material opens on the first call, not when the decryptor is made, so the retry wraps each call.
   private retryingDecryptor(decrypt: TAsyncDecryptor): TAsyncDecryptor {
-    return (input) => this.openingRootKeys(() => decrypt(input));
+    return (input) => this.withRootKeyReload(() => decrypt(input));
   }
 
   private async listArchived(key: KmsKey, options?: TReadOptions) {

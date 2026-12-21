@@ -12,6 +12,7 @@ import { LegacyEncryptionKey } from "../models/legacy-encryption-key";
 import { OrganizationKey } from "../models/organization-key";
 import { ProjectKey } from "../models/project-key";
 import { RootKeyConfig } from "../models/root-key-config";
+import { RootKeyReencryption } from "../models/root-key-reencryption";
 
 // Frozen advisory locks, held until the transaction ends. Lock order: root key, org, project; key before data key.
 export type TKmsCoreLocks = {
@@ -153,6 +154,21 @@ export type TRootKeyReencryptor = {
   findAfter(cursor: string | null, limit: number): Promise<TRootKeyValueRow[]>;
   saveIfUnchanged(id: string, current: TRootKeyValues, next: TRootKeyValues): Promise<boolean>;
   count(): Promise<number>;
+};
+
+// Where the re-encryption job keeps its run: one record, read from the primary and kept without expiry, so a pod that
+// dies mid-run leaves the position for the next one. Lost only with Redis itself, after which an admin starts again.
+export type TRootKeyReencryptionStore = {
+  find(): Promise<RootKeyReencryption | null>;
+  save(reencryption: RootKeyReencryption): Promise<void>;
+  // Runs work while no other pod holds the run, and returns held: false without running it when one does.
+  whileHoldingRunLock<T>(work: () => Promise<T>): Promise<TRunLockResult<T>>;
+};
+export type TRunLockResult<T> = { held: true; result: T } | { held: false };
+
+// Hands a run to the queue's workers. Enqueueing a run that is already queued does nothing.
+export type TRootKeyReencryptionQueue = {
+  enqueue(run: { fromVersion: number; toVersion: number }): Promise<void>;
 };
 
 // What run hands a service as `stores`: every store bound to one transaction, plus the frozen locks.

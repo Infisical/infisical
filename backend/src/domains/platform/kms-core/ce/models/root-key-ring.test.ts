@@ -394,6 +394,21 @@ describe("RootKeyRing root key versions", () => {
     expect(writeVersion).toBe(1);
   });
 
+  test("should name the retiring root key, and none outside a rotation", () => {
+    // Setup
+    const rotating = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring }),
+      version(2, InternalRootKeyStatus.Active)
+    ]);
+    const steady = RootKeyRing.of([active(), version(2, InternalRootKeyStatus.Staged)]);
+
+    // Action
+    const versions = [rotating.retiringRootKeyVersion, steady.retiringRootKeyVersion];
+
+    // Assert
+    expect(versions).toEqual([1, null]);
+  });
+
   test("should refuse a table with no active root key or with two", () => {
     // Setup
     const none = RootKeyRing.of([active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring })]);

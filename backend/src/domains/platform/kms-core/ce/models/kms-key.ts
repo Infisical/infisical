@@ -305,7 +305,7 @@ export class KmsKey {
     this.assertRotatable();
     if (!this.internal)
       throw new RuleViolationError({ message: `Internal KMS not found for KMS with ID '${this.id}'` });
-    const archived = this.internal.archive();
+    const archived = this.internal.archive(rootKeys);
     this.internal = this.internal.succeededBy(
       KeyMaterial.generateSymmetric(this.internal.algorithm as SymmetricKeyAlgorithm),
       rootKeys

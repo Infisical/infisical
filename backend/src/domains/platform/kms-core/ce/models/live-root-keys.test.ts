@@ -99,6 +99,79 @@ describe("LiveRootKeys", () => {
   });
 });
 
+describe("LiveRootKeys.isOnWriteKey", () => {
+  test("should tell a value on the write key from one an older root key wrote", () => {
+    // Setup
+    const first = RootKey.generate();
+    const second = RootKey.generate();
+    const rootKeys = LiveRootKeys.of(
+      [
+        { version: 1, rootKey: first },
+        { version: 2, rootKey: second }
+      ],
+      2
+    );
+    const older = LiveRootKeys.single(first).encrypt(Buffer.from("old"));
+    const newer = rootKeys.encrypt(Buffer.from("new"));
+
+    // Action
+    const result = [rootKeys.isOnWriteKey(older), rootKeys.isOnWriteKey(newer)];
+
+    // Assert
+    expect(result).toEqual([false, true]);
+  });
+
+  test("should read a value with no trailer as on root key 1 for an instance that never rotated", () => {
+    // Setup
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
+
+    // Action
+    const result = rootKeys.isOnWriteKey(rootKeys.encrypt(Buffer.from("x")));
+
+    // Assert
+    expect(result).toBe(true);
+  });
+});
+
+describe("LiveRootKeys.reseal", () => {
+  test("should move a value an older root key wrote to the write key", () => {
+    // Setup
+    const first = RootKey.generate();
+    const second = RootKey.generate();
+    const before = LiveRootKeys.single(first).encrypt(Buffer.from("archived material"));
+    const rootKeys = LiveRootKeys.of(
+      [
+        { version: 1, rootKey: first },
+        { version: 2, rootKey: second }
+      ],
+      2
+    );
+
+    // Action
+    const after = rootKeys.reseal(before);
+
+    // Assert
+    expect(RootKeyCiphertext.readings(after)[0].keyVersion).toBe(2);
+    expect(
+      LiveRootKeys.of([{ version: 2, rootKey: second }], 2)
+        .decrypt(after)
+        .toString()
+    ).toBe("archived material");
+  });
+
+  test("should name the version it has not loaded when it cannot open the value", () => {
+    // Setup
+    const written = LiveRootKeys.of([{ version: 2, rootKey: RootKey.generate() }], 2).encrypt(Buffer.from("x"));
+    const rootKeys = LiveRootKeys.single(RootKey.generate());
+
+    // Action
+    const result = () => rootKeys.reseal(written);
+
+    // Assert
+    expect(result).toThrow(RootKeyCiphertextUndecryptableError);
+  });
+});
+
 describe("LiveRootKeys.admit", () => {
   test("should decrypt with an admitted key and keep encrypting with the key it booted with", () => {
     // Setup

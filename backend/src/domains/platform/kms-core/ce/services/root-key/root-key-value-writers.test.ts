@@ -13,6 +13,7 @@ const SRC = path.resolve(__dirname, "../../../../../..");
 // root key while that table still holds values only it opens.
 const ROOT_KEY_WRITERS: Record<string, string[]> = {
   "domains/platform/kms-core/ce/models/key-material.ts": [TableName.InternalKms, TableName.InternalKmsKeyVersion],
+  "domains/platform/kms-core/ce/models/internal-key-material.ts": [TableName.InternalKmsKeyVersion],
   "domains/platform/kms-core/ce/models/legacy-encryption-key.ts": [TableName.KmsLegacyEncryptionKey],
   "domains/platform/instance-config-core/ce/services/instance-config/service.ts": [TableName.SuperAdmin],
   "domains/platform/user-accounts/ce/services/mfa-factors/service.ts": [
@@ -26,8 +27,12 @@ const ROOT_KEY_WRITERS: Record<string, string[]> = {
   "db/migrations/20260701120200_add-mfa-recovery-codes.ts": [TableName.UserMfaRecoveryCode]
 };
 
-// Hands encryption with the root key to the callers listed above; it stores nothing itself.
-const PASS_THROUGH = ["domains/platform/kms-core/ce/services/root-key/service.ts"];
+// Encrypt with the root key but store nothing themselves: the service hands values to the callers listed above, and
+// the job writes only through the registered re-encryptors.
+const PASS_THROUGH = [
+  "domains/platform/kms-core/ce/services/root-key/service.ts",
+  "domains/platform/kms-core/ce/services/root-key-reencryption/service.ts"
+];
 
 // Tables whose owners register no re-encryptor yet, so a rotation can't finish until they do. A new table never goes
 // here: register its re-encryptor instead.
@@ -41,7 +46,7 @@ const AWAITING_REENCRYPTOR: string[] = [
 ];
 
 // A call through an alias or a wrapper isn't seen.
-const ROOT_KEY_ENCRYPT = /\.encryptWithRootKey\(|\brootKeys\.encrypt\(/;
+const ROOT_KEY_ENCRYPT = /\.encryptWithRootKey\(|\brootKeys\.(encrypt|reseal)\(/;
 
 const isSource = (file: string) =>
   file.endsWith(".ts") &&

@@ -133,6 +133,14 @@ export class RootKeyRing {
     return versions.length ? Math.min(...versions) : null;
   }
 
+  // The root key the write key replaced, until it is retired. At most one: a rotation is refused while one is retiring.
+  get retiringRootKeyVersion(): number | null {
+    const versions = this.configs
+      .filter((config) => config.internalRootKeyStatus === InternalRootKeyStatus.Retiring)
+      .map((config) => config.internalRootKeyVersion);
+    return versions.length ? Math.min(...versions) : null;
+  }
+
   // Counts retired keys too, whose rows stay as history, so a version number is never reused.
   nextRootKeyVersion(): number {
     return Math.max(0, ...this.configs.map((config) => config.internalRootKeyVersion)) + 1;

@@ -26,6 +26,10 @@ export class RootKeyReencryptors {
     return [...this.byTable.values()];
   }
 
+  find(table: string): TRootKeyReencryptor | null {
+    return this.byTable.get(table) ?? null;
+  }
+
   tables(): string[] {
     return [...this.byTable.keys()];
   }

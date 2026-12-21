@@ -714,4 +714,15 @@ describe("KmsKeyService after another instance promotes a root key", () => {
     const decrypt = await instanceB.decryptWithKmsKey({ kmsId: key.id });
     expect((await decrypt({ cipherTextBlob })).toString()).toBe("written on B");
   });
+  test("should load the newer root key to archive the material it rotates", async () => {
+    // Setup
+    const { instanceB, key, cipherTextBlob } = await keyFromAnotherInstance();
+
+    // Action
+    await instanceB.rotateKmsKey(key.id);
+
+    // Assert
+    const decrypt = await instanceB.decryptWithKmsKey({ kmsId: key.id });
+    expect((await decrypt({ cipherTextBlob })).toString()).toBe("written on A");
+  });
 });

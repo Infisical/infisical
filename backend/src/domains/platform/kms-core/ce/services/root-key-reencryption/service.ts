@@ -1,0 +1,268 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { ExternalSystemError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { logger } from "@app/lib/logger";
+
+import { LiveRootKeys } from "../../models/live-root-keys";
+import { RootKeyCiphertextUndecryptableError } from "../../models/root-key-ciphertext-undecryptable-error";
+import {
+  RootKeyReencryption,
+  TRootKeyReencryptionBatch,
+  TRootKeyReencryptionTable
+} from "../../models/root-key-reencryption";
+import { RootKeyRing } from "../../models/root-key-ring";
+import {
+  TKmsCoreStores,
+  TRootKeyReencryptionQueue,
+  TRootKeyReencryptionStore,
+  TRootKeyReencryptor,
+  TRootKeyValueRow,
+  TRootKeyValues
+} from "../dependencies";
+import { RootKeyReencryptors } from "../root-key/root-key-reencryptors";
+
+export const ROOT_KEY_REENCRYPTION_BATCH_SIZE = 50;
+// Well inside the run lock's TTL, so the lock is released and taken again long before it could expire mid-run.
+export const ROOT_KEY_REENCRYPTION_TICK_BUDGET_MS = 45_000;
+
+export enum RootKeyReencryptionTick {
+  // No run is in progress: none was started, or it is complete.
+  Idle = "idle",
+  // The tick used its budget and the run has more to do.
+  MoreWork = "more-work",
+  // This pod cannot work on the run now: it writes with another root key, or another pod holds the run.
+  Blocked = "blocked",
+  // A batch failed; the run records the error, and a retry continues from the last saved batch.
+  Failed = "failed"
+}
+
+type TRowCounts = Pick<TRootKeyReencryptionBatch, "rowsOnOldKey" | "rowsReencrypted" | "valuesUnreadable">;
+
+// Moves every value stored under the retiring root key to the write key. The position is saved
+// after every batch, so a retry, another pod or a later start continues from it and redoes at most one batch.
+export class RootKeyReencryptionService {
+  constructor(
+    private readonly reencryptors: RootKeyReencryptors,
+    private readonly rootKeys: LiveRootKeys,
+    private readonly stores: Pick<TKmsCoreStores, "rootKeyConfigStore">,
+    private readonly store: TRootKeyReencryptionStore,
+    private readonly queue: TRootKeyReencryptionQueue,
+    private readonly now: () => Date = () => new Date()
+  ) {}
+
+  async start(): Promise<RootKeyReencryption> {
+    const { fromVersion, toVersion } = await this.versionsToReencrypt();
+
+    const existing = await this.store.find();
+    if (existing?.isFor(fromVersion, toVersion)) return this.resume(existing);
+
+    const locked = await this.store.whileHoldingRunLock(() => this.findOrCreateRun(fromVersion, toVersion));
+    if (!locked.held) {
+      throw new StateConflictError({
+        message: "Another instance is starting root key re-encryption. Check its progress in a minute."
+      });
+    }
+    const { reencryption, created } = locked.result;
+    if (!created) return this.resume(reencryption);
+
+    logger.info(`KMS: root key re-encryption started [fromVersion=${fromVersion}] [toVersion=${toVersion}]`);
+    if (reencryption.isRunning) await this.enqueue(reencryption);
+    return reencryption;
+  }
+
+  find(): Promise<RootKeyReencryption | null> {
+    return this.store.find();
+  }
+
+  async runUntilComplete(): Promise<void> {
+    let outcome = await this.tick();
+    while (outcome === RootKeyReencryptionTick.MoreWork) {
+      // eslint-disable-next-line no-await-in-loop
+      outcome = await this.tick();
+    }
+    if (outcome !== RootKeyReencryptionTick.Idle) {
+      throw new Error(`Root key re-encryption stopped before the run was complete [outcome=${outcome}]`);
+    }
+  }
+
+  // One slice of the run, so the run lock is held for the budget at most and never for the whole run.
+  async tick(): Promise<RootKeyReencryptionTick> {
+    const locked = await this.store.whileHoldingRunLock(() => this.workUntilDeadline());
+    return locked.held ? locked.result : RootKeyReencryptionTick.Blocked;
+  }
+
+  // The retiring version is the one to move away from; the write version is the one every pod must already use.
+  private async versionsToReencrypt(): Promise<{ fromVersion: number; toVersion: number }> {
+    const ring = RootKeyRing.of(await this.stores.rootKeyConfigStore.findAll({ readFrom: ReadFrom.Primary }));
+    const fromVersion = ring.retiringRootKeyVersion;
+    if (fromVersion === null) {
+      throw new RuleViolationError({
+        message: "No root key is retiring, so there is nothing to re-encrypt. Rotate the root key first."
+      });
+    }
+    const toVersion = ring.writeVersion();
+    if (this.rootKeys.writeVersion !== toVersion) {
+      throw new RuleViolationError({
+        message: `This instance still encrypts with root key version ${this.rootKeys.writeVersion}. Finish restarting every instance so they all encrypt with root key version ${toVersion}, then start re-encryption.`
+      });
+    }
+    return { fromVersion, toVersion };
+  }
+
+  // Runs under the lock, and reads the run again: another admin may have started it since the check outside the lock.
+  private async findOrCreateRun(
+    fromVersion: number,
+    toVersion: number
+  ): Promise<{ reencryption: RootKeyReencryption; created: boolean }> {
+    const existing = await this.store.find();
+    if (existing?.isFor(fromVersion, toVersion)) return { reencryption: existing, created: false };
+
+    const tables = await Promise.all(
+      this.reencryptors.list().map(async (reencryptor) => ({
+        table: reencryptor.table,
+        rowsAtStart: await reencryptor.count()
+      }))
+    );
+    const reencryption = RootKeyReencryption.start({ fromVersion, toVersion, tables, now: this.now() });
+    await this.store.save(reencryption);
+    return { reencryption, created: true };
+  }
+
+  // A run whose job was lost (its attempts ran out, or queueing it failed) continues from its saved position. The
+  // job id makes this a no-op while the job is still queued or running.
+  private async resume(reencryption: RootKeyReencryption): Promise<RootKeyReencryption> {
+    if (reencryption.isComplete) {
+      throw new StateConflictError({
+        message: `Every value is already re-encrypted with root key version ${reencryption.toVersion}.`
+      });
+    }
+    await this.enqueue(reencryption);
+    return reencryption;
+  }
+
+  private async enqueue(reencryption: RootKeyReencryption): Promise<void> {
+    try {
+      await this.queue.enqueue({ fromVersion: reencryption.fromVersion, toVersion: reencryption.toVersion });
+    } catch (error) {
+      throw new ExternalSystemError({
+        message: "Failed to queue root key re-encryption. Start re-encryption again to continue.",
+        cause: error
+      });
+    }
+  }
+
+  // Runs under the lock, and reads the run again: the pod that held the lock before saved a newer position.
+  private async workUntilDeadline(): Promise<RootKeyReencryptionTick> {
+    const reencryption = await this.store.find();
+    if (!reencryption?.isRunning) return RootKeyReencryptionTick.Idle;
+    if (reencryption.toVersion !== this.rootKeys.writeVersion) {
+      logger.warn(
+        `KMS: skipped root key re-encryption on an instance that encrypts with root key version ${this.rootKeys.writeVersion}, not ${reencryption.toVersion}; restart it`
+      );
+      return RootKeyReencryptionTick.Blocked;
+    }
+
+    const deadline = this.now().getTime() + ROOT_KEY_REENCRYPTION_TICK_BUDGET_MS;
+    // No current table means every table is complete, and so is the run.
+    let table = reencryption.currentTable();
+    while (table && this.now().getTime() < deadline) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await this.reencryptNextBatch(reencryption, table);
+        // eslint-disable-next-line no-await-in-loop
+        await this.store.save(reencryption);
+      } catch (error) {
+        // eslint-disable-next-line no-await-in-loop
+        await this.recordFailure(reencryption, table.table, error);
+        return RootKeyReencryptionTick.Failed;
+      }
+      table = reencryption.currentTable();
+    }
+
+    if (table) return RootKeyReencryptionTick.MoreWork;
+    logger.info(
+      `KMS: root key re-encryption complete [fromVersion=${reencryption.fromVersion}] [toVersion=${reencryption.toVersion}]`
+    );
+    return RootKeyReencryptionTick.Idle;
+  }
+
+  // Re-encrypts the rows after the table's position and records the batch. A short batch is the end of a pass.
+  private async reencryptNextBatch(
+    reencryption: RootKeyReencryption,
+    table: Readonly<TRootKeyReencryptionTable>
+  ): Promise<void> {
+    const reencryptor = this.reencryptors.find(table.table);
+    if (!reencryptor) {
+      throw new Error(`No root key re-encryptor is registered for ${table.table} on this instance`);
+    }
+    const rows = await reencryptor.findAfter(table.lastRowProcessed, ROOT_KEY_REENCRYPTION_BATCH_SIZE);
+    const counts = await this.reencryptRows(reencryptor, rows);
+    reencryption.recordBatch(table.table, {
+      lastRowProcessed: rows.at(-1)?.cursor ?? table.lastRowProcessed,
+      rowsChecked: rows.length,
+      ...counts
+    });
+
+    if (rows.length < ROOT_KEY_REENCRYPTION_BATCH_SIZE) {
+      // Read before finishPass, which resets them when the table is walked again.
+      const { passNumber, rowsOnOldKey } = table;
+      reencryption.finishPass(table.table, this.now());
+      logger.info(
+        `KMS: root key re-encryption finished pass ${passNumber} of ${table.table} [rowsOnOldKey=${rowsOnOldKey}] [${rowsOnOldKey === 0 ? "complete" : "walking again"}]`
+      );
+    }
+  }
+
+  private async reencryptRows(reencryptor: TRootKeyReencryptor, rows: TRootKeyValueRow[]): Promise<TRowCounts> {
+    const counts: TRowCounts = { rowsOnOldKey: 0, rowsReencrypted: 0, valuesUnreadable: 0 };
+    for (const row of rows) {
+      const { current, next, valuesUnreadable } = this.resealOldValues(reencryptor.table, row);
+      counts.valuesUnreadable += valuesUnreadable;
+      if (Object.keys(next).length > 0) {
+        counts.rowsOnOldKey += 1;
+        // A save that finds the row changed leaves the request's value, which the next pass checks.
+        // eslint-disable-next-line no-await-in-loop
+        if (await reencryptor.saveIfUnchanged(row.id, current, next)) counts.rowsReencrypted += 1;
+      }
+    }
+    return counts;
+  }
+
+  // The row's values still on an older root key: as stored (current) and resealed with the write key (next). A value
+  // no root key opens is left as it is and counted, so one damaged value never stops the run.
+  private resealOldValues(
+    table: string,
+    row: TRootKeyValueRow
+  ): { current: TRootKeyValues; next: TRootKeyValues; valuesUnreadable: number } {
+    const current: TRootKeyValues = {};
+    const next: TRootKeyValues = {};
+    let valuesUnreadable = 0;
+    const oldValues = Object.entries(row.values).filter(([, value]) => !this.rootKeys.isOnWriteKey(value));
+    for (const [column, value] of oldValues) {
+      try {
+        next[column] = this.rootKeys.reseal(value);
+        current[column] = value;
+      } catch (error) {
+        if (!(error instanceof RootKeyCiphertextUndecryptableError)) throw error;
+        valuesUnreadable += 1;
+        logger.warn(
+          `KMS: root key re-encryption left a value no root key opens [table=${table}] [id=${row.id}] [column=${column}]`
+        );
+      }
+    }
+    return { current, next, valuesUnreadable };
+  }
+
+  private async recordFailure(reencryption: RootKeyReencryption, tableName: string, error: unknown): Promise<void> {
+    logger.error(
+      error,
+      `KMS: root key re-encryption failed [table=${tableName}]; a retry continues from the last saved batch`
+    );
+    // Shown to admins, so never a raw database message.
+    reencryption.recordError(
+      `Re-encrypting ${tableName} failed. It is retried from the last saved batch; if it stays stopped, start re-encryption again. The server logs have the details.`
+    );
+    await this.store.save(reencryption).catch((saveError: unknown) => {
+      logger.error(saveError, "KMS: failed to record the root key re-encryption error");
+    });
+  }
+}

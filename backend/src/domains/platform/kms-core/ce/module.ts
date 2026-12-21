@@ -2,6 +2,7 @@ import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
+import type { TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { CronJobName, type TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -10,12 +11,19 @@ import type { TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
 import { buildKmsCoreStoreAccess } from "./data-access/kms-core-stores";
 import { ProjectDataKeyCache } from "./data-access/project-data-key-cache";
+import { RootKeyReencryptionStore } from "./data-access/root-key-reencryption-store";
 import { kmsCoreRootKeyValueTables } from "./data-access/root-key-value-table";
 import { LiveRootKeys } from "./models/live-root-keys";
 import { KmsDataKeyService, TKmsDataKeyService } from "./services/data-key/service";
 import { TKmsCoreHooks, TKmsCoreStores, TRootKeyReencryptor } from "./services/dependencies";
 import { KeyCipher } from "./services/helpers/key-cipher";
+import {
+  ROOT_KEY_REENCRYPTION_MAX_STALLED_COUNT,
+  RootKeyReencryptionQueue,
+  RootKeyReencryptionQueues
+} from "./services/helpers/root-key-reencryption-queue";
 import { KmsKeyService, TKmsKeyService } from "./services/kms-key/service";
+import { RootKeyReencryptionService } from "./services/root-key-reencryption/service";
 import { RootKeyLoader } from "./services/root-key/root-key-loader";
 import { RootKeyReencryptors } from "./services/root-key/root-key-reencryptors";
 import { RootKeyReloader } from "./services/root-key/root-key-reloader";
@@ -68,6 +76,8 @@ type TKmsCoreDeps = (
   hooks: TKmsCoreHooks;
   // Redis for the project data-key cache. Omitted where there's no Redis (migrations, most tests).
   keyStore?: TDomainKeyStore;
+  // Runs root key re-encryption, which also needs keyStore. Omitted where nothing runs queue jobs.
+  queueService?: Pick<TDomainQueue, "queue" | "start">;
   isFipsEnabled?: () => boolean;
   // For migrations: load only the root key. Historical migrations predate promotion, labels and the legacy snapshot.
   skipRotationState?: boolean;
@@ -82,7 +92,12 @@ export class KmsCoreModule {
     readonly kmsRootKeyService: TKmsRootKeyService,
     readonly kmsKeyService: TKmsKeyService,
     readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly rootKeyReencryptors: RootKeyReencryptors
+    private readonly rootKeyReencryptors: RootKeyReencryptors,
+    // Only with Redis, which holds the job's position, and a queue to run it on.
+    private readonly rootKeyReencryption: {
+      service: RootKeyReencryptionService;
+      queueService: Pick<TDomainQueue, "start">;
+    } | null
   ) {}
 
   // Loads (or bootstraps) the root key before any service exists, so none can run without it. Build after
@@ -121,7 +136,26 @@ export class KmsCoreModule {
     const keyCipher = new KeyCipher(stores, rootKeys, rootKeyReloader, externalKms);
     const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKeys, keyCipher, cache);
     const kmsKeyService = new KmsKeyService(transactionRunner, stores, rootKeys, keyCipher);
-    return new KmsCoreModule(kmsRootKeyService, kmsKeyService, kmsDataKeyService, rootKeyReencryptors);
+    const rootKeyReencryption =
+      deps.keyStore && deps.queueService
+        ? {
+            service: new RootKeyReencryptionService(
+              rootKeyReencryptors,
+              rootKeys,
+              stores,
+              new RootKeyReencryptionStore(deps.keyStore),
+              new RootKeyReencryptionQueue(deps.queueService)
+            ),
+            queueService: deps.queueService
+          }
+        : null;
+    return new KmsCoreModule(
+      kmsRootKeyService,
+      kmsKeyService,
+      kmsDataKeyService,
+      rootKeyReencryptors,
+      rootKeyReencryption
+    );
   }
 
   // Every domain that stores values encrypted with the root key registers before start(), which seals the list.
@@ -137,5 +171,15 @@ export class KmsCoreModule {
       runHashTtlS: 60 * 60,
       handler: () => this.kmsRootKeyService.removeInactiveKeys()
     });
+    const reencryption = this.rootKeyReencryption;
+    if (reencryption) {
+      reencryption.queueService.start(
+        RootKeyReencryptionQueues.queue,
+        async () => {
+          await reencryption.service.runUntilComplete();
+        },
+        { maxStalledCount: ROOT_KEY_REENCRYPTION_MAX_STALLED_COUNT }
+      );
+    }
   }
 }

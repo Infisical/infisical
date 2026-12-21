@@ -157,13 +157,32 @@ describe("KmsKey.rotate", () => {
 
     // Assert
     expect(version).toBe(2);
-    expect(archived.toJSON()).toMatchObject({
-      version: 1,
-      encryptedKey: before?.encryptedKey,
-      internalKmsId: before?.id
-    });
+    expect(archived.toJSON()).toMatchObject({ version: 1, internalKmsId: before?.id });
+    expect(rootKeys.decrypt(archived.toJSON().encryptedKey)).toEqual(rootKeys.decrypt(before?.encryptedKey as Buffer));
     expect(key.toJSON().internal).toMatchObject({ id: before?.id, version: 2 });
     expect(key.toJSON().internal?.encryptedKey).not.toEqual(before?.encryptedKey);
+  });
+
+  test("should archive material an older root key wrapped under the write key, so it can retire", () => {
+    // Setup
+    const first = RootKey.generate();
+    const second = RootKey.generate();
+    const key = internalKey({ rootKeys: LiveRootKeys.single(first) });
+    const before = key.toJSON().internal?.encryptedKey as Buffer;
+    const afterRotation = LiveRootKeys.of(
+      [
+        { version: 1, rootKey: first },
+        { version: 2, rootKey: second }
+      ],
+      2
+    );
+
+    // Action
+    const { archived } = key.rotate(afterRotation);
+
+    // Assert
+    const onlySecond = LiveRootKeys.of([{ version: 2, rootKey: second }], 2);
+    expect(onlySecond.decrypt(archived.toJSON().encryptedKey)).toEqual(LiveRootKeys.single(first).decrypt(before));
   });
 
   test("should refuse a key that cannot rotate and leave its material alone", () => {
