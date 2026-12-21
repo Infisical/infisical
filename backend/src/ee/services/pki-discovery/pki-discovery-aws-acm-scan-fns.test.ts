@@ -1164,6 +1164,15 @@ describe("selectAcmInstallationsToRemove", () => {
   });
 });
 
+describe("AwsAcmTargetConfigSchema regions", () => {
+  test("refuses a list longer than the number of regions", () => {
+    const all = Object.values(AWSRegion);
+    const result = AwsAcmTargetConfigSchema.safeParse({ connectionIds: [CONNECTION_ID], regions: [...all, all[0]] });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(`Select at most ${all.length} regions`);
+  });
+});
+
 describe("executeHostScan connection IDs", () => {
   test("a job saved with an upper-case connection ID scans that connection", async () => {
     const regions = [AWSRegion.US_EAST_1];

@@ -145,6 +145,7 @@ export const AwsAcmTargetConfigSchema = z
     regions: z
       .array(z.nativeEnum(AWSRegion))
       .min(1, "Select at least one region")
+      .max(Object.values(AWSRegion).length, `Select at most ${Object.values(AWSRegion).length} regions`)
       .refine((regions) => new Set(regions).size === regions.length, "Each region can be listed once")
       .describe("AWS regions to scan with every connection.")
   })
