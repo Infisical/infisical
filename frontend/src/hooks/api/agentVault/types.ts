@@ -198,10 +198,29 @@ export type TAgentVaultServiceConfig =
       responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       host: string;
       port: number;
       database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      host: string;
+      // The HTTP port.
+      port: number;
+      // null leaves clickhouse-client without a port to connect to.
+      nativePort: number | null;
+      database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      host: string;
+      port: number;
       tls: TAgentVaultNativeTls;
     }
   | {
@@ -209,6 +228,13 @@ export type TAgentVaultServiceConfig =
       host: string;
       port: number;
     };
+
+type TAgentVaultBasicOnlyNativeServiceType =
+  | AgentVaultServiceType.Postgres
+  | AgentVaultServiceType.Mysql
+  | AgentVaultServiceType.Cockroachdb
+  | AgentVaultServiceType.Clickhouse
+  | AgentVaultServiceType.Redis;
 
 type TAgentVaultServiceConfigOf<T extends AgentVaultServiceType> = Extract<
   TAgentVaultServiceConfig,
@@ -240,7 +266,7 @@ export type TAgentVaultService = (
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -414,9 +440,13 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
   servicesRequiringSetup: { id: string; name: string }[];
 };
 
+// A service in an access bundle, with the same bundles and counts the services list gives it.
+export type TAgentVaultBundleService = TAgentVaultService &
+  Pick<TAgentVaultProjectService, "accessBundles" | "accessCounts" | "directGrantCounts">;
+
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
   projectId: string;
-  services: TAgentVaultService[];
+  services: TAgentVaultBundleService[];
 };
 
 export type TAgentVaultSessionAccessBundle = {
@@ -452,7 +482,7 @@ export type TAgentVaultSessionInlineService = (
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Bearer>;
       customHeaders: TAgentVaultInlineCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -751,12 +781,36 @@ export type TCreateAgentVaultServiceDTO = {
       responseMasking?: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       name: string;
       description?: string;
       host: string;
       port?: number;
       database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      name: string;
+      description?: string;
+      host: string;
+      // The HTTP port. Required: it depends on TLS, so the API has no default.
+      port: number;
+      nativePort?: number;
+      database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      name: string;
+      description?: string;
+      host: string;
+      port?: number;
       tls?: TAgentVaultNativeTlsInput;
       credential: TAgentVaultBasicCredentialInput;
     }
@@ -784,6 +838,8 @@ export type TUpdateAgentVaultServiceDTO = {
   allowedTools?: string[] | null;
   host?: string;
   port?: number;
+  // ClickHouse only. null removes it.
+  nativePort?: number | null;
   database?: string;
   tls?: TAgentVaultNativeTlsInput;
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;

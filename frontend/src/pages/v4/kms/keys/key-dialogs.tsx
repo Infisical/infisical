@@ -25,7 +25,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import FileSaver from "file-saver";
 
-import type { TCmek } from "@app/hooks/api/cmeks/types";
+import { KmsKeyUsage, type TCmek } from "@app/hooks/api/cmeks/types";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -106,7 +106,9 @@ export const DeleteKeyDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${cmek.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            Data encrypted with this key can no longer be decrypted. This can&apos;t be undone.
+            {cmek.keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+              ? "Infisical can no longer decapsulate ciphertexts or unwrap data keys with this key. This can't be undone."
+              : "Data encrypted with this key can no longer be decrypted. This can't be undone."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

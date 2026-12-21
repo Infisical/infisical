@@ -109,6 +109,9 @@ const buildContext = (relayPort: number, overrides: Partial<TSessionContext> = {
       { data: Buffer.from([1, 2, 3]), isBinary: true }
     ],
     releaseEarlyBuffer: vi.fn(),
+    getAiAccess: vi.fn(),
+    reserveAiGeneration: vi.fn(),
+    generateStructuredOutput: vi.fn(),
     ...overrides
   } satisfies TSessionContext;
   return { ctx, socket, sessionEnds, onCleanup };

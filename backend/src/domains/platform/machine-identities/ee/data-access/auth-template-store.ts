@@ -3,6 +3,7 @@ import { TIdentityAuthTemplates } from "@app/db/schemas/identity-auth-templates"
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { AuthTemplate } from "../models/auth-template";
@@ -113,6 +114,19 @@ export class AuthTemplateStore implements TAuthTemplateStore {
       return { templates: rows.map(restore), totalCount: toCount(count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "ListIdentityAuthTemplatesByOrg" });
+    }
+  }
+
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const db = this.connection.reader(options);
+      const row = (await db(TableName.IdentityAuthTemplate)
+        .whereIn("orgId", orgTreeIds(db, rootOrgId))
+        .count("* as count")
+        .first()) as { count?: string | number } | undefined;
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountIdentityAuthTemplatesInOrgTree" });
     }
   }
 

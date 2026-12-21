@@ -3,7 +3,6 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { AnimatedCollapse } from "@infisical/cipher/ui/animated-collapse";
 import { Button } from "@infisical/cipher/ui/button";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Separator } from "@infisical/cipher/ui/separator";
 import { toast } from "@infisical/cipher/ui/sonner";
 import { Text } from "@infisical/cipher/ui/text";
 import { startAuthentication } from "@simplewebauthn/browser";
@@ -117,11 +116,13 @@ export const Mfa = ({
       setEnrollableMethods(methods.enrollableMethods);
       if (methods.usableMethods.length) {
         setActiveMethod(methods.challengeMethod);
-        return;
+        return methods;
       }
       if (methods.enrollableMethods.length) setShowEnrollment(true);
+      return methods;
     } catch {
       // Keep the method select-organization returned; the user can still verify it or use a recovery code.
+      return undefined;
     }
   };
 
@@ -223,6 +224,40 @@ export const Mfa = ({
     if (newTriesLeft > 0) return false;
     await lockOut(lockoutText);
     return true;
+  };
+
+  // Confirming a new authenticator doesn't spend its code, so the same code answers the challenge
+  // the re-run org selection raises and the user isn't asked for a second one. A code whose time
+  // window has passed is refused like a mistyped one, and the server counts it toward the lockout,
+  // so the refusal goes through the same handling as a typed code.
+  const verifyWithEnrollmentCode = async (code: string) => {
+    setIsLoading(true);
+
+    let sessionToken: string;
+    try {
+      ({ token: sessionToken } = await verifyMfaToken({
+        email,
+        mfaCode: code,
+        mfaMethod: MfaMethod.TOTP
+      }));
+    } catch (error) {
+      if (isMfaTokenExpiredError(error)) {
+        await handleMfaTokenExpired();
+        return;
+      }
+      toast.info("Enter the current code from your authenticator app to finish signing in.");
+      const isLocked = await countFailedAttempt(
+        "User is temporary locked due to multiple failed login attempts. Try again later. You can also reset your password now to proceed."
+      );
+      if (!isLocked) setIsLoading(false);
+      return;
+    }
+
+    try {
+      await finalizeAfterMfaVerification(sessionToken, MfaMethod.TOTP, false);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const verifyMfa = async () => {
@@ -361,10 +396,13 @@ export const Mfa = ({
     return (
       <MfaEnrollment
         methods={enrollableMethods.length ? enrollableMethods : [activeMethod]}
-        onComplete={async () => {
+        onComplete={async (result) => {
           setShowEnrollment(false);
           await successCallback();
-          await loadMethods();
+          const methods = await loadMethods();
+          if (result.method === MfaMethod.TOTP && methods?.challengeMethod === MfaMethod.TOTP) {
+            await verifyWithEnrollmentCode(result.totpCode);
+          }
         }}
         onUseRecoveryCode={hasRecoveryCodes ? switchToRecoveryCode : undefined}
       />
@@ -397,82 +435,79 @@ export const Mfa = ({
   const hasMoreOptions =
     otherMethods.length > 0 && !showRecoveryCodeInput && !isRecoveringFromSetup;
 
-  const moreOptions = hasMoreOptions && (
-    <Stack gap={8}>
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full"
-        aria-controls="mfa-more-options"
-        aria-expanded={showMoreOptions}
-        iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
-        onClick={() => setShowMoreOptions(!showMoreOptions)}
-      >
-        More options
-      </Button>
-      <AnimatedCollapse id="mfa-more-options" open={showMoreOptions}>
-        <Stack gap={8}>
-          <Separator />
-          {otherMethods.map((otherMethod) => (
-            <Button
-              key={otherMethod}
-              type="button"
-              variant="outline"
-              size="lg"
-              className="w-full"
-              icon={MFA_METHOD_ICONS[otherMethod]}
-              onClick={() => switchMethod(otherMethod)}
-            >
-              {MFA_METHOD_LABELS[otherMethod]}
-            </Button>
-          ))}
-        </Stack>
-      </AnimatedCollapse>
-    </Stack>
-  );
-
   const showRecoveryToggle = showRecoveryCodeInput || isRecoveringFromSetup || hasRecoveryCodes;
-  const hasRecoveryActions = activeMethod === MfaMethod.EMAIL || showRecoveryToggle;
+  const showResend = !showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL;
+  const hasRecoveryActions = showResend || showRecoveryToggle || hasMoreOptions;
   const recoveryActions = hasRecoveryActions && (
     <Stack gap={8}>
       <Inline justify="between">
-        {!showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL ? (
-          <Button
-            type="button"
-            variant="link"
-            disabledReason={
-              (isLoadingResend && "Wait for the code to send") ||
-              (remainingResendSeconds > 0 && "Wait before requesting another code") ||
-              undefined
-            }
-            onClick={handleResendMfaCode}
-          >
-            {resendLabel}
-          </Button>
-        ) : (
-          <span />
-        )}
-        {showRecoveryToggle && (
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => {
-              setMfaCode("");
-              if (isRecoveringFromSetup) {
-                SecurityClient.setMfaToken("");
-                setShowRecoveryCodeInput(false);
-                setIsRecoveringFromSetup(false);
-                setShowEnrollment(true);
-                return;
+        <Inline gap={16}>
+          {showResend && (
+            <Button
+              type="button"
+              variant="link"
+              disabledReason={
+                (isLoadingResend && "Wait for the code to send") ||
+                (remainingResendSeconds > 0 && "Wait before requesting another code") ||
+                undefined
               }
-              setShowRecoveryCodeInput(!showRecoveryCodeInput);
-            }}
+              onClick={handleResendMfaCode}
+            >
+              {resendLabel}
+            </Button>
+          )}
+          {showRecoveryToggle && (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => {
+                setMfaCode("");
+                if (isRecoveringFromSetup) {
+                  SecurityClient.setMfaToken("");
+                  setShowRecoveryCodeInput(false);
+                  setIsRecoveringFromSetup(false);
+                  setShowEnrollment(true);
+                  return;
+                }
+                setShowRecoveryCodeInput(!showRecoveryCodeInput);
+              }}
+            >
+              {recoveryToggleLabel}
+            </Button>
+          )}
+        </Inline>
+        {hasMoreOptions && (
+          <Button
+            type="button"
+            variant="link"
+            aria-controls="mfa-more-options"
+            aria-expanded={showMoreOptions}
+            iconRight={showMoreOptions ? ChevronUpIcon : ChevronDownIcon}
+            onClick={() => setShowMoreOptions(!showMoreOptions)}
           >
-            {recoveryToggleLabel}
+            More options
           </Button>
         )}
       </Inline>
+      {hasMoreOptions && (
+        <AnimatedCollapse id="mfa-more-options" open={showMoreOptions}>
+          <Stack gap={8}>
+            {otherMethods.map((otherMethod) => (
+              <Button
+                key={otherMethod}
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                icon={MFA_METHOD_ICONS[otherMethod]}
+                onClick={() => switchMethod(otherMethod)}
+              >
+                {MFA_METHOD_LABELS[otherMethod]}
+              </Button>
+            ))}
+          </Stack>
+        </AnimatedCollapse>
+      )}
       {showRecoveryCodeInput && (
         <Text muted>
           {isInfisicalCloud()
@@ -521,13 +556,13 @@ export const Mfa = ({
             Authenticate with passkey
           </Button>
           {recoveryActions}
-          {moreOptions}
         </Stack>
       ) : (
         <CodeForm
           key={showRecoveryCodeInput ? "recovery" : activeMethod}
           label={showRecoveryCodeInput ? "Recovery code" : "Verification code"}
           length={expectedCodeLength}
+          alphanumeric={showRecoveryCodeInput}
           value={mfaCode}
           onChange={setMfaCode}
           onSubmit={verifyMfa}
@@ -540,7 +575,6 @@ export const Mfa = ({
           }
         >
           {recoveryActions}
-          {moreOptions}
         </CodeForm>
       )}
     </AuthPage>

@@ -52,13 +52,13 @@ With **Gateway Kubernetes Auth**, the account stores no token. The Gateway authe
 
 To learn how to launch a session, see [Connect to an account](/documentation/platform/pam/accounts/connect). The CLI command for the account is:
 
-```bash
+```bash inline
 infisical pam access <folder>/<account>
 ```
 
 The CLI adds a context named `infisical-k8s-pam/<folder>/<account>` to your kubeconfig and makes it the current context, so `kubectl` works without any other setup:
 
-```bash
+```bash inline
 kubectl get pods
 ```
 

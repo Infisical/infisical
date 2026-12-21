@@ -4,6 +4,8 @@ sidebarTitle: "Azure"
 description: "Learn how to authenticate Azure pipelines with Infisical using OpenID Connect (OIDC)."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **OIDC Auth** is a platform-agnostic JWT-based authentication method that can be used to authenticate from any platform or environment using an identity provider with OpenID Connect.
 
 ## Diagram
@@ -114,7 +116,7 @@ In the following steps, we explore how to create and use identities to access th
 
     Once set up, the OIDC token can be fetched automatically within the pipeline job context. Here's an example:
 
-    ```yaml
+    ```yaml inline
     trigger:
     - main
 

@@ -575,7 +575,7 @@ export class GatewayTunnelClient implements TGatewayTunnelClient {
         throw new GatewayTransportError({ message: errorMessage, gatewayId });
       }
 
-      throw new BadRequestError({ message: errorMessage });
+      throw new BadRequestError({ message: errorMessage, error: err });
     } finally {
       // Ensure cleanup happens regardless of success or failure
       await cleanup();

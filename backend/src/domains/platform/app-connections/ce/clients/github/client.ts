@@ -15,7 +15,6 @@ import {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request as httpRequest } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto";
@@ -24,17 +23,24 @@ import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
-import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TGitHubConnection, TGitHubConnectionConfig } from "../../models/providers/github/github-connection-types";
+import {
+  TConvertedGitHubAppManifest,
+  TGitHubAppCredentialsSource,
+  TGitHubAppManifest,
+  TGitHubAppManifestConversion,
+  TGitHubAppRegistration,
+  TGitHubAppRegistrationInput,
+  TResolvedGitHubAppCredentials
+} from "../../services/dependencies";
 import { isGithubErrorResponse, sanitizeGitHubAxiosError } from "./errors";
 
 export type TGitHubAppCredentialResolverDeps = {
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
-  kmsDataKeyService: TKmsDataKeyService;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -52,100 +58,45 @@ export type TGitHubClientDeps = TGitHubAppCredentialResolverDeps & {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-type TResolvedGitHubAppCredentials = {
-  appId: string;
-  slug: string;
-  clientId: string;
-  clientSecret: string;
-  privateKey: string;
-  host: string | null;
-  instanceType: "cloud" | "server" | null;
-};
-
-export const resolveGitHubAppCredentials = async (
-  {
-    gitHubAppId,
-    orgId,
-    projectId
-  }: {
-    gitHubAppId?: string | null;
-    orgId: string;
-    projectId?: string | null;
-  },
-  { gitHubAppDAL, kmsDataKeyService, instanceConfigService }: TGitHubAppCredentialResolverDeps
-): Promise<TResolvedGitHubAppCredentials> => {
-  if (gitHubAppId) {
-    const app = await gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
-    if (!app || (projectId !== undefined && app.projectId && app.projectId !== projectId)) {
-      throw new RuleViolationError({
-        message: `GitHub App with id ${gitHubAppId} not found in this ${projectId ? "project" : "organization"}.`
-      });
-    }
-
-    // Project-scoped apps are encrypted with the project's data key, org-scoped apps with the
-    // org's, mirroring how app connection credentials are encrypted per scope.
-    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-      app.projectId
-        ? { type: KmsDataKey.SecretManager, projectId: app.projectId }
-        : { type: KmsDataKey.Organization, orgId }
-    );
-
-    return {
-      appId: app.appId,
-      slug: app.slug,
-      clientId: app.clientId,
-      clientSecret: decryptor({ cipherTextBlob: app.encryptedClientSecret }).toString(),
-      privateKey: decryptor({ cipherTextBlob: app.encryptedPrivateKey }).toString(),
-      host: app.host ?? null,
-      instanceType: (app.instanceType as "cloud" | "server" | undefined) ?? "cloud"
-    };
-  }
-
-  const {
-    INF_APP_CONNECTION_GITHUB_APP_ID,
-    INF_APP_CONNECTION_GITHUB_APP_SLUG,
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-    INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY,
-    INF_APP_CONNECTION_GITHUB_APP_HOST
-  } = await instanceConfigService.getOverridableEnv();
-
-  if (
-    !INF_APP_CONNECTION_GITHUB_APP_ID ||
-    !INF_APP_CONNECTION_GITHUB_APP_SLUG ||
-    !INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID ||
-    !INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET ||
-    !INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY
-  ) {
-    const missingEnvVars = Object.entries({
-      INF_APP_CONNECTION_GITHUB_APP_ID,
-      INF_APP_CONNECTION_GITHUB_APP_SLUG,
-      INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-      INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-      INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY
-    })
-      .filter(([, value]) => !value)
-      .map(([key]) => key);
-
-    throw new ExternalSystemError({
-      message: `GitHub App environment variables have not been configured. Missing: ${missingEnvVars.join(", ")}`
-    });
-  }
-
-  // Bind the shared app to its server-configured host (defaults to github.com).
-  // This prevents callers from redirecting the OAuth exchange to an arbitrary host
-  // and receiving the shared client secret.
-  const sharedAppHost = INF_APP_CONNECTION_GITHUB_APP_HOST ?? null;
-
-  return {
-    appId: INF_APP_CONNECTION_GITHUB_APP_ID,
-    slug: INF_APP_CONNECTION_GITHUB_APP_SLUG,
-    clientId: INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-    clientSecret: INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-    privateKey: INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY,
-    host: sharedAppHost,
-    instanceType: null
+/** The manifest the user posts to GitHub, plus the GitHub page to post it to. */
+export const buildGitHubAppRegistration = ({
+  name,
+  instanceType,
+  githubOrg,
+  githubHost,
+  siteUrl
+}: TGitHubAppRegistrationInput): TGitHubAppRegistration => {
+  const manifest: TGitHubAppManifest = {
+    name,
+    url: siteUrl,
+    redirect_url: `${siteUrl}/api/v1/github-apps/manifest/callback`,
+    callback_urls: [`${siteUrl}/organization/app-connections/github/oauth/callback`],
+    description: "Infisical GitHub App Connection",
+    public: false,
+    request_oauth_on_install: true,
+    default_permissions: {
+      metadata: "read",
+      secrets: "write",
+      environments: "write",
+      actions: "read",
+      organization_secrets: "write",
+      dependabot_secrets: "write",
+      organization_dependabot_secrets: "write",
+      // GitHub Enterprise Server has no Codespaces, so these permissions do not exist there
+      ...(instanceType !== "server" && {
+        codespaces_secrets: "write",
+        organization_codespaces_secrets: "write"
+      })
+    },
+    default_events: []
   };
+
+  const resolvedHost = githubHost ? `https://${githubHost}` : "https://github.com";
+  const actionUrl = githubOrg
+    ? `${resolvedHost}/organizations/${encodeURIComponent(githubOrg)}/settings/apps/new`
+    : `${resolvedHost}/settings/apps/new`;
+
+  return { manifest, actionUrl };
 };
 
 export const gitHubConnectionOption = ({
@@ -365,6 +316,16 @@ type GitHubEnvironment = {
   name: string;
 };
 
+type TGitHubManifestResponse = {
+  id: number;
+  slug: string;
+  client_id: string;
+  client_secret: string;
+  pem: string;
+  html_url: string;
+  owner?: { login?: string } | null;
+};
+
 export type GithubTokenRespData = {
   access_token?: string;
   scope: string;
@@ -488,14 +449,11 @@ export class GitHubClient {
       privateKey,
       host: appHost,
       instanceType: appInstanceType
-    } = await resolveGitHubAppCredentials(
-      {
-        gitHubAppId: appConnection.credentials.gitHubAppId,
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId ?? null
-      },
-      this.deps
-    );
+    } = await this.deps.gitHubAppCredentials.resolveCredentials({
+      gitHubAppId: appConnection.credentials.gitHubAppId,
+      orgId: appConnection.orgId,
+      projectId: appConnection.projectId ?? null
+    });
 
     // Always target the server-configured host the app is bound to, never the host stored on the
     // connection: the signed app JWT (and any installation token minted from it) must never leave
@@ -676,6 +634,127 @@ export class GitHubClient {
     }
   }
 
+  static async convertGitHubAppManifest(
+    { code, host, instanceType, gatewayId, gatewayPoolId, orgId, projectId }: TGitHubAppManifestConversion,
+    {
+      gatewayConnectionService,
+      gatewayRoutingService
+    }: Pick<TGitHubClientDeps, "gatewayConnectionService" | "gatewayRoutingService">
+  ): Promise<TConvertedGitHubAppManifest> {
+    try {
+      const apiBaseUrl = await resolveGitHubInstanceApiUrl({
+        credentials: { host: host || undefined, instanceType }
+      });
+
+      const requestConfig: AxiosRequestConfig & { url: string } = {
+        url: `https://${apiBaseUrl}/app-manifests/${encodeURIComponent(code)}/conversions`,
+        method: "POST",
+        data: {},
+        headers: {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      };
+
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId, gatewayPoolId });
+
+      const { data } = effectiveGatewayId
+        ? await requestWithGitHubGateway<TGitHubManifestResponse>(
+            { gatewayId: effectiveGatewayId },
+            gatewayConnectionService,
+            requestConfig,
+            await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+          )
+        : await safeRequest.request<TGitHubManifestResponse>(requestConfig);
+
+      return {
+        id: data.id,
+        slug: data.slug,
+        clientId: data.client_id,
+        clientSecret: data.client_secret,
+        privateKey: data.pem,
+        htmlUrl: data.html_url,
+        ownerLogin: data.owner?.login ?? null
+      };
+    } catch (err) {
+      logger.error(
+        {
+          ...sanitizeGitHubAxiosError(err),
+          instanceType,
+          host: host || "github.com",
+          gatewayId,
+          gatewayPoolId,
+          orgId,
+          projectId
+        },
+        `Failed to exchange GitHub App manifest code [orgId=${orgId}] [projectId=${projectId ?? "null"}] [instanceType=${instanceType}] [host=${host || "github.com"}] [gatewayId=${
+          gatewayId ?? "null"
+        }] [gatewayPoolId=${gatewayPoolId ?? "null"}]`
+      );
+      throw new RuleViolationError({
+        message:
+          "Failed to exchange GitHub App manifest code. The code may be expired or invalid. Please try registering the GitHub App again."
+      });
+    }
+  }
+
+  // Runs after the app's row is deleted, so leftover installs would be dead anyway. Best effort: we log failures and
+  // the user can still uninstall on GitHub.
+  static async uninstallGitHubAppInstallations(
+    { appId, privateKey, host, instanceType }: TResolvedGitHubAppCredentials,
+    gitHubAppId: string
+  ): Promise<void> {
+    try {
+      // The host comes from the stored app record, never the caller.
+      assertPlatformGitHubHostAllowed(host ?? undefined);
+
+      const apiBaseUrl = await resolveGitHubInstanceApiUrl({
+        credentials: { host: host ?? undefined, instanceType: instanceType ?? "cloud" }
+      });
+
+      const headers = gitHubAppJwtHeaders(signGitHubAppJwt(appId, privateKey));
+
+      const installationIds: number[] = [];
+      let page = 1;
+      for (;;) {
+        // Sequential on purpose: we don't know the page count up front.
+        // eslint-disable-next-line no-await-in-loop
+        const { data } = await safeRequest.get<{ id: number }[]>(`https://${apiBaseUrl}/app/installations`, {
+          params: { per_page: 100, page },
+          headers
+        });
+        installationIds.push(...data.map((installation) => installation.id));
+        if (data.length < 100) break;
+        page += 1;
+      }
+
+      const results = await Promise.allSettled(
+        installationIds.map((installationId) =>
+          safeRequest.delete(`https://${apiBaseUrl}/app/installations/${installationId}`, { headers })
+        )
+      );
+
+      results.forEach((result, idx) => {
+        if (result.status === "rejected") {
+          // 404 = already gone, which is what we want.
+          const reason = result.reason as AxiosError;
+          if (reason?.response?.status !== 404) {
+            logger.warn(
+              { ...sanitizeGitHubAxiosError(reason), installationId: installationIds[idx], gitHubAppId },
+              `Failed to uninstall GitHub App installation [installationId=${installationIds[idx]}] [gitHubAppId=${gitHubAppId}]`
+            );
+          }
+        }
+      });
+    } catch (err) {
+      // Sanitized: the failed request's headers hold the signed app JWT.
+      logger.warn(
+        { ...sanitizeGitHubAxiosError(err), gitHubAppId },
+        `Failed to uninstall GitHub App installations [gitHubAppId=${gitHubAppId}]`
+      );
+    }
+  }
+
   static async validateCredentials(
     config: TGitHubConnectionConfig,
     gatewayConnectionService: TGitHubGatewayConnectionService,
@@ -685,10 +764,11 @@ export class GitHubClient {
 
     let resolvedAppCredentials: TResolvedGitHubAppCredentials | undefined;
     if (method === GitHubConnectionMethod.App) {
-      resolvedAppCredentials = await resolveGitHubAppCredentials(
-        { gitHubAppId: credentials.gitHubAppId, orgId: config.orgId, projectId: config.projectId ?? null },
-        deps
-      );
+      resolvedAppCredentials = await deps.gitHubAppCredentials.resolveCredentials({
+        gitHubAppId: credentials.gitHubAppId,
+        orgId: config.orgId,
+        projectId: config.projectId ?? null
+      });
 
       // Bind the connection's host to the server-configured host for the resolved app, for both the
       // shared instance app (INF_APP_CONNECTION_GITHUB_APP_HOST, null = github.com) and org-managed apps.

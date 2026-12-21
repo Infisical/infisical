@@ -17,6 +17,7 @@ export type TIdentity = {
   createdAt: string;
   updatedAt: string;
   hasDeleteProtection: boolean;
+  isDisabled: boolean;
   authMethods: IdentityAuthMethod[];
   activeLockoutAuthMethods: IdentityAuthMethod[];
   metadata?: Array<TMetadata & { id: string }>;

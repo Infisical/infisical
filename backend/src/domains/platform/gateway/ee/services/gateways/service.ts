@@ -5,6 +5,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayActions,
   OrgPermissionSubjects,
@@ -53,9 +54,6 @@ import {
 import { issueGatewayServerCertificate } from "../helpers/gateway-certificate";
 import { constructPemChain } from "../helpers/pem-chain";
 import { TOrgGatewayCas, TOrgGatewayCaService } from "../org-gateway-ca/service";
-
-// Temporary limit until gateway limiting is implemented at the relay level.
-export const MAX_GATEWAYS_PER_ORG = 50;
 
 const TOKEN_REVOKED_MESSAGE = "Gateway token has been revoked";
 
@@ -184,7 +182,8 @@ export class GatewayService implements TGatewayService {
     private readonly loadCache: TGatewayLoadCache,
     private readonly gatewayProbeClient: TGatewayProbeClient,
     private readonly hostValidationClient: THostValidationClient,
-    private readonly isCloud: boolean
+    private readonly isCloud: boolean,
+    private readonly licenseService: TLicenseService
   ) {}
 
   async createGateway({
@@ -202,13 +201,16 @@ export class GatewayService implements TGatewayService {
     // The preflight (DNS, the cluster itself) and the secret encryption (possibly an external KMS) reach the network,
     // so they run before the transaction rather than inside it.
     const binding = await this.prepareBinding(actor, authMethod);
+    const limits = await this.licenseService.getResourceLimits(orgId);
 
     const gateway = await this.transactionRunner.run(async ({ stores, tx }) => {
       await stores.gatewayLocks.createGateway(orgId);
-      const existingGatewayCount = await stores.gatewayStore.countByOrg(orgId);
-      if (existingGatewayCount >= MAX_GATEWAYS_PER_ORG) {
-        throw new RuleViolationError({
-          message: `Organization has reached the maximum limit of ${MAX_GATEWAYS_PER_ORG} gateways`
+      if (limits.max(ResourceLimit.GatewaysPerOrg) !== null) {
+        limits.assertWithin({
+          limit: ResourceLimit.GatewaysPerOrg,
+          used: await stores.gatewayStore.countInOrgTree(actor.org.rootOrgId),
+          describe: (max) =>
+            `Your organization and its sub-organizations already have the maximum of ${max} gateways. Delete gateways you no longer use before creating another.`
         });
       }
 

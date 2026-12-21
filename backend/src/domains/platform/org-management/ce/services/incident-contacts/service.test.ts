@@ -1,6 +1,7 @@
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   actorContext,
   actorOrg,
@@ -8,15 +9,23 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
+import { IncidentContact } from "../../models/incident-contact";
 import { InMemoryIncidentContactStore } from "../../testing/in-memory-incident-contact-store";
 import { IncidentContactsService } from "./service";
 
 const arrange = async (role: string = OrgMembershipRole.Admin) => {
   const accessControl = buildAccessControl();
   const { organizationStore, orgPermissionService } = buildOrganizations(accessControl);
-  const incidentContactsService = new IncidentContactsService(orgPermissionService, new InMemoryIncidentContactStore());
+  const incidentContactStore = new InMemoryIncidentContactStore();
+  const licenseService = new FakeLicenseService();
+  const incidentContactsService = new IncidentContactsService(
+    orgPermissionService,
+    incidentContactStore,
+    licenseService
+  );
   const root = actorOrg();
   const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
+  incidentContactStore.rootOrgIds.set(subOrg.id, root.id);
   organizationStore.add(root);
   organizationStore.add(subOrg);
   const principal = userPrincipal();
@@ -34,6 +43,8 @@ const arrange = async (role: string = OrgMembershipRole.Admin) => {
   });
   return {
     service: incidentContactsService,
+    incidentContactStore,
+    licenseService,
     root,
     subOrg,
     inRoot: () => actorContext({ principal, org: root }),
@@ -127,5 +138,51 @@ describe("IncidentContactsService", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
     expect(await other.service.list({ actor: other.inRoot(), orgId: other.root.id })).toHaveLength(1);
+  });
+});
+
+describe("IncidentContactsService.create incident contact cap", () => {
+  test("should refuse a contact past the cap, counting the root org and its sub-orgs together", async () => {
+    // Setup
+    const { service, root, subOrg, inRoot, incidentContactStore, licenseService } = await arrange();
+    licenseService.setPlan(root.id, { platformIncidentContactsPerOrgLimit: 2 });
+    await service.create({ actor: inRoot(), orgId: root.id, email: "a@acme.com" });
+    await incidentContactStore.insert(IncidentContact.create({ orgId: subOrg.id, email: "b@acme.com" }));
+
+    // Action
+    const result = service.create({ actor: inRoot(), orgId: root.id, email: "c@acme.com" });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "Your organization and its sub-organizations already have the maximum of 2 incident contacts. Delete contacts you no longer need before adding another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a contact up to the cap", async () => {
+    // Setup
+    const { service, root, inRoot, licenseService } = await arrange();
+    licenseService.setPlan(root.id, { platformIncidentContactsPerOrgLimit: 2 });
+    await service.create({ actor: inRoot(), orgId: root.id, email: "a@acme.com" });
+
+    // Action
+    const created = await service.create({ actor: inRoot(), orgId: root.id, email: "b@acme.com" });
+
+    // Assert
+    expect(created.email).toBe("b@acme.com");
+  });
+
+  test("should not count contacts when the plan has no cap", async () => {
+    // Setup
+    const { service, root, inRoot, incidentContactStore } = await arrange();
+    const count = vi.spyOn(incidentContactStore, "countInOrgTree");
+
+    // Action
+    await service.create({ actor: inRoot(), orgId: root.id, email: "a@acme.com" });
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ With a local proxy, everything happens on the computer you're already working on
 
 Because the proxy and the agent share a machine, an **OS sandbox** is what keeps them apart. The agent can't read your keyring or your credential files, and its only route to the network is the proxy.
 
-```text
+```text inline
   +- your computer ------------------------+
   |  +- sandbox ----+    +--------------+  |      +----------------+
   |  |  your agent  |--->|    proxy     |  |----->| api.github.com |
@@ -40,22 +40,22 @@ The sandbox comes from the operating system, so what you install depends on whic
 
     <Tabs>
       <Tab title="Debian / Ubuntu">
-        ```bash
+        ```bash inline
         sudo apt install bubblewrap
         ```
       </Tab>
       <Tab title="Fedora / RHEL">
-        ```bash
+        ```bash inline
         sudo dnf install bubblewrap
         ```
       </Tab>
       <Tab title="Arch">
-        ```bash
+        ```bash inline
         sudo pacman -S bubblewrap
         ```
       </Tab>
       <Tab title="Alpine">
-        ```bash
+        ```bash inline
         apk add bubblewrap
         ```
       </Tab>
@@ -67,7 +67,7 @@ The sandbox comes from the operating system, so what you install depends on whic
 
 ## 1. Log in
 
-```bash
+```bash inline
 infisical login
 ```
 
@@ -77,7 +77,7 @@ infisical login
 
 Everything after `--` is your agent's own command. Run it from the directory you want the agent to work in:
 
-```bash
+```bash inline
 infisical secrets-manager agent-proxy run --projectId=<project-id> --env=dev --path=/coding-agent -- claude
 ```
 
@@ -106,7 +106,7 @@ Each check below makes the same `GET /user` call to `api.github.com`, and the cl
   <Tab title="gh CLI">
     Not driving an interactive agent? Run the check in place of the agent command:
 
-    ```bash
+    ```bash inline
     infisical secrets-manager agent-proxy run --projectId=<project-id> --env=dev --path=/coding-agent -- gh api user
     ```
 
@@ -115,7 +115,7 @@ Each check below makes the same `GET /user` call to `api.github.com`, and the cl
   <Tab title="curl">
     No `gh`? Any HTTP client works the same way. `curl` sends the placeholder in the header and the proxy swaps it:
 
-    ```bash
+    ```bash inline
     infisical secrets-manager agent-proxy run --projectId=<project-id> --env=dev --path=/coding-agent -- \
       sh -c 'curl -sS https://api.github.com/user -H "Authorization: Bearer $GITHUB_TOKEN"'
     ```

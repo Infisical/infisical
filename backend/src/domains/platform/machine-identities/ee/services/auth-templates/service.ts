@@ -10,7 +10,7 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { Plan, PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermission,
   OrgPermissionGatewayActions,
@@ -158,7 +158,7 @@ export class AuthTemplateService implements TAuthTemplateService {
     private readonly folderGrantPermissions: TFolderGrantPermissions,
     private readonly actorGrantsService: Pick<TActorGrantsService, "getActorGrants">,
     private readonly instanceConfigService: Pick<TInstanceConfigService, "getSettings">,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
+    private readonly licenseService: Pick<TLicenseService, "getPlan" | "getResourceLimits">,
     private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">,
     private readonly gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">,
     private readonly gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">
@@ -179,6 +179,16 @@ export class AuthTemplateService implements TAuthTemplateService {
     const plan = await this.checkPlan(orgId);
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     assertTemplateAction(permission, OrgPermissionMachineIdentityAuthTemplateActions.CreateTemplates);
+
+    const limits = await this.licenseService.getResourceLimits(orgId);
+    if (limits.max(ResourceLimit.IdentityAuthTemplatesPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.IdentityAuthTemplatesPerOrg,
+        used: await this.authTemplateStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} machine identity auth templates. Delete templates you no longer use before creating another.`
+      });
+    }
 
     let fields = templateFields;
     let gatewayColumns: TAuthTemplateGatewayColumns = { gatewayId: null, gatewayV2Id: null, gatewayPoolId: null };

@@ -32,7 +32,7 @@ Infisical is validated with PKCS#11 2.30 and later. If your HSM device follows a
 
 Set these [environment variables](/self-hosting/configuration/envars) to connect Infisical to the HSM:
 
-```dotenv
+```dotenv inline
 HSM_LIB_PATH=/usr/local/lib/cloudhsm/cloudhsm.so
 HSM_SLOT=1
 HSM_KEY_LABEL=infisical-key
@@ -131,20 +131,20 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a folder for the HSM client files. You can use any path on the host. This guide uses `/etc/luna-docker`:
 
-        ```bash
+        ```bash inline
         mkdir /etc/luna-docker
         ```
       </Step>
       <Step>
         Copy the files of your [Luna Cloud HSM client](https://thalesdocs.com/gphsm/luna/7/docs/network/Content/install/client_install/add_dpod.htm) to the folder:
 
-        ```bash
+        ```bash inline
         cp -r /<path-to-where-your-luna-client-is-located>/* /etc/luna-docker
         ```
 
         Infisical needs the `Chrystoki.conf` file and the `libs`, `plugins`, and `jsp` folders, but copying the whole client is simplest. A client folder often looks like this:
 
-        ```text
+        ```text inline
         partition-ca-certificate.pem
         partition-certificate.pem
         server-certificate.pem
@@ -239,7 +239,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set. You can also pass the variables in a `.env` file:
 
-        ```bash
+        ```bash inline
         docker run -p 80:8080 \
           -v /etc/luna-docker:/usr/safenet/lunaclient \
           -e HSM_LIB_PATH="/usr/safenet/lunaclient/libs/64/libCryptoki2.so" \
@@ -269,14 +269,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a folder for the HSM client files on your machine. This guide uses `/etc/luna-docker`:
 
-        ```bash
+        ```bash inline
         mkdir /etc/luna-docker
         ```
       </Step>
       <Step>
         Copy the files of your [Luna Cloud HSM client](https://thalesdocs.com/gphsm/luna/7/docs/network/Content/install/client_install/add_dpod.htm) to the folder. The `/*` wildcard copies the client's contents, so the paths match the rest of this guide:
 
-        ```bash
+        ```bash inline
         cp -r /<path-to-where-your-luna-client-is-located>/* /etc/luna-docker
         ```
 
@@ -386,7 +386,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a persistent volume claim (PVC) for the HSM client files. You can change the `500Mi` storage size:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: PersistentVolumeClaim
@@ -404,7 +404,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a temporary pod that mounts the PVC, so you can copy the files into it. The pod sleeps for an hour, which leaves enough time:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: Pod
@@ -427,14 +427,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Wait for the pod to be ready:
 
-        ```bash
+        ```bash inline
         kubectl wait --for=condition=Ready pod/hsm-setup-pod --timeout=60s
         ```
       </Step>
       <Step>
         Copy the HSM client files into the PVC:
 
-        ```bash
+        ```bash inline
         kubectl exec hsm-setup-pod -- mkdir -p /data/ # Create the data directory
         kubectl cp /etc/luna-docker/. hsm-setup-pod:/data/ # Copy the HSM client files into the PVC
         kubectl exec hsm-setup-pod -- chmod -R 755 /data/ # Set the correct permissions for the HSM client files
@@ -443,7 +443,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Delete the temporary pod. This can take a few minutes:
 
-        ```bash
+        ```bash inline
         kubectl delete pod hsm-setup-pod
         ```
       </Step>
@@ -455,7 +455,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         - `HSM_SLOT`: The slot you selected when you set up your Luna Cloud HSM client
         - `HSM_KEY_LABEL`: The label of the HSM key
 
-        ```yaml
+        ```yaml inline
         apiVersion: v1
         kind: Secret
         metadata:
@@ -471,14 +471,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Apply the secret:
 
-        ```bash
+        ```bash inline
         kubectl apply -f ./secret-file-name.yaml
         ```
       </Step>
       <Step>
         Mount the PVC in the Infisical pods in your `values.yaml` file:
 
-        ```yaml
+        ```yaml inline
         # ... The rest of the values.yaml file ...
 
         infisical:
@@ -502,14 +502,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Upgrade the Helm release with the new values:
 
-        ```bash
+        ```bash inline
         helm upgrade --install infisical infisical-helm-charts/infisical-standalone --values /path/to/values.yaml
         ```
       </Step>
       <Step>
         Restart the deployment, so the changes take effect:
 
-        ```bash
+        ```bash inline
         kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
       </Step>
@@ -556,7 +556,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a folder for the library and the configuration file, and copy both into it:
 
-        ```bash
+        ```bash inline
         mkdir -p /etc/fortanix-hsm
         cp /path/to/fortanix_pkcs11_4.37.2554.so /etc/fortanix-hsm/
         cp /path/to/pkcs11.conf /etc/fortanix-hsm/
@@ -565,7 +565,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Run the Infisical container with the folder mounted and the [HSM environment variables](#environment-variables) set:
 
-        ```bash
+        ```bash inline
         docker run -p 80:8080 \
           -v /etc/fortanix-hsm:/etc/fortanix-hsm \
           -e HSM_LIB_PATH="/etc/fortanix-hsm/fortanix_pkcs11_4.37.2554.so" \
@@ -607,7 +607,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a folder for the Fortanix files:
 
-        ```bash
+        ```bash inline
         mkdir -p /etc/fortanix-hsm
         ```
 
@@ -625,7 +625,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a persistent volume claim (PVC) for the Fortanix files:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: PersistentVolumeClaim
@@ -643,7 +643,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a temporary pod that mounts the PVC, so you can copy the files into it:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: Pod
@@ -666,14 +666,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Wait for the pod to be ready:
 
-        ```bash
+        ```bash inline
         kubectl wait --for=condition=Ready pod/fortanix-setup-pod --timeout=60s
         ```
       </Step>
       <Step>
         Copy the Fortanix files into the PVC:
 
-        ```bash
+        ```bash inline
         kubectl exec fortanix-setup-pod -- mkdir -p /data/
         kubectl cp /etc/fortanix-hsm/fortanix_pkcs11_4.37.2554.so fortanix-setup-pod:/data/
         kubectl cp /etc/fortanix-hsm/pkcs11.conf fortanix-setup-pod:/data/
@@ -683,14 +683,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Delete the temporary pod:
 
-        ```bash
+        ```bash inline
         kubectl delete pod fortanix-setup-pod
         ```
       </Step>
       <Step>
         Add the [HSM environment variables](#environment-variables) and `FORTANIX_PKCS11_CONFIG_PATH` to the Kubernetes secret your deployment reads:
 
-        ```yaml
+        ```yaml inline
         apiVersion: v1
         kind: Secret
         metadata:
@@ -707,14 +707,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Apply the secret:
 
-        ```bash
+        ```bash inline
         kubectl apply -f ./secret-file-name.yaml
         ```
       </Step>
       <Step>
         Mount the PVC in the Infisical pods in your `values.yaml` file:
 
-        ```yaml
+        ```yaml inline
         # ... The rest of the values.yaml file ...
 
         infisical:
@@ -738,7 +738,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Upgrade the Helm release with the new values, and restart the deployment:
 
-        ```bash
+        ```bash inline
         helm upgrade --install infisical infisical-helm-charts/infisical-standalone --values /path/to/values.yaml
         kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
@@ -769,14 +769,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         <Tabs>
           <Tab title="Single HSM">
-            ```bash
+            ```bash inline
             sudo /opt/cloudhsm/bin/configure-pkcs11 -a <HSM_ENI_IPV4_ADDRESS> --disable-key-availability-check
             ```
 
             With a single HSM, you have to turn on `disable_key_availability_check` with the `--disable-key-availability-check` flag. See [key synchronization](https://docs.aws.amazon.com/cloudhsm/latest/userguide/manage-key-sync.html) in the AWS CloudHSM documentation.
           </Tab>
           <Tab title="Multiple HSMs">
-            ```bash
+            ```bash inline
             sudo /opt/cloudhsm/bin/configure-pkcs11 -a <HSM_ENI_IPV4_ADDRESS_1> <HSM_ENI_IPV4_ADDRESS_2> ... --disable-key-availability-check
             ```
           </Tab>
@@ -828,19 +828,19 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Find the HSM slot number. On the machine where you configured the client, install `pkcs11-tool`:
 
-        ```bash
+        ```bash inline
         sudo apt-get install opensc -y
         ```
 
         Then list the slots:
 
-        ```bash
+        ```bash inline
         pkcs11-tool --module /opt/cloudhsm/lib/libcloudhsm_pkcs11.so --list-slots --login
         ```
 
         When prompted, enter your PIN: the Crypto User's username and password separated by a colon, such as `testUser:testPassword`. The output shows the slot number, `0` in this example:
 
-        ```bash
+        ```bash inline
         ubuntu@ec-2:~$ pkcs11-tool --module /opt/cloudhsm/lib/libcloudhsm_pkcs11.so --list-slots
         Available slots:
         Slot 0 (0x2000000000000001): hsm1
@@ -860,7 +860,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Run the Infisical container with the client folder and the certificate mounted, and the [HSM environment variables](#environment-variables) set. You can also pass the variables in a `.env` file:
 
-        ```bash
+        ```bash inline
         docker run -p 80:8080 \
           -v /etc/cloudhsm:/opt/cloudhsm \
           -v /aws-files/customerCA.crt:/opt/cloudhsm/etc/customerCA.crt \
@@ -899,7 +899,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a persistent volume claim (PVC) for the HSM client files. You can change the `500Mi` storage size:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: PersistentVolumeClaim
@@ -921,7 +921,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Turn on OIDC authentication for the cluster:
 
-              ```bash
+              ```bash inline
               eksctl utils associate-iam-oidc-provider \
               --region <your-region> \
               --cluster <your-cluster-name> \
@@ -931,7 +931,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Check whether the EBS CSI driver is running:
 
-              ```bash
+              ```bash inline
               kubectl get pods -n kube-system | grep ebs-csi
               ```
 
@@ -940,7 +940,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Create an IAM service account for the EBS CSI driver:
 
-              ```bash
+              ```bash inline
               eksctl create iamserviceaccount \
                 --name ebs-csi-controller-sa \
                 --namespace kube-system \
@@ -954,7 +954,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Install the EBS CSI driver. To get your account ID, run `aws sts get-caller-identity --query Account --output text`:
 
-              ```bash
+              ```bash inline
               eksctl create addon \
               --name aws-ebs-csi-driver \
               --cluster <your-cluster-name> \
@@ -966,13 +966,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Check that the EBS CSI driver is running:
 
-              ```bash
+              ```bash inline
               kubectl get pods -n kube-system | grep ebs-csi
               ```
 
               The output looks like this:
 
-              ```bash
+              ```bash inline
               kubectl get pods -n kube-system | grep ebs-csi
               ebs-csi-controller-6b6bbf996-rvf8r   6/6     Running   0          21s
               ebs-csi-controller-6b6bbf996-vk4ng   6/6     Running   0          21s
@@ -983,7 +983,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Find the enabled storage class, `gp2` in this example:
 
-              ```bash
+              ```bash inline
               kubectl get storageclass
 
               NAME   PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
@@ -993,13 +993,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
             <Step>
               Make it the default storage class:
 
-              ```bash
+              ```bash inline
               kubectl patch storageclass gp2 -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
               ```
 
               `kubectl get storageclass` now shows `(default)` next to `gp2`:
 
-              ```bash
+              ```bash inline
               kubectl get storageclass
 
               NAME            PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
@@ -1012,7 +1012,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Create a temporary Debian pod that mounts the PVC, so you can configure the HSM client in it. The pod sleeps for two hours, which leaves enough time:
 
-        ```bash
+        ```bash inline
         kubectl apply -f - <<EOF
         apiVersion: v1
         kind: Pod
@@ -1035,21 +1035,21 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Wait for the pod to be ready:
 
-        ```bash
+        ```bash inline
         kubectl wait --for=condition=Ready pod/cloudhsm-setup-pod --timeout=120s
         ```
       </Step>
       <Step>
         Start a shell in the setup pod:
 
-        ```bash
+        ```bash inline
         kubectl exec -it cloudhsm-setup-pod -- /bin/sh
         ```
       </Step>
       <Step>
         Install the packages for testing and installing the CloudHSM client:
 
-        ```bash
+        ```bash inline
         apt-get update -y
         apt-get install opensc telnet wget -y
         ```
@@ -1057,13 +1057,13 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Check that the pod can reach the HSM:
 
-        ```bash
+        ```bash inline
         telnet <HSM_ENI_IPV4_ADDRESS> 2223
         ```
 
         The output looks like this:
 
-        ```bash
+        ```bash inline
         telnet <HSM_ENI_IPV4_ADDRESS> 2223
         Trying <HSM_ENI_IPV4_ADDRESS>...
         Connected to <HSM_ENI_IPV4_ADDRESS>.
@@ -1074,7 +1074,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Install the Debian-compatible AWS CloudHSM client, because the Infisical images run on Debian:
 
-        ```bash
+        ```bash inline
         wget https://s3.amazonaws.com/cloudhsmv2-software/CloudHsmClient/Jammy/cloudhsm-pkcs11_latest_u22.04_amd64.deb
         apt-get install ./cloudhsm-pkcs11_latest_u22.04_amd64.deb -y
         ```
@@ -1086,14 +1086,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         <Tabs>
           <Tab title="Single HSM">
-            ```bash
+            ```bash inline
             /opt/cloudhsm/bin/configure-pkcs11 -a <HSM_ENI_IPV4_ADDRESS> --disable-key-availability-check
             ```
 
             With a single HSM, you have to turn on `disable_key_availability_check` with the `--disable-key-availability-check` flag. See [key synchronization](https://docs.aws.amazon.com/cloudhsm/latest/userguide/manage-key-sync.html) in the AWS CloudHSM documentation.
           </Tab>
           <Tab title="Multiple HSMs">
-            ```bash
+            ```bash inline
             /opt/cloudhsm/bin/configure-pkcs11 -a <HSM_ENI_IPV4_ADDRESS_1> <HSM_ENI_IPV4_ADDRESS_2> ... --disable-key-availability-check
             ```
           </Tab>
@@ -1102,7 +1102,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Check the client configuration:
 
-        ```bash
+        ```bash inline
         cat /opt/cloudhsm/etc/cloudhsm-pkcs11.cfg
         ```
 
@@ -1139,33 +1139,33 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Then exit the pod:
 
-        ```bash
+        ```bash inline
         exit
         ```
       </Step>
       <Step>
         Copy the issuer CA certificate that signed the cluster CSR when you [initialized the cluster](https://docs.aws.amazon.com/cloudhsm/latest/userguide/initialize-cluster.html), usually `customerCA.crt`, from your machine to the setup pod:
 
-        ```bash
+        ```bash inline
         kubectl cp /path/to/customerCA.crt cloudhsm-setup-pod:/opt/cloudhsm/etc/customerCA.crt
         ```
 
         Check that the file is in the pod:
 
-        ```bash
+        ```bash inline
         kubectl exec -it cloudhsm-setup-pod -- cat /opt/cloudhsm/etc/customerCA.crt
         ```
       </Step>
       <Step>
         Test the HSM client. Start a shell in the setup pod again:
 
-        ```bash
+        ```bash inline
         kubectl exec -it cloudhsm-setup-pod -- /bin/sh
         ```
 
         Generate a random 32-byte string, with the Crypto User's username and password as the PIN:
 
-        ```bash
+        ```bash inline
         pkcs11-tool --module /opt/cloudhsm/lib/libcloudhsm_pkcs11.so \
           --login --pin <crypto-user-username>:<crypto-user-password> \
           --generate-random 32 | base64
@@ -1173,7 +1173,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         The output looks like this:
 
-        ```bash
+        ```bash inline
         Using slot 0 with a present token (0x2000000000000001)
         av1dlhVEsssjpcTNS+ysGUoKWH6+/PCaEDIdal5oQc0=
         ```
@@ -1183,19 +1183,19 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Copy the configured client into the PVC, which the Infisical pods mount:
 
-        ```bash
+        ```bash inline
         cp -r /opt/cloudhsm/. /data/
         ```
 
         Check the copy:
 
-        ```bash
+        ```bash inline
         ls -la /data/
         ```
 
         The output looks like this:
 
-        ```bash
+        ```bash inline
         drwxr-xr-x. 8 root root 4096 Oct 13 18:50 .
         drwxr-xr-x. 1 root root  131 Oct 13 18:29 ..
         drwxr-xr-x. 2 root root 4096 Oct 13 18:50 bin
@@ -1209,7 +1209,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Set the permissions on the files, and exit the pod:
 
-        ```bash
+        ```bash inline
         chmod -R 755 /data/
         exit
         ```
@@ -1217,7 +1217,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Delete the setup pod:
 
-        ```bash
+        ```bash inline
         kubectl delete pod cloudhsm-setup-pod
         ```
       </Step>
@@ -1229,7 +1229,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         - `HSM_SLOT`: The slot number of the HSM
         - `HSM_KEY_LABEL`: The label of the HSM key
 
-        ```yaml
+        ```yaml inline
         apiVersion: v1
         kind: Secret
         metadata:
@@ -1245,14 +1245,14 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         Apply the secret:
 
-        ```bash
+        ```bash inline
         kubectl apply -f ./secret-file-name.yaml
         ```
       </Step>
       <Step>
         Mount the PVC in the Infisical pods in your `values.yaml` file:
 
-        ```yaml
+        ```yaml inline
         # ... The rest of the values.yaml file ...
         infisical:
           image:
@@ -1277,7 +1277,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Upgrade the Helm release with the new values:
 
-        ```bash
+        ```bash inline
         helm repo update
         helm upgrade --install infisical infisical-helm-charts/infisical-standalone --values /path/to/values.yaml
         ```
@@ -1285,7 +1285,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
       <Step>
         Restart the deployment, so the changes take effect:
 
-        ```bash
+        ```bash inline
         kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
       </Step>

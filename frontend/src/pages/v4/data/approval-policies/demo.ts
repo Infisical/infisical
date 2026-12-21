@@ -459,7 +459,7 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
           delegatedApproval: dto.delegatedApproval ?? null
         };
         store.update((state) => ({ ...state, access: [policy, ...state.access] }));
-        return {};
+        return { approval: policy };
       }
     };
   },

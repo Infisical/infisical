@@ -6,7 +6,7 @@ import { v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 
 export const IndexPage = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/cert-manager/" });
   const { projectId, isPending } = useCertManagerProjectId(orgId);
   const access = useV4Adapter("certificates").useProjectPermission({ projectId: projectId ?? "" });
 

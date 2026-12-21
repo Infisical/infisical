@@ -42,7 +42,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
 
     Check that `infisical-ctl` is installed:
 
-    ```bash
+    ```bash inline
     infisical-ctl help
     ```
   </Step>
@@ -50,7 +50,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   <Step>
     Generate an encryption key and an auth secret, and run the command once for each:
 
-    ```bash
+    ```bash inline
     openssl rand -base64 32
     ```
 
@@ -70,7 +70,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   <Step>
     Start Infisical:
 
-    ```bash
+    ```bash inline
     infisical-ctl reconfigure
     ```
 
@@ -80,7 +80,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   <Step>
     Check the service status, and follow its logs:
 
-    ```bash
+    ```bash inline
     infisical-ctl status
     infisical-ctl tail
     ```

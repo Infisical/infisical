@@ -134,12 +134,16 @@ import { orgGroupMembershipQuery } from "@app/hooks/api/orgGroupMembership/queri
 import {
   useCreateOrgIdentity,
   useDeleteOrgIdentity,
+  useSetOrgIdentityDisabled,
   useUpdateOrgIdentity
 } from "@app/hooks/api/orgIdentity/mutations";
 import { useCreateOrgIdentityMembership } from "@app/hooks/api/orgIdentityMembership/mutation";
 import { orgIdentityMembershipQuery } from "@app/hooks/api/orgIdentityMembership/queries";
 import { pamKeys, resolvePamProjectId } from "@app/hooks/api/pam/queries";
-import { useUpdateProjectIdentity } from "@app/hooks/api/projectIdentity";
+import {
+  useSetProjectIdentityDisabled,
+  useUpdateProjectIdentity
+} from "@app/hooks/api/projectIdentity";
 import {
   useCreateProjectIdentity,
   useDeleteProjectIdentity
@@ -220,7 +224,7 @@ import type { V4QueryResult } from "../contract";
 import { useProjectById } from "../projectQuery";
 import type { AccessAdapter } from "./contract";
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 type IdentityAuthMutationHook = () => { mutateAsync: (variables: never) => Promise<unknown> };
 
@@ -280,6 +284,7 @@ export const accessLive: AccessAdapter = {
     useQuery(identityProjectMembershipsQuery(useOrgId(), identityId)),
   useCreateOrgIdentity,
   useUpdateOrgIdentity,
+  useSetOrgIdentityDisabled,
   useDeleteOrgIdentity,
   useAvailableOrgIdentities: (options) =>
     useQuery({ ...orgIdentityMembershipQuery.listAvailable(), enabled: options?.enabled }),
@@ -469,6 +474,7 @@ export const accessLive: AccessAdapter = {
   useCreateProjectManagedIdentity: useCreateProjectIdentity,
   useDeleteProjectManagedIdentity: useDeleteProjectIdentity,
   useUpdateProjectManagedIdentity: useUpdateProjectIdentity,
+  useSetProjectManagedIdentityDisabled: useSetProjectIdentityDisabled,
 
   useProjectGroups: useListWorkspaceGroups,
   useProjectGroup: useGetWorkspaceGroupMembershipDetails,

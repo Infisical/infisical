@@ -54,7 +54,7 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -150,6 +150,7 @@ import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
+import { ColumnResize } from "./secrets/column-resize";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { DeleteDialog } from "./secrets/delete-dialog";
@@ -161,6 +162,7 @@ import {
 } from "./secrets/external-import/external-import";
 import { ExternalImportOverlay } from "./secrets/external-import/external-import-overlay";
 import { addFlows, type ApplyFeedback, type FlowFeedback, type NewResource } from "./secrets/flows";
+import { CreateFolderInDialog } from "./secrets/flows/create-folder-in-dialog";
 import { childPath, environmentLabel } from "./secrets/flows/shared";
 import {
   type ImportSecretsRequest,
@@ -184,7 +186,13 @@ import { PendingApprovalsBadge } from "./secrets/pending-approvals-badge";
 import { usePlanGateHost } from "./secrets/plan-gates";
 import { ProjectUpgradeState } from "./secrets/project-upgrade";
 import { RequestAccessLine } from "./secrets/request-access-line";
-import { FolderRow, ImportRow, type ImportSource, KindRow } from "./secrets/resource-rows";
+import {
+  DUPLICATE_KEY_REASON,
+  FolderRow,
+  ImportRow,
+  type ImportSource,
+  KindRow
+} from "./secrets/resource-rows";
 import { ConfirmDependentsDialog } from "./secrets/row-actions/confirm-dependents-dialog";
 import { DynamicSecretActions } from "./secrets/row-actions/dynamic-secret-actions";
 import { EditFolderDialog } from "./secrets/row-actions/edit-folder-dialog";
@@ -228,6 +236,7 @@ import {
 import styles from "./secrets/overview.module.css";
 
 type Of<K extends ResourceKind> = Extract<Resource, { kind: K }>;
+
 type Editable = Of<"secret" | "folder">;
 type SortField = "name" | "updatedAt" | "createdAt";
 type Sort = { field: SortField; direction: "asc" | "desc"; environment?: string };
@@ -308,6 +317,8 @@ const parseList = (value?: string) =>
     .filter(Boolean);
 const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
+const secretsCopied = (count: number) =>
+  `${count} ${count === 1 ? "secret" : "secrets"} copied to clipboard`;
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
 
@@ -381,6 +392,7 @@ const OverviewPageContent = () => {
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
+  const [deleteMode, setDeleteMode] = useState<"key">();
   const [deleteOutcomes, setDeleteOutcomes] = useState<DeleteOutcome[]>([]);
   const [deleteRunning, setDeleteRunning] = useState(false);
   const [flow, setFlow] = useState<{
@@ -405,9 +417,11 @@ const OverviewPageContent = () => {
   const [rowAction, setRowAction] = useState<RowAction>();
   const [importRequest, setImportRequest] = useState<ImportSecretsRequest>();
   const [copyInvocation, setCopyInvocation] = useState<CopySecretsInvocation>();
+  const [creatingIn, setCreatingIn] = useState<{ folder: Of<"folder">; environment: string }>();
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
+  const [commitSearch, setCommitSearch] = useState("");
   const [syncEnvironment, setSyncEnvironment] = useState<string>();
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
@@ -443,8 +457,11 @@ const OverviewPageContent = () => {
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
       : setRowAction(next);
-  const viewCommits = (environment: { value: string; label: string }) =>
-    planGates.guard("commits", () => setCommitEnvironment(environment));
+  const viewCommits = (environment: { value: string; label: string }, key = "") =>
+    planGates.guard("commits", () => {
+      setCommitSearch(key);
+      setCommitEnvironment(environment);
+    });
   const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
     `v4-overview-environments-${projectId}`,
     ALL_ENVIRONMENTS,
@@ -553,6 +570,7 @@ const OverviewPageContent = () => {
   const wide = Boolean(
     importRequest ||
     copyInvocation ||
+    creatingIn ||
     moving ||
     flowOpen ||
     rowAction ||
@@ -596,10 +614,22 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
+  const importsOffPage =
+    include("secret") &&
+    (!include("import") ||
+      (overview.data?.totalImportCount ?? 0) >
+        new Set(
+          (overview.data?.imports ?? []).map((entry) => `${entry.importPath}:${entry.importEnv.id}`)
+        ).size);
   const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
+    environments: [
+      ...new Set([
+        ...visibleImports.map((entry) => entry.environment ?? ""),
+        ...(importsOffPage ? visibleEnvironments.map((environment) => environment.value) : [])
+      ])
+    ]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -934,6 +964,31 @@ const OverviewPageContent = () => {
   const noEnvironments = projectQuery.isPending ? false : !projectEnvironments.length;
   const legacy = Boolean(projectQuery.data) && projectQuery.data?.version !== ProjectVersion.V3;
   const failed = Boolean(overview.error);
+  const missingFolder =
+    failed && isAxiosError(overview.error) && overview.error.response?.status === 404;
+  const foldersBySlug = new Map(
+    missingFolder
+      ? Object.values(folderTree ?? {}).map((entry) => [
+          entry.slug,
+          new Set(entry.folders.map((folder) => normalizeFolderPath(folder.path)))
+        ])
+      : []
+  );
+  const hasFolder = (slug: string, folderPath: string) =>
+    foldersBySlug.get(slug)?.has(folderPath) ?? false;
+  const visibleSlugs = new Set(visibleEnvironments.map((environment) => environment.value));
+  const missingPath = normalizeFolderPath(path);
+  const closestFolder =
+    missingPath
+      .split("/")
+      .filter(Boolean)
+      .slice(0, -1)
+      .map((_, index, segments) => `/${segments.slice(0, segments.length - index).join("/")}`)
+      .find((ancestor) => [...visibleSlugs].some((slug) => hasFolder(slug, ancestor))) ?? "/";
+  const hiddenHolders = projectEnvironments.filter(
+    (environment) =>
+      !visibleSlugs.has(environment.value) && hasFolder(environment.value, missingPath)
+  );
   const loading =
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
@@ -941,6 +996,7 @@ const OverviewPageContent = () => {
   if (loading) writeBlock = "Wait for secrets to load";
   else if (noEnvironments) writeBlock = "Add an environment first";
   else if (legacy) writeBlock = "Upgrade this project first";
+  else if (missingFolder) writeBlock = "This folder doesn't exist";
   else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
@@ -1585,6 +1641,18 @@ const OverviewPageContent = () => {
   }, []);
   const columns = visibleEnvironments;
   const narrow = !single && tableNarrow;
+  const [columnWidths, setColumnWidths] = useLocalStorageState<{
+    single?: number;
+    multi?: number;
+    environments?: Record<string, number | undefined>;
+  }>(`v4-overview-column-widths-${projectId}`, {});
+  const nameWidth = columnWidths[single ? "single" : "multi"];
+  const environmentWidths = single
+    ? []
+    : columns.map((environment, index) =>
+        index < columns.length - 1 ? columnWidths.environments?.[environment.value] : undefined
+      );
+  const resizedEnvironmentWidths = environmentWidths.filter((width) => width !== undefined);
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -1643,8 +1711,7 @@ const OverviewPageContent = () => {
             ...resource,
             value: {
               status: "failed" as const,
-              message:
-                "Another secret in this folder has the same key, so this value can't be shown."
+              message: DUPLICATE_KEY_REASON
             }
           }
         : resource;
@@ -1652,18 +1719,42 @@ const OverviewPageContent = () => {
   };
   const sourceState = (entry: Of<"import">): ScopeState =>
     importGroups[entry.environment]?.status ?? "loading";
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
+  const importedSources = Object.fromEntries(
+    Object.entries(importGroups).map(([environment, imported]) => {
+      const entries = resources.filter(
         (resource): resource is Of<"import"> =>
           resource.kind === "import" &&
-          !resource.revoked &&
           resource.project === project &&
           resource.path === path &&
           resource.environment === environment
+      );
+      const sources: Record<string, string> = Object.create(null);
+      imported.groups.forEach((group) => {
+        const entry = entries.find((candidate) => importGroupOf(candidate) === group);
+        if (entry?.revoked) return;
+        let label = "Imported into environment";
+        if (entry)
+          label =
+            entry.source.project === projectId
+              ? `Imported from ${environmentLabel(entry.source.environment)} ${entry.source.path}`
+              : `Imported from ${entry.sourceProjectName ?? "another project"} ${entry.source.environment} ${entry.source.path}`;
+        group.secrets.forEach((secret) => {
+          const known = sources[secret.key];
+          sources[secret.key] =
+            known === undefined || known === label ? label : "Imported from multiple sources";
+        });
+      });
+      return [environment, sources];
+    })
+  );
+  const importedFrom = (environment: string, key: string): string | undefined =>
+    importedSources[environment]?.[key];
+  const importedIn = (key: string) =>
+    Object.fromEntries(
+      Object.entries(importedSources).flatMap(([environment, sources]) =>
+        sources[key] ? [[environment, sources[key]]] : []
       )
-      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
-      .environment;
+    );
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -1830,9 +1921,7 @@ const OverviewPageContent = () => {
             return resource;
           }),
         {
-          title: single
-            ? `Folder "${name}" updated`
-            : "Successfully renamed folder across environments"
+          title: single ? `Folder "${name}" updated` : "Folder renamed across environments"
         },
         options
       )
@@ -1881,17 +1970,25 @@ const OverviewPageContent = () => {
   };
   const closeDelete = () => {
     setDeleting(undefined);
+    setDeleteMode(undefined);
     setDeleteOutcomes([]);
   };
   const deleteTargets = async (selectedTargets: Editable[]) => {
     const targets = currentTargets(selectedTargets);
+    const drafted = new Set(
+      pending.flatMap((change) => (change.type === "create" ? [pendingTarget(change).id] : []))
+    );
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(
       Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
         async (group): Promise<DeleteOutcome> => {
           const { environment } = group[0];
-          const before = resourcesRef.current;
+          const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
+          const before = [
+            ...resourcesRef.current,
+            ...group.filter((target) => !loaded.has(target.id) && !drafted.has(target.id))
+          ];
           const deleted = deletedBy(group);
           try {
             const { held } = await runApply(
@@ -1960,7 +2057,7 @@ const OverviewPageContent = () => {
     const target = projectQuery.data?.environments.find((entry) => entry.slug === environment);
     if (!target) return;
     deleteEnvironmentMutation.mutateAsync({ projectId, id: target.id }).then(
-      () => toast({ tone: "ok", title: "Successfully removed environment" }),
+      () => toast({ tone: "ok", title: "Environment removed" }),
       (error: unknown) =>
         !wasErrorReported(error) &&
         toast({
@@ -1981,10 +2078,7 @@ const OverviewPageContent = () => {
   };
   const deleteFolder = (folder: Of<"folder">) => {
     setDeletingFolder(undefined);
-    remove(
-      folderTargets(folder),
-      single ? `Folder "${folder.name}" deleted` : "Successfully deleted folder"
-    );
+    remove(folderTargets(folder), single ? `Folder "${folder.name}" deleted` : "Folder deleted");
   };
   const loadedValue = (values: Record<string, unknown>, secret: Secret) => {
     const value =
@@ -2027,11 +2121,12 @@ const OverviewPageContent = () => {
         });
         return;
       }
-      const exported = countBucket(getSecretEnvFileEntryCount(secrets, imports));
+      const exportedCount = getSecretEnvFileEntryCount(secrets, imports);
+      const exported = countBucket(exportedCount);
       if (action === "clipboard") {
         if (await copyText(file)) {
           finish("clipboard-written", { countBucket: exported });
-          toast({ tone: "ok", title: "Secrets copied to clipboard. They are ready to paste" });
+          toast({ tone: "ok", title: secretsCopied(exportedCount) });
         } else finish("failed");
         return;
       }
@@ -2152,9 +2247,39 @@ const OverviewPageContent = () => {
         (environments) => environments.length > 0,
         () => false
       ),
+    onSearchCommits: (environment, key) => {
+      const option = projectEnvironments.find((entry) => entry.value === environment);
+      if (option) viewCommits(option, key);
+    },
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
-    onDeleteTargets: setDeleting,
+    onDeleteTargets: (secrets, mode) => {
+      setDeleting(secrets);
+      setDeleteMode(mode);
+    },
+    onAddValue: (environment, key, value, onFieldError) =>
+      insert(
+        [
+          {
+            kind: "secret",
+            project,
+            environment,
+            path,
+            name: key,
+            value: { status: "present", value },
+            version: 1,
+            comment: "",
+            tags: [],
+            metadata: []
+          }
+        ],
+        {
+          title: `Created ${key} in ${
+            projectEnvironments.find((option) => option.value === environment)?.label ?? environment
+          }`
+        },
+        onFieldError
+      ),
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2259,9 +2384,12 @@ const OverviewPageContent = () => {
         });
         return ok;
       });
-    },
-    importedFrom
+    }
   });
+  const onCreateFolderIn = useCallback(
+    (folder: Of<"folder">, environment: string) => setCreatingIn({ folder, environment }),
+    []
+  );
   const handlers: SecretRowHandlers = {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
@@ -2366,7 +2494,7 @@ const OverviewPageContent = () => {
       })
       .join("\n");
     if (await copyText(text, "Failed to copy selected secrets to clipboard")) {
-      toast({ tone: "ok", title: "Selected secrets copied to clipboard" });
+      toast({ tone: "ok", title: secretsCopied(selectedSecrets.length) });
     }
   };
   const clearFilters = () => {
@@ -2525,6 +2653,49 @@ const OverviewPageContent = () => {
           projectId={projectId}
           upgradeStatus={projectQuery.data?.upgradeStatus}
           onRefetch={refetchProject}
+        />
+      );
+    if (missingFolder)
+      return (
+        <EmptyState
+          icon="folder"
+          title="Folder not found"
+          description={
+            hiddenHolders.length
+              ? `This folder only exists in ${hiddenHolders.map((environment) => environment.label).join(", ")}.`
+              : "This folder doesn't exist in any selected environment."
+          }
+          actions={
+            <>
+              {hiddenHolders.length > 0 && (
+                <Button
+                  onClick={() => {
+                    setEnvironmentIds([
+                      ...visibleEnvironments.map((environment) => environment.value),
+                      ...hiddenHolders.map((environment) => environment.value)
+                    ]);
+                    setSort({ field: "name", direction: "asc" });
+                  }}
+                >
+                  Show {hiddenHolders.length === 1 ? hiddenHolders[0].label : "environments"}
+                </Button>
+              )}
+              <Button asChild variant={hiddenHolders.length ? "outline" : undefined}>
+                <Link
+                  from={ROUTE}
+                  to="."
+                  search={(previous) =>
+                    withoutDefaults(
+                      { ...previous, secretPath: closestFolder, search: "" },
+                      { secretPath: "/", search: "", environments: [] }
+                    )
+                  }
+                >
+                  {closestFolder === "/" ? "Go to root folder" : "Go to closest folder"}
+                </Link>
+              </Button>
+            </>
+          }
         />
       );
     if (failed)
@@ -3016,9 +3187,13 @@ const OverviewPageContent = () => {
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
+                        data-name-resized={nameWidth ? "" : undefined}
                         style={
                           {
-                            "--secrets-env-count": single ? 0 : columns.length
+                            "--secrets-env-count": single ? 0 : columns.length,
+                            "--secrets-name-user": nameWidth ? `${nameWidth}px` : undefined,
+                            "--secrets-env-fixed": `${resizedEnvironmentWidths.reduce((sum, width) => sum + width, 0)}px`,
+                            "--secrets-env-resized": resizedEnvironmentWidths.length
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
@@ -3029,7 +3204,20 @@ const OverviewPageContent = () => {
                           {single ? (
                             <col />
                           ) : (
-                            columns.map((environment) => <col key={environment.value} />)
+                            columns.map((environment, index) => {
+                              const width = environmentWidths[index];
+                              return (
+                                <col
+                                  key={environment.value}
+                                  data-env-resized={width ? "" : undefined}
+                                  style={
+                                    width
+                                      ? ({ "--secrets-env-user": `${width}px` } as CSSProperties)
+                                      : undefined
+                                  }
+                                />
+                              );
+                            })
                           )}
                         </colgroup>
                         <TableHeader ground="paper">
@@ -3053,13 +3241,38 @@ const OverviewPageContent = () => {
                             </TableHead>
                             <TableHead pin="start" pinOffset="var(--cipher-size-row)">
                               {sortMenu}
+                              {!tableNarrow && (
+                                <ColumnResize
+                                  label="Name"
+                                  onResize={(width) =>
+                                    setColumnWidths((current) => ({
+                                      ...current,
+                                      [single ? "single" : "multi"]: width
+                                    }))
+                                  }
+                                />
+                              )}
                             </TableHead>
                             {single ? (
                               <TableHead>Value</TableHead>
                             ) : (
-                              columns.map((environment) => (
+                              columns.map((environment, index) => (
                                 <TableHead key={environment.value}>
                                   {environmentMenu(environment)}
+                                  {!tableNarrow && index < columns.length - 1 && (
+                                    <ColumnResize
+                                      label={environment.label}
+                                      onResize={(width) =>
+                                        setColumnWidths((current) => ({
+                                          ...current,
+                                          environments: {
+                                            ...current.environments,
+                                            [environment.value]: width
+                                          }
+                                        }))
+                                      }
+                                    />
+                                  )}
                                 </TableHead>
                               ))
                             )}
@@ -3224,6 +3437,7 @@ const OverviewPageContent = () => {
                                     secretPath={childPath(path, first.name)}
                                     onEdit={setEditingFolder}
                                     onDelete={setDeletingFolder}
+                                    onCreateIn={onCreateFolderIn}
                                   />
                                 );
                               if (first.kind === "secret")
@@ -3235,6 +3449,7 @@ const OverviewPageContent = () => {
                                     ctx={ctx}
                                     revealAll={single ? revealAll : showValues}
                                     handlers={handlers}
+                                    importedIn={importedIn(first.name)}
                                   />
                                 );
                               return (
@@ -3497,6 +3712,16 @@ const OverviewPageContent = () => {
           </AlertDialog>
           <DeleteDialog
             targets={deleting}
+            keyScope={
+              deleteMode === "key"
+                ? {
+                    environments: ctx.columns,
+                    ctx,
+                    importedFrom,
+                    complete: !tags.length
+                  }
+                : undefined
+            }
             outcomes={deleteOutcomes}
             running={deleteRunning}
             single={single}
@@ -3537,6 +3762,23 @@ const OverviewPageContent = () => {
                     setEnvironmentIds([...new Set([...environmentIds, ...targets])]);
                   }}
                 />
+                {creatingIn && (
+                  <CreateFolderInDialog
+                    folder={creatingIn.folder}
+                    environment={
+                      projectEnvironments.find(
+                        (option) => option.value === creatingIn.environment
+                      ) ?? { value: creatingIn.environment, label: creatingIn.environment }
+                    }
+                    environments={projectEnvironments}
+                    resources={resources}
+                    scopeState={breadth.state}
+                    onClose={() => setCreatingIn(undefined)}
+                    onCreate={insert}
+                    onApply={setResources}
+                    onError={(title, description) => toast({ title, description, tone: "bad" })}
+                  />
+                )}
                 <CopySecretsSheet
                   {...host}
                   invocation={copyInvocation}
@@ -3560,6 +3802,7 @@ const OverviewPageContent = () => {
                 <CommitHistorySheet
                   {...host}
                   environment={commitEnvironment}
+                  initialSearch={commitSearch}
                   onClose={() => setCommitEnvironment(undefined)}
                 />
               </>

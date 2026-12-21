@@ -9,7 +9,7 @@ When you rotate a key, Infisical creates new key material for it and increases t
 - Infisical keeps every earlier version of the key material, and decrypts each ciphertext with the version that encrypted it
 - Infisical doesn't re-encrypt data you encrypted before the rotation. To move that data to the new key material, decrypt the data and encrypt it again
 
-You can rotate only Encrypt/Decrypt keys. To replace a Sign/Verify or Generate/Verify MAC key, create a new key and update your applications to use it.
+You can rotate only Encrypt/Decrypt keys. To replace a Sign/Verify, Generate/Verify MAC, or Encapsulate/Decapsulate key, create a new key and update your applications to use it. For an Encapsulate/Decapsulate key, switch new encapsulations and wraps to the new key and keep the old key enabled while you still need it to unwrap existing data keys or decapsulate older ciphertexts.
 
 <Warning>
   Only Infisical has the earlier versions of the key material. If a system keeps its own copy of the key material, it gets only the new version after the rotation, and can't decrypt data it encrypted with an earlier version:
@@ -41,7 +41,7 @@ You can rotate only Encrypt/Decrypt keys. To replace a Sign/Verify or Generate/V
   <Tab title="API">
     Call [the rotate key endpoint](/api-reference/endpoints/kms/keys/rotate) with the key's ID:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/rotate \
       --header 'Authorization: Bearer <access-token>'

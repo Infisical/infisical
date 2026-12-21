@@ -11,7 +11,7 @@ import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 import { Alert } from "../../models/alert";
 import { AlertChannel } from "../../models/alert-channel";
 import { AlertHistoryEntry } from "../../models/alert-history-entry";
-import { ChannelRecipients } from "../../models/channel-recipients";
+import { ChannelRecipients, TChannelRecipientRecord } from "../../models/channel-recipients";
 import {
   ALERT_HISTORY_RETENTION_DAYS,
   AlertChannelType,
@@ -23,6 +23,7 @@ import { alert as alertFixture } from "../../testing/alert-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
 import { InMemoryAlertingStores } from "../../testing/in-memory-alerting-stores";
 import {
+  TAlertApprovers,
   TAlertChannelSender,
   TAlertChannelSenders,
   TAlertContext,
@@ -68,6 +69,7 @@ type THarnessOptions = {
   deletingProjectIds?: string[];
   scanError?: Error;
   now?: Date;
+  approvers?: TAlertApprovers;
   allowsOneEmailToAllRecipients?: boolean;
   recordsDeliveryFailures?: boolean;
 };
@@ -77,6 +79,7 @@ type TChannelSpec = {
   enabled?: boolean;
   config?: Record<string, unknown>;
   createdAt?: Date;
+  recipients?: TChannelRecipientRecord[];
 };
 
 const buildHarness = (opts: THarnessOptions) => {
@@ -86,6 +89,8 @@ const buildHarness = (opts: THarnessOptions) => {
 
   const scheduledCalls: { asOf: Date; alreadyAlerted?: { channelIds: string[] } }[] = [];
   const eventPayloads: Record<string, unknown>[] = [];
+  const approverLookups: { eventType: string; targets: TTarget[] }[] = [];
+  const resolveScopes: { approvers?: TAlertApprovers }[] = [];
   const deliveryFailures: TAlertDeliveryFailure[] = [];
 
   const provider: TResourceAlertProvider<TTarget> = {
@@ -112,6 +117,12 @@ const buildHarness = (opts: THarnessOptions) => {
       eventPayloads.push(payload);
       return opts.targets.filter((target) => targetIds.includes(target.id));
     },
+    ...(opts.approvers && {
+      findApprovers: async (input: { eventType: string; targets: TTarget[] }) => {
+        approverLookups.push(input);
+        return opts.approvers as TAlertApprovers;
+      }
+    }),
     assertPermission: async () => undefined,
     assertResourceInScope: async () => undefined,
     targetId: (target) => target.id,
@@ -191,8 +202,10 @@ const buildHarness = (opts: THarnessOptions) => {
     senders,
     ciphers,
     {
-      resolveMany: async (recipientsByChannel) =>
-        new Map([...recipientsByChannel.keys()].map((channelId) => [channelId, defaultRecipients]))
+      resolveMany: async (recipientsByChannel, scope) => {
+        resolveScopes.push({ approvers: scope.approvers });
+        return new Map([...recipientsByChannel.keys()].map((channelId) => [channelId, defaultRecipients]));
+      }
     },
     {
       resolveMessages: async (input) => {
@@ -212,7 +225,7 @@ const buildHarness = (opts: THarnessOptions) => {
     opts.now ? () => opts.now as Date : undefined
   );
 
-  const makeChannel = ({ type = AlertChannelType.Email, enabled = true, config = {} }: TChannelSpec) =>
+  const makeChannel = ({ type = AlertChannelType.Email, enabled = true, config = {}, recipients }: TChannelSpec) =>
     AlertChannel.create({
       orgId: ORG_ID,
       projectId: null,
@@ -224,7 +237,10 @@ const buildHarness = (opts: THarnessOptions) => {
       createdByActorId: randomUUID(),
       createdByActorType: "user",
       recipients: ChannelRecipients.restore(
-        type === AlertChannelType.Email ? [{ principalType: AlertPrincipalType.User, principalId: randomUUID() }] : []
+        recipients ??
+          (type === AlertChannelType.Email
+            ? [{ principalType: AlertPrincipalType.User, principalId: randomUUID() }]
+            : [])
       )
     });
 
@@ -283,6 +299,8 @@ const buildHarness = (opts: THarnessOptions) => {
     sends,
     scheduledCalls,
     eventPayloads,
+    approverLookups,
+    resolveScopes,
     resolutionCalls,
     emitted: eventEmitterService.emitted,
     metrics,
@@ -997,6 +1015,30 @@ describe("AlertDispatchService alert description", () => {
 });
 
 describe("AlertDispatchService.runAlertForEvent", () => {
+  test("asks the provider for the event's approvers when a channel names them", async () => {
+    const approvers = { userIds: ["u2"], groupIds: ["g1"] };
+    const h = buildHarness({ targets: [{ id: "t1" }], approvers });
+    const { alert } = await h.seed(
+      [{ recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: randomUUID() }] }],
+      EVENT_ALERT
+    );
+
+    await h.service.runAlertForEvent(alert, eventInput());
+
+    expect(h.approverLookups).toEqual([{ eventType: OPENED_EVENT, targets: [{ id: "t1" }] }]);
+    expect(h.resolveScopes).toEqual([{ approvers }]);
+  });
+
+  test("never asks for approvers when no channel names them", async () => {
+    const h = buildHarness({ targets: [{ id: "t1" }], approvers: { userIds: ["u2"], groupIds: [] } });
+    const { alert } = await h.seed([{}], EVENT_ALERT);
+
+    await h.service.runAlertForEvent(alert, eventInput());
+
+    expect(h.approverLookups).toEqual([]);
+    expect(h.resolveScopes).toEqual([{ approvers: undefined }]);
+  });
+
   test("a retried event skips channels created after the event happened", async () => {
     const h = buildHarness({ targets: [{ id: "t1" }] });
     const { alert, channels } = await h.seed([{}, { createdAt: new Date(Date.now() + 60_000) }], EVENT_ALERT);

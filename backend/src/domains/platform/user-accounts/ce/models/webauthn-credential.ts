@@ -1,4 +1,4 @@
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 
 export type TWebAuthnCredentialRecord = {
   id: string;
@@ -11,6 +11,9 @@ export type TWebAuthnCredentialRecord = {
   lastUsedAt: Date | null;
   createdAt: Date;
 };
+
+// Passkeys belong to users, not orgs, so no plan applies. Same cap on every instance.
+export const MAX_PASSKEYS_PER_USER = 20;
 
 export class WebAuthnCredential {
   private constructor(
@@ -37,6 +40,15 @@ export class WebAuthnCredential {
       record.lastUsedAt,
       record.createdAt
     );
+  }
+
+  static assertCanRegisterAnother(registeredCount: number): void {
+    if (registeredCount < MAX_PASSKEYS_PER_USER) return;
+    throw new RuleViolationError({
+      name: "ResourceLimitExceeded",
+      message: `You already have the maximum of ${MAX_PASSKEYS_PER_USER} passkeys. Remove passkeys you no longer use before registering another.`,
+      details: { max: MAX_PASSKEYS_PER_USER, used: registeredCount, adding: 1 }
+    });
   }
 
   get counter(): number {

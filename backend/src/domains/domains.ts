@@ -19,6 +19,7 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
@@ -525,6 +526,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     orgPermissionService: organizations.orgPermissionService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
     siteUrl: deps.envConfig.SITE_URL,
     authSecret: deps.envConfig.AUTH_SECRET,
     isCloud: deps.envConfig.isCloud,
@@ -555,7 +557,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     groupMemberService: accessControl.groupMemberService,
     projectsService,
-    emailDomainService: organizationsEe.emailDomainService
+    emailDomainService: organizationsEe.emailDomainService,
+    licenseService: license.licenseService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
   const machineIdentities = new MachineIdentitiesModule({
@@ -669,6 +672,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,
@@ -678,8 +682,15 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
       isTestMode: deps.envConfig.isTestMode,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
+  });
+
+  const ai = new AiModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    connectionAccessService: appConnections.connectionAccessService
   });
 
   // Built after the products so it may depend on them. No product depends on it.
@@ -711,8 +722,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
     identityService: machineIdentities.identityService,
-    secretsPermissionService: secrets.secretsPermissionService,
-    isCloud: deps.envConfig.isCloud
+    secretsPermissionService: secrets.secretsPermissionService
   });
 
   // The org admin plane, built last among the platform domains it orchestrates. Nothing depends on it.
@@ -784,6 +794,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     federatedAccountService: userAccounts.federatedAccountService,
     sessionService: userAccounts.sessionService,
     subjectTokenVerifier: userFederationEe.oidcService,
+    licenseService: license.licenseService,
     config: {
       siteUrl: deps.envConfig.SITE_URL,
       mcpServerUrl: deps.envConfig.MCP_SERVER_URL,
@@ -826,6 +837,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   return {
     accessControl,
     appConnections,
+    ai,
     auditLog,
     auditLogEe,
     accessControlEe,

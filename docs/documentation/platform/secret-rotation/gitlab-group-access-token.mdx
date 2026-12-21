@@ -4,6 +4,8 @@ sidebarTitle: "GitLab group access token"
 description: "Learn how to automatically rotate GitLab group access tokens."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Rotate a GitLab [group access token](https://docs.gitlab.com/user/group/settings/group_access_tokens/) on a schedule. A group access token gives access to the group's projects and subgroups without belonging to a person. Infisical keeps two tokens active. On each rotation, it rotates the older one in GitLab, which revokes it and issues a replacement for the same bot user, and stores the new token in a secret.
 
 <Info>
@@ -157,11 +159,11 @@ Infisical needs a GitLab connection whose user has the Owner role on the group, 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="GitLab" icon="plug" href="/integrations/app-connections/gitlab">
         Set up the GitLab connection that Infisical uses to manage group access tokens.
     </Card>
     <Card title="Overview" icon="refresh-cw" href="/documentation/platform/secret-rotation/overview">
         Learn how dual-phase and single-phase rotations work.
     </Card>
-</CardGroup>
+</Columns>

@@ -24,6 +24,7 @@ export type { TAuditLogApprovalRequestSubject } from "./approvals";
 export type { TAuditLogAllowedField } from "./identity-auth";
 export type { TAuditLogCollapseSummary } from "./misc";
 export type {
+  TAuditLogExportFormat,
   TAuditLogIdpMfaSignal,
   TAuditLogLdapConfigFields,
   TAuditLogSamlConfigFields,

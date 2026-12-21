@@ -76,6 +76,7 @@ export class IdentityDirectory {
         id: identity.id,
         name: identity.name,
         hasDeleteProtection: identity.hasDeleteProtection,
+        isDisabled: identity.isDisabled,
         orgId: identity.orgId,
         projectId: identity.projectId,
         authMethods,

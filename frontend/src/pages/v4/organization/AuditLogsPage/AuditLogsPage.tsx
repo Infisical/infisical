@@ -12,6 +12,12 @@ import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DateRangePicker } from "@infisical/cipher/ui/date-range-picker";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Json, type JsonValue } from "@infisical/cipher/ui/json";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -33,6 +39,7 @@ import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { endOfMinute } from "date-fns";
+import FileSaver from "file-saver";
 
 import { AuditLogsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
@@ -46,7 +53,12 @@ import {
   projectToEventsMap,
   userAgentTypeToNameMap
 } from "@app/hooks/api/auditLogs/constants";
-import { ActorType, EventType, UserAgentType } from "@app/hooks/api/auditLogs/enums";
+import {
+  ActorType,
+  AuditLogExportFormat,
+  EventType,
+  UserAgentType
+} from "@app/hooks/api/auditLogs/enums";
 import type {
   Actor,
   AuditLog,
@@ -63,6 +75,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
+import { failed, saved, warned } from "../../access/toast";
 import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -402,6 +415,49 @@ const DateRangeControls = ({
   );
 };
 
+const ExportAuditLogsMenu = ({
+  isExporting,
+  disabledReason,
+  onUpgrade,
+  onExport
+}: {
+  isExporting: boolean;
+  disabledReason?: string;
+  onUpgrade?: () => void;
+  onExport: (format: AuditLogExportFormat) => void;
+}) => {
+  if (onUpgrade) {
+    return (
+      <Button variant="outline" size="sm" icon="download" onClick={onUpgrade}>
+        Export
+      </Button>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          icon="download"
+          loading={isExporting}
+          disabledReason={isExporting ? undefined : disabledReason}
+        >
+          Export
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onExport(AuditLogExportFormat.Json)}>
+          Export as JSON
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onExport(AuditLogExportFormat.Csv)}>
+          Export as CSV
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 const LogsTable = ({
   project,
   actorId,
@@ -414,7 +470,9 @@ const LogsTable = ({
   const { projects } = useV4Session();
   const org = useV4Adapter("org");
   const access = useV4Adapter("access");
-  const { data: storage } = useV4Adapter("auditLogs").useStorage();
+  const auditLogsAdapter = useV4Adapter("auditLogs");
+  const { data: storage } = auditLogsAdapter.useStorage();
+  const [isExporting, setIsExporting] = useState(false);
   const [range, setRange] = useState<string>(DEFAULT_AUDIT_LOG_RANGE.value);
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
@@ -538,12 +596,61 @@ const LogsTable = ({
     certificate: (hasCertificates && value("certificate")[0]) || undefined,
     projectId: projectId ?? undefined
   };
-  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
-    org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
+  const {
+    data,
+    isPending,
+    isPlaceholderData,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch
+  } = org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
   const pages = error || onUpgrade ? [] : (data?.pages ?? []);
   const rows = pages.flat();
   const canLoadMore = hasNextPage && pages[pages.length - 1]?.length === pageSize;
   const filtered = filters.some((filter) => filter.values.length > 0);
+  const loadingLogs = isPending || Boolean(isPlaceholderData);
+
+  let exportDisabledReason: string | undefined;
+  if (error) exportDisabledReason = "Audit logs couldn't be loaded";
+  else if (loadingLogs) exportDisabledReason = "Loading audit logs";
+  else if (rows.length === 0) exportDisabledReason = "No audit logs match the current filters";
+
+  const handleExport = async (format: AuditLogExportFormat) => {
+    if (isExporting || exportDisabledReason) return;
+    setIsExporting(true);
+    try {
+      const { limit: _limit, ...exportFilters } = query;
+      const result = await auditLogsAdapter.exportAuditLogs({ filters: exportFilters, format });
+      FileSaver.saveAs(result.blob, result.filename);
+      if (result.truncated) {
+        warned(
+          `Exported the newest ${result.exportedCount.toLocaleString("en-US")} events`,
+          "Narrow your filters or date range to export the rest."
+        );
+      } else {
+        saved(
+          `Exported ${result.exportedCount.toLocaleString("en-US")} ${result.exportedCount === 1 ? "event" : "events"} as ${format.toUpperCase()}`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && "handledByInterceptor" in err)) {
+        failed("Couldn't export audit logs", err);
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const exportMenu = (
+    <ExportAuditLogsMenu
+      isExporting={isExporting}
+      disabledReason={exportDisabledReason}
+      onUpgrade={onUpgrade}
+      onExport={handleExport}
+    />
+  );
 
   const fields: FilterBarField[] = [
     {
@@ -838,7 +945,7 @@ const LogsTable = ({
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       virtual={!actorId}
       persistentStatus={
-        actorId && rows.length > 0
+        rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
           : undefined
       }
@@ -878,24 +985,25 @@ const LogsTable = ({
         </Alert>
       )}
       {actorId ? (
-        <Card variant="framed" title="Audit logs" flush footerPlacement="frame" toolbar={filterBar}>
+        <Card
+          variant="framed"
+          title="Audit logs"
+          action={exportMenu}
+          flush
+          footerPlacement="frame"
+          toolbar={filterBar}
+        >
           {table}
         </Card>
       ) : (
         <>
           {filterBar}
           <Stack gap={12}>
-            <Inline gap={16} align="center" justify="between">
+            <Inline gap={12} justify="between" align="center">
               <Heading level={2} size="subsection">
                 Audit log, {active.title}
               </Heading>
-              {!error && !onUpgrade && (
-                <Meta mono={false}>
-                  {isPending
-                    ? "Loading events"
-                    : `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`}
-                </Meta>
-              )}
+              {exportMenu}
             </Inline>
             {table}
           </Stack>
@@ -998,8 +1106,8 @@ const OrgAuditLogs = () => {
 
 export const AuditLogsPage = () => {
   const scope = useOrgPageScope();
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/audit-logs" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/audit-logs" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/audit-logs" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/audit-logs" });
   const navigate = useNavigate();
   const activeTab = tabs.some((tab) => tab.value === selectedTab) ? selectedTab : "audit-logs";
   return (

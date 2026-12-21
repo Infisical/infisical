@@ -1,6 +1,6 @@
-import { index, layout, route } from "@tanstack/virtual-file-routes";
+import { index, layout, route, type VirtualRouteNode } from "@tanstack/virtual-file-routes";
 
-export const v4Routes = route("/v4", "v4/route.tsx", [
+export const v4Routes: VirtualRouteNode[] = [
   layout("v4-auth", "v4/auth/route.tsx", [
     route("/login", [
       index("v4/auth/LoginPage/route.tsx"),
@@ -278,7 +278,7 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "v4/agent-vault/AgentVaultVariablesPage/route.tsx"
       ),
       route("/agent-vault/$projectId/skills", "v4/agent-vault/AgentVaultSkillsPage/route.tsx"),
-      route("/agent-vault/$projectId/hooks", "v4/agent-vault/AgentVaultHooksPage/route.tsx"),
+      route("/agent-vault/$projectId/hooks", "v4/redirects/AgentVaultHooksRedirect/route.tsx"),
       route("/agent-vault/$projectId/proxies", "v4/agent-vault/AgentVaultProxiesPage/route.tsx"),
       route(
         "/agent-vault/$projectId/mcp-gateways",
@@ -288,8 +288,15 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "/agent-vault/$projectId/connected-apps",
         "v4/agent-vault/AgentVaultConnectedAppsPage/route.tsx"
       ),
-      route("/$type/", "v4/organization/ProjectsPage/ProjectTypePage/route.tsx"),
-      route("/$", "v4/organization/NotPortedPage/projects/route.tsx")
+      route(
+        "/cert-manager/$projectId/$",
+        "v4/redirects/LegacyProjectUrlRedirect/cert-manager/route.tsx"
+      ),
+      route(
+        "/secret-scanning/$projectId/$",
+        "v4/redirects/LegacyProjectUrlRedirect/secret-scanning/route.tsx"
+      ),
+      route("/$type/", "v4/organization/ProjectsPage/ProjectTypePage/route.tsx")
     ]),
     route("/settings", "v4/organization/SettingsPage/route.tsx"),
     route("/billing", "v4/organization/BillingPage/route.tsx"),
@@ -481,6 +488,12 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
       "/secret-scanning/app-connections",
       "v4/project/AppConnectionsPage/secret-scanning/route.tsx"
     ),
-    route("/$", "v4/organization/NotPortedPage/route.tsx")
-  ])
-]);
+    route("/$", "v4/organization/NotFoundPage/route.tsx")
+  ]),
+  route("/account-blocked", "v4/auth/AccountBlockedPage/route.tsx"),
+  route(
+    "/integrations/$provider/oauth2/callback",
+    "v4/redirects/LegacyIntegrationOauthCallbackRedirect/route.tsx"
+  ),
+  route("/v4/$", "v4/redirects/LegacyV4PrefixRedirect/route.tsx")
+];

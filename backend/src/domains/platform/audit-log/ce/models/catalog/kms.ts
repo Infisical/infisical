@@ -3,7 +3,7 @@ import { HmacAlgorithm } from "@app/lib/crypto/hmac";
 import { AsymmetricKeyAlgorithm, SigningAlgorithm } from "@app/lib/crypto/sign/types";
 
 import { EventType } from "../event-type";
-import type { TAuditLogCertKeyAlgorithm, TAuditLogKmipPermission } from "./shared";
+import type { TAuditLogCertKeyAlgorithm, TAuditLogKemAlgorithm, TAuditLogKmipPermission } from "./shared";
 
 export interface CreateKmsEvent {
   type: EventType.CREATE_KMS;
@@ -67,7 +67,7 @@ export interface CreateCmekEvent {
     keyId: string;
     name: string;
     description?: string;
-    encryptionAlgorithm: SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm;
+    encryptionAlgorithm: SymmetricKeyAlgorithm | AsymmetricKeyAlgorithm | HmacAlgorithm | TAuditLogKemAlgorithm;
     isExportable?: boolean;
     hasDeleteProtection?: boolean;
     isPublicKeyPublished?: boolean;
@@ -164,6 +164,42 @@ export interface CmekVerifyMacEvent {
     macAlgorithm: HmacAlgorithm;
     mac: string;
     macValid: boolean;
+  };
+}
+
+export interface CmekEncapsulateEvent {
+  type: EventType.CMEK_ENCAPSULATE;
+  metadata: {
+    keyId: string;
+    keyName: string;
+    kemAlgorithm: TAuditLogKemAlgorithm;
+  };
+}
+
+export interface CmekDecapsulateEvent {
+  type: EventType.CMEK_DECAPSULATE;
+  metadata: {
+    keyId: string;
+    keyName: string;
+    kemAlgorithm: TAuditLogKemAlgorithm;
+  };
+}
+
+export interface CmekWrapKeyEvent {
+  type: EventType.CMEK_WRAP_KEY;
+  metadata: {
+    keyId: string;
+    keyName: string;
+    kemAlgorithm: TAuditLogKemAlgorithm;
+  };
+}
+
+export interface CmekUnwrapKeyEvent {
+  type: EventType.CMEK_UNWRAP_KEY;
+  metadata: {
+    keyId: string;
+    keyName: string;
+    kemAlgorithm: TAuditLogKemAlgorithm;
   };
 }
 
@@ -349,6 +385,10 @@ export type TKmsAuditLogEvent =
   | CmekVerifyEvent
   | CmekGenerateMacEvent
   | CmekVerifyMacEvent
+  | CmekEncapsulateEvent
+  | CmekDecapsulateEvent
+  | CmekWrapKeyEvent
+  | CmekUnwrapKeyEvent
   | CmekListSigningAlgorithmsEvent
   | CmekGetPublicKeyEvent
   | CmekGetPrivateKeyEvent

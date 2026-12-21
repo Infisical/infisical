@@ -44,6 +44,11 @@ import {
   CrlReason
 } from "./certificate-types";
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 const deployBot = () =>
   Identity.restore({
     id: "identity-1",
@@ -51,6 +56,7 @@ const deployBot = () =>
     orgId: "org-1",
     projectId: null,
     hasDeleteProtection: false,
+    isDisabled: false,
     authMethod: null,
     createdAt: new Date(),
     updatedAt: new Date(),

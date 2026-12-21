@@ -11,7 +11,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault/enums";
-import { SkillVersionConflictError } from "@app/hooks/api/agentVault/mutations";
+import {
+  isAgentVaultAccessBundleDetailKey,
+  SkillVersionConflictError
+} from "@app/hooks/api/agentVault/mutations";
 import {
   agentVaultGrantMembersPath,
   agentVaultKeys,
@@ -196,7 +199,11 @@ const useGetAgentVaultAccessBundle = (projectId: string, accessBundleId: string)
   });
 };
 
-const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksDTO = {}) => {
+const useListAgentVaultHooks = (
+  projectId: string,
+  params: TListAgentVaultHooksDTO = {},
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const orgId = useOrgId();
 
   return useQuery({
@@ -207,7 +214,8 @@ const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksD
         params: { ...params, projectId }
       });
       return data;
-    }
+    },
+    enabled
   });
 };
 
@@ -804,7 +812,13 @@ const invalidateGrants = (
   const services = queryClient.invalidateQueries({
     queryKey: agentVaultKeys.services(orgId, projectId)
   });
-  if (type === AgentVaultGrantTargetType.Service) return services;
+  if (type === AgentVaultGrantTargetType.Service)
+    return Promise.all([
+      services,
+      queryClient.invalidateQueries({
+        predicate: isAgentVaultAccessBundleDetailKey(orgId, projectId)
+      })
+    ]);
   return Promise.all([
     services,
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) }),

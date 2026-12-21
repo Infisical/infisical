@@ -312,7 +312,8 @@ describe("CertificateProfileService", () => {
       kmsDataKeyService: mockKmsService,
       kmsKeyService: mockKmsService,
       resourceMetadataDAL: mockResourceMetadataDAL,
-      pkiApplicationProfileDAL: mockPkiApplicationProfileDAL
+      pkiApplicationProfileDAL: mockPkiApplicationProfileDAL,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 
@@ -486,6 +487,17 @@ describe("CertificateProfileService", () => {
         await expect(
           createWithExtensions([{ oid: SID_OID, value: "S-1-5-21-1-2-3-1103", critical: true }])
         ).rejects.toThrow("always emitted as non-critical");
+      });
+
+      it("rejects setting criticality on a preset OID that leaves its value to requests", async () => {
+        (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+          ...samplePolicy,
+          customExtensions: [{ oid: SID_OID, allowed: ["*"] }]
+        });
+
+        await expect(createWithExtensions([{ oid: SID_OID, critical: true }])).rejects.toThrow(
+          "always emitted as non-critical"
+        );
       });
     });
 
@@ -1040,6 +1052,28 @@ describe("CertificateProfileService", () => {
           data: { defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } }
         })
       ).rejects.toThrow(/composite/);
+    });
+
+    it("renames a profile whose stored preset extension carries the opposite criticality, but refuses resubmitting it", async () => {
+      const storedDefaults = { customExtensions: [{ oid: "1.3.6.1.4.1.311.21.10", critical: true }] };
+      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
+        inActorOrg({ ...sampleProfile, defaults: storedDefaults })
+      );
+      (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+        id: "ca-123",
+        externalCa: null
+      });
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+        ...samplePolicy,
+        customExtensions: [{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["*"] }]
+      });
+
+      await service.updateProfile({ ...mockActor, profileId: "profile-123", data: { description: "Renamed" } });
+      expect(mockCertificateProfileDAL.updateById).toHaveBeenCalled();
+
+      await expect(
+        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { defaults: storedDefaults } })
+      ).rejects.toThrow("always emitted as non-critical");
     });
 
     it("refuses moving a self-signed profile with only a composite signature default to a policy that requires Key Encipherment", async () => {

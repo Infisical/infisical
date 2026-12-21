@@ -1,6 +1,3 @@
-import { isV4Href } from "@app/helpers/v4Bridge";
-
-import { classicErrorToastDetails } from "./ClassicErrorToastDetails";
 import {
   getV4ErrorToastDetails,
   type TForbiddenErrorDetailsProps,
@@ -8,24 +5,17 @@ import {
   type TValidationErrorDetailsProps
 } from "./errorToastDetailsModel";
 
-const renderers = () => {
-  const v4ErrorToastDetails = getV4ErrorToastDetails();
-  return v4ErrorToastDetails && isV4Href(window.location.pathname)
-    ? v4ErrorToastDetails
-    : classicErrorToastDetails;
-};
-
 export const ValidationErrorDetails = (props: TValidationErrorDetailsProps) => {
-  const { ValidationErrorDetails: Details } = renderers();
-  return <Details {...props} />;
+  const Details = getV4ErrorToastDetails()?.ValidationErrorDetails;
+  return Details ? <Details {...props} /> : null;
 };
 
 export const ForbiddenErrorDetails = (props: TForbiddenErrorDetailsProps) => {
-  const { ForbiddenErrorDetails: Details } = renderers();
-  return <Details {...props} />;
+  const Details = getV4ErrorToastDetails()?.ForbiddenErrorDetails;
+  return Details ? <Details {...props} /> : null;
 };
 
 export const MissingPermissionsDetails = (props: TMissingPermissionsDetailsProps) => {
-  const { MissingPermissionsDetails: Details } = renderers();
-  return <Details {...props} />;
+  const Details = getV4ErrorToastDetails()?.MissingPermissionsDetails;
+  return Details ? <Details {...props} /> : null;
 };
