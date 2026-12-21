@@ -1,5 +1,6 @@
 import { TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -10,11 +11,18 @@ import { TProjectPermissionService, TProjectsService } from "@app/domains/platfo
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
 import { ConnectionJobSlotCache } from "../data-access/connection-job-slot-cache";
+import { GitHubManifestClaimCache } from "../data-access/github-manifest-claim-cache";
 import { TRotationTiming } from "../models/credential-rotation/rotation-schedule";
 import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
-import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
+import {
+  TAppConnectionsStores,
+  TConnectionProviderRegistry,
+  TGatewayServices,
+  TGitHubAppCredentialsSource
+} from "../services/dependencies";
+import { GitHubAppsService } from "../services/github-apps/service";
 import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "../services/helpers/connection-permissions";
 import { LegacyPorts } from "../services/helpers/legacy-ports";
@@ -40,6 +48,9 @@ type TBuildOptions = {
   keyStore?: Partial<TDomainKeyStore>;
   queueService?: TDomainQueue;
   rotationTiming?: TRotationTiming;
+  gitHubAppCredentials?: Partial<TGitHubAppCredentialsSource>;
+  instanceConfig?: Partial<TInstanceConfigService>;
+  gitHubAppsConfig?: { authSecret?: string; siteUrl?: string };
 };
 
 const unused = <T extends object>(name: string, overrides: Partial<T> = {}) =>
@@ -61,7 +72,10 @@ export const buildAppConnections = ({
   projectExists = true,
   keyStore: keyStoreOverrides,
   queueService = unused<TDomainQueue>("queueService"),
-  rotationTiming = { isDevelopmentMode: false, isTestMode: false }
+  rotationTiming = { isDevelopmentMode: false, isTestMode: false },
+  gitHubAppCredentials,
+  instanceConfig,
+  gitHubAppsConfig
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
@@ -176,8 +190,31 @@ export const buildAppConnections = ({
     rotationTiming
   );
 
+  const gitHubManifestKeyStore = new InMemoryKeyStore();
+  const gitHubManifestClaimCache = new GitHubManifestClaimCache(gitHubManifestKeyStore);
+  const gitHubAppsService = new GitHubAppsService(
+    stores,
+    transactionRunner,
+    orgPermissionService,
+    projectPermissionService,
+    kmsDataKeyService,
+    licenseService,
+    gatewayServices,
+    providerRegistry,
+    unused<TGitHubAppCredentialsSource>("gitHubAppCredentials", gitHubAppCredentials),
+    gitHubManifestClaimCache,
+    unused<TInstanceConfigService>("instanceConfigService", instanceConfig),
+    {
+      authSecret: gitHubAppsConfig?.authSecret ?? "test-auth-secret",
+      siteUrl: gitHubAppsConfig && "siteUrl" in gitHubAppsConfig ? gitHubAppsConfig.siteUrl : "https://app.example.com"
+    }
+  );
+
   return {
     appConnectionsService,
+    gitHubAppsService,
+    gitHubManifestKeyStore,
+    gitHubManifestClaimCache,
     connectionAccessService,
     credentialRotationService,
     state,

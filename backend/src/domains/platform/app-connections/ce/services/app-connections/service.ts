@@ -1,15 +1,9 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { getMissingGatewayMessage } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  OrgPermission,
-  OrgPermissionGatewayActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { OrgPermission, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { AppConnection } from "../../models/app-connection";
@@ -48,6 +42,7 @@ import {
 } from "../helpers/credential-rotation-changes";
 import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
+import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "../helpers/gateway-attachment";
 import { LegacyPorts } from "../helpers/legacy-ports";
 
 export type TCreateAppConnectionDTO = Pick<
@@ -83,9 +78,6 @@ export type TGetAppConnectionByNameDTO = {
 };
 
 const PENDING_DCV_REQUESTS_SHOWN = 3;
-
-const GATEWAY_PLAN_MESSAGE =
-  "Your current plan does not support gateway usage with app connections. Please upgrade your plan or contact Infisical Sales for assistance.";
 
 const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
@@ -161,8 +153,7 @@ export class AppConnectionsService implements TAppConnectionsService {
   }
 
   private async assertGatewayAttachable(gatewayId: string, orgId: string) {
-    const gateway = await this.gateway.gatewayReadService.findGatewayById({ gatewayId, orgId });
-    if (!gateway) throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
+    await assertGatewayExists(this.gateway.gatewayReadService, gatewayId, orgId);
     await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId, gatewayId });
   }
 
@@ -260,11 +251,8 @@ export class AppConnectionsService implements TAppConnectionsService {
     }
 
     if (gatewayId) {
-      await this.assertPlanAllowsGateways(actor.org.id);
-      orgPermission.assert({
-        action: OrgPermissionGatewayActions.AttachGateways,
-        subject: OrgPermissionSubjects.Gateway
-      });
+      await assertPlanAllowsGateways(this.licenseService, actor.org.id);
+      assertMayAttachGateways(orgPermission);
       await this.assertGatewayAttachable(gatewayId, actor.org.id);
     }
 
@@ -409,13 +397,10 @@ export class AppConnectionsService implements TAppConnectionsService {
     const currentRoute = connection.route;
 
     if (gatewayId !== undefined && gatewayId !== currentRoute.gatewayId) {
-      orgPermission.assert({
-        action: OrgPermissionGatewayActions.AttachGateways,
-        subject: OrgPermissionSubjects.Gateway
-      });
+      assertMayAttachGateways(orgPermission);
 
       if (gatewayId) {
-        await this.assertPlanAllowsGateways(actor.org.id);
+        await assertPlanAllowsGateways(this.licenseService, actor.org.id);
         await this.assertGatewayAttachable(gatewayId, actor.org.id);
       }
     }
@@ -686,11 +671,6 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (gitHubApp && !gitHubApp.projectId) {
       orgPermission.assert(orgConnectionCheck("Connect"));
     }
-  }
-
-  private async assertPlanAllowsGateways(orgId: string) {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Gateway)) throw new RuleViolationError({ message: GATEWAY_PLAN_MESSAGE });
   }
 
   // Validation only dials and reads, so retrying on another pool member is safe.
