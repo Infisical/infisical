@@ -71,9 +71,9 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   promotion sets it, so never show it as the root key's activation date.
 - **A row's KEK state comes from its timestamps, read only through `RootKeyConfig.kekState`** (`KekState`):
   `supersededAt` set is retained, no `activatedAt` is staged, anything else is active. The fixed-id row is never
-  staged, because migrations create it without `activatedAt`. There is no state column: pods of the previous release
-  write the same timestamps, including when they promote by rewriting the fixed-id row, so a stored state could fall
-  out of step with them. Never tell copies apart by id.
+  staged, because migrations that run before `20260819120000_kek-rotation` read it without `activatedAt`. There is
+  no state column: pods of the previous release write the same timestamps, including when they promote by rewriting
+  the fixed-id row, so a stored state could fall out of step with them. Never tell copies apart by id.
 - **A KEK rotation is one copy per root key a pod loads.** `createRotation` stages a copy of each and refuses when the
   pod has not loaded one; `RootKeyRing.promote` flips the roles of every copy and never rewrites a row; a strategy
   switch rewraps the active copy of every root key that is not retired, in one transaction. Discard or remove a KEK's

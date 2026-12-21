@@ -557,7 +557,7 @@ describe("RootKeyLoader", () => {
     expect(new Set(staged.map((row) => row.kekLabel)).size).toBe(1);
   });
 
-  test("should promote the staged copy of every root key by flags, keeping the fixed-id row as a retained copy", async () => {
+  test("should promote the staged copy of every root key by timestamps, keeping the fixed-id row as a retained copy", async () => {
     // Setup
     const memory = new InMemoryKmsCoreStores();
     await loadRootKeyWith(depsFor(memory));

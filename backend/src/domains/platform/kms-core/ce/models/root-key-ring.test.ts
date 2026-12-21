@@ -95,7 +95,7 @@ describe("RootKeyRing accessors", () => {
 });
 
 describe("RootKeyRing.promote", () => {
-  test("should flip flags: the staged copy becomes active and the active copy is retained, both rows kept", () => {
+  test("should set timestamps: the staged copy becomes active and the active copy is retained, both rows kept", () => {
     // Setup
     const current = active({ kekLabel: "old" });
     const currentWrapped = Buffer.from(current.encryptedRootKey);
@@ -164,16 +164,18 @@ describe("RootKeyRing.promote", () => {
 describe("RootKeyRing with a pod of the previous release", () => {
   test("should retain every active copy of a root key on the next promotion", () => {
     // Setup
-    const flagged = copy(1, InternalRootKeyStatus.Active, KekState.Active, { activatedAt: daysAgo(5) });
+    const promotedHere = copy(1, InternalRootKeyStatus.Active, KekState.Active, { activatedAt: daysAgo(5) });
     const rewritten = active({ supersededAt: null, activatedAt: daysAgo(1) });
     const next = staged();
-    const ring = RootKeyRing.of([flagged, rewritten, next]);
+    const ring = RootKeyRing.of([promotedHere, rewritten, next]);
 
     // Action
     const promotion = ring.promote(next.id, null, NOW);
 
     // Assert
-    expect(promotion?.retained.map((config) => config.id).sort()).toEqual([flagged.id, KMS_ROOT_CONFIG_UUID].sort());
+    expect(promotion?.retained.map((config) => config.id).sort()).toEqual(
+      [promotedHere.id, KMS_ROOT_CONFIG_UUID].sort()
+    );
   });
 });
 

@@ -17,6 +17,7 @@ export enum InternalRootKeyStatus {
   Retired = "retired"
 }
 
+// Read from activatedAt and supersededAt through RootKeyConfig.kekState; no column stores it.
 export enum KekState {
   Active = "active",
   Staged = "staged",
@@ -50,7 +51,8 @@ export type TRootKeyConfigRecord = {
   encryptionStrategy?: string | null;
   kekLabel?: string | null;
   kekName?: string | null;
-  // Null on a staged row that no pod has promoted yet.
+  // Null on a staged copy no pod has promoted yet. Root key 1's row also reads null in migrations that run before
+  // 20260819120000_kek-rotation adds this column.
   activatedAt?: Date | null;
   // Set on a retained row: the key a promotion replaced, kept so pods not yet rolled over can boot.
   supersededAt?: Date | null;
@@ -58,8 +60,8 @@ export type TRootKeyConfigRecord = {
   // Which root key this row is a copy of. Absent when read before the column exists (a migration).
   internalRootKeyVersion?: number | null;
   internalRootKeyStatus?: string | null;
-  // When the root key became the write key. activatedAt is when this row's KEK wrapping took effect, and every KEK
-  // promotion rewrites it.
+  // When the root key became the write key, the same on every copy of it. activatedAt is when this copy's KEK took
+  // effect, so a KEK promotion sets activatedAt on the new copy and leaves this unchanged.
   internalRootKeyActivatedAt?: Date | null;
   retiredAt?: Date | null;
   createdAt: Date;
@@ -175,6 +177,8 @@ export class RootKeyConfig {
     );
   }
 
+  // Migrations that run before 20260819120000_kek-rotation read root key 1's row without activatedAt, and it is still
+  // the active copy there.
   get kekState(): KekState {
     if (this.supersededOn) return KekState.Retained;
     if (!this.activatedOn && this.id !== KMS_ROOT_CONFIG_UUID) return KekState.Staged;

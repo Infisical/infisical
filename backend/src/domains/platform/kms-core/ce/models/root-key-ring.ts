@@ -119,16 +119,12 @@ export class RootKeyRing {
   // Order matters: it keeps resolution deterministic when a key is rotated away and back (two rows then open with
   // the same key), and makes the steady state one decrypt, which under HSM is a device round trip.
   resolutionOrder(): RootKeyConfig[] {
-    return [
-      ...this.configs.filter((config) => config.isActive),
-      ...this.stagedCopies(),
-      ...this.retainedNewestFirst()
-    ];
+    return [...this.configs.filter((config) => config.isActive), ...this.stagedCopies(), ...this.retainedNewestFirst()];
   }
 
   // Null when `stagedId` is no longer staged (another pod promoted it first). Every staged copy becomes its root
   // key's active copy and the copies they replace are retained, so pods that haven't rolled over can still boot.
-  // Flags change, rows are not rewritten. Retained copies of earlier promotions come back for removal.
+  // Only timestamps change: no row is rewritten or inserted. Retained copies of earlier promotions come back for removal.
   promote(
     stagedId: string,
     fallbackKekLabel: string | null,

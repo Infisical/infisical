@@ -176,7 +176,7 @@ describe("RootKeyConfig.kekState", () => {
     expect(roles).toEqual([KekState.Active, KekState.Active, KekState.Retained, KekState.Staged, KekState.Retained]);
   });
 
-  test("should never read the fixed-id row as staged, since migrations create it without activatedAt", () => {
+  test("should never read the fixed-id row as staged, since migrations before the activatedAt column read it without one", () => {
     // Setup
     const fromMigration = RootKeyConfig.bootstrap({
       encryptedRootKey: randomBytes(60),
