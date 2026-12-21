@@ -59,6 +59,7 @@ import {
   EyeOffIcon,
   ForwardIcon,
   GitBranchIcon,
+  Link2Icon,
   MessageSquareIcon,
   PencilLineIcon,
   TagsIcon,
@@ -110,7 +111,11 @@ import {
   sameRow
 } from "./overview-cells";
 import { usePlanGates } from "./plan-gates";
+import { useReferenceCheck } from "./reference-check";
+import { referenceSources, type ReferenceSourceOption } from "./reference-shortcut";
+import { ReferenceSourcePicker } from "./reference-source-picker";
 import { AccessInsightsSheet } from "./row-actions/access-insights-sheet";
+import { AddValueSheet } from "./row-actions/add-value-sheet";
 import { CommentForm, MetadataForm, ReminderSheet, TagForm } from "./row-actions/annotations";
 import { ConfirmDependentsDialog } from "./row-actions/confirm-dependents-dialog";
 import { EditSecretSheet } from "./row-actions/edit-secret-sheet";
@@ -131,6 +136,7 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
+  onSearchCommits: (environment: string, key: string) => void;
   onAddValue: (
     environment: string,
     key: string,
@@ -251,6 +257,9 @@ function InlineEditor({
   onSave,
   onCancel,
   idle,
+  sources,
+  compact,
+  focusRequest,
   ignoreCleanEnter
 }: {
   label: string;
@@ -270,6 +279,9 @@ function InlineEditor({
   onSave: InlineSave;
   onCancel: () => void;
   idle?: ReactNode;
+  sources?: ReferenceSourceOption[];
+  compact?: boolean;
+  focusRequest?: number;
   ignoreCleanEnter?: boolean;
 }) {
   useRequestBreadth(Boolean(multiline));
@@ -286,6 +298,9 @@ function InlineEditor({
     };
   }, []);
   const registry = useUnsavedEditsState()?.registry;
+  useEffect(() => {
+    if (focusRequest) field.current?.focus();
+  }, [focusRequest]);
   const dirty = dirtyFromStart || draft !== initial;
   const { committing, release } = useUnsavedEdit(unsaved?.key, dirty && !saving, {
     getChanges: () => (unsaved ? [unsaved.change(draft)] : []),
@@ -314,6 +329,11 @@ function InlineEditor({
       })
       .finally(() => setSaving(false));
   };
+  const pick = (value: string) => {
+    setDraft(value);
+    setError("");
+    requestAnimationFrame(() => field.current?.focus());
+  };
   const control = {
     readOnly: saving || committing,
     className: styles.inlineInput,
@@ -324,7 +344,12 @@ function InlineEditor({
     spellCheck: false
   };
   return (
-    <div ref={root} className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
+    <div
+      ref={root}
+      className={styles.inlineEdit}
+      data-invalid={error ? "" : undefined}
+      data-stacked={compact || undefined}
+    >
       <ReferenceEditor
         ref={field}
         value={draft}
@@ -346,7 +371,9 @@ function InlineEditor({
           }
         }}
         onBlur={(event) => {
-          if (!dirty && !root.current?.contains(event.relatedTarget as Node)) onCancel();
+          const next = event.relatedTarget as HTMLElement | null;
+          if (dirty || root.current?.contains(next) || next?.closest("[role=menu]")) return;
+          onCancel();
         }}
       >
         {(editor) =>
@@ -377,7 +404,15 @@ function InlineEditor({
           </Button>
         </span>
       ) : (
-        idle
+        (idle ??
+        (sources?.length ? (
+          <ReferenceSourcePicker
+            sources={sources}
+            compact={compact}
+            onPick={pick}
+            onEscape={cancel}
+          />
+        ) : undefined))
       )}
       {error && (
         <span role="alert" className={styles.fieldError}>
@@ -1478,13 +1513,15 @@ function EnvironmentValueCell({
   label,
   visible,
   ctx,
-  onUpdate
+  onUpdate,
+  onOpenSheet
 }: {
   secret: Secret;
   label: string;
   visible: boolean;
   ctx: RowContext;
   onUpdate: SecretUpdate;
+  onOpenSheet?: () => void;
 }) {
   const [editing, setEditing] = useState<{ initial: string; draft?: string }>();
   const loader = useValueLoader();
@@ -1494,6 +1531,10 @@ function EnvironmentValueCell({
   });
   const begin = async () => {
     if (!canEdit || editing) return;
+    if (onOpenSheet) {
+      onOpenSheet();
+      return;
+    }
     const current = readableValue(secret);
     if (current !== undefined || secret.value.status === "unreadable") {
       setEditing({ initial: current ?? "" });
@@ -1549,7 +1590,12 @@ function MissingValueCell({
   environment,
   block,
   editing,
+  sources,
+  seed,
+  focus,
+  compact,
   onEditingChange,
+  onOpenSheet,
   onAdd
 }: {
   scope: Scope;
@@ -1557,9 +1603,15 @@ function MissingValueCell({
   environment: { value: string; label: string };
   block?: string;
   editing: boolean;
+  sources: ReferenceSourceOption[];
+  seed?: { reference?: string; nonce: number };
+  focus?: number;
+  compact?: boolean;
   onEditingChange: (editing: boolean) => void;
+  onOpenSheet?: () => void;
   onAdd: SecretRowHandlers["onAddValue"];
 }) {
+  const checkReference = useReferenceCheck();
   const [restored, setRestored] = useState<string>();
   const key = draftKey(scope.project, environment.value, scope.path, name);
   useHeldDraft(key, ([held]) => {
@@ -1573,7 +1625,9 @@ function MissingValueCell({
   };
   const canAdd = !block;
   const begin = () => {
-    if (canAdd && !editing) onEditingChange(true);
+    if (!canAdd || editing) return;
+    if (onOpenSheet) onOpenSheet();
+    else onEditingChange(true);
   };
   return (
     <TableCell
@@ -1595,12 +1649,16 @@ function MissingValueCell({
       <div className={styles.nameLine}>
         {editing ? (
           <InlineEditor
+            key={seed?.nonce}
             multiline
+            focusRequest={focus}
             label={`Value of ${name} in ${environment.label}`}
             scope={{ ...scope, environment: environment.value }}
             initial=""
-            draft={restored}
+            draft={restored ?? seed?.reference}
             ignoreCleanEnter
+            compact={compact}
+            sources={sources}
             placeholder={`Value in ${environment.label}`}
             saveLabel="Save"
             undoLabel="Discard"
@@ -1620,12 +1678,20 @@ function MissingValueCell({
               }
             }}
             onCancel={stop}
-            onSave={(value, onFieldError) =>
-              onAdd(environment.value, name, value, onFieldError).then((ok) => {
-                if (ok) stop();
-                return ok;
-              })
-            }
+            onSave={async (value, onFieldError) => {
+              const problem = await checkReference(value, {
+                ...scope,
+                environment: environment.value,
+                key: name
+              });
+              if (problem) {
+                onFieldError(problem);
+                return false;
+              }
+              const ok = await onAdd(environment.value, name, value, onFieldError);
+              if (ok) stop();
+              return ok;
+            }}
           />
         ) : (
           <SecretValue visible={false} />
@@ -2045,6 +2111,15 @@ function SecretRowView({
   const [annotating, setAnnotating] = useState<KeyAnnotation>();
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const [adding, setAdding] = useState<string[]>([]);
+  const [focus, setFocus] = useState<Record<string, number>>({});
+  const [seeds, setSeeds] = useState<Record<string, { reference?: string; nonce: number }>>({});
+  const [addSheet, setAddSheet] = useState<{ environment: string; reference?: string }>();
+  const loader = useValueLoader();
+  const setSeed = (environment: string, reference: string | undefined) =>
+    setSeeds((current) => ({
+      ...current,
+      [environment]: { reference, nonce: (current[environment]?.nonce ?? 0) + 1 }
+    }));
   const setAddingIn = (environment: string, next: boolean) =>
     setAdding((current) =>
       next
@@ -2251,6 +2326,14 @@ function SecretRowView({
                 {ctx.environments.flatMap((environment) => {
                   const secret = entries.find((entry) => entry.environment === environment.value);
                   const imported = importedIn[environment.value];
+                  const isAdding = adding.includes(environment.value);
+                  const sources = secret
+                    ? []
+                    : referenceSources({
+                        target: { ...first, environment: environment.value, key: name },
+                        entries,
+                        environments: ctx.environments
+                      });
                   const addBlock =
                     ctx.writeBlock ??
                     (ctx.blockFor?.(
@@ -2313,6 +2396,14 @@ function SecretRowView({
                           visible={rowVisible}
                           ctx={ctx}
                           onUpdate={handlers.onUpdate}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () =>
+                                  loader
+                                    .ensure([secret])
+                                    .then(() => overlayFor(environment.value)("edit"))
+                              : undefined
+                          }
                         />
                       ) : (
                         <MissingValueCell
@@ -2320,23 +2411,107 @@ function SecretRowView({
                           name={name}
                           environment={environment}
                           block={addBlock}
-                          editing={adding.includes(environment.value)}
-                          onEditingChange={(next) => setAddingIn(environment.value, next)}
+                          editing={isAdding}
+                          sources={sources}
+                          seed={seeds[environment.value]}
+                          focus={focus[environment.value]}
+                          compact={ctx.narrow}
+                          onEditingChange={(next) => {
+                            setAddingIn(environment.value, next);
+                            if (!next && seeds[environment.value]?.reference)
+                              setSeed(environment.value, undefined);
+                          }}
+                          onOpenSheet={
+                            ctx.narrow
+                              ? () => setAddSheet({ environment: environment.value })
+                              : undefined
+                          }
                           onAdd={handlers.onAddValue}
                         />
                       )}
                     </>
                   );
+                  const typed = Boolean(pendingIn(environment.value, false));
+                  const historyBlock = ctx.blockFor?.(
+                    ProjectPermissionSub.Commits,
+                    ProjectPermissionActions.Read,
+                    { environment: environment.value, secretPath: ctx.path },
+                    "view history"
+                  )
+                    ? "You need permission to view commit history"
+                    : undefined;
+                  let referenceBlock = addBlock;
+                  if (!referenceBlock && !sources.length)
+                    referenceBlock = `No other environment has ${name}`;
+                  else if (!referenceBlock && typed)
+                    referenceBlock = "Discard the typed value first";
+                  const open = (reference?: string) => {
+                    if (ctx.narrow) {
+                      setAddSheet({ environment: environment.value, reference });
+                      return;
+                    }
+                    if (reference || !isAdding) setSeed(environment.value, reference);
+                    else
+                      setFocus((current) => ({
+                        ...current,
+                        [environment.value]: (current[environment.value] ?? 0) + 1
+                      }));
+                    setAddingIn(environment.value, true);
+                  };
                   const addValue: RowActionProps = {
                     label: `${name} in ${environment.label}`,
                     inline: [
                       {
-                        label: "Add value",
+                        label: "Add a value",
                         icon: EditIcon,
                         disabledReason: addBlock,
-                        onSelect: () => setAddingIn(environment.value, true)
+                        onSelect: () => open()
                       }
-                    ]
+                    ],
+                    menu: (
+                      <>
+                        <DropdownMenuItem disabledReason={addBlock} onSelect={() => open()}>
+                          <Icon name="plus" />
+                          Add a value
+                        </DropdownMenuItem>
+                        {referenceBlock ? (
+                          <DropdownMenuItem disabledReason={referenceBlock}>
+                            <Icon icon={Link2Icon} />
+                            Reference a value
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuSub
+                            onOpenChange={(next) => {
+                              if (next) loader.request(sources.map((option) => option.secret));
+                            }}
+                          >
+                            <DropdownMenuSubTrigger>
+                              <Icon icon={Link2Icon} />
+                              Reference a value
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                              {sources.map((option) => (
+                                <DropdownMenuItem
+                                  key={option.environment}
+                                  disabledReason={option.block}
+                                  onSelect={() => open(option.reference)}
+                                >
+                                  {option.label}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabledReason={historyBlock}
+                          onSelect={() => handlers.onSearchCommits(environment.value, name)}
+                        >
+                          <Icon name="history" />
+                          Search commit history
+                        </DropdownMenuItem>
+                      </>
+                    )
                   };
                   const rows = [
                     secret ? (
@@ -2358,7 +2533,14 @@ function SecretRowView({
                         <TableRow className={styles.row}>
                           {cells}
                           <TableActionsCell slots={ROW_ACTION_SLOTS}>
-                            <RowActions lazy {...addValue} />
+                            <RowActions
+                              lazy
+                              {...addValue}
+                              menuLabel="More secret actions"
+                              onMenuCloseAutoFocus={(event) => {
+                                if (isAdding) event.preventDefault();
+                              }}
+                            />
                           </TableActionsCell>
                         </TableRow>
                       </RowContextMenu>
@@ -2399,6 +2581,29 @@ function SecretRowView({
             </Table>
           </TableCell>
         </TableRow>
+      )}
+      {addSheet && (
+        <AddValueSheet
+          key={`${addSheet.environment}:${addSheet.reference ?? ""}`}
+          scope={first}
+          name={name}
+          environment={
+            ctx.environments.find((option) => option.value === addSheet.environment) ?? {
+              value: addSheet.environment,
+              label: addSheet.environment
+            }
+          }
+          sources={referenceSources({
+            target: { ...first, environment: addSheet.environment, key: name },
+            entries,
+            environments: ctx.environments
+          })}
+          reference={addSheet.reference}
+          onAdd={(value, onFieldError) =>
+            handlers.onAddValue(addSheet.environment, name, value, onFieldError)
+          }
+          onClose={() => setAddSheet(undefined)}
+        />
       )}
       {renaming && (
         <RenameSecretDialog

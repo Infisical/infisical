@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
@@ -59,6 +60,7 @@ export function EditSecretSheet({
   onClose: () => void;
   onSave: (patch: SecretPatch) => Promise<boolean>;
 }) {
+  const mobile = useIsMobile();
   const { dependents, isPending: dependentsPending } = useDependents(secret);
   const initial = useMemo(() => toEntry(secret), [secret]);
   const [entry, setEntry] = useState(initial);
@@ -117,7 +119,7 @@ export function EditSecretSheet({
           if (!next) requestDiscard();
         }}
       >
-        <SheetContent size="md" pending={saving}>
+        <SheetContent side={mobile ? "bottom" : "right"} size="md" pending={saving}>
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription>{`Changes apply to ${environmentLabel} only.`}</SheetDescription>
