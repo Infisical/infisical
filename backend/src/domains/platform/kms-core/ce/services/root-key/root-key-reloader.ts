@@ -10,7 +10,7 @@ import { RootKeyWrappings } from "./root-key-wrappings";
 export type TRootKeyReloadStores = Pick<TKmsCoreStores, "rootKeyConfigStore">;
 
 // Loads a root key another pod promoted after this one booted, the first time this pod meets a value written with it,
-// so the request waits instead of failing. Concurrent misses share one load. 
+// so the request waits instead of failing. Concurrent misses share one load.
 export class RootKeyReloader {
   private onOwnConnection: Promise<void> | null = null;
 
