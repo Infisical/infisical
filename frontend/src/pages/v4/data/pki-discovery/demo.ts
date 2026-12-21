@@ -774,7 +774,7 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
       discoveries.update((rows) =>
         rows.map((entry) => (entry.id === discoveryId ? updated : entry))
       );
-      return updated;
+      return withProjectScan(updated, discoveries.get());
     }
   ),
   useDeleteDiscovery: announce("Successfully deleted discovery job", ({ discoveryId }) => {

@@ -8,8 +8,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
 
-import { useTriggerPkiDiscoveryScan, useUpdatePkiDiscovery } from "./mutations";
-import { pkiDiscoveryKeys } from "./queries";
+import {
+  useDeletePkiDiscovery,
+  useTriggerPkiDiscoveryScan,
+  useUpdatePkiDiscovery
+} from "./mutations";
+import { pkiDiscoveryKeys, useGetPkiDiscovery } from "./queries";
 import { PkiDiscoveryScanStatus, type TListPkiDiscoveriesResponse, TPkiDiscovery } from "./types";
 
 vi.mock("@app/config/request", () => ({ apiRequest: { patch: vi.fn(), post: vi.fn() } }));
@@ -83,6 +87,10 @@ describe("useUpdatePkiDiscovery", () => {
     expect(await updateRefusedWith(409)).toEqual({ list: true, detail: true });
   });
 
+  it("refetches the job after a 404 so the page shows that it's gone", async () => {
+    expect(await updateRefusedWith(404)).toEqual({ list: true, detail: true });
+  });
+
   it("keeps cached data after any other refusal", async () => {
     expect(await updateRefusedWith(403)).toEqual({ list: false, detail: false });
   });
@@ -95,7 +103,7 @@ describe("useUpdatePkiDiscovery", () => {
       totalCount: 2
     });
     vi.mocked(apiRequest.patch).mockResolvedValueOnce({
-      data: job("job-1", { name: "renamed", editVersion: "v2" })
+      data: job("job-1", { name: "renamed", editVersion: "v2", connections: [] })
     });
     const { hook, unmount } = await mountHook(queryClient, useUpdatePkiDiscovery);
     await act(async () => {
@@ -114,6 +122,90 @@ describe("useUpdatePkiDiscovery", () => {
       ["job-1", "v2"],
       ["job-2", "v1"]
     ]);
+  });
+});
+
+describe("useDeletePkiDiscovery", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const deleteWith = async (respond: () => void) => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(pkiDiscoveryKeys.list("project-1"), []);
+    let detailFetches = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: pkiDiscoveryKeys.discovery("job-1"),
+      queryFn: async () => {
+        detailFetches += 1;
+        return job("job-1");
+      }
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(observer.getCurrentResult().data).toBeDefined());
+    respond();
+    const { hook, unmount } = await mountHook(queryClient, useDeletePkiDiscovery);
+    await act(async () => {
+      await hook.current?.mutateAsync({ discoveryId: "job-1" }).catch(() => undefined);
+    });
+    unmount();
+    unsubscribe();
+    return {
+      list: queryClient.getQueryState(pkiDiscoveryKeys.list("project-1"))?.isInvalidated,
+      detailFetches
+    };
+  };
+
+  it("refetches the job and the lists after a 404", async () => {
+    expect(
+      await deleteWith(() => vi.mocked(apiRequest.delete).mockRejectedValueOnce(refusal(404)))
+    ).toEqual({ list: true, detailFetches: 2 });
+  });
+
+  it("keeps cached data after any other refusal", async () => {
+    expect(
+      await deleteWith(() => vi.mocked(apiRequest.delete).mockRejectedValueOnce(refusal(403)))
+    ).toEqual({ list: false, detailFetches: 1 });
+  });
+
+  it("doesn't refetch the job it just deleted, so its page can't turn into not found on the way out", async () => {
+    expect(
+      await deleteWith(() =>
+        vi.mocked(apiRequest.delete).mockResolvedValueOnce({ data: job("job-1") })
+      )
+    ).toEqual({ list: true, detailFetches: 1 });
+  });
+});
+
+describe("useGetPkiDiscovery polling", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  const requestsAfterFailedPoll = async (error: AxiosError) => {
+    vi.useFakeTimers();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(apiRequest.get).mockResolvedValueOnce({ data: job("job-1") });
+    vi.mocked(apiRequest.get).mockRejectedValue(error);
+    const { hook, unmount } = await mountHook(queryClient, () =>
+      useGetPkiDiscovery({ discoveryId: "job-1" })
+    );
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(hook.current?.error).toBe(error);
+    expect(hook.current?.data?.id).toBe("job-1");
+    const failedAt = vi.mocked(apiRequest.get).mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    const later = vi.mocked(apiRequest.get).mock.calls.length - failedAt;
+    unmount();
+    vi.mocked(apiRequest.get).mockReset();
+    return later;
+  };
+
+  it.each([404, 403])("stops once the job answers %i", async (status) => {
+    expect(await requestsAfterFailedPoll(refusal(status))).toBe(0);
+  });
+
+  it("continues after a server error", async () => {
+    expect(await requestsAfterFailedPoll(refusal(500))).toBeGreaterThan(0);
   });
 });
 

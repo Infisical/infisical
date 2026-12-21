@@ -58,6 +58,7 @@ import {
 } from "../DiscoveryPage/discovery-shared";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
 import { useRunScanBlockedReason } from "../DiscoveryPage/scan-cooldown";
+import { useClampedPage } from "../DiscoveryPage/use-clamped-page";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/discovery/$discoveryId");
 
@@ -228,6 +229,7 @@ export const ScanRuns = ({
   );
   const scans = scanHistory.data?.scans ?? [];
   const total = scanHistory.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: scanHistory.data?.totalCount });
   const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
   const blocked = useRunScanBlockedReason([discovery], {
     permissionReason: access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)
@@ -390,6 +392,7 @@ export const FoundInstallations = ({
   );
   const rows = installations.data?.installations ?? [];
   const total = installations.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
   const columns: DataTableColumn<TPkiInstallation>[] = [
     {
       id: "name",
@@ -613,9 +616,11 @@ const Page = () => {
         ]}
       />
     );
-  if (!discovery && discoveryQuery.error && !isMissingResource(discoveryQuery.error))
+  // React Query keeps the cached job when a refetch fails, so a job that's gone is checked before the cached one.
+  const isMissing = isMissingResource(discoveryQuery.error);
+  if (!discovery && discoveryQuery.error && !isMissing)
     return <LoadFailed title="Couldn't load this discovery job" query={discoveryQuery} />;
-  if (!discovery || !projectId)
+  if (isMissing || !discovery || !projectId)
     return (
       <EmptyState
         icon="radar"

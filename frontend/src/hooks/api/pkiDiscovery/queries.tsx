@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
 
@@ -71,6 +72,10 @@ export const useListPkiDiscoveries = ({
   });
 };
 
+// The job was deleted, or this user can no longer see it, so polling can't bring it back.
+const isJobMissing = (error: unknown) =>
+  isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403);
+
 export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
   return useQuery({
     queryKey: pkiDiscoveryKeys.discovery(discoveryId),
@@ -81,7 +86,8 @@ export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
       return data;
     },
     enabled: Boolean(discoveryId),
-    refetchInterval: (query) => getPkiDiscoveryRefetchInterval(query.state.data, query)
+    refetchInterval: (query) =>
+      !isJobMissing(query.state.error) && getPkiDiscoveryRefetchInterval(query.state.data, query)
   });
 };
 

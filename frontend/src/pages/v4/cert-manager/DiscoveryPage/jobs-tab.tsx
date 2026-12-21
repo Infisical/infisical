@@ -38,6 +38,7 @@ import {
 } from "./discovery-shared";
 import { DiscoveryJobSheet } from "./job-sheet";
 import { useRunScanBlockedReason } from "./scan-cooldown";
+import { useClampedPage } from "./use-clamped-page";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
   if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
@@ -87,6 +88,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   });
   const rows = discoveries.data?.discoveries ?? [];
   const total = discoveries.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: discoveries.data?.totalCount });
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
   const createReason =

@@ -33,6 +33,7 @@ import {
   timestamp,
   useDiscoveryAccess
 } from "./discovery-shared";
+import { useClampedPage } from "./use-clamped-page";
 
 type PendingRescan = { installationId: string; previousCheckedAt?: string };
 
@@ -65,6 +66,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
   );
   const rows = installations.data?.installations ?? [];
   const total = installations.data?.totalCount ?? 0;
+  useClampedPage({ page, setPage, pageSize, total: installations.data?.totalCount });
 
   const rescanned = pendingRescan
     ? rows.find((row) => row.id === pendingRescan.installationId)

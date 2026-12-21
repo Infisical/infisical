@@ -46,6 +46,14 @@ const refetchDiscovery = (
     queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) })
   ]);
 
+const refetchAfterRefusal = (queryClient: QueryClient, discoveryId: string) => {
+  queryClient.invalidateQueries({ queryKey: [...pkiDiscoveryKeys.all, "list"] });
+  queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) });
+};
+
+const isRefusedWith = (error: unknown, ...statuses: number[]) =>
+  axios.isAxiosError(error) && statuses.includes(error.response?.status ?? 0);
+
 export const useCreatePkiDiscovery = () => {
   const queryClient = useQueryClient();
   return useMutation<TPkiDiscovery, object, TCreatePkiDiscoveryDTO>({
@@ -78,12 +86,15 @@ export const useUpdatePkiDiscovery = () => {
       return data;
     },
     // The response carries the new editVersion, so an Edit reopened before the refetch lands doesn't send the old one.
+    // Pods of the previous release leave out connections. Caching their editVersion would let that Edit save the old
+    // connections over the new ones, so the cached job stays as it was and the server refuses the stale save.
     onSuccess: (saved) => {
-      updateCachedDiscoveries(
-        queryClient,
-        { discoveryId: saved.id, projectId: saved.projectId },
-        (discovery) => (discovery.id === saved.id ? { ...discovery, ...saved } : discovery)
-      );
+      if (saved.connections)
+        updateCachedDiscoveries(
+          queryClient,
+          { discoveryId: saved.id, projectId: saved.projectId },
+          (discovery) => (discovery.id === saved.id ? { ...discovery, ...saved } : discovery)
+        );
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(saved.projectId) });
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(saved.id) });
       queryClient.invalidateQueries({ queryKey: gatewayPoolsQueryKeys.allKey() });
@@ -92,11 +103,9 @@ export const useUpdatePkiDiscovery = () => {
         type: "success"
       });
     },
-    // A 409 means the job changed since the form loaded it, so refetch it for the next edit to start from.
+    // A 409 means the job changed since the form loaded it, and a 404 that it was deleted.
     onError: (error, { discoveryId }) => {
-      if (!axios.isAxiosError(error) || error.response?.status !== 409) return;
-      queryClient.invalidateQueries({ queryKey: [...pkiDiscoveryKeys.all, "list"] });
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) });
+      if (isRefusedWith(error, 404, 409)) refetchAfterRefusal(queryClient, discoveryId);
     }
   });
 };
@@ -112,12 +121,19 @@ export const useDeletePkiDiscovery = () => {
     },
     onSuccess: (discovery) => {
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(discovery.projectId) });
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discovery.id) });
+      // Refetching the deleted job would turn its page into "not found" before the page goes back to the list.
+      queryClient.invalidateQueries({
+        queryKey: pkiDiscoveryKeys.discovery(discovery.id),
+        refetchType: "none"
+      });
       queryClient.invalidateQueries({ queryKey: gatewayPoolsQueryKeys.allKey() });
       createNotification({
         text: "Successfully deleted discovery job",
         type: "success"
       });
+    },
+    onError: (error, { discoveryId }) => {
+      if (isRefusedWith(error, 404)) refetchAfterRefusal(queryClient, discoveryId);
     }
   });
 };

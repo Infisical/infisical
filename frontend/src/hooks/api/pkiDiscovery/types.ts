@@ -127,6 +127,7 @@ export type TPkiDiscovery = {
   /** This job's own scan is Pending or Running, read from the primary. Pods of the previous release don't send it. */
   scanInFlight?: boolean;
   linkedInstallationsCount?: number;
+  /** On list, get and update responses. Pods of the previous release leave it out of the update response. */
   connections?: { id: string; name: string }[];
 };
 

@@ -15,13 +15,10 @@ vi.mock("../../data/adapters", () => ({
   useV4Adapter: () => ({
     useSubscription: () => state.subscription,
     useTriggerScan: () => ({ isPending: false, mutateAsync: vi.fn() }),
-    useDiscoveries: () => ({
-      data: { discoveries: [], totalCount: 0 },
-      isPending: false,
-      isFetching: false,
-      error: null,
-      refetch: vi.fn()
-    })
+    useDiscoveries: ({ offset }: { offset: number }) => {
+      state.offsets.push(offset);
+      return { ...state.jobs, isPending: false, isFetching: false, refetch: vi.fn() };
+    }
   })
 }));
 
@@ -55,7 +52,7 @@ vi.mock("../../license", async (importOriginal) => ({
 }));
 
 vi.mock("../../components/use-page-size", () => ({
-  usePageSize: () => [25, vi.fn(), () => false]
+  usePageSize: () => [25, vi.fn(), (total: number) => total > 25]
 }));
 
 vi.mock("../../links", async (importOriginal) => ({
@@ -82,6 +79,8 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   state.openUpgradeGate = vi.fn();
+  state.jobs = { data: { discoveries: [], totalCount: 0 }, error: null };
+  state.offsets = [];
 });
 afterEach(() => {
   React.act(() => root.unmount());
@@ -143,5 +142,33 @@ describe.each(entryPoints)("Add job in the $name", ({ index }) => {
     clickAddJob(index);
     expect(state.openUpgradeGate).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Create job sheet");
+  });
+});
+
+describe("the page shown when jobs disappear", () => {
+  const plan = { data: { pkiDiscovery: true }, isPending: false, error: null };
+
+  const openLastPage = () => {
+    state.jobs = { data: { discoveries: [], totalCount: 51 }, error: null };
+    renderWithPlan(plan);
+    const next = host.querySelector<HTMLButtonElement>('button[aria-label="Go to next page"]');
+    expect(next, "Missing Next page").not.toBeNull();
+    React.act(() => next!.click());
+    React.act(() => next!.click());
+    expect(state.offsets.at(-1)).toBe(50);
+  };
+
+  it("moves to the last page left when the only job on the last page is deleted", () => {
+    openLastPage();
+    state.jobs = { data: { discoveries: [], totalCount: 50 }, error: null };
+    renderWithPlan(plan);
+    expect(state.offsets.at(-1)).toBe(25);
+  });
+
+  it("stays on the page when it fails to load, so Try again retries it", () => {
+    openLastPage();
+    state.jobs = { data: undefined, error: new Error("Network Error") };
+    renderWithPlan(plan);
+    expect(state.offsets.at(-1)).toBe(50);
   });
 });
