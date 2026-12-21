@@ -45,7 +45,8 @@ import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { PkiDiscoveryType, type TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 
-import { errorMessage, failed, saved } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
+import { isMissingResource, listState, LoadFailed } from "../../components/load-failed";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo } from "../../links";
@@ -144,33 +145,20 @@ export const CertificateInstallations = ({
   projectId: string;
   certificateId: string;
 }) => {
-  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
-    "certificates"
-  ).useInstallations({ projectId, certificateId });
+  const installations = useV4Adapter("certificates").useInstallations({
+    projectId,
+    certificateId
+  });
   const org = orgHref(orgId, "/cert-manager");
   return (
     <List
       label="Installations"
       title="Installations"
       size="sm"
-      loading={isPending && !error}
-      loadingRows={2}
-      empty={
-        error ? (
-          <EmptyState
-            ghost={false}
-            size="sm"
-            media="bare"
-            icon="alert-c"
-            title="Couldn't load installations"
-            description={errorMessage(error)}
-            actions={
-              <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        ) : (
+      {...listState(installations, {
+        failedTitle: "Couldn't load installations",
+        media: "bare",
+        empty: (
           <EmptyState
             size="sm"
             media="bare"
@@ -179,9 +167,10 @@ export const CertificateInstallations = ({
             description="Discovery scans list the hosts that serve this certificate."
           />
         )
-      }
+      })}
+      loadingRows={2}
     >
-      {(data?.installations ?? []).map((host) => (
+      {(installations.data?.installations ?? []).map((host) => (
         <ListRow
           key={host.id}
           value={host.id}
@@ -723,7 +712,8 @@ const CertificateDetail = ({
   fromHsmConnector?: string;
 }) => {
   const certificates = useV4Adapter("certificates");
-  const { data: authorities = [] } = certificates.useCertificateAuthorities();
+  const authoritiesQuery = certificates.useCertificateAuthorities();
+  const authorities = authoritiesQuery.data ?? [];
   const org = orgHref(orgId, "/cert-manager");
   const parentApplication = applicationName ?? cert.applicationName;
   const issuingCa = authorities.find((ca) => ca.id === cert.caId);
@@ -829,25 +819,39 @@ const CertificateDetail = ({
           ))}
         </List>
         <CustomExtensionsList extensions={cert.customExtensions ?? []} />
-        <List label="Certificate chain" title="Certificate chain" size="sm">
-          <ListRow
-            value="leaf"
-            label={name}
-            media={<Icon name="cert" />}
-            title={name}
-            meta="This certificate"
-          />
-          {chain.map((ca) => (
-            <ListRow
-              key={ca.id}
-              value={ca.id}
-              label={ca.name}
-              media={<Icon name="building" />}
-              title={ca.name}
-              meta={caMeta(ca)}
-              href={`${org}/ca/${ca.id}`}
-            />
-          ))}
+        <List
+          label="Certificate chain"
+          title="Certificate chain"
+          size="sm"
+          {...listState(authoritiesQuery, {
+            failedTitle: "Couldn't load the certificate chain",
+            media: "bare",
+            empty: null
+          })}
+          loadingRows={1}
+        >
+          {authoritiesQuery.data && (
+            <>
+              <ListRow
+                value="leaf"
+                label={name}
+                media={<Icon name="cert" />}
+                title={name}
+                meta="This certificate"
+              />
+              {chain.map((ca) => (
+                <ListRow
+                  key={ca.id}
+                  value={ca.id}
+                  label={ca.name}
+                  media={<Icon name="building" />}
+                  title={ca.name}
+                  meta={caMeta(ca)}
+                  href={`${org}/ca/${ca.id}`}
+                />
+              ))}
+            </>
+          )}
         </List>
         <CertificateInstallations orgId={orgId} projectId={projectId} certificateId={cert.id} />
       </DetailLayout>
@@ -863,8 +867,12 @@ const CertificateDetails = () => {
   };
   const { fromHsmConnector } = useSearch({ strict: false });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
-  const { data, isPending } = useV4Adapter("certificates").useCertificate(certificateId);
-  if (isResolving || isPending) return <Loader size="page" label="Loading certificate" />;
+  const certificate = useV4Adapter("certificates").useCertificate(certificateId);
+  const { data } = certificate;
+  if (isResolving || certificate.isPending)
+    return <Loader size="page" label="Loading certificate" />;
+  if (!data?.certificate && certificate.error && !isMissingResource(certificate.error))
+    return <LoadFailed title="Couldn't load this certificate" query={certificate} />;
   if (!data?.certificate || !projectId)
     return (
       <EmptyState

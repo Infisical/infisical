@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -15,6 +14,7 @@ import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { RESTRICTED } from "../../access/ui";
+import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -54,9 +54,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     return () => clearTimeout(timeout);
   }, [pendingRescan]);
 
-  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
-    "pkiDiscovery"
-  ).useInstallations(
+  const installations = useV4Adapter("pkiDiscovery").useInstallations(
     {
       projectId,
       offset: (page - 1) * pageSize,
@@ -65,8 +63,8 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     },
     { refetchInterval: pendingRescan ? RESCAN_POLL_INTERVAL_MS : false }
   );
-  const rows = data?.installations ?? [];
-  const total = data?.totalCount ?? 0;
+  const rows = installations.data?.installations ?? [];
+  const total = installations.data?.totalCount ?? 0;
 
   const rescanned = pendingRescan
     ? rows.find((row) => row.id === pendingRescan.installationId)
@@ -125,7 +123,9 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     }
   ];
 
-  let empty = (
+  const empty = debouncedSearch ? (
+    <NoResultsState onClear={() => setSearch("")} />
+  ) : (
     <EmptyState
       size="sm"
       icon="server"
@@ -133,22 +133,6 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       description="Run a discovery job to find the certificates served across your infrastructure."
     />
   );
-  if (error)
-    empty = (
-      <EmptyState
-        ghost={false}
-        size="sm"
-        icon="alert-c"
-        title="Couldn't load installations"
-        description={error instanceof Error ? error.message : undefined}
-        actions={
-          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    );
-  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
@@ -166,10 +150,9 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         label="Installations"
         rows={rows}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(installations, { failedTitle: "Couldn't load installations", empty })}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
-        empty={empty}
         persistentStatus={
           total ? `${total} ${total === 1 ? "installation" : "installations"}` : undefined
         }

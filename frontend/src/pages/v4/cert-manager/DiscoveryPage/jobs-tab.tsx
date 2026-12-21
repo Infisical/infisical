@@ -22,6 +22,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../access/permissions";
 import { failed } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
+import { listState } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -75,14 +76,14 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TPkiDiscovery>();
   const [deleting, setDeleting] = useState<TPkiDiscovery>();
-  const { data, isPending, error, isFetching, refetch } = adapter.useDiscoveries({
+  const discoveries = adapter.useDiscoveries({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
     search: debouncedSearch || undefined
   });
-  const rows = data?.discoveries ?? [];
-  const total = data?.totalCount ?? 0;
+  const rows = discoveries.data?.discoveries ?? [];
+  const total = discoveries.data?.totalCount ?? 0;
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
   const runScanBlockedReason = useRunScanBlockedReason(rows, {
@@ -156,7 +157,9 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
     }
   ];
 
-  let empty = (
+  const empty = debouncedSearch ? (
+    <NoResultsState onClear={() => setSearch("")} />
+  ) : (
     <EmptyState
       size="sm"
       icon="radar"
@@ -174,22 +177,6 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
       }
     />
   );
-  if (error)
-    empty = (
-      <EmptyState
-        ghost={false}
-        size="sm"
-        icon="alert-c"
-        title="Couldn't load discovery jobs"
-        description={error instanceof Error ? error.message : undefined}
-        actions={
-          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    );
-  else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <Stack gap="toolbar">
@@ -217,11 +204,10 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         label="Discovery jobs"
         rows={rows}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(discoveries, { failedTitle: "Couldn't load discovery jobs", empty })}
         getRowId={(discovery) => discovery.id}
         rowLabel={(discovery) => discovery.name}
         isRowMuted={(discovery) => !discovery.isActive}
-        empty={empty}
         persistentStatus={total ? `${total} ${total === 1 ? "job" : "jobs"}` : undefined}
         rowActions={{
           inline: [

@@ -39,6 +39,7 @@ import {
 import { saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { isMissingResource, LoadFailed } from "../../components/load-failed";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo, v4Path } from "../../links";
 import { useCertManagerProjectId } from "../components/certificate";
@@ -363,7 +364,7 @@ const Page = () => {
     previousCheckedAt?: string;
     startedAt: number;
   } | null>(null);
-  const { data: installation, isPending } = useV4Adapter("pkiDiscovery").useInstallation(
+  const installationQuery = useV4Adapter("pkiDiscovery").useInstallation(
     { installationId },
     {
       refetchInterval: (current) =>
@@ -374,7 +375,8 @@ const Page = () => {
           : false
     }
   );
-  if (isResolving || access.isPending || isPending)
+  const installation = installationQuery.data;
+  if (isResolving || access.isPending || installationQuery.isPending)
     return <Loader size="page" label="Loading installation" />;
   if (!access.installations(ProjectPermissionPkiCertificateInstallationActions.Read))
     return (
@@ -387,6 +389,8 @@ const Page = () => {
         ]}
       />
     );
+  if (!installation && installationQuery.error && !isMissingResource(installationQuery.error))
+    return <LoadFailed title="Couldn't load this installation" query={installationQuery} />;
   if (!installation || !projectId)
     return (
       <EmptyState

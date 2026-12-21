@@ -37,9 +37,10 @@ import {
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
 
-import { errorMessage, failed, saved } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
+import { isMissingResource, listState, LoadFailed } from "../../components/load-failed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -55,7 +56,6 @@ import {
   timestamp,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
-import { isDiscoveryMissing } from "../DiscoveryPage/discovery-state";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
 import { useRunScanBlockedReason } from "../DiscoveryPage/scan-cooldown";
 
@@ -222,12 +222,12 @@ export const ScanRuns = ({
   const triggerScan = adapter.useTriggerScan();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiDiscoveryScansTable", 10);
-  const { data, isPending, error, isFetching, refetch } = adapter.useScanHistory(
+  const scanHistory = adapter.useScanHistory(
     { discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
     { refetchInterval: scanPollMs }
   );
-  const scans = data?.scans ?? [];
-  const total = data?.totalCount ?? 0;
+  const scans = scanHistory.data?.scans ?? [];
+  const total = scanHistory.data?.totalCount ?? 0;
   const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
   const blocked = useRunScanBlockedReason([discovery], {
     permissionReason: access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)
@@ -338,28 +338,13 @@ export const ScanRuns = ({
         label="Scan runs"
         rows={scans}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(scanHistory, {
+          failedTitle: "Couldn't load scan runs",
+          empty: <EmptyState size="sm" icon="history" title="No scans yet" />
+        })}
         loadingRows={3}
         getRowId={(scan) => scan.id}
         rowLabel={(scan) => timestamp(scan.startedAt)}
-        empty={
-          error ? (
-            <EmptyState
-              ghost={false}
-              size="sm"
-              icon="alert-c"
-              title="Couldn't load scan runs"
-              description={errorMessage(error)}
-              actions={
-                <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-                  Try again
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState size="sm" icon="history" title="No scans yet" />
-          )
-        }
         pagination={
           showPagination(total) ? (
             <Pagination
@@ -399,14 +384,12 @@ export const FoundInstallations = ({
     "pkiDiscoveryDetailInstallationsTable",
     10
   );
-  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
-    "pkiDiscovery"
-  ).useInstallations(
+  const installations = useV4Adapter("pkiDiscovery").useInstallations(
     { projectId, discoveryId, offset: (page - 1) * pageSize, limit: pageSize },
     { refetchInterval: scanPollMs }
   );
-  const rows = data?.installations ?? [];
-  const total = data?.totalCount ?? 0;
+  const rows = installations.data?.installations ?? [];
+  const total = installations.data?.totalCount ?? 0;
   const columns: DataTableColumn<TPkiInstallation>[] = [
     {
       id: "name",
@@ -449,28 +432,13 @@ export const FoundInstallations = ({
         label="Installations found by this job"
         rows={rows}
         columns={columns}
-        loading={isPending && !error}
+        {...listState(installations, {
+          failedTitle: "Couldn't load installations",
+          empty: <EmptyState size="sm" icon="server" title="No installations found" />
+        })}
         loadingRows={3}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
-        empty={
-          error ? (
-            <EmptyState
-              ghost={false}
-              size="sm"
-              icon="alert-c"
-              title="Couldn't load installations"
-              description={errorMessage(error)}
-              actions={
-                <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-                  Try again
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState size="sm" icon="server" title="No installations found" />
-          )
-        }
         pagination={
           showPagination(total) ? (
             <Pagination
@@ -630,14 +598,9 @@ const Page = () => {
   const { orgId, discoveryId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const {
-    data: discovery,
-    isPending,
-    error,
-    isFetching,
-    refetch
-  } = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
-  if (isResolving || access.isPending || isPending)
+  const discoveryQuery = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
+  const discovery = discoveryQuery.data;
+  if (isResolving || access.isPending || discoveryQuery.isPending)
     return <Loader size="page" label="Loading discovery job" />;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
     return (
@@ -650,19 +613,8 @@ const Page = () => {
         ]}
       />
     );
-  if (!discovery && error && !isDiscoveryMissing(error))
-    return (
-      <EmptyState
-        icon="alert-c"
-        title="Couldn't load this discovery job"
-        description={errorMessage(error)}
-        actions={
-          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    );
+  if (!discovery && discoveryQuery.error && !isMissingResource(discoveryQuery.error))
+    return <LoadFailed title="Couldn't load this discovery job" query={discoveryQuery} />;
   if (!discovery || !projectId)
     return (
       <EmptyState

@@ -1,5 +1,12 @@
 export type V4QueryResult<TData> = { data: TData | undefined; isPending: boolean; error: unknown };
 
+/** A query a page can retry after a failed load, or reload to get the latest saved version. */
+export type V4RefetchableQuery<TData> = V4QueryResult<TData> & {
+  isFetching: boolean;
+  /** Resolves with the error, and the previous data, when the reload fails. */
+  refetch: () => Promise<{ data?: TData; error: unknown }>;
+};
+
 /**
  * Live mode defaults skipErrorToast to true (live-query-client.ts); false restores main's toast.
  * Reaches the mutation only where the live hook takes meta; hooks with no options ignore it.

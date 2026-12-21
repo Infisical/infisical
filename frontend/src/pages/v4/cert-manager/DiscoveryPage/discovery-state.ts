@@ -1,5 +1,3 @@
-import { isAxiosError } from "axios";
-
 import { isOwnScanInFlight, isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import { PkiDiscoveryScanStatus, type TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
 
@@ -51,7 +49,3 @@ export const discoveryStatus = (
       return { tone: "outline", label: "Not run" };
   }
 };
-
-// Only these mean the job is gone or hidden from the viewer; anything else is a failed load worth retrying.
-export const isDiscoveryMissing = (error: unknown) =>
-  isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403);

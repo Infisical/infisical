@@ -1,9 +1,8 @@
-import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
 import { PkiDiscoveryScanStatus } from "@app/hooks/api/pkiDiscovery/types";
 
-import { discoveryStatus, isDiscoveryMissing } from "./discovery-state";
+import { discoveryStatus } from "./discovery-state";
 
 const job = (
   isActive: boolean,
@@ -76,35 +75,5 @@ describe("discoveryStatus", () => {
         lastScanMessage: "Skipped eu-west-1"
       })
     ).toEqual({ tone: "warn", label: "Warning", reason: "Skipped eu-west-1" });
-  });
-});
-
-const refusal = (status?: number) =>
-  new AxiosError(
-    "Request failed",
-    status ? "ERR_BAD_REQUEST" : "ERR_NETWORK",
-    undefined,
-    undefined,
-    status
-      ? ({
-          data: { message: "refused" },
-          status,
-          statusText: "",
-          headers: {},
-          config: { headers: new AxiosHeaders() }
-        } as AxiosResponse)
-      : undefined
-  );
-
-describe("isDiscoveryMissing", () => {
-  it("treats a 404 or a 403 as a job the viewer can't open", () => {
-    expect(isDiscoveryMissing(refusal(404))).toBe(true);
-    expect(isDiscoveryMissing(refusal(403))).toBe(true);
-  });
-
-  it("treats a network or server failure as a load error to retry", () => {
-    expect(isDiscoveryMissing(refusal())).toBe(false);
-    expect(isDiscoveryMissing(refusal(500))).toBe(false);
-    expect(isDiscoveryMissing(refusal(502))).toBe(false);
   });
 });

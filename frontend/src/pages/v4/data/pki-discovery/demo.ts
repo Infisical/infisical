@@ -724,8 +724,13 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
     };
   },
   useInstallation: ({ installationId }) => {
-    const found = installations.use().find((entry) => entry.id === installationId);
-    return found ? ok(found) : missing();
+    const find = (all: TPkiInstallation[]) => all.find((entry) => entry.id === installationId);
+    const found = find(installations.use());
+    return {
+      ...(found ? ok(found) : missing()),
+      isFetching: false,
+      refetch: async () => ({ data: find(installations.get()), error: null })
+    };
   },
   useHostConnections: (apps) => ({
     connections: hostConnections.filter((connection) => apps.includes(connection.app)),
