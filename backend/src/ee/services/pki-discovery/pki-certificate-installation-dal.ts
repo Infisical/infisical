@@ -90,6 +90,8 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
                 `${TableName.PkiDiscoveryInstallation}.installationId`,
                 knex.ref(`${TableName.PkiCertificateInstallation}.id`)
               )
+              // The links have no index on installationId alone. Without this, each row probes every project's jobs.
+              .where(`${TableName.PkiDiscoveryConfig}.projectId`, projectId)
               .orderBy(`${TableName.PkiDiscoveryInstallation}.lastScannedAt`, "desc")
               .limit(1)
           ])

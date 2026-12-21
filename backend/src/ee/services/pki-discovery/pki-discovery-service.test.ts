@@ -1,8 +1,8 @@
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { ConflictError } from "@app/lib/errors";
 
-import { TDiscoveryScanState } from "./pki-discovery-config-dal";
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
   PkiDiscoveryScanStatus,
@@ -16,15 +16,6 @@ import {
 const CONNECTION_A = "6f9619ff-8b86-4d01-b42d-00c04fc964ff";
 const CONNECTION_B = "7a9619ff-8b86-4d01-b42d-00c04fc964ff";
 const actor = { org: { id: "org-1" } } as unknown as TUpdatePkiDiscoveryDTO["actor"];
-
-const scanState = (id: string, state: Partial<TDiscoveryScanState> = {}): TDiscoveryScanState => ({
-  id,
-  lastScanStatus: null,
-  lastScanJobId: null,
-  lastScanMessage: null,
-  lastScannedAt: null,
-  ...state
-});
 
 const setup = (
   discoveryType: PkiDiscoveryType,
@@ -77,7 +68,7 @@ const setup = (
       updateById,
       primaryNode: vi.fn(() => "primary"),
       claimScanSlot: vi.fn(async () => job),
-      findScanStates: vi.fn(async () => [scanState("job-1")])
+      findInFlightScanIds: vi.fn(async () => [])
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
@@ -460,11 +451,7 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
   };
   type TRow = typeof saved;
 
-  const jobs = ({
-    replica = saved,
-    locked = replica,
-    lastScanStatus = null
-  }: { replica?: TRow; locked?: TRow; lastScanStatus?: PkiDiscoveryScanStatus | null } = {}) => {
+  const jobs = ({ replica = saved, locked = replica }: { replica?: TRow; locked?: TRow } = {}) => {
     const updateById = vi.fn(async (_id: string, update: Partial<TRow>) => ({
       ...locked,
       ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
@@ -475,7 +462,7 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
         findByIdWithInstallationCounts: vi.fn(async () => replica),
         findByProjectId: vi.fn(async () => [replica]),
         countByProjectId: vi.fn(async () => 1),
-        findScanStates: vi.fn(async () => [scanState("job-1", { lastScanStatus })]),
+        findInFlightScanIds: vi.fn(async () => []),
         findByIdForUpdate: vi.fn(async () => locked),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
         updateById,
@@ -522,14 +509,6 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
     await expect(attempt).rejects.toThrow(STALE);
     await expect(attempt).rejects.toMatchObject({ name: "StaleDiscoveryJobEdit" });
     expect(updateById).not.toHaveBeenCalled();
-  });
-
-  test("the saved job reports its own scan and the project's from the primary", async () => {
-    const { save } = jobs({ lastScanStatus: PkiDiscoveryScanStatus.Pending });
-
-    const updated = await save({ description: "mine" });
-
-    expect(updated).toMatchObject({ scanInFlight: true, projectScanInFlight: false });
   });
 
   test("saves when only a scan ran since the sheet loaded the job", async () => {
@@ -600,222 +579,247 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
   });
 });
 
-describe("projectScanInFlight on the job list and the job page", () => {
-  const job = (id: string) => ({
+describe("the job list and job page while the replica is behind the primary", () => {
+  const { Completed, Failed, Pending, Running } = PkiDiscoveryScanStatus;
+  const GONE = "This discovery job no longer exists. It may have been deleted.";
+  const target = (...connectionIds: string[]) => ({ connectionIds, regions: [AWSRegion.US_EAST_1] });
+  const job = (id: string, fields: Record<string, unknown> = {}) => ({
     id,
     projectId: "project-1",
     name: id,
+    description: null,
     discoveryType: PkiDiscoveryType.AwsAcm,
-    targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
+    targetConfig: target(CONNECTION_A),
+    isAutoScanEnabled: false,
+    scanIntervalDays: null,
+    gatewayId: null,
+    gatewayPoolId: null,
     isActive: true,
-    lastScanStatus: null
+    lastScanStatus: null as string | null,
+    lastScanJobId: null,
+    lastScanMessage: null,
+    lastScannedAt: null,
+    ...fields
   });
+  type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: string[] };
 
-  const withInFlight = (inFlightIds: string[]) => {
-    const findScanStates = vi.fn(async () =>
-      ["job-1", "job-2"].map((id) =>
-        scanState(id, { lastScanStatus: inFlightIds.includes(id) ? PkiDiscoveryScanStatus.Running : null })
-      )
+  // A read with no handle goes to the replica; the primary handle and a transaction read the primary.
+  const databases = (primary: TNode, replica: TNode, listed: (id: string) => boolean = () => true) => {
+    const at = (node?: unknown) => (node ? primary : replica);
+    const jobsAt = (node?: unknown) => at(node).jobs ?? [];
+    const findJob = async (id: string, node?: unknown) => jobsAt(node).find((row) => row.id === id);
+    const findInFlightScanIds = vi.fn(async (_projectId: string, node: unknown) =>
+      jobsAt(node)
+        .filter(({ lastScanStatus }) => lastScanStatus === Pending || lastScanStatus === Running)
+        .map(({ id }) => id)
     );
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {
-        findByProjectId: vi.fn(async () => [job("job-1"), job("job-2")]),
-        countByProjectId: vi.fn(async () => 2),
-        findByIdWithInstallationCounts: vi.fn(async (id: string) => job(id)),
-        findScanStates,
-        primaryNode: vi.fn(() => "primary")
-      },
-      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
-      connectionAccessService: { findByIds: vi.fn(async () => []) }
-    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
-    const list = async () =>
-      Object.fromEntries(
-        (
-          await service.listDiscoveries({ projectId: "project-1", actor } as Parameters<
-            typeof service.listDiscoveries
-          >[0])
-        ).discoveries.map(({ id, scanInFlight, projectScanInFlight }) => [id, { scanInFlight, projectScanInFlight }])
-      );
-    const get = async (id: string) => {
-      const { scanInFlight, projectScanInFlight } = await service.getDiscovery({
-        discoveryId: id,
-        actor
-      } as TGetPkiDiscoveryDTO);
-      return { scanInFlight, projectScanInFlight };
-    };
-    return { list, get, findScanStates };
-  };
-
-  test("is false on every job when no scan in the project is pending or running", async () => {
-    const { list, get } = withInFlight([]);
-
-    const idle = { scanInFlight: false, projectScanInFlight: false };
-    expect(await list()).toEqual({ "job-1": idle, "job-2": idle });
-    expect(await get("job-1")).toEqual(idle);
-  });
-
-  test("names the job whose own scan is in flight, and flags the project on every other job", async () => {
-    const { list, get } = withInFlight(["job-2"]);
-    const other = { scanInFlight: false, projectScanInFlight: true };
-    const own = { scanInFlight: true, projectScanInFlight: false };
-
-    expect(await list()).toEqual({ "job-1": other, "job-2": own });
-    expect(await get("job-1")).toEqual(other);
-    expect(await get("job-2")).toEqual(own);
-  });
-
-  test("is read from the primary, where a claim is decided", async () => {
-    const { list, get, findScanStates } = withInFlight([]);
-
-    await list();
-    await get("job-1");
-
-    expect(findScanStates.mock.calls).toEqual([
-      ["project-1", ["job-1", "job-2"], "primary"],
-      ["project-1", ["job-1"], "primary"]
-    ]);
-  });
-});
-
-describe("a job response while the replica is behind the primary", () => {
-  const { Completed, Failed, Pending, Running } = PkiDiscoveryScanStatus;
-  const job = (state: TDiscoveryScanState) => ({
-    projectId: "project-1",
-    name: state.id,
-    discoveryType: PkiDiscoveryType.AwsAcm,
-    targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
-    isActive: true,
-    ...state
-  });
-
-  // Reads without a handle go to the replica; the primary handle and the transaction read the primary.
-  const databases = ({
-    primary,
-    replica,
-    counted = replica.length
-  }: {
-    primary: TDiscoveryScanState[];
-    replica: TDiscoveryScanState[];
-    counted?: number;
-  }) => {
-    const read = async (id: string, node?: unknown) => {
-      const row = (node ? primary : replica).find((state) => state.id === id);
-      return row && job(row);
-    };
-    const findScanStates = vi.fn(async (_projectId: string, ids: string[]) =>
-      primary.filter(
-        ({ id, lastScanStatus }) => ids.includes(id) || [Pending, Running].includes(lastScanStatus as never)
-      )
-    );
-    const service = pkiDiscoveryServiceFactory({
-      pkiDiscoveryConfigDAL: {
-        findById: read,
-        findByIdForUpdate: read,
-        findByIdWithInstallationCounts: read,
-        findByProjectId: async () => replica.map(job),
-        countByProjectId: async () => counted,
-        updateById: read,
+        findById: findJob,
+        findByIdForUpdate: findJob,
+        findByIdWithInstallationCounts: findJob,
+        findByProjectId: async (_projectId: string, { tx, limit }: { tx?: unknown; limit?: number }) =>
+          jobsAt(tx)
+            .filter(({ id }) => listed(id))
+            .slice(0, limit),
+        countByProjectId: async (_projectId: string, { tx }: { tx?: unknown }) =>
+          jobsAt(tx).filter(({ id }) => listed(id)).length,
+        updateById: async (id: string, update: Record<string, unknown>) => {
+          const row = primary.jobs?.find((saved) => saved.id === id);
+          return Object.assign(
+            row as object,
+            Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
+          );
+        },
+        create: async (fields: Record<string, unknown>) => {
+          const row = job("job-new", fields);
+          primary.jobs?.push(row);
+          return row;
+        },
+        deleteById: async (id: string) => {
+          primary.jobs?.splice(
+            primary.jobs.findIndex((row) => row.id === id),
+            1
+          );
+        },
         transaction: async (run: (tx: unknown) => Promise<unknown>) => run("tx"),
-        findScanStates,
+        findInFlightScanIds,
         primaryNode: () => "primary"
       },
+      pkiDiscoveryScanHistoryDAL: {
+        findByDiscoveryId: async (_id: string, { tx }: { tx?: unknown }) => at(tx).runs,
+        countByDiscoveryId: async (_id: string, tx?: unknown) => at(tx).runs?.length,
+        findLatestByDiscoveryId: async (_id: string, tx?: unknown) => at(tx).runs?.[0]
+      },
+      licenseService: { getPlan: async () => ({ has: () => true }) },
       projectPermissionService: { getProjectPermission: async () => ({ assert: () => {} }) },
-      connectionAccessService: { findByIds: async () => [] }
+      connectionAccessService: {
+        connectForProject: async (_app: unknown, { connectionId }: { connectionId: string }) => ({ id: connectionId }),
+        findByIds: async (ids: string[], _filter: unknown, options?: TReadOptions) =>
+          (at(options?.readFrom === ReadFrom.Primary).connections ?? [])
+            .filter((id) => ids.includes(id))
+            .map((id) => ({ id, name: `name-${id}`, app: "aws", orgId: "org-1" }))
+      }
     } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
     return {
-      findScanStates,
-      list: () =>
-        service.listDiscoveries({ projectId: "project-1", actor } as Parameters<typeof service.listDiscoveries>[0]),
+      findInFlightScanIds,
+      list: (limit?: number) =>
+        service.listDiscoveries({ projectId: "project-1", limit, actor } as Parameters<
+          typeof service.listDiscoveries
+        >[0]),
       get: (discoveryId: string) => service.getDiscovery({ discoveryId, actor } as TGetPkiDiscoveryDTO),
-      pause: (discoveryId: string) =>
-        service.updateDiscovery({ discoveryId, isActive: false, actor } as TUpdatePkiDiscoveryDTO)
+      create: () =>
+        service.createDiscovery({
+          projectId: "project-1",
+          name: "acm",
+          discoveryType: PkiDiscoveryType.AwsAcm,
+          targetConfig: target(CONNECTION_A),
+          actor
+        } as Parameters<typeof service.createDiscovery>[0]),
+      save: (edit: Partial<TUpdatePkiDiscoveryDTO>) =>
+        service.updateDiscovery({ discoveryId: "job-1", actor, ...edit } as TUpdatePkiDiscoveryDTO),
+      remove: (discoveryId: string) =>
+        service.deleteDiscovery({ discoveryId, actor } as Parameters<typeof service.deleteDiscovery>[0]),
+      runs: (discoveryId: string) =>
+        service.getScanHistory({ discoveryId, actor } as Parameters<typeof service.getScanHistory>[0]),
+      latestRun: (discoveryId: string) =>
+        service.getLatestScan({ discoveryId, actor } as Parameters<typeof service.getLatestScan>[0])
     };
   };
+  const connection = (id: string) => ({ id, name: `name-${id}`, app: "aws" });
 
-  const before = { lastScanJobId: "scan-1", lastScannedAt: new Date("2026-12-14T09:00:00Z") };
   const completed = {
     lastScanStatus: Completed,
     lastScanJobId: "scan-2",
     lastScanMessage: "One region was skipped.",
     lastScannedAt: new Date("2026-12-21T09:00:00Z")
   };
-  const failed = { ...before, lastScanStatus: Failed, lastScanJobId: "scan-2", lastScanMessage: "Access denied." };
+  const failed = { lastScanStatus: Failed, lastScanJobId: "scan-2", lastScanMessage: "Access denied." };
 
   test.each([
-    ["a completed scan", "it running", completed, { ...before, lastScanStatus: Running }],
-    [
-      "a completed scan",
-      "an earlier failure",
-      completed,
-      { ...before, lastScanStatus: Failed, lastScanMessage: "Old." }
-    ],
-    ["a failed scan", "it pending", failed, { ...before, lastScanStatus: Pending }],
-    ["a failed scan", "an earlier completed scan", failed, { ...before, lastScanStatus: Completed }],
-    [
-      "a running scan",
-      "an earlier completed scan",
-      { ...before, lastScanStatus: Running },
-      { lastScanStatus: Completed }
-    ],
+    ["a completed scan", "it running", completed, { lastScanStatus: Running }],
+    ["a failed scan", "it pending", failed, { lastScanStatus: Pending }],
+    ["a failed scan", "an earlier completed scan", failed, { lastScanStatus: Completed }],
+    ["a running scan", "an earlier completed scan", { lastScanStatus: Running }, completed],
     ["no scan after a released claim", "it pending", {}, { lastScanStatus: Pending }]
   ])("reports %s when the replica still shows %s", async (_now, _then, current, stale) => {
-    const primary = scanState("job-1", current);
-    const { list, get, pause } = databases({ primary: [primary], replica: [scanState("job-1", stale)] });
-    const expected = { ...primary, scanInFlight: primary.lastScanStatus === Running, projectScanInFlight: false };
+    const { list, get, save } = databases({ jobs: [job("job-1", current)] }, { jobs: [job("job-1", stale)] });
+    const { lastScanStatus, lastScanJobId, lastScanMessage, lastScannedAt } = job("job-1", current);
+    const expected = {
+      lastScanStatus,
+      lastScanJobId,
+      lastScanMessage,
+      lastScannedAt,
+      scanInFlight: lastScanStatus === Running,
+      projectScanInFlight: false
+    };
 
     expect((await list()).discoveries).toEqual([expect.objectContaining(expected)]);
     expect(await get("job-1")).toMatchObject(expected);
-    expect(await pause("job-1")).toMatchObject(expected);
+    expect(await save({ isActive: false })).toMatchObject(expected);
   });
 
-  test("a job deleted on the primary leaves the list and its page says it no longer exists", async () => {
-    const { list, get, pause } = databases({
-      primary: [scanState("job-1")],
-      replica: [scanState("job-1"), scanState("job-deleted", { lastScanStatus: Running })]
-    });
-    const gone = "This discovery job no longer exists. It may have been deleted.";
+  test("a list refetched after a save shows it, so the next save doesn't send the old version", async () => {
+    const { list, get, save } = databases({ jobs: [job("job-1")] }, { jobs: [job("job-1")] });
 
+    const saved = await save({ description: "mine" });
+    const [listed] = (await list()).discoveries;
+
+    expect(listed).toMatchObject({ description: "mine", editVersion: saved.editVersion });
+    expect((await get("job-1")).editVersion).toBe(saved.editVersion);
+    await expect(save({ description: "mine again", expectedEditVersion: listed.editVersion })).resolves.toMatchObject({
+      description: "mine again"
+    });
+  });
+
+  test("a deleted job leaves the page and the total together, and its page says it no longer exists", async () => {
+    const jobs = [job("job-1"), job("job-deleted"), job("job-2")];
+    const { list, get, remove } = databases({ jobs: [...jobs] }, { jobs });
+
+    await remove("job-deleted");
+
+    const { discoveries, totalCount } = await list(2);
+    expect(discoveries.map(({ id }) => id)).toEqual(["job-1", "job-2"]);
+    expect(totalCount).toBe(2);
+    await expect(get("job-deleted")).rejects.toThrow(GONE);
+  });
+
+  test("a job just created is listed, opens, shows its runs and can be deleted", async () => {
+    const { create, list, get, runs, latestRun, remove } = databases(
+      { jobs: [job("job-1", { lastScanStatus: Running })], connections: [CONNECTION_A], runs: [] },
+      { jobs: [job("job-1")] }
+    );
+
+    const created = await create();
+
+    expect(created).toMatchObject({
+      connections: [connection(CONNECTION_A)],
+      scanInFlight: false,
+      projectScanInFlight: true
+    });
+    expect(await get(created.id)).toMatchObject({
+      editVersion: created.editVersion,
+      connections: created.connections
+    });
     const { discoveries, totalCount } = await list();
-
-    expect(discoveries.map(({ id }) => id)).toEqual(["job-1"]);
-    expect(totalCount).toBe(1);
-    await expect(get("job-deleted")).rejects.toThrow(gone);
-    await expect(pause("job-deleted")).rejects.toThrow(gone);
+    expect(discoveries.map(({ id }) => id)).toEqual(["job-1", created.id]);
+    expect(totalCount).toBe(2);
+    expect(await runs(created.id)).toEqual({ scans: [], totalCount: 0 });
+    expect(await latestRun(created.id)).toBeNull();
+    await expect(remove(created.id)).resolves.toMatchObject({ id: created.id });
   });
 
-  test("the total never drops below the listed jobs when another replica already left the deleted job out", async () => {
-    const { list } = databases({
-      primary: [scanState("job-1")],
-      replica: [scanState("job-1"), scanState("job-deleted")],
-      counted: 1
-    });
+  test("a save that swaps connections returns the new ones, even one a replica doesn't have yet", async () => {
+    const { list, get, save } = databases(
+      { jobs: [job("job-1")], connections: [CONNECTION_A, CONNECTION_B] },
+      { jobs: [job("job-1")], connections: [CONNECTION_A] }
+    );
 
-    expect((await list()).totalCount).toBe(1);
+    const saved = await save({ targetConfig: target(CONNECTION_B) as TPkiDiscoveryTargetConfig });
+
+    expect(saved.connections).toEqual([connection(CONNECTION_B)]);
+    expect((await get("job-1")).connections).toEqual(saved.connections);
+    expect((await list()).discoveries[0].connections).toEqual(saved.connections);
   });
 
-  test("a job not on the replica yet opens and saves, and its scan is reported on the listed jobs", async () => {
-    const { list, get, pause } = databases({
-      primary: [scanState("job-1"), scanState("job-new", { lastScanStatus: Pending })],
-      replica: [scanState("job-1")]
-    });
+  test("a save that leaves the target alone returns the connections the job already has", async () => {
+    const node = () => ({ jobs: [job("job-1")], connections: [CONNECTION_A] });
+    const { save } = databases(node(), node());
 
-    expect((await list()).discoveries).toEqual([
-      expect.objectContaining({ id: "job-1", scanInFlight: false, projectScanInFlight: true })
-    ]);
-    expect(await get("job-new")).toMatchObject({ lastScanStatus: Pending, scanInFlight: true });
-    expect(await pause("job-new")).toMatchObject({ lastScanStatus: Pending, scanInFlight: true });
+    expect((await save({ description: "mine" })).connections).toEqual([connection(CONNECTION_A)]);
   });
 
-  test("the list reads the primary once however many jobs it has, and not at all when it has none", async () => {
-    const states = ["job-1", "job-2", "job-3"].map((id) => scanState(id));
-    const full = databases({ primary: states, replica: states });
-    const empty = databases({ primary: [], replica: [] });
+  test("a finished scan's run is in the history the page refetches once", async () => {
+    const { runs, latestRun } = databases(
+      { jobs: [job("job-1", completed)], runs: ["finished", "earlier"] },
+      { jobs: [job("job-1", completed)], runs: ["running"] }
+    );
+
+    expect(await runs("job-1")).toEqual({ scans: ["finished", "earlier"], totalCount: 2 });
+    expect(await latestRun("job-1")).toBe("finished");
+  });
+
+  test("a scan flags the project on every other job, also when its own job isn't on the page", async () => {
+    const jobs = [job("job-1"), job("job-2", { lastScanStatus: Running })];
+    const flags = async (listed?: (id: string) => boolean) =>
+      (await databases({ jobs }, { jobs: [] }, listed).list()).discoveries.map(
+        ({ id, scanInFlight, projectScanInFlight }) => ({ id, scanInFlight, projectScanInFlight })
+      );
+    const other = { id: "job-1", scanInFlight: false, projectScanInFlight: true };
+
+    expect(await flags()).toEqual([other, { id: "job-2", scanInFlight: true, projectScanInFlight: false }]);
+    expect(await flags((id) => id === "job-1")).toEqual([other]);
+  });
+
+  test("the scans in flight are read once however many jobs are listed, and not at all for none", async () => {
+    const full = databases({ jobs: [job("job-1"), job("job-2"), job("job-3")] }, {});
+    const empty = databases({}, {});
 
     await full.list();
 
-    expect(full.findScanStates).toHaveBeenCalledTimes(1);
+    expect(full.findInFlightScanIds).toHaveBeenCalledTimes(1);
     expect(await empty.list()).toEqual({ discoveries: [], totalCount: 0 });
-    expect(empty.findScanStates).not.toHaveBeenCalled();
+    expect(empty.findInFlightScanIds).not.toHaveBeenCalled();
   });
 });
 
@@ -885,59 +889,3 @@ describe("the 403 details for a connection an editor can't use", () => {
 vi.mock("@app/services/cert-manager-instance/cert-manager-resource-limit-fns", () => ({
   assertCertManagerOrgResourceLimit: vi.fn(async () => {})
 }));
-
-describe("a job just created", () => {
-  test("returns its version and scan flags, so an API caller can send a checked update without reading it first", async () => {
-    const created = {
-      id: "job-new",
-      projectId: "project-1",
-      name: "acm",
-      description: null,
-      discoveryType: PkiDiscoveryType.AwsAcm,
-      targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
-      isAutoScanEnabled: false,
-      scanIntervalDays: null,
-      gatewayId: null,
-      gatewayPoolId: null,
-      isActive: true,
-      lastScanStatus: null
-    };
-    const findScanStates = vi.fn(async () => [
-      scanState("job-new"),
-      scanState("job-other", { lastScanStatus: PkiDiscoveryScanStatus.Running })
-    ]);
-    const service = pkiDiscoveryServiceFactory({
-      pkiDiscoveryConfigDAL: {
-        create: vi.fn(async () => created),
-        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
-        findByIdWithInstallationCounts: vi.fn(async () => created),
-        findScanStates,
-        primaryNode: vi.fn(() => "primary")
-      },
-      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
-      licenseService: { getPlan: vi.fn(async () => ({ has: () => true })) },
-      connectionAccessService: {
-        connectForProject: vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
-          id: connectionId,
-          name: connectionId
-        })),
-        findByIds: vi.fn(async () => [])
-      }
-    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
-
-    const job = await service.createDiscovery({
-      projectId: "project-1",
-      name: "acm",
-      discoveryType: PkiDiscoveryType.AwsAcm,
-      targetConfig: created.targetConfig as TPkiDiscoveryTargetConfig,
-      actor
-    } as Parameters<typeof service.createDiscovery>[0]);
-    const read = await service.getDiscovery({ discoveryId: "job-new", actor } as TGetPkiDiscoveryDTO);
-
-    expect(job.editVersion).toEqual(expect.any(String));
-    expect(job.editVersion).toEqual(read.editVersion);
-    expect(job).toMatchObject({ scanInFlight: false, projectScanInFlight: true });
-    // In the insert's transaction, so nobody can delete the job before its scan state is read.
-    expect(findScanStates.mock.calls[0]).toEqual(["project-1", ["job-new"], "tx"]);
-  });
-});

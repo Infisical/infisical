@@ -2,8 +2,9 @@ import { createMongoAbility, MongoQuery, subject as caslSubject } from "@casl/ab
 import pLimit from "p-limit";
 import { z } from "zod";
 
-import { ProjectType, TableName } from "@app/db/schemas";
+import { ProjectType, TableName, TPkiDiscoveryConfigs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError, TPermissionDenial } from "@app/domains/lib/errors";
 import {
   TConnectionAccessService,
@@ -106,7 +107,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "primaryNode"
     | "transaction"
     | "findByIdForUpdate"
-    | "findScanStates"
+    | "findInFlightScanIds"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
     TPkiDiscoveryScanHistoryDALFactory,
@@ -137,34 +138,34 @@ export const pkiDiscoveryServiceFactory = ({
   connectionAccessService,
   queuePkiDiscoveryScan
 }: TPkiDiscoveryServiceFactoryDep) => {
-  // The scan fields and both flags come from one primary read: the UI stops polling once the flags clear, so results
-  // from a replica that is behind would stay on screen. A job the primary no longer has was deleted, and is left out.
-  const $attachScanState = async <T extends TDiscoveryEditableFields & { id: string }>(
+  // Every job response is built here, so a save returns what the next get or list would. The job screens stop refetching
+  // once the flags clear and send editVersion back on save, so everything they show is read from the primary: a replica
+  // that is behind would leave old rows on screen.
+  const $toJobResponses = async <
+    T extends TDiscoveryEditableFields & Pick<TPkiDiscoveryConfigs, "id" | "discoveryType" | "lastScanStatus">
+  >(
     discoveries: T[],
     projectId: string,
-    primary = pkiDiscoveryConfigDAL.primaryNode()
+    orgId: string
   ) => {
     if (!discoveries.length) return [];
-    const scanStates = await pkiDiscoveryConfigDAL.findScanStates(
-      projectId,
-      discoveries.map(({ id }) => id),
-      primary
+    const connectionIdsOf = (discovery: T) => hostConnectionIds(discovery.discoveryType, discovery.targetConfig);
+    const rows = await connectionAccessService.findByIds(
+      [...new Set(discoveries.flatMap(connectionIdsOf))],
+      { orgId },
+      { readFrom: ReadFrom.Primary }
     );
-    const scanStateById = new Map(scanStates.map((scanState) => [scanState.id, scanState]));
-    const inFlightIds = scanStates.filter(({ lastScanStatus }) => isScanInFlight(lastScanStatus)).map(({ id }) => id);
-    return discoveries.flatMap((discovery) => {
-      const scanState = scanStateById.get(discovery.id);
-      if (!scanState) return [];
-      return [
-        {
-          ...discovery,
-          ...scanState,
-          editVersion: discoveryEditVersion(discovery),
-          scanInFlight: isScanInFlight(scanState.lastScanStatus),
-          projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
-        }
-      ];
-    });
+    const connectionsById = new Map(
+      rows.map((row) => [row.id, { id: row.id, name: row.name, app: row.app as AppConnectionProvider }])
+    );
+    const inFlightIds = await pkiDiscoveryConfigDAL.findInFlightScanIds(projectId, pkiDiscoveryConfigDAL.primaryNode());
+    return discoveries.map((discovery) => ({
+      ...discovery,
+      connections: connectionIdsOf(discovery).flatMap((id) => connectionsById.get(id) ?? []),
+      editVersion: discoveryEditVersion(discovery),
+      scanInFlight: isScanInFlight(discovery.lastScanStatus),
+      projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
+    }));
   };
 
   const $parseTargetConfig = <T>(schema: z.ZodTypeAny, targetConfig: TPkiDiscoveryTargetConfig): T => {
@@ -374,26 +375,20 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     try {
-      // The scan state is read in the same transaction, so a delete right after the insert can't leave it missing.
-      return await pkiDiscoveryConfigDAL.transaction(async (tx) => {
-        const discovery = await pkiDiscoveryConfigDAL.create(
-          {
-            projectId,
-            name,
-            description,
-            discoveryType,
-            targetConfig: validatedTargetConfig,
-            isAutoScanEnabled: isAutoScanEnabled ?? false,
-            scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
-            gatewayId: gatewayPoolId ? null : gatewayId,
-            gatewayPoolId: gatewayPoolId ?? null,
-            isActive: true
-          },
-          tx
-        );
-        const [withScanState] = await $attachScanState([discovery], projectId, tx);
-        return withScanState;
+      const discovery = await pkiDiscoveryConfigDAL.create({
+        projectId,
+        name,
+        description,
+        discoveryType,
+        targetConfig: validatedTargetConfig,
+        isAutoScanEnabled: isAutoScanEnabled ?? false,
+        scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
+        gatewayId: gatewayPoolId ? null : gatewayId,
+        gatewayPoolId: gatewayPoolId ?? null,
+        isActive: true
       });
+      const [response] = await $toJobResponses([discovery], projectId, actor.org.id);
+      return response;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -516,7 +511,7 @@ export const pkiDiscoveryServiceFactory = ({
       // The Connect checks above call KMS, so they run before the transaction against an unlocked read. Under the lock,
       // the saved job decides which connections needed one, and an edit that raced another is refused rather than
       // saved with a connection left unchecked.
-      return await pkiDiscoveryConfigDAL.transaction(async (tx) => {
+      const updatedDiscovery = await pkiDiscoveryConfigDAL.transaction(async (tx) => {
         const locked = await pkiDiscoveryConfigDAL.findByIdForUpdate(discoveryId, tx);
         if (!locked) {
           throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
@@ -536,7 +531,7 @@ export const pkiDiscoveryServiceFactory = ({
             });
           }
         }
-        const updatedDiscovery = await pkiDiscoveryConfigDAL.updateById(
+        return pkiDiscoveryConfigDAL.updateById(
           discoveryId,
           {
             name,
@@ -550,9 +545,9 @@ export const pkiDiscoveryServiceFactory = ({
           },
           tx
         );
-        const [withScanState] = await $attachScanState([updatedDiscovery], updatedDiscovery.projectId, tx);
-        return withScanState;
       });
+      const [response] = await $toJobResponses([updatedDiscovery], updatedDiscovery.projectId, actor.org.id);
+      return response;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -565,7 +560,7 @@ export const pkiDiscoveryServiceFactory = ({
   };
 
   const deleteDiscovery = async ({ discoveryId, actor }: TDeletePkiDiscoveryDTO) => {
-    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -586,30 +581,11 @@ export const pkiDiscoveryServiceFactory = ({
     return discovery;
   };
 
-  const $attachConnections = async <T extends { discoveryType: string; targetConfig?: unknown }>(
-    discoveries: T[],
-    orgId: string
-  ) => {
-    const connectionIdsOf = (discovery: T) => hostConnectionIds(discovery.discoveryType, discovery.targetConfig);
-    const connectionIds = [...new Set(discoveries.flatMap(connectionIdsOf))];
-    const rows = connectionIds.length ? await connectionAccessService.findByIds(connectionIds, { orgId }) : [];
-    const connectionsById = new Map(
-      rows.map((row) => [row.id, { id: row.id, name: row.name, app: row.app as AppConnectionProvider }])
-    );
-    return discoveries.map((discovery) => ({
-      ...discovery,
-      connections: connectionIdsOf(discovery).flatMap((id) => {
-        const connection = connectionsById.get(id);
-        return connection ? [connection] : [];
-      })
-    }));
-  };
-
   const getDiscovery = async ({ discoveryId, actor }: TGetPkiDiscoveryDTO) => {
-    // A job just created may not have reached the replica yet.
-    const discovery =
-      (await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId)) ??
-      (await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId, pkiDiscoveryConfigDAL.primaryNode()));
+    const discovery = await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(
+      discoveryId,
+      pkiDiscoveryConfigDAL.primaryNode()
+    );
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -639,13 +615,9 @@ export const pkiDiscoveryServiceFactory = ({
       }
     }
 
-    const [discoveryWithConnections] = await $attachConnections([discovery], actor.org.id);
-    const withScanState = (await $attachScanState([discoveryWithConnections], discovery.projectId)).at(0);
-    if (!withScanState) {
-      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
-    }
+    const [response] = await $toJobResponses([discovery], discovery.projectId, actor.org.id);
 
-    return { ...withScanState, gatewayName, gatewayPoolName };
+    return { ...response, gatewayName, gatewayPoolName };
   };
 
   const listDiscoveries = async ({ projectId, offset, limit, search, actor }: TListPkiDiscoveriesDTO) => {
@@ -660,15 +632,11 @@ export const pkiDiscoveryServiceFactory = ({
       subject: ProjectPermissionSub.PkiDiscovery
     });
 
-    const discoveries = await pkiDiscoveryConfigDAL.findByProjectId(projectId, { offset, limit, search });
-    const totalCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId, { search });
-    const withScanState = await $attachScanState(await $attachConnections(discoveries, actor.org.id), projectId);
+    const tx = pkiDiscoveryConfigDAL.primaryNode();
+    const discoveries = await pkiDiscoveryConfigDAL.findByProjectId(projectId, { offset, limit, search, tx });
+    const totalCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId, { search, tx });
 
-    return {
-      discoveries: withScanState,
-      // The count can come from another replica, one that already left the deleted jobs out.
-      totalCount: Math.max(totalCount - (discoveries.length - withScanState.length), withScanState.length)
-    };
+    return { discoveries: await $toJobResponses(discoveries, projectId, actor.org.id), totalCount };
   };
 
   const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {
@@ -726,7 +694,7 @@ export const pkiDiscoveryServiceFactory = ({
   };
 
   const getLatestScan = async ({ discoveryId, actor }: TGetLatestScanDTO) => {
-    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -742,13 +710,17 @@ export const pkiDiscoveryServiceFactory = ({
       subject: ProjectPermissionSub.PkiDiscovery
     });
 
-    const latestScan = await pkiDiscoveryScanHistoryDAL.findLatestByDiscoveryId(discoveryId);
+    const latestScan = await pkiDiscoveryScanHistoryDAL.findLatestByDiscoveryId(
+      discoveryId,
+      pkiDiscoveryConfigDAL.primaryNode()
+    );
 
     return latestScan || null;
   };
 
   const getScanHistory = async ({ discoveryId, offset, limit, actor }: TGetScanHistoryDTO) => {
-    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const tx = pkiDiscoveryConfigDAL.primaryNode();
+    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, tx);
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -764,8 +736,8 @@ export const pkiDiscoveryServiceFactory = ({
       subject: ProjectPermissionSub.PkiDiscovery
     });
 
-    const scans = await pkiDiscoveryScanHistoryDAL.findByDiscoveryId(discoveryId, { offset, limit });
-    const totalCount = await pkiDiscoveryScanHistoryDAL.countByDiscoveryId(discoveryId);
+    const scans = await pkiDiscoveryScanHistoryDAL.findByDiscoveryId(discoveryId, { offset, limit, tx });
+    const totalCount = await pkiDiscoveryScanHistoryDAL.countByDiscoveryId(discoveryId, tx);
 
     return { scans, totalCount };
   };

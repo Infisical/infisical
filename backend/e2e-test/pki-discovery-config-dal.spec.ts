@@ -137,10 +137,10 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
         const job = await seedJob(tx, "flag-job", null);
         const other = await seedJob(tx, "flag-other", otherStatus);
 
-        const states = await dal.findScanStates(seedData1.project.id, [job], tx);
+        const inFlight = await dal.findInFlightScanIds(seedData1.project.id, tx);
         const claimed = await dal.claimScanSlot(job, seedData1.project.id, tx);
 
-        expect(states.map(({ id }) => id).sort()).toEqual((refused ? [job, other] : [job]).sort());
+        expect(inFlight).toEqual(refused ? [other] : []);
         expect(Boolean(claimed)).toBe(!refused);
       } finally {
         await tx.rollback();
@@ -148,7 +148,7 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
     }
   );
 
-  test("scan states cover the requested jobs with every scan field, and no job of another project", async () => {
+  test("a scan in another project isn't reported in flight", async () => {
     const tx = await testDb.transaction();
     try {
       await tx(TableName.PkiDiscoveryConfig)
@@ -157,28 +157,18 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       const suffix = Date.now().toString(36);
       const [otherProject] = await tx(TableName.Project)
         .insert({
-          name: `discovery-scan-states-${suffix}`,
-          slug: `discovery-scan-states-${suffix}`,
+          name: `discovery-in-flight-${suffix}`,
+          slug: `discovery-in-flight-${suffix}`,
           orgId: seedData1.organization.id,
           type: ProjectType.CertificateManager
         })
         .returning("id");
-      const finished = await seedJob(tx, "states-finished", PkiDiscoveryScanStatus.Completed);
-      await seedJob(tx, "states-not-requested", PkiDiscoveryScanStatus.Failed);
-      const elsewhere = await seedJob(tx, "states-elsewhere", PkiDiscoveryScanStatus.Running);
+      const elsewhere = await seedJob(tx, "in-flight-elsewhere", PkiDiscoveryScanStatus.Running);
       await tx(TableName.PkiDiscoveryConfig)
         .where({ id: elsewhere })
         .update({ projectId: (otherProject as { id: string }).id });
-      const scanFields = {
-        lastScanJobId: "scan-1",
-        lastScanMessage: "One host was unreachable.",
-        lastScannedAt: new Date("2026-12-21T09:00:00Z")
-      };
-      await tx(TableName.PkiDiscoveryConfig).where({ id: finished }).update(scanFields);
 
-      const states = await dal.findScanStates(seedData1.project.id, [finished], tx);
-
-      expect(states).toEqual([{ id: finished, lastScanStatus: PkiDiscoveryScanStatus.Completed, ...scanFields }]);
+      expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual([]);
     } finally {
       await tx.rollback();
     }
@@ -213,7 +203,7 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       const claims = await Promise.all([dal.claimScanSlot(a, projectId), dal.claimScanSlot(b, projectId)]);
 
       expect(claims.filter(Boolean)).toHaveLength(1);
-      expect(await dal.findScanStates(projectId, [], testDb)).toHaveLength(1);
+      expect(await dal.findInFlightScanIds(projectId, testDb)).toHaveLength(1);
     } finally {
       await testDb(TableName.PkiDiscoveryConfig).where({ projectId }).delete();
       await testDb(TableName.Project).where({ id: projectId }).delete();

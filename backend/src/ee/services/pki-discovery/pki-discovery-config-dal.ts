@@ -13,11 +13,6 @@ export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfig
 
 const IN_FLIGHT_SCAN_STATUSES = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
 
-// Every column a scan writes to its job.
-const SCAN_STATE_COLUMNS = ["lastScanStatus", "lastScanJobId", "lastScanMessage", "lastScannedAt"] as const;
-
-export type TDiscoveryScanState = Pick<TPkiDiscoveryConfigs, "id" | (typeof SCAN_STATE_COLUMNS)[number]>;
-
 export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   const pkiDiscoveryConfigOrm = ormify(db, TableName.PkiDiscoveryConfig);
 
@@ -132,18 +127,17 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The given jobs, plus every job of the project whose scan would make claimScanSlot refuse another. `primary` is
-  // required because a replica behind a scan's last write would report the scan before it.
-  const findScanStates = async (projectId: string, discoveryIds: string[], primary: Knex) => {
+  // The jobs whose scan makes claimScanSlot refuse another one in the project. `primary` is required because a replica
+  // that is behind would miss a claim.
+  const findInFlightScanIds = async (projectId: string, primary: Knex) => {
     try {
-      return await primary(TableName.PkiDiscoveryConfig)
+      const rows = await primary(TableName.PkiDiscoveryConfig)
         .where({ projectId })
-        .where((qb) => {
-          void qb.whereIn("id", discoveryIds).orWhereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
-        })
-        .select<TDiscoveryScanState[]>("id", ...SCAN_STATE_COLUMNS);
+        .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
+        .select<{ id: string }[]>("id");
+      return rows.map(({ id }) => id);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find PKI discovery scan states" });
+      throw new DatabaseError({ error, name: "Find PKI discovery scans in flight" });
     }
   };
 
@@ -275,7 +269,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findDueForScan,
     findByIdWithInstallationCounts,
     findByName,
-    findScanStates,
+    findInFlightScanIds,
     claimScanSlot,
     releaseScanClaim,
     findByGatewayId,

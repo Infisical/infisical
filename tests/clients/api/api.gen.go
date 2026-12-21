@@ -11776,6 +11776,117 @@ const (
 	CreatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest2      CreatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-2"
 )
 
+// Defines values for CreatePkiDiscovery200JSONResponseBodyConnectionsApp.
+const (
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAdcs                  CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "adcs"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAnthropic             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "anthropic"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAuth0                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "auth0"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAws                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "aws"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureAdcs             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-adcs"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureAppConfiguration CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-app-configuration"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureBlobStorage      CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-blob-storage"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureClientSecrets    CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-client-secrets"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureDevops           CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-devops"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureDns              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-dns"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureEntraId          CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-entra-id"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppAzureKeyVault         CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-key-vault"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppBitbucket             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "bitbucket"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppBuildkite             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "buildkite"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCamunda               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "camunda"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCheckly               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "checkly"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppChef                  CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "chef"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCircleci              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "circleci"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppClickhouse            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "clickhouse"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCloud66               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "cloud-66"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCloudflare            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "cloudflare"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppConvex                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "convex"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppCoolify               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "coolify"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDatabricks            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "databricks"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDatadog               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "datadog"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDaytona               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "daytona"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDbt                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "dbt"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDevin                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "devin"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDigicert              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "digicert"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDigitalOcean          CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "digital-ocean"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDnsMadeEasy           CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "dns-made-easy"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppDoppler               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "doppler"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppExternalInfisical     CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "external-infisical"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppF5BigIp               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "f5-big-ip"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppFireworks             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "fireworks"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppFlyio                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "flyio"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGcp                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "gcp"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGithub                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "github"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGithubIac             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "github-iac"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGithubRadar           CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "github-radar"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGitlab                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "gitlab"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppGodaddy               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "godaddy"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppHashicorpVault        CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "hashicorp-vault"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppHasuraCloud           CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "hasura-cloud"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppHeroku                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "heroku"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppHumanitec             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "humanitec"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppImperva               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "imperva"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppIncidentIo            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "incident-io"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppJenkins               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "jenkins"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppJira                  CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "jira"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppKeeper                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "keeper"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppKubernetes            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "kubernetes"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppLdap                  CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppLinear                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppLitellm               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "litellm"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppMicrosoftIntune       CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "microsoft-intune"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppMongodb               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "mongodb"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppMssql                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "mssql"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppMysql                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "mysql"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppN1password            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "1password"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppNetlify               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "netlify"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppNetscaler             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "netscaler"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppNorthflank            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "northflank"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppNutanixPrismCentral   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "nutanix-prism-central"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOci                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "oci"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOctopusDeploy         CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "octopus-deploy"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOkta                  CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "okta"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOna                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "ona"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOpenRouter            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "open-router"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOpenai                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "openai"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOracledb              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "oracledb"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppOvh                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "ovh"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppPaloAltoNetworks      CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "palo-alto-networks"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppPortainer             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "portainer"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppPostgres              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "postgres"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppPowerdns              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "powerdns"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppQovery                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "qovery"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRailway               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "railway"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRedfish               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "redfish"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRedis                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "redis"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRender                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "render"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRfc2136               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "rfc2136"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppRundeck               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "rundeck"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppS3Compatible          CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "s3-compatible"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSalesforce            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "salesforce"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSentinelone           CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "sentinelone"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppServicenow            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "servicenow"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSmb                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "smb"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSnowflake             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "snowflake"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSpacelift             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "spacelift"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSsh                   CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "ssh"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppStripe                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "stripe"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppSupabase              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "supabase"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppTeamcity              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "teamcity"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppTerraformCloud        CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "terraform-cloud"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppTravisCi              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "travis-ci"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppTriggerDev            CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "trigger-dev"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppUltradns              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "ultradns"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppVenafi                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "venafi"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppVenafiTpp             CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "venafi-tpp"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppVercel                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "vercel"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppWindmill              CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "windmill"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppWinrm                 CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "winrm"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppZabbix                CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "zabbix"
+	CreatePkiDiscovery200JSONResponseBodyConnectionsAppZerossl               CreatePkiDiscovery200JSONResponseBodyConnectionsApp = "zerossl"
+)
+
 // Defines values for GetPkiDiscovery200JSONResponseBodyConnectionsApp.
 const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAdcs                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "adcs"
@@ -11927,6 +12038,117 @@ const (
 	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsGovWest1   UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-gov-west-1"
 	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest1      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-1"
 	UpdatePkiDiscoveryJSONBodyTargetConfigRegionsUsWest2      UpdatePkiDiscoveryJSONBodyTargetConfigRegions = "us-west-2"
+)
+
+// Defines values for UpdatePkiDiscovery200JSONResponseBodyConnectionsApp.
+const (
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAdcs                  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "adcs"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAnthropic             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "anthropic"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAuth0                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "auth0"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAws                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "aws"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureAdcs             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-adcs"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureAppConfiguration UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-app-configuration"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureBlobStorage      UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-blob-storage"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureClientSecrets    UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-client-secrets"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureDevops           UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-devops"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureDns              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-dns"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureEntraId          UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-entra-id"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppAzureKeyVault         UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "azure-key-vault"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppBitbucket             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "bitbucket"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppBuildkite             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "buildkite"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCamunda               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "camunda"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCheckly               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "checkly"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppChef                  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "chef"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCircleci              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "circleci"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppClickhouse            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "clickhouse"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCloud66               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "cloud-66"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCloudflare            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "cloudflare"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppConvex                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "convex"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppCoolify               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "coolify"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDatabricks            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "databricks"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDatadog               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "datadog"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDaytona               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "daytona"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDbt                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "dbt"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDevin                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "devin"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDigicert              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "digicert"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDigitalOcean          UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "digital-ocean"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDnsMadeEasy           UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "dns-made-easy"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppDoppler               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "doppler"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppExternalInfisical     UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "external-infisical"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppF5BigIp               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "f5-big-ip"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppFireworks             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "fireworks"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppFlyio                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "flyio"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGcp                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "gcp"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGithub                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "github"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGithubIac             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "github-iac"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGithubRadar           UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "github-radar"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGitlab                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "gitlab"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppGodaddy               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "godaddy"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppHashicorpVault        UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "hashicorp-vault"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppHasuraCloud           UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "hasura-cloud"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppHeroku                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "heroku"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppHumanitec             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "humanitec"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppImperva               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "imperva"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppIncidentIo            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "incident-io"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppJenkins               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "jenkins"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppJira                  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "jira"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppKeeper                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "keeper"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppKubernetes            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "kubernetes"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppLdap                  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppLinear                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppLitellm               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "litellm"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppMicrosoftIntune       UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "microsoft-intune"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppMongodb               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "mongodb"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppMssql                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "mssql"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppMysql                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "mysql"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppN1password            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "1password"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppNetlify               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "netlify"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppNetscaler             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "netscaler"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppNorthflank            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "northflank"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppNutanixPrismCentral   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "nutanix-prism-central"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOci                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "oci"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOctopusDeploy         UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "octopus-deploy"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOkta                  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "okta"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOna                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "ona"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOpenRouter            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "open-router"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOpenai                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "openai"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOracledb              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "oracledb"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppOvh                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "ovh"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppPaloAltoNetworks      UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "palo-alto-networks"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppPortainer             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "portainer"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppPostgres              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "postgres"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppPowerdns              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "powerdns"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppQovery                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "qovery"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRailway               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "railway"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRedfish               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "redfish"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRedis                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "redis"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRender                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "render"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRfc2136               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "rfc2136"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppRundeck               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "rundeck"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppS3Compatible          UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "s3-compatible"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSalesforce            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "salesforce"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSentinelone           UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "sentinelone"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppServicenow            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "servicenow"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSmb                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "smb"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSnowflake             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "snowflake"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSpacelift             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "spacelift"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSsh                   UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "ssh"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppStripe                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "stripe"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppSupabase              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "supabase"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppTeamcity              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "teamcity"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppTerraformCloud        UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "terraform-cloud"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppTravisCi              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "travis-ci"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppTriggerDev            UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "trigger-dev"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppUltradns              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "ultradns"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppVenafi                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "venafi"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppVenafiTpp             UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "venafi-tpp"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppVercel                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "vercel"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppWindmill              UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "windmill"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppWinrm                 UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "winrm"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppZabbix                UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "zabbix"
+	UpdatePkiDiscovery200JSONResponseBodyConnectionsAppZerossl               UpdatePkiDiscovery200JSONResponseBodyConnectionsApp = "zerossl"
 )
 
 // Defines values for GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus.
@@ -46538,6 +46760,9 @@ type CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores string
 // CreatePkiDiscoveryJSONBodyTargetConfigRegions defines parameters for CreatePkiDiscovery.
 type CreatePkiDiscoveryJSONBodyTargetConfigRegions string
 
+// CreatePkiDiscovery200JSONResponseBodyConnectionsApp defines parameters for CreatePkiDiscovery.
+type CreatePkiDiscovery200JSONResponseBodyConnectionsApp string
+
 // GetPkiDiscovery200JSONResponseBodyConnectionsApp defines parameters for GetPkiDiscovery.
 type GetPkiDiscovery200JSONResponseBodyConnectionsApp string
 
@@ -46612,6 +46837,9 @@ type UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores string
 
 // UpdatePkiDiscoveryJSONBodyTargetConfigRegions defines parameters for UpdatePkiDiscovery.
 type UpdatePkiDiscoveryJSONBodyTargetConfigRegions string
+
+// UpdatePkiDiscovery200JSONResponseBodyConnectionsApp defines parameters for UpdatePkiDiscovery.
+type UpdatePkiDiscovery200JSONResponseBodyConnectionsApp string
 
 // GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus defines parameters for GetPkiDiscoveryLatestScan.
 type GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus string
@@ -124032,6 +124260,11 @@ func (c *ClientWithResponses) ListPkiDiscoveriesWithResponse(ctx context.Context
 type CreatePkiDiscoveryResponse struct {
 	Response
 	JSON200 *struct {
+		Connections *[]struct {
+			App  CreatePkiDiscovery200JSONResponseBodyConnectionsApp `json:"app"`
+			Id   openapi_types.UUID                                  `json:"id"`
+			Name string                                              `json:"name"`
+		} `json:"connections,omitempty"`
 		CreatedAt     time.Time `json:"createdAt"`
 		Description   *string   `json:"description,omitempty"`
 		DiscoveryType *string   `json:"discoveryType,omitempty"`
@@ -124159,6 +124392,11 @@ func (c *ClientWithResponses) GetPkiDiscoveryWithResponse(ctx context.Context, d
 type UpdatePkiDiscoveryResponse struct {
 	Response
 	JSON200 *struct {
+		Connections *[]struct {
+			App  UpdatePkiDiscovery200JSONResponseBodyConnectionsApp `json:"app"`
+			Id   openapi_types.UUID                                  `json:"id"`
+			Name string                                              `json:"name"`
+		} `json:"connections,omitempty"`
 		CreatedAt     time.Time `json:"createdAt"`
 		Description   *string   `json:"description,omitempty"`
 		DiscoveryType *string   `json:"discoveryType,omitempty"`

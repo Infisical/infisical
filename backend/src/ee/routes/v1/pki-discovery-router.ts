@@ -26,11 +26,10 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-const DiscoveryConnectionsSchema = z
-  .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
-  .optional();
-
 const DiscoveryJobStateFields = {
+  connections: z
+    .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
+    .optional(),
   editVersion: z
     .string()
     .describe(
@@ -203,7 +202,6 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             PkiDiscoveryConfigsSchema.extend({
               certificatesFound: z.number(),
               installationsFound: z.number(),
-              connections: DiscoveryConnectionsSchema,
               ...DiscoveryJobStateFields
             })
           ),
@@ -256,7 +254,6 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           linkedInstallationsCount: z.number().optional(),
           gatewayName: z.string().nullable().optional(),
           gatewayPoolName: z.string().nullable().optional(),
-          connections: DiscoveryConnectionsSchema,
           ...DiscoveryJobStateFields
         })
       }

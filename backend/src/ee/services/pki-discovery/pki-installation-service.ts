@@ -29,7 +29,13 @@ export const sanitizePkiInstallation = <T extends { encryptedCredentials?: Buffe
 type TPkiInstallationServiceFactoryDep = {
   pkiCertificateInstallationDAL: Pick<
     TPkiCertificateInstallationDALFactory,
-    "findById" | "findByProjectId" | "countByProjectId" | "findByIdWithCertificates" | "updateById" | "deleteById"
+    | "findById"
+    | "findByProjectId"
+    | "countByProjectId"
+    | "findByIdWithCertificates"
+    | "updateById"
+    | "deleteById"
+    | "primaryNode"
   >;
   projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
@@ -66,24 +72,31 @@ export const pkiInstallationServiceFactory = ({
       subject: ProjectPermissionSub.PkiCertificateInstallations
     });
 
+    // A job's page stops refetching this list once the primary says its scan finished, so it can't come from a replica
+    // that is behind. The other lists don't follow one scan.
+    const tx = discoveryId ? pkiCertificateInstallationDAL.primaryNode() : undefined;
     const installations = await pkiCertificateInstallationDAL.findByProjectId(projectId, {
       offset,
       limit,
       discoveryId,
       certificateId,
-      search
+      search,
+      tx
     });
     const totalCount = await pkiCertificateInstallationDAL.countByProjectId(projectId, {
       discoveryId,
       certificateId,
-      search
+      search,
+      tx
     });
 
     return { installations: installations.map(sanitizePkiInstallation), totalCount };
   };
 
   const getInstallation = async ({ installationId, actor }: TGetPkiInstallationDTO) => {
-    const installation = await pkiCertificateInstallationDAL.findByIdWithCertificates(installationId);
+    const installation = await pkiCertificateInstallationDAL.findByIdWithCertificates(installationId, {
+      tx: pkiCertificateInstallationDAL.primaryNode()
+    });
     if (!installation) {
       throw new NotFoundError({ message: `Installation with ID '${installationId}' not found` });
     }
@@ -109,7 +122,10 @@ export const pkiInstallationServiceFactory = ({
   };
 
   const updateInstallation = async ({ installationId, name, keystorePassword, actor }: TUpdatePkiInstallationDTO) => {
-    const installation = await pkiCertificateInstallationDAL.findById(installationId);
+    const installation = await pkiCertificateInstallationDAL.findById(
+      installationId,
+      pkiCertificateInstallationDAL.primaryNode()
+    );
     if (!installation) {
       throw new NotFoundError({ message: `Installation with ID '${installationId}' not found` });
     }
@@ -169,7 +185,10 @@ export const pkiInstallationServiceFactory = ({
   };
 
   const deleteInstallation = async ({ installationId, actor }: TDeletePkiInstallationDTO) => {
-    const installation = await pkiCertificateInstallationDAL.findById(installationId);
+    const installation = await pkiCertificateInstallationDAL.findById(
+      installationId,
+      pkiCertificateInstallationDAL.primaryNode()
+    );
     if (!installation) {
       throw new NotFoundError({ message: `Installation with ID '${installationId}' not found` });
     }
