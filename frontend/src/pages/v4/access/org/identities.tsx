@@ -57,6 +57,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
 import { projectBase } from "../../shell/navigation";
+import { DisabledIdentityBadge } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -323,9 +324,12 @@ export const OrgIdentitiesTab = () => {
             )}
           >
             {row.identity.name}
-            {locked.length > 0 && (
+            {(row.identity.isDisabled || locked.length > 0) && (
               <span className={styles.linkBadges}>
-                <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
+                {locked.length > 0 && (
+                  <LockBadge label={`Locked out: ${locked.map(authMethodName).join(", ")}`} />
+                )}
               </span>
             )}
           </RowLink>

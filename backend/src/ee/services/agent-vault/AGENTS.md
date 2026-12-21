@@ -208,6 +208,9 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   the next poll instead of riding its grace window.
 - Removing an actor from an Agent Vault project does not revoke their sessions. The sessions resolve to nothing while
   the actor is out and work again if the actor is added back.
+- Disabling a machine identity (`identities.isDisabled`) does not revoke its sessions either. `$authorizeSessionOwner`
+  reads the flag from the primary on every call and answers 401 while it is set, so resolve, the services list and the
+  skills fetch stop at once and work again when the identity is enabled.
 - Session actor columns are `SET NULL` so history survives the actor. Resolve refuses a session with neither
   id: a null actor id reaches the membership lookups as `IS NULL`, matches user rows, and resolved as admin.
   `actorType` is stored at mint because `SET NULL` erases which kind of owner it was. It stays nullable (a pod

@@ -126,6 +126,9 @@ const legacyTokenRow = (overrides: Partial<TAccessTokenRecord> = {}): TAccessTok
   ...overrides
 });
 
+const disabledMarker = () =>
+  RevocationMarker.forDisabledIdentity({ identityId: IDENTITY_ID, maxTokenAgeSeconds: MAX_AGE });
+
 const marker = (record: Partial<TRevocationMarkerRecord> & { id: string }) =>
   RevocationMarker.restore({
     identityId: IDENTITY_ID,
@@ -162,6 +165,7 @@ const arrange = async ({
       orgId: ORG_ID,
       projectId: null,
       hasDeleteProtection: false,
+      isDisabled: false,
       authMethod: null,
       createdAt: at(NOW_SECONDS),
       updatedAt: at(NOW_SECONDS),
@@ -556,6 +560,91 @@ describe("AccessTokenService.validate", () => {
 
     // Assert
     await expect(result).rejects.toThrow("membership is inactive");
+  });
+
+  test("should refuse a token of a disabled identity and cache the deny stamped with the live version", async () => {
+    // Setup
+    const { service, keyStore, membershipService, stubRevocationCache } = await arrange({
+      markers: [disabledMarker()]
+    });
+    stubRevocationCache({ version: "7" });
+    const write = vi.spyOn(keyStore, "setItemWithExpiry");
+
+    // Action
+    const result = service.validate({ token: createTokenClaims(), ipAddress: "10.0.0.1" });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Failed to authorize: this machine identity is disabled. Ask an admin to enable it."
+    );
+    expect(membershipService.findEffectiveOrgMembership).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith(
+      expect.stringContaining(`identity-revocation-verdict:${IDENTITY_ID}:`),
+      expect.any(Number),
+      JSON.stringify({ deny: "identity-disabled", v: 7 })
+    );
+  });
+
+  test("should refuse renewing a token of a disabled identity", async () => {
+    // Setup
+    const { service } = await arrange({ markers: [disabledMarker()] });
+
+    // Action
+    const result = service.renew({ accessToken: signToken({ ttlSeconds: MAX_AGE, accessTokenMaxTTL: 0 }) });
+
+    // Assert
+    await expect(result).rejects.toThrow("Cannot renew: this machine identity is disabled. Ask an admin to enable it.");
+  });
+
+  test("should re-check a stale disabled deny and allow the same token once the identity is enabled", async () => {
+    // Setup
+    // The deny was stamped at version 5; enabling the identity bumped the version to 6.
+    const { service, keyStore, stubRevocationCache } = await arrange();
+    stubRevocationCache({ version: "6", verdict: { deny: "identity-disabled", v: 5 } });
+    const write = vi.spyOn(keyStore, "setItemWithExpiry");
+
+    // Action
+    const result = await service.validate({ token: createTokenClaims(), ipAddress: "10.0.0.1" });
+
+    // Assert
+    expect(result).toMatchObject({ identityId: IDENTITY_ID });
+    expect(write).toHaveBeenCalledWith(
+      expect.stringContaining(`identity-revocation-verdict:${IDENTITY_ID}:`),
+      expect.any(Number),
+      JSON.stringify({ v: 6 })
+    );
+  });
+
+  test("should deny from a disabled deny stamped with the current version without reading the markers", async () => {
+    // Setup
+    const { service, revocationStore, stubRevocationCache } = await arrange();
+    stubRevocationCache({ version: "5", verdict: { deny: "identity-disabled", v: 5 } });
+    const findMarkers = vi.spyOn(revocationStore, "findActiveForToken");
+
+    // Action
+    const result = service.validate({ token: createTokenClaims(), ipAddress: "10.0.0.1" });
+
+    // Assert
+    await expect(result).rejects.toThrow("this machine identity is disabled");
+    expect(findMarkers).not.toHaveBeenCalled();
+  });
+
+  test("should find a disabled identity through its marker without reading the identity", async () => {
+    // Setup
+    const { service, identityStore, stubRevocationCache } = await arrange({ markers: [disabledMarker()] });
+    stubRevocationCache({ version: "7" });
+    const findIdentity = vi.spyOn(identityStore, "findById");
+
+    // Action
+    // Issued after the marker, as a login racing the disable would be.
+    const result = service.validate({
+      token: createTokenClaims({ iat: NOW_SECONDS + 60 }),
+      ipAddress: "10.0.0.1"
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("this machine identity is disabled");
+    expect(findIdentity).not.toHaveBeenCalled();
   });
 
   test("should serve a cached allow without reading markers or the membership", async () => {

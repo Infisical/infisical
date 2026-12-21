@@ -13,6 +13,30 @@ export const TABLES_QUERY = `SELECT TABLE_NAME AS "name", TABLE_TYPE AS "tableTy
   WHERE TABLE_SCHEMA = ?
   ORDER BY TABLE_NAME`;
 
+export const TABLE_LIST_ORDER = '"rank", "schemaName", "tableName"';
+
+export const tableListQuery = (limit: number) => `SELECT
+    TABLE_SCHEMA AS "schemaName",
+    TABLE_NAME AS "tableName",
+    IFF(TABLE_SCHEMA = ?, 0, 1) AS "rank"
+  FROM INFORMATION_SCHEMA.TABLES
+  WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'
+  ORDER BY ${TABLE_LIST_ORDER}
+  LIMIT ${Math.trunc(limit)}`;
+
+export const COLUMNS_FOR_TABLES_ORDER = '"schemaName", "tableName", "position"';
+
+export const columnsForTablesQuery = (limit: number) => `SELECT
+    TABLE_SCHEMA AS "schemaName",
+    TABLE_NAME AS "tableName",
+    COLUMN_NAME AS "name",
+    DATA_TYPE AS "type",
+    ORDINAL_POSITION AS "position"
+  FROM INFORMATION_SCHEMA.COLUMNS
+  WHERE ARRAY_CONTAINS(ARRAY_CONSTRUCT(TABLE_SCHEMA, TABLE_NAME)::VARIANT, PARSE_JSON(?))
+  ORDER BY ${COLUMNS_FOR_TABLES_ORDER}
+  LIMIT ${Math.trunc(limit)}`;
+
 export const COLUMNS_QUERY = `SELECT
     COLUMN_NAME AS "name",
     DATA_TYPE AS "type",

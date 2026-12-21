@@ -32,6 +32,7 @@ import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
 import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
+import { DisabledIdentityBadge } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
@@ -151,9 +152,10 @@ export const ProjectIdentitiesTab = () => {
         return (
           <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
-            {lockout && (
+            {(row.identity.isDisabled || lockout) && (
               <span className={accessStyles.linkBadges}>
-                <LockedBadge label={lockout} />
+                {row.identity.isDisabled && <DisabledIdentityBadge />}
+                {lockout && <LockedBadge label={lockout} />}
               </span>
             )}
           </RowLink>

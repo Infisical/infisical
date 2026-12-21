@@ -318,6 +318,8 @@ const parseList = (value?: string) =>
     .filter(Boolean);
 const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
+const secretsCopied = (count: number) =>
+  `${count} ${count === 1 ? "secret" : "secrets"} copied to clipboard`;
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
 
@@ -420,6 +422,7 @@ const OverviewPageContent = () => {
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
+  const [commitSearch, setCommitSearch] = useState("");
   const [syncEnvironment, setSyncEnvironment] = useState<string>();
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
@@ -455,8 +458,11 @@ const OverviewPageContent = () => {
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
       : setRowAction(next);
-  const viewCommits = (environment: { value: string; label: string }) =>
-    planGates.guard("commits", () => setCommitEnvironment(environment));
+  const viewCommits = (environment: { value: string; label: string }, key = "") =>
+    planGates.guard("commits", () => {
+      setCommitSearch(key);
+      setCommitEnvironment(environment);
+    });
   const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
     `v4-overview-environments-${projectId}`,
     ALL_ENVIRONMENTS,
@@ -1921,9 +1927,7 @@ const OverviewPageContent = () => {
             return resource;
           }),
         {
-          title: single
-            ? `Folder "${name}" updated`
-            : "Successfully renamed folder across environments"
+          title: single ? `Folder "${name}" updated` : "Folder renamed across environments"
         },
         options
       )
@@ -2059,7 +2063,7 @@ const OverviewPageContent = () => {
     const target = projectQuery.data?.environments.find((entry) => entry.slug === environment);
     if (!target) return;
     deleteEnvironmentMutation.mutateAsync({ projectId, id: target.id }).then(
-      () => toast({ tone: "ok", title: "Successfully removed environment" }),
+      () => toast({ tone: "ok", title: "Environment removed" }),
       (error: unknown) =>
         !wasErrorReported(error) &&
         toast({
@@ -2080,10 +2084,7 @@ const OverviewPageContent = () => {
   };
   const deleteFolder = (folder: Of<"folder">) => {
     setDeletingFolder(undefined);
-    remove(
-      folderTargets(folder),
-      single ? `Folder "${folder.name}" deleted` : "Successfully deleted folder"
-    );
+    remove(folderTargets(folder), single ? `Folder "${folder.name}" deleted` : "Folder deleted");
   };
   const loadedValue = (values: Record<string, unknown>, secret: Secret) => {
     const value =
@@ -2126,11 +2127,12 @@ const OverviewPageContent = () => {
         });
         return;
       }
-      const exported = countBucket(getSecretEnvFileEntryCount(secrets, imports));
+      const exportedCount = getSecretEnvFileEntryCount(secrets, imports);
+      const exported = countBucket(exportedCount);
       if (action === "clipboard") {
         if (await copyText(file)) {
           finish("clipboard-written", { countBucket: exported });
-          toast({ tone: "ok", title: "Secrets copied to clipboard. They are ready to paste" });
+          toast({ tone: "ok", title: secretsCopied(exportedCount) });
         } else finish("failed");
         return;
       }
@@ -2251,6 +2253,10 @@ const OverviewPageContent = () => {
         (environments) => environments.length > 0,
         () => false
       ),
+    onSearchCommits: (environment, key) => {
+      const option = projectEnvironments.find((entry) => entry.value === environment);
+      if (option) viewCommits(option, key);
+    },
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
     onDeleteTargets: (secrets, mode) => {
@@ -2494,7 +2500,7 @@ const OverviewPageContent = () => {
       })
       .join("\n");
     if (await copyText(text, "Failed to copy selected secrets to clipboard")) {
-      toast({ tone: "ok", title: "Selected secrets copied to clipboard" });
+      toast({ tone: "ok", title: secretsCopied(selectedSecrets.length) });
     }
   };
   const clearFilters = () => {
@@ -3804,6 +3810,7 @@ const OverviewPageContent = () => {
                 <CommitHistorySheet
                   {...host}
                   environment={commitEnvironment}
+                  initialSearch={commitSearch}
                   onClose={() => setCommitEnvironment(undefined)}
                 />
               </>
