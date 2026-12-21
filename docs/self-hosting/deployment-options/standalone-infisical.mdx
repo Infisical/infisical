@@ -9,7 +9,7 @@ Infisical is available as a single Docker image. The image contains only the app
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) installed on your system
-- A PostgreSQL database and a Redis instance that the container can reach
+- A PostgreSQL database and a Redis instance that the container can reach (inside the container, `localhost` is the container itself, so use the host's IP address)
 
 ## Deploy Infisical
 
@@ -30,6 +30,8 @@ Infisical is available as a single Docker image. The image contains only the app
     ```
 
     Save both values somewhere safe. If you lose the encryption key, you can't decrypt your data.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pull an older image, generate the key with `openssl rand -hex 16` instead.
   </Step>
   <Step>
     Start the container with the five [environment variables](/self-hosting/configuration/envars) a minimal installation needs: `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`.
