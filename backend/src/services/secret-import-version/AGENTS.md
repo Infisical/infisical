@@ -28,7 +28,9 @@ folder.
   - A writer that waits for the lock takes it as the first statement of its transaction, on one folder, then the
     policy, then request rows, so it never waits for the lock while holding another one. Merging or closing an
     import request therefore locks the folder before the request row, unlike ordinary change requests: the worker
-    holds the folder while it closes the request it replaces.
+    holds the folder while it closes the request it replaces. Read the policy only after the lock, with `tx`: a
+    folder rename holds this lock on its whole subtree, so a writer that asked `findImportsHeldByChangePolicy`
+    before waiting behind one that moves the destination under a policy writes pins nobody approved.
   - A secret write or a folder change already holds locks when it reaches the pins, so it takes a try-lock
     (`SKIP LOCKED`) and writes only the imports whose folder came back. A **busy** import is left to the worker,
     like a held one. Give a new inline writer a try-lock: a blocking lock taken after the write's own insert crosses
@@ -111,7 +113,7 @@ folder.
 - **A destination under a secret change policy gets a change request instead of new pins**, unless its import has
   `ignoreChangePolicy` or `shouldApplyPolicy` lets the writer through (the platform, or an identity the policy
   bypasses). Only the reconcile worker opens that request (`holdImportPinsForApproval`). Every inline writer asks
-  `$resolveHeldImports` and leaves a held import alone: the three secret write hooks and
+  `findImportsHeldByChangePolicy` and leaves a held import alone: the three secret write hooks and
   `reconcilePinsOfSourcePaths` (folder rename, delete and move). A new writer must do the same, or it moves
   pins nobody approved. Don't open requests inline: the worker reruns after every write, so one opener keeps the
   diff, the locking and the notifications out of the secret write transaction. Import create and repoint pin at once

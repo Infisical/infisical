@@ -123,21 +123,6 @@ export const secretImportVersionQueueFactory = ({
       const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId]);
       if (!destinationFolder) return skipped;
 
-      const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy([secretImport], {
-        projectId,
-        actor
-      });
-      const heldImport = heldImports.get(secretImport.id);
-      if (heldImport) {
-        await secretImportDAL.transaction((tx) =>
-          secretImportVersionService.holdImportPinsForApproval(
-            { ...heldImport, secretImportId: secretImport.id, projectId, actor, actorId, actorOrgId: orgId },
-            tx
-          )
-        );
-        return skipped;
-      }
-
       const pinChanges = await secretImportDAL.transaction(async (tx) => {
         // The lock is on the destination folder, not on secret_versions_v2, because it guards the import's set of
         // pins rather than the versions. Repointing or deleting a pinned import takes this same lock, so the check
@@ -146,6 +131,19 @@ export const secretImportVersionQueueFactory = ({
         // job just removed. Locking version rows would cover neither case, since a secret write inserts a new
         // version row instead of touching existing ones, and an emptied source folder has no rows to lock.
         await folderDAL.lockFoldersForNoKeyUpdate([destinationFolder.id], tx);
+        const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy(
+          [secretImport],
+          { projectId, actor },
+          tx
+        );
+        const heldImport = heldImports.get(secretImport.id);
+        if (heldImport) {
+          await secretImportVersionService.holdImportPinsForApproval(
+            { ...heldImport, secretImportId: secretImport.id, projectId, actor, actorId, actorOrgId: orgId },
+            tx
+          );
+          return null;
+        }
         const current = await secretImportDAL.findOne({ id: secretImport.id, folderId: destinationFolder.id }, tx);
         if (!current?.isPinned || current.importEnv !== sourceEnvId || current.importPath !== sourcePath) {
           return null;

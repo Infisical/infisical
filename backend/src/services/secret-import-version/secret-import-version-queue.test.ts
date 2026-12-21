@@ -426,7 +426,32 @@ describe("a source path whose folder was renamed or deleted", () => {
 describe("destinations covered by a secret change policy", () => {
   const latestVersions = [{ id: "version-a-2", secretId: "secret-a", version: 2 }];
 
-  test("hands the import to the change request path in its own transaction, moving no pin and syncing nothing", async () => {
+  test("reads the policy only once the destination folder lock is held, in the transaction that holds it", async () => {
+    // Setup
+    const { run, folderDAL, secretImportDAL, secretImportVersionService } = createQueue({
+      heldImportIds: ["import-staging"],
+      latestVersions,
+      upsertedCount: 1
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledWith(
+      [stagingImport],
+      { projectId: PROJECT_ID, actor: ActorType.USER },
+      TX
+    );
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionService.findImportsHeldByChangePolicy.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("hands the import to the change request path in the reconcile transaction, moving no pin and syncing nothing", async () => {
     // Setup
     const { run, secretImportDAL, secretImportVersionDAL, secretImportVersionService, secretQueueService } =
       createQueue({ heldImportIds: ["import-staging"], latestVersions, upsertedCount: 1 });
@@ -435,10 +460,11 @@ describe("destinations covered by a secret change policy", () => {
     await run();
 
     // Assert
-    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledWith([stagingImport], {
-      projectId: PROJECT_ID,
-      actor: ActorType.USER
-    });
+    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledWith(
+      [stagingImport],
+      { projectId: PROJECT_ID, actor: ActorType.USER },
+      TX
+    );
     expect(secretImportVersionService.holdImportPinsForApproval).toHaveBeenCalledWith(
       {
         secretImportId: "import-staging",
