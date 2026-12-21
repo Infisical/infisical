@@ -453,7 +453,7 @@ connections' keys reach the same account, so a second read of the region would s
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		require.Equal(t, "AWS Certificate Manager in us-west-2 ("+acct.Name+"): Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later.", scanMessage(got))
+		require.Equal(t, "AWS Certificate Manager in us-west-2 ("+acct.Name+"): Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The next scan reads this region again.", scanMessage(got))
 		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
@@ -497,7 +497,7 @@ connections' keys reach the same account, so a second read of the region would s
 
 		// Assert
 		require.Equal(t, "failed", got.JSON200.Status)
-		require.Equal(t, acct.Name+": AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again.", scanMessage(got))
+		require.Equal(t, acct.Name+": AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role. The next scan reads the connection's regions again.", scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
