@@ -446,20 +446,23 @@ export const CreatePkiSyncSheet = ({
             {
               title: "Service",
               disabledReason: "Choose a service",
-              render: () => (
-                <PkiSyncDestinationPicker
-                  onSelect={(next) => {
-                    if (!subscription?.pkiSyncs) {
-                      openUpgradeGate({
-                        intent: CertificateSyncsUpgradeIntent,
-                        paywallKey: "pki.sync-provider"
-                      });
-                      return;
-                    }
-                    setPicked(next);
-                  }}
-                />
-              )
+              render: () =>
+                syncPlan.isLoading ? (
+                  <Loader label={PLAN_LOADING_REASON} />
+                ) : (
+                  <PkiSyncDestinationPicker
+                    onSelect={(next) => {
+                      if (syncPlan.isMissing) {
+                        openUpgradeGate({
+                          intent: CertificateSyncsUpgradeIntent,
+                          paywallKey: "pki.sync-provider"
+                        });
+                        return;
+                      }
+                      setPicked(next);
+                    }}
+                  />
+                )
             }
           ]}
         />

@@ -168,12 +168,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
       title="No discovery jobs yet"
       description="Add a job to scan your network or your servers for certificates."
       actions={
-        <Button
-          variant="outline"
-          icon="plus"
-          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
-          onClick={startCreate}
-        >
+        <Button variant="outline" icon="plus" disabledReason={createReason} onClick={startCreate}>
           Add job
         </Button>
       }
@@ -193,12 +188,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
             setPage(1);
           }}
         />
-        <Button
-          variant="accent"
-          icon="plus"
-          disabledReason={can(ProjectPermissionPkiDiscoveryActions.Create)}
-          onClick={startCreate}
-        >
+        <Button variant="accent" icon="plus" disabledReason={createReason} onClick={startCreate}>
           Add job
         </Button>
       </Inline>
