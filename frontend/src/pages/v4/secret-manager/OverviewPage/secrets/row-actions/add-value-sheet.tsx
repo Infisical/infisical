@@ -132,7 +132,6 @@ export function AddValueSheet({
                       placeholder={`Value in ${environment.label}`}
                       autoComplete="off"
                       spellCheck={false}
-                      autoFocus
                     />
                   )}
                 </ReferenceEditor>
