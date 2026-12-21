@@ -279,6 +279,37 @@ describe("internal CA delete protection updates", () => {
       expect.anything()
     );
   });
+
+  test.each([true, false])(
+    "does not write an unchanged protection (%s) sent by an Operator on the legacy update",
+    async (stored) => {
+      const { service, updateCaRow } = buildService({
+        hasDeleteProtection: stored,
+        extraDeps: {
+          pkiResourcePermissionService: {
+            getResourcePermission: vi.fn(async () => ({
+              can: () => true,
+              assert: ({ action }: { action: string }) => {
+                if (action === "manage-delete-protection") throw new PermissionDeniedError({ message: "denied" });
+              }
+            }))
+          }
+        }
+      });
+
+      await service.updateCaById({
+        isInternal: false,
+        actor: CREATOR_ACTOR,
+        caId: CA_ID,
+        hasDeleteProtection: stored,
+        status: CaStatus.DISABLED
+      });
+
+      expect(updateCaRow).toHaveBeenCalledTimes(1);
+      expect(updateCaRow.mock.calls[0][1]).toMatchObject({ status: CaStatus.DISABLED });
+      expect(updateCaRow.mock.calls[0][1].hasDeleteProtection).toBeUndefined();
+    }
+  );
 });
 
 describe("deprecated CA routes certificate quota", () => {

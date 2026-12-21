@@ -974,7 +974,14 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const updateCertificateAuthority = async (
-    { id, type, configuration, status, name, hasDeleteProtection }: TUpdateCertificateAuthorityDTO,
+    {
+      id,
+      type,
+      configuration,
+      status,
+      name,
+      hasDeleteProtection: requestedDeleteProtection
+    }: TUpdateCertificateAuthorityDTO,
     actor: TActorContext
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(
@@ -993,12 +1000,19 @@ export const certificateAuthorityServiceFactory = ({
       ca: certificateAuthority,
       action: PkiResourcePermissionActions.Edit
     });
-    if (typeof hasDeleteProtection === "boolean" && hasDeleteProtection !== certificateAuthority.hasDeleteProtection) {
+    // An unchanged value is never written: the write is by id, so writing it could undo an Admin's change made after
+    // this read by a caller who never passed ManageDeleteProtection.
+    let hasDeleteProtection: boolean | undefined;
+    if (
+      typeof requestedDeleteProtection === "boolean" &&
+      requestedDeleteProtection !== certificateAuthority.hasDeleteProtection
+    ) {
       await $assertCaAccess({
         actor,
         ca: certificateAuthority,
         action: PkiResourcePermissionActions.ManageDeleteProtection
       });
+      hasDeleteProtection = requestedDeleteProtection;
     }
 
     if (type === CaType.INTERNAL) {

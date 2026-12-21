@@ -779,7 +779,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     caId,
     status,
     name,
-    hasDeleteProtection,
+    hasDeleteProtection: requestedDeleteProtection,
     crlDistributionPointUrls,
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
@@ -788,6 +788,13 @@ export const internalCertificateAuthorityServiceFactory = ({
   }: TUpdateCaDTO) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, certificateAuthorityDAL.primaryNode());
 
+    // An unchanged value is never written, so a caller without ManageDeleteProtection can't undo an Admin's change
+    // made after this read.
+    const hasDeleteProtection =
+      requestedDeleteProtection !== undefined && requestedDeleteProtection !== ca.hasDeleteProtection
+        ? requestedDeleteProtection
+        : undefined;
+
     if (!dto.isInternal) {
       await $assertCaInActorOrg(ca, caId, dto.actor.org.id);
       await $assertCaAccess({
@@ -795,7 +802,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         ca,
         action: PkiResourcePermissionActions.Edit
       });
-      if (hasDeleteProtection !== undefined && hasDeleteProtection !== ca.hasDeleteProtection) {
+      if (hasDeleteProtection !== undefined) {
         await $assertCaAccess({
           actor: dto.actor,
           ca,
