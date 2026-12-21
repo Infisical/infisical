@@ -10,6 +10,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
@@ -201,6 +202,16 @@ func newProtectedProject(t *testing.T, configs ...policyConfig) protectedProject
 	reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
 	policyID := newPolicy(t, proj, []policyMember{userMember(reviewer)}, configs...)
 	return protectedProject{tn: tn, proj: proj, committer: committer, reviewer: reviewer, policyID: policyID}
+}
+
+func approve(t *testing.T, reviewer *harness.Principal, id uuid.UUID) {
+	t.Helper()
+	secretmanager.ApproveRequest(t, reviewer, id)
+}
+
+func merge(t *testing.T, actor *harness.Principal, id uuid.UUID) {
+	t.Helper()
+	secretmanager.MergeRequest(t, actor, id)
 }
 
 // replaceApprovers swaps the policy's approvers, keeping one required approval.

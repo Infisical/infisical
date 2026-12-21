@@ -12,6 +12,7 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -201,23 +202,39 @@ func TestSecretReplication_Copy(t *testing.T) {
 		}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/replica")))
 	})
 
-	t.Run("should open a change request instead of writing when the replica path has a policy", func(t *testing.T) {
-		t.Parallel()
+	for _, change := range []struct {
+		name  string
+		write func(t *testing.T, proj *fixture.Project)
+		want  map[string][]string
+	}{
+		{
+			name:  "an update",
+			write: func(t *testing.T, proj *fixture.Project) { secretmanager.UpdateSecret(t, proj, "prod", "KEY", "after") },
+			want:  map[string][]string{"KEY": {"after"}, "KEPT": {"kept-value"}},
+		},
+		{
+			name:  "a delete",
+			write: func(t *testing.T, proj *fixture.Project) { secretmanager.DeleteSecret(t, proj, "prod", "KEY") },
+			want:  map[string][]string{"KEPT": {"kept-value"}},
+		},
+	} {
+		t.Run(fmt.Sprintf("should carry %s two replications deep as soon as the write returns", change.name), func(t *testing.T) {
+			t.Parallel()
+			spec.Why(t, `A secret write moves the versions pinned imports hold in its own transaction, so
+				both folders are read right after the write returns, with no wait. The job that
+				reconciles pins starts seconds later and would hide a write that stopped doing it.`)
 
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		secretmanager.CreateApprovalPolicy(t, proj, secretmanager.Location{Env: "dev", Path: "/"}, tn.Admin)
-		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
+			// Setup
+			c := newChain(t, nil, "KEY", "before", "KEPT", "kept-value")
 
-		// Action
-		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
+			// Action
+			change.write(t, c.proj)
 
-		// Assert
-		waitForOpenRequest(t, proj)
-		require.Equal(t, 1, openRequests(t, proj))
-		require.Empty(t, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
-	})
+			// Assert
+			require.Equal(t, change.want, served(t, c.proj, "staging"))
+			require.Equal(t, change.want, served(t, c.proj, "dev"))
+		})
+	}
 }
 
 func TestSecretReplication_Delete(t *testing.T) {

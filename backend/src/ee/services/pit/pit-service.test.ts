@@ -203,9 +203,7 @@ describe("processNewCommitRaw", () => {
     );
     expect(deps.secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith({
       projectId: "project-1",
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: ["import-staging"]
     });
     const syncOrder = deps.secretImportVersionService.syncPinnedImportDestinations.mock.invocationCallOrder[0];

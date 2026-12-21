@@ -14,8 +14,8 @@ import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
-import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
-import { TUnpinnedImport } from "../secret-import-version/secret-import-version-types";
+import { TPinnedImportReader } from "../secret-import-version/secret-import-version-fns";
+import { TSecretAccessCheck, TUnpinnedImport } from "../secret-import-version/secret-import-version-types";
 import { throwIfAnySettledExpansionTooLarge } from "../secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretDALFactory } from "../secret/secret-dal";
@@ -506,10 +506,7 @@ export const fnSecretsV2FromImports = async ({
   secretImports: (Omit<TSecretImports, "importEnv"> & {
     importEnv: { id: string; slug: string; name: string; projectId?: string };
   })[];
-  secretImportVersionService?: Pick<
-    TSecretImportVersionServiceFactory,
-    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
-  >;
+  secretImportVersionService?: TPinnedImportReader;
   folderIds?: string[];
   resolveUnpinnedImportsInPinnedChains?: boolean;
   folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
@@ -525,13 +522,8 @@ export const fnSecretsV2FromImports = async ({
     environment: string;
     secretKey: string;
   }) => Promise<string | undefined>;
-  hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
-  hasPinnedSecretValueAccess?: (
-    environment: string,
-    secretPath: string,
-    secretName: string,
-    secretTagSlugs: string[]
-  ) => boolean;
+  hasSecretAccess: TSecretAccessCheck;
+  hasPinnedSecretValueAccess?: TSecretAccessCheck;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   userId?: string;
   personalOverridesBehavior?: PersonalOverridesBehavior;

@@ -264,9 +264,7 @@ describe("deleting secrets that pinned imports hold", () => {
     );
     expect(secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith({
       projectId: "project",
-      orgId: "org",
-      actor: "user",
-      actorId: "user-1",
+      actor: deleteActor(),
       secretImportIds: ["import-staging"]
     });
     expect(calls).toEqual(["remove-pins", "commit", "sync-source", "sync-destinations"]);

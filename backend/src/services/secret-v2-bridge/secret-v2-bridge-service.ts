@@ -131,6 +131,9 @@ import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "./secret-version-tag-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
+const toSharedSecretIds = (secrets: { id: string; type: string }[]) =>
+  secrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id);
+
 type SecretMetricOp = {
   duration: "read" | "write";
   write?: "create" | "update" | "delete";
@@ -549,9 +552,7 @@ export const secretV2BridgeServiceFactory = ({
       });
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: pinnedImportIds
       });
     }
@@ -878,7 +879,7 @@ export const secretV2BridgeServiceFactory = ({
       pinnedImportIds = await secretImportVersionService.movePinsOfUpdatedSecrets(
         {
           sourceFolderId: folderId,
-          secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+          secretIds: toSharedSecretIds(modifiedSecretsInDB),
           projectId,
           actor: actor.principal.type
         },
@@ -912,9 +913,7 @@ export const secretV2BridgeServiceFactory = ({
       });
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: pinnedImportIds
       });
     }
@@ -1023,7 +1022,7 @@ export const secretV2BridgeServiceFactory = ({
         });
         pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
           {
-            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
             projectId,
             actor: actor.principal.type
           },
@@ -1054,9 +1053,7 @@ export const secretV2BridgeServiceFactory = ({
         });
         await secretImportVersionService.syncPinnedImportDestinations({
           projectId,
-          orgId: actor.org.id,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
+          actor,
           secretImportIds: pinnedImportIds
         });
       }
@@ -2459,7 +2456,7 @@ export const secretV2BridgeServiceFactory = ({
               envId: folder.envId,
               path: canonicalizeSecretPath(secretPath)
             },
-            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
             projectId,
             actor: actor.principal.type
           },
@@ -2479,9 +2476,7 @@ export const secretV2BridgeServiceFactory = ({
     } else {
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: pinnedImportIds
       });
     }
@@ -2899,7 +2894,7 @@ export const secretV2BridgeServiceFactory = ({
             ...(await secretImportVersionService.movePinsOfUpdatedSecrets(
               {
                 sourceFolderId: folderId,
-                secretIds: bulkUpdatedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+                secretIds: toSharedSecretIds(bulkUpdatedSecrets),
                 projectId,
                 actor: actor.principal.type
               },
@@ -3006,7 +3001,7 @@ export const secretV2BridgeServiceFactory = ({
               ...(await secretImportVersionService.pinCreatedSecrets(
                 {
                   sourceFolder: { id: folderId, envId: folder.envId, path: folder.path },
-                  secretIds: bulkInsertedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+                  secretIds: toSharedSecretIds(bulkInsertedSecrets),
                   projectId,
                   actor: actor.principal.type
                 },
@@ -3041,9 +3036,7 @@ export const secretV2BridgeServiceFactory = ({
     } else {
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: pinnedImportIds
       });
     }
@@ -3190,7 +3183,7 @@ export const secretV2BridgeServiceFactory = ({
       if (!providedTx || deferredPinnedImportSyncs) {
         pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
           {
-            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            secretIds: toSharedSecretIds(modifiedSecretsInDB),
             projectId,
             actor: actor.principal.type
           },
@@ -3211,9 +3204,7 @@ export const secretV2BridgeServiceFactory = ({
       } else {
         await secretImportVersionService.syncPinnedImportDestinations({
           projectId,
-          orgId: actor.org.id,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
+          actor,
           secretImportIds: pinnedImportIds
         });
       }

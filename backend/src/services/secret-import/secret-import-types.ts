@@ -2,7 +2,7 @@ import { TSecretImports } from "@app/db/schemas";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { TActorInput } from "@app/lib/types";
 
-import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
+import { TPinnedImportReader } from "../secret-import-version/secret-import-version-fns";
 import { TGetSecretsFromPinnedImportsDTO, TUnpinnedImport } from "../secret-import-version/secret-import-version-types";
 import { TSecretImportSecretsV2 } from "./secret-import-fns";
 
@@ -109,14 +109,14 @@ export type TFnAddPinnedImportSecrets = {
   rootSecretImports: Pick<TSecretImports, "id" | "position">[];
   folderIds?: string[];
   directImportPinSlots: TDirectImportPinSlot[];
-  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "getSecretsFromPinnedImports">;
+  secretImportVersionService: Pick<TPinnedImportReader, "getSecretsFromPinnedImports">;
 } & Omit<TGetSecretsFromPinnedImportsDTO, "folderIds">;
 
 export type TFnAddUnpinnedImportSecretsInPinnedChains = {
   pinnedSecretLists: TPinnedSecretList[];
   projectId?: string;
   secretImportVersionService: Pick<
-    TSecretImportVersionServiceFactory,
+    TPinnedImportReader,
     "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
   >;
   resolveUnpinnedImports: (unpinnedImports: TUnpinnedImport[]) => Promise<TSecretImportSecretsV2[]>;

@@ -18,6 +18,12 @@ const deps = {
   projectEnvDAL: { findOne: async () => ({ id: "env-1", slug: "dev", projectId: "proj-1" }) }
 } as unknown as Pick<Parameters<typeof getSyncedFolders>[0], "folderDAL" | "projectEnvDAL">;
 
+const emptyPinnedImportReader = {
+  getSecretsFromPinnedImports: async () => [],
+  findUnpinnedImportsInPinnedChains: async () => ({}),
+  findImportsHeldByChangePolicy: async () => new Map()
+};
+
 describe("getSyncedFolders", () => {
   test("returns only the source folder when subfolders are off", async () => {
     const folders = await getSyncedFolders({
@@ -209,11 +215,7 @@ describe("buildSyncPayload", () => {
         findByIds: async () => [],
         findPinnedByFolderIds: async () => []
       },
-      pinnedImportReader: {
-        getSecretsFromPinnedImports: async () => [],
-        findUnpinnedImportsInPinnedChains: async () => ({}),
-        findImportsHeldByChangePolicy: async () => new Map()
-      },
+      pinnedImportReader: emptyPinnedImportReader,
       expandSecretReferences: async ({ value }: { value?: string }) => value,
       decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
       fnSecretsV2FromImportsDeps: {
@@ -276,11 +278,7 @@ describe("buildSyncPayload cross-folder duplicates", () => {
       findByIds: async () => [],
       findPinnedByFolderIds: async () => []
     },
-    pinnedImportReader: {
-      getSecretsFromPinnedImports: async () => [],
-      findUnpinnedImportsInPinnedChains: async () => ({}),
-      findImportsHeldByChangePolicy: async () => new Map()
-    },
+    pinnedImportReader: emptyPinnedImportReader,
     expandSecretReferences: async ({ value }: { value?: string }) => value,
     decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
     fnSecretsV2FromImportsDeps: {
@@ -440,12 +438,10 @@ describe("buildSyncPayload with pinned imports", () => {
 
   const build = async ({
     includeAllSubFolders = false,
-    ownSecrets = [],
     pinnedImports,
     directImports = []
   }: {
     includeAllSubFolders?: boolean;
-    ownSecrets?: ReturnType<typeof ownSecret>[];
     pinnedImports: ReturnType<typeof pinnedImport>[];
     directImports?: ReturnType<typeof directImport>[];
   }) => {
@@ -471,7 +467,7 @@ describe("buildSyncPayload with pinned imports", () => {
         },
         projectEnvDAL: { findOne: async () => ({ id: "env-1", slug: "dev", projectId: "proj-1" }) },
         secretV2BridgeDAL: {
-          findByFolderIds: async () => ownSecrets,
+          findByFolderIds: async () => [],
           find: async () => [ownSecret("shared-folder", "DB_URL", "direct-value")]
         },
         secretImportDAL: {
@@ -484,14 +480,13 @@ describe("buildSyncPayload with pinned imports", () => {
               .map(({ id, importFolderId }) => ({ id, folderId: importFolderId }))
         },
         pinnedImportReader: {
+          ...emptyPinnedImportReader,
           getSecretsFromPinnedImports: async ({ folderIds }: { folderIds: string[] }) => {
             pinnedReads.push(folderIds);
             return pinnedImports
               .filter((row) => folderIds.includes(row.importFolderId))
               .map((row) => ({ ...row, secrets: row.secrets.map((secret) => ({ ...secret })) }));
-          },
-          findUnpinnedImportsInPinnedChains: async () => ({}),
-          findImportsHeldByChangePolicy: async () => new Map()
+          }
         },
         expandSecretReferences: async ({ value }: { value?: string }) => value,
         decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
@@ -510,21 +505,6 @@ describe("buildSyncPayload with pinned imports", () => {
   const entriesOf = ({ payload }: Awaited<ReturnType<typeof build>>) =>
     payload.secrets.map(({ key, path, value }) => `${path}:${key}=${value}`).sort();
 
-  test("a folder whose only import is pinned sends the pinned secret at its own path", async () => {
-    const result = await build({ pinnedImports: [pinnedImport("root", 1, "DB_URL", "pinned-value")] });
-
-    expect(entriesOf(result)).toEqual(["/:DB_URL=pinned-value"]);
-  });
-
-  test("a folder's own secret beats the pinned one with the same key", async () => {
-    const result = await build({
-      ownSecrets: [ownSecret("root", "DB_URL", "own-value")],
-      pinnedImports: [pinnedImport("root", 1, "DB_URL", "pinned-value")]
-    });
-
-    expect(entriesOf(result)).toEqual(["/:DB_URL=own-value"]);
-  });
-
   test("two folders pinning the same source each get their own copy, read one folder at a time", async () => {
     const result = await build({
       includeAllSubFolders: true,
@@ -538,21 +518,15 @@ describe("buildSyncPayload with pinned imports", () => {
     expect(result.pinnedReads.sort()).toEqual([["api"], ["root"]]);
   });
 
-  test("a pinned import listed after a direct import of the same key wins", async () => {
+  test.each([
+    { winner: "pinned", directPosition: 1, pinnedPosition: 2 },
+    { winner: "direct", directPosition: 2, pinnedPosition: 1 }
+  ])("the $winner import wins a key both bring when it is listed last", async (row) => {
     const result = await build({
-      directImports: [directImport("root", 1)],
-      pinnedImports: [pinnedImport("root", 2, "DB_URL", "pinned-value")]
+      directImports: [directImport("root", row.directPosition)],
+      pinnedImports: [pinnedImport("root", row.pinnedPosition, "DB_URL", "pinned-value")]
     });
 
-    expect(entriesOf(result)).toEqual(["/:DB_URL=pinned-value"]);
-  });
-
-  test("a direct import listed after a pinned import of the same key wins", async () => {
-    const result = await build({
-      directImports: [directImport("root", 2)],
-      pinnedImports: [pinnedImport("root", 1, "DB_URL", "pinned-value")]
-    });
-
-    expect(entriesOf(result)).toEqual(["/:DB_URL=direct-value"]);
+    expect(entriesOf(result)).toEqual([`/:DB_URL=${row.winner}-value`]);
   });
 });

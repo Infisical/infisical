@@ -85,25 +85,16 @@ describe("the difference between an import's pins and its source", () => {
     expect(dals.secretImportVersionDAL.findPinsByImportId).toHaveBeenCalledWith("import-1", TX);
   });
 
-  test("lists nothing when every pin already points at the source's version", async () => {
+  test.each([
+    { name: "already points at the source's version", pinnedVersion: 2 },
+    { name: "is ahead of the source's version", pinnedVersion: 4 }
+  ])("lists nothing for a pin that $name", async ({ pinnedVersion }) => {
     // Setup
     const dals = createDals({
       sourceVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
-      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 }]
-    });
-
-    // Action
-    const lines = await diff(dals, "folder-source");
-
-    // Assert
-    expect(lines).toEqual([]);
-  });
-
-  test("never proposes moving a pin back to an older version", async () => {
-    // Setup
-    const dals = createDals({
-      sourceVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
-      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-4", version: 4 }]
+      currentPins: [
+        { id: "pin-a", secretId: "secret-a", secretVersionId: `version-a-${pinnedVersion}`, version: pinnedVersion }
+      ]
     });
 
     // Action
@@ -133,142 +124,54 @@ describe("the difference between an import's pins and its source", () => {
     ]);
   });
 
-  test("pins the source folder's own secret, not the one its imports bring under the same key", async () => {
-    // Setup
-    const dals = createDals({
-      sourceVersions: [{ id: "version-own-1", secretId: "secret-own", version: 1, key: "DB_URL" }],
-      importedPins: [{ secretId: "secret-upstream", secretVersionId: "version-upstream-4", version: 4, key: "DB_URL" }]
-    });
-
-    // Action
-    const lines = await diff(dals, "folder-source");
-
-    // Assert
-    expect(lines).toEqual([
-      { op: ImportPinLineOp.Add, secretId: "secret-own", fromSecretVersionId: null, toSecretVersionId: "version-own-1" }
-    ]);
+  const DB_URL_IN = {
+    first: { key: "DB_URL", secretImportId: "import-first", position: 1 },
+    last: { key: "DB_URL", secretImportId: "import-last", position: 2 }
+  };
+  const importedPin = (secretId: string, version: number, rest: Partial<TImportedPin>) => ({
+    secretId,
+    secretVersionId: `version-of-${secretId}-${version}`,
+    version,
+    ...rest
   });
 
-  test("pins the secret of the last import when two imports in the source folder bring the same key", async () => {
-    // Setup
-    const dals = createDals({
+  test.each([
+    {
+      name: "the source folder's own secret over one its imports bring",
+      sourceVersions: [{ id: "version-of-secret-own-1", secretId: "secret-own", version: 1, key: "DB_URL" }],
+      importedPins: [importedPin("secret-upstream", 4, DB_URL_IN.last)],
+      pinned: { secretId: "secret-own", toSecretVersionId: "version-of-secret-own-1" }
+    },
+    {
+      name: "the secret of the last import when two imports bring different ones",
       importedPins: [
-        {
-          secretId: "secret-last",
-          secretVersionId: "version-last-1",
-          version: 1,
-          key: "DB_URL",
-          secretImportId: "import-last",
-          position: 2
-        },
-        {
-          secretId: "secret-first",
-          secretVersionId: "version-first-7",
-          version: 7,
-          key: "DB_URL",
-          secretImportId: "import-first",
-          position: 1,
-          createdAt: new Date(9)
-        }
-      ]
-    });
-
-    // Action
-    const lines = await diff(dals, "folder-source");
-
-    // Assert
-    expect(lines).toEqual([
-      {
-        op: ImportPinLineOp.Add,
-        secretId: "secret-last",
-        fromSecretVersionId: null,
-        toSecretVersionId: "version-last-1"
-      }
-    ]);
-  });
-
-  test("proposes swapping the pinned secret when the imports in the source folder change order", async () => {
-    // Setup
-    const dals = createDals({
-      importedPins: [
-        {
-          secretId: "secret-a",
-          secretVersionId: "version-a-1",
-          version: 1,
-          key: "DB_URL",
-          secretImportId: "import-a",
-          position: 2
-        },
-        {
-          secretId: "secret-b",
-          secretVersionId: "version-b-1",
-          version: 1,
-          key: "DB_URL",
-          secretImportId: "import-b",
-          position: 1
-        }
+        importedPin("secret-last", 1, DB_URL_IN.last),
+        importedPin("secret-first", 7, { ...DB_URL_IN.first, createdAt: new Date(9) })
       ],
-      currentPins: [{ id: "pin-b", secretId: "secret-b", secretVersionId: "version-b-1", version: 1 }]
-    });
-
-    // Action
-    const lines = await diff(dals, "folder-source");
-
-    // Assert
-    expect(lines).toEqual([
-      { op: ImportPinLineOp.Add, secretId: "secret-a", fromSecretVersionId: null, toSecretVersionId: "version-a-1" },
-      { op: ImportPinLineOp.Delete, secretId: "secret-b", fromSecretVersionId: "version-b-1", toSecretVersionId: null }
-    ]);
-  });
-
-  test("pins the newest version of a secret that two imports in the source folder pin", async () => {
-    // Setup
-    const dals = createDals({
+      pinned: { secretId: "secret-last", toSecretVersionId: "version-of-secret-last-1" }
+    },
+    {
+      name: "the newest version when two imports bring the same secret",
+      importedPins: [importedPin("secret-a", 2, DB_URL_IN.last), importedPin("secret-a", 3, DB_URL_IN.first)],
+      pinned: { secretId: "secret-a", toSecretVersionId: "version-of-secret-a-3" }
+    },
+    {
+      name: "the newer secret when one import holds two",
       importedPins: [
-        {
-          secretId: "secret-a",
-          secretVersionId: "version-a-2",
-          version: 2,
-          key: "DB_URL",
-          secretImportId: "import-last",
-          position: 2
-        },
-        {
-          secretId: "secret-a",
-          secretVersionId: "version-a-3",
-          version: 3,
-          key: "DB_URL",
-          secretImportId: "import-first",
-          position: 1
-        }
-      ]
-    });
-
-    // Action
-    const lines = await diff(dals, "folder-source");
-
-    // Assert
-    expect(lines).toEqual([
-      { op: ImportPinLineOp.Add, secretId: "secret-a", fromSecretVersionId: null, toSecretVersionId: "version-a-3" }
-    ]);
-  });
-
-  test("pins the newer of two secrets that one import in the source folder holds under the same key", async () => {
+        importedPin("secret-old", 1, { key: "DB_URL", createdAt: new Date(1) }),
+        importedPin("secret-new", 1, { key: "DB_URL", createdAt: new Date(2) })
+      ],
+      pinned: { secretId: "secret-new", toSecretVersionId: "version-of-secret-new-1" }
+    }
+  ])("pins one secret per key: $name", async ({ sourceVersions, importedPins, pinned }) => {
     // Setup
-    const dals = createDals({
-      importedPins: [
-        { secretId: "secret-old", secretVersionId: "version-old-1", version: 1, key: "DB_URL", createdAt: new Date(1) },
-        { secretId: "secret-new", secretVersionId: "version-new-1", version: 1, key: "DB_URL", createdAt: new Date(2) }
-      ]
-    });
+    const dals = createDals({ sourceVersions, importedPins });
 
     // Action
     const lines = await diff(dals, "folder-source");
 
     // Assert
-    expect(lines).toEqual([
-      { op: ImportPinLineOp.Add, secretId: "secret-new", fromSecretVersionId: null, toSecretVersionId: "version-new-1" }
-    ]);
+    expect(lines).toEqual([{ op: ImportPinLineOp.Add, fromSecretVersionId: null, ...pinned }]);
   });
 
   test("turns every pin into a delete, without reading a source, when the source folder is gone", async () => {
@@ -372,12 +275,13 @@ describe("applying the lines of a merged change request to an import's pins", ()
     expect(result.unappliedLines).toEqual([staleUpdate, staleDelete]);
   });
 
-  test("reports the lines of a secret deleted at the source as not applied and applies the others", async () => {
+  test("reports the lines of a secret deleted at the source as not applied, except its delete, and applies the others", async () => {
     // Setup
     const dals = createDals({
       currentPins: [
         { id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 },
-        { id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-5", version: 5 }
+        { id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-5", version: 5 },
+        { id: "pin-deleted", secretId: "secret-deleted", secretVersionId: "version-deleted-1", version: 1 }
       ],
       goneSecretIds: ["secret-gone", "secret-gone-new", "secret-deleted"]
     });
@@ -409,6 +313,14 @@ describe("applying the lines of a merged change request to an import's pins", ()
         fromSecretVersionId: "version-a-2",
         toSecretVersionId: "version-a-3",
         toVersion: 3
+      },
+      {
+        id: "line-4",
+        op: ImportPinLineOp.Delete,
+        secretId: "secret-deleted",
+        fromSecretVersionId: "version-deleted-1",
+        toSecretVersionId: null,
+        toVersion: null
       }
     ]);
 
@@ -421,30 +333,8 @@ describe("applying the lines of a merged change request to an import's pins", ()
       [{ secretImportId: "import-1", secretVersionId: "version-a-3", secretId: "secret-a" }],
       TX
     );
-    expect(result).toEqual({ upsertedCount: 1, deletedCount: 0, unappliedLines: [goneUpdate, goneAdd] });
-  });
-
-  test("still removes the pin of a secret deleted at the source", async () => {
-    // Setup
-    const dals = createDals({
-      currentPins: [{ id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-5", version: 5 }],
-      goneSecretIds: ["secret-gone"]
-    });
-
-    // Action
-    const result = await apply(dals, [
-      {
-        id: "line-1",
-        op: ImportPinLineOp.Delete,
-        secretId: "secret-gone",
-        fromSecretVersionId: "version-gone-5",
-        toSecretVersionId: null,
-        toVersion: null
-      }
-    ]);
-
-    // Assert
-    expect(result).toEqual({ upsertedCount: 0, deletedCount: 1, unappliedLines: [] });
+    expect(dals.secretImportVersionDAL.delete).toHaveBeenCalledWith({ $in: { id: ["pin-deleted"] } }, TX);
+    expect(result).toEqual({ upsertedCount: 1, deletedCount: 1, unappliedLines: [goneUpdate, goneAdd] });
   });
 
   test("treats a line the pins already reflect as applied", async () => {

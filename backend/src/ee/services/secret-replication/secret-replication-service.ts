@@ -21,7 +21,7 @@ import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/res
 import { ResourceMetadataWithEncryptionDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1 } from "@app/services/secret-folder/secret-folder-events";
-import { TSecretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
+import { TPinnedImportReader } from "@app/services/secret-import-version/secret-import-version-fns";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "@app/services/secret-import/secret-import-fns";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
@@ -100,10 +100,7 @@ type TSecretReplicationServiceFactoryDep = {
   eventEmitter: TEventEmitter;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
-  secretImportVersionService: Pick<
-    TSecretImportVersionServiceFactory,
-    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains" | "findImportsHeldByChangePolicy"
-  >;
+  secretImportVersionService: TPinnedImportReader;
 };
 
 export type TSecretReplicationServiceFactory = ReturnType<typeof secretReplicationServiceFactory>;

@@ -1,3 +1,4 @@
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TSecretsPermission } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -5,24 +6,16 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretImportSecretsV2 } from "../secret-import/secret-import-fns";
-import {
-  TCreateSecretImportDTO,
-  TDeleteSecretImportDTO,
-  TUpdateSecretImportDTO
-} from "../secret-import/secret-import-types";
+import { TCreateSecretImportDTO } from "../secret-import/secret-import-types";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
 
 export type TCreatePinnedSecretImportDTO = Omit<TCreateSecretImportDTO, "isReplication">;
 
-export type TUpdatePinnedSecretImportDTO = TUpdateSecretImportDTO;
-
 export type TResyncPinnedSecretImportDTO = Pick<TCreateSecretImportDTO, "actor" | "projectId"> & {
   permission: TSecretsPermission["permission"];
   secretImport: { id: string; importPath: string; importEnv: { slug: string; name: string } };
 };
-
-export type TDeletePinnedSecretImportDTO = TDeleteSecretImportDTO;
 
 export type TPinnedImportSource = {
   environment: string;
@@ -124,24 +117,25 @@ export type TPinnedSecretVersion = Awaited<
 
 export type TPinnedImportedSecret = TSecretImportSecretsV2["secrets"][number] & {
   secretPath: string;
-  tags: { id: string; slug: string; name: string; color?: string | null }[];
 };
 
 export type TPinnedImportSecrets = TSecretImportSecretsV2 & { position: number };
 
 export type TUnpinnedImport = Awaited<ReturnType<TSecretImportDALFactory["findByFolderIds"]>>[number];
 
+export type TSecretAccessCheck = (
+  environment: string,
+  secretPath: string,
+  secretName: string,
+  secretTagSlugs: string[]
+) => boolean;
+
 export type TGetSecretsFromPinnedImportsDTO = {
   folderIds: string[];
   decryptor: (value?: Buffer | null) => string;
   viewSecretValue: boolean;
-  hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
-  hasSecretValueAccess?: (
-    environment: string,
-    secretPath: string,
-    secretName: string,
-    secretTagSlugs: string[]
-  ) => boolean;
+  hasSecretAccess: TSecretAccessCheck;
+  hasSecretValueAccess?: TSecretAccessCheck;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   abortSignal?: AbortSignal;
   onSecretsLoaded?: (loadedSecretCount: number) => void;
@@ -201,7 +195,9 @@ export type TRemovePinsOfDeletedSecretsDTO = TPinPolicyScope & {
   secretIds: string[];
 };
 
-export type TReconcilePinsOfSourcePathsDTO = TPinWriteActor & {
+export type TReconcilePinsOfSourcePathsDTO = {
+  projectId: string;
+  actor: TActorContext;
   sourcePaths: TPinnedImportSourcePath[];
 };
 
@@ -212,7 +208,13 @@ type TPinSyncScope = {
   actorId: string;
 };
 
-export type TSyncPinnedImportDestinationsDTO = TPinSyncScope & {
+export type TFnToImportDestinationSync = TPinSyncScope & {
+  destinationFolder: { path: string; environmentSlug: string; environmentName: string };
+};
+
+export type TSyncPinnedImportDestinationsDTO = {
+  projectId: string;
+  actor: TActorContext;
   secretImportIds: string[];
 };
 

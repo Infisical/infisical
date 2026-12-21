@@ -67,7 +67,6 @@ export type Resource =
       sourceProjectName?: string;
       revoked: boolean;
       replicated: boolean;
-      pinned?: boolean;
       position?: number;
       replicationStatus?: "succeeded" | "failed" | "pending";
       replicationDetails?: string;

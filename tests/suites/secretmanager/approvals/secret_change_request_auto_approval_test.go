@@ -40,7 +40,7 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
@@ -67,7 +67,7 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.NotNil(t, res.JSON200.AutoApprovedAt)
-		secretmanager.MergeRequest(t, committer, held.ID)
+		merge(t, committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
 	})
 
@@ -89,8 +89,8 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		requireMergeRefused(t, p.committer, held.ID, "needs 1 approval(s) on step 1 and has 0")
 		require.Empty(t, secretmanager.ListSecrets(t, p.proj, "dev"))
 
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		approve(t, p.reviewer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
@@ -206,10 +206,10 @@ func TestSecretApprovalRequest_AutoApprovalRejection(t *testing.T) {
 		reject(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Assert
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
@@ -227,7 +227,7 @@ func TestSecretApprovalRequest_AutoApprovalRejection(t *testing.T) {
 		reopenRequest(t, p.committer, held.ID)
 
 		// Assert
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 }

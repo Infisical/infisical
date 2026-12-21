@@ -8,7 +8,6 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
@@ -46,7 +45,9 @@ import {
   pinnedImportReaderFactory,
   pinSourceVersions,
   reconcileImportPins,
-  resolveSourcePins
+  resolveSourcePins,
+  toImportDestinationSync,
+  toPinStatus
 } from "./secret-import-version-fns";
 import {
   PIN_DESTINATION_SYNC_FAILED_STATUS,
@@ -190,16 +191,15 @@ export const secretImportVersionServiceFactory = ({
     secretPath: string;
     environmentName: string;
   }) =>
-    secretQueueService.syncSecrets({
-      secretPath,
-      orgId: actor.org.id,
-      projectId,
-      environmentSlug: environment,
-      environmentName,
-      actorId: actor.principal.id,
-      actor: actor.principal.type,
-      events: [{ type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment }]
-    });
+    secretQueueService.syncSecrets(
+      toImportDestinationSync({
+        projectId,
+        orgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        destinationFolder: { path: secretPath, environmentSlug: environment, environmentName }
+      })
+    );
 
   const $closedByUserId = ({ principal }: TCreatePinnedSecretImportDTO["actor"]) =>
     principal.type === ActorType.USER ? principal.id : null;
@@ -465,11 +465,7 @@ export const secretImportVersionServiceFactory = ({
           position: nextPosition,
           importEnv: isSourceChanging ? sourceEnv.id : undefined,
           importPath: isSourceChanging ? sourcePath : undefined,
-          ...(isSourceChanging && {
-            replicationStatus: isRepointHeld ? PINS_AWAITING_APPROVAL_STATUS : null,
-            isReplicationSuccess: !isRepointHeld,
-            ...(!isRepointHeld && { lastReplicated: new Date() })
-          })
+          ...(isRepointHeld && { replicationStatus: PINS_AWAITING_APPROVAL_STATUS, isReplicationSuccess: false })
         },
         tx
       );
@@ -610,11 +606,7 @@ export const secretImportVersionServiceFactory = ({
     if (result.outcome === ImportPinChangeRequestOutcome.Refused) replicationStatus = result.reason;
     else if (lines.length) replicationStatus = PINS_AWAITING_APPROVAL_STATUS;
     if ((secretImport.replicationStatus ?? null) !== replicationStatus) {
-      await secretImportDAL.updateById(
-        secretImportId,
-        { lastReplicated: new Date(), replicationStatus, isReplicationSuccess: replicationStatus === null },
-        tx
-      );
+      await secretImportDAL.updateById(secretImportId, toPinStatus(replicationStatus), tx);
     }
     return result;
   };
@@ -741,9 +733,15 @@ export const secretImportVersionServiceFactory = ({
   };
 
   const reconcilePinsOfSourcePaths = async (
-    { sourcePaths, ...pinWriteActor }: TReconcilePinsOfSourcePathsDTO,
+    { sourcePaths, projectId, actor }: TReconcilePinsOfSourcePathsDTO,
     tx: Knex
   ) => {
+    const pinWriteActor = {
+      projectId,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      actorOrgId: actor.org.id
+    };
     const pinnedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
     if (!pinnedImports.length) return [];
 
@@ -802,22 +800,8 @@ export const secretImportVersionServiceFactory = ({
       const results = await Promise.allSettled(
         destinationFolders.map((destinationFolder) =>
           secretQueueService.syncSecrets({
-            projectId,
-            orgId,
-            secretPath: destinationFolder.path,
-            environmentSlug: destinationFolder.environmentSlug,
-            environmentName: destinationFolder.environmentName,
-            actorId,
-            actor,
-            _depth: 1,
-            events: [
-              {
-                type: ProjectEvents.SecretImportMutation,
-                projectId,
-                secretPath: destinationFolder.path,
-                environment: destinationFolder.environmentSlug
-              }
-            ]
+            ...toImportDestinationSync({ projectId, orgId, actor, actorId, destinationFolder }),
+            _depth: 1
           })
         )
       );
@@ -849,11 +833,7 @@ export const secretImportVersionServiceFactory = ({
     try {
       await secretImportDAL.update(
         { $in: { id: unsyncedImportIds }, replicationStatus: null },
-        {
-          lastReplicated: new Date(),
-          replicationStatus: PIN_DESTINATION_SYNC_FAILED_STATUS,
-          isReplicationSuccess: false
-        }
+        toPinStatus(PIN_DESTINATION_SYNC_FAILED_STATUS)
       );
     } catch (error) {
       logger.error(
@@ -863,16 +843,26 @@ export const secretImportVersionServiceFactory = ({
     }
   };
 
-  const syncPinnedImportDestinations = async ({ secretImportIds, ...syncScope }: TSyncPinnedImportDestinationsDTO) => {
+  const syncPinnedImportDestinations = async ({
+    secretImportIds,
+    projectId,
+    actor
+  }: TSyncPinnedImportDestinationsDTO) => {
     const importIds = unique(secretImportIds);
     if (!importIds.length) return;
     try {
       const secretImports = await secretImportDAL.findByIds(importIds);
-      await $syncDestinationsOfImports({ ...syncScope, secretImports });
+      await $syncDestinationsOfImports({
+        projectId,
+        orgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        secretImports
+      });
     } catch (error) {
       logger.error(
         error,
-        `Failed to sync pinned import destinations after their pins changed [projectId=${syncScope.projectId}]`
+        `Failed to sync pinned import destinations after their pins changed [projectId=${projectId}]`
       );
     }
   };

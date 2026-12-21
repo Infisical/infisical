@@ -371,12 +371,6 @@ func openRequestIDs(t *testing.T, proj *fixture.Project) []uuid.UUID {
 
 func approveAndMerge(t *testing.T, reviewer *harness.Principal, id uuid.UUID) {
 	t.Helper()
-	review, err := reviewer.API.ReviewSecretApprovalRequestWithResponse(t.Context(), id,
-		api.ReviewSecretApprovalRequestJSONRequestBody{Status: api.ReviewSecretApprovalRequestJSONBodyStatusApproved})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, review.StatusCode(), "approving %s returned %s", id, apierr.Body(review.Body))
-
-	merged, err := reviewer.API.MergeSecretApprovalRequestWithResponse(t.Context(), id, api.MergeSecretApprovalRequestJSONRequestBody{})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, merged.StatusCode(), "merging %s returned %s", id, apierr.Body(merged.Body))
+	secretmanager.ApproveRequest(t, reviewer, id)
+	secretmanager.MergeRequest(t, reviewer, id)
 }

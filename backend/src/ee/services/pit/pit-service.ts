@@ -93,16 +93,7 @@ export const pitServiceFactory = ({
   const $reconcilePinnedImportsAs =
     (projectId: string, actor: TActorContext): TReconcilePinnedImports =>
     (sourcePaths, tx) =>
-      secretImportVersionService.reconcilePinsOfSourcePaths(
-        {
-          sourcePaths,
-          projectId,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
-          actorOrgId: actor.org.id
-        },
-        tx
-      );
+      secretImportVersionService.reconcilePinsOfSourcePaths({ sourcePaths, projectId, actor }, tx);
 
   const getCommitsCount = async ({
     actor,
@@ -434,9 +425,7 @@ export const pitServiceFactory = ({
       );
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: changedPinnedImportIds
       });
 
@@ -480,9 +469,7 @@ export const pitServiceFactory = ({
     });
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: response.changedPinnedImportIds
     });
 
@@ -528,9 +515,7 @@ export const pitServiceFactory = ({
     });
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: response.changedPinnedImportIds
     });
 
@@ -1058,9 +1043,7 @@ export const pitServiceFactory = ({
 
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: deferredPinnedImportSyncs
     });
 

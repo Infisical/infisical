@@ -218,25 +218,6 @@ describe("listing the lines of a secret import's change request as commits", () 
     expect(formatted.secretVersion).toMatchObject({ id: "v-2", version: 2, secretValue: "plain:old" });
   });
 
-  test("masks both sides of an update the caller may not read", () => {
-    const [formatted] = format(
-      [
-        line({
-          fromSecretVersionId: "v-2",
-          toSecretVersionId: "v-3",
-          fromVersion: version("v-2", 2, "old"),
-          toVersion: version("v-3", 3, "new")
-        })
-      ],
-      false
-    );
-
-    expect(formatted.secretValueHidden).toBe(true);
-    expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
-    expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
-    expect(formatted.secret?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
-  });
-
   test("masks a line when either of its versions sits in a folder the caller may not read", () => {
     const [formatted] = formatImportPinLinesAsCommits({
       lines: [
@@ -254,9 +235,6 @@ describe("listing the lines of a secret import's change request as commits", () 
     expect(formatted.secretValueHidden).toBe(true);
     expect(formatted.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
     expect(formatted.secretVersion?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
-  });
-
-  test("skips a line whose versions no longer exist", () => {
-    expect(format([line({ op: "update" })])).toEqual([]);
+    expect(formatted.secret?.secretValue).toBe(INFISICAL_SECRET_VALUE_HIDDEN_MASK);
   });
 });

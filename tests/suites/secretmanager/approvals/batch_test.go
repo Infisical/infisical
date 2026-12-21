@@ -38,8 +38,8 @@ func newBatchProject(t *testing.T) batchProject {
 		return heldRequest(t, p.proj, res.Body).ID
 	}
 	bp := batchProject{protectedProject: p, allowed: heldAt("/open/a"), restricted: heldAt("/restricted"), merged: heldAt("/open/b")}
-	secretmanager.ApproveRequest(t, p.reviewer, bp.merged)
-	secretmanager.MergeRequest(t, p.reviewer, bp.merged)
+	approve(t, p.reviewer, bp.merged)
+	merge(t, p.reviewer, bp.merged)
 	return bp
 }
 
@@ -83,7 +83,7 @@ func TestSecretApprovalRequest_Batch(t *testing.T) {
 
 		// Setup
 		p := newBatchProject(t)
-		secretmanager.ApproveRequest(t, p.reviewer, p.allowed)
+		approve(t, p.reviewer, p.allowed)
 
 		// Action
 		res, err := p.reviewer.API.BatchMergeSecretApprovalRequestsWithResponse(t.Context(),

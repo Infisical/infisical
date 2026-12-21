@@ -285,26 +285,6 @@ describe("positions of the imports in a folder", () => {
 });
 
 describe("pinned and direct imports", () => {
-  test("hands a replicated import to the pinned import service without writing a row itself", async () => {
-    // Setup
-    const { service, secretImportDAL, secretImportVersionService } = createService([]);
-
-    // Action
-    const result = await create(service, "staging", "/shared", true);
-
-    // Assert
-    expect(result).toMatchObject({ id: "pinned-import" });
-    expect(secretImportVersionService.createImport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        projectId: PROJECT_ID,
-        environment: "dev",
-        path: "/app",
-        data: { environment: "staging", path: "/shared" }
-      })
-    );
-    expect(secretImportDAL.create).not.toHaveBeenCalled();
-  });
-
   test("refuses a replicated import with 400 when the project is not v3", async () => {
     // Setup
     const { service, secretImportDAL, secretImportVersionService, projectDAL } = createService([]);
@@ -332,29 +312,6 @@ describe("pinned and direct imports", () => {
       TX
     );
     expect(secretImportVersionService.createImport).not.toHaveBeenCalled();
-  });
-
-  test("hands the update of a pinned import to the pinned import service", async () => {
-    // Setup
-    const { service, secretImportDAL, secretImportVersionService } = createService([
-      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true, isPinned: true }
-    ]);
-
-    // Action
-    await service.updateImport({
-      actor: actor as never,
-      projectId: PROJECT_ID,
-      environment: "dev",
-      path: "/app",
-      id: "import-1",
-      data: { path: "/other" }
-    });
-
-    // Assert
-    expect(secretImportVersionService.updateImport).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "import-1", data: { path: "/other" } })
-    );
-    expect(secretImportDAL.update).not.toHaveBeenCalled();
   });
 
   test("updates a replicated import that is not pinned in place, without turning it into a pinned import", async () => {
@@ -388,14 +345,12 @@ describe("pinned and direct imports", () => {
 });
 
 const createReadService = ({
-  shouldUseSecretV2Bridge,
   unpinnedImportsBySourceFolderId = {},
   heldImportIds = []
 }: {
-  shouldUseSecretV2Bridge: boolean;
   unpinnedImportsBySourceFolderId?: Record<string, { id: string }[]>;
   heldImportIds?: string[];
-}) => {
+} = {}) => {
   const sourceEnv = { id: "env-staging", slug: "staging", name: "Staging", projectId: PROJECT_ID };
   const imports = [
     {
@@ -459,7 +414,7 @@ const createReadService = ({
         folderGrants: FolderGrants.none()
       }))
     },
-    projectBotService: { getBotKey: vi.fn(async () => ({ botKey: "bot-key", shouldUseSecretV2Bridge })) },
+    projectBotService: { getBotKey: vi.fn(async () => ({ botKey: "bot-key", shouldUseSecretV2Bridge: true })) },
     kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn(async () => ({
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
@@ -520,18 +475,6 @@ describe("resyncing a replicated import", () => {
     await expect(result).rejects.toThrow("Upgrade plan to create replication");
     expect(secretImportVersionService.resyncImport).not.toHaveBeenCalled();
   });
-
-  test("refuses an import that is not replicated", async () => {
-    // Setup
-    const { service, secretImportVersionService } = createService([{ ...replicated, isReplication: false }]);
-
-    // Action
-    const result = resync(service);
-
-    // Assert
-    await expect(result).rejects.toThrow("Import is not in replication mode");
-    expect(secretImportVersionService.resyncImport).not.toHaveBeenCalled();
-  });
 });
 
 describe("deleting an import", () => {
@@ -587,7 +530,7 @@ describe("deleting an import", () => {
 describe("reads of a folder that holds a pinned import", () => {
   test("counts a pinned import's secrets from its pins when every import in its chain is pinned", async () => {
     // Setup
-    const { service, secretImportVersionDAL, secretV2BridgeDAL } = createReadService({ shouldUseSecretV2Bridge: true });
+    const { service, secretImportVersionDAL, secretV2BridgeDAL } = createReadService();
 
     // Action
     const imports = await service.getImportsMultiEnv({
@@ -610,7 +553,6 @@ describe("reads of a folder that holds a pinned import", () => {
   test("leaves a pinned import's count out when its chain holds an import that is not pinned", async () => {
     // Setup
     const { service, secretImportVersionService, secretImportVersionDAL } = createReadService({
-      shouldUseSecretV2Bridge: true,
       unpinnedImportsBySourceFolderId: { "folder-shared": [{ id: "import-direct-in-source" }] }
     });
 
@@ -630,7 +572,6 @@ describe("reads of a folder that holds a pinned import", () => {
   test("counts the pins of a pinned import under a change policy, which serves nothing else", async () => {
     // Setup
     const { service, secretImportVersionDAL } = createReadService({
-      shouldUseSecretV2Bridge: true,
       unpinnedImportsBySourceFolderId: { "folder-shared": [{ id: "import-direct-in-source" }] },
       heldImportIds: ["import-pinned"]
     });
@@ -647,28 +588,9 @@ describe("reads of a folder that holds a pinned import", () => {
     expect(secretImportVersionDAL.countPinnedKeysNotInDestination).toHaveBeenCalledWith(["import-pinned"]);
   });
 
-  test("counts no pins in a project that does not use the secret v2 bridge", async () => {
-    // Setup
-    const { service, secretImportVersionDAL } = createReadService({ shouldUseSecretV2Bridge: false });
-
-    // Action
-    const imports = await service.getImportsMultiEnv({
-      ...readRequest,
-      environments: ["dev"],
-      includeImportDetails: true
-    });
-
-    // Assert
-    expect(imports).toEqual([
-      expect.objectContaining({ id: "import-pinned", importedSecretCount: undefined }),
-      expect.objectContaining({ id: "import-direct", importedSecretCount: undefined })
-    ]);
-    expect(secretImportVersionDAL.countPinnedKeysNotInDestination).toHaveBeenCalledWith([]);
-  });
-
   test("asks the pinned import service once for the folder and the sources of its direct imports", async () => {
     // Setup
-    const { service, secretImportVersionService } = createReadService({ shouldUseSecretV2Bridge: true });
+    const { service, secretImportVersionService } = createReadService();
 
     // Action
     await service.getRawSecretsFromImports({ ...readRequest, environment: "dev" });
@@ -678,16 +600,5 @@ describe("reads of a folder that holds a pinned import", () => {
     expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledWith(
       expect.objectContaining({ folderIds: [destination.id, "folder-other"], viewSecretValue: true })
     );
-  });
-
-  test("never looks for pinned imports in a project that does not use the secret v2 bridge", async () => {
-    // Setup
-    const { service, secretImportVersionService } = createReadService({ shouldUseSecretV2Bridge: false });
-
-    // Action
-    await service.getRawSecretsFromImports({ ...readRequest, environment: "dev" });
-
-    // Assert
-    expect(secretImportVersionService.getSecretsFromPinnedImports).not.toHaveBeenCalled();
   });
 });

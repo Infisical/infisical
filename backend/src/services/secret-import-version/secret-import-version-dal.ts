@@ -14,7 +14,7 @@ const SECRET_ID_CHUNK_SIZE = 1000;
 type TPinnedSecretMetadata = { key: string; value?: string | null; encryptedValue?: Buffer | null };
 type TStoredVersionMetadata = { version: number; metadata: unknown };
 
-export const pickPinnedVersionMetadata = ({
+const pickPinnedVersionMetadata = ({
   version,
   liveVersion,
   liveMetadata,

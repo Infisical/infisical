@@ -1,6 +1,5 @@
 import { Job } from "bullmq";
 
-import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import {
   MAX_REPLICATION_DEPTH,
   SECRET_IMPORT_REPLICATION_QUEUED
@@ -17,7 +16,12 @@ import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-d
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSyncSecretsDTO } from "../secret/secret-types";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
-import { reconcileImportPins, resolveSourcePins } from "./secret-import-version-fns";
+import {
+  reconcileImportPins,
+  resolveSourcePins,
+  toImportDestinationSync,
+  toPinStatus
+} from "./secret-import-version-fns";
 import { TSecretImportVersionServiceFactory } from "./secret-import-version-service";
 
 type TSecretImportVersionQueueFactoryDep = {
@@ -167,31 +171,14 @@ export const secretImportVersionQueueFactory = ({
       const isSyncOwed = secretImport.isReplicationSuccess === false;
       if (hasChanged || shouldSyncUnchanged || isSyncOwed) {
         await secretQueueService.syncSecrets({
-          projectId,
-          orgId,
-          secretPath: destinationFolder.path,
-          environmentSlug: destinationFolder.environmentSlug,
-          environmentName: destinationFolder.environmentName,
-          actorId,
-          actor,
+          ...toImportDestinationSync({ projectId, orgId, actor, actorId, destinationFolder }),
           _depth: depth + 1,
           _deDupeReplicationQueue: deDupeReplicationQueue,
-          _deDupeQueue: deDupeQueue,
-          events: [
-            {
-              type: ProjectEvents.SecretImportMutation,
-              projectId,
-              secretPath: destinationFolder.path,
-              environment: destinationFolder.environmentSlug
-            }
-          ]
+          _deDupeQueue: deDupeQueue
         });
       }
       if (hasChanged || isResync || isSyncOwed) {
-        await secretImportDAL.update(
-          { id: secretImport.id, replicationStatus },
-          { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true }
-        );
+        await secretImportDAL.update({ id: secretImport.id, replicationStatus }, toPinStatus(null));
       }
       return {
         outcome: hasChanged ? PinReconcileOutcome.Changed : PinReconcileOutcome.Unchanged,
@@ -217,11 +204,7 @@ export const secretImportVersionQueueFactory = ({
           `Failed to reconcile secret import pins [jobId=${job.id}] [importId=${secretImport.id}] [projectId=${projectId}] [environment=${environmentSlug}] [secretPath=${secretPath}]`
         );
         await secretImportDAL
-          .updateById(secretImport.id, {
-            lastReplicated: new Date(),
-            replicationStatus: PIN_RECONCILE_FAILED_STATUS,
-            isReplicationSuccess: false
-          })
+          .updateById(secretImport.id, toPinStatus(PIN_RECONCILE_FAILED_STATUS))
           .catch((statusError) =>
             logger.error(
               statusError,

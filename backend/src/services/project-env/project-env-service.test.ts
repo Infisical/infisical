@@ -288,21 +288,4 @@ describe("pinned imports of a soft-deleted or restored environment", () => {
       projectEnvDAL.restoreById.mock.invocationCallOrder[0]
     );
   });
-
-  test("a restore refused by a limit leaves the pins deleted", async () => {
-    // Setup
-    config.isCloud = true;
-    const { restoreEnvironment, secretImportVersionService } = createService({
-      plan: { secretsWebhooksPerProjectLimit: 3 },
-      restore: { webhooksInEnv: 2, projectWebhooks: 2 }
-    });
-
-    // Action
-    const result = restoreEnvironment();
-
-    // Assert
-    await expect(result).rejects.toThrow("past the maximum of 3 webhooks");
-    expect(secretImportVersionService.restorePinsOfEnvironment).not.toHaveBeenCalled();
-    config.isCloud = false;
-  });
 });

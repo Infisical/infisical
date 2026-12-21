@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { TSecretImports } from "@app/db/schemas";
+import { ProjectEvents, TProjectEventPayload } from "@app/ee/services/project-events/project-events-types";
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -19,6 +20,7 @@ import {
   TFnReconcileImportPins,
   TFnResolvePinnedKeyWinners,
   TFnResolveSourcePins,
+  TFnToImportDestinationSync,
   TFnToPinnedImportedSecret,
   TGetSecretsFromPinnedImportsDTO,
   THeldImport,
@@ -37,6 +39,36 @@ import {
 } from "./secret-import-version-types";
 
 const STALE_PIN_DELETE_CHUNK_SIZE = 1000;
+
+export const toPinStatus = (replicationStatus: string | null) => ({
+  lastReplicated: new Date(),
+  replicationStatus,
+  isReplicationSuccess: replicationStatus === null
+});
+
+export const toImportDestinationSync = ({
+  projectId,
+  orgId,
+  actor,
+  actorId,
+  destinationFolder: { path: secretPath, environmentSlug, environmentName }
+}: TFnToImportDestinationSync) => {
+  const events: TProjectEventPayload[] = [
+    { type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment: environmentSlug }
+  ];
+  return { projectId, orgId, secretPath, environmentSlug, environmentName, actorId, actor, events };
+};
+
+const deletePinsInChunks = async (
+  secretImportVersionDAL: Pick<TFnReconcileImportPins["secretImportVersionDAL"], "delete">,
+  pinIds: string[],
+  tx: Knex
+) => {
+  for (const chunkedPinIds of chunkArray(pinIds, STALE_PIN_DELETE_CHUNK_SIZE)) {
+    // eslint-disable-next-line no-await-in-loop
+    await secretImportVersionDAL.delete({ $in: { id: chunkedPinIds } }, tx);
+  }
+};
 
 export const assertPinnedImportNotCyclic = async ({
   folderDAL,
@@ -122,11 +154,7 @@ export const pinSourceVersions = async (
       tx
     );
   }
-  return secretImportDAL.updateById(
-    secretImportId,
-    { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true },
-    tx
-  );
+  return secretImportDAL.updateById(secretImportId, toPinStatus(null), tx);
 };
 
 export const reconcileImportPins = async (
@@ -141,10 +169,7 @@ export const reconcileImportPins = async (
   const sourceSecretIds = new Set(sourcePins.map(({ secretId }) => secretId));
   const currentPins = await secretImportVersionDAL.find({ secretImportId }, { tx });
   const stalePinIds = currentPins.filter(({ secretId }) => !sourceSecretIds.has(secretId)).map(({ id }) => id);
-  for (const pinIds of chunkArray(stalePinIds, STALE_PIN_DELETE_CHUNK_SIZE)) {
-    // eslint-disable-next-line no-await-in-loop
-    await secretImportVersionDAL.delete({ $in: { id: pinIds } }, tx);
-  }
+  await deletePinsInChunks(secretImportVersionDAL, stalePinIds, tx);
 
   return { upsertedCount, deletedCount: stalePinIds.length };
 };
@@ -227,10 +252,7 @@ export const applyImportPinLines = async (
   });
 
   const upsertedCount = await secretImportVersionDAL.upsertNewerPins(pinsToUpsert, tx);
-  for (const pinIds of chunkArray(pinIdsToDelete, STALE_PIN_DELETE_CHUNK_SIZE)) {
-    // eslint-disable-next-line no-await-in-loop
-    await secretImportVersionDAL.delete({ $in: { id: pinIds } }, tx);
-  }
+  await deletePinsInChunks(secretImportVersionDAL, pinIdsToDelete, tx);
   return { upsertedCount, deletedCount: pinIdsToDelete.length, unappliedLines };
 };
 
@@ -277,7 +299,6 @@ const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImported
   folderId: version.folderId,
   createdAt: version.createdAt,
   updatedAt: version.updatedAt,
-  tags: [],
   ...toImportedSecretFields({ ...version, id: version.secretId, tags: [] }, readOptions)
 });
 

@@ -707,9 +707,7 @@ export const secretFolderServiceFactory = ({
                 ]
           ),
           projectId,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
-          actorOrgId: actor.org.id
+          actor
         },
         tx
       );
@@ -726,9 +724,7 @@ export const secretFolderServiceFactory = ({
     } else {
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: changedPinnedImportIds
       });
     }
@@ -891,9 +887,7 @@ export const secretFolderServiceFactory = ({
                 { envId: env.id, secretPath: newFolderWithPath.path }
               ],
               projectId,
-              actor: actor.principal.type,
-              actorId: actor.principal.id,
-              actorOrgId: actor.org.id
+              actor
             },
             tx
           );
@@ -910,9 +904,7 @@ export const secretFolderServiceFactory = ({
 
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: changedPinnedImportIds
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
@@ -1155,9 +1147,7 @@ export const secretFolderServiceFactory = ({
         {
           sourcePaths: [{ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) }],
           projectId,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
-          actorOrgId: actor.org.id
+          actor
         },
         tx
       );
@@ -1166,9 +1156,7 @@ export const secretFolderServiceFactory = ({
 
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: changedPinnedImportIds
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
@@ -1878,9 +1866,7 @@ export const secretFolderServiceFactory = ({
         {
           sourcePaths: deletedPaths,
           projectId,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
-          actorOrgId: actor.org.id
+          actor
         },
         tx
       );
@@ -1896,9 +1882,7 @@ export const secretFolderServiceFactory = ({
     } else {
       await secretImportVersionService.syncPinnedImportDestinations({
         projectId,
-        orgId: actor.org.id,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
+        actor,
         secretImportIds: changedPinnedImportIds
       });
     }
@@ -2448,9 +2432,7 @@ export const secretFolderServiceFactory = ({
             { envId: destinationEnvId, secretPath: destinationFolderRoot }
           ],
           projectId,
-          actor: actor.principal.type,
-          actorId: actor.principal.id,
-          actorOrgId: actor.org.id
+          actor
         },
         tx
       );
@@ -2477,9 +2459,7 @@ export const secretFolderServiceFactory = ({
 
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
+      actor,
       secretImportIds: changedPinnedImportIds
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);

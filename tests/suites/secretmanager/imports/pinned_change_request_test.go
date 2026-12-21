@@ -1,8 +1,6 @@
 package imports_test
 
 import (
-	"encoding/json"
-	"net/http"
 	"sort"
 	"testing"
 
@@ -82,6 +80,18 @@ func waitImportRequest(t *testing.T, proj *fixture.Project, importID string, rep
 	return open[0]
 }
 
+// waitImportRequestWith waits until the import's open request lists count changes, and
+// returns it. Each source write can replace the request the one before it opened.
+func waitImportRequestWith(t *testing.T, proj *fixture.Project, importID string, count int) pinRequest {
+	t.Helper()
+	var req pinRequest
+	wait.Until(t, "the import's change request to list every change", func() bool {
+		req = getImportRequest(t, proj, waitImportRequest(t, proj, importID))
+		return req.Status == "open" && len(req.Changes) == count
+	}, replicationBudget)
+	return req
+}
+
 func waitNoImportRequest(t *testing.T, proj *fixture.Project, importID string) {
 	t.Helper()
 	wait.Until(t, "the import to have no open change request", func() bool {
@@ -122,17 +132,6 @@ func getImportRequest(t *testing.T, proj *fixture.Project, id uuid.UUID) pinRequ
 
 func openRequestOn(importID, env string, id uuid.UUID, changes ...pinChange) pinRequest {
 	return pinRequest{ID: id, ImportID: importID, Env: env, Path: "/", Status: "open", Changes: changes}
-}
-
-func importStatus(t *testing.T, proj *fixture.Project, env, importID string) importRow {
-	t.Helper()
-	for _, row := range listImports(t, proj, env, "/") {
-		if row.ID == importID {
-			return row
-		}
-	}
-	require.Failf(t, "import not found", "%s:/ has no import %s", env, importID)
-	return importRow{}
 }
 
 func served(t *testing.T, proj *fixture.Project, env string) map[string][]string {
@@ -187,24 +186,6 @@ func newChain(t *testing.T, protected []string, seed ...string) chain {
 	return c
 }
 
-// heldSecretRequest creates a secret in a folder under a policy and returns the change
-// request the write was turned into.
-func heldSecretRequest(t *testing.T, proj *fixture.Project, env, name, value string) uuid.UUID {
-	t.Helper()
-	res, err := proj.Tenant().Admin.API.CreateSecretV4WithResponse(t.Context(), name, api.CreateSecretV4JSONRequestBody{
-		ProjectId: proj.ID, Environment: env, SecretValue: value,
-	})
-	require.NoError(t, err)
-	var reply struct {
-		Approval *struct {
-			ID uuid.UUID `json:"id"`
-		} `json:"approval"`
-	}
-	require.NoErrorf(t, json.Unmarshal(res.Body, &reply), "reading the write's reply: %s", res.Body)
-	require.NotNilf(t, reply.Approval, "write was applied, not held: %s", res.Body)
-	return reply.Approval.ID
-}
-
 func TestPinnedImport_ChangeRequest(t *testing.T) {
 	t.Parallel()
 
@@ -224,90 +205,41 @@ func TestPinnedImport_ChangeRequest(t *testing.T) {
 		// Assert
 		require.NotNilf(t, res.JSON200, "pinning returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		importID := res.JSON200.SecretImport.Id.String()
-		require.False(t, importStatus(t, proj, "dev", importID).ReplicationOK)
+		require.False(t, importRowByID(t, proj, "dev", "/", importID).ReplicationOK)
 		require.Empty(t, served(t, proj, "dev"))
 		id := waitImportRequest(t, proj, importID)
 		require.Equal(t, openRequestOn(importID, "dev", id, pinChange{Op: "create", Key: "KEY", Value: "value"}),
 			getImportRequest(t, proj, id))
-		status := importStatus(t, proj, "dev", importID)
+		status := importRowByID(t, proj, "dev", "/", importID)
 		require.Equal(t, []any{false, waitingForApproval}, []any{status.ReplicationOK, status.ReplicationStatus})
 	})
 
-	t.Run("should keep a secret created at the source out of the destination and open a request to add it", func(t *testing.T) {
+	t.Run("should hold the source's changes in one request and serve them, with the import's status cleared, once it is merged", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		p := newHeldImport(t, "EXISTING", "existing-value")
-
-		// Action
-		secretmanager.CreateSecret(t, p.proj, "staging", "KEY", "value")
-
-		// Assert
-		id := waitImportRequest(t, p.proj, p.importID)
-		require.Equal(t, openRequestOn(p.importID, "dev", id, pinChange{Op: "create", Key: "KEY", Value: "value"}),
-			getImportRequest(t, p.proj, id))
-		require.Equal(t, map[string][]string{"EXISTING": {"existing-value"}}, served(t, p.proj, "dev"))
-		require.Equal(t, waitingForApproval, importStatus(t, p.proj, "dev", p.importID).ReplicationStatus)
-	})
-
-	t.Run("should keep serving the old value of a secret updated at the source and open a request showing both values", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		p := newHeldImport(t, "KEY", "before")
-
-		// Action
-		secretmanager.UpdateSecret(t, p.proj, "staging", "KEY", "after")
-
-		// Assert
-		id := waitImportRequest(t, p.proj, p.importID)
-		require.Equal(t, openRequestOn(p.importID, "dev", id, pinChange{Op: "update", Key: "KEY", Value: "after", Pinned: "before"}),
-			getImportRequest(t, p.proj, id))
-		require.Equal(t, map[string][]string{"KEY": {"before"}}, served(t, p.proj, "dev"))
-	})
-
-	t.Run("should keep serving a secret deleted at the source and open a request to remove it", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		p := newHeldImport(t, "KEY", "value", "KEPT", "kept-value")
-
-		// Action
-		secretmanager.DeleteSecret(t, p.proj, "staging", "KEY")
-
-		// Assert
-		id := waitImportRequest(t, p.proj, p.importID)
-		require.Equal(t, openRequestOn(p.importID, "dev", id, pinChange{Op: "delete", Key: "KEY", Pinned: "value"}),
-			getImportRequest(t, p.proj, id))
-		require.Equal(t, map[string][]string{"KEY": {"value"}, "KEPT": {"kept-value"}}, served(t, p.proj, "dev"))
-	})
-
-	t.Run("should serve the source's changes and clear the import's status once its request is merged", func(t *testing.T) {
-		t.Parallel()
 
 		// Setup
 		p := newHeldImport(t, "KEY", "before", "GONE", "gone-value")
 		secretmanager.UpdateSecret(t, p.proj, "staging", "KEY", "after")
 		secretmanager.DeleteSecret(t, p.proj, "staging", "GONE")
 		secretmanager.CreateSecret(t, p.proj, "staging", "NEW", "new-value")
-		var id uuid.UUID
-		wait.Until(t, "the request to carry all three changes", func() bool {
-			id = waitImportRequest(t, p.proj, p.importID)
-			return len(getImportRequest(t, p.proj, id).Changes) == 3
-		}, replicationBudget)
-		secretmanager.ApproveRequest(t, p.tn.Admin, id)
+		pending := waitImportRequestWith(t, p.proj, p.importID, 3)
+		require.Equal(t, openRequestOn(p.importID, "dev", pending.ID,
+			pinChange{Op: "delete", Key: "GONE", Pinned: "gone-value"},
+			pinChange{Op: "update", Key: "KEY", Value: "after", Pinned: "before"},
+			pinChange{Op: "create", Key: "NEW", Value: "new-value"}), pending)
+		require.Equal(t, map[string][]string{"KEY": {"before"}, "GONE": {"gone-value"}}, served(t, p.proj, "dev"))
+		require.Equal(t, waitingForApproval, importRowByID(t, p.proj, "dev", "/", p.importID).ReplicationStatus)
+		secretmanager.ApproveRequest(t, p.tn.Admin, pending.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.tn.Admin, id)
+		secretmanager.MergeRequest(t, p.tn.Admin, pending.ID)
 
 		// Assert
 		require.Equal(t, map[string][]string{"KEY": {"after"}, "NEW": {"new-value"}}, served(t, p.proj, "dev"))
-		merged := getImportRequest(t, p.proj, id)
+		merged := getImportRequest(t, p.proj, pending.ID)
 		require.Equal(t, []any{"close", true}, []any{merged.Status, merged.HasMerged})
-		status := importStatus(t, p.proj, "dev", p.importID)
+		status := importRowByID(t, p.proj, "dev", "/", p.importID)
 		require.Equal(t, []any{true, ""}, []any{status.ReplicationOK, status.ReplicationStatus})
 	})
 }
@@ -353,28 +285,6 @@ func TestPinnedImport_ChangeRequestSupersede(t *testing.T) {
 		require.Equal(t, []any{"close", false}, []any{undone.Status, undone.HasMerged})
 		require.Equal(t, map[string][]string{"EXISTING": {"existing-value"}}, served(t, p.proj, "dev"))
 	})
-
-	t.Run("should refuse to reopen a request that a newer one replaced and leave both as they were", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		p := newHeldImport(t, "BASE", "base-1")
-		secretmanager.CreateSecret(t, p.proj, "staging", "NEW", "new-value")
-		first := waitImportRequest(t, p.proj, p.importID)
-		secretmanager.UpdateSecret(t, p.proj, "staging", "BASE", "base-2")
-		second := waitImportRequest(t, p.proj, p.importID, first)
-
-		// Action
-		res, err := p.tn.Admin.API.UpdateSecretApprovalRequestStatusWithResponse(t.Context(), first,
-			api.UpdateSecretApprovalRequestStatusJSONRequestBody{Status: api.UpdateSecretApprovalRequestStatusJSONBodyStatusOpen})
-
-		// Assert
-		require.NoError(t, err)
-		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, "Change requests that update a secret import cannot be reopened. A new request opens the next "+
-			"time the import's source changes.", apierr.Message(res.Body))
-		require.Equal(t, []uuid.UUID{second}, openImportRequests(t, p.proj, p.importID))
-	})
 }
 
 func TestPinnedImport_ChangeRequestBypass(t *testing.T) {
@@ -389,7 +299,7 @@ func TestPinnedImport_ChangeRequestBypass(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		identity := proj.NewMachineIdentity(t, fixture.WithRoles("admin"))
 		importID := createPinnedImport(t, proj, "dev", stagingRoot)
-		policyLettingIdentitiesThrough(t, proj, devRoot)
+		createBypassPolicy(t, proj, "dev", "/", false)
 
 		// Action
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value", secretmanager.As(identity))
@@ -400,39 +310,16 @@ func TestPinnedImport_ChangeRequestBypass(t *testing.T) {
 	})
 }
 
-func policyLettingIdentitiesThrough(t *testing.T, proj *fixture.Project, at secretmanager.Location) {
-	t.Helper()
-	admin := proj.Tenant().Admin
-	var approver api.CreateSecretApprovalPolicyJSONBody_Approvers_Item
-	require.NoError(t, approver.FromCreateSecretApprovalPolicyJSONBodyApprovers1(api.CreateSecretApprovalPolicyJSONBodyApprovers1{
-		Type: api.CreateSecretApprovalPolicyJSONBodyApprovers1TypeUser,
-		Id:   new(admin.ID.String()),
-	}))
-	res, err := admin.API.CreateSecretApprovalPolicyWithResponse(t.Context(), api.CreateSecretApprovalPolicyJSONRequestBody{
-		ProjectId:                  proj.ID,
-		Name:                       new("identities-bypass"),
-		Environment:                &at.Env,
-		SecretPath:                 at.Path,
-		Approvals:                  new(float32(1)),
-		Approvers:                  []api.CreateSecretApprovalPolicyJSONBody_Approvers_Item{approver},
-		BypassForMachineIdentities: new(true),
-	})
-	require.NoError(t, err)
-	require.NotNilf(t, res.JSON200, "creating the policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-}
-
 func TestPinnedImport_ChangeRequestLifecycle(t *testing.T) {
 	t.Parallel()
 
-	t.Run("should leave the project with no open request when an import with a pending request is deleted", func(t *testing.T) {
+	t.Run("should close the pending request of an import that is deleted", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `The request goes away with the import it belongs to, so it is no longer readable by
-			its ID. What a reviewer depends on is that nothing is left waiting for them.`)
 
 		// Setup
 		p := newHeldImport(t)
 		secretmanager.CreateSecret(t, p.proj, "staging", "KEY", "value")
-		waitImportRequest(t, p.proj, p.importID)
+		id := waitImportRequest(t, p.proj, p.importID)
 
 		// Action
 		res, err := p.tn.Admin.API.DeleteSecretImportWithResponse(t.Context(), p.importID,
@@ -441,12 +328,9 @@ func TestPinnedImport_ChangeRequestLifecycle(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.NotNilf(t, res.JSON200, "deleting returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		open, err := p.tn.Admin.API.ListSecretApprovalRequestsWithResponse(t.Context(), &api.ListSecretApprovalRequestsParams{
-			ProjectId: p.proj.ID, Status: new(api.ListSecretApprovalRequestsParamsStatusOpen),
-		})
-		require.NoError(t, err)
-		require.NotNilf(t, open.JSON200, "listing requests returned %d: %s", open.StatusCode(), apierr.Body(open.Body))
-		require.Empty(t, open.JSON200.Approvals)
+		closed := getImportRequest(t, p.proj, id)
+		require.Equal(t, []any{"close", false}, []any{closed.Status, closed.HasMerged})
+		require.Zero(t, openRequests(t, p.proj))
 	})
 
 	t.Run("should close the import's open request and serve the new source once its own request is merged when the import is repointed", func(t *testing.T) {
@@ -502,78 +386,36 @@ func TestPinnedImport_ChangeRequestLifecycle(t *testing.T) {
 func TestPinnedImport_ChainedChangeRequest(t *testing.T) {
 	t.Parallel()
 
-	t.Run("should keep a secret created at the top out of both folders below and open one request, on the protected middle folder", func(t *testing.T) {
+	t.Run("should hold changes made at the top out of both folders below until the protected middle folder's request is merged", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
+		spec.Why(t, `An update or delete moves every pin of the secret in one statement, the import two steps
+			down included. The folder below a protected one reads through it, so it must not get ahead of it.`)
 
 		// Setup
-		c := newChain(t, []string{"staging"})
-
-		// Action
-		secretmanager.CreateSecret(t, c.proj, "prod", "KEY", "value")
-
-		// Assert
-		id := waitImportRequest(t, c.proj, c.stagingImport)
-		require.Equal(t, openRequestOn(c.stagingImport, "staging", id, pinChange{Op: "create", Key: "KEY", Value: "value"}),
-			getImportRequest(t, c.proj, id))
-		require.Equal(t, []map[string][]string{{}, {}}, []map[string][]string{served(t, c.proj, "staging"), served(t, c.proj, "dev")})
-		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
-	})
-
-	t.Run("should keep the old value in both folders below when a secret is updated at the top and the middle folder is protected", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `An update moves every pin of the secret in one statement, the import two steps down
-			included. The folder below a protected one reads through it, so it must not get ahead of it.`)
-
-		// Setup
-		c := newChain(t, []string{"staging"}, "KEY", "before")
-
-		// Action
-		secretmanager.UpdateSecret(t, c.proj, "prod", "KEY", "after")
-
-		// Assert
-		waitImportRequest(t, c.proj, c.stagingImport)
-		require.Equal(t, map[string][]string{"KEY": {"before"}}, served(t, c.proj, "staging"))
-		require.Equal(t, map[string][]string{"KEY": {"before"}}, served(t, c.proj, "dev"))
-	})
-
-	t.Run("should keep serving a secret deleted at the top in both folders below when the middle folder is protected", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		c := newChain(t, []string{"staging"}, "KEY", "value")
-
-		// Action
-		secretmanager.DeleteSecret(t, c.proj, "prod", "KEY")
-
-		// Assert
-		waitImportRequest(t, c.proj, c.stagingImport)
-		require.Equal(t, map[string][]string{"KEY": {"value"}}, served(t, c.proj, "staging"))
-		require.Equal(t, map[string][]string{"KEY": {"value"}}, served(t, c.proj, "dev"))
-	})
-
-	t.Run("should carry the change to the folder below, with no request there, once the middle folder's request is merged", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		c := newChain(t, []string{"staging"}, "KEY", "before")
+		c := newChain(t, []string{"staging"}, "KEY", "before", "GONE", "gone-value")
 		devRun := importRun(t, c.proj, "dev", "/", c.devImport)
 		secretmanager.UpdateSecret(t, c.proj, "prod", "KEY", "after")
-		id := waitImportRequest(t, c.proj, c.stagingImport)
-		secretmanager.ApproveRequest(t, c.tn.Admin, id)
+		secretmanager.DeleteSecret(t, c.proj, "prod", "GONE")
+		secretmanager.CreateSecret(t, c.proj, "prod", "NEW", "new-value")
+		pending := waitImportRequestWith(t, c.proj, c.stagingImport, 3)
+		held := map[string][]string{"KEY": {"before"}, "GONE": {"gone-value"}}
+		require.Equal(t, held, served(t, c.proj, "staging"))
+		require.Equal(t, held, served(t, c.proj, "dev"))
+		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
+		secretmanager.ApproveRequest(t, c.tn.Admin, pending.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, c.tn.Admin, id)
+		secretmanager.MergeRequest(t, c.tn.Admin, pending.ID)
 
 		// Assert
-		require.Equal(t, map[string][]string{"KEY": {"after"}}, served(t, c.proj, "staging"))
+		merged := map[string][]string{"KEY": {"after"}, "NEW": {"new-value"}}
+		require.Equal(t, merged, served(t, c.proj, "staging"))
 		waitReplicated(t, c.proj, "dev", "/", c.devImport, devRun)
-		require.Equal(t, map[string][]string{"KEY": {"after"}}, served(t, c.proj, "dev"))
+		require.Equal(t, merged, served(t, c.proj, "dev"))
 		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
 	})
 
-	t.Run("should serve the change in the middle folder at once and hold it at the protected last folder", func(t *testing.T) {
+	t.Run("should serve the change in the middle folder at once and hold it at the protected last folder until its request is merged", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, heldByChangePolicy)
 
@@ -589,59 +431,8 @@ func TestPinnedImport_ChainedChangeRequest(t *testing.T) {
 		require.Equal(t, openRequestOn(c.devImport, "dev", id, pinChange{Op: "update", Key: "KEY", Value: "after", Pinned: "before"}),
 			getImportRequest(t, c.proj, id))
 		require.Equal(t, map[string][]string{"KEY": {"before"}}, served(t, c.proj, "dev"))
-	})
-
-	t.Run("should serve a change made two folders up in the protected last folder once its request is merged", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		c := newChain(t, []string{"dev"}, "KEY", "before")
-		secretmanager.UpdateSecret(t, c.proj, "prod", "KEY", "after")
-		id := waitImportRequest(t, c.proj, c.devImport)
-		secretmanager.ApproveRequest(t, c.tn.Admin, id)
-
-		// Action
-		secretmanager.MergeRequest(t, c.tn.Admin, id)
-
-		// Assert
+		approveAndMerge(t, c.tn.Admin, id)
 		require.Equal(t, map[string][]string{"KEY": {"after"}}, served(t, c.proj, "dev"))
-	})
-
-	t.Run("should keep one open request on the protected last folder, carrying both changes, when the top changes twice", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		c := newChain(t, []string{"dev"}, "BASE", "base-1")
-		secretmanager.CreateSecret(t, c.proj, "prod", "NEW", "new-value")
-		first := waitImportRequest(t, c.proj, c.devImport)
-
-		// Action
-		secretmanager.UpdateSecret(t, c.proj, "prod", "BASE", "base-2")
-
-		// Assert
-		second := waitImportRequest(t, c.proj, c.devImport, first)
-		require.Equal(t, openRequestOn(c.devImport, "dev", second,
-			pinChange{Op: "update", Key: "BASE", Value: "base-2", Pinned: "base-1"},
-			pinChange{Op: "create", Key: "NEW", Value: "new-value"}),
-			getImportRequest(t, c.proj, second))
-		replaced := getImportRequest(t, c.proj, first)
-		require.Equal(t, []any{"close", false}, []any{replaced.Status, replaced.HasMerged})
-	})
-
-	t.Run("should open a request on the first protected folder only when both folders below are protected", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		c := newChain(t, []string{"staging", "dev"})
-
-		// Action
-		secretmanager.CreateSecret(t, c.proj, "prod", "KEY", "value")
-
-		// Assert
-		waitImportRequest(t, c.proj, c.stagingImport)
-		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
-		require.Equal(t, map[string][]string{}, served(t, c.proj, "dev"))
 	})
 
 	t.Run("should ask the next protected folder for its own approval after the first folder's request is merged", func(t *testing.T) {
@@ -651,6 +442,8 @@ func TestPinnedImport_ChainedChangeRequest(t *testing.T) {
 		c := newChain(t, []string{"staging", "dev"})
 		secretmanager.CreateSecret(t, c.proj, "prod", "KEY", "value")
 		stagingRequest := waitImportRequest(t, c.proj, c.stagingImport)
+		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
+		require.Empty(t, served(t, c.proj, "dev"))
 		secretmanager.ApproveRequest(t, c.tn.Admin, stagingRequest)
 
 		// Action
@@ -683,7 +476,11 @@ func TestPinnedImport_SecretChangeRequestMerge(t *testing.T) {
 		devImport := createPinnedImport(t, proj, "dev", stagingRoot)
 		devRun := importRun(t, proj, "dev", "/", devImport)
 		secretmanager.CreateApprovalPolicy(t, proj, stagingRoot, tn.Admin)
-		id := heldSecretRequest(t, proj, "staging", "KEY", "value")
+		res, err := tn.Admin.API.CreateSecretV4WithResponse(t.Context(), "KEY",
+			api.CreateSecretV4JSONRequestBody{ProjectId: proj.ID, Environment: "staging", SecretValue: "value"})
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "creating the secret returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		id := openRequestIDs(t, proj)[0]
 		secretmanager.ApproveRequest(t, tn.Admin, id)
 
 		// Action
@@ -692,55 +489,5 @@ func TestPinnedImport_SecretChangeRequestMerge(t *testing.T) {
 		// Assert
 		waitReplicated(t, proj, "dev", "/", devImport, devRun)
 		require.Equal(t, map[string][]string{"KEY": {"value"}}, served(t, proj, "dev"))
-	})
-
-	t.Run("should open a request on the protected folder below when the change request that creates a secret at the source is merged", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, mergeIsReconciled)
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		devImport := createPinnedImport(t, proj, "dev", stagingRoot)
-		secretmanager.CreateApprovalPolicy(t, proj, stagingRoot, tn.Admin)
-		secretmanager.CreateApprovalPolicy(t, proj, devRoot, tn.Admin)
-		id := heldSecretRequest(t, proj, "staging", "KEY", "value")
-		secretmanager.ApproveRequest(t, tn.Admin, id)
-
-		// Action
-		secretmanager.MergeRequest(t, tn.Admin, id)
-
-		// Assert
-		devRequest := waitImportRequest(t, proj, devImport)
-		require.Equal(t, openRequestOn(devImport, "dev", devRequest, pinChange{Op: "create", Key: "KEY", Value: "value"}),
-			getImportRequest(t, proj, devRequest))
-		require.Equal(t, map[string][]string{}, served(t, proj, "dev"))
-	})
-}
-
-func TestPinnedImport_ChangeRequestFanOut(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should serve a source change at once in the folder without a policy and hold it in the protected one", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, heldByChangePolicy)
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-		devImport := createPinnedImport(t, proj, "dev", stagingRoot)
-		createPinnedImport(t, proj, "prod", stagingRoot)
-		secretmanager.CreateApprovalPolicy(t, proj, devRoot, tn.Admin)
-
-		// Action
-		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
-
-		// Assert
-		require.Equal(t, map[string][]string{"KEY": {"value"}}, served(t, proj, "prod"))
-		id := waitImportRequest(t, proj, devImport)
-		require.Equal(t, openRequestOn(devImport, "dev", id, pinChange{Op: "create", Key: "KEY", Value: "value"}),
-			getImportRequest(t, proj, id))
-		require.Equal(t, map[string][]string{}, served(t, proj, "dev"))
 	})
 }

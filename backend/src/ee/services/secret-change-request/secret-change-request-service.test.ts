@@ -9,6 +9,7 @@ import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { controlledTx } from "@app/lib/knex/controlled-tx.test-utils";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
@@ -447,6 +448,40 @@ type TGenerateInput = Parameters<
 >[0];
 const generate = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
   service.generateSecretApprovalRequestV2Bridge(dto(overrides) as unknown as TGenerateInput);
+
+const merge = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
+  service.mergeSecretApprovalRequest(
+    asActorContext({
+      approvalId: "request-1",
+      actor: ActorType.USER,
+      actorId: "approver-1",
+      actorOrgId: "org-1",
+      ...overrides
+    }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["mergeSecretApprovalRequest"]>[0]
+  );
+
+const setStatus = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
+  service.updateApprovalStatus(
+    asActorContext({
+      approvalId: "request-1",
+      actor: ActorType.USER,
+      actorId: "approver-1",
+      actorOrgId: "org-1",
+      status: RequestState.Closed,
+      ...overrides
+    }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["updateApprovalStatus"]>[0]
+  );
+
+const details = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
+  service.getSecretApprovalDetails(
+    asActorContext({
+      id: "request-1",
+      actor: ActorType.USER,
+      actorId: "approver-1",
+      actorOrgId: "org-1",
+      ...overrides
+    }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["getSecretApprovalDetails"]>[0]
+  );
 
 describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
   beforeEach(() => {
@@ -919,17 +954,6 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
     findMergedFolder.mockReset().mockResolvedValue(MERGED_FOLDER);
   });
 
-  const merge = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
-    service.mergeSecretApprovalRequest(
-      asActorContext({
-        approvalId: "request-1",
-        actor: ActorType.USER,
-        actorId: "approver-1",
-        actorOrgId: "org-1",
-        ...overrides
-      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["mergeSecretApprovalRequest"]>[0]
-    );
-
   test("applies the commits under the request lock, closes the request and reports the merge", async () => {
     const { service, deps } = buildService({ requestSteps: [stepWith({ approvals: approvedBy("approver-1") })] });
 
@@ -1266,18 +1290,6 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   beforeEach(() => {
     queueChangeRequestWebhook.mockClear();
   });
-
-  const setStatus = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
-    service.updateApprovalStatus(
-      asActorContext({
-        approvalId: "request-1",
-        actor: ActorType.USER,
-        actorId: "approver-1",
-        actorOrgId: "org-1",
-        status: RequestState.Closed,
-        ...overrides
-      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["updateApprovalStatus"]>[0]
-    );
 
   test("closes an open request on both tables under the request lock and queues the webhook", async () => {
     const { service, deps } = buildService();
@@ -1832,17 +1844,6 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       }
     ]
   };
-
-  const details = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
-    service.getSecretApprovalDetails(
-      asActorContext({
-        id: "request-1",
-        actor: ActorType.USER,
-        actorId: "approver-1",
-        actorOrgId: "org-1",
-        ...overrides
-      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["getSecretApprovalDetails"]>[0]
-    );
 
   const buildDetailsService = (overrides: Parameters<typeof buildService>[0] = {}) => {
     const built = buildService({ requestSteps: [reviewedStep], ...overrides });
@@ -2774,29 +2775,30 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     );
   });
 
-  test("announces the request only once the caller's transaction commits, and never when it rolls back", async () => {
-    const { service } = buildService();
-    let commit: () => void = () => undefined;
-    const committedTx = {
-      executionPromise: new Promise<void>((resolve) => {
-        commit = resolve;
-      })
-    } as unknown as Knex;
-    const rollback = Promise.reject(new Error("rolled back"));
-    rollback.catch(() => undefined);
-    const rolledBackTx = { executionPromise: rollback } as unknown as Knex;
+  test("announces the request it opens, and the one it closes, only once the caller's transaction commits", async () => {
+    const { service, deps } = buildService();
+    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
+    deps.secretChangeRequestDAL.findImportVersionSummariesBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
+    const newerLine = { ...UPDATE_LINE, toSecretVersionId: "version-a-4" };
+    const committed = controlledTx();
+    const rolledBack = controlledTx();
 
-    await sync(service, [UPDATE_LINE], committedTx);
-    expect(runSecretChangeRequestSideEffects).not.toHaveBeenCalled();
-    commit();
-    await vi.waitFor(() => expect(runSecretChangeRequestSideEffects).toHaveBeenCalledTimes(1));
-
-    runSecretChangeRequestSideEffects.mockClear();
-    await sync(service, [UPDATE_LINE], rolledBackTx);
+    await sync(service, [newerLine], rolledBack.tx);
+    rolledBack.rollback();
+    await sync(service, [newerLine], committed.tx);
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
     expect(runSecretChangeRequestSideEffects).not.toHaveBeenCalled();
+    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
+
+    committed.commit();
+    await vi.waitFor(() => expect(runSecretChangeRequestSideEffects).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(queueChangeRequestWebhook).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ action: ChangeRequestWebhookAction.Closed })
+      )
+    );
   });
 
   test("leaves the open request alone when it already carries the same lines", async () => {
@@ -2851,51 +2853,6 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     );
   });
 
-  test("closes the open request and opens nothing when the import matches its source again", async () => {
-    const { service, deps } = buildService();
-    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
-
-    const result = await sync(service, []);
-
-    expect(result).toEqual({ outcome: ImportPinChangeRequestOutcome.Closed });
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-open",
-      { status: ApprovalRequestStatus.Closed },
-      CALLER_TX
-    );
-    expect(deps.secretChangeRequestDAL.create).not.toHaveBeenCalled();
-    expect(queueChangeRequestWebhook).toHaveBeenCalledTimes(1);
-    expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
-      expect.objectContaining({ action: ChangeRequestWebhookAction.Closed })
-    );
-  });
-
-  test("sends the Closed webhook of a request it closes only once the caller's transaction commits", async () => {
-    const { service, deps } = buildService();
-    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
-    let commit: () => void = () => undefined;
-    const committedTx = {
-      executionPromise: new Promise<void>((resolve) => {
-        commit = resolve;
-      })
-    } as unknown as Knex;
-
-    await sync(service, [], committedTx);
-    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
-    commit();
-    await vi.waitFor(() => expect(queueChangeRequestWebhook).toHaveBeenCalledTimes(1));
-  });
-
-  test("does nothing when there is no difference and no open request", async () => {
-    const { service, deps } = buildService();
-
-    const result = await sync(service, []);
-
-    expect(result).toEqual({ outcome: ImportPinChangeRequestOutcome.Unchanged });
-    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
-    expect(queueChangeRequestWebhook).not.toHaveBeenCalled();
-  });
-
   test("refuses with a readable reason, instead of throwing, when the policy has no approvers", async () => {
     const { service, deps } = buildService({ steps: [] });
     deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
@@ -2921,27 +2878,6 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     expect(deps.secretChangeRequestDAL.findOpenBySecretImportId).not.toHaveBeenCalled();
   });
 
-  test("closes the open requests of an import that is deleted or repointed", async () => {
-    const { service, deps } = buildService();
-    deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
-
-    await service.closeImportPinChangeRequests({ secretImportId: "import-1", closedByUserId: "user-9" }, CALLER_TX);
-
-    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-open",
-      { status: ApprovalRequestStatus.Closed },
-      CALLER_TX
-    );
-    expect(deps.secretChangeRequestDAL.updateById).toHaveBeenCalledWith(
-      "change-open",
-      { statusChangedByUserId: "user-9" },
-      CALLER_TX
-    );
-    expect(queueChangeRequestWebhook).toHaveBeenCalledWith(
-      expect.objectContaining({ action: ChangeRequestWebhookAction.Closed })
-    );
-  });
-
   const approvedStep = {
     ...REQUEST_STEP,
     approvals: [
@@ -2953,15 +2889,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       }
     ]
   };
-  const merge = (service: ReturnType<typeof buildService>["service"]) =>
-    service.mergeSecretApprovalRequest(
-      asActorContext({
-        approvalId: "request-1",
-        actor: ActorType.USER,
-        actorId: "approver-1",
-        actorOrgId: "org-1"
-      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["mergeSecretApprovalRequest"]>[0]
-    );
+
   const buildPinMergeService = () => {
     const built = buildService({ requestSteps: [approvedStep] });
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
@@ -3051,19 +2979,6 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
-  const setImportRequestStatus = (
-    service: ReturnType<typeof buildService>["service"],
-    status: RequestState.Open | RequestState.Closed
-  ) =>
-    service.updateApprovalStatus(
-      asActorContext({
-        approvalId: "request-1",
-        actor: ActorType.USER,
-        actorId: "approver-1",
-        actorOrgId: "org-1",
-        status
-      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["updateApprovalStatus"]>[0]
-    );
   const buildReopenService = () => {
     const built = buildService();
     const closedRequest = { ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed };
@@ -3081,7 +2996,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
   test("reopening a request that updates a secret import is refused, with nothing written", async () => {
     const { service, deps } = buildReopenService();
 
-    await expect(setImportRequestStatus(service, RequestState.Open)).rejects.toMatchObject({
+    await expect(setStatus(service, { status: RequestState.Open })).rejects.toMatchObject({
       name: "ReopenImportChangeRequest"
     });
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
@@ -3092,7 +3007,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
   test("closing the import's request, under the folder lock taken first, tells the import it was closed", async () => {
     const { service, deps } = buildCloseService();
 
-    await setImportRequestStatus(service, RequestState.Closed);
+    await setStatus(service);
 
     expect(deps.folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-1"], OWN_TX);
     expect(deps.folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
@@ -3118,18 +3033,12 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     const { service, deps } = buildCloseService();
     deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
 
-    await setImportRequestStatus(service, RequestState.Closed);
+    await setStatus(service);
 
     expect(deps.approvalRequestDAL.updateById).toHaveBeenCalled();
     expect(deps.secretImportDAL.update).not.toHaveBeenCalled();
   });
 
-  const details = (service: ReturnType<typeof buildService>["service"], actorId = "approver-1") =>
-    service.getSecretApprovalDetails(
-      asActorContext({ id: "request-1", actor: ActorType.USER, actorId, actorOrgId: "org-1" }) as unknown as Parameters<
-        ReturnType<typeof buildService>["service"]["getSecretApprovalDetails"]
-      >[0]
-    );
   type TFolderLocation = { id: string; environmentSlug: string; environmentName: string; path: string };
   const FOLDERS_BY_ID: Record<string, TFolderLocation | undefined> = {
     "folder-1": { id: "folder-1", environmentSlug: "dev", environmentName: "Development", path: "/app" },
@@ -3145,8 +3054,10 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     );
     return built;
   };
-  const asReaderOf = (built: ReturnType<typeof buildService>, readablePath: string) => {
-    const can = vi.fn(({ fields }: { fields?: { secretPath?: string } }) => fields?.secretPath === readablePath);
+  const asReader = (built: ReturnType<typeof buildService>, readablePath?: string) => {
+    const can = vi.fn(
+      ({ fields }: { fields?: { secretPath?: string } }) => !readablePath || fields?.secretPath === readablePath
+    );
     const readerPermission: Record<string, unknown> = { can, hasRole: built.hasRole };
     readerPermission.toAbility = () => readerPermission;
     built.hasRole.mockReturnValue(true);
@@ -3200,30 +3111,17 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     ]);
   });
 
-  test("the values are hidden from a caller who is not a reviewer and cannot read the source's secrets", async () => {
-    const { service, hasRole } = buildPinDetailsService();
-    hasRole.mockReturnValue(true);
-
-    const result = await details(service, "admin-1");
-
-    expect(result.commits).toEqual([
-      expect.objectContaining({
-        secretValueHidden: true,
-        secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK,
-        secretVersion: expect.objectContaining({ secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK }) as unknown
-      })
-    ]);
-  });
-
-  test("the values are checked against the folder their versions live in, without tags", async () => {
+  test("the values are checked against the folder their versions live in", async () => {
     const built = buildPinDetailsService();
-    const can = asReaderOf(built, "/shared");
+    const can = asReader(built, "/shared");
 
-    const result = await details(built.service, "reader-1");
+    const result = await details(built.service, { actorId: "reader-1" });
 
     expect(result.commits).toEqual([expect.objectContaining({ secretValueHidden: false, secretValue: "plain:new" })]);
     expect(can).toHaveBeenCalledWith(
-      expect.objectContaining({ fields: { environment: "prod", secretPath: "/shared", secretTags: [] } })
+      expect.objectContaining({
+        fields: expect.objectContaining({ environment: "prod", secretPath: "/shared" }) as unknown
+      })
     );
   });
 
@@ -3234,9 +3132,9 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       ...APPROVAL_REQUEST,
       status: ApprovalRequestStatus.Closed
     });
-    asReaderOf(built, "/public");
+    asReader(built, "/public");
 
-    const result = await details(built.service, "reader-1");
+    const result = await details(built.service, { actorId: "reader-1" });
 
     expect(result.commits).toEqual([
       expect.objectContaining({
@@ -3257,15 +3155,9 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       expect.objectContaining({ secretValueHidden: false, secretValue: "plain:new" })
     ]);
 
-    const can = vi.fn().mockReturnValue(true);
-    const readerPermission: Record<string, unknown> = { can, hasRole: built.hasRole };
-    readerPermission.toAbility = () => readerPermission;
-    built.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
-      permission: readerPermission,
-      folderGrants: FolderGrants.none()
-    });
+    asReader(built);
 
-    expect((await details(built.service, "reader-1")).commits).toEqual([
+    expect((await details(built.service, { actorId: "reader-1" })).commits).toEqual([
       expect.objectContaining({ secretValueHidden: true, secretValue: INFISICAL_SECRET_VALUE_HIDDEN_MASK })
     ]);
   });

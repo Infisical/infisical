@@ -49,10 +49,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		// Setup
 		p := newProtectedProject(t)
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		merged := getRequest(t, p.proj, held.ID)
@@ -73,10 +73,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		held := heldRequest(t, p.proj, res.Body)
 		require.Equal(t, []change{{Op: "update", Key: "API_KEY"}}, held.Changes)
 		require.Equal(t, "old", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Equal(t, "new", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
@@ -94,10 +94,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		held := heldRequest(t, p.proj, res.Body)
 		require.Equal(t, []change{{Op: "delete", Key: "API_KEY"}}, held.Changes)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Empty(t, secretmanager.ListSecrets(t, p.proj, "dev"))
@@ -116,10 +116,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.NoError(t, err)
 		held := heldRequest(t, p.proj, res.Body)
 		require.ElementsMatch(t, []change{{Op: "create", Key: "A"}, {Op: "create", Key: "B"}}, held.Changes)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Equal(t, map[string]string{"A": "a", "B": "b"}, valuesIn(t, p.proj, "dev"))
@@ -138,10 +138,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.NoError(t, err)
 		held := heldRequest(t, p.proj, res.Body)
 		require.ElementsMatch(t, []change{{Op: "update", Key: "A"}, {Op: "update", Key: "B"}}, held.Changes)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Equal(t, map[string]string{"A": "new-a", "B": "new-b"}, valuesIn(t, p.proj, "dev"))
@@ -159,10 +159,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.NoError(t, err)
 		held := heldRequest(t, p.proj, res.Body)
 		require.ElementsMatch(t, []change{{Op: "delete", Key: "A"}, {Op: "delete", Key: "B"}}, held.Changes)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Equal(t, map[string]string{"KEPT": "kept"}, valuesIn(t, p.proj, "dev"))
@@ -202,10 +202,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.NotNilf(t, reply.Results[0].Approval, "the duplicate was applied, not held: %s", res.Body)
 		held := getRequest(t, p.proj, reply.Results[0].Approval.ID)
 		require.Empty(t, secretmanager.ListSecrets(t, p.proj, "prod"))
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "prod", "API_KEY").Value)
@@ -227,10 +227,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "moving returned %d: %s", res.StatusCode(), res.Body)
 		require.False(t, res.JSON200.IsDestinationUpdated)
 		requestID := onlyOpenRequest(t, p.proj)
-		secretmanager.ApproveRequest(t, p.reviewer, requestID)
+		approve(t, p.reviewer, requestID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, requestID)
+		merge(t, p.committer, requestID)
 
 		// Assert
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "prod", "API_KEY").Value)
@@ -256,10 +256,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		require.Equal(t, []change{{Op: "delete", Key: "API_KEY"}}, held.Changes)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value,
 			"the source copy must stay until the removal is approved")
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		require.Empty(t, secretmanager.ListSecrets(t, p.proj, "dev"))
@@ -276,10 +276,10 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		bypasser := p.proj.NewMachineIdentity(t, fixture.WithRoles("member"))
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "proposed").Body)
 		secretmanager.CreateSecret(t, p.proj, "dev", "API_KEY", "written-meanwhile", secretmanager.As(bypasser))
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 
 		// Assert
 		merged := getRequest(t, p.proj, held.ID)
@@ -294,7 +294,7 @@ func TestSecretApprovalRequest_Merge(t *testing.T) {
 		// Setup
 		p := newProtectedProject(t)
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "short").Body)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 		rule := api.CreateStaticSecretsValidationRuleJSONRequestBody{
 			ProjectId: p.proj.ID, Name: "long-values", Environment: new("dev"), SecretPath: "/",
 		}
@@ -461,8 +461,8 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
 
 		// Action
-		secretmanager.ApproveRequest(t, grouped, held.ID)
-		secretmanager.MergeRequest(t, committer, held.ID)
+		approve(t, grouped, held.ID)
+		merge(t, committer, held.ID)
 
 		// Assert
 		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
@@ -480,7 +480,7 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
 
 		// Action
-		secretmanager.ApproveRequest(t, second, held.ID)
+		approve(t, second, held.ID)
 		merged := mergeAs(t, committer, held.ID)
 
 		// Assert
@@ -500,11 +500,11 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 			b.Approvals = new(float32(2))
 		})
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, first, held.ID)
+		approve(t, first, held.ID)
 
 		// Action
 		refused := mergeAs(t, committer, held.ID)
-		secretmanager.ApproveRequest(t, second, held.ID)
+		approve(t, second, held.ID)
 		merged := mergeAs(t, committer, held.ID)
 
 		// Assert
@@ -528,12 +528,12 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 			b.Approvals = new(float32(2))
 		})
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, first, held.ID)
-		secretmanager.ApproveRequest(t, first, held.ID)
+		approve(t, first, held.ID)
+		approve(t, first, held.ID)
 
 		// Action
 		refused := mergeAs(t, committer, held.ID)
-		secretmanager.ApproveRequest(t, second, held.ID)
+		approve(t, second, held.ID)
 		merged := mergeAs(t, committer, held.ID)
 
 		// Assert
@@ -558,11 +558,11 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 			b.Approvals = new(float32(2))
 		})
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, reviewer, held.ID)
+		approve(t, reviewer, held.ID)
 
 		// Action
 		refused := mergeAs(t, committer, held.ID)
-		secretmanager.ApproveRequest(t, other, held.ID)
+		approve(t, other, held.ID)
 		merged := mergeAs(t, committer, held.ID)
 
 		// Assert
@@ -577,7 +577,7 @@ func TestSecretApprovalRequest_Review(t *testing.T) {
 		// Setup
 		p := newProtectedProject(t)
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 
 		// Action
 		res := reviewAs(t, p.reviewer, held.ID, api.ReviewSecretApprovalRequestJSONBodyStatusRejected)
@@ -677,8 +677,8 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 		require.Empty(t, secretmanager.ListSecrets(t, p.proj, "dev"))
 
 		require.Equal(t, http.StatusOK, setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusOpen).StatusCode())
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		approve(t, p.reviewer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
@@ -688,7 +688,7 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 		// Setup
 		p := newProtectedProject(t)
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 		require.Equal(t, http.StatusOK, setStatus(t, p.committer, held.ID, api.UpdateSecretApprovalRequestStatusJSONBodyStatusClose).StatusCode())
 
 		// Action
@@ -696,7 +696,7 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 
 		// Assert
 		require.Equal(t, http.StatusOK, reopened.StatusCode())
-		secretmanager.MergeRequest(t, p.committer, held.ID)
+		merge(t, p.committer, held.ID)
 		require.Equal(t, "value", secretmanager.GetSecret(t, p.proj, "dev", "API_KEY").Value)
 	})
 
@@ -723,7 +723,7 @@ func TestSecretApprovalRequest_Status(t *testing.T) {
 		// Setup
 		p := newProtectedProject(t)
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
-		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		approve(t, p.reviewer, held.ID)
 		deleted, err := p.tn.Admin.API.DeleteSecretApprovalPolicyWithResponse(t.Context(), p.policyID.String())
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, deleted.StatusCode())

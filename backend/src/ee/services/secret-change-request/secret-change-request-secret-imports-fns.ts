@@ -2,14 +2,18 @@ import { Knex } from "knex";
 
 import { TApprovalRequests, TProjects, TSecretChangeRequests } from "@app/db/schemas";
 import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
-import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
 import { runAfterCommit } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { applyImportPinLines, toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
+import {
+  applyImportPinLines,
+  toCommitOperation,
+  toImportDestinationSync,
+  toPinStatus
+} from "@app/services/secret-import-version/secret-import-version-fns";
 import {
   ImportPinLineOp,
   PINS_AWAITING_APPROVAL_STATUS,
@@ -360,11 +364,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
       { secretImportVersionDAL, secretImportId, lines: applicableLines },
       tx
     );
-    await secretImportDAL.updateById(
-      secretImportId,
-      { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true },
-      tx
-    );
+    await secretImportDAL.updateById(secretImportId, toPinStatus(null), tx);
     return {
       conflicts: unappliedLines.map(({ id, op }) => ({ secretId: id, op: toCommitOperation(op) })),
       secretKeys: toSecretKeys(lines),
@@ -385,23 +385,9 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     actorId: string;
     folder: { path: string; environmentSlug: string; environmentName: string };
   }) => {
-    await secretQueueService.syncSecrets({
-      projectId,
-      orgId: actorOrgId,
-      secretPath: folder.path,
-      environmentSlug: folder.environmentSlug,
-      environmentName: folder.environmentName,
-      actorId,
-      actor,
-      events: [
-        {
-          type: ProjectEvents.SecretImportMutation,
-          projectId,
-          secretPath: folder.path,
-          environment: folder.environmentSlug
-        }
-      ]
-    });
+    await secretQueueService.syncSecrets(
+      toImportDestinationSync({ projectId, orgId: actorOrgId, actor, actorId, destinationFolder: folder })
+    );
   };
 
   const markImportPinRequestClosed = async ({ secretImportId }: { secretImportId: string }, tx: Knex) => {
@@ -409,7 +395,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     if (openRequests.length) return;
     await secretImportDAL.update(
       { id: secretImportId, replicationStatus: PINS_AWAITING_APPROVAL_STATUS },
-      { lastReplicated: new Date(), replicationStatus: PINS_CHANGE_REQUEST_CLOSED_STATUS, isReplicationSuccess: false },
+      toPinStatus(PINS_CHANGE_REQUEST_CLOSED_STATUS),
       tx
     );
   };

@@ -85,30 +85,19 @@ func importRowsWithoutRun(rows []importRow) []importRow {
 
 func importRun(t *testing.T, proj *fixture.Project, env, folderPath, importID string) time.Time {
 	t.Helper()
-	for _, row := range listImports(t, proj, env, folderPath) {
-		if row.ID == importID {
-			if row.LastReplicated == nil {
-				return time.Time{}
-			}
-			return *row.LastReplicated
-		}
+	row := importRowByID(t, proj, env, folderPath, importID)
+	if row.LastReplicated == nil {
+		return time.Time{}
 	}
-	require.Failf(t, "import not found", "%s:%s has no import %s", env, folderPath, importID)
-	return time.Time{}
+	return *row.LastReplicated
 }
 
 func requirePinnedImportSucceeded(t *testing.T, proj *fixture.Project, env, folderPath, importID string) {
 	t.Helper()
-	for _, row := range listImports(t, proj, env, folderPath) {
-		if row.ID != importID {
-			continue
-		}
-		require.NotNilf(t, row.LastReplicated, "pinned import %s has not recorded a successful pin", importID)
-		require.Truef(t, row.ReplicationOK, "pinned import %s is not marked successful: %s", importID, row.ReplicationStatus)
-		require.Empty(t, row.ReplicationStatus)
-		return
-	}
-	require.Failf(t, "import not found", "%s:%s has no import %s", env, folderPath, importID)
+	row := importRowByID(t, proj, env, folderPath, importID)
+	require.NotNilf(t, row.LastReplicated, "pinned import %s has not recorded a successful pin", importID)
+	require.Truef(t, row.ReplicationOK, "pinned import %s is not marked successful: %s", importID, row.ReplicationStatus)
+	require.Empty(t, row.ReplicationStatus)
 }
 
 func positions(rows []importRow) []int {

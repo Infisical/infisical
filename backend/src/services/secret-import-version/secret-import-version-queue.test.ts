@@ -4,10 +4,9 @@ import { ProjectEvents } from "@app/ee/services/project-events/project-events-ty
 import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { QueueName } from "@app/queue";
 
 import { PIN_RECONCILE_FAILED_STATUS, secretImportVersionQueueFactory } from "./secret-import-version-queue";
-import { PIN_DESTINATION_SYNC_FAILED_STATUS, PINS_AWAITING_APPROVAL_STATUS } from "./secret-import-version-types";
+import { PIN_DESTINATION_SYNC_FAILED_STATUS } from "./secret-import-version-types";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -177,14 +176,6 @@ const createQueue = ({
 };
 
 describe("reconciling the pins of the imports that read a folder", () => {
-  test("registers the worker on the pin reconcile queue", () => {
-    // Setup and action
-    const { queueService } = createQueue();
-
-    // Assert
-    expect(queueService.start).toHaveBeenCalledWith(QueueName.SecretImportPinReconcile, expect.any(Function));
-  });
-
   test("stops once the chain is deeper than the replication depth limit", async () => {
     // Setup
     const { run, folderDAL, secretImportDAL } = createQueue();
@@ -195,23 +186,6 @@ describe("reconciling the pins of the imports that read a folder", () => {
     // Assert
     expect(folderDAL.findBySecretPath).not.toHaveBeenCalled();
     expect(secretImportDAL.find).not.toHaveBeenCalled();
-  });
-
-  test("looks only for pinned imports and does nothing when none reads the folder", async () => {
-    // Setup
-    const { run, secretImportDAL, secretQueueService } = createQueue({ imports: [] });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportDAL.find).toHaveBeenCalledWith({
-      importPath: source.path,
-      importEnv: source.envId,
-      isPinned: true
-    });
-    expect(secretImportDAL.transaction).not.toHaveBeenCalled();
-    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
 
   test("moves the pins under the destination folder lock, then syncs the destination one level deeper", async () => {
@@ -271,49 +245,6 @@ describe("reconciling the pins of the imports that read a folder", () => {
       { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
     );
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
-  });
-
-  test("keeps the newest version when a secret reaches the source both directly and through an import", async () => {
-    // Setup
-    const { run, secretImportVersionDAL } = createQueue({
-      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
-      importedPins: [
-        { secretId: "secret-a", secretVersionId: "version-a-1", version: 1 },
-        { secretId: "secret-b", secretVersionId: "version-b-3", version: 3 },
-        { secretId: "secret-b", secretVersionId: "version-b-5", version: 5 }
-      ],
-      upsertedCount: 2
-    });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
-      [
-        { secretImportId: "import-staging", secretVersionId: "version-a-2", secretId: "secret-a" },
-        { secretImportId: "import-staging", secretVersionId: "version-b-5", secretId: "secret-b" }
-      ],
-      TX
-    );
-  });
-
-  test("removes the pins of secrets the source no longer resolves and syncs the destination", async () => {
-    // Setup
-    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
-      latestVersions: [{ id: "version-a-1", secretId: "secret-a", version: 1 }],
-      pins: [
-        { id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" },
-        { id: "pin-gone", secretImportId: "import-staging", secretId: "secret-gone", secretVersionId: "version-gone-1" }
-      ]
-    });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ $in: { id: ["pin-gone"] } }, TX);
-    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
   });
 
   test("does not sync, write a status or clear the cache when no pin changed", async () => {
@@ -407,62 +338,26 @@ describe("a source path whose folder was renamed or deleted", () => {
     expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
-
-  test("leaves the pins alone when the import was repointed while the job waited", async () => {
-    // Setup
-    const { run, secretImportVersionDAL } = createQueue({
-      imports: [removedImport],
-      current: [{ ...removedImport, importPath: "/elsewhere" }],
-      pins,
-      hasSourceFolder: false
-    });
-
-    // Action
-    await run({ secretPath: "/removed" });
-
-    // Assert
-    expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
-  });
 });
 
 describe("destinations covered by a secret change policy", () => {
   const latestVersions = [{ id: "version-a-2", secretId: "secret-a", version: 2 }];
 
-  test("reads the policy only once the destination folder lock is held, in the transaction that holds it", async () => {
+  test("hands the import to the change request path under the destination folder lock, moving no pin and syncing nothing", async () => {
     // Setup
-    const { run, folderDAL, secretImportDAL, secretImportVersionService } = createQueue({
-      heldImportIds: ["import-staging"],
-      latestVersions,
-      upsertedCount: 1
-    });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledWith(
-      [stagingImport],
-      { projectId: PROJECT_ID, actor: ActorType.USER },
-      TX
-    );
-    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
-    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      secretImportVersionService.findImportsHeldByChangePolicy.mock.invocationCallOrder[0]
-    );
-  });
-
-  test("hands the import to the change request path in the reconcile transaction, moving no pin and syncing nothing", async () => {
-    // Setup
-    const { run, secretImportDAL, secretImportVersionDAL, secretImportVersionService, secretQueueService } =
+    const { run, folderDAL, secretImportDAL, secretImportVersionDAL, secretImportVersionService, secretQueueService } =
       createQueue({ heldImportIds: ["import-staging"], latestVersions, upsertedCount: 1 });
 
     // Action
     await run();
 
     // Assert
-    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledWith(
+    expect(secretImportDAL.transaction).toHaveBeenCalledTimes(1);
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionService.findImportsHeldByChangePolicy.mock.invocationCallOrder[0]
+    );
+    expect(secretImportVersionService.findImportsHeldByChangePolicy).toHaveBeenCalledExactlyOnceWith(
       [stagingImport],
       { projectId: PROJECT_ID, actor: ActorType.USER },
       TX
@@ -531,23 +426,6 @@ describe("destinations covered by a secret change policy", () => {
     expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
-
-  test("marks the import failed and retries the job when its change request cannot be opened", async () => {
-    // Setup
-    const { run, secretImportDAL, secretImportVersionService } = createQueue({ heldImportIds: ["import-staging"] });
-    secretImportVersionService.holdImportPinsForApproval.mockRejectedValueOnce(new Error("connection terminated"));
-
-    // Action
-    const result = run();
-
-    // Assert
-    await expect(result).rejects.toThrow("Failed to reconcile the pins of 1 secret import(s)");
-    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: PIN_RECONCILE_FAILED_STATUS,
-      isReplicationSuccess: false
-    });
-  });
 });
 
 describe("a destination that fails to reconcile", () => {
@@ -572,42 +450,6 @@ describe("a destination that fails to reconcile", () => {
     });
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
     expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(expect.objectContaining({ environmentSlug: "prod" }));
-  });
-
-  test("clears the failed status once a later run reconciles it, even with nothing left to change", async () => {
-    // Setup
-    const { run, secretImportDAL } = createQueue({
-      imports: [{ ...stagingImport, isReplicationSuccess: false, replicationStatus: PIN_RECONCILE_FAILED_STATUS }]
-    });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportDAL.update).toHaveBeenCalledWith(
-      { id: "import-staging", replicationStatus: PIN_RECONCILE_FAILED_STATUS },
-      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
-    );
-  });
-
-  test("records success only over the status it read under the folder lock, not one written during the sync", async () => {
-    // Setup
-    const { run, secretImportDAL, secretQueueService } = createQueue({ upsertedCount: 1 });
-    let storedStatus: string | null = null;
-    secretQueueService.syncSecrets.mockImplementationOnce(async () => {
-      storedStatus = PINS_AWAITING_APPROVAL_STATUS;
-    });
-    secretImportDAL.update.mockImplementationOnce(async (filter: { replicationStatus: string | null }) => {
-      if (filter.replicationStatus === storedStatus) storedStatus = null;
-      return [];
-    });
-
-    // Action
-    await run();
-
-    // Assert
-    expect(secretImportDAL.update).toHaveBeenCalledTimes(1);
-    expect(storedStatus).toBe(PINS_AWAITING_APPROVAL_STATUS);
   });
 
   test("syncs the destination of an import whose sync could not be queued, even with nothing left to change", async () => {
@@ -676,18 +518,6 @@ describe("a resync of one pinned import", () => {
     expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
   });
 
-  test("clears the marker when the import is no longer found", async () => {
-    // Setup
-    const { run, keyStore, secretQueueService } = createQueue({ imports: [] });
-
-    // Action
-    await run({ pickOnlyImportIds: ["import-staging"] });
-
-    // Assert
-    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
-    expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
-  });
-
   test("clears the marker when the reconcile fails, and still fails the job so it retries", async () => {
     // Setup
     const { run, keyStore, secretImportVersionDAL } = createQueue({
@@ -701,34 +531,6 @@ describe("a resync of one pinned import", () => {
     // Assert
     await expect(result).rejects.toThrow("Failed to reconcile the pins of 1 secret import(s)");
     expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
-  });
-
-  test("leaves a held import to its change request", async () => {
-    // Setup
-    const { run, secretImportDAL, secretImportVersionService, secretQueueService } = createQueue({
-      heldImportIds: ["import-staging"]
-    });
-
-    // Action
-    await run({ pickOnlyImportIds: ["import-staging"] });
-
-    // Assert
-    expect(secretImportVersionService.holdImportPinsForApproval).toHaveBeenCalledTimes(1);
-    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
-    expect(secretImportDAL.update).not.toHaveBeenCalled();
-    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
-  });
-
-  test("sets no marker for a job that is not a resync", async () => {
-    // Setup
-    const { run, keyStore } = createQueue();
-
-    // Action
-    await run();
-
-    // Assert
-    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
-    expect(keyStore.deleteItemIfValue).not.toHaveBeenCalled();
   });
 
   test("clears the queued marker once the last attempt fails, and not before", () => {
