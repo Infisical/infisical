@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 import { describe, expect, test } from "vitest";
 
-import { TableName } from "@app/db/schemas";
+import { ProjectType, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { pkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
 import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
@@ -148,4 +148,40 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       }
     }
   );
+
+  // Each claim runs in its own committed transaction, as two Run scan clicks do, so neither can see the other's
+  // uncommitted claim without the project lock.
+  test("two claims at once on different jobs in one project let exactly one scan run", async () => {
+    const suffix = Date.now().toString(36);
+    const [project] = await testDb(TableName.Project)
+      .insert({
+        name: `discovery-claim-race-${suffix}`,
+        slug: `discovery-claim-race-${suffix}`,
+        orgId: seedData1.organization.id,
+        type: ProjectType.CertificateManager
+      })
+      .returning("id");
+    const projectId = (project as { id: string }).id;
+    try {
+      const jobs = await testDb(TableName.PkiDiscoveryConfig)
+        .insert(
+          ["race-a", "race-b"].map((name) => ({
+            projectId,
+            name,
+            discoveryType: PkiDiscoveryType.Network,
+            targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" })
+          }))
+        )
+        .returning("id");
+      const [a, b] = (jobs as { id: string }[]).map(({ id }) => id);
+
+      const claims = await Promise.all([dal.claimScanSlot(a, projectId), dal.claimScanSlot(b, projectId)]);
+
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect(await dal.findInFlightScanIds(projectId, testDb)).toHaveLength(1);
+    } finally {
+      await testDb(TableName.PkiDiscoveryConfig).where({ projectId }).delete();
+      await testDb(TableName.Project).where({ id: projectId }).delete();
+    }
+  });
 });

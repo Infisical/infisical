@@ -63,6 +63,7 @@ import {
 const STALE_EDIT_ERROR_NAME = "StaleDiscoveryJobEdit";
 const STALE_EDIT_MESSAGE =
   "This discovery job changed after you opened it. Your changes weren't saved. Review the latest version and save again.";
+const DISCOVERY_JOB_NOT_FOUND = "This discovery job no longer exists. It may have been deleted.";
 
 // CASL lists every rule for the action and subject type, so a refusal of one connection would list the grant on
 // another; keep only the rules that apply to the connection that was refused.
@@ -376,7 +377,7 @@ export const pkiDiscoveryServiceFactory = ({
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
         throw new BadRequestError({
-          message: `A discovery configuration with name '${name}' already exists in this project`
+          message: `A discovery job named '${name}' already exists. Choose another name.`
         });
       }
       throw error;
@@ -402,7 +403,7 @@ export const pkiDiscoveryServiceFactory = ({
 
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({
@@ -497,7 +498,7 @@ export const pkiDiscoveryServiceFactory = ({
       const updatedDiscovery = await pkiDiscoveryConfigDAL.transaction(async (tx) => {
         const locked = await pkiDiscoveryConfigDAL.findByIdForUpdate(discoveryId, tx);
         if (!locked) {
-          throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+          throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
         }
         if (expectedEditVersion !== undefined && discoveryEditVersion(locked) !== expectedEditVersion) {
           throw new ConflictError({ name: STALE_EDIT_ERROR_NAME, message: STALE_EDIT_MESSAGE });
@@ -536,7 +537,7 @@ export const pkiDiscoveryServiceFactory = ({
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
         throw new BadRequestError({
-          message: `A discovery configuration with name '${name}' already exists in this project`
+          message: `A discovery job named '${name}' already exists. Choose another name.`
         });
       }
       throw error;
@@ -546,7 +547,7 @@ export const pkiDiscoveryServiceFactory = ({
   const deleteDiscovery = async ({ discoveryId, actor }: TDeletePkiDiscoveryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({
@@ -587,7 +588,7 @@ export const pkiDiscoveryServiceFactory = ({
   const getDiscovery = async ({ discoveryId, actor }: TGetPkiDiscoveryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId);
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({
@@ -645,7 +646,7 @@ export const pkiDiscoveryServiceFactory = ({
   const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({
@@ -660,7 +661,7 @@ export const pkiDiscoveryServiceFactory = ({
     });
 
     if (!discovery.isActive) {
-      throw new BadRequestError({ message: "Cannot trigger scan on an inactive discovery configuration" });
+      throw new BadRequestError({ message: "This discovery job is paused, so it can't run a scan." });
     }
 
     // lastScannedAt is set only by a completed scan, manual or scheduled, so a failed scan can be retried at once.
@@ -674,7 +675,7 @@ export const pkiDiscoveryServiceFactory = ({
       }
     }
 
-    const scanInProgress = "A scan is already in progress for this discovery configuration";
+    const scanInProgress = "A scan is already in progress for this discovery job.";
     if (isScanInFlight(discovery.lastScanStatus)) throw new BadRequestError({ message: scanInProgress });
 
     const claimed = await pkiDiscoveryConfigDAL.claimScanSlot(discoveryId, discovery.projectId);
@@ -699,7 +700,7 @@ export const pkiDiscoveryServiceFactory = ({
   const getLatestScan = async ({ discoveryId, actor }: TGetLatestScanDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({
@@ -721,7 +722,7 @@ export const pkiDiscoveryServiceFactory = ({
   const getScanHistory = async ({ discoveryId, offset, limit, actor }: TGetScanHistoryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
     if (!discovery) {
-      throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
 
     const permission = await projectPermissionService.getProjectPermission({

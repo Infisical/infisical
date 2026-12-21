@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TPkiDiscoveryConfigs } from "@app/db/schemas";
+import { PgSqlLock } from "@app/keystore/keystore";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
@@ -141,23 +142,24 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   };
 
   const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex) => {
-    try {
-      // The job's own status is a condition on the updated row, so Postgres re-checks it when a concurrent claim
-      // commits first; the NOT EXISTS subquery keeps its starting snapshot and can't see that claim.
-      const result = await (tx || db)(TableName.PkiDiscoveryConfig)
+    // The NOT EXISTS check on the other jobs can't see a claim another transaction hasn't committed, so claims in a
+    // project take its lock first; the update below then starts after any earlier claim committed and sees it.
+    const claim = async (trx: Knex) => {
+      await trx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.PkiDiscoveryScanClaim(projectId)]);
+      const result = await trx(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
           void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
         })
-        .whereNotExists(
-          inFlightScansInProject(tx || db, projectId)
-            .select(db.raw("1"))
-            .whereNot({ id: discoveryId })
-        )
+        .whereNotExists(inFlightScansInProject(trx, projectId).select(trx.raw("1")).whereNot({ id: discoveryId }))
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
         .returning("*");
 
       return result[0] ?? null;
+    };
+
+    try {
+      return tx ? await claim(tx) : await db.transaction(claim);
     } catch (error) {
       throw new DatabaseError({ error, name: "Claim PKI discovery scan slot" });
     }

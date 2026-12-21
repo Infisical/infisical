@@ -26,8 +26,14 @@ const setup = (
       new PermissionDeniedError({
         denial: { action: "connect", subject: "app-connections", matchedRules: [] }
       }),
-    lastScannedAt = null
-  }: { refusedConnectionId?: string; refusal?: () => Error; lastScannedAt?: Date | null } = {}
+    lastScannedAt = null,
+    deletedBeforeSave = false
+  }: {
+    refusedConnectionId?: string;
+    refusal?: () => Error;
+    lastScannedAt?: Date | null;
+    deletedBeforeSave?: boolean;
+  } = {}
 ) => {
   const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => {
     if (connectionId === refusedConnectionId) throw refusal();
@@ -47,12 +53,16 @@ const setup = (
     pkiDiscoveryConfigDAL: {
       findById: vi.fn(async () => job),
       findByIdWithInstallationCounts: vi.fn(async () => job),
-      findByIdForUpdate: vi.fn(async () => ({
-        id: "job-1",
-        projectId: "project-1",
-        discoveryType,
-        targetConfig: lockedTargetConfig
-      })),
+      findByIdForUpdate: vi.fn(async () =>
+        deletedBeforeSave
+          ? undefined
+          : {
+              id: "job-1",
+              projectId: "project-1",
+              discoveryType,
+              targetConfig: lockedTargetConfig
+            }
+      ),
       transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
       updateById,
       primaryNode: vi.fn(() => "primary"),
@@ -77,6 +87,18 @@ const setup = (
   const checkedConnections = () => connectForProject.mock.calls.map(([, { connectionId }]) => connectionId).sort();
   return { service, update, checkedConnections, updateById };
 };
+
+describe("a job deleted while someone has it open", () => {
+  test("a save says the job no longer exists, without an ID", async () => {
+    const target = { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] } as TPkiDiscoveryTargetConfig;
+    const { update, updateById } = setup(PkiDiscoveryType.AwsAcm, target, target, { deletedBeforeSave: true });
+
+    await expect(update(target)).rejects.toThrow(
+      expect.objectContaining({ message: "This discovery job no longer exists. It may have been deleted." })
+    );
+    expect(updateById).not.toHaveBeenCalled();
+  });
+});
 
 describe("updateDiscovery re-checks Connect on connections the job already uses", () => {
   const acm = (regions: AWSRegion[], connectionIds = [CONNECTION_A, CONNECTION_B]) =>
@@ -284,7 +306,7 @@ describe("triggerScan", () => {
 
   type TJobState = { isActive?: boolean; lastScannedAt?: Date | null; lastScanStatus?: PkiDiscoveryScanStatus | null };
   const PRIMARY = "primary";
-  const IN_PROGRESS = "A scan is already in progress for this discovery configuration";
+  const IN_PROGRESS = "A scan is already in progress for this discovery job.";
   const OTHER_JOB_RUNNING =
     "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
 
@@ -357,7 +379,7 @@ describe("triggerScan", () => {
       { lastScannedAt: new Date("2026-12-21T09:00:00Z"), lastScanStatus: PkiDiscoveryScanStatus.Completed },
       "This job completed a scan less than 24 hours ago. You can run a manual scan again after 2026-12-22 09:00 UTC."
     ],
-    ["the job was paused", { isActive: false }, "Cannot trigger scan on an inactive discovery configuration"]
+    ["the job was paused", { isActive: false }, "This discovery job is paused, so it can't run a scan."]
   ])("refuses when the primary shows %s and the replica hasn't caught up", async (_case, primary, message) => {
     const { run, queuePkiDiscoveryScan } = scanOf({ primary, replica: {} });
 

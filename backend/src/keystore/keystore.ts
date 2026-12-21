@@ -67,7 +67,10 @@ export const PgSqlLock = {
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
   DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
   // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
-  DeleteCertificateAuthority: (projectId: string) => pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`)
+  DeleteCertificateAuthority: (projectId: string) =>
+    pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`),
+  // Serializes manual scan claims in a project, so a claim's check of the other jobs sees a claim committed before it.
+  PkiDiscoveryScanClaim: (projectId: string) => pgAdvisoryLockHashText(`pki-discovery-scan-claim:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
