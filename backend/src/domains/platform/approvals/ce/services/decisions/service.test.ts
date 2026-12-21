@@ -380,6 +380,46 @@ describe("ApprovalDecisionService review checks", () => {
     }
   );
 
+  test.each(decisions)(
+    "should refuse the %s when another reviewer advanced the step after the type's review check ran",
+    async (_label, method) => {
+      // Setup
+      const type = new FakeApprovalType();
+      const h = buildApprovals({ types: [type], now: () => NOW });
+      const orgId = randomUUID();
+      const [other, reviewer] = [approvalUser({ orgId }), approvalUser({ orgId })];
+      const policy = await h.seed.policy({
+        organizationId: orgId,
+        steps: [step([userApprover(other.id), userApprover(reviewer.id)]), step([userApprover(reviewer.id)])]
+      });
+      const request = await h.seed.request(policy);
+      const checkedSteps: string[][] = [];
+      type.assertCanReview = async ({ stepApprovers }) => {
+        checkedSteps.push(stepApprovers.map((approver) => approver.id));
+      };
+      h.stores.approvalRequestStore.onceAfterFindById(async () => {
+        const concurrent = (await h.stores.approvalRequestStore.findById(request.id))!;
+        concurrent.approve(ApproverIdentity.of(other.id, []), null, NOW);
+        await h.stores.approvalRequestStore.save(concurrent);
+      });
+
+      // Action
+      const decided = h.decisions[method](request.id, {}, reviewer, ApprovalPolicyType.PamAccess);
+
+      // Assert
+      await expect(decided).rejects.toThrow(
+        "This request moved to its next approval step while you were reviewing it. Reload it and try again."
+      );
+      expect(checkedSteps).toEqual([[other.id, reviewer.id]]);
+      const stored = await h.stores.approvalRequestStore.findById(request.id);
+      expect([stored?.status, stored?.currentStepNumber, stored?.steps[1].approvals]).toEqual([
+        ApprovalRequestStatus.Pending,
+        2,
+        []
+      ]);
+    }
+  );
+
   test("should refuse the requester's own approval for a type that forbids self-approval", async () => {
     // Setup
     const type = new FakeApprovalType(ApprovalPolicyType.CertCodeSigning);

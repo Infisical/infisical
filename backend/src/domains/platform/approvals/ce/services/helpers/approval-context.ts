@@ -309,10 +309,11 @@ export class ApprovalContext {
     });
   }
 
-  // Nothing waits on it, so it logs instead of throwing.
+  // Nothing waits on it, so it logs instead of throwing. Reads the primary: the request may have been created and
+  // decided moments ago, before a replica has it.
   async notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void> {
     try {
-      const stored = await this.deps.stores.approvalRequestStore.findById(request.id);
+      const stored = await this.deps.stores.approvalRequestStore.findById(request.id, PRIMARY);
       if (!stored) return;
       await this.notify({
         event: ApprovalNotificationEvent.ApprovedActionFailed,

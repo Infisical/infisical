@@ -107,19 +107,28 @@ func TestSlackApprovalDecision(t *testing.T) {
 		require.Empty(t, got.Steps[0].Approvals)
 	})
 
-	t.Run("should tell the approver the request is already decided when they click Approve after deciding it", func(t *testing.T) {
+	t.Run("should not decide the request again when the approver clicks Approve after approving it", func(t *testing.T) {
 		// Setup
 		f := newDMFolder(t, h)
 		requestID, msg := f.requestAccess(t)
 		f.click(t, f.approverSlackID, "approval_approve", msg.messageID)
 		require.Equal(t, "approved", f.waitDecided(t, requestID))
+		mark := f.ws.Mark(t)
 
 		// Action
 		f.click(t, f.approverSlackID, "approval_approve", msg.messageID)
 
 		// Assert
-		f.ws.ExpectEvent[slack.EphemeralPosted](t, func(e slack.EphemeralPosted) bool {
-			return e.Channel == msg.channel && e.User == f.approverSlackID && e.Text == "This request is already approved."
-		})
+		// The approval's DM rewrite deletes the stored DM in the background. A click before that gets told the request
+		// is decided, one after it is ignored, and the test can't hold the rewrite back to pick one.
+		reply, replied := f.ws.AwaitEvent[slack.EphemeralPosted](t, func(e slack.EphemeralPosted) bool {
+			return e.Channel == msg.channel && e.User == f.approverSlackID
+		}, fakenet.Since(mark), fakenet.Within(5*time.Second))
+		if replied {
+			require.Equal(t, "This request is already approved.", reply.Text)
+		}
+		got := f.request(t, requestID).JSON200.Request
+		require.Equal(t, "approved", got.Status)
+		require.Len(t, got.Steps[0].Approvals, 1)
 	})
 }

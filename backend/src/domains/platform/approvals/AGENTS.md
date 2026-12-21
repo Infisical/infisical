@@ -43,6 +43,11 @@ An approval only prepares a grant when its pre-read predicts it completes the re
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once. Keep the retry, or
 the approver gets an error on a request that was one approval from done.
 
+A type's `assertCanReview` runs only before the lock, on the step read then. If another reviewer advanced the
+request before the lock, approve and reject refuse instead of deciding a step that check never saw
+(`assertSameStepWhenTypeChecks`). Don't drop it: PKI's live Application role check would otherwise be skipped for
+the new step.
+
 ## After approval
 
 `postApprovalRoutine` runs after commit (`approveRequest` for the completing approval, `createRequest` for an

@@ -15,6 +15,7 @@ import {
   ApprovalRequestStatus,
   ReviewOutcomeKind
 } from "../../models/enums";
+import { RequestStep } from "../../models/request-step";
 import {
   TApprovalActor,
   TApprovalGrantSpec,
@@ -53,6 +54,21 @@ export type TApprovalDecisionService = {
 
 const NOT_PENDING = "Request is not pending";
 const EXPIRED = "Request has expired";
+const STEP_ADVANCED =
+  "This request moved to its next approval step while you were reviewing it. Reload it and try again.";
+
+// A type's own review check (PKI's live Application roles) runs only before the lock, against the step read then.
+// If another reviewer advanced the request meanwhile, that check never saw the locked step, so refuse rather than
+// decide a step it didn't cover.
+const assertSameStepWhenTypeChecks = (
+  type: TApprovalType | undefined,
+  locked: ApprovalRequest,
+  checkedStep: RequestStep
+): void => {
+  if (type?.assertCanReview && locked.currentStepNumber !== checkedStep.stepNumber) {
+    throw new RuleViolationError({ message: STEP_ADVANCED });
+  }
+};
 
 // undefined: not prepared, because this approval should leave the request pending. null: the type issues no grant.
 const prepareGrantIfCompleting = async (
@@ -175,6 +191,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertDecidable(this.context.now());
+      assertSameStepWhenTypeChecks(type, locked, currentStep);
 
       const reviewOutcome = locked.approve(await this.identityWithin(tx, actor), comment, this.context.now());
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
@@ -261,6 +278,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       if (isSelfRejection) {
         locked.rejectAsRequester(actor.id, comment, this.context.now());
       } else {
+        assertSameStepWhenTypeChecks(this.context.findType(policyType), locked, currentStep);
         locked.reject(await this.identityWithin(tx, actor), comment, this.context.now());
       }
       const saved = await stores.approvalRequestStore.save(locked);
