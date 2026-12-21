@@ -14,12 +14,14 @@ import {
   executeHostScan,
   HostScanCapability,
   LINUX_SERVER_SCAN,
+  importCertificateChain,
   importCertificateChains,
   recordRemovedInstallations,
   resolveScanConnection,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
+  TWriteContext,
   upsertInstallationWithLinks,
   withConnectionScanSlot,
   THostScanOutcome,
@@ -33,6 +35,10 @@ import {
 } from "./pki-discovery-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+vi.mock("./pki-discovery-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./pki-discovery-fns")>();
+  return { ...actual, parseCertificateDer: vi.fn(actual.parseCertificateDer) };
+});
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 
 x509.cryptoProvider.set(webcrypto as Crypto);
@@ -499,7 +505,7 @@ describe("upsertInstallationWithLinks", () => {
   });
 });
 
-test("importCertificateChains tries a certificate once per scan, even when the import failed", async () => {
+test("importCertificateChain tries a certificate again after a save that failed, and links it once it saves", async () => {
   const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
     "verify"
@@ -521,21 +527,90 @@ test("importCertificateChains tries a certificate once per scan, even when the i
     certificateDAL: {
       findOneLiveFirst,
       primaryNode: vi.fn(),
-      transaction: vi.fn().mockRejectedValue(new Error("database unavailable"))
+      create: vi.fn().mockResolvedValue({ id: "cert-1" }),
+      transaction: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("database unavailable"))
+        .mockImplementation((write: (tx: unknown) => unknown) => write("tx"))
     },
-    certificateBodyDAL: {}
+    certificateBodyDAL: { create: vi.fn() }
   } as unknown as THostScanDeps;
   const ctx = {
     projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
-    kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map<string, string | null>()
+    kmsEncryptor: vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") }),
+    certificateIdsByFingerprint: new Map<string, string>()
   };
 
-  await expect(importCertificateChains([[der]], {}, ctx, deps)).resolves.toEqual([]);
-  await expect(importCertificateChains([[der], [der]], {}, ctx, deps)).resolves.toEqual([]);
-  expect(findOneLiveFirst).toHaveBeenCalledTimes(1);
+  await expect(importCertificateChain([der], {}, ctx, deps)).resolves.toEqual({ kind: "notSaved" });
+  await expect(importCertificateChain([Buffer.from(der)], {}, ctx, deps)).resolves.toEqual({
+    kind: "imported",
+    certificateId: "cert-1"
+  });
+  await expect(importCertificateChains([[der], [Buffer.from(der)]], {}, ctx, deps)).resolves.toEqual([
+    "cert-1",
+    "cert-1"
+  ]);
+  expect(findOneLiveFirst).toHaveBeenCalledTimes(2);
+});
+
+describe("importCertificateChains with a serial number held by another live certificate", () => {
+  const selfSigned = async () => {
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    return Buffer.from(
+      (
+        await x509.X509CertificateGenerator.createSelfSigned({
+          serialNumber: "0a0b0c",
+          name: "CN=shared.example.com",
+          notBefore: new Date("2026-01-01T00:00:00Z"),
+          notAfter: new Date("2027-01-01T00:00:00Z"),
+          keys,
+          signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+        })
+      ).rawData
+    );
+  };
+
+  const run = async (saveError: unknown) => {
+    const der = await selfSigned();
+    const kmsEncryptor = vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") });
+    const deps = {
+      certificateDAL: {
+        findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+        primaryNode: vi.fn(),
+        transaction: vi.fn().mockRejectedValue(saveError)
+      },
+      certificateBodyDAL: { create: vi.fn() }
+    } as unknown as THostScanDeps;
+    const ctx: TWriteContext = {
+      projectId: "project-1",
+      scanTime: new Date("2026-10-07T00:00:00Z"),
+      importStandaloneCaCertificates: false,
+      kmsEncryptor,
+      certificateIdsByFingerprint: new Map<string, string>(),
+      importsByLeaf: new WeakMap()
+    };
+    // One pooled leaf met in 50 files of one host scan.
+    const chains = Array.from({ length: 50 }, () => [der]);
+    await expect(importCertificateChains(chains, {}, ctx, deps)).resolves.toEqual([]);
+    return kmsEncryptor;
+  };
+
+  test("is attempted at most once per run, not once per file", async () => {
+    const kmsEncryptor = await run(
+      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" })
+    );
+    expect(kmsEncryptor).toHaveBeenCalledTimes(1);
+  });
+
+  test("while a temporary save failure is still tried each time the scan meets it", async () => {
+    const kmsEncryptor = await run(new Error("database unavailable"));
+    expect(kmsEncryptor).toHaveBeenCalledTimes(50);
+  });
 });
 
 test("parseCertificateDer reads subject and issuer fields without escaping", async () => {
@@ -576,23 +651,30 @@ test("KMS Core domain errors keep their message", () => {
   expect(toHostScanErrorMessage(new RuleViolationError({ message: "Key is disabled" }), "ctx")).toBe("Key is disabled");
 });
 
-test("importCertificateChains answers a repeated leaf buffer from the scan's cache before parsing it", async () => {
-  const pooledLeaf = Buffer.from("not a certificate");
-  const unparsableLeaf = Buffer.from("also not a certificate");
+test("importCertificateChain answers a repeated leaf buffer from the scan's cache, and parses an unreadable one once", async () => {
+  const pooledLeaf = Buffer.from("imported earlier in the scan");
+  const unparsableLeaf = Buffer.from("not a certificate");
   const ctx = {
     projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
     scanTime: new Date("2026-10-07T00:00:00Z"),
     importStandaloneCaCertificates: false,
     kmsEncryptor: vi.fn(),
-    certificateIdsByFingerprint: new Map<string, string | null>(),
-    certificateIdsByLeaf: new WeakMap<Buffer, string | null>([[pooledLeaf, "cert-1"]])
+    certificateIdsByFingerprint: new Map<string, string>(),
+    importsByLeaf: new WeakMap([[pooledLeaf, { kind: "imported" as const, certificateId: "cert-1" }]])
   };
+  vi.mocked(parseCertificateDer).mockClear();
 
-  await expect(
-    importCertificateChains([[pooledLeaf], [pooledLeaf], [unparsableLeaf]], {}, ctx, {} as THostScanDeps)
-  ).resolves.toEqual(["cert-1", "cert-1"]);
-  expect(ctx.certificateIdsByLeaf.has(unparsableLeaf)).toBe(true);
-  expect(ctx.certificateIdsByLeaf.get(unparsableLeaf)).toBeNull();
+  await expect(importCertificateChain([pooledLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "imported",
+    certificateId: "cert-1"
+  });
+  await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "unreadable"
+  });
+  await expect(importCertificateChain([unparsableLeaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+    kind: "unreadable"
+  });
+  expect(parseCertificateDer).toHaveBeenCalledTimes(1);
 });
 
 describe("withConnectionScanSlot", () => {

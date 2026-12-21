@@ -54,7 +54,7 @@ import {
   TCertificateScanResponse
 } from "./pki-discovery-host-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
-import { processDiscoveredCertificate, TKmsEncryptor } from "./pki-discovery-scan-fns";
+import { processDiscoveredCertificate, TCertificateSaveOutcome, TKmsEncryptor } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   discardScanRunIfDeleted,
@@ -455,15 +455,20 @@ export const scanHost = (
     runCertificateScan(host, request, deps)
   );
 
+// A leaf that could not be parsed is `unreadable`, and no later attempt changes that.
+export type TCertificateImportOutcome = TCertificateSaveOutcome | { kind: "unreadable" };
+type TSettledImport = Exclude<TCertificateImportOutcome, { kind: "notSaved" }>;
+
 export type TWriteContext = {
   projectId: string;
   discoveryId?: string;
   scanTime: Date;
   importStandaloneCaCertificates: boolean;
   kmsEncryptor: TKmsEncryptor;
-  // Null for a certificate that failed to import, so the scan tries each certificate once.
-  certificateIdsByFingerprint: Map<string, string | null>;
-  certificateIdsByLeaf?: WeakMap<Buffer, string | null>;
+  // Only settled outcomes are kept, so a certificate whose save failed for a temporary reason (`notSaved`) is tried
+  // again the next time the scan meets it.
+  certificateIdsByFingerprint: Map<string, string>;
+  importsByLeaf?: WeakMap<Buffer, TSettledImport>;
   targetInstallationId?: string;
 };
 
@@ -482,6 +487,50 @@ const buildHostLocationDetails = (host: TScannedHost, file: TCertificateScanFile
   gatewayName: host.gatewayName
 });
 
+export const importCertificateChain = async (
+  chain: Buffer[],
+  discoveryMetadata: Record<string, string | undefined>,
+  ctx: TWriteContext,
+  deps: THostScanDeps
+): Promise<TCertificateImportOutcome> => {
+  const [leaf] = chain;
+  const known = ctx.importsByLeaf?.get(leaf);
+  if (known) return known;
+  const parsed = parseCertificateDer(leaf);
+  if (!parsed) {
+    const unreadable = { kind: "unreadable" } as const;
+    ctx.importsByLeaf?.set(leaf, unreadable);
+    return unreadable;
+  }
+  const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
+  if (knownCertificateId) {
+    const imported = { kind: "imported", certificateId: knownCertificateId } as const;
+    ctx.importsByLeaf?.set(leaf, imported);
+    return imported;
+  }
+  parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
+  const outcome = await processDiscoveredCertificate(
+    parsed,
+    ctx.projectId,
+    {
+      certificateDAL: deps.certificateDAL,
+      certificateBodyDAL: deps.certificateBodyDAL,
+      kmsEncryptor: ctx.kmsEncryptor
+    },
+    {
+      discoveredBy: ctx.discoveryId,
+      ...discoveryMetadata,
+      discoveredAt: ctx.scanTime.toISOString(),
+      issuerCommonName: parsed.issuerCommonName,
+      issuerOrganization: parsed.issuerOrganization
+    }
+  );
+  if (outcome.kind === "notSaved") return outcome;
+  if (outcome.kind === "imported") ctx.certificateIdsByFingerprint.set(parsed.fingerprint, outcome.certificateId);
+  ctx.importsByLeaf?.set(leaf, outcome);
+  return outcome;
+};
+
 export const importCertificateChains = async (
   chains: Buffer[][],
   discoveryMetadata: Record<string, string | undefined>,
@@ -490,44 +539,9 @@ export const importCertificateChains = async (
 ) => {
   const certificateIds: string[] = [];
   for (const chain of chains) {
-    const [leaf] = chain;
-    if (ctx.certificateIdsByLeaf?.has(leaf)) {
-      const knownCertificateId = ctx.certificateIdsByLeaf.get(leaf);
-      if (knownCertificateId) certificateIds.push(knownCertificateId);
-      continue; // eslint-disable-line no-continue
-    }
-    const parsed = parseCertificateDer(leaf);
-    if (!parsed) {
-      ctx.certificateIdsByLeaf?.set(leaf, null);
-      continue; // eslint-disable-line no-continue
-    }
-    if (ctx.certificateIdsByFingerprint.has(parsed.fingerprint)) {
-      const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint) ?? null;
-      ctx.certificateIdsByLeaf?.set(leaf, knownCertificateId);
-      if (knownCertificateId) certificateIds.push(knownCertificateId);
-      continue; // eslint-disable-line no-continue
-    }
-    parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
     // eslint-disable-next-line no-await-in-loop
-    const certificateId = await processDiscoveredCertificate(
-      parsed,
-      ctx.projectId,
-      {
-        certificateDAL: deps.certificateDAL,
-        certificateBodyDAL: deps.certificateBodyDAL,
-        kmsEncryptor: ctx.kmsEncryptor
-      },
-      {
-        discoveredBy: ctx.discoveryId,
-        ...discoveryMetadata,
-        discoveredAt: ctx.scanTime.toISOString(),
-        issuerCommonName: parsed.issuerCommonName,
-        issuerOrganization: parsed.issuerOrganization
-      }
-    );
-    ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
-    ctx.certificateIdsByLeaf?.set(leaf, certificateId);
-    if (certificateId) certificateIds.push(certificateId);
+    const outcome = await importCertificateChain(chain, discoveryMetadata, ctx, deps);
+    if (outcome.kind === "imported") certificateIds.push(outcome.certificateId);
   }
   return certificateIds;
 };
@@ -915,7 +929,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
         certificateIdsByFingerprint: new Map(),
-        certificateIdsByLeaf: new WeakMap()
+        importsByLeaf: new WeakMap()
       },
       writeLimit: pLimit(definition.writeConcurrency ?? 1),
       certificateIds: new Set(),

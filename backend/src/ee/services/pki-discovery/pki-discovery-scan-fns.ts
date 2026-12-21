@@ -12,7 +12,7 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -417,7 +417,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
           return domainInstallation.id;
         });
 
-        if (!domainInstallationId) continue; // eslint-disable-line no-continue
+        if (!domainInstallationId) continue;
 
         uniqueInstallationIds.add(domainInstallationId);
       }
@@ -559,7 +559,7 @@ const processEndpointResult = async (
   if (result.certificates) {
     for (const certResult of result.certificates) {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      const certId = await processDiscoveredCertificate(
+      const outcome = await processDiscoveredCertificate(
         certResult,
         projectId,
         { certificateDAL, certificateBodyDAL, kmsEncryptor },
@@ -573,8 +573,8 @@ const processEndpointResult = async (
           issuerOrganization: certResult.issuerOrganization
         }
       );
-      if (certId) {
-        certificateIds.push(certId);
+      if (outcome.kind === "imported") {
+        certificateIds.push(outcome.certificateId);
       }
     }
   }
@@ -631,6 +631,15 @@ const refreshDiscoveredAlgorithms = async (
   }
 };
 
+const LIVE_SERIAL_UNIQUE_INDEX = "certificates_serialnumber_live_unique";
+
+export type TCertificateSaveOutcome =
+  | { kind: "imported"; certificateId: string }
+  // Another live certificate, possibly in another organization, holds its serial number; retrying won't change that.
+  | { kind: "duplicateSerial" }
+  // KMS or the database refused it; another attempt may succeed.
+  | { kind: "notSaved" };
+
 type TProcessDiscoveredCertDeps = {
   certificateDAL: TCertificateDALFactory;
   certificateBodyDAL: TCertificateBodyDALFactory;
@@ -642,7 +651,7 @@ export const processDiscoveredCertificate = async (
   projectId: string,
   deps: TProcessDiscoveredCertDeps,
   discoveryMetadata?: Record<string, unknown>
-): Promise<string | null> => {
+): Promise<TCertificateSaveOutcome> => {
   const { certificateDAL, certificateBodyDAL, kmsEncryptor } = deps;
 
   try {
@@ -655,7 +664,7 @@ export const processDiscoveredCertificate = async (
       if (existingCert.source === CertificateSource.Discovered && !existingCert.deletedAt) {
         await refreshDiscoveredAlgorithms(existingCert, certResult, certificateDAL);
       }
-      return existingCert.id;
+      return { kind: "imported", certificateId: existingCert.id };
     }
 
     const friendlyName =
@@ -728,20 +737,37 @@ export const processDiscoveredCertificate = async (
       return cert;
     });
 
-    return newCert.id;
+    return { kind: "imported", certificateId: newCert.id };
   } catch (error) {
-    // PG unique constraint violation — another concurrent scan already inserted this certificate
+    // A unique violation is either a concurrent scan inserting the same certificate, which the lookup finds, or the
+    // global serial number index, which it doesn't.
     if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) {
-      const existingCert = await certificateDAL.findOneLiveFirst(
-        { projectId, fingerprintSha256: certResult.fingerprint },
-        certificateDAL.primaryNode()
-      );
+      let lookupFailed = false;
+      const existingCert = await certificateDAL
+        .findOneLiveFirst({ projectId, fingerprintSha256: certResult.fingerprint }, certificateDAL.primaryNode())
+        .catch((lookupError: unknown) => {
+          lookupFailed = true;
+          logger.error({ error: lookupError, projectId }, "Failed to look up a concurrently inserted certificate");
+          return undefined;
+        });
       if (existingCert) {
         logger.debug({ fingerprint: certResult.fingerprint }, "Certificate already exists (concurrent insert)");
-        return existingCert.id;
+        return { kind: "imported", certificateId: existingCert.id };
+      }
+      // Without the lookup a concurrent insert of this same certificate can't be ruled out, so only a confirmed miss
+      // settles it.
+      if (
+        !lookupFailed &&
+        hasPostgresConstraintViolation(error, DatabaseErrorCode.UniqueViolation, LIVE_SERIAL_UNIQUE_INDEX)
+      ) {
+        logger.warn(
+          { fingerprint: certResult.fingerprint, projectId },
+          "Discovered certificate's serial number is held by another live certificate"
+        );
+        return { kind: "duplicateSerial" };
       }
     }
     logger.error({ error, fingerprint: certResult.fingerprint, projectId }, "Failed to process discovered certificate");
-    return null;
+    return { kind: "notSaved" };
   }
 };

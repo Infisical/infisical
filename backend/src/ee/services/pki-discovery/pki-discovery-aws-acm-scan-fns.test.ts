@@ -41,7 +41,7 @@ import {
   TAwsAcmTargetConfig
 } from "./pki-discovery-types";
 
-const hostScan = vi.hoisted(() => ({ importCertificateChains: vi.fn(), upsertInstallationWithLinks: vi.fn() }));
+const hostScan = vi.hoisted(() => ({ importCertificateChain: vi.fn(), upsertInstallationWithLinks: vi.fn() }));
 vi.mock("./pki-discovery-host-scan-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pki-discovery-host-scan-fns")>()),
   ...hostScan
@@ -217,9 +217,9 @@ const upsertCalls = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   let next = 0;
-  hostScan.importCertificateChains.mockImplementation(async () => {
+  hostScan.importCertificateChain.mockImplementation(async () => {
     next += 1;
-    return [`certificate-${next}`];
+    return { kind: "imported", certificateId: `certificate-${next}` };
   });
   hostScan.upsertInstallationWithLinks.mockImplementation(
     async ({ fingerprint }: { fingerprint: string }) => `installation-${fingerprint.slice(0, 8)}`
@@ -395,7 +395,7 @@ describe("connections to one account in one run", () => {
 
     expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${CONNECTION_ID}:eu-west-1`]);
     expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalledTimes(writesAfterFirst);
-    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(2);
+    expect(hostScan.importCertificateChain).toHaveBeenCalledTimes(2);
     expect(deps.pkiDiscoveryConfigDAL.findById).toHaveBeenCalledTimes(2);
     expect(deps.pkiCertificateInstallationDAL.findAwsAcmInstallations).toHaveBeenCalledTimes(2);
     expect(deleteByIds).toHaveBeenCalledTimes(2);
@@ -430,7 +430,7 @@ describe("connections to one account in one run", () => {
     const second = await scanAs(SECOND_CONNECTION_ID, "full-access", reader);
 
     expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`, `${SECOND_CONNECTION_ID}:us-east-1`]);
-    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(1);
+    expect(hostScan.importCertificateChain).toHaveBeenCalledTimes(1);
     expect(second.scannedTargets).toEqual([
       { connectionName: "full-access", accountId: ACCOUNT, region: AWSRegion.US_EAST_1, status: "complete" }
     ]);
@@ -491,6 +491,67 @@ describe("connections to one account in one run", () => {
     expect(readsBy(reader)).toHaveLength(2);
     expect(deleteByIds).toHaveBeenCalled();
     expect(second.scannedTargets?.[0]).not.toHaveProperty("readBy");
+  });
+
+  describe("through the real certificate import", () => {
+    const useRealImport = async (deps: THostScanDeps, run: THostScanRun<TAwsAcmTargetConfig>) => {
+      const actual = await vi.importActual<typeof import("./pki-discovery-host-scan-fns")>(
+        "./pki-discovery-host-scan-fns"
+      );
+      hostScan.importCertificateChain.mockImplementation(actual.importCertificateChain);
+      const transaction = vi.fn((write: (tx: unknown) => unknown) => write("tx"));
+      Object.assign(deps.certificateDAL, {
+        findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+        primaryNode: vi.fn(),
+        create: vi.fn().mockResolvedValue({ id: "cert-saved" }),
+        transaction
+      });
+      Object.assign(deps, { certificateBodyDAL: { create: vi.fn() } });
+      Object.assign(run.ctx, {
+        kmsEncryptor: vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") }),
+        importStandaloneCaCertificates: false
+      });
+      return { transaction };
+    };
+
+    test("a certificate the first connection could not save is saved and linked by the next connection's write", async () => {
+      const { scanAs, deps, run } = setup({ connectionIds });
+      const { transaction } = await useRealImport(deps, run);
+      transaction.mockRejectedValueOnce(new Error("could not obtain a database connection"));
+      const reader = readerBy(() => snapshot([cert("a")]));
+
+      const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
+      const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+      expect(messageOf(first)).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): 1 certificate: Infisical read them, but they could not be saved. Try the scan again later."
+      );
+      expect(messageOf(second)).toBe("");
+      expect(
+        upsertCalls()
+          .filter(({ locationDetails }) => locationDetails.kind === PkiCloudLocationKind.AwsAcmCertificate)
+          .at(-1)
+      ).toMatchObject({ certificateIds: ["cert-saved"], replaceCertificateLinks: true });
+      expect([...run.certificateIds]).toEqual(["cert-saved"]);
+    });
+
+    test("a certificate body Infisical cannot parse is blamed on the body", async () => {
+      const { scan, deps, run } = setup();
+      await useRealImport(deps, run);
+
+      const outcome = await scan(
+        fakeReader({
+          [AWSRegion.US_EAST_1]: snapshot([
+            cert("a", { pem: "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----" })
+          ])
+        })
+      );
+
+      expect(messageOf(outcome)).toBe(
+        "AWS Certificate Manager in us-east-1 (prod-aws): 1 certificate: Infisical could not read their certificate body, so they were not imported."
+      );
+      expect(deps.certificateDAL.findOneLiveFirst).not.toHaveBeenCalled();
+    });
   });
 
   test("a partial read is read again by the next connection, whose complete read is the one that removes", async () => {
@@ -644,7 +705,7 @@ describe("connections to one account in one run", () => {
     firstRead.resolve(snapshot([cert("a")], { kind: "partial", reason: "1 certificate could not be read." }));
     await scans;
 
-    const [[[firstChain]], [[secondChain]]] = vi.mocked(hostScan.importCertificateChains).mock.calls as [Buffer[][]][];
+    const [[firstChain], [secondChain]] = vi.mocked(hostScan.importCertificateChain).mock.calls as [Buffer[]][];
     expect(secondChain[0]).toBe(firstChain[0]);
   });
 
@@ -659,7 +720,7 @@ describe("connections to one account in one run", () => {
     await scanAs(CONNECTION_ID, "prod-aws", reader);
     await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
-    const [[[firstChain]], [[secondChain]]] = vi.mocked(hostScan.importCertificateChains).mock.calls as [Buffer[][]][];
+    const [[firstChain], [secondChain]] = vi.mocked(hostScan.importCertificateChain).mock.calls as [Buffer[]][];
     expect(secondChain[0]).not.toBe(firstChain[0]);
   });
 });
@@ -698,7 +759,9 @@ describe("writing a region", () => {
   });
 
   test("an SNI group where one certificate failed to import only adds links", async () => {
-    hostScan.importCertificateChains.mockResolvedValueOnce(["certificate-a"]).mockResolvedValueOnce([]);
+    hostScan.importCertificateChain
+      .mockResolvedValueOnce({ kind: "imported", certificateId: "certificate-a" })
+      .mockResolvedValueOnce({ kind: "unreadable" });
     const { scan } = setup();
 
     const outcome = await scan(
@@ -714,12 +777,28 @@ describe("writing a region", () => {
     expect(messageOf(outcome)).toMatch(/1 certificate: Infisical could not read their certificate body/);
   });
 
+  test("a serial number held elsewhere is reported without retry advice or naming who holds it", async () => {
+    hostScan.importCertificateChain
+      .mockResolvedValueOnce({ kind: "duplicateSerial" })
+      .mockResolvedValueOnce({ kind: "notSaved" });
+    const { scan } = setup();
+
+    const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a"), cert("b")]) }));
+
+    const message = messageOf(outcome);
+    expect(message).toContain("1 certificate: Infisical read them, but they could not be saved.;");
+    expect(message).toContain(
+      "1 certificate: Infisical read them, but they could not be saved. Try the scan again later."
+    );
+    expect(message).not.toMatch(/project|organization|serial/i);
+  });
+
   test("a certificate that could not be downloaded is not imported and only refreshes rows that exist", async () => {
     const { scan } = setup();
 
     await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a", { pem: null, inUseBy: [ALB] })]) }));
 
-    expect(hostScan.importCertificateChains).not.toHaveBeenCalled();
+    expect(hostScan.importCertificateChain).not.toHaveBeenCalled();
     upsertCalls().forEach((call) =>
       expect(call).toMatchObject({ certificateIds: [], refreshOnly: true, replaceCertificateLinks: false })
     );
@@ -736,9 +815,9 @@ describe("writing a region", () => {
 
     expect(deps.certificateDAL.updateById).not.toHaveBeenCalled();
     expect(deps.certificateDAL.update).not.toHaveBeenCalled();
-    expect(hostScan.importCertificateChains).toHaveBeenCalledTimes(2);
-    expect(hostScan.importCertificateChains).toHaveBeenCalledWith(
-      [[expect.any(Buffer)]],
+    expect(hostScan.importCertificateChain).toHaveBeenCalledTimes(2);
+    expect(hostScan.importCertificateChain).toHaveBeenCalledWith(
+      [expect.any(Buffer)],
       { awsAccountId: ACCOUNT, awsRegion: "us-east-1", acmCertificateArn: certArn("e") },
       expect.anything(),
       expect.anything()
@@ -825,7 +904,7 @@ describe("writing a region", () => {
 
     const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
 
-    expect(hostScan.importCertificateChains).not.toHaveBeenCalled();
+    expect(hostScan.importCertificateChain).not.toHaveBeenCalled();
     expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
     expect(deleteByIds).not.toHaveBeenCalled();
     expect(messageOf(outcome)).toMatch(/^AWS Certificate Manager in us-east-1 \(prod-aws\): The job changed/);

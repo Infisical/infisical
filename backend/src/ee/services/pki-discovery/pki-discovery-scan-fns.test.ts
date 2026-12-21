@@ -83,12 +83,54 @@ describe("processDiscoveredCertificate", () => {
       kmsEncryptor: vi.fn()
     } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
 
-    expect(result).toBe("cert-2");
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-2" });
     expect(findOneLiveFirst).toHaveBeenNthCalledWith(
       2,
       { projectId: "project-1", fingerprintSha256: certResult.fingerprint },
       primary
     );
+  });
+
+  it("reports a certificate KMS could not encrypt as not saved, so the scan can try it again", async () => {
+    const certificateDAL = {
+      findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+      primaryNode: vi.fn(),
+      transaction: vi.fn()
+    };
+
+    const result = await processDiscoveredCertificate(
+      { ...certResult, pemChain: ["-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"] },
+      "project-1",
+      {
+        certificateDAL,
+        certificateBodyDAL: {},
+        kmsEncryptor: vi.fn().mockRejectedValue(new Error("KMS key is disabled"))
+      } as unknown as Parameters<typeof processDiscoveredCertificate>[2]
+    );
+
+    expect(result).toEqual({ kind: "notSaved" });
+    expect(certificateDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  it("settles a serial number another live certificate holds as a duplicate rather than linking anything", async () => {
+    const certificateDAL = {
+      findOneLiveFirst: vi.fn().mockResolvedValue(undefined),
+      primaryNode: vi.fn(),
+      transaction: vi.fn().mockRejectedValue(
+        new DatabaseError({
+          name: "Create",
+          error: { code: DatabaseErrorCode.UniqueViolation, constraint: "certificates_serialnumber_live_unique" }
+        })
+      )
+    };
+
+    const result = await processDiscoveredCertificate(certResult, "project-1", {
+      certificateDAL,
+      certificateBodyDAL: {},
+      kmsEncryptor: vi.fn()
+    } as unknown as Parameters<typeof processDiscoveredCertificate>[2]);
+
+    expect(result).toEqual({ kind: "duplicateSerial" });
   });
 
   const makeExistingCertDAL = (existingCert: Record<string, unknown>) => ({
@@ -118,7 +160,7 @@ describe("processDiscoveredCertificate", () => {
       signatureAlgorithm: "ML-DSA-65"
     });
 
-    expect(result).toBe("cert-1");
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-1" });
     expect(certificateDAL.updateById).toHaveBeenCalledWith("cert-1", {
       keyAlgorithm: "ML-DSA-65",
       signatureAlgorithm: "ML-DSA-65"
@@ -153,6 +195,6 @@ describe("processDiscoveredCertificate", () => {
     const failing = makeExistingCertDAL({ id: "cert-2", source: "discovered", keyAlgorithm: "RSA-2048" });
     failing.updateById.mockRejectedValue(new Error("connection reset"));
     const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
-    expect(result).toBe("cert-2");
+    expect(result).toEqual({ kind: "imported", certificateId: "cert-2" });
   });
 });

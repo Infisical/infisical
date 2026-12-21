@@ -17,7 +17,8 @@ import {
 } from "./pki-discovery-aws-acm-reader";
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {
-  importCertificateChains,
+  importCertificateChain,
+  TCertificateImportOutcome,
   removeStaleInstallations,
   TAppConnectionRow,
   THostScanDefinition,
@@ -238,7 +239,7 @@ export const selectAcmInstallationsToRemove = (
   return existing.filter(({ arn }) => arn !== null && !present.has(arn)).map(({ id }) => id);
 };
 
-// Cached by PEM text, so the same Buffers reach importCertificateChains and its per-leaf cache skips parsing again.
+// Cached by PEM text, so the same Buffers reach importCertificateChain and its per-leaf cache skips parsing again.
 const pemToDerChain = (pem: string, chainPem: string | null, cache: Map<string, Buffer[]>): Buffer[] => {
   const text = `${pem}\n${chainPem ?? ""}`;
   const cached = cache.get(text);
@@ -253,6 +254,12 @@ const pemToDerChain = (pem: string, chainPem: string | null, cache: Map<string, 
   }
   cache.set(text, ders);
   return ders;
+};
+
+const IMPORT_FAILURE_REASONS: Record<Exclude<TCertificateImportOutcome["kind"], "imported">, string> = {
+  unreadable: "Infisical could not read their certificate body, so they were not imported.",
+  duplicateSerial: "Infisical read them, but they could not be saved.",
+  notSaved: "Infisical read them, but they could not be saved. Try the scan again later."
 };
 
 const countLabel = (count: number) => `${count.toLocaleString("en-US")} certificate${count === 1 ? "" : "s"}`;
@@ -311,19 +318,20 @@ export const writeAcmPair = async (
     if (certificate.pem) {
       try {
         const chain = pemToDerChain(certificate.pem, certificate.chainPem, derChains);
-        const [imported] =
+        const outcome: TCertificateImportOutcome =
           chain.length > 0
             ? // eslint-disable-next-line no-await-in-loop
-              await importCertificateChains(
-                [chain],
+              await importCertificateChain(
+                chain,
                 { awsAccountId: snapshot.accountId, awsRegion: snapshot.region, acmCertificateArn: certificate.arn },
                 run.ctx,
                 deps
               )
-            : [];
-        certificateId = imported ?? null;
-        if (!certificateId) {
-          const reason = "Infisical could not read their certificate body, so they were not imported.";
+            : { kind: "unreadable" };
+        if (outcome.kind === "imported") {
+          certificateId = outcome.certificateId;
+        } else {
+          const reason = IMPORT_FAILURE_REASONS[outcome.kind];
           importFailures.set(reason, (importFailures.get(reason) ?? 0) + 1);
         }
       } catch (error) {
