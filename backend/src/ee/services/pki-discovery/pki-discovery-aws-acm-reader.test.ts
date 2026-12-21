@@ -576,9 +576,10 @@ describe("readAcmPair listing", () => {
     const snapshot = await read({ primary: pages });
 
     expect(snapshot.completeness.kind).toBe("partial");
-    expect(reasonOf(snapshot)).toMatch(
-      new RegExp(`ListCertificates kept returning a next page after ${MAX_ACM_LISTING_PAGES} pages.*removed nothing`)
+    expect(reasonOf(snapshot)).toContain(
+      `ListCertificates kept returning a next page after ${MAX_ACM_LISTING_PAGES} pages`
     );
+    expect(reasonOf(snapshot)).toContain("removed nothing");
     expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("a")]);
     expect(acmCommands.filter((command) => command === "ListCertificates")).toHaveLength(MAX_ACM_LISTING_PAGES);
   });
