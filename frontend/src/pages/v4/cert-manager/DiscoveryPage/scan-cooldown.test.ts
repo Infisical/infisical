@@ -79,7 +79,11 @@ describe("useScanCooldownReason", () => {
     };
     const root = createRoot(document.createElement("div"));
     act(() => root.render(createElement(Probe)));
-    return { seen, unmount: () => act(() => root.unmount()) };
+    return {
+      seen,
+      rerender: () => act(() => root.render(createElement(Probe))),
+      unmount: () => act(() => root.unmount())
+    };
   };
 
   it("enables Run scan on each job once its cooldown passes, with no new data", () => {
@@ -93,6 +97,25 @@ describe("useScanCooldownReason", () => {
     expect(seen.reasons.map(Boolean)).toEqual([false, true]);
 
     act(() => vi.advanceTimersByTime(2 * HOUR_MS));
+    expect(seen.reasons).toEqual([undefined, undefined]);
+    unmount();
+  });
+
+  // Browser timers don't advance while the machine sleeps, so setSystemTime moves only the wall clock.
+  it("enables Run scan on a re-render after the machine slept past the cooldown", () => {
+    const { seen, rerender, unmount } = renderReasons();
+    vi.setSystemTime(now + 24 * HOUR_MS);
+    rerender();
+    expect(seen.reasons).toEqual([undefined, undefined]);
+    unmount();
+  });
+
+  it("enables Run scan when the tab becomes visible after the machine slept past the cooldown", () => {
+    const { seen, unmount } = renderReasons();
+    vi.setSystemTime(now + 24 * HOUR_MS);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     expect(seen.reasons).toEqual([undefined, undefined]);
     unmount();
   });
