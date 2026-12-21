@@ -397,6 +397,25 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async lockUserProjectMemberships({ projectId, userId }: { projectId: string; userId: string }): Promise<boolean> {
+    try {
+      const knex = this.connection.writer();
+      const userGroups = knex(TableName.UserGroupMembership).where("userId", userId).select("groupId");
+      const rows = (await knex(TableName.Membership)
+        .where("scope", AccessScope.Project)
+        .where("scopeProjectId", projectId)
+        .where((qb) => {
+          void qb.where("actorUserId", userId).orWhereIn("actorGroupId", userGroups);
+        })
+        .orderBy("id")
+        .select("id")
+        .forUpdate()) as { id: string }[];
+      return rows.length > 0;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock user project memberships" });
+    }
+  }
+
   async lockByIds(ids: string[]): Promise<string[]> {
     if (!ids.length) return [];
     try {

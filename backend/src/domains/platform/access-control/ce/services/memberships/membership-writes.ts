@@ -7,8 +7,8 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
 import { TAccessControlStores, TAdminCountScope, TOrgActors, TRoleHolderRule } from "../dependencies";
+import { TDeletedPrivilegeGrantsReporter } from "../helpers/deleted-privilege-grants";
 import { buildOrgMembershipRemovedEvents, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
-import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
 
 // A role the scope must keep a holder for, and the refusal if it wouldn't. Counted under the last-admin lock. The
 // scope's owner says who counts as a holder and when the rule applies.
@@ -210,9 +210,15 @@ const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventIn
   );
 };
 
+// What a removal reports in its transaction: the removal events, and the approval grants behind deleted privileges.
+export type TRemovalEffects = {
+  events: TEventEmitterTransaction;
+  deletedGrants: TDeletedPrivilegeGrantsReporter;
+};
+
 export const removeMembers = async (
   stores: TAccessControlStores,
-  events: TEventEmitterTransaction,
+  { events, deletedGrants }: TRemovalEffects,
   { scope, actors, membershipIds, mustRetainRole, emitRemovalEvent = true }: TRemoveMembersInput
 ): Promise<TRemoveMembersResult> => {
   const memberships = membershipIds
@@ -234,10 +240,9 @@ export const removeMembers = async (
   }
   await stores.membershipStore.deleteByIds(removed.map((membership) => membership.id));
 
-  const removalEventsToEmit = [
-    ...(emitRemovalEvent ? removalEvents(scope, removed) : []),
-    ...buildPrivilegeGrantsDeletedEvents(deletedGrantIds)
-  ];
+  await deletedGrants.report(deletedGrantIds);
+
+  const removalEventsToEmit = emitRemovalEvent ? removalEvents(scope, removed) : [];
   if (removalEventsToEmit.length) await events.emit(removalEventsToEmit);
   return { removed };
 };
@@ -245,13 +250,12 @@ export const removeMembers = async (
 // Removes project memberships and privileges only. Resource memberships and other domains' rows are the caller's job.
 export const revokeProjectAccessInOrgs = async (
   stores: TAccessControlStores,
-  events: TEventEmitterTransaction,
+  deletedGrants: TDeletedPrivilegeGrantsReporter,
   { orgIds, userIds, identityIds }: TRevokeProjectAccessInput
 ): Promise<TRemoveMembersResult> => {
   const removed = await stores.membershipStore.deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds });
   const { grantIds } = await stores.privilegeStore.deleteForActorsInOrgs({ orgIds, userIds, identityIds });
-  const grantEvents = buildPrivilegeGrantsDeletedEvents(grantIds);
-  if (grantEvents.length) await events.emit(grantEvents);
+  await deletedGrants.report(grantIds);
   return { removed };
 };
 

@@ -8,7 +8,7 @@ import { buildAccessControl } from "../../testing/build-access-control";
 import { InMemoryGrantStore } from "../../testing/in-memory-grant-store";
 import { InMemoryPrivilegeStore } from "../../testing/in-memory-privilege-store";
 import { TActorPrivilegeScope } from "../dependencies";
-import { PrivilegeGrantsDeletedEvent } from "../helpers/privilege-events";
+import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
 import { PrivilegeService } from "./service";
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -36,11 +36,7 @@ describe("PrivilegeService.changePrivilege", () => {
     // Setup
     const store = new LaggingReplicaPrivilegeStore(new InMemoryGrantStore());
     const accessControl = buildAccessControl();
-    const privilegeService = new PrivilegeService(
-      store,
-      accessControl.transactionRunner,
-      accessControl.eventEmitterService
-    );
+    const privilegeService = new PrivilegeService(store, accessControl.transactionRunner, new DeletedPrivilegeGrants());
     const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
     const privilege = await privilegeService.createPrivilege({
       ...scope,
@@ -78,7 +74,7 @@ describe("PrivilegeService.deletePrivilege", () => {
     return { accessControl, scope, privilege };
   };
 
-  test("should report the approval grant behind a deleted privilege", async () => {
+  test("should report the approval grant behind a deleted privilege in the deleting transaction", async () => {
     // Setup
     const grantId = randomUUID();
     const { accessControl, scope, privilege } = await seed(grantId);
@@ -87,12 +83,10 @@ describe("PrivilegeService.deletePrivilege", () => {
     await accessControl.privilegeService.deletePrivilege({ ...scope, privilegeId: privilege.id });
 
     // Assert
-    expect(accessControl.eventEmitterService.emitted.map((event) => [event.type, event.data])).toEqual([
-      [PrivilegeGrantsDeletedEvent.type, { grantIds: [grantId] }]
-    ]);
+    expect(accessControl.closedPrivilegeGrants).toEqual([[grantId]]);
   });
 
-  test("should emit nothing for a privilege no grant created", async () => {
+  test("should report nothing for a privilege no grant created", async () => {
     // Setup
     const { accessControl, scope, privilege } = await seed(null);
 
@@ -100,6 +94,115 @@ describe("PrivilegeService.deletePrivilege", () => {
     await accessControl.privilegeService.deletePrivilege({ ...scope, privilegeId: privilege.id });
 
     // Assert
-    expect(accessControl.eventEmitterService.emitted).toEqual([]);
+    expect(accessControl.closedPrivilegeGrants).toEqual([]);
+  });
+
+  test("should keep the privilege when closing its grant fails", async () => {
+    // Setup
+    const accessControl = buildAccessControl();
+    const deletedPrivilegeGrants = new DeletedPrivilegeGrants();
+    deletedPrivilegeGrants.register(() => Promise.reject(new Error("grant store down")));
+    const privilegeService = new PrivilegeService(
+      accessControl.privilegeStore,
+      accessControl.transactionRunner,
+      deletedPrivilegeGrants
+    );
+    const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
+    const created = await privilegeService.createPrivilege({
+      ...scope,
+      name: "reader",
+      rules: readSecrets,
+      isTemporary: false
+    });
+    await accessControl.privilegeStore.save(Privilege.restore({ ...created.toJSON(), grantId: randomUUID() }));
+
+    // Action
+    const deleting = privilegeService.deletePrivilege({ ...scope, privilegeId: created.id });
+
+    // Assert
+    await expect(deleting).rejects.toThrow("grant store down");
+    expect(await accessControl.privilegeStore.findById(created.id)).not.toBeNull();
+  });
+
+  test("should refuse to delete a granted privilege when no handler is registered", async () => {
+    // Setup
+    const accessControl = buildAccessControl();
+    const privilegeService = new PrivilegeService(
+      accessControl.privilegeStore,
+      accessControl.transactionRunner,
+      new DeletedPrivilegeGrants()
+    );
+    const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
+    const created = await privilegeService.createPrivilege({
+      ...scope,
+      name: "reader",
+      rules: readSecrets,
+      isTemporary: false
+    });
+    await accessControl.privilegeStore.save(Privilege.restore({ ...created.toJSON(), grantId: randomUUID() }));
+
+    // Action
+    const deleting = privilegeService.deletePrivilege({ ...scope, privilegeId: created.id });
+
+    // Assert
+    await expect(deleting).rejects.toThrow("No handler for deleted privilege grants is registered");
+    expect(await accessControl.privilegeStore.findById(created.id)).not.toBeNull();
+  });
+});
+
+describe("PrivilegeService.within(tx).createGrantPrivilege", () => {
+  test("should store the request's packed rules verbatim with the grant and its window", async () => {
+    // Setup
+    const accessControl = buildAccessControl();
+    const input = {
+      projectId: randomUUID(),
+      userId: randomUUID(),
+      grantId: randomUUID(),
+      name: "requested-privilege-abc",
+      packedRules: [["read", "secrets"]],
+      window: { range: "1h", startsAt: new Date("2026-12-21T10:00:00Z"), endsAt: new Date("2026-12-21T11:00:00Z") }
+    };
+
+    // Action
+    const created = await accessControl.transactionRunner.run(({ tx }) =>
+      accessControl.privilegeService.within(tx).createGrantPrivilege(input)
+    );
+
+    // Assert
+    const stored = (await accessControl.privilegeStore.findById(created.id))!.toJSON();
+    expect(stored).toMatchObject({
+      actorUserId: input.userId,
+      projectId: input.projectId,
+      grantId: input.grantId,
+      permissions: input.packedRules,
+      isTemporary: true,
+      temporaryRange: "1h",
+      temporaryAccessStartTime: input.window.startsAt,
+      temporaryAccessEndTime: input.window.endsAt
+    });
+  });
+
+  test("should roll the privilege back with the caller's transaction", async () => {
+    // Setup
+    const accessControl = buildAccessControl();
+    let createdId = "";
+
+    // Action
+    const running = accessControl.transactionRunner.run(async ({ tx }) => {
+      const created = await accessControl.privilegeService.within(tx).createGrantPrivilege({
+        projectId: randomUUID(),
+        userId: randomUUID(),
+        grantId: randomUUID(),
+        name: "requested-privilege-abc",
+        packedRules: [],
+        window: null
+      });
+      createdId = created.id;
+      throw new Error("approval failed");
+    });
+
+    // Assert
+    await expect(running).rejects.toThrow("approval failed");
+    expect(await accessControl.privilegeStore.findById(createdId)).toBeNull();
   });
 });

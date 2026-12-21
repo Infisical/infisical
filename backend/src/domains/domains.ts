@@ -716,7 +716,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     blocklist: blocklist.blocklistService,
     siteUrl: deps.envConfig.SITE_URL
   });
-  events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);
+  // Closes the grants behind deleted privileges in the deleting transaction. Registered here rather than by Access
+  // Control so Access Control never imports Approvals.
+  accessControl.onPrivilegeGrantsDeleted((tx, grantIds) =>
+    approvals.approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges(grantIds)
+  );
   events.registerConsumer(approvals.delegatedApprovalDispatchConsumer);
   events.registerConsumer(approvals.delegatedApprovalDecisionConsumer);
 

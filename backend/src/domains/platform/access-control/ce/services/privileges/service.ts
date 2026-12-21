@@ -1,11 +1,17 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
+import { Privilege, TNewGrantPrivilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
-import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
+import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
+
+// What a caller can do inside its own transaction.
+export type TPrivilegesTransaction = {
+  // For an approval grant being issued in the caller's transaction. Lock the user's memberships first
+  // (membershipService.within(tx).lockUserProjectMemberships), so a removal can't miss the new row.
+  createGrantPrivilege(input: TNewGrantPrivilege): Promise<Privilege>;
+};
 
 export type TPrivilegeService = {
   createPrivilege(input: TNewPrivilege): Promise<Privilege>;
@@ -24,6 +30,7 @@ export type TPrivilegeService = {
   findPrivilegeById(privilegeId: string): Promise<Privilege | null>;
   findPrivilegeByNameInProject(input: { projectId: string; name: string }): Promise<Privilege | null>;
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean>;
+  within(tx: TTransaction): TPrivilegesTransaction;
 };
 
 const notFoundById = (privilegeId: string) =>
@@ -34,7 +41,7 @@ export class PrivilegeService implements TPrivilegeService {
   constructor(
     private readonly privilegeStore: TPrivilegeStore,
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
-    private readonly eventEmitterService: TEventEmitterService
+    private readonly deletedPrivilegeGrants: DeletedPrivilegeGrants
   ) {}
 
   async createPrivilege(input: TNewPrivilege): Promise<Privilege> {
@@ -67,8 +74,7 @@ export class PrivilegeService implements TPrivilegeService {
     if (!privilege) throw notFoundById(privilegeId);
     const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
       const row = await stores.privilegeStore.deleteById(privilege.id);
-      const events = buildPrivilegeGrantsDeletedEvents([row?.grantId]);
-      if (events.length) await this.eventEmitterService.within(tx).emit(events);
+      await this.deletedPrivilegeGrants.within(tx).report([row?.grantId]);
       return row;
     });
     if (!deleted) throw notFoundById(privilegeId);
@@ -105,5 +111,13 @@ export class PrivilegeService implements TPrivilegeService {
 
   isLinkedToAccessApproval(privilegeId: string): Promise<boolean> {
     return this.privilegeStore.isLinkedToAccessApproval(privilegeId);
+  }
+
+  within(tx: TTransaction): TPrivilegesTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      createGrantPrivilege: (input) =>
+        runner.run(({ stores }) => stores.privilegeStore.insert(Privilege.issueForGrant(input)))
+    };
   }
 }

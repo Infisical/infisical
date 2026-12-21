@@ -200,6 +200,20 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return removed;
   }
 
+  async lockUserProjectMemberships({ projectId, userId }: { projectId: string; userId: string }): Promise<boolean> {
+    const groupIds = new Set(
+      [...this.grantStore.rows.userGroupMembers.values()]
+        .filter((member) => member.userId === userId)
+        .map((member) => member.groupId)
+    );
+    return this.rows().some(
+      (row) =>
+        row.scope === AccessScope.Project &&
+        row.scopeProjectId === projectId &&
+        (row.actorUserId === userId || (Boolean(row.actorGroupId) && groupIds.has(row.actorGroupId as string)))
+    );
+  }
+
   async lockByIds(ids: string[]): Promise<string[]> {
     return [...ids].sort().filter((id) => this.grantStore.rows.memberships.has(id));
   }

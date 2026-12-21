@@ -300,7 +300,8 @@ transaction never sees its own rows.
   `PgSqlLock` with a JS hash, so the same name in both is two different locks.
 - Prove it with an integration test that runs concurrent writers at limit minus one and fails without the lock.
 
-If something truly has to be atomic across two domains, the boundary is wrong. Move the data into one domain.
+If something truly has to be atomic across two domains, the boundary is wrong. Move the data into one domain. The
+exceptions are named below; the one between Approvals and Access Control is a known trade-off we need to revisit.
 
 ### KMS Core joins transactions
 
@@ -390,6 +391,32 @@ group memberships, project environments) join through `sealKnexTransaction`.
 - Auto-approval evaluation and a type's network calls never run inside: `autoApprovalService.evaluate` is called
   before the transaction opens.
 - See `platform/approvals/AGENTS.md` for the lock order and for closing requests through the lifecycle methods.
+
+### Approvals and Access Control share a transaction
+
+A secret access grant and the privilege it gives are one fact kept in two domains: the grant row in Approvals, the
+`additional_privileges` row in Access Control. Each side writes the other inside its own transaction, so neither can
+commit without the other. An approval that committed without its privilege would show Approved and grant nothing,
+and a deleted privilege whose grant stayed active would keep reading as access the user no longer has. This is the
+one exception to "one transaction never spans two domains" for these two domains, and it stays in the two places
+below.
+
+- Granting: Approvals calls the type's `onGrantIssuedWithin(tx, ...)` right after writing the grant, at every place a
+  grant is issued (approve, break-glass, auto-approval, a delegated decision). Secret access locks the requester's
+  project rows with `membershipService.within(tx).lockUserProjectMemberships` (the rows a removal locks) and writes
+  with `privilegeService.within(tx).createGrantPrivilege`. A requester who left makes it throw, and the approval rolls
+  back.
+- Revoking: every Access Control path that deletes privileges reports their `grantId`s through
+  `DeletedPrivilegeGrants.within(tx).report` in the same transaction. The handler `domains.ts` registers with
+  `accessControl.onPrivilegeGrantsDeleted` revokes the grants with `approvalLifecycleService.within(tx)`. Access
+  Control never imports Approvals; a new path that deletes privileges must report through it too, or its grants stay
+  active.
+- Lock order: the approval locks the request row, then membership rows; a removal locks membership rows, then
+  privileges and grants, never a request row. Keep it that way: a removal that also locked approval requests after
+  membership rows would deadlock against an approval. `grant-access.integration-test.ts` in Approvals runs both on
+  Postgres.
+- Both sides do database writes only. No network, no cache.
+- Don't add another hook like these. This design is a trade-off we need to revisit.
 
 ### Actors
 

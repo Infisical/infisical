@@ -1,14 +1,12 @@
 import slugify from "@sindresorhus/slugify";
-import { Knex } from "knex";
 import { z } from "zod";
 
-import { TemporaryPermissionMode } from "@app/db/schemas";
+import type { TNewGrantPrivilege } from "@app/domains/platform/access-control/ce/module";
 import { ApproverType, EnforcementLevel } from "@app/domains/platform/approvals/ce/module";
 import { isGlobSubsetOfGlob, literalPrefix } from "@app/lib/casl/glob-subset";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 
 import {
   SecretAccessPolicyConstraintsSchema,
@@ -145,43 +143,33 @@ export const getSecretAccessGrantWindow = (
   };
 };
 
-export const createSecretAccessPrivilege = async (
-  {
-    projectId,
-    granteeUserId,
-    grantId,
-    data,
-    grantedAt,
-    expiresAt
-  }: {
-    projectId: string;
-    granteeUserId: string;
-    grantId: string;
-    data: TSecretAccessRequestData;
-    grantedAt: Date;
-    expiresAt: Date | null;
-  },
-  { additionalPrivilegeDAL }: { additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create"> },
-  tx: Knex
-) => {
+export const buildSecretAccessGrantPrivilege = ({
+  projectId,
+  granteeUserId,
+  grantId,
+  data,
+  grantedAt,
+  expiresAt
+}: {
+  projectId: string;
+  granteeUserId: string;
+  grantId: string;
+  data: TSecretAccessRequestData;
+  grantedAt: Date;
+  expiresAt: Date | null;
+}): TNewGrantPrivilege => {
   const grantWindow = getSecretAccessGrantWindow(data, grantedAt);
-
-  return additionalPrivilegeDAL.create(
-    {
-      actorUserId: granteeUserId,
-      projectId,
-      name: `requested-privilege-${slugify(alphaNumericNanoId(12))}`,
-      permissions: JSON.stringify(data.permissions),
-      grantId,
-      ...(grantWindow && {
-        isTemporary: true,
-        temporaryMode: TemporaryPermissionMode.Relative,
-        temporaryRange: grantWindow.temporaryRange,
-        temporaryAccessStartTime: grantWindow.startTime,
-        // The grant's own expiry, so the privilege never outlives it.
-        temporaryAccessEndTime: expiresAt ?? grantWindow.endTime
-      })
-    },
-    tx
-  );
+  return {
+    projectId,
+    userId: granteeUserId,
+    grantId,
+    name: `requested-privilege-${slugify(alphaNumericNanoId(12))}`,
+    packedRules: data.permissions,
+    window: grantWindow && {
+      range: grantWindow.temporaryRange,
+      startsAt: grantWindow.startTime,
+      // The grant's own expiry, so the privilege never outlives it.
+      endsAt: expiresAt ?? grantWindow.endTime
+    }
+  };
 };

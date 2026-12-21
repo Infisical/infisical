@@ -57,7 +57,10 @@ export type TApprovalLifecycleTransaction = {
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ): Promise<boolean>;
   // Records a delegated approval system's decision on the pending request the caller locked, and issues the grant
-  // the type prepared for an approval. The caller runs the type's afterGrantIssued after its commit.
+  // the type prepared for an approval. The caller runs the type's onGrantIssuedWithin in the same transaction.
+  // Access Control deleted the privileges these grants created, in this transaction, so the access they recorded
+  // is gone. Revokes the ones still active.
+  revokeGrantsOfDeletedPrivileges(grantIds: string[]): Promise<void>;
   closeByDelegate(
     requestId: string,
     input: {
@@ -79,8 +82,6 @@ export type TApprovalLifecycleService = {
   cancelPendingRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
   // Marks active grants past their expiry as expired; reads already treat them as expired. Returns how many.
   expireOverdueGrants(): Promise<number>;
-  // Access Control deleted the privileges these grants created, so the access they recorded is gone.
-  revokeGrantsOfDeletedPrivileges(grantIds: string[]): Promise<void>;
 };
 
 export class ApprovalLifecycleService implements TApprovalLifecycleService {
@@ -155,6 +156,14 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           );
           return true;
         }),
+      revokeGrantsOfDeletedPrivileges: (grantIds) =>
+        transactionRunner.run(async ({ stores }) => {
+          const now = this.context.now();
+          for (const chunk of chunkArray(grantIds, REVOKE_BATCH_SIZE)) {
+            // eslint-disable-next-line no-await-in-loop
+            await stores.approvalGrantStore.revokeActiveByIds(chunk, now);
+          }
+        }),
       closeByDelegate: (requestId, { decision, grant: spec }) =>
         transactionRunner.run(async ({ stores }) => {
           const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
@@ -174,14 +183,6 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           return { request: closed.toJSON(), grant: grant?.toJSON() ?? null };
         })
     };
-  }
-
-  async revokeGrantsOfDeletedPrivileges(grantIds: string[]) {
-    const now = this.context.now();
-    for (const chunk of chunkArray(grantIds, REVOKE_BATCH_SIZE)) {
-      // eslint-disable-next-line no-await-in-loop
-      await this.transactionRunner.run(({ stores }) => stores.approvalGrantStore.revokeActiveByIds(chunk, now));
-    }
   }
 
   async expireRequestIfOverdue(requestId: string) {

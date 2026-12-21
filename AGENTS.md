@@ -302,7 +302,7 @@ reading the decision back.
   `POST /api/v1/access-approvals/requests/:requestId/retry-delegated-dispatch`; the access approval request service
   checks who may retry.
 - A new delegated policy type adds an arm to `TDelegatedApprovalDispatchDetails`, `buildDelegatedDispatchDetails` and
-  `prepareGrant` / `afterGrantIssued` hooks on its `TApprovalType`, and a decision notifier in
+  `prepareGrant` / `onGrantIssuedWithin` hooks on its `TApprovalType`, and a decision notifier in
   `buildDelegatedApprovalLegacyPorts` (`services/approval-policy/delegated-approval-legacy-ports.ts`), never a branch
   in a provider.
 

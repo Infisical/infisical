@@ -420,14 +420,17 @@ export type TApprovalType = {
   // compared against. Only a type whose policies can be delegated has it. Throws bullmq's UnrecoverableError for a
   // stored request that can never be sent.
   buildDelegatedDispatchDetails?(request: TApprovalRequestView): TDelegatedApprovalDispatchDetails;
-  // After the grant commits, for anything the grant implies outside Approvals' tables. Must not throw. A revocation can
-  // commit before this runs, so a type that writes access for the grant locks it in that write's own transaction with
-  // lockActiveGrant (legacy code passes sealKnexTransaction(trx)) and writes nothing when it comes back null.
-  afterGrantIssued?(args: {
-    request: TApprovalRequestView;
-    grant: TApprovalGrantView;
-    lockActiveGrant: TApprovalGrantLock;
-  }): Promise<void>;
+  // In the transaction that writes the approval and its grant, for the access the grant gives outside Approvals'
+  // tables, so the approval never commits without it. Throwing rolls the approval back and the caller gets the error.
+  // Database writes only, through the owning domain's within(tx): the request row is locked while this runs. Only
+  // secret access has it (see "Approvals and Access Control share a transaction" in domains/AGENTS.md).
+  onGrantIssuedWithin?(
+    tx: TTransaction,
+    args: {
+      request: TApprovalRequestView;
+      grant: TApprovalGrantView;
+    }
+  ): Promise<void>;
   // After the approval that completes the request commits. Must never throw: the approval can't be undone. When the
   // approved action fails, call reportFailure, which tells the requester and approvers why.
   postApprovalRoutine?(

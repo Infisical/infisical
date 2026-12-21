@@ -35,6 +35,17 @@ export type TNewPrivilege = TPrivilegeTemporaryInput & {
   rules: unknown;
 };
 
+// The privilege an approval grant gives a user. The approval decided the rules and the window, so they are stored as
+// the request holds them (already packed), and the window is the grant's own.
+export type TNewGrantPrivilege = {
+  projectId: string;
+  userId: string;
+  grantId: string;
+  name: string;
+  packedRules: unknown;
+  window: { range: string; startsAt: Date; endsAt: Date } | null;
+};
+
 export type TPrivilegeChanges = Partial<TPrivilegeTemporaryInput> & {
   name?: string;
   rules?: unknown;
@@ -102,6 +113,33 @@ export class Privilege {
       createdAt: now,
       updatedAt: now,
       ...(isTemporary ? temporaryColumns(temporaryRange, temporaryAccessStartTime) : {})
+    };
+    return new Privilege(record, TemporaryAccess.restore(record));
+  }
+
+  static issueForGrant(
+    { projectId, userId, grantId, name, packedRules, window }: TNewGrantPrivilege,
+    now: Date = new Date()
+  ): Privilege {
+    const record: TPrivilegeRecord = {
+      id: randomUUID(),
+      name,
+      isTemporary: Boolean(window),
+      temporaryMode: window ? TemporaryPermissionMode.Relative : null,
+      temporaryRange: window?.range ?? null,
+      temporaryAccessStartTime: window?.startsAt ?? null,
+      temporaryAccessEndTime: window?.endsAt ?? null,
+      permissions: packedRules,
+      actorUserId: userId,
+      actorIdentityId: null,
+      orgId: null,
+      projectId,
+      folderId: null,
+      role: null,
+      grantId,
+      appliesToSubfolders: null,
+      createdAt: now,
+      updatedAt: now
     };
     return new Privilege(record, TemporaryAccess.restore(record));
   }

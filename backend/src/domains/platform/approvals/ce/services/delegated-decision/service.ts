@@ -14,7 +14,6 @@ import { DelegatedApprovalDecision, DelegatedApprovalDecisionOutcome } from "../
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
 import { ApprovalRequestStatus } from "../../models/enums";
 import {
-  TApprovalGrantView,
   TApprovalRequestView,
   TApprovalsLegacyPorts,
   TApprovalsStores,
@@ -41,7 +40,6 @@ import {
   haveSameDelegatedApprovalPermissions,
   normalizeDelegatedApprovalPermissions
 } from "../helpers/delegated-approval-permissions";
-import { lockActiveGrantWith } from "../helpers/grant-lock";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
@@ -381,56 +379,48 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
   private async finalize(
     context: TDecisionContext,
     decided: TDecidedReadResult,
-    approvalType: Pick<TApprovalType, "prepareGrant" | "afterGrantIssued"> | undefined,
+    approvalType: Pick<TApprovalType, "prepareGrant" | "onGrantIssuedWithin"> | undefined,
     approvalRequest: TApprovalRequestView
   ): Promise<TFinalizeOutcome> {
     const isApproved = decided.decision === DelegatedApprovalDecision.Approved;
     const grantSpec = isApproved ? await approvalType?.prepareGrant?.(approvalRequest, null) : null;
 
-    const { outcome, grant } = await this.transactionRunner.run(
-      async ({ stores, tx }): Promise<{ outcome: TFinalizeOutcome; grant: TApprovalGrantView | null }> => {
-        const lifecycle = this.approvalLifecycleService.within(tx);
-        const approvalRequestLocked = await lifecycle.lockRequest(context.approvalRequest.id);
-        if (!approvalRequestLocked) return { outcome: { kind: "gone" }, grant: null };
+    const outcome = await this.transactionRunner.run(async ({ stores, tx }): Promise<TFinalizeOutcome> => {
+      const lifecycle = this.approvalLifecycleService.within(tx);
+      const approvalRequestLocked = await lifecycle.lockRequest(context.approvalRequest.id);
+      if (!approvalRequestLocked) return { kind: "gone" };
 
-        const isExpired = isApprovalRequestPastExpiry(approvalRequestLocked);
-        if (approvalRequestLocked.status !== ApprovalRequestStatus.Pending || isExpired) {
-          const reason = isExpired
-            ? `The decision from ${context.delegatedApprovalType} arrived after the request expired in Infisical. Create the request again.`
-            : `The decision from ${context.delegatedApprovalType} arrived after the request was ${approvalRequestLocked.status} in Infisical.`;
-          const failed = await failDelegatedApprovalRequest(
-            this.transactionRunner.within(tx),
-            this.approvalLifecycleService,
-            {
-              id: context.delegatedRequestId,
-              requestId: approvalRequestLocked.id,
-              reason,
-              closeAs: ApprovalRequestStatus.Expired
-            }
-          );
-          return { outcome: failed ? { kind: "late", reason } : { kind: "raced" }, grant: null };
-        }
-
-        const finalized = await stores.delegatedApprovalRequestStore.apply(
-          context.delegatedRequestId,
-          DelegatedRequestTransition.decide(isApproved)
+      const isExpired = isApprovalRequestPastExpiry(approvalRequestLocked);
+      if (approvalRequestLocked.status !== ApprovalRequestStatus.Pending || isExpired) {
+        const reason = isExpired
+          ? `The decision from ${context.delegatedApprovalType} arrived after the request expired in Infisical. Create the request again.`
+          : `The decision from ${context.delegatedApprovalType} arrived after the request was ${approvalRequestLocked.status} in Infisical.`;
+        const failed = await failDelegatedApprovalRequest(
+          this.transactionRunner.within(tx),
+          this.approvalLifecycleService,
+          {
+            id: context.delegatedRequestId,
+            requestId: approvalRequestLocked.id,
+            reason,
+            closeAs: ApprovalRequestStatus.Expired
+          }
         );
-        if (!finalized) return { outcome: { kind: "raced" }, grant: null };
-
-        const { grant: issued } = await lifecycle.closeByDelegate(approvalRequestLocked.id, {
-          decision: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected,
-          grant: grantSpec ?? null
-        });
-        return { outcome: { kind: "applied" }, grant: issued };
+        return failed ? { kind: "late", reason } : { kind: "raced" };
       }
-    );
-    if (grant) {
-      await approvalType?.afterGrantIssued?.({
-        request: approvalRequest,
-        grant,
-        lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
+
+      const finalized = await stores.delegatedApprovalRequestStore.apply(
+        context.delegatedRequestId,
+        DelegatedRequestTransition.decide(isApproved)
+      );
+      if (!finalized) return { kind: "raced" };
+
+      const { request: closed, grant: issued } = await lifecycle.closeByDelegate(approvalRequestLocked.id, {
+        decision: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected,
+        grant: grantSpec ?? null
       });
-    }
+      if (issued) await approvalType?.onGrantIssuedWithin?.(tx, { request: closed, grant: issued });
+      return { kind: "applied" };
+    });
 
     switch (outcome.kind) {
       case "applied":

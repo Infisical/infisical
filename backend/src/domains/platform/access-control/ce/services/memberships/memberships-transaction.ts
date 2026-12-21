@@ -13,7 +13,7 @@ import {
   TPrincipalScope,
   TProjectResourceActors
 } from "../dependencies";
-import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
+import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
 import {
   addMembers,
   assertParentAccess,
@@ -37,6 +37,10 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 export type TMembershipsTransaction = {
   // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  // Locks the user's project rows (their own and their groups') the way a removal does, until the caller commits.
+  // False when the user no longer reaches the project. Take it before writing access for the user, so a removal
+  // running at the same time either commits first and is seen here, or waits and deletes what was written.
+  lockUserProjectMemberships(input: { projectId: string; userId: string }): Promise<boolean>;
   // The scope's memberships among these ids, ordered by id, read in the transaction. Missing ids are left out.
   findMembersByIds(
     scope: TMembershipScope,
@@ -86,6 +90,7 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
     private readonly eventEmitterService: TEventEmitterService,
+    private readonly deletedPrivilegeGrants: DeletedPrivilegeGrants,
     private readonly tx: TTransaction
   ) {}
 
@@ -94,6 +99,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
       return membership ?? null;
     });
+  }
+
+  lockUserProjectMemberships(input: { projectId: string; userId: string }) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.lockUserProjectMemberships(input));
   }
 
   findMembersByIds(scope: TMembershipScope, ids: string[], filter: { actorType?: Actor["type"] } = {}) {
@@ -135,13 +144,20 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   removeMembers(input: TRemoveMembersInput) {
     return this.transactionRunner.run(({ stores }) =>
-      removeMembers(stores, this.eventEmitterService.within(this.tx), input)
+      removeMembers(
+        stores,
+        {
+          events: this.eventEmitterService.within(this.tx),
+          deletedGrants: this.deletedPrivilegeGrants.within(this.tx)
+        },
+        input
+      )
     );
   }
 
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput) {
     return this.transactionRunner.run(({ stores }) =>
-      revokeProjectAccessInOrgs(stores, this.eventEmitterService.within(this.tx), input)
+      revokeProjectAccessInOrgs(stores, this.deletedPrivilegeGrants.within(this.tx), input)
     );
   }
 
@@ -187,8 +203,7 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   reapUnreachablePrivilegesInOrgs(input: TOrgActors) {
     return this.transactionRunner.run(async ({ stores }) => {
       const { count, grantIds } = await stores.privilegeStore.deleteUnreachableForActorsInOrgs(input);
-      const events = buildPrivilegeGrantsDeletedEvents(grantIds);
-      if (events.length) await this.eventEmitterService.within(this.tx).emit(events);
+      await this.deletedPrivilegeGrants.within(this.tx).report(grantIds);
       return count;
     });
   }

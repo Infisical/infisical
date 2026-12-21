@@ -13,7 +13,7 @@ import {
 
 export type TApprovalTypeHookCall =
   | { hook: "prepareGrant"; requestId: string; bypassReason: string | null }
-  | { hook: "afterGrantIssued"; requestId: string; grantId: string }
+  | { hook: "onGrantIssuedWithin"; requestId: string; grantId: string }
   | { hook: "postApprovalRoutine"; requestId: string; actorId?: string }
   | { hook: "postRejectionRoutine"; requestId: string; status: string }
   | { hook: "afterGrantRevoked"; grant: TApprovalGrantView; actorId: string };
@@ -104,8 +104,8 @@ export class FakeApprovalType implements TApprovalType {
     return { attributes: request.requestData.requestData, expiresAt: null };
   };
 
-  afterGrantIssued = async ({ request, grant }: { request: TApprovalRequestView; grant: TApprovalGrantView }) => {
-    this.calls.push({ hook: "afterGrantIssued", requestId: request.id, grantId: grant.id });
+  onGrantIssuedWithin?: TApprovalType["onGrantIssuedWithin"] = async (_tx, { request, grant }) => {
+    this.calls.push({ hook: "onGrantIssuedWithin", requestId: request.id, grantId: grant.id });
   };
 
   postApprovalRoutine = async (request: TApprovalRequestView, actor?: TApprovalActor) => {

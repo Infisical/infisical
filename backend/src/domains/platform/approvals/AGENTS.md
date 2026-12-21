@@ -28,24 +28,23 @@ grants and break-glass. Read `src/domains/AGENTS.md` first; this file covers onl
 
 ## Grants
 
-A request that completes issues its grant in three steps, so no external call runs while the request's row is
-locked:
+A request that completes issues its grant in three steps:
 
 1. `prepareGrant` runs before the transaction and returns the grant's spec (window, data). It may read and refuse
-   (the secret access membership check).
+   (the secret access membership check). No external call runs while the request's row is locked.
 2. The transaction writes the grant with the approval.
-3. `afterGrantIssued` runs after commit (the secret access privilege, written in its own transaction and idempotent).
-   It must never throw past its own logging: the approval already committed. A revocation can commit before it runs,
-   so a type that writes access for the grant locks it first with the `lockActiveGrant` it is handed, in that write's
-   transaction, and writes nothing when it comes back null.
+3. `onGrantIssuedWithin(tx, ...)` runs in that same transaction, for the access the grant gives outside Approvals'
+   tables (the secret access privilege, written through Access Control's `within(tx)`). Throwing rolls the approval
+   back and the caller gets the error, so an approval never commits without its access. Database writes only. Call it
+   at every place a grant is issued: `approveRequest`, break-glass, `createAutoApproved` and a delegated decision's
+   finalize.
 
-`afterGrantRevoked` likewise runs after the revoking commit. Deleting a privilege revokes its grant asynchronously:
-Access Control emits `PrivilegeGrantsDeletedEvent` in the delete's transaction, and
-`privilege-grants-deleted-consumer.ts` closes the grant later. Until it runs the grant still reads as active, so a
-type whose `canAccess` answers from grants must confirm the resource behind the grant still exists (secret access
-checks the privilege by `grantId`). `postApprovalRoutine` runs after commit for the approval
-that completes a request and must never throw; see the root `AGENTS.md` Approvals section for reporting a failed
-approved action through the `reportFailure` callback the hook receives.
+Deleting a privilege revokes its grant in the same transaction: Access Control calls the handler `domains.ts`
+registers, which runs `approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges`. Both directions are the
+named exception in `domains/AGENTS.md` ("Approvals and Access Control share a transaction"); read it before adding a
+hook like these. `afterGrantRevoked` runs after the revoking commit. `postApprovalRoutine` runs after commit for the
+approval that completes a request and must never throw; see the root `AGENTS.md` Approvals section for reporting a
+failed approved action through the `reportFailure` callback the hook receives.
 
 An approval prepares its grant only when its pre-read predicts it completes the request. If another approval lands
 between that read and the lock, `CompletedConcurrentlyError` makes `approveRequest` retry once; keep that retry, or
@@ -162,8 +161,9 @@ service never grows a callback branch):
 - Approved and dispatched permissions are compared after `normalizeDelegatedApprovalPermissions` (set comparison:
   padding, order, duplicates and case don't count).
 - Finalizing is one transaction that locks the approval request, moves the row `waiting_approval` → `approved` /
-  `rejected` and writes the grant the type's `prepareGrant` specified before it, then runs `afterGrantIssued` after
-  commit. Secret access `prepareGrant` refuses non-members on both approval paths: removing a member only reaps
+  `rejected`, writes the grant the type's `prepareGrant` specified before it and runs the type's `onGrantIssuedWithin`
+  in the same transaction. A refusal there rolls the decision back and is retried like any other finalize error.
+  Secret access `prepareGrant` refuses non-members on both approval paths: removing a member only reaps
   privileges that already exist, so one written later would kick in if the user were added back.
 - A mismatch, a record for another request, or any other `UnrecoverableError` goes through
   `failDelegatedApprovalRequest`: row `failed` with a readable `statusReason`, approval request cancelled, no retry.

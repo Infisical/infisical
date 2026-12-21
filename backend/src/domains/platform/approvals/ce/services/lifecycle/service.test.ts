@@ -173,6 +173,53 @@ describe("ApprovalLifecycleService.within(tx).reapScope", () => {
   });
 });
 
+describe("ApprovalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges", () => {
+  test("should revoke the named grants still active, in the caller's transaction", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const policy = await h.seed.policy();
+    const [granted, alreadyRevoked, untouched] = await Promise.all([
+      h.seed.grant(await h.seed.request(policy)),
+      h.seed.grant(await h.seed.request(policy)),
+      h.seed.grant(await h.seed.request(policy))
+    ]);
+    alreadyRevoked.revoke(null, null, new Date("2026-01-01T00:00:00Z"));
+    await h.stores.approvalGrantStore.save(alreadyRevoked);
+
+    // Action
+    await h.memory.transactionRunner.run(({ tx }) =>
+      h.lifecycle.within(tx).revokeGrantsOfDeletedPrivileges([granted.id, alreadyRevoked.id])
+    );
+
+    // Assert
+    const stored = await Promise.all(
+      [granted, alreadyRevoked, untouched].map((grant) => h.stores.approvalGrantStore.findById(grant.id))
+    );
+    expect(stored.map((grant) => grant?.status)).toEqual([
+      ApprovalRequestGrantStatus.Revoked,
+      ApprovalRequestGrantStatus.Revoked,
+      ApprovalRequestGrantStatus.Active
+    ]);
+    expect(stored[1]?.toJSON().revokedAt).toEqual(new Date("2026-01-01T00:00:00Z"));
+  });
+
+  test("should revoke nothing when the caller's transaction rolls back", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const grant = await h.seed.grant(await h.seed.request(await h.seed.policy()));
+
+    // Action
+    const deleting = h.memory.transactionRunner.run(async ({ tx }) => {
+      await h.lifecycle.within(tx).revokeGrantsOfDeletedPrivileges([grant.id]);
+      throw new Error("privilege delete failed");
+    });
+
+    // Assert
+    await expect(deleting).rejects.toThrow("privilege delete failed");
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+  });
+});
+
 describe("ApprovalLifecycleService.within(tx).reapSubject", () => {
   const reap = async (h: ReturnType<typeof buildApprovals>, projectId: string, resourceId: string) =>
     h.memory.transactionRunner.run(({ tx }) =>

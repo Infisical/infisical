@@ -2293,8 +2293,9 @@ export const registerRoutes = async (
   });
 
   const secretAccessApprovalGlobalResource = secretAccessApprovalGlobalResourceFactory({
-    additionalPrivilegeDAL,
-    membershipDAL
+    membershipDAL,
+    membershipService: domains.accessControl.membershipService,
+    privilegeService: domains.accessControl.privilegeService
   });
   const {
     approvalPolicyService,

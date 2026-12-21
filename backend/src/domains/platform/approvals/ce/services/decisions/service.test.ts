@@ -49,7 +49,7 @@ describe("ApprovalDecisionService.approveRequest", () => {
     ]);
   });
 
-  test("should run the grant hook and then the approval routine after the approval commits", async () => {
+  test("should run the grant hook in the approval's transaction, then the approval routine after it commits", async () => {
     // Setup
     const { h, type, policy, approvers } = await setup();
     const request = await h.seed.request(policy);
@@ -61,12 +61,32 @@ describe("ApprovalDecisionService.approveRequest", () => {
     const [grant] = await grantsFor(h, request.id);
     expect(type.calls).toEqual([
       { hook: "prepareGrant", requestId: request.id, bypassReason: null },
-      { hook: "afterGrantIssued", requestId: request.id, grantId: grant.id },
+      { hook: "onGrantIssuedWithin", requestId: request.id, grantId: grant.id },
       { hook: "postApprovalRoutine", requestId: request.id, actorId: approvers[0].id }
     ]);
     expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
       "approvals.request.approved"
     ]);
+  });
+
+  test("should commit nothing when the grant hook refuses inside the approval's transaction", async () => {
+    // Setup
+    const { h, type, policy, approvers } = await setup();
+    const request = await h.seed.request(policy);
+    type.onGrantIssuedWithin = async () => {
+      throw new RuleViolationError({ message: "The requester left the project" });
+    };
+
+    // Action
+    const approving = h.decisions.approveRequest(request.id, {}, approvers[0], ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(approving).rejects.toThrow("The requester left the project");
+    const stored = await h.stores.approvalRequestStore.findById(request.id);
+    expect([stored?.status, stored?.steps[0].approvals]).toEqual([ApprovalRequestStatus.Pending, []]);
+    expect(await grantsFor(h, request.id)).toEqual([]);
+    expect(type.hooks("postApprovalRoutine")).toEqual([]);
+    expect(h.events.emittedInTransaction.flatMap(({ events }) => events)).toEqual([]);
   });
 
   test("should leave the request pending and prepare no grant when the step needs another approval", async () => {
@@ -661,6 +681,27 @@ describe("ApprovalDecisionService break-glass", () => {
     const request = await h.seed.request(policy, { requesterId: requester.id });
     return { h, type, policy, request, requester, approvers: [first, second] };
   };
+
+  test("should commit no bypass when the grant hook refuses inside its transaction", async () => {
+    // Setup
+    const { h, type, request, requester } = await setupBreakGlass();
+    type.onGrantIssuedWithin = async () => {
+      throw new RuleViolationError({ message: "The requester left the project" });
+    };
+
+    // Action
+    const bypassing = h.decisions.approveRequest(
+      request.id,
+      { bypassReason: "Production is down" },
+      requester,
+      ApprovalPolicyType.PamAccess
+    );
+
+    // Assert
+    await expect(bypassing).rejects.toThrow("The requester left the project");
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.status).toBe(ApprovalRequestStatus.Pending);
+    expect(await grantsFor(h, request.id)).toEqual([]);
+  });
 
   test("should approve the requester's bypass with a break-glass grant and tell every approver", async () => {
     // Setup

@@ -153,7 +153,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     expect(approvals.secretAccess.hooks("prepareGrant")).toEqual([
       { hook: "prepareGrant", requestId: approvals.approvalRequest.id, bypassReason: null }
     ]);
-    expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(1);
+    expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(1);
     auditedWith(approvals, {
       outcome: DelegatedApprovalDecisionOutcome.Applied,
       decision: DelegatedApprovalDecision.Approved,
@@ -164,6 +164,26 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     expect(approvals.delegatedPorts.notifications).toEqual([
       { approvalRequestId: approvals.approvalRequest.id, decision: DelegatedApprovalDecision.Approved }
     ]);
+  });
+
+  test("commits nothing and retries when the grant hook refuses inside the decision's transaction", async () => {
+    // Setup
+    const approvals = await setup();
+    decideWith(approvals, DelegatedApprovalDecision.Approved);
+    approvals.secretAccess.onGrantIssuedWithin = async () => {
+      throw new Error("The requester left the project");
+    };
+
+    // Action
+    const results = await approvals.consumer.handle([approvals.event()]);
+
+    // Assert
+    expect(results).toEqual([
+      { id: "event-1", status: EventResultStatus.Retry, error: "The requester left the project" }
+    ]);
+    expect((await approvals.delegated())?.status).toBe(DelegatedApprovalRequestStatus.WaitingApproval);
+    expect((await approvals.approval())?.status).toBe(ApprovalRequestStatus.Pending);
+    expect(approvals.delegatedPorts.notifications).toEqual([]);
   });
 
   test("applies a rejection without granting anything", async () => {
@@ -178,7 +198,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     expect(results).toEqual([{ id: "event-1", status: EventResultStatus.Delivered }]);
     expect((await approvals.delegated())?.status).toBe(DelegatedApprovalRequestStatus.Rejected);
     expect((await approvals.approval())?.status).toBe(ApprovalRequestStatus.Rejected);
-    expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(0);
+    expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(0);
     auditedWith(approvals, { decision: DelegatedApprovalDecision.Rejected, decisionNotes: "Not now." });
   });
 
@@ -216,7 +236,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
       details: { statusReason: result.error, provider: SERVICENOW_RECORD }
     });
     expect((await approvals.approval())?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(0);
+    expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(0);
     expect(approvals.delegatedPorts.notifications).toHaveLength(0);
     auditedWith(approvals, { outcome: DelegatedApprovalDecisionOutcome.Failed, reason: result.error });
   });
@@ -419,7 +439,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     expect(stored?.status).toBe(DelegatedApprovalRequestStatus.Failed);
     expect(stored?.details.statusReason).toContain("after the request was cancelled");
     expect((await approvals.approval())?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(0);
+    expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(0);
     auditedWith(approvals, { outcome: DelegatedApprovalDecisionOutcome.Failed });
   });
 
@@ -439,7 +459,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     expect(stored?.status).toBe(DelegatedApprovalRequestStatus.Failed);
     expect(stored?.details.statusReason).toContain("expired");
     expect((await approvals.approval())?.status).toBe(ApprovalRequestStatus.Expired);
-    expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(0);
+    expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(0);
   });
 
   test.each([
@@ -581,7 +601,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
 
       // Assert
       expect(results).toEqual([{ id: "event-1", status, error: "The grant could not be written." }]);
-      expect(approvals.secretAccess.hooks("afterGrantIssued")).toHaveLength(0);
+      expect(approvals.secretAccess.hooks("onGrantIssuedWithin")).toHaveLength(0);
       expect(await approvals.delegated()).toMatchObject({
         status: DelegatedApprovalRequestStatus.WaitingApproval,
         decisionReadRequestedAt: isFinalAttempt ? null : DECISION_READ_REQUESTED_AT,

@@ -309,6 +309,9 @@ export type TMembershipStore = {
   deleteResourceMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
   // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
   lockByIds(ids: string[]): Promise<string[]>;
+  // FOR UPDATE on the user's project rows, their own and their groups', in id order: the rows a removal locks. False
+  // when the user no longer reaches the project.
+  lockUserProjectMemberships(input: { projectId: string; userId: string }): Promise<boolean>;
 };
 
 export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
@@ -360,8 +363,8 @@ export type TPrivilegeApprovalStatus = {
   policyApproverUserIds: string[];
 };
 
-// grantIds: the approval grants behind the deleted privileges, which the caller reports in a
-// PrivilegeGrantsDeletedEvent so Approvals closes them.
+// grantIds: the approval grants behind the deleted privileges, which the caller reports in the same transaction so
+// Approvals closes them.
 export type TDeletedPrivileges = { count: number; grantIds: string[] };
 
 export type TPrivilegeStore = {

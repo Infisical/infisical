@@ -41,7 +41,6 @@ import { AutoApprovalService, TAutoApprovalService } from "./services/auto-appro
 import { ApprovalSlackDmResolutionConsumer } from "./services/consumers/approval-slack-dm-resolution-consumer";
 import { DelegatedApprovalDecisionConsumer } from "./services/consumers/delegated-approval-decision-consumer";
 import { DelegatedApprovalDispatchConsumer } from "./services/consumers/delegated-approval-dispatch-consumer";
-import { PrivilegeGrantsDeletedConsumer } from "./services/consumers/privilege-grants-deleted-consumer";
 import { ApprovalDecisionService, TApprovalDecisionService } from "./services/decisions/service";
 import { DelegatedApprovalService, TDelegatedApprovalService } from "./services/delegated-approvals/service";
 import {
@@ -337,8 +336,6 @@ export class ApprovalsModule {
   // A policy's auto-approval rules and their evaluation, for products that store their own policies.
   readonly autoApprovalService: TAutoApprovalService;
 
-  readonly privilegeGrantsDeletedConsumer: TEventConsumer<unknown>;
-
   // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
   readonly delegatedApprovalService: TDelegatedApprovalService;
 
@@ -451,7 +448,6 @@ export class ApprovalsModule {
       this.autoApprovalService
     );
     this.approvalRevisableReviewService = new ApprovalRevisableReviewService(transactionRunner, stores, context);
-    this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
 
     const providers = deps.delegatedApprovalProviders ?? DELEGATED_APPROVAL_PROVIDERS;
     this.delegatedApprovalService = new DelegatedApprovalService(

@@ -7,7 +7,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { buildAccessControl } from "../../testing/build-access-control";
 import { ORG_MEMBERSHIP_REMOVED_EVENT, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
-import { PrivilegeGrantsDeletedEvent } from "../helpers/privilege-events";
 
 const ORG_ROLES = Object.values(OrgMembershipRole);
 const PROJECT_ROLES = Object.values(ProjectMembershipRole);
@@ -271,7 +270,7 @@ describe("MembershipService.removeMembers", () => {
 
   test("should report the approval grants behind the privileges it deletes, in the removal's transaction", async () => {
     // Setup
-    const { membershipService, projectScope, orgId, projectId, seed, eventEmitterService } = arrange();
+    const { membershipService, projectScope, orgId, projectId, seed, closedPrivilegeGrants } = arrange();
     const userId = randomUUID();
     const grantId = randomUUID();
     await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
@@ -283,12 +282,7 @@ describe("MembershipService.removeMembers", () => {
     await membershipService.removeMembers({ scope: projectScope, actors: [Actor.user(userId)] });
 
     // Assert
-    expect(
-      eventEmitterService.emittedInTransaction
-        .flatMap((entry) => entry.events)
-        .filter((event) => event.type === PrivilegeGrantsDeletedEvent.type)
-        .map((event) => event.data)
-    ).toEqual([{ grantIds: [grantId] }]);
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
   });
 
   test("should let a change that touches no live admin through in a project with none", async () => {
@@ -406,7 +400,7 @@ describe("MembershipService.within", () => {
 
   test("should report the approval grants behind the privileges a project access revocation deletes", async () => {
     // Setup
-    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, eventEmitterService } =
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, closedPrivilegeGrants } =
       arrange();
     privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
     const userId = randomUUID();
@@ -421,14 +415,12 @@ describe("MembershipService.within", () => {
     );
 
     // Assert
-    expect(eventEmitterService.emittedInTransaction.flatMap((entry) => entry.events)).toEqual([
-      expect.objectContaining({ type: PrivilegeGrantsDeletedEvent.type, data: { grantIds: [grantId] } })
-    ]);
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
   });
 
   test("should report the approval grants behind the unreachable privileges it reaps", async () => {
     // Setup
-    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, eventEmitterService } =
+    const { membershipService, transactionRunner, privilegeStore, seed, orgId, projectId, closedPrivilegeGrants } =
       arrange();
     privilegeStore.useProjects(() => [{ id: projectId, orgId }]);
     const userId = randomUUID();
@@ -445,9 +437,31 @@ describe("MembershipService.within", () => {
 
     // Assert
     expect(reaped).toBe(1);
-    expect(eventEmitterService.emittedInTransaction.flatMap((entry) => entry.events)).toEqual([
-      expect.objectContaining({ type: PrivilegeGrantsDeletedEvent.type, data: { grantIds: [grantId] } })
-    ]);
+    expect(closedPrivilegeGrants).toEqual([[grantId]]);
+  });
+
+  test("should lock a user's project rows, their own and their groups', and say whether they still reach it", async () => {
+    // Setup
+    const { membershipService, transactionRunner, seed, orgId, projectId } = arrange();
+    const direct = randomUUID();
+    const viaGroup = randomUUID();
+    const outsider = randomUUID();
+    const groupId = randomUUID();
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: direct } });
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId } });
+    await seed.groupMember({ groupId, userId: viaGroup });
+
+    // Action
+    const reaches = await transactionRunner.run(({ tx }) =>
+      Promise.all(
+        [direct, viaGroup, outsider].map((userId) =>
+          membershipService.within(tx).lockUserProjectMemberships({ projectId, userId })
+        )
+      )
+    );
+
+    // Assert
+    expect(reaches).toEqual([true, true, false]);
   });
 
   test("should find the scope's user members by id, ordered by id, with those added in its transaction", async () => {

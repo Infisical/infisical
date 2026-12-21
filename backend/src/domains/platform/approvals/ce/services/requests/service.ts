@@ -34,7 +34,6 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
-import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { assertCanReviewStep } from "../helpers/review-checks";
@@ -368,18 +367,12 @@ export class ApprovalRequestService implements TApprovalRequestService {
       const issued = grantSpec
         ? await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, created, null, now))
         : null;
+      if (issued) await type.onGrantIssuedWithin?.(tx, { request: created.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.AutoApproved, [created]);
       return { approved: created, grant: issued };
     });
 
     const record = approved.toJSON();
-    if (grant) {
-      await type.afterGrantIssued?.({
-        request: record,
-        grant: grant.toJSON(),
-        lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
-      });
-    }
     await type.postApprovalRoutine?.(record, actor, this.context.reads, this.context.reportFailureOf(record));
     await this.context.notify({
       event: ApprovalNotificationEvent.AutoApproved,

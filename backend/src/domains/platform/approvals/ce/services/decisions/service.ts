@@ -23,7 +23,6 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
-import { lockActiveGrantWith } from "../helpers/grant-lock";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { assertCanReviewStep } from "../helpers/review-checks";
 import { CompletedConcurrentlyError } from "./completed-concurrently-error";
@@ -172,7 +171,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     // refusal to grant never blocks an approval that leaves the request pending.
     const grantSpec = await prepareGrantIfCompleting(type, request);
 
-    const { approved, outcome, grant } = await this.transactionRunner.run(async ({ stores, tx }) => {
+    const { approved, outcome } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertDecidable(this.context.now());
@@ -185,12 +184,13 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
         if (reviewOutcome.kind === ReviewOutcomeKind.StepAdvanced && type.announcesEachStep) {
           await this.context.emitWithin(tx, ApprovalNotificationEvent.Requested, [saved]);
         }
-        return { approved: saved, outcome: reviewOutcome, grant: null };
+        return { approved: saved, outcome: reviewOutcome };
       }
 
       const issued = grantSpec ? await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, saved)) : null;
+      if (issued) await type.onGrantIssuedWithin?.(tx, { request: saved.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Approved, [saved]);
-      return { approved: saved, outcome: reviewOutcome, grant: issued };
+      return { approved: saved, outcome: reviewOutcome };
     });
 
     const approvedRecord = approved.toJSON();
@@ -205,13 +205,6 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
 
     // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
     if (approved.status === ApprovalRequestStatus.Approved) {
-      if (grant) {
-        await type.afterGrantIssued?.({
-          request: approvedRecord,
-          grant: grant.toJSON(),
-          lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
-        });
-      }
       await this.finishDecision({
         event: ApprovalNotificationEvent.Approved,
         request: approvedRecord,
@@ -360,16 +353,12 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       locked.bypass(actor.id, this.context.now());
       const saved = await stores.approvalRequestStore.save(locked);
       const issued = await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, saved, reason));
+      await type.onGrantIssuedWithin?.(tx, { request: saved.toJSON(), grant: issued.toJSON() });
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Bypassed, [saved]);
       return { approved: saved, grant: issued };
     });
 
     const approvedRecord = approved.toJSON();
-    await type.afterGrantIssued?.({
-      request: approvedRecord,
-      grant: grant.toJSON(),
-      lockActiveGrant: lockActiveGrantWith(this.transactionRunner)
-    });
 
     const livePolicy = await this.stores.approvalPolicyStore.findById(policy.id);
     await this.context.notify({

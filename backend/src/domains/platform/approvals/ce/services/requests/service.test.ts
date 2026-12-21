@@ -184,10 +184,34 @@ describe("ApprovalRequestService.createRequest", () => {
     // Assert
     expect(type.calls).toEqual([
       { hook: "prepareGrant", requestId: request.id, bypassReason: null },
-      { hook: "afterGrantIssued", requestId: request.id, grantId },
+      { hook: "onGrantIssuedWithin", requestId: request.id, grantId },
       { hook: "postApprovalRoutine", requestId: request.id, actorId: actor.id }
     ]);
     expect(h.events.emitted.map((event) => event.type)).toEqual(["approvals.request.auto-approved"]);
+  });
+
+  test("should create no request when the grant hook refuses inside the auto-approval's transaction", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    const h = buildApprovals({ types: [type] });
+    const policy = await h.seed.policy();
+    await h.seed.autoApprovalRules(policy.id);
+    h.engine.decide = async ({ stored }) => approvingEvidence(stored);
+    type.onGrantIssuedWithin = async () => {
+      throw new RuleViolationError({ message: "The requester left the project" });
+    };
+    const actor = approvalUser({ orgId: policy.organizationId });
+
+    // Action
+    const creating = h.requests.createRequest(ApprovalPolicyType.PamAccess, requestInput(policy), actor);
+
+    // Assert
+    await expect(creating).rejects.toThrow("The requester left the project");
+    expect(
+      await h.stores.approvalRequestStore.list({ type: ApprovalPolicyType.PamAccess, projectId: policy.projectId })
+    ).toEqual([]);
+    expect(type.hooks("postApprovalRoutine")).toEqual([]);
+    expect(h.events.emitted).toEqual([]);
   });
 
   test("should refuse an auto-approval when the policy changed after it was checked", async () => {

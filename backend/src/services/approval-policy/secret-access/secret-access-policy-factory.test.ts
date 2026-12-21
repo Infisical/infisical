@@ -1,4 +1,4 @@
-import { TemporaryPermissionMode } from "@app/db/schemas";
+import type { TNewGrantPrivilege } from "@app/domains/platform/access-control/ce/module";
 import type {
   TApprovalGrantView,
   TApprovalPolicyView,
@@ -47,42 +47,26 @@ const issuedGrant = {
   expiresAt: new Date("2026-01-01T01:00:00Z")
 } as unknown as TApprovalGrantView;
 
-const buildResource = ({
-  isRequesterProjectMember = true,
-  existingPrivilege,
-  privilegeGrantIds = [],
-  isGrantActive = true
-}: {
-  isRequesterProjectMember?: boolean;
-  existingPrivilege?: { id: string };
-  privilegeGrantIds?: string[];
-  isGrantActive?: boolean;
-} = {}) => {
-  const lockActiveGrant = vi.fn().mockResolvedValue(isGrantActive ? issuedGrant : null);
+const buildResource = ({ isRequesterProjectMember = true }: { isRequesterProjectMember?: boolean } = {}) => {
   const isUserProjectMember = vi.fn().mockResolvedValue(isRequesterProjectMember);
   const lockUserProjectMemberships = vi.fn().mockResolvedValue(isRequesterProjectMember);
-  const createPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
-  const findPrivilege = vi.fn().mockResolvedValue(existingPrivilege);
-  const findPrivileges = vi
-    .fn()
-    .mockResolvedValue(privilegeGrantIds.map((grantId) => ({ id: `p-${grantId}`, grantId })));
+  const createGrantPrivilege = vi.fn().mockResolvedValue({ id: "privilege-1" });
+  const membershipWithin = vi.fn().mockReturnValue({ lockUserProjectMemberships });
+  const privilegeWithin = vi.fn().mockReturnValue({ createGrantPrivilege });
 
   const resource = secretAccessApprovalGlobalResourceFactory({
-    additionalPrivilegeDAL: { create: createPrivilege, find: findPrivileges, findOne: findPrivilege },
-    membershipDAL: {
-      isUserProjectMember,
-      lockUserProjectMemberships,
-      transaction: (cb: (tx: never) => Promise<unknown>) => cb(TX)
-    }
+    membershipDAL: { isUserProjectMember },
+    membershipService: { within: membershipWithin },
+    privilegeService: { within: privilegeWithin }
   } as never);
 
   return {
     resource,
     isUserProjectMember,
     lockUserProjectMemberships,
-    lockActiveGrant,
-    createPrivilege,
-    findPrivileges
+    createGrantPrivilege,
+    membershipWithin,
+    privilegeWithin
   };
 };
 
@@ -180,89 +164,59 @@ describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
   });
 });
 
-describe("secretAccessApprovalGlobalResource.afterGrantIssued", () => {
-  test("writes the privilege linked to the grant under the membership lock", async () => {
-    const { resource, lockUserProjectMemberships, createPrivilege, lockActiveGrant } = buildResource();
+describe("secretAccessApprovalGlobalResource.onGrantIssuedWithin", () => {
+  test("locks the requester's memberships and writes the privilege, both in the approval's transaction", async () => {
+    const { resource, lockUserProjectMemberships, createGrantPrivilege, membershipWithin, privilegeWithin } =
+      buildResource();
 
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
+    await resource.onGrantIssuedWithin(TX, { request: approvedRequest, grant: issuedGrant });
 
-    expect(lockUserProjectMemberships).toHaveBeenCalledWith({ projectId: "project-1", userId: "user-1" }, TX);
-    expect(lockActiveGrant).toHaveBeenCalledWith(expect.anything(), "grant-1");
-    expect(createPrivilege).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorUserId: "user-1",
-        projectId: "project-1",
-        grantId: "grant-1",
-        isTemporary: true,
-        temporaryAccessStartTime: issuedGrant.createdAt,
-        temporaryAccessEndTime: issuedGrant.expiresAt
-      }),
-      TX
+    expect(membershipWithin).toHaveBeenCalledWith(TX);
+    expect(privilegeWithin).toHaveBeenCalledWith(TX);
+    expect(lockUserProjectMemberships).toHaveBeenCalledWith({ projectId: "project-1", userId: "user-1" });
+    expect(lockUserProjectMemberships.mock.invocationCallOrder[0]).toBeLessThan(
+      createGrantPrivilege.mock.invocationCallOrder[0]
     );
-  });
-
-  test("should write a relative temporary privilege carrying the requested permissions and range", async () => {
-    const { resource, createPrivilege, lockActiveGrant } = buildResource();
-
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
-
-    expect(createPrivilege).toHaveBeenCalledWith(
-      expect.objectContaining({
-        permissions: JSON.stringify(requestedPermissions),
-        temporaryMode: TemporaryPermissionMode.Relative,
-        temporaryRange: "1h"
-      }),
-      TX
-    );
+    const [written] = createGrantPrivilege.mock.calls[0] as [TNewGrantPrivilege];
+    expect(written).toMatchObject({
+      projectId: "project-1",
+      userId: "user-1",
+      grantId: "grant-1",
+      packedRules: requestedPermissions,
+      window: { range: "1h", startsAt: issuedGrant.createdAt, endsAt: issuedGrant.expiresAt }
+    });
+    expect(written.name).toMatch(/^requested-privilege-/);
   });
 
   test("should write a permanent privilege for a permanent request", async () => {
-    const { resource, createPrivilege, lockActiveGrant } = buildResource();
+    const { resource, createGrantPrivilege } = buildResource();
 
-    await resource.afterGrantIssued({
-      request: permanentRequest,
-      grant: { ...issuedGrant, expiresAt: null },
-      lockActiveGrant
-    });
+    await resource.onGrantIssuedWithin(TX, { request: permanentRequest, grant: { ...issuedGrant, expiresAt: null } });
 
-    expect(createPrivilege).toHaveBeenCalledTimes(1);
-    const [privilege] = createPrivilege.mock.calls[0] as [Record<string, unknown>];
-    expect(privilege).toMatchObject({
-      actorUserId: "user-1",
-      projectId: "project-1",
-      grantId: "grant-1",
-      permissions: JSON.stringify(requestedPermissions)
-    });
-    expect(privilege).not.toHaveProperty("isTemporary");
-    expect(privilege).not.toHaveProperty("temporaryAccessEndTime");
+    expect(createGrantPrivilege).toHaveBeenCalledWith(
+      expect.objectContaining({ grantId: "grant-1", packedRules: requestedPermissions, window: null })
+    );
   });
 
-  test("writes nothing for a requester who is no longer a member of the project", async () => {
-    const { resource, createPrivilege, lockActiveGrant } = buildResource({ isRequesterProjectMember: false });
+  test("refuses, so the approval rolls back, when the requester is no longer a member of the project", async () => {
+    const { resource, createGrantPrivilege } = buildResource({ isRequesterProjectMember: false });
+
+    await expect(resource.onGrantIssuedWithin(TX, { request: approvedRequest, grant: issuedGrant })).rejects.toThrow(
+      "no longer a member of this project"
+    );
+    expect(createGrantPrivilege).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the requester was deleted", async () => {
+    const { resource, createGrantPrivilege } = buildResource();
 
     await expect(
-      resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })
-    ).resolves.toBeUndefined();
-
-    expect(createPrivilege).not.toHaveBeenCalled();
-  });
-
-  test("writes nothing for a grant revoked before its privilege was written", async () => {
-    const { resource, createPrivilege, lockActiveGrant } = buildResource({ isGrantActive: false });
-
-    await expect(
-      resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant })
-    ).resolves.toBeUndefined();
-
-    expect(createPrivilege).not.toHaveBeenCalled();
-  });
-
-  test("writes nothing when the grant already has its privilege", async () => {
-    const { resource, createPrivilege, lockActiveGrant } = buildResource({ existingPrivilege: { id: "privilege-1" } });
-
-    await resource.afterGrantIssued({ request: approvedRequest, grant: issuedGrant, lockActiveGrant });
-
-    expect(createPrivilege).not.toHaveBeenCalled();
+      resource.onGrantIssuedWithin(TX, {
+        request: { ...approvedRequest, requesterId: null } as unknown as TApprovalRequestView,
+        grant: issuedGrant
+      })
+    ).rejects.toThrow("no longer exists");
+    expect(createGrantPrivilege).not.toHaveBeenCalled();
   });
 });
 
@@ -313,42 +267,26 @@ describe("secretAccessApprovalGlobalResource.canAccess", () => {
   const readsWith = (grants: unknown[]) =>
     ({ listActiveGrants: vi.fn().mockResolvedValue(grants) }) as unknown as TApprovalReads;
 
-  test("should return the matching grant whose privilege still exists", async () => {
-    const { resource, findPrivileges } = buildResource({ privilegeGrantIds: ["grant-live"] });
-
-    const active = await resource.canAccess(
-      readsWith([grant("grant-gone"), grant("grant-live")]),
-      "project-1",
-      "user-1",
-      inputs
-    );
-
-    expect(findPrivileges).toHaveBeenCalledWith({ $in: { grantId: ["grant-gone", "grant-live"] } });
-    expect(active).toMatchObject({ id: "grant-live" });
-  });
-
-  test("should not count a grant whose privilege was deleted before its revocation ran", async () => {
+  test("should return the active grant that covers the same access", async () => {
     const { resource } = buildResource();
 
-    await expect(
-      resource.canAccess(readsWith([grant("grant-gone")]), "project-1", "user-1", inputs)
-    ).resolves.toBeNull();
+    const active = await resource.canAccess(readsWith([grant("grant-1")]), "project-1", "user-1", inputs);
+
+    expect(active).toMatchObject({ id: "grant-1" });
   });
 
   test("should not count a grant whose window has already ended", async () => {
-    const { resource, findPrivileges } = buildResource({ privilegeGrantIds: ["grant-ended"] });
+    const { resource } = buildResource();
     const ended = { ...(grant("grant-ended") as object), expiresAt: new Date("2020-01-01T00:00:00.000Z") };
 
     await expect(resource.canAccess(readsWith([ended]), "project-1", "user-1", inputs)).resolves.toBeNull();
-    expect(findPrivileges).not.toHaveBeenCalled();
   });
 
-  test("should not look up privileges when no grant matches", async () => {
-    const { resource, findPrivileges } = buildResource();
+  test("should not count a grant for different access", async () => {
+    const { resource } = buildResource();
 
     await expect(
       resource.canAccess(readsWith([grant("grant-1")]), "project-1", "user-1", { ...inputs, isTemporary: true })
     ).resolves.toBeNull();
-    expect(findPrivileges).not.toHaveBeenCalled();
   });
 });

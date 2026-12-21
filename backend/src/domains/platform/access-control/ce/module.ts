@@ -16,6 +16,7 @@ import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants
 import { TAccessControlStores } from "./services/dependencies";
 import { GroupMemberService, TGroupMemberService } from "./services/group-members/service";
 import { GroupService, TGroupService } from "./services/groups/service";
+import { DeletedPrivilegeGrants, TPrivilegeGrantsDeletedHandler } from "./services/helpers/deleted-privilege-grants";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
 import { RoleService, TRoleService } from "./services/roles/service";
@@ -58,7 +59,8 @@ export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
 export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus, TUserAccountState } from "./services/dependencies";
-export type { TPrivilegeService } from "./services/privileges/service";
+export type { TPrivilegeGrantsDeletedHandler } from "./services/helpers/deleted-privilege-grants";
+export type { TPrivilegesTransaction, TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
   TChangeMembershipRequest,
@@ -101,7 +103,6 @@ export type {
   TOwnGroupsQuery
 } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
-export { PrivilegeGrantsDeletedEvent } from "./services/helpers/privilege-events";
 export type {
   TCreateRoleInput,
   TResolvedRole,
@@ -131,6 +132,8 @@ export class AccessControlModule {
   readonly membershipService: TMembershipService;
 
   readonly privilegeService: TPrivilegeService;
+
+  private readonly deletedPrivilegeGrants = new DeletedPrivilegeGrants();
 
   constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
     const connection = poolStoreConnection(db);
@@ -164,14 +167,21 @@ export class AccessControlModule {
     this.privilegeService = new PrivilegeService(
       new PrivilegeStore(connection),
       transactionRunner,
-      eventEmitterService
+      this.deletedPrivilegeGrants
     );
     this.membershipService = new MembershipService(
       membershipStore,
       grantStore,
       transactionRunner,
       eventEmitterService,
-      new IdentityAttributeStore(connection)
+      new IdentityAttributeStore(connection),
+      this.deletedPrivilegeGrants
     );
+  }
+
+  // Approvals closes the grants behind deleted privileges here, in the deleting transaction. Register before serving
+  // requests: deleting a privilege that came from a grant throws until a handler is registered.
+  onPrivilegeGrantsDeleted(handler: TPrivilegeGrantsDeletedHandler): void {
+    this.deletedPrivilegeGrants.register(handler);
   }
 }
