@@ -14,7 +14,7 @@ import type {
   TableDetail,
   TableInfo
 } from "./protocol";
-import { AI_REQUEST_TOO_LARGE_MESSAGE, AiQueryAssistAccess, fitAiRequest } from "./protocol";
+import { AiQueryAssistAccess, aiRequestTooLargeMessage, fitAiRequest } from "./protocol";
 
 type PendingRequest = {
   resolve: (message: DataExplorerServerMessage) => void;
@@ -318,7 +318,7 @@ export const useDataExplorerSession = ({
       const request = fitAiRequest(fullRequest);
       if (!request)
         return {
-          promise: Promise.reject(new Error(AI_REQUEST_TOO_LARGE_MESSAGE)),
+          promise: Promise.reject(new Error(aiRequestTooLargeMessage(fullRequest.mode))),
           cancel: () => {}
         };
       const id = crypto.randomUUID();

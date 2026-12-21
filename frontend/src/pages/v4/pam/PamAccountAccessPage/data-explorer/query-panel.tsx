@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -163,7 +163,6 @@ export const QueryPanel = ({
   const [selected, setSelected] = useState("");
   const editorRef = useRef<CodeEditorHandle>(null);
   const sqlRef = useRef(tab.sql);
-  sqlRef.current = tab.sql;
   const [prompt, setPrompt] = useState<{
     range: EditorRange;
     anchor: PromptAnchor;
@@ -174,7 +173,11 @@ export const QueryPanel = ({
   const generationRef = useRef<Generation | null>(null);
   const [review, setReview] = useState<FixReview | null>(null);
   const reviewRef = useRef(review);
-  reviewRef.current = review;
+
+  useLayoutEffect(() => {
+    sqlRef.current = tab.sql;
+    reviewRef.current = review;
+  });
 
   useEffect(() => () => generationRef.current?.cancel(), []);
 

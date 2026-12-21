@@ -38,8 +38,13 @@ export enum AiQueryAssistAccess {
   NoAccess = "no-access"
 }
 
-export const AI_REQUEST_TOO_LARGE_MESSAGE =
+const AI_REQUEST_TOO_LARGE_MESSAGE =
   "This SQL is too long to send to the AI. Select the query you want and try again.";
+const AI_FIX_TOO_LARGE_MESSAGE =
+  "This SQL is too long to send to the AI. Select the failing query, run it, then fix it.";
+
+export const aiRequestTooLargeMessage = (mode: SqlGenerationMode) =>
+  mode === SqlGenerationMode.Fix ? AI_FIX_TOO_LARGE_MESSAGE : AI_REQUEST_TOO_LARGE_MESSAGE;
 
 const isAiRequestTooLarge = (request: GenerateSqlRequest) =>
   request.editorText.length > AI_EDITOR_MAX_LENGTH ||

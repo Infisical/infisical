@@ -812,7 +812,8 @@ export const pamWebAccessServiceFactory = ({
         },
         reserveAiGeneration: () => reserveAiGeneration(userId, orgId),
         generateStructuredOutput: (args) => {
-          if (!aiConnectionId) throw new BadRequestError({ message: "AI isn't available in this session." });
+          if (aiAccess !== OrgAiAccess.Allowed || !aiConnectionId)
+            throw new BadRequestError({ message: "AI isn't available in this session." });
           return aiService.generateStructuredOutputForOrg({ ...args, orgId, connectionId: aiConnectionId });
         }
       };
