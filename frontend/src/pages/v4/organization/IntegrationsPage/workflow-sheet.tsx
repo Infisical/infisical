@@ -92,14 +92,7 @@ const redirectToMicrosoft = ({
     response_type: "code",
     response_mode: "query",
     scope: "https://graph.microsoft.com/.default",
-    state: JSON.stringify({
-      redirectUri,
-      tenantId,
-      slug,
-      description,
-      csrfToken,
-      clientId
-    }),
+    state: JSON.stringify({ redirectUri, tenantId, slug, description, csrfToken, clientId }),
     prompt: "consent",
     admin_consent: "true"
   }).toString();
@@ -119,10 +112,7 @@ const useConnect = (platform: WorkflowIntegrationPlatform, onClose: () => void) 
     tenantId
   }: Pick<Draft, "slug" | "description" | "tenantId">) => {
     if (!isTeams) {
-      const url = await integrations.fetchSlackInstallUrl({
-        slug,
-        description
-      });
+      const url = await integrations.fetchSlackInstallUrl({ slug, description });
       if (url) {
         window.location.assign(url);
         return;
@@ -145,17 +135,9 @@ const useConnect = (platform: WorkflowIntegrationPlatform, onClose: () => void) 
       return;
     }
     if (clientId.data?.clientId)
-      redirectToMicrosoft({
-        clientId: clientId.data.clientId,
-        tenantId,
-        slug,
-        description
-      });
+      redirectToMicrosoft({ clientId: clientId.data.clientId, tenantId, slug, description });
   };
-  return {
-    connect,
-    teamsUnconfigured: isTeams && !clientId.isPending && !clientId.data?.clientId
-  };
+  return { connect, teamsUnconfigured: isTeams && !clientId.isPending && !clientId.data?.clientId };
 };
 
 const blockedReason = ({
@@ -235,6 +217,7 @@ const WorkflowForm = ({
   connected,
   slack,
   canEdit,
+  canReinstall = false,
   onClose
 }: {
   state: WorkflowSheetState;
@@ -242,6 +225,7 @@ const WorkflowForm = ({
   connected?: readonly [string, string];
   slack?: SlackIntegration;
   canEdit: boolean;
+  canReinstall?: boolean;
   onClose: () => void;
 }) => {
   const orgId = useOrgId();
@@ -300,14 +284,9 @@ const WorkflowForm = ({
     }
   });
 
-  const blocked = blockedReason({
-    isAdd,
-    canEdit,
-    dirty: isDirty,
-    teamsUnconfigured
-  });
+  const blocked = blockedReason({ isAdd, canEdit, dirty: isDirty, teamsUnconfigured });
   let reconnectBlockedReason: string | undefined;
-  if (!canEdit) reconnectBlockedReason = RESTRICTED;
+  if (!canReinstall) reconnectBlockedReason = RESTRICTED;
   else if (isDirty) reconnectBlockedReason = "Save or discard your changes first";
 
   return (
@@ -440,10 +419,12 @@ const WorkflowForm = ({
 const EditLoader = ({
   state,
   canEdit,
+  canReinstall,
   onClose
 }: {
   state: Extract<WorkflowSheetState, { mode: "edit" }>;
   canEdit: boolean;
+  canReinstall: boolean;
   onClose: () => void;
 }) => {
   const integrations = useV4Adapter("integrations");
@@ -493,6 +474,7 @@ const EditLoader = ({
       connected={connected}
       slack={isTeams ? undefined : slack.data}
       canEdit={canEdit}
+      canReinstall={canReinstall}
       onClose={onClose}
     />
   );
@@ -501,15 +483,25 @@ const EditLoader = ({
 export const WorkflowSheet = ({
   state,
   canEdit,
+  canReinstall,
   onClose
 }: {
   state?: WorkflowSheetState;
   canEdit: boolean;
+  canReinstall: boolean;
   onClose: () => void;
 }) => {
   if (!state) return null;
   if (state.mode === "edit")
-    return <EditLoader key={state.id} state={state} canEdit={canEdit} onClose={onClose} />;
+    return (
+      <EditLoader
+        key={state.id}
+        state={state}
+        canEdit={canEdit}
+        canReinstall={canReinstall}
+        onClose={onClose}
+      />
+    );
   return (
     <WorkflowForm
       key={state.platform}

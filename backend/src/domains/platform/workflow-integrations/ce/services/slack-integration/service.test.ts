@@ -472,16 +472,23 @@ describe("SlackIntegrationService slash commands", () => {
     );
   });
 
-  test("should keep slash commands on across a reinstall", async () => {
+  test.each([
+    ["the same workspace", "T1", true],
+    ["another workspace", "T2", false]
+  ])("should keep slash commands on across a reinstall into %s only", async (_, teamId, expected) => {
     // Setup
     const h = await build(COMMANDS_READY);
     const actor = await h.member();
     const integration = await h.seed(
-      slackIntegration({ orgId: actor.org.id, installation: slackInstallation({ botScopes: COMMAND_SCOPES }) })
+      slackIntegration({
+        orgId: actor.org.id,
+        installation: slackInstallation({ teamId: "T1", botScopes: COMMAND_SCOPES })
+      })
     );
     await h.module.slackIntegrationService.update({ actor, id: integration.id, slashCommandsEnabled: true });
     h.slackClient.nextInstall = {
       metadata: JSON.stringify({ id: integration.id, orgId: actor.org.id }),
+      teamId,
       botScopes: COMMAND_SCOPES
     };
 
@@ -490,7 +497,7 @@ describe("SlackIntegrationService slash commands", () => {
 
     // Assert
     const stored = await h.memory.workflowIntegrationStore.findById(integration.id);
-    expect(stored?.slackInstallation().slashCommandsEnabled).toBe(true);
+    expect(stored?.slackInstallation().slashCommandsEnabled).toBe(expected);
   });
 
   test("should say what each integration needs before it can answer slash commands", async () => {

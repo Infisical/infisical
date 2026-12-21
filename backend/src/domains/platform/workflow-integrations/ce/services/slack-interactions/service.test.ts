@@ -250,9 +250,7 @@ describe("SlackInteractionService.acknowledgeCommand", () => {
         orgId: integration.orgId,
         integrationId: integration.id,
         slackUserId: "U1",
-        slackTeamId: "T1",
-        triggerId: "trigger-1",
-        text: "prod-db"
+        triggerId: "trigger-1"
       }
     ]);
   });

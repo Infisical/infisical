@@ -144,10 +144,12 @@ export class WorkflowIntegration {
     return this.installation as MicrosoftTeamsInstallation;
   }
 
-  // The slash command setting belongs to the integration, not the install, so a reinstall keeps it.
+  // A reinstall into the same workspace keeps the slash command setting; another workspace starts with it off.
   reinstallSlack(installation: SlackInstallation): void {
     const current = this.slackInstallation();
-    this.installation = installation.withSlashCommands(current.slashCommandsEnabled);
+    this.installation = installation.withSlashCommands(
+      current.teamId === installation.teamId && current.slashCommandsEnabled
+    );
   }
 
   changeSlashCommands(enabled: boolean): void {

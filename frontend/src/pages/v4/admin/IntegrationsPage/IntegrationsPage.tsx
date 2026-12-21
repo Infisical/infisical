@@ -92,10 +92,7 @@ const slackAppCreationUrl = () =>
   )}`;
 
 const SLACK = { name: "Slack", image: "Slack.svg" };
-const MICROSOFT_TEAMS = {
-  name: "Microsoft Teams",
-  image: "Microsoft Teams.svg"
-};
+const MICROSOFT_TEAMS = { name: "Microsoft Teams", image: "Microsoft Teams.svg" };
 
 const changed = <T extends Record<string, string | boolean>>(draft: T, saved: T) =>
   Object.keys(draft).some((key) => draft[key] !== saved[key]);

@@ -143,6 +143,19 @@ describe("accountDetailsModal", () => {
     expect(blockText(view)).toContain(expected);
   });
 
+  test("points to Infisical when the approval rules need inputs Slack can't collect", () => {
+    const view = accountDetailsModal({
+      state,
+      account: account(),
+      links,
+      approvers: "Alice",
+      needsAutoApprovalInputs: true
+    });
+    expect(view).not.toHaveProperty("submit");
+    expect(blockText(view)).toContain("details Slack can't collect");
+    expect(blockText(view)).toContain("Request in Infisical");
+  });
+
   test("a pending request wins over the device check", () => {
     const view = accountDetailsModal({
       state,

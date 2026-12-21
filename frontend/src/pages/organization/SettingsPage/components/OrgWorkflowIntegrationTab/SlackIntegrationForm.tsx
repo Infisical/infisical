@@ -6,6 +6,7 @@ import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
   AlertAction,
@@ -23,7 +24,7 @@ import {
   Input,
   Toggle
 } from "@app/components/v3";
-import { useOrganization } from "@app/context";
+import { OrgPermissionActions, OrgPermissionSubjects, useOrganization } from "@app/context";
 import { useScopeVariant, useToggle } from "@app/hooks";
 import {
   fetchSlackInstallUrl,
@@ -217,16 +218,20 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
           <AlertDescription>
             <span>Slack needs a new permission. Existing alerts keep working.</span>
             <AlertAction>
-              <Button
-                type="button"
-                variant="warning"
-                size="sm"
-                isPending={isConnectLoading}
-                isDisabled={isDirty}
-                onClick={reconnect}
-              >
-                Reconnect
-              </Button>
+              <OrgPermissionCan I={OrgPermissionActions.Create} an={OrgPermissionSubjects.Settings}>
+                {(isAllowed) => (
+                  <Button
+                    type="button"
+                    variant="warning"
+                    size="sm"
+                    isPending={isConnectLoading}
+                    isDisabled={isDirty || !isAllowed}
+                    onClick={reconnect}
+                  >
+                    Reconnect
+                  </Button>
+                )}
+              </OrgPermissionCan>
             </AlertAction>
           </AlertDescription>
         </Alert>

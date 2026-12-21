@@ -40,9 +40,7 @@ export type TSlackCommandInvocation = {
   orgId: string;
   integrationId: string;
   slackUserId: string;
-  slackTeamId: string;
   triggerId: string;
-  text: string;
 };
 
 export type TSlackCommandHandler = {
@@ -178,7 +176,7 @@ export class SlackInteractionService implements TSlackInteractionService {
       );
     }
 
-    const [first = "", ...rest] = form.text.split(WHITESPACE).filter(Boolean);
+    const [first = ""] = form.text.split(WHITESPACE).filter(Boolean);
     const handler = this.commands.get(first.toLowerCase());
     if (!handler) return ephemeral(this.helpText(form.command));
 
@@ -200,9 +198,7 @@ export class SlackInteractionService implements TSlackInteractionService {
         orgId: integration.orgId,
         integrationId: integration.id,
         slackUserId: form.user_id,
-        slackTeamId: form.team_id,
-        triggerId: form.trigger_id,
-        text: rest.join(" ")
+        triggerId: form.trigger_id
       })
       .catch((err: unknown) => {
         logger.error(err, `Failed to handle a Slack command [subcommand=${handler.subcommand}]`);

@@ -194,6 +194,10 @@ This guide will provide step by step instructions on how to configure Slack inte
 
 Turn on slash commands to let members of your Slack workspace [request PAM access](/documentation/platform/pam/access-requests/overview#request-access-from-slack) with `/infisical pam`. Each Slack workspace can have slash commands turned on for only one Slack integration, across every Infisical organization.
 
+<Warning>
+Slack requests act as the Infisical member whose verified email matches the Slack member's confirmed email, without Infisical sign-in, SSO, or MFA. Anyone who can change member emails in your Slack workspace, such as a Slack admin, can see that member's PAM accounts and request or cancel access as them.
+</Warning>
+
 <Steps>
   <Step>
     In your organization, go to **Integrations** and select the **Workflow Integrations** tab.

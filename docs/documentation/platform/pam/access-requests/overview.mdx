@@ -134,9 +134,10 @@ Slack requests have the following limits:
 - Slack guests and anyone without an active membership in the organization can't use the command
 - You can request session access only. To request credentials, use Infisical
 - If the account's template has a [device posture](/documentation/platform/pam/templates/device-posture) policy, request access with the [CLI](/cli/reference#pam-access) instead
+- If the folder's auto-approval rules ask for details, such as a Jira ticket, request access in Infisical instead
 
 <Warning>
-Slack requests and cancellations act as the Infisical user whose verified email matches the Slack member's confirmed email. They don't go through Infisical sign-in, SSO, or MFA, so turn on slash commands only for a Slack workspace whose accounts you trust.
+Slack requests act as the Infisical member whose verified email matches the Slack member's confirmed email, without Infisical sign-in, SSO, or MFA. Anyone who can change member emails in your Slack workspace, such as a Slack admin, can see that member's PAM accounts and request or cancel access as them.
 </Warning>
 
 ## Review a request

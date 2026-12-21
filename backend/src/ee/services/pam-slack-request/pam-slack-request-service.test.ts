@@ -18,7 +18,7 @@ const state = { orgId: ORG_ID, integrationId: INTEGRATION_ID, slackUserId: SLACK
 
 const form = (payload: unknown) => new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
 
-const submission = (slackUserId = SLACK_USER, duration = "1h") =>
+const submission = (slackUserId = SLACK_USER, duration = "1h", picked: string | null = ACCOUNT_ID) =>
   form({
     type: "view_submission",
     user: { id: slackUserId },
@@ -27,7 +27,12 @@ const submission = (slackUserId = SLACK_USER, duration = "1h") =>
       id: "V1",
       callback_id: PAM_SLACK_REQUEST_CALLBACK_ID,
       private_metadata: JSON.stringify({ ...state, accountId: ACCOUNT_ID }),
-      state: { values: { duration: { value: { selected_option: { value: duration } } } } }
+      state: {
+        values: {
+          account: { [PamSlackAction.Account]: { selected_option: picked ? { value: picked } : null } },
+          duration: { value: { selected_option: { value: duration } } }
+        }
+      }
     }
   });
 
@@ -54,8 +59,10 @@ const build = ({
   instanceEnabled = true,
   integrationEnabled = true,
   requestStatus = ApprovalRequestStatus.Approved,
-  replyStatus = "sent"
+  replyStatus = "sent",
+  duration = "1h"
 }: {
+  duration?: string;
   instanceEnabled?: boolean;
   integrationEnabled?: boolean;
   requestStatus?: ApprovalRequestStatus;
@@ -76,7 +83,7 @@ const build = ({
     id: REQUEST_ID,
     projectId: "project",
     status: requestStatus,
-    requestData: { requestData: { accountId: ACCOUNT_ID, duration: "1h" } }
+    requestData: { requestData: { accountId: ACCOUNT_ID, duration } }
   };
 
   const deps = {
@@ -169,6 +176,25 @@ describe("pamSlackRequestService", () => {
     expect(deps.pamAccessRequestService.createRequest).not.toHaveBeenCalled();
   });
 
+  test("a submission while another account is still loading asks to submit again", async () => {
+    const { service, deps } = build();
+    const response = await service.interactionHandler.immediateResponse?.(
+      submission(SLACK_USER, "1h", "00000000-0000-4000-8000-00000000abcd")
+    );
+    expect(response).toEqual({
+      response_action: "errors",
+      errors: { duration: "The account you picked is still loading. Submit again." }
+    });
+    expect(deps.pamAccessRequestService.createRequest).not.toHaveBeenCalled();
+  });
+
+  test("a submission with the account cleared asks for one and creates nothing", async () => {
+    const { service, deps } = build();
+    const response = await service.interactionHandler.immediateResponse?.(submission(SLACK_USER, "1h", null));
+    expect(response).toEqual({ response_action: "errors", errors: { duration: "Pick an account." } });
+    expect(deps.pamAccessRequestService.createRequest).not.toHaveBeenCalled();
+  });
+
   test.each([
     ["the instance switch", { instanceEnabled: false }, "this Infisical instance"],
     ["the integration switch", { integrationEnabled: false }, "this workspace"]
@@ -208,6 +234,15 @@ describe("pamSlackRequestService", () => {
     const { service, deps } = build();
     expect(await service.syncCards(ORG_ID, [REQUEST_ID])).toEqual([]);
     expect(JSON.stringify(deps.chatDeliveryService.update.mock.calls[0])).toContain("Approved by approver-b:");
+  });
+
+  test.each([
+    ["1h", "1 hour"],
+    ["45m", "45 minutes"]
+  ])("shows a %s duration as %j on the card", async (duration, expected) => {
+    const { service, deps } = build({ duration });
+    await service.syncCards(ORG_ID, [REQUEST_ID]);
+    expect(JSON.stringify(deps.chatDeliveryService.update.mock.calls[0])).toContain(expected);
   });
 
   test("gives the thread reply claim back when the reply fails, so a retry sends it", async () => {

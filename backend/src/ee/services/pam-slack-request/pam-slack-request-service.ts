@@ -19,6 +19,7 @@ import {
   WorkflowIntegrationProvider
 } from "@app/domains/platform/workflow-integrations/ce/module";
 import { EventType, TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { requestDataOf } from "@app/ee/services/pam-access-request/pam-access-approval-resource";
 import { auditPamAccessRequestCreated } from "@app/ee/services/pam-access-request/pam-access-request-audit";
 import { TPamAccessRequestServiceFactory } from "@app/ee/services/pam-access-request/pam-access-request-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
@@ -30,6 +31,7 @@ import { resolveAccessControls } from "@app/ee/services/pam/pam-policies";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { formatDurationSeconds, ms } from "@app/lib/ms";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 import {
   ApprovalRequestApprovalDecision,
@@ -57,12 +59,12 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TPamAccessRequestSlackMessageDALFactory } from "./pam-access-request-slack-message-dal";
 import {
   accountDetailsModal,
-  durationOptions,
   accountOptionGroups,
   accountPickerModal,
   decisionReply,
   loadingModal,
   messageModal,
+  PAM_SLACK_ACCOUNT_BLOCK_ID,
   PAM_SLACK_DURATION_BLOCK_ID,
   PAM_SLACK_INPUT_ACTION_ID,
   PAM_SLACK_MAX_REASON_LENGTH,
@@ -167,8 +169,14 @@ const parseState = (privateMetadata: string): TPamSlackModalState | null => {
   }
 };
 
-const durationLabel = (duration?: string) =>
-  durationOptions(null).find((option) => option.value === duration)?.label ?? duration ?? "";
+const durationLabel = (duration?: string) => {
+  if (!duration) return "";
+  try {
+    return formatDurationSeconds(Math.floor(ms(duration) / 1000));
+  } catch {
+    return duration;
+  }
+};
 
 const isUserFacingError = (err: unknown): err is Error =>
   err instanceof BadRequestError ||
@@ -183,11 +191,6 @@ const WEB_ACCESS_TYPES = new Set<string>(
 
 const INSTANCE_OFF_MESSAGE = "Slash commands were turned off for this Infisical instance.";
 const WORKSPACE_OFF_MESSAGE = "Slash commands were turned off for this workspace.";
-
-type TRequestData = { accountId?: string; folderId?: string; reason?: string; duration?: string };
-
-const requestDataOf = (request: { requestData?: unknown }): TRequestData =>
-  ((request.requestData as { requestData?: TRequestData } | null)?.requestData ?? {}) as TRequestData;
 
 const CARD_STATE_BY_STATUS: Partial<Record<string, PamSlackCardState>> = {
   [ApprovalRequestStatus.Pending]: PamSlackCardState.Pending,
@@ -361,21 +364,21 @@ export const pamSlackRequestServiceFactory = ({
     }
   };
 
-  const $approversLine = async (actor: TActorContext, projectId: string, accountId: string) => {
+  const $approvalRoster = async (actor: TActorContext, projectId: string, accountId: string) => {
     try {
-      const { steps } = await pamAccessRequestService.getAccountApprovers({
+      const { steps, autoApprovalInputs } = await pamAccessRequestService.getAccountApprovers({
         accountId,
         projectId,
         accessType: PamAccessType.Session,
         actor
       });
       const names = steps.flatMap((step) => step.approvers.map((approver) => approver.name));
-      if (names.length === 0) return null;
-      const shown = names.slice(0, 5).join(", ");
-      return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown;
+      const shown =
+        names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", ");
+      return { approvers: shown || null, needsAutoApprovalInputs: autoApprovalInputs.length > 0 };
     } catch (err) {
       logger.warn(err, `Failed to load PAM approvers for a Slack request [accountId=${accountId}]`);
-      return null;
+      return { approvers: null, needsAutoApprovalInputs: false };
     }
   };
 
@@ -410,10 +413,10 @@ export const pamSlackRequestServiceFactory = ({
       return;
     }
     const next = { ...state, accountId: account.id };
-    const approvers =
+    const roster =
       account.requiresApproval && !account.pendingRequestId && account.accessStatus !== ApprovalAccessStatus.Granted
-        ? await $approversLine(actor, projectId, account.id)
-        : null;
+        ? await $approvalRoster(actor, projectId, account.id)
+        : { approvers: null, needsAutoApprovalInputs: false };
     await $updateModal(
       next,
       viewId,
@@ -421,7 +424,7 @@ export const pamSlackRequestServiceFactory = ({
         state: next,
         account: account as TPamSlackAccountChoice,
         links: links(state.orgId, account),
-        approvers
+        ...roster
       })
     );
   };
@@ -538,15 +541,15 @@ export const pamSlackRequestServiceFactory = ({
     if (!cardState) return null;
 
     const data = requestDataOf(request);
-    const account = data.accountId ? await pamAccountDAL.findByIdWithDetails(data.accountId) : null;
+    const account = data?.accountId ? await pamAccountDAL.findByIdWithDetails(data.accountId) : null;
 
     const rendered: TPamSlackCard = {
       cardId: card.id,
       state: cardState,
       accountName: account?.name ?? "Unknown account",
       folderName: account?.folderName ?? null,
-      duration: durationLabel(data.duration),
-      reason: data.reason ?? null,
+      duration: durationLabel(data?.duration),
+      reason: data?.reason ?? null,
       links: links(card.orgId, account ?? undefined),
       requireReason: account ? resolveAccessControls(account.templatePolicies).requireReason : false
     };
@@ -571,13 +574,13 @@ export const pamSlackRequestServiceFactory = ({
       } else if (request.autoApprovedAt) {
         rendered.decidedBy = "an auto-approval rule";
       }
-      if (cardState === PamSlackCardState.Approved && data.accountId) {
+      if (cardState === PamSlackCardState.Approved && account) {
         const statuses = await pamAccessRequestService.getAccessStatusBatch(
           { actorId: card.userId, actor: ActorType.USER },
-          [data.accountId],
+          [account.id],
           request.projectId
         );
-        rendered.grantExpiresAt = statuses.get(data.accountId)?.grantExpiresAt ?? null;
+        rendered.grantExpiresAt = statuses.get(account.id)?.grantExpiresAt ?? null;
       }
     }
 
@@ -771,6 +774,14 @@ export const pamSlackRequestServiceFactory = ({
     const state = parseState(payload.view.private_metadata);
     if (!state || state.slackUserId !== payload.user.id || !state.accountId) return { response_action: "clear" };
     const values = payload.view.state?.values ?? {};
+    const picker = values[PAM_SLACK_ACCOUNT_BLOCK_ID]?.[PamSlackAction.Account];
+    if (picker && picker.selected_option?.value !== state.accountId) {
+      // The picker is a section, so the error goes on Duration.
+      const error = picker.selected_option
+        ? "The account you picked is still loading. Submit again."
+        : "Pick an account.";
+      return { response_action: "errors", errors: { [PAM_SLACK_DURATION_BLOCK_ID]: error } };
+    }
     const duration = values[PAM_SLACK_DURATION_BLOCK_ID]?.[PAM_SLACK_INPUT_ACTION_ID]?.selected_option?.value ?? "";
     const reason =
       values[PAM_SLACK_REASON_BLOCK_ID]?.[PAM_SLACK_INPUT_ACTION_ID]?.value
@@ -893,7 +904,7 @@ export const pamSlackRequestServiceFactory = ({
       integrationId: card.workflowIntegrationId,
       slackUserId,
       triggerId,
-      accountId: request ? requestDataOf(request).accountId : undefined
+      accountId: request ? requestDataOf(request)?.accountId : undefined
     });
   };
 

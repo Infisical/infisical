@@ -1,4 +1,5 @@
 import { TSlackMessage, TSlackOption } from "@app/domains/platform/workflow-integrations/ce/module";
+import { formatDurationSeconds, toExactDurationString } from "@app/lib/ms";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 
 export const PAM_SLACK_PREFIX = "pam_";
@@ -73,24 +74,14 @@ const cliCommand = (path: string, requireReason: boolean) => {
   return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean}${reason}\``;
 };
 
-const DURATION_UNITS = [
-  { seconds: 86_400, suffix: "d", name: "day" },
-  { seconds: 3600, suffix: "h", name: "hour" },
-  { seconds: 60, suffix: "m", name: "minute" },
-  { seconds: 1, suffix: "s", name: "second" }
-];
-
-export const describeDuration = (seconds: number) => {
-  const unit = DURATION_UNITS.find((u) => seconds % u.seconds === 0) ?? DURATION_UNITS[3];
-  const amount = seconds / unit.seconds;
-  return { value: `${amount}${unit.suffix}`, label: `${amount} ${unit.name}${amount === 1 ? "" : "s"}` };
-};
-
 export const durationOptions = (maxSeconds: number | null) => {
   if (!maxSeconds) return DURATION_PRESETS;
   const capped = DURATION_PRESETS.filter((preset) => preset.seconds <= maxSeconds);
   if (capped.some((preset) => preset.seconds === maxSeconds)) return capped;
-  return [...capped, { ...describeDuration(maxSeconds), seconds: maxSeconds }];
+  return [
+    ...capped,
+    { value: toExactDurationString(maxSeconds), label: formatDurationSeconds(maxSeconds), seconds: maxSeconds }
+  ];
 };
 
 const formatDate = (date: Date) => {
@@ -164,12 +155,14 @@ export const accountDetailsModal = ({
   state,
   account,
   links,
-  approvers
+  approvers,
+  needsAutoApprovalInputs = false
 }: {
   state: TPamSlackModalState;
   account: TPamSlackAccountChoice;
   links: TPamSlackLinks;
   approvers: string | null;
+  needsAutoApprovalInputs?: boolean;
 }) => {
   const blocks: unknown[] = [accountPickerBlock(account)];
   const note = (text: string, button?: unknown) => {
@@ -198,6 +191,12 @@ export const accountDetailsModal = ({
       `This account needs a device check, which Slack can't do. Request it from the Infisical CLI:\n${command}`
     );
   }
+  if (needsAutoApprovalInputs) {
+    return note(
+      "This account's approval rules ask for details Slack can't collect, like a ticket. Request it in Infisical.",
+      linkButton("Request in Infisical", links.request)
+    );
+  }
 
   const options = durationOptions(account.maxAccessDurationSeconds);
   const initial = options.find((option) => option.value === DEFAULT_DURATION) ?? options[options.length - 1];
@@ -213,7 +212,7 @@ export const accountDetailsModal = ({
         initial_option: { text: plain(initial.label), value: initial.value }
       },
       ...(account.maxAccessDurationSeconds
-        ? { hint: plain(`You can request up to ${describeDuration(account.maxAccessDurationSeconds).label}.`) }
+        ? { hint: plain(`You can request up to ${formatDurationSeconds(account.maxAccessDurationSeconds)}.`) }
         : {})
     },
     {
