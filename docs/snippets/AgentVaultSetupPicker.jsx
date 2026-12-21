@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 
-// Mintlify evaluates each export on its own, so the components can't share module-level constants.
-// The rules for which answers fit together live in AgentVaultSetupQuestions (BUILDS), and are
-// repeated in AgentVaultSetupDiagram, AgentVaultSetupStep, AgentVaultSetupSummary, and
-// AgentVaultSetupBranch. Keep them in sync.
+// The planner asks what the reader is connecting, then which agent or which infrastructure, and
+// answers with the pages to follow. Every answer leads to exactly one guide, so the planner never
+// asks a question that guide doesn't need.
 
 export const AgentVaultSetupPage = ({ eyebrow, title, description, children }) => {
   const rootRef = useRef(null);
@@ -32,65 +31,119 @@ export const AgentVaultSetupPage = ({ eyebrow, title, description, children }) =
   );
 };
 
-export const AgentVaultSetupLayout = ({ aside, children }) => (
-  <div className="ifx-avsp__layout">
-    <div className="ifx-avsp__content">{children}</div>
-    <aside className="ifx-avsp__aside">
-      <div className="ifx-avsp__aside-inner">{aside}</div>
-    </aside>
-  </div>
-);
-
 export const AgentVaultSetupQuestions = () => {
-  const docsPath =
-    typeof window === "undefined" ? "" : window.location.pathname;
-  const docsBase =
-    docsPath === "/docs" || docsPath.startsWith("/docs/") ? "/docs" : "";
+  const [docsBase, setDocsBase] = useState("");
+  const GUIDES = "/documentation/platform/agent-vault/guides";
+  const QUICKSTART = "/documentation/platform/agent-vault/quickstart";
 
   const AGENT_IMG_BASE = "/images/agent-vault-agents";
   const AGENT_IMAGES = {
     "claude-code": { dark: "claude-code.svg" },
+    claude: { dark: "claude-code.svg" },
     codex: { light: "OpenAI.png", dark: "OpenAIWhite.png" },
+    chatgpt: { light: "OpenAI.png", dark: "OpenAIWhite.png" },
     hermes: { light: "hermes.png", dark: "hermes.on-dark.png" },
     opencode: { light: "opencode.svg", dark: "opencode.on-dark.svg" },
     openclaw: { dark: "openclaw.svg" },
+    "vs-code": { dark: "vs-code.svg" },
   };
 
-  const BUILDS = [
+  const CONNECTS = [
     {
-      id: "platform",
-      label: "A service that starts agents for tasks",
-      example: "Your own code, such as a Slack bot or a backend service, that starts a new agent for each task.",
-      runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"],
+      id: "agent",
+      label: "An agent",
+      desc: "A coding agent, AI app, or assistant you use yourself.",
     },
     {
-      id: "scheduled",
-      label: "A scheduled or unattended job",
-      example: "An agent that runs on a schedule or in CI, such as one that triages new issues.",
-      runs: ["container", "ci", "server"],
-    },
-    {
-      id: "personal",
-      label: "An agent you run manually",
-      example: "You create a session in the Infisical dashboard and run the agent with its token, such as a coding agent on a dev box.",
-      runs: ["container", "server"],
+      id: "infra",
+      label: "Agent infrastructure",
+      desc: "The containers, clusters, or sandboxes where your code runs agents.",
     },
   ];
 
-  const RUNS = [
-    { id: "server", label: "A server or VM", example: "Such as a dev box, a cloud VM, or a home server." },
-    { id: "container", label: "A container", example: "Such as a Docker container or a dev container." },
-    { id: "kubernetes", label: "Kubernetes", example: "A pod in your own cluster." },
-    { id: "nitro", label: "AWS Nitro Sandboxes", example: "Each task runs in its own Nitro Sandbox on Amazon EKS." },
-    { id: "modal", label: "Modal", example: "Each task runs in its own Modal sandbox." },
-    { id: "daytona", label: "Daytona", example: "Each task runs in its own Daytona sandbox." },
-    { id: "e2b", label: "E2B", example: "Each task runs in its own E2B sandbox." },
-    { id: "vercel", label: "Vercel", example: "Each task runs in its own Vercel sandbox." },
-    { id: "ci", label: "A CI runner", example: "Such as a GitHub Actions job." },
-    { id: "cursor", label: "Cursor Cloud Agents", example: "Cursor runs the agent, and its commands run on your Kubernetes cluster." },
+  // path: "gateway" connects through an MCP gateway only, "both" adds the guide's Proxy tab for
+  // services that aren't MCP servers, and "proxy" connects through a proxy only.
+  // Ordered so the two tiles that share Anthropic's logo, and the two that share OpenAI's, never
+  // sit next to each other in the three-column grid.
+  const APPS = [
+    { id: "claude-code", label: "Claude Code", name: "Claude Code", guide: "claude-code", title: "Connect Claude Code to Agent Vault", path: "both" },
+    { id: "codex", label: "Codex", name: "Codex", guide: "codex", title: "Connect Codex to Agent Vault", path: "both" },
+    { id: "opencode", label: "OpenCode", name: "OpenCode", guide: "opencode", title: "Connect OpenCode to Agent Vault", path: "both" },
+    { id: "vs-code", label: "An agent in VS Code", name: "the agents in VS Code", subject: "The agents in VS Code", plural: true, guide: "vs-code", title: "Connect VS Code to Agent Vault", path: "gateway" },
+    { id: "hermes", label: "Hermes Agent", name: "Hermes Agent", guide: "hermes", title: "Agent Vault with Hermes Agent", path: "proxy", gatewayGuide: "hermes-gateway", gatewayTitle: "Agent Vault with the Hermes gateway" },
+    { id: "openclaw", label: "OpenClaw", name: "OpenClaw", guide: "openclaw", title: "Agent Vault with OpenClaw", path: "proxy", gatewayGuide: "openclaw-gateway", gatewayTitle: "Agent Vault with the OpenClaw gateway" },
+    { id: "claude", label: "Claude app", name: "the Claude app", subject: "The Claude app", guide: "claude", title: "Connect the Claude app to Agent Vault", path: "gateway" },
+    { id: "chatgpt", label: "ChatGPT", name: "ChatGPT", guide: "chatgpt", title: "Connect ChatGPT to Agent Vault", path: "gateway" },
   ];
-  // Cursor runs its own agent, so these answers skip the agent question.
-  const NO_AGENT_RUNS = ["cursor"];
+
+  // One tile per infrastructure guide. steps are the guide pages to follow after the quickstart.
+  // host labels the agent in the diagram, and perAgentProxy marks the guides that start a proxy
+  // beside each agent instead of sharing one.
+  const RUNS = [
+    {
+      id: "kubernetes",
+      host: "Kubernetes pod",
+      label: "Kubernetes",
+      subject: "Agents in your Kubernetes cluster",
+      steps: [
+        { guide: "kubernetes", title: "Run agents on Kubernetes with Agent Vault", desc: "Choose an isolation level for agent pods." },
+        { guide: "kubernetes-setup", title: "Set up Agent Vault on Kubernetes", desc: "Deploy the proxy in its own namespace, limit agent pods to it, and start each agent with its own session." },
+      ],
+    },
+    {
+      id: "container",
+      host: "Container",
+      perAgentProxy: true,
+      label: "Docker",
+      subject: "Agents in Docker containers",
+      steps: [{ guide: "docker", title: "Run agents in Docker containers with Agent Vault", desc: "Create a session for each task, then start the agent in its own container with a proxy beside it." }],
+    },
+    {
+      id: "modal",
+      host: "Modal sandbox",
+      perAgentProxy: true,
+      label: "Modal",
+      subject: "Agents in Modal sandboxes",
+      steps: [{ guide: "modal", title: "Run agents in Modal sandboxes with Agent Vault", desc: "Create a session for each task, then start the agent in its own sandbox with a proxy beside it." }],
+    },
+    {
+      id: "daytona",
+      host: "Daytona sandbox",
+      perAgentProxy: true,
+      label: "Daytona",
+      subject: "Agents in Daytona sandboxes",
+      steps: [{ guide: "daytona", title: "Run agents in Daytona sandboxes with Agent Vault", desc: "Create a session for each task, then start the agent in its own sandbox with a proxy beside it." }],
+    },
+    {
+      id: "e2b",
+      host: "E2B sandbox",
+      label: "E2B",
+      subject: "Agents in E2B sandboxes",
+      steps: [{ guide: "e2b", title: "Run agents in E2B sandboxes with Agent Vault", desc: "Run one proxy on a public machine, then create a session for each task and give its token to E2B as the proxy's password." }],
+    },
+    {
+      id: "vercel",
+      host: "Vercel sandbox",
+      perAgentProxy: true,
+      label: "Vercel",
+      subject: "Agents in Vercel sandboxes",
+      steps: [{ guide: "vercel", title: "Run agents in Vercel sandboxes with Agent Vault", desc: "Create a session for each task, then start the proxy as root and the agent as a non-root user in the agent's own sandbox." }],
+    },
+    {
+      id: "nitro",
+      host: "Nitro Sandbox",
+      label: "AWS Nitro Sandboxes",
+      subject: "Agents in AWS Nitro Sandboxes",
+      steps: [{ guide: "aws-nitro-sandboxes", title: "Run agents in AWS Nitro Sandboxes on Amazon EKS with Agent Vault", desc: "Deploy the proxy in its own namespace, and start each agent in its own Nitro Sandbox with its own session." }],
+    },
+    {
+      id: "cursor",
+      host: "Cursor worker pod",
+      label: "Cursor Cloud Agents",
+      subject: "Cursor Cloud Agents that run their commands on your Kubernetes cluster",
+      steps: [{ guide: "cursor", title: "Run Cursor Cloud Agents on Kubernetes with Agent Vault", desc: "Deploy the proxy, and have your spawn hook start each worker pod with its own session." }],
+    },
+  ];
 
   // Daytona's logo is black on a transparent background, so it's inverted in dark mode.
   const RUN_LOGOS = {
@@ -101,94 +154,93 @@ export const AgentVaultSetupQuestions = () => {
     kubernetes: [{ light: "stack/kubernetes.png" }],
     nitro: [{ light: "agent-vault-agents/aws.png" }],
     container: [{ light: "agent-vault-agents/docker.svg" }],
-    ci: [{ light: "agent-vault-templates/GitHub.on-light.png", dark: "agent-vault-templates/GitHub.png" }],
     cursor: [{ light: "agent-vault-agents/cursor.svg" }],
   };
 
-  const AGENTS = [
-    { id: "claude-code", label: "Claude Code" },
-    { id: "codex", label: "Codex" },
-    { id: "opencode", label: "OpenCode" },
-    { id: "hermes", label: "Hermes Agent" },
-    { id: "openclaw", label: "OpenClaw" },
-    { id: "custom", label: "Your own agent" },
-  ];
-
-  const SELECTION_EVENT = "av-setup-selection-change";
-
   const readSelection = () => {
     const params = new URLSearchParams(window.location.search);
-    const build =
-      BUILDS.find((option) => option.id === params.get("building")) ?? BUILDS[0];
-    const runs = RUNS.find((option) => option.id === params.get("runs"));
-    const agent = AGENTS.find((option) => option.id === params.get("agent"));
-    const runsId = runs && build.runs.includes(runs.id) ? runs.id : null;
-    return {
-      building: build.id,
-      runs: runsId,
-      agent: agent && !NO_AGENT_RUNS.includes(runsId) ? agent.id : null,
-    };
+    const connect = CONNECTS.some((option) => option.id === params.get("connect")) ? params.get("connect") : null;
+    const app = connect === "agent" ? APPS.find((option) => option.id === params.get("agent")) : null;
+    const run = connect === "infra" ? RUNS.find((option) => option.id === params.get("runs")) : null;
+    return { connect, agent: app ? app.id : null, runs: run ? run.id : null };
   };
 
-  const [selection, setSelection] = useState({
-    building: "platform",
-    runs: null,
-    agent: null,
-  });
+  const EMPTY = { connect: null, agent: null, runs: null };
+  const [selection, setSelection] = useState(EMPTY);
+  // The answered question the reader reopened, if any.
+  const [editing, setEditing] = useState(null);
+  // Set by a click, so only the reader's own answers scroll the page, not the first render.
+  const interacted = useRef(false);
 
   useEffect(() => {
+    const pathname = window.location.pathname;
+    setDocsBase(pathname === "/docs" || pathname.startsWith("/docs/") ? "/docs" : "");
     const sync = () => setSelection(readSelection());
     sync();
-    window.addEventListener(SELECTION_EVENT, sync);
     window.addEventListener("popstate", sync);
-    return () => {
-      window.removeEventListener(SELECTION_EVENT, sync);
-      window.removeEventListener("popstate", sync);
-    };
+    return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  const choose = (dimension, value) => {
-    const toggledOff = dimension !== "building" && selection[dimension] === value;
-    const next = { ...selection, [dimension]: toggledOff ? null : value };
-    if (dimension === "building") {
-      const build = BUILDS.find((option) => option.id === next.building);
-      if (next.runs && !build.runs.includes(next.runs)) next.runs = null;
-    }
-    if (NO_AGENT_RUNS.includes(next.runs)) next.agent = null;
+  const writeSelection = (next) => {
     const params = new URLSearchParams(window.location.search);
-    ["building", "runs", "agent"].forEach((key) => {
+    // building is a parameter from an earlier version of this page.
+    ["connect", "agent", "runs", "building"].forEach((key) => {
       if (next[key]) params.set(key, next[key]);
       else params.delete(key);
     });
     const query = params.toString();
-    window.history.replaceState(
-      {},
-      "",
-      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
-    );
-    window.dispatchEvent(new Event(SELECTION_EVENT));
+    window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    setSelection(next);
   };
 
-  const activeBuild = BUILDS.find((option) => option.id === selection.building);
-  const visibleRuns = activeBuild.runs.map((id) => RUNS.find((option) => option.id === id));
+  const choose = (dimension, value) => {
+    const next = dimension === "connect" && value !== selection.connect ? { ...EMPTY, connect: value } : { ...selection, [dimension]: value };
+    interacted.current = true;
+    setEditing(null);
+    writeSelection(next);
+  };
+
+  // Reopening a question clears the answers after it, since they depend on it.
+  const reopen = (id) => {
+    interacted.current = true;
+    setEditing(id);
+    if (id === "connect") writeSelection({ ...EMPTY, connect: selection.connect });
+  };
+
+  const startOver = () => {
+    interacted.current = true;
+    setEditing(null);
+    writeSelection(EMPTY);
+  };
+
+  const labelOf = (list, id) => (list.find((option) => option.id === id) || {}).label;
+
+  const path = [{ id: "connect", answer: labelOf(CONNECTS, selection.connect) }];
+  if (selection.connect === "agent") path.push({ id: "app", answer: labelOf(APPS, selection.agent) });
+  if (selection.connect === "infra") path.push({ id: "runs", answer: labelOf(RUNS, selection.runs) });
+  const firstOpen = path.find((stage) => !stage.answer);
+  const currentId = editing && path.some((stage) => stage.id === editing) ? editing : firstOpen && firstOpen.id;
+  const currentIndex = path.findIndex((stage) => stage.id === currentId);
+  const done = currentIndex === -1;
+
+  // Follow the reader: bring the question that just opened into view, or the result once the last
+  // one is answered. Earlier questions stay on the page above it. A result with a diagram is taller
+  // than the screen, so it scrolls to its top; a shorter result scrolls only until its bottom shows.
+  const hasDiagram = selection.connect === "infra";
+  useEffect(() => {
+    if (!interacted.current) return;
+    interacted.current = false;
+    const target = currentId
+      ? document.querySelector(`[data-avsp-question="${currentId}"]`)
+      : document.getElementById("avsp-result");
+    if (!target) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.requestAnimationFrame(() =>
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: currentId || !hasDiagram ? "nearest" : "start" }),
+    );
+  }, [currentId, selection]);
 
   const renderAgentIcon = (id) => {
-    if (id === "custom") {
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m16 18 6-6-6-6" />
-          <path d="m8 6-6 6 6 6" />
-        </svg>
-      );
-    }
     const image = AGENT_IMAGES[id];
     const src = (file) => `${docsBase}${AGENT_IMG_BASE}/${encodeURIComponent(file)}`;
     const lightFile = image.light ?? image.dark;
@@ -204,732 +256,331 @@ export const AgentVaultSetupQuestions = () => {
     );
   };
 
-  const renderOption = (dimension, option, children) => {
-    const active = selection[dimension] === option.id;
+  const renderRunLogo = (id) => {
+    const logos = RUN_LOGOS[id];
+    const src = (file) => `${docsBase}/images/${file}`;
+    return logos.map((logo) => {
+      const invert = logo.invertDark ? " ifx-avsp__card-logo--invert-dark" : "";
+      if (!logo.dark) {
+        return <img key={logo.light} src={src(logo.light)} alt="" className={`ifx-avsp__card-logo${invert}`} />;
+      }
+      return (
+        <span key={logo.light} className="ifx-avsp__card-logo-pair">
+          <img src={src(logo.light)} alt="" className="ifx-avsp__card-logo ifx-avqs__img--light-only" />
+          <img src={src(logo.dark)} alt="" className="ifx-avsp__card-logo ifx-avqs__img--dark-only" />
+        </span>
+      );
+    });
+  };
+
+  // Example logos on each first-question card, so the choice reads at a glance.
+  const CONNECT_EXAMPLES = {
+    agent: ["claude-code", "codex", "vs-code", "hermes"].map((id) => ({ id, render: () => renderAgentIcon(id) })),
+    infra: ["kubernetes", "container", "modal", "e2b"].map((id) => ({ id, render: () => renderRunLogo(id) })),
+  };
+
+  const tile = (dimension, option, children, extraClass = "") => (
+    <button
+      key={option.id}
+      type="button"
+      className={`ifx-avsp__tile${extraClass}`}
+      onClick={() => choose(dimension, option.id)}
+    >
+      {children}
+    </button>
+  );
+
+  const logoTile = (dimension, option, logo) =>
+    tile(dimension, option, (
+      <>
+        <span className="ifx-avsp__tile-icon">{logo}</span>
+        <span className="ifx-avsp__tile-label">{option.label}</span>
+      </>
+    ), " ifx-avsp__tile--logo");
+
+  const STAGES = {
+    connect: {
+      title: "What are you connecting?",
+      grid: "two",
+      body: () =>
+        CONNECTS.map((option) =>
+          tile("connect", option, (
+            <>
+              <span className="ifx-avsp__tile-examples" aria-hidden="true">
+                {CONNECT_EXAMPLES[option.id].map((example) => (
+                  <span key={example.id} className="ifx-avsp__tile-example">{example.render()}</span>
+                ))}
+              </span>
+              <span className="ifx-avsp__tile-label">{option.label}</span>
+              <span className="ifx-avsp__tile-desc">{option.desc}</span>
+            </>
+          )),
+        ),
+    },
+    app: {
+      title: "Which agent?",
+      grid: "three",
+      body: () => APPS.map((option) => logoTile("agent", option, renderAgentIcon(option.id))),
+    },
+    runs: {
+      title: "Where do your agents run?",
+      grid: "three",
+      body: () => RUNS.map((option) => logoTile("runs", option, renderRunLogo(option.id))),
+    },
+  };
+
+  // The diagram for an infrastructure result. Every infrastructure guide has your code (or Cursor's
+  // spawn hook) create a session for each task and start an agent with its token.
+  const renderDiagram = (run) => {
+    const isCursor = run.id === "cursor";
+    const perAgent = Boolean(run.perAgentProxy);
+    const lanes = [
+      { id: "infisical", label: "Infisical", sub: "Cloud or self-hosted" },
+      { id: "creator", label: "Orchestrator", sub: isCursor ? "Your spawn hook" : "Your service" },
+      { id: "agent", label: perAgent ? "Agent" : "Agents", sub: run.host },
+      {
+        id: "proxy",
+        label: "Proxy",
+        sub: run.id === "vercel" ? "Root, in the agent's sandbox" : perAgent ? "Separate container per agent" : "Shared by every agent",
+      },
+      { id: "api", label: "API", sub: "Such as GitHub" },
+    ];
+    const messages = [
+      { id: "create", from: "creator", to: "infisical", label: "Create a session for the task" },
+      { id: "token", from: "infisical", to: "creator", label: "Session token", reply: true },
+      { id: "start", from: "creator", to: "agent", label: isCursor ? "Start a worker with the token" : "Start an agent with the token" },
+      { id: "request", from: "agent", to: "proxy", label: "API request", note: "(e.g. api.github.com)", aimedAt: "api" },
+      { id: "fetch", from: "proxy", to: "infisical", label: "Get the session's credentials" },
+      { id: "forward", from: "proxy", to: "api", label: "Request with the real credential" },
+    ];
+    // Cursor doesn't tell the spawn hook when a worker exits, so the session lasts until its TTL runs out.
+    if (!isCursor) {
+      messages.push({ id: "revoke", from: "creator", to: "infisical", label: "Revoke the session when the task ends" });
+    }
+    const laneIndex = (id) => lanes.findIndex((lane) => lane.id === id);
+    const center = (index) => `${((index + 0.5) / lanes.length) * 100}%`;
     return (
-      <button
-        key={option.id}
-        type="button"
-        aria-pressed={active}
-        className={active ? "ifx-avsp__card ifx-avsp__card--active" : "ifx-avsp__card"}
-        onClick={() => choose(dimension, option.id)}
-      >
-        {children}
-      </button>
+      <div className="ifx-avsp__diagram-panel">
+        <div className="ifx-avsp__diagram-scroll">
+          <div className="ifx-avsp__diagram" role="img" aria-label={`Setup diagram: ${messages.map((message, index) => `${index + 1}. ${message.label}`).join(". ")}.`}>
+            <div className="ifx-avsp__lanes" aria-hidden="true">
+              {perAgent && (
+                <div className="ifx-avsp__boundary ifx-avsp__boundary--per-agent">
+                  <span className="ifx-avsp__boundary-label">Created for each task</span>
+                </div>
+              )}
+              {lanes.map((lane, index) => (
+                <div
+                  key={lane.id}
+                  style={{ "--i": index }}
+                  className={!perAgent && lane.id === "agent" ? "ifx-avsp__lane ifx-avsp__lane--stacked" : "ifx-avsp__lane"}
+                >
+                  <span className="ifx-avsp__lane-label">{lane.label}</span>
+                  <span className="ifx-avsp__lane-sub">{lane.sub}</span>
+                </div>
+              ))}
+            </div>
+            <div className="ifx-avsp__messages" aria-hidden="true">
+              {lanes.map((lane, index) => (
+                <span key={lane.id} className="ifx-avsp__lifeline" style={{ left: center(index) }} />
+              ))}
+              {messages.map((message, index) => {
+                const from = laneIndex(message.from);
+                const to = laneIndex(message.to);
+                const start = Math.min(from, to);
+                const span = Math.abs(to - from);
+                const classes = ["ifx-avsp__arrow", to > from ? "ifx-avsp__arrow--right" : "ifx-avsp__arrow--left"];
+                if (message.reply) classes.push("ifx-avsp__arrow--reply");
+                if (message.aimedAt) classes.push("ifx-avsp__arrow--caught");
+                if (start === 0) classes.push("ifx-avsp__arrow--first-lane");
+                else if (start + span === lanes.length - 1) classes.push("ifx-avsp__arrow--last-lane");
+                return (
+                  <div key={message.id} className={`ifx-avsp__message${message.note ? " ifx-avsp__message--noted" : ""}`}>
+                    <div
+                      className={classes.join(" ")}
+                      style={{ left: center(start), width: `${(span / lanes.length) * 100}%`, "--i": index }}
+                    >
+                      <span className="ifx-avsp__arrow-label">
+                        <span className="ifx-avsp__arrow-num">{index + 1}</span>
+                        <span>{message.label}</span>
+                      </span>
+                      {message.note && <span className="ifx-avsp__arrow-note">{message.note}</span>}
+                      {message.aimedAt && (
+                        <>
+                          <span className="ifx-avsp__arrow-catch" />
+                          <span
+                            className="ifx-avsp__arrow-aim"
+                            style={{ width: `calc(${((laneIndex(message.aimedAt) - to) / span) * 100}% - 4px)` }}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
     );
   };
 
+  const href = (to) => `${docsBase}${to}`;
+  const proxyLink = <a href={href("/documentation/platform/agent-vault/proxies")}>proxy</a>;
+
+  const buildResult = () => {
+    if (selection.connect === "agent") {
+      const app = APPS.find((option) => option.id === selection.agent);
+      if (!app) return null;
+      const guide = href(`${GUIDES}/${app.guide}`);
+      const subject = app.subject || app.name;
+      const connects = app.plural ? "connect" : "connects";
+      const isProxy = app.path === "proxy";
+      return {
+        key: app.id,
+        lead: isProxy ? (
+          <>
+            {subject} {connects} to Agent Vault through a {proxyLink}.
+          </>
+        ) : (
+          <>
+            {subject} {connects} to Agent Vault through an{" "}
+            <a href={href("/documentation/platform/agent-vault/mcp-gateways")}>MCP gateway</a>.
+          </>
+        ),
+        steps: [
+          { href: href(QUICKSTART), title: "Quickstart", desc: `Add a service for each tool ${app.name} uses.` },
+          {
+            href: guide,
+            title: app.title,
+            desc: isProxy
+              ? `Create a proxy, create a session, and start ${app.name} with the session token.`
+              : `Copy the MCP URL, add it to ${app.name}, and sign in to Infisical.`,
+          },
+        ],
+        note:
+          app.path === "both" ? (
+            <>
+              If {app.name} also needs an HTTP API, a database, or an SSH server, follow the guide's{" "}
+              <a href={`${guide}#proxy`}>Proxy</a> tab instead.
+            </>
+          ) : isProxy ? (
+            <>
+              To keep {app.name} running and answering messages from a messaging platform, follow{" "}
+              <a href={href(`${GUIDES}/${app.gatewayGuide}`)}>{app.gatewayTitle}</a> instead.
+            </>
+          ) : null,
+      };
+    }
+    const run = RUNS.find((option) => option.id === selection.runs);
+    if (!run) return null;
+    return {
+      key: run.id,
+      lead: (
+        <>
+          {run.subject} send their requests through an Agent Vault {proxyLink}, which adds each service's
+          credential, so the agents never hold one.
+        </>
+      ),
+      steps: [
+        { href: href(QUICKSTART), title: "Quickstart", desc: "Add a service for each API or tool your agents use." },
+        ...run.steps.map((step) => ({ href: href(`${GUIDES}/${step.guide}`), title: step.title, desc: step.desc })),
+      ],
+      diagram: renderDiagram(run),
+      note: null,
+    };
+  };
+  const result = done ? buildResult() : null;
+
+  // Every question reached so far stays listed: answered ones as a summary row, the open one with
+  // its choices. While the first question is open, a muted row previews the second, with a title
+  // that fits either path. The result follows the questions once they're all answered.
+  const shown = done ? path : path.slice(0, currentIndex + 1).concat(path.slice(currentIndex + 1).filter((item) => item.answer));
+  const checkIcon = (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+
   return (
-    <div className="ifx-avsp__questions not-prose">
-      <section className="ifx-avsp__step" data-avsp-focus="building">
-        <h2 className="ifx-avsp__step-title">What are you building?</h2>
-        <p className="ifx-avsp__step-desc">
-          Your answer decides who creates each session and how long each session lasts.
-        </p>
-        <div className="ifx-avsp__cards">
-          {BUILDS.map((option) =>
-            renderOption("building", option, (
-              <>
-                <span className="ifx-avsp__card-label">{option.label}</span>
-                <span className="ifx-avsp__card-desc">{option.example}</span>
-              </>
-            )),
-          )}
-        </div>
-      </section>
-
-      <section className="ifx-avsp__step" data-avsp-focus="runs">
-        <h2 className="ifx-avsp__step-title">
-          {activeBuild.id === "platform"
-            ? "Where do the agents run?"
-            : "Where does the agent run?"}
-        </h2>
-        <p className="ifx-avsp__step-desc">
-          Your answer decides where to run the proxy and how the agent starts.
-        </p>
-        <div className="ifx-avsp__cards">
-          {visibleRuns.map((option) =>
-            renderOption("runs", option, (
-              <span className="ifx-avsp__card-row">
-                <span className="ifx-avsp__card-text">
-                  <span className="ifx-avsp__card-label">{option.label}</span>
-                  <span className="ifx-avsp__card-desc">{option.example}</span>
-                </span>
-                {RUN_LOGOS[option.id] && (
-                  <span className="ifx-avsp__card-logos">
-                    {RUN_LOGOS[option.id].map((logo) => {
-                      const src = (file) => `${docsBase}/images/${file}`;
-                      const invert = logo.invertDark ? " ifx-avsp__card-logo--invert-dark" : "";
-                      if (!logo.dark) {
-                        return (
-                          <img key={logo.light} src={src(logo.light)} alt="" className={`ifx-avsp__card-logo${invert}`} />
-                        );
-                      }
-                      return (
-                        <span key={logo.light} className="ifx-avsp__card-logo-pair">
-                          <img src={src(logo.light)} alt="" className="ifx-avsp__card-logo ifx-avqs__img--light-only" />
-                          <img src={src(logo.dark)} alt="" className="ifx-avsp__card-logo ifx-avqs__img--dark-only" />
-                        </span>
-                      );
-                    })}
+    <div className="ifx-avsp__flow not-prose">
+      <ol className="ifx-avsp__qsteps" aria-label="Questions">
+        {shown.map((item, index) => {
+          const stage = STAGES[item.id];
+          const isCurrent = item.id === currentId;
+          return (
+            <li key={item.id} className="ifx-avsp__qstep" data-state={isCurrent ? "current" : "done"} data-avsp-question={item.id}>
+              {isCurrent ? (
+                <div className="ifx-avsp__qstep-head">
+                  <span className="ifx-avsp__qstep-marker" aria-hidden="true">{index + 1}</span>
+                  <span className="ifx-avsp__qstep-text">
+                    <h2 className="ifx-avsp__qstep-title">{stage.title}</h2>
                   </span>
-                )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="ifx-avsp__qstep-head ifx-avsp__qstep-head--button"
+                  onClick={() => reopen(item.id)}
+                  aria-label={`${stage.title} ${item.answer}. Change this answer.`}
+                >
+                  <span className="ifx-avsp__qstep-marker" aria-hidden="true">{checkIcon}</span>
+                  <span className="ifx-avsp__qstep-text">
+                    <span className="ifx-avsp__qstep-title">{stage.title}</span>
+                    <span className="ifx-avsp__qstep-summary">{item.answer}</span>
+                  </span>
+                  <span className="ifx-avsp__qstep-change" aria-hidden="true">Change</span>
+                </button>
+              )}
+              {isCurrent && (
+                <div key={`${item.id}-body`} className="ifx-avsp__qstep-body">
+                  <div className={`ifx-avsp__tiles ifx-avsp__tiles--${stage.grid}`}>{stage.body()}</div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+        {currentId === "connect" && (
+          <li className="ifx-avsp__qstep" data-state="upcoming">
+            <div className="ifx-avsp__qstep-head">
+              <span className="ifx-avsp__qstep-marker" aria-hidden="true">2</span>
+              <span className="ifx-avsp__qstep-text">
+                <span className="ifx-avsp__qstep-title">Which agent or platform?</span>
               </span>
-            )),
-          )}
-        </div>
-      </section>
-
-      {!NO_AGENT_RUNS.includes(selection.runs) && (
-        <section className="ifx-avsp__step" data-avsp-focus="agent">
-          <h2 className="ifx-avsp__step-title">Which agent?</h2>
-          <p className="ifx-avsp__step-desc">
-            Your answer decides which guide to follow and which command starts the agent.
-          </p>
-          <div className="ifx-avsp__cards">
-            {AGENTS.map((option) =>
-              renderOption("agent", option, (
-                <span className="ifx-avsp__card-agent">
-                  <span className="ifx-avsp__card-icon">{renderAgentIcon(option.id)}</span>
-                  <span className="ifx-avsp__card-label">{option.label}</span>
-                </span>
-              )),
-            )}
+            </div>
+          </li>
+        )}
+      </ol>
+      {result && (
+        <section key={result.key} id="avsp-result" className="ifx-avsp__result">
+          <div className="ifx-avsp__result-head">
+            <h2 className="ifx-avsp__result-title">Your setup</h2>
+            <button type="button" className="ifx-avsp__link-button" onClick={startOver}>
+              Start over
+            </button>
           </div>
+          <p className="ifx-avsp__result-lead">{result.lead}</p>
+          {result.diagram || null}
+          <ol className="ifx-avsp__qsteps ifx-avsp__rsteps">
+            {result.steps.map((step, index) => (
+              <li key={step.href} className="ifx-avsp__qstep" data-state="result">
+                <div className="ifx-avsp__qstep-head">
+                  <span className="ifx-avsp__qstep-marker" aria-hidden="true">{index + 1}</span>
+                  <span className="ifx-avsp__qstep-text">
+                    <a href={step.href} className="ifx-avsp__rstep-link">{step.title}</a>
+                    <span className="ifx-avsp__qstep-desc">{step.desc}</span>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {result.note ? (
+            <div className="ifx-avsp__result-note">
+              <Note>{result.note}</Note>
+            </div>
+          ) : null}
         </section>
       )}
     </div>
   );
-};
-
-export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
-  const RULES = {
-    personal: { model: "user", runs: ["container", "server"] },
-    scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"] },
-  };
-  const HOSTS = {
-    server: "Server or VM",
-    container: "Container",
-    kubernetes: "Kubernetes pod",
-    nitro: "Nitro Sandbox",
-    modal: "Modal sandbox",
-    daytona: "Daytona sandbox",
-    e2b: "E2B sandbox",
-    vercel: "Vercel sandbox",
-    ci: "CI runner",
-    cursor: "Cursor worker pod",
-  };
-  // The Docker, Modal, Daytona, and Vercel guides start a proxy with each agent. Every other setup shares one proxy.
-  const PER_AGENT_PROXY_RUNS = ["container", "modal", "daytona", "vercel"];
-
-  const FOCUS = {
-    building: { lanes: ["infisical", "creator"], messages: ["create", "token", "start", "revoke"] },
-    runs: { lanes: ["agent", "proxy"], messages: ["start", "request"] },
-    agent: { lanes: ["agent"], messages: ["start", "request"] },
-    "step-before": { lanes: ["infisical", "proxy"], messages: [] },
-  };
-
-  const SELECTION_EVENT = "av-setup-selection-change";
-
-  const AGENT_IDS = ["claude-code", "codex", "opencode", "hermes", "openclaw", "custom"];
-
-  const readSelection = () => {
-    const params = new URLSearchParams(window.location.search);
-    // An own-key check, so a value such as "constructor" doesn't match an inherited property.
-    const building = Object.prototype.hasOwnProperty.call(RULES, params.get("building"))
-      ? params.get("building")
-      : "platform";
-    const runs = params.get("runs");
-    const agent = params.get("agent");
-    const validRuns = RULES[building].runs.includes(runs) ? runs : null;
-    return {
-      building,
-      model: RULES[building].model,
-      runs: validRuns,
-      agent: AGENT_IDS.includes(agent) && validRuns !== "cursor" ? agent : null,
-    };
-  };
-
-  const [selection, setSelection] = useState({
-    building: "platform",
-    model: "orchestrator",
-    runs: null,
-    agent: null,
-  });
-  const [focus, setFocus] = useState(null);
-  const buildRef = useRef(null);
-
-  const GUIDES = "/documentation/platform/agent-vault";
-  let buildHref = "#build-your-setup";
-  if (selection.model === "user") {
-    const guide = {
-      "claude-code": "guides/claude-code",
-      codex: "guides/codex",
-      opencode: "guides/opencode",
-      hermes: "guides/hermes",
-      openclaw: "guides/openclaw",
-      custom: "guides/custom-agent",
-    }[selection.agent];
-    buildHref = `${GUIDES}/${guide ?? "quickstart"}`;
-  }
-
-  // Mintlify doesn't reliably add the /docs base path to links in snippets, so add it here only
-  // when the page is under /docs and the rendered link doesn't already have it.
-  useEffect(() => {
-    const link = buildRef.current;
-    if (!link) return;
-    const href = link.getAttribute("href") || "";
-    const underDocs =
-      window.location.pathname === "/docs" || window.location.pathname.startsWith("/docs/");
-    if (underDocs && href.startsWith("/") && !href.startsWith("/docs/")) {
-      link.setAttribute("href", `/docs${href}`);
-    }
-  }, [buildHref]);
-
-  useEffect(() => {
-    const sync = () => setSelection(readSelection());
-    sync();
-    window.addEventListener(SELECTION_EVENT, sync);
-    window.addEventListener("popstate", sync);
-
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        // The last question whose top has passed the line stays highlighted through the gap before
-        // the next one, so the highlight doesn't flicker off between questions.
-        const line = window.innerHeight * 0.4;
-        const sections = Array.from(document.querySelectorAll("[data-avsp-focus]"));
-        let current = null;
-        sections.forEach((el) => {
-          if (el.getBoundingClientRect().top <= line) current = el;
-        });
-        const last = sections[sections.length - 1];
-        if (current === last && last.getBoundingClientRect().bottom <= line) current = null;
-        // Marking the current part on the page lets CSS dim the other walkthrough steps.
-        sections.forEach((el) => el.toggleAttribute("data-avsp-active", el === current));
-        setFocus(current ? current.getAttribute("data-avsp-focus") : null);
-      });
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-
-    return () => {
-      window.removeEventListener(SELECTION_EVENT, sync);
-      window.removeEventListener("popstate", sync);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  const sharesHost = selection.model === "job";
-  const isCursor = selection.runs === "cursor";
-
-  const creator = {
-    user: { label: "Orchestrator", sub: "You, in the dashboard" },
-    job: { label: "Orchestrator", sub: "Infisical CLI in your job" },
-    orchestrator: { label: "Orchestrator", sub: isCursor ? "Your spawn hook" : "Your service" },
-  }[selection.model];
-
-  let proxyLayout = "single";
-  if (selection.model === "orchestrator" && PER_AGENT_PROXY_RUNS.includes(selection.runs)) {
-    proxyLayout = "per-agent";
-  } else if (selection.model !== "user") {
-    proxyLayout = "shared";
-  }
-  const proxySub = selection.runs === "vercel" ? "Root, in the agent's sandbox" : {
-    single: "Its own host",
-    shared: "Shared by every agent",
-    "per-agent": "Separate container per agent",
-  }[proxyLayout];
-
-  const lanes = [
-    { id: "infisical", label: "Infisical", sub: "Cloud or self-hosted" },
-    { id: "creator", label: creator.label, sub: creator.sub },
-    {
-      id: "agent",
-      label: proxyLayout === "shared" ? "Agents" : "Agent",
-      sub: selection.runs ? HOSTS[selection.runs] : "Agent's host",
-    },
-    { id: "proxy", label: "Proxy", sub: proxySub },
-    { id: "api", label: "API", sub: "Such as GitHub" },
-  ];
-  const laneIndex = (id) => lanes.findIndex((lane) => lane.id === id);
-
-  const messages = [
-    {
-      id: "create",
-      from: "creator",
-      to: "infisical",
-      label: {
-        user: "Create a session",
-        job: "Log in and create a session",
-        orchestrator: "Create a session for the task",
-      }[selection.model],
-    },
-    { id: "token", from: "infisical", to: "creator", label: "Session token", reply: true },
-    {
-      id: "start",
-      from: "creator",
-      to: "agent",
-      label: isCursor
-        ? "Start a worker with the token"
-        : selection.model === "orchestrator"
-          ? "Start an agent with the token"
-          : "Start the agent with the token",
-    },
-    {
-      id: "request",
-      from: "agent",
-      to: "proxy",
-      label: "API request",
-      note: "(e.g. api.github.com)",
-      aimedAt: "api",
-    },
-    { id: "fetch", from: "proxy", to: "infisical", label: "Get the session's credentials" },
-    { id: "forward", from: "proxy", to: "api", label: "Request with the real credential" },
-  ];
-  if (selection.model === "job") {
-    messages.push({
-      id: "revoke",
-      from: "creator",
-      to: "infisical",
-      label: "Revoke the session when the agent exits",
-    });
-  }
-  // Cursor doesn't tell the spawn hook when a worker exits, so the session lasts until its TTL runs out.
-  if (selection.model === "orchestrator" && !isCursor) {
-    messages.push({
-      id: "revoke",
-      from: "creator",
-      to: "infisical",
-      label: "Revoke the session when the task ends",
-    });
-  }
-
-  const scrollToStep = (id) => {
-    const block = document.querySelector(`[data-avsp-focus="step-${id}"]`);
-    if (!block) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    block.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-  };
-
-  let highlight = null;
-  if (focus) {
-    const stepMessage = messages.find((message) => `step-${message.id}` === focus);
-    highlight = stepMessage
-      ? { lanes: [stepMessage.from, stepMessage.to], messages: [stepMessage.id] }
-      : FOCUS[focus] ?? null;
-  }
-  const stateClass = (base, active) => {
-    if (!highlight) return base;
-    return active ? `${base} ${base}--focus` : `${base} ${base}--dim`;
-  };
-
-  // No current part means the reader is past the last step (this diagram is never on screen above
-  // the questions), so the whole diagram shows.
-  let revealed = null;
-  if (reveal) {
-    let stage = 0;
-    if (focus === null) {
-      stage = messages.length;
-    } else if (focus.startsWith("step-") && focus !== "step-before") {
-      stage = messages.findIndex((message) => `step-${message.id}` === focus) + 1;
-    }
-    const shown = messages.slice(0, stage);
-    const current = focus && focus.startsWith("step-") && stage > 0 ? shown[stage - 1] : null;
-    const shownLanes = new Set(["infisical", "proxy"]);
-    shown.forEach((message) => {
-      shownLanes.add(message.from);
-      shownLanes.add(message.to);
-      if (message.aimedAt) shownLanes.add(message.aimedAt);
-    });
-    revealed = { shown: new Set(shown.map((message) => message.id)), shownLanes, current };
-  }
-
-  const laneClass = (id) => {
-    if (!revealed) return stateClass("ifx-avsp__lane", highlight && highlight.lanes.includes(id));
-    if (!revealed.shownLanes.has(id)) return "ifx-avsp__lane ifx-avsp__lane--hidden";
-    const focused = revealed.current
-      ? [revealed.current.from, revealed.current.to].includes(id)
-      : focus === "step-before";
-    return focused ? "ifx-avsp__lane ifx-avsp__lane--focus" : "ifx-avsp__lane";
-  };
-
-  const messageClass = (id) => {
-    if (!revealed) {
-      return stateClass("ifx-avsp__message", highlight && highlight.messages.includes(id));
-    }
-    if (!revealed.shown.has(id)) return "ifx-avsp__message ifx-avsp__message--hidden";
-    if (!revealed.current) return "ifx-avsp__message";
-    return revealed.current.id === id
-      ? "ifx-avsp__message ifx-avsp__message--focus"
-      : "ifx-avsp__message ifx-avsp__message--past";
-  };
-
-  const lifelineClass = (id) =>
-    revealed && !revealed.shownLanes.has(id)
-      ? "ifx-avsp__lifeline ifx-avsp__lifeline--hidden"
-      : "ifx-avsp__lifeline";
-
-  const laneCount = lanes.length;
-  const center = (index) => `${((index + 0.5) / laneCount) * 100}%`;
-
-  return (
-    <div className={inline ? "ifx-avsp__diagram-inline not-prose" : "not-prose"}>
-      <div className="ifx-avsp__panel-head">
-        <a ref={buildRef} href={buildHref} className="ifx-btn ifx-btn--primary ifx-avsp__build-button">
-          Build
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 12h14" />
-            <path d="m12 5 7 7-7 7" />
-          </svg>
-        </a>
-      </div>
-      <div className="ifx-avsp__diagram-scroll">
-        {/* The boxes and lines are hidden from screen readers. Each step's number is a button that
-            announces the step and jumps to its explanation in the walkthrough. */}
-        <div className="ifx-avsp__diagram" role="group" aria-label="Setup diagram">
-          <div className="ifx-avsp__lanes" aria-hidden="true">
-            {sharesHost && (!revealed || revealed.shownLanes.has("creator")) && (
-              <div className="ifx-avsp__boundary">
-                <span className="ifx-avsp__boundary-label">Same host</span>
-              </div>
-            )}
-            {proxyLayout === "per-agent" && (!revealed || revealed.shownLanes.has("agent")) && (
-              <div className="ifx-avsp__boundary ifx-avsp__boundary--per-agent">
-                <span className="ifx-avsp__boundary-label">Created for each task</span>
-              </div>
-            )}
-            {lanes.map((lane) => (
-              <div
-                key={lane.id}
-                className={
-                  proxyLayout === "shared" && lane.id === "agent"
-                    ? `${laneClass(lane.id)} ifx-avsp__lane--stacked`
-                    : laneClass(lane.id)
-                }
-              >
-                <span className="ifx-avsp__lane-label">{lane.label}</span>
-                <span className="ifx-avsp__lane-sub">{lane.sub}</span>
-              </div>
-            ))}
-          </div>
-          <div className="ifx-avsp__messages">
-            {lanes.map((lane, index) => (
-              <span
-                key={lane.id}
-                className={lifelineClass(lane.id)}
-                style={{ left: center(index) }}
-                aria-hidden="true"
-              />
-            ))}
-            {messages.map((message, index) => {
-              const from = laneIndex(message.from);
-              const to = laneIndex(message.to);
-              const start = Math.min(from, to);
-              const span = Math.abs(to - from);
-              const classes = ["ifx-avsp__arrow"];
-              classes.push(to > from ? "ifx-avsp__arrow--right" : "ifx-avsp__arrow--left");
-              if (message.reply) classes.push("ifx-avsp__arrow--reply");
-              if (message.aimedAt) classes.push("ifx-avsp__arrow--caught");
-              if (start === 0) classes.push("ifx-avsp__arrow--first-lane");
-              else if (start + span === laneCount - 1) classes.push("ifx-avsp__arrow--last-lane");
-              return (
-                <div
-                  key={message.id}
-                  className={`${messageClass(message.id)}${message.note ? " ifx-avsp__message--noted" : ""}`}
-                >
-                  <div
-                    className={classes.join(" ")}
-                    style={{ left: center(start), width: `${(span / laneCount) * 100}%` }}
-                  >
-                    <span className="ifx-avsp__arrow-label">
-                      <button
-                        type="button"
-                        className="ifx-avsp__arrow-num ifx-avsp__arrow-num--link"
-                        aria-label={`Go to step ${index + 1}: ${message.label}`}
-                        onClick={() => scrollToStep(message.id)}
-                      >
-                        {index + 1}
-                      </button>
-                      <span aria-hidden="true">{message.label}</span>
-                    </span>
-                    {message.note && (
-                      <span className="ifx-avsp__arrow-note" aria-hidden="true">
-                        {message.note}
-                      </span>
-                    )}
-                    {message.aimedAt && (
-                      <>
-                        <span className="ifx-avsp__arrow-catch" aria-hidden="true" />
-                        <span
-                          className="ifx-avsp__arrow-aim"
-                          style={{ width: `calc(${((laneIndex(message.aimedAt) - to) / span) * 100}% - 4px)` }}
-                          aria-hidden="true"
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export const AgentVaultSetupStep = ({ step, children }) => {
-  const MODELS = {
-    personal: "user",
-    scheduled: "job",
-    platform: "orchestrator",
-  };
-  const CREATORS = { user: "You", job: "Infisical CLI", orchestrator: "Orchestrator" };
-
-  const SELECTION_EVENT = "av-setup-selection-change";
-
-  const readSelection = () => {
-    const params = new URLSearchParams(window.location.search);
-    const building = params.get("building");
-    const model = Object.prototype.hasOwnProperty.call(MODELS, building) ? MODELS[building] : "orchestrator";
-    return { model, isCursor: model === "orchestrator" && params.get("runs") === "cursor" };
-  };
-
-  const [{ model, isCursor }, setSelection] = useState({ model: "orchestrator", isCursor: false });
-
-  useEffect(() => {
-    const sync = () => setSelection(readSelection());
-    sync();
-    window.addEventListener(SELECTION_EVENT, sync);
-    window.addEventListener("popstate", sync);
-    return () => {
-      window.removeEventListener(SELECTION_EVENT, sync);
-      window.removeEventListener("popstate", sync);
-    };
-  }, []);
-
-  // Keep the numbering and order in sync with the arrows in AgentVaultSetupDiagram.
-  const creator = CREATORS[model];
-  const STEPS = {
-    before: {  },
-    create: {
-      number: 1,
-      title: {
-        user: "You create a session",
-        job: "The CLI logs in and creates a session",
-        orchestrator: "The orchestrator creates a session for the task",
-      }[model],
-      route: `${creator} → Infisical`,
-    },
-    token: { number: 2, title: "Infisical returns a session token", route: `Infisical → ${creator}` },
-    start: {
-      number: 3,
-      title: {
-        user: "You start the agent with the token",
-        job: "The CLI starts the agent with the token",
-        orchestrator: isCursor
-          ? "The orchestrator starts a worker with the token"
-          : "The orchestrator starts an agent with the token",
-      }[model],
-      route: `${creator} → Agent`,
-    },
-    request: { number: 4, title: "The agent sends an API request", route: "Agent → API (intercepted by proxy)" },
-    fetch: { number: 5, title: "The proxy gets the session's credentials", route: "Proxy → Infisical" },
-    forward: { number: 6, title: "The proxy sends the request with the real credential", route: "Proxy → API" },
-    revoke: {
-      number: 7,
-      title:
-        model === "orchestrator"
-          ? "The orchestrator revokes the session when the task ends"
-          : "The CLI revokes the session when the agent exits",
-      route: `${creator} → Infisical`,
-    },
-  };
-
-  const current = STEPS[step];
-  if (!current || (step === "revoke" && (model === "user" || isCursor))) return null;
-
-  return (
-    <section className="ifx-avsp__walk-step" data-avsp-focus={`step-${step}`}>
-      <div className="ifx-avsp__walk-head not-prose">
-        {current.number ? (
-          <span className="ifx-avsp__walk-num">{current.number}</span>
-        ) : null}
-        <div>
-          <h3 className="ifx-avsp__walk-title">{current.title}</h3>
-          {current.route ? <p className="ifx-avsp__walk-route">{current.route}</p> : null}
-        </div>
-      </div>
-      <div className="ifx-avsp__walk-body">{children}</div>
-    </section>
-  );
-};
-
-export const AgentVaultSetupSummary = () => {
-  const BUILDS = {
-    personal: "an agent you run manually",
-    scheduled: "a scheduled or unattended job",
-    platform: "a service that starts agents for tasks",
-  };
-  const RUNS = {
-    personal: ["container", "server"],
-    scheduled: ["container", "ci", "server"],
-    platform: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"],
-  };
-  const PLACES = {
-    server: "on a server or VM",
-    container: "in a container",
-    kubernetes: "on Kubernetes",
-    nitro: "in AWS Nitro Sandboxes",
-    modal: "in Modal sandboxes",
-    daytona: "in Daytona sandboxes",
-    e2b: "in E2B sandboxes",
-    vercel: "in Vercel sandboxes",
-    ci: "in a CI runner",
-  };
-  const AGENTS = {
-    "claude-code": "Claude Code",
-    codex: "Codex",
-    opencode: "OpenCode",
-    hermes: "Hermes Agent",
-    openclaw: "OpenClaw",
-    custom: "your own agent",
-  };
-
-  const SELECTION_EVENT = "av-setup-selection-change";
-
-  const readSelection = () => {
-    const params = new URLSearchParams(window.location.search);
-    const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-    const building = has(BUILDS, params.get("building")) ? params.get("building") : "platform";
-    const runs = params.get("runs");
-    const agent = params.get("agent");
-    const validRuns = RUNS[building].includes(runs) ? runs : null;
-    return {
-      building,
-      runs: validRuns,
-      agent: has(AGENTS, agent) && validRuns !== "cursor" ? agent : null,
-    };
-  };
-
-  const [selection, setSelection] = useState({ building: "platform", runs: null, agent: null });
-
-  useEffect(() => {
-    const sync = () => setSelection(readSelection());
-    sync();
-    window.addEventListener(SELECTION_EVENT, sync);
-    window.addEventListener("popstate", sync);
-    return () => {
-      window.removeEventListener(SELECTION_EVENT, sync);
-      window.removeEventListener("popstate", sync);
-    };
-  }, []);
-
-  const isCursor = selection.runs === "cursor";
-  let buildText = BUILDS[selection.building];
-  if (isCursor) {
-    buildText = "a setup where Cursor Cloud Agents run their commands on your Kubernetes cluster";
-  } else if (selection.runs) {
-    buildText =
-      selection.building === "platform"
-        ? `a service that starts agents ${PLACES[selection.runs]} for each task`
-        : selection.building === "personal"
-          ? `${buildText} ${PLACES[selection.runs]}`
-          : `${buildText} that runs ${PLACES[selection.runs]}`;
-  }
-  const agentText = selection.agent ? `, using ${AGENTS[selection.agent]}` : "";
-  const missing = [];
-  if (!selection.runs) missing.push("where the agent runs");
-  if (!selection.agent && !isCursor) missing.push("which agent you use");
-
-  return (
-    <p>
-      You're building {buildText}
-      {agentText}.
-      
-      {missing.length == 0 && ` Here's how the setup works:`}
-      {missing.length > 0 && ` Choose ${missing.join(" and ")} to fill in the rest of the setup.`}
-    </p>
-  );
-};
-
-export const AgentVaultSetupBranch = ({ building, runs, agent, model, children }) => {
-  const SELECTION_EVENT = "av-setup-selection-change";
-
-  const RULES = {
-    personal: { model: "user", runs: ["container", "server"] },
-    scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"] },
-  };
-  const ALL_AGENTS = ["claude-code", "codex", "opencode", "hermes", "openclaw", "custom"];
-
-  const readSelection = () => {
-    const params = new URLSearchParams(window.location.search);
-    const buildingId = Object.prototype.hasOwnProperty.call(RULES, params.get("building"))
-      ? params.get("building")
-      : "platform";
-    const rule = RULES[buildingId];
-    const runsId = params.get("runs");
-    const agentId = params.get("agent");
-    const validRuns = rule.runs.includes(runsId) ? runsId : null;
-    return {
-      building: buildingId,
-      model: rule.model,
-      runs: validRuns,
-      agent: ALL_AGENTS.includes(agentId) && validRuns !== "cursor" ? agentId : null,
-    };
-  };
-
-  const [selection, setSelection] = useState({
-    building: "platform",
-    model: "orchestrator",
-    runs: null,
-    agent: null,
-  });
-
-  useEffect(() => {
-    const sync = () => setSelection(readSelection());
-    sync();
-    window.addEventListener(SELECTION_EVENT, sync);
-    window.addEventListener("popstate", sync);
-    return () => {
-      window.removeEventListener(SELECTION_EVENT, sync);
-      window.removeEventListener("popstate", sync);
-    };
-  }, []);
-
-  const matches = (wanted, current) => {
-    if (wanted === undefined || wanted === null) return true;
-    const list = String(wanted)
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-    return list.length === 0 || list.includes(current ?? "none");
-  };
-
-  if (
-    !matches(building, selection.building) ||
-    !matches(model, selection.model) ||
-    !matches(runs, selection.runs) ||
-    !matches(agent, selection.agent)
-  ) {
-    return null;
-  }
-  return <>{children}</>;
 };
