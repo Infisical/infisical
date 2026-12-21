@@ -6,7 +6,7 @@ import { Knex } from "knex";
 import { SecretType } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
-import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { TConnectionAccessService, TGitHubAppCredentialsSource } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -92,7 +92,6 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
-import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 
 const ORPHAN_REAP_BATCH_SIZE = 500;
 const MAX_ORPHAN_REAP_BATCHES = 20;
@@ -113,7 +112,7 @@ type TSecretSyncQueueFactoryDep = {
     "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored"
   >;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   instanceConfigService: TInstanceConfigService;
   folderDAL: TSecretFolderDALFactory;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
@@ -192,7 +191,7 @@ export const secretSyncQueueFactory = ({
   cronJob,
   kmsDataKeyService,
   connectionAccessService,
-  gitHubAppDAL,
+  gitHubAppCredentials,
   instanceConfigService,
   keyStore,
   folderDAL,
@@ -466,9 +465,8 @@ export const secretSyncQueueFactory = ({
 
     const importedSecrets = await SecretSyncFns.getSecrets(secretSync, {
       connectionAccessService,
-      gitHubAppDAL,
+      gitHubAppCredentials,
       instanceConfigService,
-      kmsDataKeyService,
       gatewayConnectionService,
       gatewayRoutingService,
       oidcIssuerService
@@ -666,9 +664,8 @@ export const secretSyncQueueFactory = ({
 
       const result = await SecretSyncFns.syncSecrets(secretSyncWithCredentials, payload, {
         connectionAccessService,
-        gitHubAppDAL,
+        gitHubAppCredentials,
         instanceConfigService,
-        kmsDataKeyService,
         gatewayConnectionService,
         gatewayRoutingService,
         oidcIssuerService,
@@ -991,9 +988,8 @@ export const secretSyncQueueFactory = ({
         payload.tolerateConflicts(),
         {
           connectionAccessService,
-          gitHubAppDAL,
+          gitHubAppCredentials,
           instanceConfigService,
-          kmsDataKeyService,
           gatewayConnectionService,
           gatewayRoutingService,
           oidcIssuerService,
