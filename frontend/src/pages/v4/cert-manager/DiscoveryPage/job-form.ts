@@ -9,6 +9,7 @@ import {
   MAX_FOLDER_DEPTH,
   MAX_KUBERNETES_NAMESPACES
 } from "@app/helpers/pkiDiscovery";
+import type { GatewayCapability, TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import {
   PkiDiscoveryType,
   type TAwsAcmTargetConfig,
@@ -33,6 +34,31 @@ type SelectedConnection = { id: string; name: string };
 // they can't use. The server refuses an edit that widens the scan unless the editor can use every connection on it.
 export const unusableConnections = (selected: SelectedConnection[], available: { id: string }[]) =>
   selected.filter((connection) => !available.some(({ id }) => id === connection.id));
+
+export const GATEWAY_CHECKING_REASON = "Checking its gateway";
+export const GATEWAY_CHECK_FAILED_REASON = "Couldn't check its gateway";
+
+/**
+ * Why a connection can't run this job's scans, or undefined when it can. The server accepts a connection whose gateway is
+ * too old and only the scan refuses it, so a gateway that can't be checked counts against the connection.
+ */
+export const hostConnectionUnusableReason = (
+  connection: { gatewayId?: string | null; gatewayPoolId?: string | null },
+  {
+    capability,
+    gateways
+  }: {
+    capability?: GatewayCapability;
+    gateways: { data: Pick<TGatewayV2, "id" | "capabilities">[] | undefined; error: unknown };
+  }
+) => {
+  if (!capability) return undefined;
+  if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
+  if (!connection.gatewayId) return undefined;
+  if (!gateways.data) return gateways.error ? GATEWAY_CHECK_FAILED_REASON : GATEWAY_CHECKING_REASON;
+  const gateway = gateways.data.find(({ id }) => id === connection.gatewayId);
+  return gateway && gateway.capabilities?.[capability] !== true ? "Update gateway" : undefined;
+};
 
 export const widenHint = (unusable: SelectedConnection[], change: string, remaining: string) =>
   unusable.length

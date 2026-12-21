@@ -45,6 +45,7 @@ import {
   CA_CERTIFICATE_STORES,
   createJobDto,
   DEFAULT_TLS_PORTS,
+  hostConnectionUnusableReason,
   type JobDraft,
   type JobErrors,
   jobDraft,
@@ -176,21 +177,11 @@ const HostsStep = ({
     isPending,
     error: loadError
   } = useV4Adapter("pkiDiscovery").useHostConnections([app], projectId);
-  const { data: gateways } = useV4Adapter("networking").useGateways();
-  const incapable = new Set(
-    (gateways ?? [])
-      .filter((gateway) => capability && gateway.capabilities?.[capability] !== true)
-      .map((gateway) => gateway.id)
-  );
+  const gateways = useV4Adapter("networking").useGateways();
   const unusableReason = (connection: {
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
-  }) => {
-    if (!capability) return undefined;
-    if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
-    if (connection.gatewayId && incapable.has(connection.gatewayId)) return "Update gateway";
-    return undefined;
-  };
+  }) => hostConnectionUnusableReason(connection, { capability, gateways });
   const listed = [
     ...connections.filter((connection) => !unusableReason(connection)),
     ...connections.filter((connection) => unusableReason(connection))
@@ -207,9 +198,15 @@ const HostsStep = ({
         );
         return;
       }
-      if (reason) {
+      if (reason === "Update gateway") {
         setCreatedError(
           `The gateway on ${connection.name} is too old for certificate scanning. Update it to the latest version.`
+        );
+        return;
+      }
+      if (reason) {
+        setCreatedError(
+          `Couldn't check the gateway on ${connection.name}, so it can't be added yet. Try again in a moment.`
         );
         return;
       }
@@ -239,6 +236,9 @@ const HostsStep = ({
     createdError ??
     (loadError
       ? `Couldn't load your ${connectionLabel} connections. Try again later.`
+      : undefined) ??
+    (capability && gateways.error && !gateways.data
+      ? "Couldn't load your gateways, so connections that use one can't be selected. Try again later."
       : undefined) ??
     errors.connections;
   let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
@@ -597,15 +597,19 @@ const DetailsStep = ({ draft, errors, set }: StepProps) => (
 const ReviewStep = ({ draft }: { draft: JobDraft }) => {
   const networking = useV4Adapter("networking");
   const isNetwork = draft.discoveryType === PkiDiscoveryType.Network;
-  const { data: gateways } = networking.useGateways();
-  const { data: pools } = networking.usePools({
+  const gateways = networking.useGateways();
+  const pools = networking.usePools({
     enabled: isNetwork && Boolean(draft.gatewayPoolId)
   });
   let gatewayLabel = "None";
   if (draft.gatewayPoolId)
-    gatewayLabel = pools?.find((pool) => pool.id === draft.gatewayPoolId)?.name ?? "Gateway pool";
+    gatewayLabel =
+      pools.data?.find((pool) => pool.id === draft.gatewayPoolId)?.name ??
+      (pools.error ? "A gateway pool (couldn't load its name)" : "Gateway pool");
   else if (draft.gatewayId)
-    gatewayLabel = gateways?.find((gateway) => gateway.id === draft.gatewayId)?.name ?? "Gateway";
+    gatewayLabel =
+      gateways.data?.find((gateway) => gateway.id === draft.gatewayId)?.name ??
+      (gateways.error ? "A gateway (couldn't load its name)" : "Gateway");
   const targets = parseTargets(draft.targets);
   const enabled = (value: boolean) => (value ? "Enabled" : "Disabled");
   const connectionNames = draft.connections.map((connection) => connection.name);
