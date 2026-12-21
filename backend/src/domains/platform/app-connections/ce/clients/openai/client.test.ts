@@ -79,3 +79,25 @@ describe("createProject", () => {
     );
   });
 });
+
+describe("creates", () => {
+  test("are never retried, so a lost response can't create a second project or service account", async () => {
+    post.mockResolvedValue({ data: { id: "x", api_key: { id: "key_x", value: "sk-x" } } });
+
+    await client.createProject("Honey Tokens");
+    await client.createServiceAccount(PROJECT_ID, { name: "inf-ht-1" });
+
+    expect(post).toHaveBeenCalledTimes(2);
+    for (const [, , options] of post.mock.calls) {
+      expect(options).toMatchObject({ "axios-retry": { retries: 0 } });
+    }
+  });
+
+  test("updating a rate limit keeps the retries, since repeating it changes nothing", async () => {
+    post.mockResolvedValueOnce({ data: { id: "rl_1", model: "gpt-4o" } });
+
+    await client.updateRateLimit(PROJECT_ID, "rl_1", { max_requests_per_1_minute: 0 });
+
+    expect(post.mock.calls[0][2]).not.toHaveProperty("axios-retry");
+  });
+});

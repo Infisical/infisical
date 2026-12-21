@@ -400,8 +400,7 @@ const PROVIDER_BADGES: Record<HoneyTokenType, (token: HoneyToken) => ReactNode> 
     token.openaiProjectId && (
       <Badge tone="soft">
         <Icon icon={CloudIcon} />
-        Project
-        <span className={styles.mono}>{token.openaiProjectId}</span>
+        Project <span className={styles.mono}>{token.openaiProjectId}</span>
       </Badge>
     )
 };

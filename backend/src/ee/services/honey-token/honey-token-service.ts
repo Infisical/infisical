@@ -45,7 +45,7 @@ import { WebhookEvents } from "@app/services/webhook/webhook-types";
 import { EventType, TAuditLogServiceFactory } from "../audit-log/audit-log-types";
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
-import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { THoneyTokenEventDALFactory } from "./honey-token-event-dal";
 import { emitHoneyTokenTriggered, HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
 import {
@@ -111,7 +111,7 @@ export type THoneyTokenServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal" | "within">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<
     TSecretFolderDALFactory,
@@ -378,6 +378,19 @@ export const honeyTokenServiceFactory = ({
       });
 
       honeyToken = await honeyTokenDAL.transaction(async (tx) => {
+        // The connection is the only way to check and revoke the token, and deleting it only refuses while a token
+        // row uses it. Holding it until this row commits keeps a delete from slipping in between.
+        if (target.managedBy === HoneyTokenManagedBy.Organization) {
+          const existingConnectionIds = await connectionAccessService
+            .within(sealKnexTransaction(tx))
+            .lockExistingForKeyShare([target.appConnection.id]);
+          if (!existingConnectionIds.length) {
+            throw new BadRequestError({
+              message: `Failed to create the honey token because the app connection '${target.appConnection.name}' was deleted while it was being created. Choose another connection and try again.`
+            });
+          }
+        }
+
         const createdHoneyToken = await honeyTokenDAL.create(
           {
             name,

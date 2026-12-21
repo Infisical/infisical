@@ -83,6 +83,22 @@ export const createOpenAIHoneyTokenServiceAccount = async (
   }
 };
 
+// OpenAI also answers 404 when the admin key cannot see the project at all, for example once the connection holds
+// another organization's key. The account only counts as gone when the project is still visible.
+const $assertProjectVisible = async (client: OpenAIClient, projectId: string, serviceAccountId: string) => {
+  try {
+    await client.getProject(projectId);
+  } catch (error) {
+    if (isOpenAIProjectArchivedError(error)) return;
+    throw new BadRequestError({
+      message:
+        getOpenAIErrorStatus(error) === 404
+          ? `Failed to delete the honey token's OpenAI service account '${serviceAccountId}': the connection's admin API key can't see the OpenAI project '${projectId}'. Check that the connection still belongs to the OpenAI organization that holds the project.`
+          : `Failed to delete the honey token's OpenAI service account '${serviceAccountId}': ${getOpenAIErrorMessage(error)}`
+    });
+  }
+};
+
 // Deleting the service account deletes its key. A missing account, or one in an archived project whose keys
 // OpenAI already refuses, counts as revoked so revocation and cleanup do not fail on every retry.
 export const deleteOpenAIHoneyTokenServiceAccount = async (
@@ -93,7 +109,10 @@ export const deleteOpenAIHoneyTokenServiceAccount = async (
   try {
     await client.deleteServiceAccount(projectId, serviceAccountId);
   } catch (error) {
-    if (getOpenAIErrorStatus(error) === 404) return;
+    if (getOpenAIErrorStatus(error) === 404) {
+      await $assertProjectVisible(client, projectId, serviceAccountId);
+      return;
+    }
     if (isOpenAIProjectArchivedError(error)) {
       logger.info(
         `OpenAI honey token service account is in an archived project, treating it as revoked [projectId=${projectId}] [serviceAccountId=${serviceAccountId}]`

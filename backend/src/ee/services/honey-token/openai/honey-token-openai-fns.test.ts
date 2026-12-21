@@ -130,8 +130,27 @@ describe("createOpenAIHoneyTokenServiceAccount", () => {
 });
 
 describe("deleteOpenAIHoneyTokenServiceAccount", () => {
-  test("treats an account that is already gone as revoked", async () => {
+  test("treats an account that is already gone as revoked once the project is confirmed visible", async () => {
     del.mockRejectedValueOnce(openAIError(404));
+    get.mockResolvedValueOnce({ data: { id: PROJECT_ID, status: "active" } });
+    await expect(deleteOpenAIHoneyTokenServiceAccount(client, PROJECT_ID, "user-sa")).resolves.toBeUndefined();
+    expect(get).toHaveBeenCalledWith(
+      expect.stringContaining(`/organization/projects/${PROJECT_ID}`),
+      expect.anything()
+    );
+  });
+
+  test("refuses when the admin key can't see the project, since the account may still exist", async () => {
+    del.mockRejectedValueOnce(openAIError(404));
+    get.mockRejectedValueOnce(openAIError(404));
+    await expect(deleteOpenAIHoneyTokenServiceAccount(client, PROJECT_ID, "user-sa")).rejects.toThrow(
+      `the connection's admin API key can't see the OpenAI project '${PROJECT_ID}'`
+    );
+  });
+
+  test("treats a 404 in a project that is now archived as revoked", async () => {
+    del.mockRejectedValueOnce(openAIError(404));
+    get.mockRejectedValueOnce(openAIError(400, "project_archived"));
     await expect(deleteOpenAIHoneyTokenServiceAccount(client, PROJECT_ID, "user-sa")).resolves.toBeUndefined();
   });
 

@@ -68,6 +68,16 @@ export class OpenAIClient {
     return (await OpenAIClient.safely(() => request.post<T>(url, body, this.adminRequestOptions()))).data;
   }
 
+  // For creates: a retry after OpenAI created the resource but the response was lost would make a second one that
+  // nothing tracks.
+  private async adminPostWithoutRetry<T>(url: string, body: unknown) {
+    return (
+      await OpenAIClient.safely(() =>
+        request.post<T>(url, body, { ...this.adminRequestOptions(), "axios-retry": { retries: 0 } })
+      )
+    ).data;
+  }
+
   private async adminListAll<T>(url: string, params: Record<string, string | number> = {}) {
     const items: T[] = [];
     let after: string | undefined;
@@ -160,7 +170,7 @@ export class OpenAIClient {
   }
 
   createProject(name: string) {
-    return this.adminPost<TOpenAIAdminProject>(`${OPENAI_API_BASE_URL}/organization/projects`, { name });
+    return this.adminPostWithoutRetry<TOpenAIAdminProject>(`${OPENAI_API_BASE_URL}/organization/projects`, { name });
   }
 
   listRateLimits(projectId: string) {
@@ -175,7 +185,7 @@ export class OpenAIClient {
   }
 
   createServiceAccount(projectId: string, input: { name: string; spendLimit?: TOpenAISpendLimit }) {
-    return this.adminPost<TOpenAIServiceAccount>(`${OpenAIClient.projectUrl(projectId)}/service_accounts`, {
+    return this.adminPostWithoutRetry<TOpenAIServiceAccount>(`${OpenAIClient.projectUrl(projectId)}/service_accounts`, {
       name: input.name,
       ...(input.spendLimit ? { spend_limit: input.spendLimit } : {})
     });

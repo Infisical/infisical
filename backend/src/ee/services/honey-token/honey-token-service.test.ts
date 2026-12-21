@@ -5,7 +5,7 @@ import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/tes
 import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 
-import { HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "./honey-token-enums";
 import { HONEY_TOKEN_RESOURCE_TYPE, HONEY_TOKEN_TRIGGERED_EVENT } from "./honey-token-events";
 import { honeyTokenServiceFactory } from "./honey-token-service";
 
@@ -17,9 +17,17 @@ vi.mock("@app/services/membership/org-access-fns", () => ({
 }));
 
 const authenticateTrigger = vi.fn();
+const openaiHooks = { prepareCreate: vi.fn(), createCredentials: vi.fn(), revokeCredentials: vi.fn() };
 vi.mock("./honey-token-provider-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-provider-fns")>()),
-  getHoneyTokenServiceHooksByType: () => ({ aws: { authenticateTrigger } })
+  getHoneyTokenServiceHooksByType: () => ({ aws: { authenticateTrigger }, openai: openaiHooks })
+}));
+
+vi.mock("@app/services/secret-v2-bridge/secret-write-cipher-fns", () => ({
+  prepareSecretWriteCiphers: async () => ({
+    secretManager: { encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }) },
+    blindIndexer: { generateBlindIndexes: async () => [] }
+  })
 }));
 
 const ACCESS_KEY_ID = "AKIADECOY0000000001";
@@ -442,4 +450,88 @@ describe("honey token delete", () => {
       expect(harness.alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
     }
   );
+});
+
+describe("honey token create", () => {
+  const CONNECTION = { id: "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60", name: "openai-admin", orgId: "org-1" };
+  const CREDENTIALS = { apiKey: "sk-decoy", keyId: "key_decoy", serviceAccountId: "user-sa" };
+
+  const buildCreateService = ({ connectionExists }: { connectionExists: boolean }) => {
+    const createTx = { id: "tx", executionPromise: Promise.resolve() };
+    const lockedIn: { ids: string[]; tx: object }[] = [];
+    const created: unknown[] = [];
+    const honeyTokenDAL = {
+      findOne: async () => undefined,
+      transaction: async <T>(fn: (tx: object) => Promise<T>) => fn(createTx),
+      create: async (row: object) => {
+        created.push(row);
+        return { id: "honey-token-new", ...row };
+      },
+      createSecretMappings: async () => undefined
+    };
+
+    const service = honeyTokenServiceFactory({
+      honeyTokenDAL,
+      keyStore: { acquireLock: async () => ({ release: async () => undefined }) },
+      secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert: () => undefined } }) },
+      folderDAL: { findBySecretPath: async () => ({ id: "folder-1", path: "/", environment: { name: "Dev" } }) },
+      licenseService: { getPlan: async () => ({ has: () => true, isLimited: () => false }) },
+      projectBotService: { getBotKey: async () => ({ shouldUseSecretV2Bridge: true }) },
+      secretDAL: { find: async () => [] },
+      connectionAccessService: {
+        within: (tx: object) => ({
+          lockExistingForKeyShare: async (ids: string[]) => {
+            lockedIn.push({ ids, tx });
+            return connectionExists ? ids : [];
+          }
+        })
+      }
+    } as never);
+
+    openaiHooks.prepareCreate.mockResolvedValue({
+      target: { managedBy: HoneyTokenManagedBy.Organization, appConnection: CONNECTION },
+      orgConnection: null,
+      pendingConfig: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" }
+    });
+    openaiHooks.createCredentials.mockResolvedValue({
+      credentials: CREDENTIALS,
+      tokenIdentifier: CREDENTIALS.keyId,
+      providerConfig: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" }
+    });
+    openaiHooks.revokeCredentials.mockReset().mockResolvedValue(undefined);
+
+    const create = () =>
+      service.create(
+        {
+          projectId: "proj-1",
+          type: HoneyTokenType.OpenAI,
+          name: "decoy",
+          config: { connectionId: CONNECTION.id, openaiProjectId: "proj_decoys" },
+          secretsMapping: { apiKey: "OPENAI_API_KEY" },
+          environment: "dev",
+          secretPath: "/"
+        } as never,
+        { org: { id: "org-1" }, principal: { id: "user-1", type: "user" } } as never
+      );
+
+    return { create, lockedIn, created, createTx };
+  };
+
+  test("a connection deleted while the token was being created fails the create and revokes its key", async () => {
+    const harness = buildCreateService({ connectionExists: false });
+
+    await expect(harness.create()).rejects.toThrow(
+      "the app connection 'openai-admin' was deleted while it was being created"
+    );
+
+    expect(harness.lockedIn).toHaveLength(1);
+    expect(harness.lockedIn[0].ids).toEqual([CONNECTION.id]);
+    expect(harness.created).toHaveLength(0);
+    expect(openaiHooks.revokeCredentials).toHaveBeenCalledTimes(1);
+    const [{ credentials, target }] = openaiHooks.revokeCredentials.mock.calls[0] as [
+      { credentials: unknown; target: { appConnection: unknown } }
+    ];
+    expect(credentials).toEqual(CREDENTIALS);
+    expect(target.appConnection).toEqual(CONNECTION);
+  });
 });

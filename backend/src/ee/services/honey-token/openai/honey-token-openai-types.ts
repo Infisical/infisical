@@ -22,7 +22,7 @@ export const OpenAIHoneyTokenCreateConfigSchema = z
     newOpenAIProjectName: z.string().trim().min(1).max(64).optional().describe(HONEY_TOKENS.CONFIG.newOpenAIProjectName)
   })
   .refine((config) => Boolean(config.openaiProjectId) !== Boolean(config.newOpenAIProjectName), {
-    message: "Set either openaiProjectId or newOpenAIProjectName, not both"
+    message: "Set exactly one of openaiProjectId or newOpenAIProjectName"
   });
 
 export type TOpenAIHoneyTokenCreateConfig = z.infer<typeof OpenAIHoneyTokenCreateConfigSchema>;

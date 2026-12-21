@@ -189,14 +189,44 @@ describe("OpenAI honey token poll", () => {
   test("a poll that fails after a token triggered leaves that token's check result alone", async () => {
     listOpenAIProjectApiKeys.mockResolvedValue([
       { id: "key_a", last_used_at: 1797260940 },
-      { id: "key_b", last_used_at: 1797260940 }
+      { id: "key_b", last_used_at: null }
     ]);
     const harness = buildQueue([honeyToken("tok-a", "key_a"), honeyToken("tok-b", "key_b")]);
-    harness.recordTrigger.mockResolvedValueOnce({ triggered: true }).mockRejectedValueOnce(new Error("outbox down"));
+    harness.setLastCheckError.mockRejectedValueOnce(new Error("db down"));
 
-    await expect(harness.poll()).rejects.toThrow("outbox down");
+    await expect(harness.poll()).rejects.toThrow("db down");
 
-    expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-b"], expect.stringContaining("unexpected error"));
+    expect(harness.setLastCheckError).toHaveBeenLastCalledWith(["tok-b"], expect.stringContaining("unexpected error"));
+  });
+
+  test("a trigger that fails after its commit leaves no check error on the token", async () => {
+    listOpenAIProjectApiKeys.mockResolvedValue([{ id: "key_a", last_used_at: 1797260940 }]);
+    const harness = buildQueue([honeyToken("tok-a", "key_a")]);
+    harness.recordTrigger.mockRejectedValueOnce(new Error("audit log down"));
+
+    await expect(harness.poll()).rejects.toThrow("audit log down");
+
+    expect(harness.setLastCheckError).toHaveBeenCalledWith([], expect.any(String));
+    expect(harness.setLastCheckError).not.toHaveBeenCalledWith(expect.arrayContaining(["tok-a"]), expect.anything());
+  });
+
+  test("a failed lockdown still detects a used key and records why on the tokens it still polls", async () => {
+    listOpenAIProjectApiKeys.mockResolvedValue([
+      { id: "key_a", last_used_at: 1797260940 },
+      { id: "key_b", last_used_at: null }
+    ]);
+    lockDownOpenAIProject.mockRejectedValue(new OpenAIRequestError(new AxiosError("Insufficient permissions")));
+    const harness = buildQueue([honeyToken("tok-a", "key_a"), honeyToken("tok-b", "key_b")]);
+
+    await expect(harness.poll()).resolves.toBeUndefined();
+
+    expect(harness.recordTrigger).toHaveBeenCalledTimes(1);
+    expect(harness.setLastCheckError).toHaveBeenLastCalledWith(
+      ["tok-b"],
+      expect.stringContaining(
+        "could not set the rate limits of the OpenAI project 'proj_decoys' to 0: Insufficient permissions"
+      )
+    );
   });
 
   test("an unexpected poll failure records a generic reason, not the internal error", async () => {

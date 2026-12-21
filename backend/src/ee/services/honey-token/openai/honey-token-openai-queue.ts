@@ -82,15 +82,6 @@ export const honeyTokenOpenAIQueueFactory = ({
       return;
     }
 
-    // Puts back to 0 any rate limit that is not, which covers models OpenAI adds later and limits someone raised in
-    // the OpenAI dashboard.
-    const { notUpdatable } = await lockDownOpenAIProject(client, projectId);
-    if (notUpdatable.length) {
-      logger.info(
-        `honey-token-openai: rate limits OpenAI does not allow changing were left as they are [projectId=${projectId}] [models=${notUpdatable.join(",")}]`
-      );
-    }
-
     const keyById = new Map((await client.listApiKeys(projectId)).map((apiKey) => [apiKey.id, apiKey]));
 
     const goneHoneyTokenIds: string[] = [];
@@ -104,6 +95,9 @@ export const honeyTokenOpenAIQueueFactory = ({
         goneHoneyTokenIds.push(honeyToken.id);
       } else if (apiKey.last_used_at !== null) {
         const lastUsedAt = new Date(apiKey.last_used_at * 1000).toISOString();
+        // Added before the await: recordTrigger can throw after its commit (the audit log), and the token is then
+        // already Triggered, so an error written on it would never be cleared.
+        finishedHoneyTokenIds.add(honeyToken.id);
         // eslint-disable-next-line no-await-in-loop
         await honeyTokenService.recordTrigger({
           honeyToken: { ...honeyToken, folderId: honeyToken.folderId as string },
@@ -122,7 +116,6 @@ export const honeyTokenOpenAIQueueFactory = ({
           },
           telemetryProperties: { managedBy: HoneyTokenManagedBy.Organization }
         });
-        finishedHoneyTokenIds.add(honeyToken.id);
       }
     }
 
@@ -133,10 +126,35 @@ export const honeyTokenOpenAIQueueFactory = ({
         `honey-token-openai: marked honey tokens whose OpenAI key no longer exists as unavailable [orgId=${orgId}] [projectId=${projectId}] [count=${marked.length}]`
       );
     }
+
+    // Runs after the keys are checked, so a lockdown that fails never stops a used key from being detected. It puts
+    // back to 0 any rate limit that is not, which covers models OpenAI adds later and limits someone raised in the
+    // OpenAI dashboard.
+    let lockdownError: string | undefined;
+    try {
+      const { notUpdatable } = await lockDownOpenAIProject(client, projectId);
+      if (notUpdatable.length) {
+        logger.info(
+          `honey-token-openai: rate limits OpenAI does not allow changing were left as they are [projectId=${projectId}] [models=${notUpdatable.join(",")}]`
+        );
+      }
+    } catch (error) {
+      logger.warn(
+        `honey-token-openai: failed to lock down project [orgId=${orgId}] [projectId=${projectId}] [error=${getOpenAIErrorMessage(error)}]`
+      );
+      lockdownError = `Infisical checked this honey token but could not set the rate limits of the OpenAI project '${projectId}' to 0: ${getOpenAIErrorMessage(error)}. The decoy key's $1 monthly spend limit still applies, and Infisical tries again on the next check.`;
+    }
+
     await honeyTokenDAL.setLastCheckError(
       honeyTokenIds.filter((id) => !goneHoneyTokenIds.includes(id)),
       null
     );
+    if (lockdownError) {
+      await honeyTokenDAL.setLastCheckError(
+        honeyTokenIds.filter((id) => !finishedHoneyTokenIds.has(id)),
+        lockdownError
+      );
+    }
   };
 
   const $poll = async ({ orgId, connectionId, projectId }: TPollInput) => {
