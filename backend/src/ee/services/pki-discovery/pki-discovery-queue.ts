@@ -126,7 +126,8 @@ export const pkiDiscoveryQueueFactory = ({
             } else if (isHostDiscoveryType(discoveryType)) {
               await executeHostScan(discoveryId, getHostScanDefinition(discoveryType), scanDeps);
             } else {
-              // A pod of an older release can pick up a job type added after it, during a rolling deploy.
+              // During a rolling deploy, a worker of this release can pick up a job type added in a later one. Without a
+              // failed status the job would stay Pending and block the project's manual scans.
               const error = new Error(`Unsupported discovery type: ${discoveryType as string}`);
               await failScanRun(discoveryId, undefined, error, scanDeps);
               throw error;
