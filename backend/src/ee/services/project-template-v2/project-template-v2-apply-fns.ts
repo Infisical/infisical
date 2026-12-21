@@ -68,15 +68,14 @@ export type TProjectTemplateV2ApplyPlan =
   | { ok: true; operations: TProjectTemplateV2ApplyOperation[]; staleLinkIds: string[] }
   | { ok: false; reason: string };
 
+export type TProjectTemplateV2MemberLookup = {
+  reachable: (member: Pick<TProjectTemplateV2ApplyMember, "id" | "section" | "actorId">) => boolean;
+  nameOf: (itemId: string) => string | null | undefined;
+};
+
 export const toProjectTemplateV2ApplyTemplate = (
   definition: TProjectTemplateV2Definition,
-  {
-    reachable,
-    nameOf
-  }: {
-    reachable: (member: Pick<TProjectTemplateV2ApplyMember, "id" | "section" | "actorId">) => boolean;
-    nameOf: (itemId: string) => string | null | undefined;
-  }
+  { reachable, nameOf }: TProjectTemplateV2MemberLookup
 ): TProjectTemplateV2ApplyTemplate => {
   const member = (
     section: TProjectTemplateV2ApplyMember["section"],
@@ -114,7 +113,7 @@ const holdsExactly = (assigned: TAssignedRole[], roles: string[]) =>
   !assigned.some((role) => role.isTemporary) &&
   isEqual([...new Set(assigned.map((role) => role.slug))].sort(), [...new Set(roles)].sort());
 
-const RESOURCE_NOUN: Record<"environments" | "roles", string> = { environments: "environment", roles: "role" };
+const RESOURCE_NOUN = { environments: "environment", roles: "role" };
 
 // What applying the template changes in one project. Reads nothing: the caller loads the project's state, so the
 // preview and the apply plan the same way. A template item is matched to the project's resource through its link,

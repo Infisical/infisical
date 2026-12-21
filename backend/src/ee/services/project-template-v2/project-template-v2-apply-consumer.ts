@@ -14,8 +14,7 @@ import { ProjectTemplateApplyRequestedEventV1 } from "./project-template-v2-even
 
 export const PROJECT_TEMPLATE_APPLY_CONSUMER = "project-template-apply";
 
-// Few at a time: each project's apply holds a connection and its members' org-access locks while it runs.
-const PROJECTS_APPLIED_AT_ONCE = 3;
+const PROJECTS_APPLIED_CONCURRENCY = 3;
 
 type TData = z.infer<typeof ProjectTemplateApplyRequestedEventV1.data>;
 
@@ -55,7 +54,7 @@ export const projectTemplateApplyConsumerFactory = ({
     handle: (events) =>
       runEventsConcurrentlyByKey(events, {
         keyOf: (event) => (event.data as Partial<TData>).projectId,
-        concurrency: PROJECTS_APPLIED_AT_ONCE,
+        concurrency: PROJECTS_APPLIED_CONCURRENCY,
         handleEvent
       })
   };

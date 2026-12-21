@@ -343,8 +343,6 @@ export interface ApplyProjectTemplateEvent {
     templateId: string;
     templateName: string;
     revision: number;
-    // The linked projects the run applies the template to.
-    projectCount: number;
   };
 }
 

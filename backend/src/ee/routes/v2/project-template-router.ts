@@ -586,24 +586,11 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req, res) => {
-      const { templateName, ...applyRun } = await server.services.projectTemplateV2Apply.startApply({
+      const applyRun = await server.services.projectTemplateV2Apply.startApply({
         actor: req.actor,
         templateId: req.params.templateId,
-        revision: req.params.revision
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.APPLY_PROJECT_TEMPLATE,
-          metadata: {
-            templateId: applyRun.templateId,
-            templateName,
-            revision: applyRun.revision,
-            projectCount: applyRun.projectCount
-          }
-        }
+        revision: req.params.revision,
+        auditLogInfo: req.auditLogInfo
       });
 
       void server.services.telemetry

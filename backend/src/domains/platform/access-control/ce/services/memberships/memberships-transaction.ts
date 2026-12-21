@@ -12,7 +12,7 @@ import {
   TPrincipalScope,
   TProjectResourceActors
 } from "../dependencies";
-import { RoleService, TCreateRoleInput, TUpdateRoleInput } from "../roles/service";
+import { RoleService, TUpdateRoleInput } from "../roles/service";
 import {
   addMembers,
   assertParentAccess,
@@ -49,8 +49,7 @@ export type TMembershipsTransaction = {
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   // For a scope created in the same transaction (a new project's template roles).
   createRoles(roles: Role[]): Promise<Role[]>;
-  // As roleService.createRole and updateRole, for a caller that changes roles and memberships together.
-  createRole(input: TCreateRoleInput): Promise<Role>;
+  // As roleService.updateRole, for a caller that changes roles and memberships together.
   updateRole(input: TUpdateRoleInput): Promise<Role>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
@@ -122,12 +121,6 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       }
       return created;
     });
-  }
-
-  createRole(input: TCreateRoleInput) {
-    return this.transactionRunner.run(({ stores }) =>
-      new RoleService(stores.grantStore, stores.roleStore).createRole(input)
-    );
   }
 
   updateRole(input: TUpdateRoleInput) {

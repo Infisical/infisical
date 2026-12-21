@@ -4,7 +4,7 @@ import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, Role, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
@@ -13,6 +13,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -51,6 +52,7 @@ type TProjectTemplateV2ApplyServiceFactoryDep = {
   projectEnvDAL: Pick<TProjectEnvDALFactory, "create" | "updateById" | "findLastEnvPosition">;
   folderDAL: Pick<TSecretFolderDALFactory, "create">;
   secretsPermissionService: Pick<TSecretsPermissionService, "within">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   eventEmitter: TEventEmitter;
 };
 
@@ -67,6 +69,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
   projectEnvDAL,
   folderDAL,
   secretsPermissionService,
+  auditLogService,
   eventEmitter
 }: TProjectTemplateV2ApplyServiceFactoryDep) => {
   // Reads the template the way the editor shows it, so the preview names members as the editor does.
@@ -152,7 +155,15 @@ export const projectTemplateV2ApplyServiceFactory = ({
 
   // Records the run and asks for each linked project to be applied. The projects apply one by one in the background,
   // each in its own transaction, and report back on their link.
-  const startApply = async (dto: { actor: TActorContext; templateId: string; revision: number }) => {
+  const startApply = async ({
+    auditLogInfo,
+    ...dto
+  }: {
+    actor: TActorContext;
+    templateId: string;
+    revision: number;
+    auditLogInfo: AuditLogInfo;
+  }) => {
     const { view } = await $getTemplateToApply({ ...dto, isApplying: true });
     const { actor } = dto;
 
@@ -188,7 +199,8 @@ export const projectTemplateV2ApplyServiceFactory = ({
               orgId: view.orgId,
               templateId: view.id,
               projectId,
-              revision: view.revision
+              revision: view.revision,
+              auditLogInfo
             })
           ),
           tx
@@ -197,7 +209,6 @@ export const projectTemplateV2ApplyServiceFactory = ({
 
       return {
         templateId: view.id,
-        templateName: view.name,
         revision: view.revision,
         projectCount: projectIds.length,
         startedAt: started.lastAppliedAt as Date
@@ -259,7 +270,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       const { name, slug, permissions } = itemOf(template.roles, op);
       if (op.action === ProjectTemplateV2ApplyAction.Create) {
         // eslint-disable-next-line no-await-in-loop
-        const role = await memberships.createRole({ owner, name, slug, rules: permissions });
+        const [role] = await memberships.createRoles([Role.create({ owner, name, slug, rules: permissions })]);
         link(op, role.id);
       } else {
         // eslint-disable-next-line no-await-in-loop
@@ -355,12 +366,14 @@ export const projectTemplateV2ApplyServiceFactory = ({
     orgId,
     templateId,
     projectId,
-    revision
+    revision,
+    auditLogInfo
   }: {
     orgId: string;
     templateId: string;
     projectId: string;
     revision: number;
+    auditLogInfo: AuditLogInfo;
   }): Promise<{ status: ProjectTemplateV2LinkStatus; error?: string }> => {
     const org = await orgDAL.findById(orgId);
     if (!org) return { status: ProjectTemplateV2LinkStatus.Skipped };
@@ -426,16 +439,27 @@ export const projectTemplateV2ApplyServiceFactory = ({
         },
         tx
       );
-      return { status: ProjectTemplateV2LinkStatus.Applied };
+      return { status: ProjectTemplateV2LinkStatus.Applied, templateName: stored.name };
     });
 
     // Unlinked, relinked or the template deleted since the run started: nothing to report.
     if (!outcome) return { status: ProjectTemplateV2LinkStatus.Skipped };
-    if (outcome.status !== ProjectTemplateV2LinkStatus.Applied)
-      await projectTemplateV2DAL.updateProjectLinks(
-        { templateId, projectIds: [projectId] },
-        { status: outcome.status, lastError: outcome.error ?? null }
-      );
+    if ("templateName" in outcome) {
+      await auditLogService.createAuditLog({
+        ...auditLogInfo,
+        orgId,
+        projectId,
+        event: {
+          type: EventType.APPLY_PROJECT_TEMPLATE,
+          metadata: { templateId, templateName: outcome.templateName, revision }
+        }
+      });
+      return { status: outcome.status };
+    }
+    await projectTemplateV2DAL.updateProjectLinks(
+      { templateId, projectIds: [projectId] },
+      { status: outcome.status, lastError: outcome.error ?? null }
+    );
     return outcome;
   };
 
