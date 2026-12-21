@@ -60,6 +60,8 @@ export const MCP_LIMITS = {
   versionMemoTtlSeconds: 24 * 60 * 60,
 
   maxProgressBytes: 64 * 1024,
+  // Progress written to an app that it hasn't read yet. Past this, new notes are dropped rather than held in memory.
+  maxProgressBacklogBytes: 1024 * 1024,
   maxProgressTokenLength: 256,
   maxTraceparentLength: 128,
   maxBearerLength: 8_192,

@@ -21,18 +21,18 @@ export const registerAgentVaultManagedMcpRouter = async (server: FastifyZodProvi
 
   server.route({
     method: ["GET", "POST", "DELETE"],
-    url: `${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}:mcpGatewayId/mcp`,
+    url: `${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}:projectId/mcp`,
     // The gateway counts requests per org, per destination and per client address itself.
     config: { rateLimit: false },
     schema: {
       operationId: "agentVaultManagedMcpEndpoint",
       hide: true,
-      params: z.object({ mcpGatewayId: z.string() })
+      params: z.object({ projectId: z.string() })
     },
     handler: async (req, res) => {
       res.hijack();
       await server.services.agentVaultManagedMcpGateway.handleRequest({
-        mcpGatewayId: req.params.mcpGatewayId,
+        projectId: req.params.projectId,
         raw: req.raw,
         rawResponse: res.raw,
         body: bodies.get(req),

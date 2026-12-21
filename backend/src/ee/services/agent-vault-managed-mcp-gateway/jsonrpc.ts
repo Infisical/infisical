@@ -1,3 +1,5 @@
+import { scanJsonElements } from "./masking/mcp-json-scan";
+import { MCP_LIMITS } from "./protection/limits";
 import { MCP_TEXT } from "./texts";
 
 export const MCP_ERA_MODERN = "modern";
@@ -223,6 +225,10 @@ export const parseInboundMcp = (body: Buffer): TInboundMcp => {
     throw badRequest(JSONRPC_PARSE_ERROR, MCP_TEXT.notUtf8);
   }
   if (text.replace(/^[ \t\r\n]+/, "").startsWith("[")) throw badRequest(JSONRPC_INVALID_REQUEST, MCP_TEXT.noBatches);
+  // The same caps as a server's reply, for the same reason: parsing holds many times the body's size.
+  if (!scanJsonElements(text, { maxElements: MCP_LIMITS.maxJsonElements, maxDepth: MCP_LIMITS.maxJsonDepth }).ok) {
+    throw badRequest(JSONRPC_INVALID_REQUEST, MCP_TEXT.tooComplex);
+  }
   const members = strictObject(text);
   if (!members) throw badRequest(JSONRPC_PARSE_ERROR, MCP_TEXT.notSingleMessage);
   for (const key of members.keys()) {

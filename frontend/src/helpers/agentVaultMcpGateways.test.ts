@@ -22,7 +22,7 @@ const managed = (
   id: "managed",
   name: "Managed by Infisical",
   hosting: AgentVaultMcpGatewayHosting.Managed,
-  mcpUrl: "https://app.infisical.com/api/agent-vault/mcp-gateways/managed/mcp",
+  mcpUrl: "https://app.infisical.com/api/agent-vault/projects/managed/mcp",
   heartbeat: null,
   enabled: true,
   isAvailable: true,

@@ -4,9 +4,13 @@ import { Readable } from "node:stream";
 import { AgentVaultAccessState, TAgentVaultAccessService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { TBlocklistService } from "@app/domains/domains";
 import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
+import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { AuthTokenType } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 import { createConcurrencyLimiter } from "@app/lib/concurrency/concurrency-limiter";
 import { getConfig } from "@app/lib/config/env";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
@@ -15,11 +19,11 @@ import {
   getMcpGatewayResource,
   isManagedMcpGateway,
   isManagedMcpGatewayServedOnInstance,
-  isMcpGatewayId
+  isUuid
 } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import { TAgentVaultLiveMcpGateway, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultProxyServiceFactory } from "../agent-vault-proxy/agent-vault-proxy-service";
-import { instructionsFor, serveToolsCall, serveToolsList } from "./aggregator";
+import { serveToolsCall, serveToolsList } from "./aggregator";
 import { hashManagedMcpToken, managedMcpAuthCacheFactory, TManagedMcpAuth } from "./auth-cache";
 import { DECISION, TMcpCallDeps } from "./exchange";
 import {
@@ -50,6 +54,25 @@ import { MCP_TEXT } from "./texts";
 import { TManagedMcpUsage } from "./usage";
 import { mcpVersionMemoFactory } from "./version-memo";
 
+// The claims Infisical's own verification checks first (verifyResourceAccessToken), all readable without the database:
+// a valid signature, an access token issued to an OAuth client for Agent Vault MCP, and this gateway's URL as its
+// audience.
+const isAppTokenForResource = (token: string, resource: string) => {
+  let payload: AuthModeJwtTokenPayload;
+  try {
+    payload = crypto.jwt().verify(token, getConfig().AUTH_SECRET) as AuthModeJwtTokenPayload;
+  } catch {
+    return false;
+  }
+  return (
+    payload.authTokenType === AuthTokenType.ACCESS_TOKEN &&
+    Boolean(payload.oauthClientId) &&
+    payload.oauthResourceKind === OauthProductResource.AgentVaultMcp &&
+    payload.aud === resource &&
+    !payload.subOrganizationId
+  );
+};
+
 type TAgentVaultManagedMcpGatewayServiceFactoryDep = {
   keyStore: Pick<
     TKeyStoreFactory,
@@ -62,7 +85,7 @@ type TAgentVaultManagedMcpGatewayServiceFactoryDep = {
     | "claimSortedSetSlot"
     | "releaseSortedSetSlot"
   >;
-  agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findLiveMcpGatewayById">;
+  agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findLiveManagedMcpGatewayByProjectId">;
   agentVaultProxyService: Pick<
     TAgentVaultProxyServiceFactory,
     "resolveManagedMcpSession" | "refreshCredential" | "reportMissingScopes"
@@ -190,7 +213,8 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
             orgId: signIn.orgId,
             rootOrgId: signIn.rootOrgId
           },
-          expiresAtMs: signIn.expiresAt ? new Date(signIn.expiresAt).getTime() : null
+          expiresAtMs: signIn.expiresAt ? new Date(signIn.expiresAt).getTime() : null,
+          validUntilMs: Date.now() + MCP_LIMITS.authCacheTtlSeconds * 1000
         };
         void authCache.put(token, auth);
         return { kind: "ok", auth };
@@ -270,10 +294,15 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
     return Buffer.concat(chunks);
   };
 
-  const writeLog = (log: TMcpRequestLog, startedAt: number, extra: { sessionId?: string; mcpGatewayId: string }) => {
+  const writeLog = (
+    log: TMcpRequestLog,
+    startedAt: number,
+    extra: { sessionId?: string; projectId: string; mcpGatewayId?: string }
+  ) => {
     recordManagedMcpRequest(log.method, log.refusal);
     const line =
-      `agentVaultManagedMcp: MCP request [mcpGatewayId=${extra.mcpGatewayId}] [decision=${log.decision}] ` +
+      `agentVaultManagedMcp: MCP request [projectId=${extra.projectId}]` +
+      `${extra.mcpGatewayId ? ` [mcpGatewayId=${extra.mcpGatewayId}]` : ""} [decision=${log.decision}] ` +
       `[status=${log.status}] [durationMs=${Date.now() - startedAt}]` +
       `${log.method ? ` [mcpMethod=${log.method.slice(0, MCP_LIMITS.maxLoggedName)}]` : ""}` +
       `${log.service ? ` [service=${log.service}]` : ""}` +
@@ -326,7 +355,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
               protocolVersion: req.version,
               capabilities: { tools: {} },
               serverInfo,
-              instructions: instructionsFor(req)
+              instructions: MCP_TEXT.instructions
             })
           )
         );
@@ -345,7 +374,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
               supportedVersions: mcpSupportedVersions(),
               capabilities: { tools: {} },
               _meta: { [MCP_META_SERVER_INFO]: serverInfo },
-              instructions: instructionsFor(req),
+              instructions: MCP_TEXT.instructions,
               ttlMs: 0,
               cacheScope: "private"
             })
@@ -373,13 +402,13 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
   // The managed MCP gateway's one route. Every check runs in the order the CLI's MCP gateway runs them, and every answer
   // is written here: a JSON-RPC message, or an event stream for a tool call that runs long.
   const handleRequest = async ({
-    mcpGatewayId,
+    projectId,
     raw,
     rawResponse,
     body,
     ip
   }: {
-    mcpGatewayId: string;
+    projectId: string;
     raw: http.IncomingMessage;
     rawResponse: http.ServerResponse;
     body: Readable | undefined;
@@ -389,6 +418,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
     const res = new McpResponse(rawResponse);
     const log: TMcpRequestLog = { decision: DECISION.blocked, status: 0, refusal: "none" };
     let sessionId: string | undefined;
+    let mcpGatewayId: string | undefined;
     // The request's own id once its body has been read, so an answer after that names the request it is for.
     let messageId: string | null = null;
 
@@ -417,15 +447,26 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       refuse(429, code, MCP_TEXT.rateLimited, "rate-limited", { "retry-after": "60" });
 
     try {
-      if (!isManagedMcpGatewayServedOnInstance() || !isMcpGatewayId(mcpGatewayId)) {
+      if (!isManagedMcpGatewayServedOnInstance() || !isUuid(projectId)) {
         refuse(404, JSONRPC_INVALID_REQUEST, MCP_TEXT.notFound, "not-found");
         return;
       }
-      const resource = getMcpGatewayResource({ id: mcpGatewayId, hosting: "managed" });
+      const resource = getMcpGatewayResource({ projectId, hosting: "managed" });
       const { SITE_URL } = getConfig();
-      const metadataUrl = `${SITE_URL}/.well-known/oauth-protected-resource${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}${mcpGatewayId}/mcp`;
+      const metadataUrl = `${SITE_URL}/.well-known/oauth-protected-resource${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}${projectId}/mcp`;
       const challenge = (error?: string) =>
         `Bearer resource_metadata="${metadataUrl}"${error ? `, error="${error}"` : ""}`;
+      // A token that isn't the org's counts against the address it came from, never against the org: the URL isn't
+      // secret, so anyone could otherwise spend an org's requests with made-up tokens.
+      const refuseInvalidToken = async () => {
+        if (!(await rateWindows.unauthenticated(ip))) {
+          refuseRateLimited(JSONRPC_INVALID_REQUEST);
+          return;
+        }
+        refuse(401, JSONRPC_INVALID_REQUEST, MCP_TEXT.tokenEnded, "token-refused", {
+          "www-authenticate": challenge("invalid_token")
+        });
+      };
 
       // A page may only call from Infisical's own origin, which stops a site the user visits from reaching the gateway
       // through the user's browser.
@@ -457,12 +498,21 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
         return;
       }
 
+      // The URL is public and the route skips the global rate limiter, so a token Infisical didn't sign for this URL is
+      // refused before anything reads the database. The full check, against the gateway's org and the sign-in's
+      // session, still runs below.
+      if (!isAppTokenForResource(token, resource)) {
+        await refuseInvalidToken();
+        return;
+      }
+
       // One indexed replica read on every call, so turning the MCP gateway off applies on the next call.
-      const gateway = await agentVaultProxyDAL.findLiveMcpGatewayById({ id: mcpGatewayId });
+      const gateway = await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId });
       if (!gateway || !isManagedMcpGateway(gateway) || gateway.orgId !== gateway.rootOrgId) {
         refuse(404, JSONRPC_INVALID_REQUEST, MCP_TEXT.notFound, "not-found");
         return;
       }
+      mcpGatewayId = gateway.id;
       // 403, not 401: an MCP client signs in again on a 401, and the sign-in is kept while the gateway is off.
       if (!gateway.enabled) {
         refuse(403, JSONRPC_INVALID_REQUEST, MCP_TEXT.turnedOff, "turned-off");
@@ -471,15 +521,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
 
       const outcome = await authenticate(gateway, token);
       if (outcome.kind === "invalid") {
-        // A token that isn't the org's counts against the address it came from, never against the org: a gateway's
-        // URL isn't secret, so anyone could otherwise spend an org's requests with made-up tokens.
-        if (!(await rateWindows.unauthenticated(ip))) {
-          refuseRateLimited(JSONRPC_INVALID_REQUEST);
-          return;
-        }
-        refuse(401, JSONRPC_INVALID_REQUEST, MCP_TEXT.tokenEnded, "token-refused", {
-          "www-authenticate": challenge("invalid_token")
-        });
+        await refuseInvalidToken();
         return;
       }
       if (outcome.kind === "busy") {
@@ -572,7 +614,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
       } else {
         logger.error(
           error,
-          `agentVaultManagedMcp: request failed [mcpGatewayId=${mcpGatewayId}]${sessionId ? ` [sessionId=${sessionId}]` : ""}`
+          `agentVaultManagedMcp: request failed [projectId=${projectId}]${sessionId ? ` [sessionId=${sessionId}]` : ""}`
         );
         log.status = 503;
         log.decision = DECISION.error;
@@ -582,7 +624,7 @@ export const agentVaultManagedMcpGatewayServiceFactory = ({
         }
       }
     } finally {
-      writeLog(log, startedAt, { sessionId, mcpGatewayId });
+      writeLog(log, startedAt, { sessionId, projectId, mcpGatewayId });
     }
   };
 

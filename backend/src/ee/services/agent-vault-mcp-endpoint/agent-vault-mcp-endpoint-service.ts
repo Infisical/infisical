@@ -91,7 +91,10 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
   >;
   agentVaultProxyDAL: Pick<
     TAgentVaultProxyDALFactory,
-    "findMcpGatewaysByPublicUrlInOrgs" | "findLiveMcpGatewayById" | "findMcpGatewayForShare" | "findMemberRootOrgs"
+    | "findMcpGatewaysByPublicUrlInOrgs"
+    | "findLiveManagedMcpGatewayByProjectId"
+    | "findMcpGatewayForShare"
+    | "findMemberRootOrgs"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
@@ -224,11 +227,11 @@ export const agentVaultMcpEndpointServiceFactory = ({
       (org) => (!clientOrgId || org.id === clientOrgId) && (!orgId || org.id === orgId)
     );
 
-    // A managed MCP gateway's URL names its id, so it is one row, accepted only in an org the user may connect in;
+    // A managed MCP gateway's URL names its project, which has one, accepted only in an org the user may connect in;
     // anything else reads like an unknown URL.
     if (target.hosting === AgentVaultProxyHosting.Managed) {
       const gateway = isManagedMcpGatewayOnInstance()
-        ? await agentVaultProxyDAL.findLiveMcpGatewayById({ id: target.mcpGatewayId })
+        ? await agentVaultProxyDAL.findLiveManagedMcpGatewayByProjectId({ projectId: target.projectId })
         : undefined;
       const organization = gateway && candidates.find((org) => org.id === gateway.orgId);
       if (!gateway || gateway.hosting !== AgentVaultProxyHosting.Managed || !organization) {

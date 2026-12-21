@@ -824,7 +824,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       />
       <AlertDialog
         open={Boolean(disabling)}
-        onOpenChange={(open) => !open && !update.isPending && setDisabling(undefined)}
+        onOpenChange={(open) => !open && setDisabling(undefined)}
       >
         <AlertDialogContent tone="neutral" icon={PowerOffIcon} pending={update.isPending}>
           <AlertDialogHeader>

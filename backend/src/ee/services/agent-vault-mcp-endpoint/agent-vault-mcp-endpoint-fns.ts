@@ -33,16 +33,17 @@ export const getAgentVaultMcpOauthUrls = (coreIssuer: string) => {
 // one path the MCP gateway serves on.
 export const toMcpResource = (publicUrl: string) => `${publicUrl}${AGENT_VAULT_MCP_ENDPOINT_PATH}`;
 
-// The managed MCP gateway is served on Infisical's own host, so its URL carries its id. Derived from SITE_URL on every
-// use and never stored, so a changed SITE_URL never leaves a stale one.
-export const AGENT_VAULT_MANAGED_MCP_PATH_PREFIX = "/api/agent-vault/mcp-gateways/";
+// The managed MCP gateway is served on Infisical's own host, so its URL carries its project's id: a project has exactly
+// one, and its URL stays the same if the row is ever recreated. Derived from SITE_URL on every use and never stored, so
+// a changed SITE_URL never leaves a stale one.
+export const AGENT_VAULT_MANAGED_MCP_PATH_PREFIX = "/api/agent-vault/projects/";
 
-export const toManagedMcpResource = (mcpGatewayId: string) => {
-  const raw = `${getConfig().SITE_URL}${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}${mcpGatewayId}${AGENT_VAULT_MCP_ENDPOINT_PATH}`;
+export const toManagedMcpResource = (projectId: string) => {
+  const raw = `${getConfig().SITE_URL}${AGENT_VAULT_MANAGED_MCP_PATH_PREFIX}${projectId}${AGENT_VAULT_MCP_ENDPOINT_PATH}`;
   return canonicalizeOauthResourceUrl(raw) ?? raw;
 };
 
-type TMcpGatewayUrlFields = { id: string; hosting?: string | null; publicUrl?: string | null };
+type TMcpGatewayUrlFields = { projectId: string; hosting?: string | null; publicUrl?: string | null };
 
 export const isManagedMcpGateway = (gateway: { hosting?: string | null }) =>
   gateway.hosting === AgentVaultProxyHosting.Managed;
@@ -70,19 +71,21 @@ export const MANAGED_MCP_GATEWAY_OFF_ASK_ADMIN_TEXT = `${MANAGED_MCP_GATEWAY_OFF
 
 // The URL apps connect to and the resource their tokens name, whichever way the MCP gateway is hosted.
 export const getMcpGatewayResource = (gateway: TMcpGatewayUrlFields) =>
-  isManagedMcpGateway(gateway) ? toManagedMcpResource(gateway.id) : toMcpResource(gateway.publicUrl as string);
+  isManagedMcpGateway(gateway) ? toManagedMcpResource(gateway.projectId) : toMcpResource(gateway.publicUrl as string);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export const isMcpGatewayId = (value: string) => UUID_PATTERN.test(value);
+export const isUuid = (value: string) => UUID_PATTERN.test(value);
 
-// Whether a request path is the managed MCP gateway's one route, /api/agent-vault/mcp-gateways/<id>/mcp, and nothing
-// else under that prefix. Any one segment counts as the id, so the route itself answers for an id that isn't one.
+// Whether a request path is the managed MCP gateway's one route, /api/agent-vault/projects/<projectId>/mcp, and nothing
+// else under that prefix. Any one segment counts as the id, so the route itself answers for an id that isn't one. One
+// trailing slash is accepted, as Fastify routes it to the same handler and the token's resource drops it.
 export const isManagedMcpGatewayPath = (pathname: string) => {
-  if (!pathname.startsWith(AGENT_VAULT_MANAGED_MCP_PATH_PREFIX) || !pathname.endsWith(AGENT_VAULT_MCP_ENDPOINT_PATH)) {
+  const path = pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  if (!path.startsWith(AGENT_VAULT_MANAGED_MCP_PATH_PREFIX) || !path.endsWith(AGENT_VAULT_MCP_ENDPOINT_PATH)) {
     return false;
   }
-  const id = pathname.slice(AGENT_VAULT_MANAGED_MCP_PATH_PREFIX.length, -AGENT_VAULT_MCP_ENDPOINT_PATH.length);
+  const id = path.slice(AGENT_VAULT_MANAGED_MCP_PATH_PREFIX.length, -AGENT_VAULT_MCP_ENDPOINT_PATH.length);
   return id !== "" && !id.includes("/");
 };
 
@@ -90,7 +93,7 @@ export type TMcpResourceTarget =
   | { hosting: AgentVaultProxyHosting.SelfHosted; publicUrl: string }
   | {
       hosting: AgentVaultProxyHosting.Managed;
-      mcpGatewayId: string;
+      projectId: string;
     };
 
 const isOrigin = (canonical: string) => {
@@ -125,8 +128,8 @@ export const fromMcpResource = (resource: string) => {
   return publicUrl && isOrigin(publicUrl) ? publicUrl : null;
 };
 
-// Which MCP gateway an app's `resource` names: a self-hosted one by its public URL, or a managed one by the id in its
-// path on Infisical's own address. Null when it can be neither.
+// Which MCP gateway an app's `resource` names: a self-hosted one by its public URL, or a managed one by the project id
+// in its path on Infisical's own address. Null when it can be neither.
 export const parseMcpResource = (resource: string): TMcpResourceTarget | null => {
   const publicUrl = fromMcpResource(resource);
   if (publicUrl) return { hosting: AgentVaultProxyHosting.SelfHosted, publicUrl };
@@ -137,8 +140,8 @@ export const parseMcpResource = (resource: string): TMcpResourceTarget | null =>
   if (!canonical || !managedPrefix) return null;
   const prefix = managedPrefix.slice(0, -1);
   if (!canonical.startsWith(prefix) || !canonical.endsWith(AGENT_VAULT_MCP_ENDPOINT_PATH)) return null;
-  const mcpGatewayId = canonical.slice(prefix.length, -AGENT_VAULT_MCP_ENDPOINT_PATH.length);
-  return isMcpGatewayId(mcpGatewayId) ? { hosting: AgentVaultProxyHosting.Managed, mcpGatewayId } : null;
+  const projectId = canonical.slice(prefix.length, -AGENT_VAULT_MCP_ENDPOINT_PATH.length);
+  return isUuid(projectId) ? { hosting: AgentVaultProxyHosting.Managed, projectId } : null;
 };
 
 // Checks a public URL an admin saves and returns the one spelling that is stored and compared everywhere. A refusal never

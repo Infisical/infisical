@@ -8,6 +8,7 @@ import { openSafeHttpsStream } from "@app/lib/validator/safe-request";
 import { TResolvedService } from "../agent-vault-proxy/agent-vault-proxy-types";
 import { hashManagedMcpToken } from "./auth-cache";
 import {
+  countsAsBrokered,
   EXCHANGE_CODE,
   maskerFor,
   newOutboundId,
@@ -233,6 +234,25 @@ describe("sendUpstream", () => {
     expect(x.body).toContain("took too long");
     expect(x.body).not.toContain("ada@acme.com");
     expect(budget.charge).toHaveBeenCalledWith("root-org-1", 15_000);
+  });
+
+  test("a reply too large to pass on is logged as an error, and still counted as brokered", async () => {
+    vi.mocked(openSafeHttpsStream).mockResolvedValue(upstreamReply(REPLY));
+    const record = vi.fn<(entry: { row: unknown }) => void>();
+    const logged = ctx();
+    Object.assign(logged.auth.resolved.sessionLogs, { enabled: true });
+    Object.assign(logged.deps.sessionLogs, { record });
+    const credential = { type: "bearer", headerName: "Authorization", headerPrefix: "Bearer", value: "tok" };
+    const x = await sendUpstream(
+      logged,
+      svc({ credential, responseMasking: null } as unknown as Partial<TResolvedService>),
+      call,
+      { limit: 10 }
+    );
+    expect(x).toMatchObject({ status: 200, replyError: "reply too large" });
+    expect(countsAsBrokered(x)).toBe(true);
+    expect(record.mock.calls[0][0].row).toMatchObject({ decision: "error", status: 502 });
+    expect(logged.log.upstreamRefused).toBe(1);
   });
 
   test("answers busy before calling the server when the pool has no room for the org", async () => {

@@ -116,38 +116,61 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The MCP gateway an app session was signed in through, in a live project only, like the URL lookup above. Also how
-  // the managed MCP gateway is found, by the id in its URL; every call to it reads this row, so turning it off applies on
-  // the next call.
+  // An MCP gateway in a live project only, like the URL lookup above.
+  const findLiveMcpGateway = async (
+    where: { id: string } | { managedInProjectId: string },
+    { onPrimary = false }: { onPrimary?: boolean },
+    tx?: Knex
+  ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
+    const query = (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
+      .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
+      .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+      .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
+      .whereNull(`${TableName.Project}.softDeletedAt`)
+      .whereNull(`${TableName.Project}.deleteAfter`);
+    if ("id" in where) void query.where(`${TableName.AgentVaultProxy}.id`, where.id);
+    else {
+      // The literal hosting value lets Postgres use the one-managed-row-per-project partial index.
+      void query
+        .where(`${TableName.AgentVaultProxy}.projectId`, where.managedInProjectId)
+        .where(`${TableName.AgentVaultProxy}.hosting`, AgentVaultProxyHosting.Managed);
+    }
+    return (await query.first(
+      db.ref("id").withSchema(TableName.AgentVaultProxy),
+      db.ref("name").withSchema(TableName.AgentVaultProxy),
+      db.ref("projectId").withSchema(TableName.AgentVaultProxy),
+      db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
+      db.ref("hosting").withSchema(TableName.AgentVaultProxy),
+      db.ref("enabled").withSchema(TableName.AgentVaultProxy),
+      db.ref("pollInterval").withSchema(TableName.AgentVaultProxy),
+      db.ref("name").withSchema(TableName.Project).as("projectName"),
+      db.ref("orgId").withSchema(TableName.Project),
+      db.raw(`COALESCE(??, ??) AS "rootOrgId"`, [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`])
+    )) as TAgentVaultLiveMcpGateway | undefined;
+  };
+
+  // The MCP gateway an app session was signed in through.
   const findLiveMcpGatewayById = async (
     { id, onPrimary = false }: { id: string; onPrimary?: boolean },
     tx?: Knex
   ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
     try {
-      return (await (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
-        .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
-        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-        .where(`${TableName.AgentVaultProxy}.id`, id)
-        .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
-        .whereNull(`${TableName.Project}.softDeletedAt`)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .first(
-          db.ref("id").withSchema(TableName.AgentVaultProxy),
-          db.ref("name").withSchema(TableName.AgentVaultProxy),
-          db.ref("projectId").withSchema(TableName.AgentVaultProxy),
-          db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
-          db.ref("hosting").withSchema(TableName.AgentVaultProxy),
-          db.ref("enabled").withSchema(TableName.AgentVaultProxy),
-          db.ref("pollInterval").withSchema(TableName.AgentVaultProxy),
-          db.ref("name").withSchema(TableName.Project).as("projectName"),
-          db.ref("orgId").withSchema(TableName.Project),
-          db.raw(`COALESCE(??, ??) AS "rootOrgId"`, [
-            `${TableName.Organization}.rootOrgId`,
-            `${TableName.Organization}.id`
-          ])
-        )) as TAgentVaultLiveMcpGateway | undefined;
+      return await findLiveMcpGateway({ id }, { onPrimary }, tx);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault MCP gateway by id" });
+    }
+  };
+
+  // A project's managed MCP gateway, which its URL names by the project. Every call to it reads this row, so turning it
+  // off applies on the next call.
+  const findLiveManagedMcpGatewayByProjectId = async (
+    { projectId, onPrimary = false }: { projectId: string; onPrimary?: boolean },
+    tx?: Knex
+  ): Promise<TAgentVaultLiveMcpGateway | undefined> => {
+    try {
+      return await findLiveMcpGateway({ managedInProjectId: projectId }, { onPrimary }, tx);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault managed MCP gateway by project" });
     }
   };
 
@@ -342,6 +365,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findByIdInProject,
     findMcpGatewaysByPublicUrlInOrgs,
     findLiveMcpGatewayById,
+    findLiveManagedMcpGatewayByProjectId,
     findMcpGatewayForShare,
     lockMcpGatewaysInProjectForShare,
     findMcpGatewayForUpdate,

@@ -19,7 +19,7 @@ To connect an app step by step, follow the [Claude, ChatGPT and other apps guide
 
 ## Managed MCP gateway
 
-The managed MCP gateway is listed first on the **MCP Gateways** page, as **Managed by Infisical**. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/mcp-gateways/<mcp-gateway-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
+The managed MCP gateway is listed first on the **MCP Gateways** page, as **Managed by Infisical**. Its MCP URL works as soon as the project exists. On Infisical Cloud, the MCP URL looks like `https://app.infisical.com/api/agent-vault/projects/<project-id>/mcp`. If you self-host Infisical, the MCP URL starts with your instance's `SITE_URL`.
 
 To connect an app through it:
 
@@ -82,7 +82,6 @@ If the MCP gateway gets too many calls at once, the app gets one of these messag
 - "Too many tool calls are running for this sign-in. Try again when one finishes."
 
 On Infisical Cloud, the managed MCP gateway also limits the number of requests it accepts from each organization per minute. If your organization's apps go over that limit, the apps get "Too many requests to this MCP gateway. Try again in a minute."
-- "Too many requests to this MCP gateway. Try again in a minute."
 
 Try the call again a little later.
 

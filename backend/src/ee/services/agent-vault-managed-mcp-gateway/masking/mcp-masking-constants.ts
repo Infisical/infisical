@@ -12,15 +12,16 @@ export const MCP_MASKING_MAX_MATCHES = 100_000;
 export const MCP_MASKING_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 export const MCP_MASKING_COMBINED_MAX_MEM = 16 * 1024 * 1024;
 
-// Worded as the CLI's errResponseUnmaskable errors, which its MCP gateway shows the member in the withheld reply.
-const CANT_MASK = "so the proxy can't mask it";
+// Worded as the CLI's errResponseUnmaskable errors, which its MCP gateway shows the member in the withheld reply, with
+// Agent Vault where the CLI says "the proxy": the managed MCP gateway has no proxy.
+const CANT_MASK = "so Agent Vault can't mask it";
 
 export const MCP_MASKING_WITHHELD_REASONS = {
   tooDeep: `the JSON is nested more than ${MCP_MASKING_MAX_JSON_DEPTH} levels deep, ${CANT_MASK}`,
   nestedStrings: `the JSON is nested inside strings more than ${MCP_MASKING_MAX_NESTED_JSON_STRINGS} times, ${CANT_MASK}`,
-  tooManyElements: `it holds more JSON values than the proxy has room for, ${CANT_MASK}`,
-  tooManyMatches: `it holds more values to mask than the proxy has room for, ${CANT_MASK}`,
-  ruledKeyContainer: `it holds a masked JSON key whose value is an object or an array in text that isn't JSON the proxy can read, ${CANT_MASK}`,
+  tooManyElements: `it holds more JSON values than Agent Vault has room for, ${CANT_MASK}`,
+  tooManyMatches: `it holds more values to mask than Agent Vault has room for, ${CANT_MASK}`,
+  ruledKeyContainer: `it holds a masked JSON key whose value is an object or an array in text that isn't JSON Agent Vault can read, ${CANT_MASK}`,
   tooLarge: `the masked response is larger than ${MCP_MASKING_MAX_OUTPUT_BYTES / (1024 * 1024)} MiB, ${CANT_MASK}`,
   failed: `the masking rules couldn't be applied to it, ${CANT_MASK}`,
   tooSlow: `applying the masking rules to it took too long, ${CANT_MASK}`,

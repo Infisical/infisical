@@ -160,7 +160,7 @@ identity login) is not covered: a blocked user can still sign in, but every call
 there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
 repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`), app tokens
 at a self-hosted Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway), and the
-managed MCP gateway's route `POST /api/agent-vault/mcp-gateways/:id/mcp`, which skips the auth plugin and matches on
+managed MCP gateway's route `POST /api/agent-vault/projects/:projectId/mcp`, which skips the auth plugin and matches on
 every auth-cache hit (`authenticate` in `agent-vault-managed-mcp-gateway-service.ts`, since the cache doesn't change when
 the list does) and in `$authorizeMcpSession` on a miss. A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.

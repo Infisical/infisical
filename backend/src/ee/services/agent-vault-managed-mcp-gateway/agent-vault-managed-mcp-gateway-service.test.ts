@@ -20,6 +20,7 @@ import { mcpMaskingBudgetFactory, mcpMaskingBudgetKey } from "./protection";
 
 const config = vi.hoisted(() => ({
   SITE_URL: "https://app.example.com",
+  AUTH_SECRET: "test-auth-secret",
   AGENT_VAULT_MANAGED_MCP_GATEWAY_ENABLED: true,
   ALLOW_INTERNAL_IP_CONNECTIONS: false
 }));
@@ -71,12 +72,28 @@ vi.mock("@app/lib/validator/safe-request", async (original) => ({
 const GATEWAY_ID = "11111111-1111-4111-8111-111111111111";
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const SESSION_ID = "33333333-3333-4333-8333-333333333333";
-const TOKEN = "header.payload.signature";
+const PROJECT_ID = "66666666-6666-4666-8666-666666666666";
+
+// An app's access token as Infisical's OAuth server signs it, for a managed MCP gateway's URL.
+const appToken = (projectId = PROJECT_ID, claims: Record<string, unknown> = {}) =>
+  crypto.jwt().sign(
+    {
+      authTokenType: "accessToken",
+      oauthClientId: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+      oauthResourceKind: "agent-vault-mcp",
+      aud: `${config.SITE_URL}/api/agent-vault/projects/${projectId}/mcp`,
+      organizationId: ORG_ID,
+      ...claims
+    },
+    config.AUTH_SECRET,
+    { expiresIn: "1h" }
+  );
+let TOKEN = "";
 
 const gateway = {
   id: GATEWAY_ID,
   name: "Managed by Infisical",
-  projectId: "project-1",
+  projectId: PROJECT_ID,
   projectName: "Project",
   orgId: ORG_ID,
   rootOrgId: ORG_ID,
@@ -179,6 +196,8 @@ class FakeResponse extends EventEmitter {
 
   writableFinished = false;
 
+  writableLength = 0;
+
   writeHead(status: number, headers: Record<string, string>) {
     this.status = status;
     this.headers = headers;
@@ -227,12 +246,14 @@ const setup = ({
   rows = undefined as Record<string, typeof gateway> | undefined
 } = {}) => {
   const keyStore = createKeyStore();
-  const findLiveMcpGatewayById = vi.fn(async ({ id }: { id: string }) => (rows ? rows[id] : (row ?? undefined)));
+  const findGateway = vi.fn(async ({ projectId }: { projectId: string }) =>
+    rows ? rows[projectId] : (row ?? undefined)
+  );
   const record = vi.fn();
   const recordToolCall = vi.fn();
   const service = agentVaultManagedMcpGatewayServiceFactory({
     keyStore,
-    agentVaultProxyDAL: { findLiveMcpGatewayById },
+    agentVaultProxyDAL: { findLiveManagedMcpGatewayByProjectId: findGateway },
     agentVaultProxyService: {
       resolveManagedMcpSession: resolve,
       refreshCredential: vi.fn(),
@@ -246,7 +267,7 @@ const setup = ({
   });
 
   const send = async ({
-    id = GATEWAY_ID,
+    id = PROJECT_ID,
     method = "POST",
     headers = {} as Record<string, string | string[]>,
     body = undefined as unknown,
@@ -268,7 +289,7 @@ const setup = ({
       Object.entries(sent).map(([name, value]) => [name, Array.isArray(value) ? value : [value]])
     );
     await service.handleRequest({
-      mcpGatewayId: id,
+      projectId: id,
       raw: { method, headers: allHeaders, headersDistinct } as unknown as http.IncomingMessage,
       rawResponse: res as unknown as http.ServerResponse,
       body:
@@ -279,7 +300,7 @@ const setup = ({
     });
     return res;
   };
-  return { service, send, keyStore, findLiveMcpGatewayById, resolve, record, recordToolCall };
+  return { service, send, keyStore, findGateway, resolve, record, recordToolCall };
 };
 
 const listMessage = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -287,6 +308,7 @@ const listMessage = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 beforeAll(async () => {
   initLogger();
   await crypto.initialize(async () => null);
+  TOKEN = appToken();
 });
 
 beforeEach(() => {
@@ -334,10 +356,10 @@ const sseEvents = (body: string) =>
 
 describe("refusals, in the order the request is checked", () => {
   test("an id that isn't a UUID is the unknown-gateway answer, before anything else is read", async () => {
-    const { send, findLiveMcpGatewayById } = setup();
+    const { send, findGateway } = setup();
     const res = await send({ id: "not-a-uuid", token: null });
     expect(res.status).toBe(404);
-    expect(findLiveMcpGatewayById).not.toHaveBeenCalled();
+    expect(findGateway).not.toHaveBeenCalled();
   });
 
   test("with the instance's switch off the route doesn't exist", async () => {
@@ -361,13 +383,13 @@ describe("refusals, in the order the request is checked", () => {
   });
 
   test("no token is a 401 pointing at the gateway's resource metadata", async () => {
-    const { send, findLiveMcpGatewayById } = setup();
+    const { send, findGateway } = setup();
     const res = await send({ token: null, body: listMessage });
     expect(res.status).toBe(401);
     expect(res.headers["www-authenticate"]).toBe(
-      `Bearer resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/api/agent-vault/mcp-gateways/${GATEWAY_ID}/mcp"`
+      `Bearer resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/api/agent-vault/projects/${PROJECT_ID}/mcp"`
     );
-    expect(findLiveMcpGatewayById).not.toHaveBeenCalled();
+    expect(findGateway).not.toHaveBeenCalled();
   });
 
   test("a gateway that isn't managed, or not in a root org, is the unknown-gateway answer", async () => {
@@ -448,6 +470,33 @@ describe("refusals, in the order the request is checked", () => {
     expect(keyStore.items.get(IP_KEY)).toBe("5");
   });
 
+  test.each([
+    ["a made-up token", () => "junk.token.0"],
+    ["a token signed with another secret", () => crypto.jwt().sign({ aud: "x" }, "another-secret")],
+    ["a token for another project's URL", () => appToken("44444444-4444-4444-8444-444444444444")],
+    ["a refresh token", () => appToken(PROJECT_ID, { authTokenType: "refreshToken" })],
+    ["a token for another product", () => appToken(PROJECT_ID, { oauthResourceKind: "mcp" })],
+    ["a token for a sub-organization", () => appToken(PROJECT_ID, { subOrganizationId: "sub-org" })]
+  ])("%s is refused before the database is read, and counted against the address", async (_name, token) => {
+    const { send, keyStore, findGateway, resolve } = setup();
+    const res = await send({ body: listMessage, token: token() });
+    expect(res.status).toBe(401);
+    expect(res.headers["www-authenticate"]).toContain('error="invalid_token"');
+    expect(findGateway).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(keyStore.items.get(IP_KEY)).toBe("1");
+  });
+
+  test("a made-up token gets the same answer whether or not the project has a gateway, or it is off", async () => {
+    const answers = await Promise.all(
+      [null, { ...gateway, enabled: false }, gateway].map(async (row) => {
+        const res = await setup({ row }).send({ body: listMessage, token: "junk.token.0" });
+        return [res.status, res.headers["www-authenticate"]];
+      })
+    );
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+  });
+
   test("an address past 600 refused tokens a minute is answered 429, and another address isn't", async () => {
     const { send, keyStore } = setup({ resolve: refusingResolve() });
     keyStore.items.set(IP_KEY, "600");
@@ -490,11 +539,30 @@ describe("refusals, in the order the request is checked", () => {
     ["a SITE_URL apps would sign in at over plain http", "http://infisical.internal"]
   ])("with %s the route doesn't exist", async (_name, siteUrl) => {
     config.SITE_URL = siteUrl as string;
-    const { send, findLiveMcpGatewayById } = setup();
+    const { send, findGateway } = setup();
     const res = await send({ headers: { origin: "https://app.example.com" }, body: listMessage });
     expect(res.status).toBe(404);
     expect(res.json.error?.message).toBe("This MCP gateway doesn't exist. Check the URL you connected.");
-    expect(findLiveMcpGatewayById).not.toHaveBeenCalled();
+    expect(findGateway).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "nested deeper than 512",
+      `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"arguments":${"[".repeat(600)}${"]".repeat(600)}}}`
+    ],
+    [
+      "over 250,000 JSON values",
+      `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"arguments":[${"0,".repeat(250_001)}0]}}`
+    ]
+  ])("a message %s is refused before it is parsed, and nothing is sent on", async (_name, body) => {
+    const { send } = setup();
+    const res = await send({ body });
+    expect(res.status).toBe(400);
+    expect(res.json.error?.message).toBe(
+      "The message has more JSON values, or deeper nesting, than this MCP gateway accepts."
+    );
+    expect(upstream.requests).toHaveLength(0);
   });
 
   test("an error after the body was read names the request it answers", async () => {
@@ -640,40 +708,22 @@ describe("answering", () => {
 });
 
 describe("one token sent to two MCP gateways at once", () => {
-  const OTHER_GATEWAY_ID = "44444444-4444-4444-8444-444444444444";
-  const OTHER_ORG_ID = "55555555-5555-4555-8555-555555555555";
+  const OTHER_PROJECT_ID = "44444444-4444-4444-8444-444444444444";
 
-  test("each gateway checks the token itself, and each request is counted against its own org", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const resolve = vi.fn(async ({ managedMcpGateway }: { managedMcpGateway: typeof gateway }) => {
-      await held;
-      // What the real resolve does with a token made for another gateway.
-      if (managedMcpGateway.id !== GATEWAY_ID) throw new UnauthorizedError({ message: "wrong audience" });
-      return { resolved: resolvedSession(), signIn: signInFor() };
-    });
-    const { send, keyStore } = setup({
-      resolve,
-      rows: {
-        [GATEWAY_ID]: gateway,
-        [OTHER_GATEWAY_ID]: { ...gateway, id: OTHER_GATEWAY_ID, orgId: OTHER_ORG_ID, rootOrgId: OTHER_ORG_ID }
-      }
+  test("a token is served only at the project URL it was issued for, and refused elsewhere before any read", async () => {
+    const { send, findGateway, resolve } = setup({
+      rows: { [PROJECT_ID]: gateway, [OTHER_PROJECT_ID]: { ...gateway, projectId: OTHER_PROJECT_ID } }
     });
     const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
-    const own = send({ body: ping });
-    const other = send({ id: OTHER_GATEWAY_ID, body: ping });
-    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
-    release();
+    expect((await send({ body: ping })).status).toBe(200);
+    findGateway.mockClear();
+    resolve.mockClear();
 
-    expect((await own).status).toBe(200);
-    expect((await other).status).toBe(401);
-    expect(resolve.mock.calls.map(([input]) => input.managedMcpGateway.id).sort()).toEqual(
-      [GATEWAY_ID, OTHER_GATEWAY_ID].sort()
-    );
-    expect(keyStore.items.get(ORG_KEY)).toBe("1");
-    expect(keyStore.items.has(`agent-vault-mcp-rate:org:${OTHER_ORG_ID}`)).toBe(false);
+    const other = await send({ id: OTHER_PROJECT_ID, body: ping });
+    expect(other.status).toBe(401);
+    expect(other.headers["www-authenticate"]).toContain('error="invalid_token"');
+    expect(findGateway).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   test("the same token sent twice to one gateway is still checked once", async () => {
@@ -779,27 +829,28 @@ describe("a service the member hasn't connected", () => {
     expect(upstream.requests.every((request) => request.url.includes("linear"))).toBe(true);
   });
 
-  test("is named in the instructions with what the member has to do", async () => {
+  test("is never named in the instructions", async () => {
     const { send } = withNotion();
     const res = await send({ body: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} } });
     expect((res.json.result as { instructions: string }).instructions).toBe(
-      "Agent Vault brokers the MCP servers your organization connected for you. Each tool is named <service>__<tool>. " +
-        "Not available through this MCP gateway: notion (connect your account under Services in Infisical Agent Vault, then reconnect this app)."
+      "Agent Vault brokers the MCP servers your organization connected for you. Each tool is named <service>__<tool>."
     );
   });
 
-  test("a connected service adds nothing to the instructions", async () => {
-    const { send } = setup();
-    const res = await send({ body: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} } });
-    expect((res.json.result as { instructions: string }).instructions).not.toContain("Not available");
-  });
-
-  test("a call to its connect tool is refused like any other of its tools, without reaching the server", async () => {
-    const { send } = withNotion();
-    const res = await send({
-      body: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "notion__connect" } }
+  test.each([
+    ["the member hasn't connected", {}],
+    ["an admin hasn't connected", { personalValuesMissing: false, credentialNotConnected: true }],
+    ["lost its sign-in", { personalValuesMissing: false, credentialRemoved: true }]
+  ])("a call to a service %s answers like a service that doesn't exist", async (_name, overrides) => {
+    const { send } = withNotion(overrides);
+    const call = async (name: string) =>
+      (await send({ body: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: {} } } })).json;
+    expect(await call("notion__search")).toEqual({
+      jsonrpc: "2.0",
+      id: 2,
+      error: { code: -32602, message: "Unknown tool: notion__search" }
     });
-    expect(JSON.stringify(res.json.result)).toContain("notion isn't connected for you");
+    expect((await call("github__search")).error).toEqual({ code: -32602, message: "Unknown tool: github__search" });
     expect(upstream.requests).toHaveLength(0);
   });
 
@@ -887,6 +938,36 @@ describe("the reply to the app", () => {
     });
     // No line of the body is a bare continuation of a data line.
     expect(res.body.split("\n").every((line) => line === "" || /^(event|data):/.test(line))).toBe(true);
+  });
+
+  test("progress is dropped while an app has a backlog it hasn't read, and the result still reaches it", async () => {
+    const { send } = setup();
+    upstream.handler = (_request, sent) => {
+      const {
+        params: { _meta: meta }
+      } = JSON.parse(_request.body) as { params: { _meta: { progressToken: string } } };
+      const progress = `{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":${JSON.stringify(meta.progressToken)},"progress":1}}`;
+      const reply = `{"jsonrpc":"2.0","id":${JSON.stringify(sent.id)},"result":{"content":[{"type":"text","text":"ok"}]}}`;
+      return {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: `event: message\ndata: ${progress}\n\nevent: message\ndata: ${progress}\n\nevent: message\ndata: ${reply}\n\n`
+      };
+    };
+    const slowApp = new FakeResponse();
+    slowApp.writableLength = 2 * 1024 * 1024;
+    const res = await send({
+      res: slowApp,
+      body: {
+        jsonrpc: "2.0",
+        id: "call-10",
+        method: "tools/call",
+        params: { name: "linear__search", arguments: {}, _meta: { progressToken: "p-1" } }
+      }
+    });
+    // With no progress passed on, the call never turns into an event stream.
+    expect(res.headers["content-type"]).toBe("application/json");
+    expect(res.json).toMatchObject({ id: "call-10", result: { content: [{ type: "text", text: "ok" }] } });
   });
 
   test("a 2025-only server is sent the fallback with no MCP-Protocol-Version header", async () => {

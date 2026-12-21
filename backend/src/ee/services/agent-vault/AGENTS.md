@@ -706,7 +706,7 @@ gateway). Read any gateway's URL through `getMcpGatewayResource`, never `publicU
 ## Managed MCP gateway
 
 The CLI's MCP gateway, served by the API process (`agent-vault-managed-mcp-gateway/`), one per Agent Vault project, at
-`POST /api/agent-vault/mcp-gateways/:id/mcp` (`agent-vault-managed-mcp-router.ts`, its own Fastify plugin, on the
+`POST /api/agent-vault/projects/:projectId/mcp` (`agent-vault-managed-mcp-router.ts`, its own Fastify plugin, on the
 `inject-identity.ts` skip list, `rateLimit: false`). Members must get what the CLI gives them: `texts.ts` is copied
 word for word from `packages/agentvault/` on the CLI's origin/main, so change both together. It lives in `ee/services/`
 rather than `src/domains/` because it calls the legacy `agent-vault-*` services directly; it moves with them. Protocol is
@@ -717,10 +717,11 @@ never by URL alone, so one tenant's failures can't change another's calls. The m
 worked (`{version, url}`; the fallback stores `2025-03-26`) and the era is derived from it, so a later protocol version
 changes no stored value; a value in any other shape is ignored, never guessed at.
 
-- **I1 A resource maps to exactly one gateway.** Managed URLs carry their id, self-hosted ones are bare origins
-  (`parseMcpResource`), so a token minted for one can never be accepted at another.
-- **I2 The managed URL is a pure function of `SITE_URL` and the id** (`toManagedMcpResource`). Never store it: it is
-  the same shape on US, EU and self-hosted, and changing `SITE_URL` needs no migration.
+- **I1 A resource maps to exactly one gateway.** Managed URLs carry their project's id (a project has one managed
+  gateway, I3), self-hosted ones are bare origins (`parseMcpResource`), so a token minted for one can never be accepted
+  at another. The project id, not the row id, so the URL survives the row being recreated.
+- **I2 The managed URL is a pure function of `SITE_URL` and the project id** (`toManagedMcpResource`). Never store it:
+  it is the same shape on US, EU and self-hosted, and changing `SITE_URL` needs no migration.
 - **I3 At most one managed row per project, and every project has one.** A partial unique index holds the first;
   `createProject` inserts the row through `createManagedMcpGateway` in its own transaction for the second, so every new
   way of creating a project goes through `createProject`.
@@ -764,14 +765,19 @@ changes no stored value; a value in any other shape is ignored, never guessed at
   element and depth caps, timeouts, per-pod and per-sign-in call slots, the masking time limit and match cap, the
   session log's global and per-sign-in caps and the auth cache size limits protect the pod and stay on. Classify a new
   limit as one or the other before adding it. The org window is charged only after the token is accepted, so junk
-  tokens can't spend an org's requests; a refused token counts against its IP instead.
-- **The managed gateway has no `<service>__connect` placeholder tool.** A service the member hasn't connected an
-  account for is left out of `tools/list` and named in the server instructions (`notAvailableHere`), since a tool that
-  only returns setup text is one more thing an app can be told to call. The CLI keeps its placeholder; don't port it.
+  tokens can't spend an org's requests; a refused token counts against its IP instead. A token Infisical didn't sign for
+  the URL's resource is refused before the gateway row is read, because the URL is public and the route skips the global
+  limiter.
+- **The managed gateway never names a service the member can't use to the app.** A service not yet connected (by the
+  member or an admin) or that the gateway can't serve is left out of `tools/list`, never mentioned in the server
+  instructions, and a call to it answers "Unknown tool" like a name that doesn't exist, so an app can't learn which
+  services the org has. The member sees them on the approval page and the Services page instead. The CLI keeps its
+  `<service>__connect` placeholder; don't port it.
 - **The auth cache (`auth-cache.ts`) is encrypted per token**: key `sha256(token)`, value sealed with AES-256-GCM under
-  an HKDF key derived from the token, so Redis alone reveals nothing. 60 seconds capped by the token's expiry, nothing
-  cached for a failed check, entries over 64 KiB skipped. The blocklist is matched again on every hit (root
-  `AGENTS.md`, Cloud Blocklist), since the cache doesn't change when the list does.
+  an HKDF key derived from the token, so Redis alone reveals nothing. 60 seconds from when the rules were read
+  (`validUntilMs`, which saving the entry again after a service token refresh never moves), capped by the token's
+  expiry, nothing cached for a failed check, entries over 64 KiB skipped. The blocklist is matched again on every hit
+  (root `AGENTS.md`, Cloud Blocklist), since the cache doesn't change when the list does.
 - **Masking runs in a child process killed at a time limit** (`masking/mcp-mask-pool.ts`, `mcp-mask-child.ts`), never
   on the API pod's event loop: native RE2 can't be interrupted, and a pattern can pass the compile cap and still take
   seconds on one reply. One long-lived child per pod, forked lazily with an empty environment (it sees reply data and

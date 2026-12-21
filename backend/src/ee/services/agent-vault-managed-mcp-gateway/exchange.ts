@@ -443,16 +443,21 @@ export const sendUpstream = async (
   const logIds = `[orgId=${ctx.gateway.orgId}] [projectId=${ctx.gateway.projectId}] [gatewayId=${ctx.gateway.id}] [serviceId=${svc.id}]`;
 
   const finish = (x: TMcpExchange) => {
+    // A reply the gateway couldn't pass on is an error to the app, so the admin's row says so. The exchange itself stays
+    // brokered: the server ran the request with the service's credential, so it is still counted.
+    const logged = x.replyError
+      ? { decision: DECISION.error, status: 502 }
+      : { decision: x.decision, status: x.status };
     ctx.log.upstreamRequests += 1;
-    if (x.decision === DECISION.blocked || x.decision === DECISION.error) ctx.log.upstreamRefused += 1;
+    if (logged.decision === DECISION.blocked || logged.decision === DECISION.error) ctx.log.upstreamRefused += 1;
     recordSessionLogRow(ctx, {
       ts: startedAt.toISOString(),
       method: "POST",
       host,
       port,
       path: loggedPath,
-      status: x.status,
-      decision: x.decision,
+      status: logged.status,
+      decision: logged.decision,
       service: svc.name,
       accessBundle: svc.accessBundleName,
       serviceType: "mcp",

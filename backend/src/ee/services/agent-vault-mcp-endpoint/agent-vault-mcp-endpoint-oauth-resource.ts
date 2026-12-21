@@ -73,7 +73,7 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
         : undefined;
     const isSameGateway =
       target?.hosting === AgentVaultProxyHosting.Managed
-        ? gateway?.hosting === AgentVaultProxyHosting.Managed && gateway.id === target.mcpGatewayId
+        ? gateway?.hosting === AgentVaultProxyHosting.Managed && gateway.projectId === target.projectId
         : gateway?.publicUrl === target?.publicUrl;
     if (!gateway || gateway.orgId !== orgId || gateway.projectId !== session.projectId || !isSameGateway) {
       return {

@@ -98,8 +98,8 @@ export const seedDemoProject = (projectId: string, seed: Partial<TDemoProject>) 
 
 const MANAGED_MCP_GATEWAY_CREATED_AT = new Date(Date.now() - 40 * 24 * 60 * 60_000).toISOString();
 
-export const demoManagedMcpUrl = (mcpGatewayId: string) =>
-  `${window.location.origin}/api/agent-vault/mcp-gateways/${mcpGatewayId}/mcp`;
+export const demoManagedMcpUrl = (projectId: string) =>
+  `${window.location.origin}/api/agent-vault/projects/${projectId}/mcp`;
 
 const demoManagedMcpGateway = (projectId: string, isOff: boolean): TAgentVaultManagedMcpGateway => {
   const id = `managed-mcp-gateway-${projectId}`;
@@ -112,7 +112,7 @@ const demoManagedMcpGateway = (projectId: string, isOff: boolean): TAgentVaultMa
     enabled: !isOff,
     isAvailable: true,
     unavailableReason: null,
-    mcpUrl: demoManagedMcpUrl(id),
+    mcpUrl: demoManagedMcpUrl(projectId),
     publicUrl: null,
     heartbeat: null,
     isHealthy: !isOff,

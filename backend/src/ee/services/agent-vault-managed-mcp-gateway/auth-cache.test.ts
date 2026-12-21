@@ -56,6 +56,7 @@ const authFor = (overrides: Partial<TManagedMcpAuth> = {}, credential = "lin_sec
     },
     signIn: { userId: "user-1", userEmail: null, orgId: ORG_ID, rootOrgId: ORG_ID },
     expiresAtMs: Date.now() + 3600_000,
+    validUntilMs: Date.now() + 60_000,
     ...overrides
   }) as unknown as TManagedMcpAuth;
 
@@ -108,6 +109,16 @@ describe("managed MCP auth cache", () => {
     expect(keyStore.ttls.get(managedMcpAuthCacheKey("short.lived.token"))).toBe(20);
 
     expect(await cache.put("expired.token.x", authFor({ expiresAtMs: Date.now() - 1 }))).toBe(false);
+  });
+
+  test("saving an entry again, as a service token refresh does, keeps the minute it started with", async () => {
+    const keyStore = createKeyStore();
+    const cache = managedMcpAuthCacheFactory(keyStore);
+    await cache.put(TOKEN, authFor({ validUntilMs: Date.now() + 10_500 }));
+    expect(keyStore.ttls.get(managedMcpAuthCacheKey(TOKEN))).toBe(10);
+
+    expect(await cache.put("stale.token.x", authFor({ validUntilMs: Date.now() - 1 }))).toBe(false);
+    expect(keyStore.items.has(managedMcpAuthCacheKey("stale.token.x"))).toBe(false);
   });
 
   test("an entry over 64 KiB isn't cached", async () => {
@@ -208,7 +219,8 @@ const everyAuthField: Required<TManagedMcpAuth> = {
   mcpGatewayId: "gateway-1",
   resolved: everyResolvedField,
   signIn: { userId: "user-1", userEmail: null, orgId: ORG_ID, rootOrgId: ORG_ID },
-  expiresAtMs: 0
+  expiresAtMs: 0,
+  validUntilMs: 0
 };
 
 const fieldPaths = (value: unknown, path: string): string[] => {
@@ -299,7 +311,8 @@ describe("the shape of a cached sign-in", () => {
         "signIn.orgId",
         "signIn.rootOrgId",
         "signIn.userEmail",
-        "signIn.userId"
+        "signIn.userId",
+        "validUntilMs"
       ].sort()
     );
     expect(

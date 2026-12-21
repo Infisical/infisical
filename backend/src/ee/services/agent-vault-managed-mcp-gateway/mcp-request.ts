@@ -39,6 +39,11 @@ export class McpResponse {
 
   constructor(private readonly raw: http.ServerResponse) {}
 
+  // Bytes written to the app that it hasn't taken off the connection yet.
+  get backlogBytes() {
+    return this.raw.writableLength;
+  }
+
   get isStreaming() {
     return this.streaming;
   }

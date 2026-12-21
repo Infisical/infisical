@@ -1,7 +1,6 @@
 // What apps and their models read, copied word for word from the CLI's MCP gateway (packages/agentvault on origin/main),
 // so the managed and self-hosted MCP gateways say the same thing. Change both together. Four have no counterpart in the
-// CLI, which has no such state: turnedOff, notFound, rateLimited and notesNotConnected (the CLI lists a placeholder
-// connect tool for a service the member hasn't connected, where this gateway names it in the instructions).
+// CLI, which has no such check: turnedOff, notFound, rateLimited and tooComplex.
 
 import { MANAGED_MCP_GATEWAY_OFF_ASK_ADMIN_TEXT } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 
@@ -24,6 +23,7 @@ export const MCP_TEXT = {
   sendUtf8: "Send the message in UTF-8.",
   sendUncompressed: "Send the message uncompressed.",
   tooLarge: (mib: number) => `The message is larger than the ${mib} MiB this MCP gateway accepts.`,
+  tooComplex: "The message has more JSON values, or deeper nesting, than this MCP gateway accepts.",
   unreadable: "The message couldn't be read.",
   notUtf8: "The request body isn't valid UTF-8.",
   noBatches: "JSON-RPC batches aren't supported. Send one message per request.",
@@ -58,7 +58,6 @@ export const MCP_TEXT = {
   inputRequired: "This tool needs more input from you, which Agent Vault can't pass on yet.",
   instructions:
     "Agent Vault brokers the MCP servers your organization connected for you. Each tool is named <service>__<tool>.",
-  notAvailableHere: (notes: string[]) => ` Not available through this MCP gateway: ${notes.join("; ")}.`,
   connect: (svc: TNamed) =>
     `${svc.name} isn't connected for you. Connect it under Services in Infisical Agent Vault, then try again.`,
   reconnect: (svc: TNamed) =>
@@ -71,13 +70,7 @@ export const MCP_TEXT = {
   unlistedTool: (tool: string, service: string) =>
     `Tool ${JSON.stringify(tool)} isn't allowed on service ${JSON.stringify(service)}. An admin controls which tools this service allows in Agent Vault.`,
   withheldReply: (reason: string) =>
-    `Agent Vault withheld the response to this request: ${reason}. The server received the request and may have acted on it, so check before repeating a write.`,
-  notesBadName: (name: string) => `${name} (its name can't prefix tool names)`,
-  notesNoUrl: (name: string) => `${name} (Infisical sent no server URL for it)`,
-  notesSse: (name: string) => `${name} (it uses the older HTTP+SSE transport)`,
-  notesTransport: (name: string) => `${name} (its transport isn't supported here)`,
-  notesNotConnected: (name: string) =>
-    `${name} (connect your account under Services in Infisical Agent Vault, then reconnect this app)`
+    `Agent Vault withheld the response to this request: ${reason}. The server received the request and may have acted on it, so check before repeating a write.`
 };
 
 // The forward pipeline's refusals (policy.go, proxy.go, upstream_auth.go), which reach the app as a tool's error text.

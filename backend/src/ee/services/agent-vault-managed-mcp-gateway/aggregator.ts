@@ -66,26 +66,21 @@ const byName = (a: { name: string }, b: { name: string }) => {
 const truncateName = (name: string) =>
   name.length > MCP_LIMITS.maxLoggedName ? `${name.slice(0, MCP_LIMITS.maxLoggedName)}...[truncated]` : name;
 
-// The session's services the gateway serves, and notes on those it can't. Duplicates, by id or name, keep the first.
+// The session's services the gateway serves. Duplicates, by id or name, keep the first.
 export const endpointServices = (services: TResolvedService[]) => {
   const usable: TResolvedService[] = [];
-  const notes: string[] = [];
   const seenIds = new Set<string>();
   const seenNames = new Set<string>();
   services.forEach((svc) => {
     if (svc.type !== AgentVaultServiceType.Mcp || seenIds.has(svc.id)) return;
     seenIds.add(svc.id);
-    if (!usableServiceName(svc.name) || seenNames.has(svc.name)) notes.push(MCP_TEXT.notesBadName(svc.name));
-    else if (!svc.mcp) notes.push(MCP_TEXT.notesNoUrl(svc.name));
-    else if (svc.mcp.transport === AgentVaultMcpTransport.Sse) notes.push(MCP_TEXT.notesSse(svc.name));
-    else if (svc.mcp.transport !== AgentVaultMcpTransport.StreamableHttp) notes.push(MCP_TEXT.notesTransport(svc.name));
-    else {
-      seenNames.add(svc.name);
-      usable.push(svc);
-    }
+    if (!usableServiceName(svc.name) || seenNames.has(svc.name)) return;
+    if (svc.mcp?.transport !== AgentVaultMcpTransport.StreamableHttp) return;
+    seenNames.add(svc.name);
+    usable.push(svc);
   });
   usable.sort(byName);
-  return { usable, notes };
+  return { usable };
 };
 
 // A service whose credential Infisical left out because someone still has to set it up.
@@ -95,15 +90,6 @@ const credentialPending = (svc: TResolvedService) =>
 // The member's own part of the credential is what's missing, so connecting their account is all it takes.
 const memberNotConnected = (svc: TResolvedService) =>
   svc.personalValuesMissing && !svc.credentialNotConnected && !svc.credentialRemoved;
-
-// A service the member hasn't connected lists no tools, so the instructions are where the app learns it exists and
-// what the member has to do.
-export const instructionsFor = (req: TMcpRequest) => {
-  if (req.refusal || !req.call) return MCP_TEXT.instructions;
-  const { usable, notes } = endpointServices(req.call.auth.resolved.services);
-  const all = [...notes, ...usable.filter(memberNotConnected).map((svc) => MCP_TEXT.notesNotConnected(svc.name))];
-  return all.length ? `${MCP_TEXT.instructions}${MCP_TEXT.notAvailableHere(all)}` : MCP_TEXT.instructions;
-};
 
 // Which org, project and MCP gateway a warning is about, since the lines are logged outside the request's own.
 const callTags = (call: TMcpCallContext) =>
@@ -530,6 +516,9 @@ const callTool = async (
     req.acceptsSse && theirs
       ? (rawParams: string) => {
           if (rawParams.length > MCP_LIMITS.maxProgressBytes) return;
+          // A slow app must not make the pod hold a server's progress for it. Progress is informational, so it is
+          // dropped, as the CLI drops it when its queue is full; the result is always sent.
+          if (res.backlogBytes > MCP_LIMITS.maxProgressBacklogBytes) return;
           const note = clientProgressNotification(rawParams, ours, theirs);
           if (note) res.event(note);
         }
@@ -637,22 +626,16 @@ export const serveToolsCall = async (
     toolRefusal(req.refusal ?? MCP_TEXT.busy);
     return;
   }
-  if (!svc) {
+  // A service the member can't use yet is answered like one that doesn't exist: the app only ever learns of services
+  // the member can use, never which others the org has, from names it guesses.
+  if (!svc || credentialPending(svc)) {
     req.log.decision = DECISION.blocked;
-    recordInbound(req, null, name, DECISION.blocked);
+    recordInbound(req, svc, name, DECISION.blocked);
     res.error(200, req.msg.id, JSONRPC_INVALID_PARAMS, MCP_TEXT.unknownTool(truncateName(name)));
     return;
   }
   req.log.service = svc.name;
 
-  if (svc.credentialRemoved || svc.credentialNotConnected) {
-    toolRefusal(MCP_TEXT.adminSetup(svc));
-    return;
-  }
-  if (svc.personalValuesMissing) {
-    toolRefusal(MCP_TEXT.connect(svc));
-    return;
-  }
   // The listing already hides the tool, but the app may still offer it from a list it read before the restriction.
   if (svc.allowedTools && !svc.allowedTools.includes(tool)) {
     toolRefusal(MCP_TEXT.unlistedTool(truncateName(tool), svc.name));

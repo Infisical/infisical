@@ -24,6 +24,9 @@ export type TManagedMcpAuth = {
   // Kept to match the in-memory blocklist again on every call answered from the cache.
   signIn: { userId: string; userEmail: string | null; orgId: string; rootOrgId: string };
   expiresAtMs: number | null;
+  // A minute after the rules were read. A service token refresh saves the entry again but never moves this, so an
+  // admin's change still reaches every call within the minute.
+  validUntilMs: number;
 };
 
 // Pods of two releases share Redis during a rolling deploy, and an entry is read as TManagedMcpAuth with no check of
@@ -97,9 +100,8 @@ export const managedMcpAuthCacheFactory = (keyStore: TAuthCacheKeyStore) => {
   // Never awaited by a caller that could fail on it: a failed or skipped write only means the next call resolves again.
   const put = async (token: string, auth: TManagedMcpAuth) => {
     try {
-      const remainingSeconds =
-        auth.expiresAtMs === null ? MCP_LIMITS.authCacheTtlSeconds : Math.floor((auth.expiresAtMs - Date.now()) / 1000);
-      const ttl = Math.min(MCP_LIMITS.authCacheTtlSeconds, remainingSeconds);
+      const deadlineMs = auth.expiresAtMs === null ? auth.validUntilMs : Math.min(auth.validUntilMs, auth.expiresAtMs);
+      const ttl = Math.min(MCP_LIMITS.authCacheTtlSeconds, Math.floor((deadlineMs - Date.now()) / 1000));
       if (ttl <= 0) return false;
 
       const sealed = seal(token, auth);
