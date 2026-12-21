@@ -235,6 +235,12 @@ export class Privilege {
     return this.access.isActive(now);
   }
 
+  // Matches the privilege store's count, which leaves these out.
+  hasExpired(now: Date = new Date()): boolean {
+    const endsAt = this.temporaryAccessEndTime;
+    return this.isTemporary && endsAt !== null && endsAt <= now;
+  }
+
   toGrant(): Grant {
     return Grant.custom(this.record.permissions);
   }

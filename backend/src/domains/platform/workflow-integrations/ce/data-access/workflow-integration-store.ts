@@ -1,11 +1,12 @@
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../models/enums";
 import { WorkflowIntegration } from "../models/workflow-integration";
@@ -182,6 +183,19 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
       return rows.map(toModel);
     } catch (error) {
       throw new DatabaseError({ error, name: "List workflow integrations by ids" });
+    }
+  }
+
+  async countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const knex = this.connection.reader(options);
+      const result = await knex(TableName.WorkflowIntegrations)
+        .whereIn("orgId", orgTreeIds(knex, orgId))
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count workflow integrations in org tree" });
     }
   }
 

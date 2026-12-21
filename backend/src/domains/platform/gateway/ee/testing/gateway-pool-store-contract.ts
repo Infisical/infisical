@@ -11,6 +11,7 @@ export type TGatewayPoolStoreFixture = {
   gatewayPoolStore: TGatewayPoolStore;
   gatewayStore: TGatewayStore;
   newOrg: () => Promise<string>;
+  newSubOrg: (rootOrgId: string) => Promise<string>;
 };
 
 export const inMemoryGatewayPoolStoreFixture = async (): Promise<TGatewayPoolStoreFixture> => {
@@ -18,7 +19,12 @@ export const inMemoryGatewayPoolStoreFixture = async (): Promise<TGatewayPoolSto
   return {
     gatewayStore,
     gatewayPoolStore: new InMemoryGatewayPoolStore(gatewayStore),
-    newOrg: async () => randomUUID()
+    newOrg: async () => randomUUID(),
+    newSubOrg: async (rootOrgId) => {
+      const id = randomUUID();
+      gatewayStore.seedOrganization(id, `org-${id.slice(0, 8)}`, rootOrgId);
+      return id;
+    }
   };
 };
 
@@ -47,6 +53,23 @@ export const describeGatewayPoolStoreContract = (name: string, setup: () => Prom
       await fixture.gatewayPoolStore.addMember({ poolId: pool.id, gatewayId: gateway.id });
       return gateway;
     };
+
+    describe("GatewayPoolStore.countInOrgTree", () => {
+      test("should count the pools of the root org and its sub-orgs, not another org's", async () => {
+        // Setup
+        const fixture = await setup();
+        const rootOrgId = await fixture.newOrg();
+        await newPool(fixture, rootOrgId);
+        await newPool(fixture, await fixture.newSubOrg(rootOrgId));
+        await newPool(fixture, await fixture.newOrg());
+
+        // Action
+        const count = await fixture.gatewayPoolStore.countInOrgTree(rootOrgId);
+
+        // Assert
+        expect(count).toBe(2);
+      });
+    });
 
     describe("GatewayPoolStore.insert", () => {
       test("should insert a pool and find it by id and in its org only", async () => {

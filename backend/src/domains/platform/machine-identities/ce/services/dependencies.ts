@@ -95,6 +95,12 @@ export type TAccessTokenStore = {
     input: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
     options?: TReadOptions
   ): Promise<{ tokens: AccessToken[]; totalCount: number }>;
+  // Tokens that could still authenticate, for the plan cap. Renewal only re-signs the JWT and use counts live in
+  // Redis, so a row only stops counting once revoked or past its max TTL; a max TTL of 0 renews forever.
+  countLiveForAuthMethod(
+    input: { identityId: string; authMethod: IdentityAuthMethod },
+    options?: TReadOptions
+  ): Promise<number>;
   // Writes the name and the revoked flag, only over the version the token was read at: StateConflictError when the row
   // moved on, EntityNotFoundError when it is gone. Returns the row as stored.
   update(token: AccessToken): Promise<AccessToken>;

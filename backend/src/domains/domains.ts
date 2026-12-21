@@ -527,6 +527,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     orgPermissionService: organizations.orgPermissionService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
     siteUrl: deps.envConfig.SITE_URL,
     authSecret: deps.envConfig.AUTH_SECRET,
     isCloud: deps.envConfig.isCloud,
@@ -557,7 +558,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     groupMemberService: accessControl.groupMemberService,
     projectsService,
-    emailDomainService: organizationsEe.emailDomainService
+    emailDomainService: organizationsEe.emailDomainService,
+    licenseService: license.licenseService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
   const machineIdentities = new MachineIdentitiesModule({
@@ -751,8 +753,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
     identityService: machineIdentities.identityService,
-    secretsPermissionService: secrets.secretsPermissionService,
-    isCloud: deps.envConfig.isCloud
+    secretsPermissionService: secrets.secretsPermissionService
   });
 
   // The org admin plane, built last among the platform domains it orchestrates. Nothing depends on it.
@@ -824,6 +825,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     federatedAccountService: userAccounts.federatedAccountService,
     sessionService: userAccounts.sessionService,
     subjectTokenVerifier: userFederationEe.oidcService,
+    licenseService: license.licenseService,
     config: {
       siteUrl: deps.envConfig.SITE_URL,
       mcpServerUrl: deps.envConfig.MCP_SERVER_URL,

@@ -60,7 +60,7 @@ export type { TGroupMemberService } from "./services/group-members/service";
 export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus, TUserAccountState } from "./services/dependencies";
 export type { TPrivilegeGrantsDeletedHandler } from "./services/helpers/deleted-privilege-grants";
-export type { TPrivilegesTransaction, TPrivilegeService } from "./services/privileges/service";
+export type { TPrivilegeCountCap, TPrivilegesTransaction, TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
   TChangeMembershipRequest,

@@ -11,6 +11,7 @@ import { actorContext, userPrincipal } from "@app/domains/platform/organizations
 import { OauthGrantType } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 
+import { OauthClient } from "../../models/oauth-client";
 import { buildOauthServer } from "../../testing/build-oauth-server";
 
 vi.mock("@app/lib/logger", () => ({
@@ -144,6 +145,59 @@ describe("OauthClientService.createClient", () => {
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+  });
+
+  describe("OAuth applications per org cap", () => {
+    const seedClient = (store: ReturnType<typeof arrange>["oauthClientStore"], orgId: string) =>
+      store.insert(
+        OauthClient.register({ orgId, ...redirectClient, clientSecretHash: "hash", clientSecretPrefix: "ab12" })
+      );
+
+    test("should refuse a client past the cap counted across the org and its sub-orgs", async () => {
+      // Setup
+      const { oauthClientService, oauthClientStore, licenseService, actor, org } = arrange();
+      licenseService.setPlan(org.id, { platformOauthClientsPerOrgLimit: 2 });
+      oauthClientStore.placeOrg("sub-org-id", org.id);
+      await seedClient(oauthClientStore, org.id);
+      await seedClient(oauthClientStore, "sub-org-id");
+
+      // Action
+      const result = oauthClientService.createClient({ actor: actor(), ...redirectClient });
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        name: "ResourceLimitExceeded",
+        message:
+          "Your organization and its sub-organizations already have the maximum of 2 OAuth applications. Delete OAuth applications you no longer use before creating another."
+      });
+      expect(await oauthClientStore.listByOrgId(org.id)).toHaveLength(1);
+    });
+
+    test("should allow a client up to the cap, ignoring other orgs' clients", async () => {
+      // Setup
+      const { oauthClientService, oauthClientStore, licenseService, actor, org } = arrange();
+      licenseService.setPlan(org.id, { platformOauthClientsPerOrgLimit: 2 });
+      await seedClient(oauthClientStore, org.id);
+      await seedClient(oauthClientStore, "other-org-id");
+
+      // Action
+      await oauthClientService.createClient({ actor: actor(), ...redirectClient });
+
+      // Assert
+      expect(await oauthClientStore.listByOrgId(org.id)).toHaveLength(2);
+    });
+
+    test("should skip the count when the plan has no cap", async () => {
+      // Setup
+      const { oauthClientService, oauthClientStore, actor } = arrange();
+      const count = vi.spyOn(oauthClientStore, "countInOrgTree");
+
+      // Action
+      await oauthClientService.createClient({ actor: actor(), ...redirectClient });
+
+      // Assert
+      expect(count).not.toHaveBeenCalled();
+    });
   });
 });
 

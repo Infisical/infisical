@@ -778,7 +778,8 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayConnectionService
+    gatewayConnectionService,
+    licenseService
   });
 
   const folderPermissionService = folderPermissionServiceFactory({
@@ -2099,7 +2100,8 @@ export const registerRoutes = async (
     dynamicSecretQueueService,
     secretV2BridgeDAL,
     honeyTokenDAL,
-    secretSyncDAL
+    secretSyncDAL,
+    appConnectionsService: domains.appConnections.appConnectionsService
   });
 
   const projectEnvQueue = projectEnvQueueFactory({

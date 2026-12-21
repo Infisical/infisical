@@ -38,6 +38,17 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
     return AccessToken.restore({ ...row });
   }
 
+  async countLiveForAuthMethod({ identityId, authMethod }: { identityId: string; authMethod: IdentityAuthMethod }) {
+    const now = Date.now();
+    return [...this.rows.values()].filter(
+      (row) =>
+        row.identityId === identityId &&
+        row.authMethod === authMethod &&
+        !row.isAccessTokenRevoked &&
+        !(row.accessTokenMaxTTL > 0 && row.createdAt.getTime() + row.accessTokenMaxTTL * 1000 < now)
+    ).length;
+  }
+
   async listForAuthMethod({
     identityId,
     authMethod,

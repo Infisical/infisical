@@ -217,7 +217,8 @@ export const ProjectSpecificPrivilegePermissionSchema = z.object({
     .nativeEnum(ProjectPermissionActions)
     .describe("Describe what action an entity can take. Possible actions: create, edit, delete, and read")
     .array()
-    .min(1),
+    .min(1)
+    .max(500),
   subject: z
     .enum([ProjectPermissionSub.Secrets])
     .describe("The entity this permission pertains to. Possible options: secrets, environments"),

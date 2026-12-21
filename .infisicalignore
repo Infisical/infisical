@@ -128,8 +128,8 @@ backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.t
 backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:305
 backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:315
 backend/src/domains/platform/app-connections/ce/models/app-connection-api-docs.ts:generic-password:352
-backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:166
-backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:256
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:162
+backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:252
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:1060
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:1263
 backend/src/services/pki-application/pki-application-enrollment-service.test.ts:generic-api-key:303
@@ -259,6 +259,7 @@ backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.
 backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:generic-password:314
 tests/fakes/github/app.go:private-key:27
 backend/src/domains/iac/iac-management/ee/models/iac-plan-document.test.ts:generic-credential-uri:123
+backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.ts:generic-password:110
 backend/src/ee/services/dynamic-secret/providers/dns-rebinding.ssrf.test.ts:generic-password:314
 backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.ts:generic-password:110
 backend/src/domains/platform/app-connections/ce/services/app-connections/service.test.ts:generic-password:162

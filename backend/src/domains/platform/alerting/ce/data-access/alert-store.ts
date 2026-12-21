@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TableName, TAlerts, TAlertsInsert } from "@app/db/schemas";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
@@ -244,6 +245,28 @@ export class AlertStore implements TAlertStore {
       return toCount(result?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count alerts for resource" });
+    }
+  }
+
+  // Platform-created alerts (defaults for syncs, rotations, scanning sources) were never asked for, so they don't count.
+  async countInScope(input: {
+    orgId: string;
+    projectId: string | null;
+    excludeResourceTypes: string[];
+  }): Promise<number> {
+    try {
+      const query = this.connection
+        .writer()(A)
+        .where(`${A}.orgId`, input.orgId)
+        .whereNot(`${A}.createdByActorType`, ActorType.PLATFORM);
+      if (input.excludeResourceTypes.length) void query.whereNotIn(`${A}.resourceType`, input.excludeResourceTypes);
+      if (input.projectId) void query.where(`${A}.projectId`, input.projectId);
+      else void query.whereNull(`${A}.projectId`);
+
+      const result = (await query.count("* as count").first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count alerts in scope" });
     }
   }
 

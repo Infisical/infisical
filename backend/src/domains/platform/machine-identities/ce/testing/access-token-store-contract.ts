@@ -330,5 +330,34 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       );
       expect(remaining.map((found) => Boolean(found))).toEqual([true, false, false, false]);
     });
+
+    test("should count tokens that can still renew, whatever their TTL or uses", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const issuedSecondsAgo = (
+        secondsAgo: number,
+        overrides: { accessTokenMaxTTL?: number; accessTokenPeriod?: number } = {}
+      ) => {
+        const at = new Date(Date.now() - secondsAgo * 1000);
+        return AccessToken.restore({ ...issue(identity.id).toJSON(), ...overrides, createdAt: at, updatedAt: at });
+      };
+      const pastTtlWithinMaxTtl = issuedSecondsAgo(5400);
+      const periodic = issuedSecondsAgo(30 * 24 * 3600, { accessTokenMaxTTL: 0, accessTokenPeriod: 3600 });
+      const pastMaxTtl = issuedSecondsAgo(3 * 3600);
+      const revoked = issue(identity.id);
+      revoked.revoke();
+      await Promise.all(
+        [pastTtlWithinMaxTtl, periodic, pastMaxTtl, revoked, issue(identity.id, IdentityAuthMethod.UNIVERSAL_AUTH)].map(
+          (token) => accessTokenStore.insert(token)
+        )
+      );
+
+      // Action
+      const count = await accessTokenStore.countLiveForAuthMethod({ identityId: identity.id, authMethod: TOKEN_AUTH });
+
+      // Assert
+      expect(count).toBe(2);
+    });
   });
 };
