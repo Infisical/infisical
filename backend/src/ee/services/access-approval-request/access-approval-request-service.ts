@@ -1,4 +1,5 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 import {
@@ -721,7 +722,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       });
     }
 
-    const current = await approvalReads.findRequest(requestId);
+    const current = await approvalReads.findRequest(requestId, { readFrom: ReadFrom.Primary });
     const currentStep = current?.steps.find((step) => step.stepNumber === current.currentStep);
     if (!current || !currentStep) throw new BadRequestError({ message: "Current step not found" });
 

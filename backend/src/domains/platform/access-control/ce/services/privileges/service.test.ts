@@ -69,7 +69,11 @@ describe("PrivilegeService.changePrivilege", () => {
 
     const build = async () => {
       const store = new InMemoryPrivilegeStore(new InMemoryGrantStore());
-      const privilegeService = new PrivilegeService(store, buildAccessControl().transactionRunner, new DeletedPrivilegeGrants());
+      const privilegeService = new PrivilegeService(
+        store,
+        buildAccessControl().transactionRunner,
+        new DeletedPrivilegeGrants()
+      );
       const scope = { projectId: randomUUID(), actor: Actor.user(randomUUID()) };
       const expired = await privilegeService.createPrivilege({
         ...scope,
