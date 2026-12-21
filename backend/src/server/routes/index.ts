@@ -368,7 +368,9 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { instanceSetupServiceFactory } from "@app/services/instance-setup/instance-setup-service";
+import { instanceOrganizationServiceFactory } from "@app/services/instance-management/instance-organization-service";
+import { instanceSetupServiceFactory } from "@app/services/instance-management/instance-setup-service";
+import { instanceUserServiceFactory } from "@app/services/instance-management/instance-user-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
@@ -502,7 +504,6 @@ import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth"
 import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
 import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
-import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
 import { telemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -1279,27 +1280,28 @@ export const registerRoutes = async (
     usageMeteringService
   });
 
-  const superAdminService = superAdminServiceFactory({
-    orgUserMembershipService: domains.organizations.orgUserMembershipService,
-    eventBusService,
-    userDAL,
-    userAliasDAL,
+  const instanceOrganizationService = instanceOrganizationServiceFactory({
+    instanceOrganizationService: domains.instanceManagement.instanceOrganizationService,
     orgService,
     orgDAL,
-    licenseService,
-    usageMeteringService,
-    kmsRootKeyService,
-    smtpService,
-    oneTimeTokenService,
+    membershipUserDAL,
     membershipRoleDAL,
+    userAliasDAL,
+    orgUserMembershipService: domains.organizations.orgUserMembershipService,
+    projectAccessRevokeService,
+    usageMeteringService,
+    auditLogService
+  });
+
+  const instanceUserService = instanceUserServiceFactory({
+    accountDeletionService: domains.userAccounts.accountDeletionService,
+    userDAL,
     membershipUserDAL,
     alertRecipientService,
     pamSessionDAL,
-    projectAccessRevokeService,
-    auditLogService,
-    inviteeAccountService: domains.userAccounts.inviteeAccountService,
-    accountDeletionService: domains.userAccounts.accountDeletionService,
-    gatewayConnectionService
+    gatewayConnectionService,
+    eventBusService,
+    usageMeteringService
   });
 
   const instanceSetupService = instanceSetupServiceFactory({
@@ -4463,8 +4465,9 @@ export const registerRoutes = async (
     orgDeletion: orgDeletionService,
     subOrganization: subOrgService,
     oidcIssuer: oidcIssuerService,
-    superAdmin: superAdminService,
     instanceSetup: instanceSetupService,
+    instanceOrganization: instanceOrganizationService,
+    instanceUser: instanceUserService,
     cronJob,
     kmsDataKeyService,
     kmsRootKeyService,

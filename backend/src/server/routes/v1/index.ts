@@ -8,7 +8,9 @@ import {
 import {
   registerInstanceCacheRouter,
   registerInstanceEmailDomainRouter,
+  registerInstanceEncryptionRouter,
   registerInstanceIdentityRouter,
+  registerInstanceOrganizationRouter,
   registerInstanceSettingsRouter
 } from "@app/domains/platform/instance-management/ce/module";
 import {
@@ -254,6 +256,13 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       });
       await adminRouter.register(registerInstanceEmailDomainRouter, {
         instanceEmailDomainService: instanceManagement.instanceEmailDomainService
+      });
+      await adminRouter.register(registerInstanceOrganizationRouter, {
+        instanceOrganizationService: instanceManagement.instanceOrganizationService
+      });
+      await adminRouter.register(registerInstanceEncryptionRouter, {
+        instanceEncryptionService: instanceManagement.instanceEncryptionService,
+        kmsRootKeyService: domains.kmsCore.kmsRootKeyService
       });
       await adminRouter.register(registerInstanceCacheRouter, {
         cacheInvalidationService: instanceManagement.cacheInvalidationService,

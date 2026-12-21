@@ -786,6 +786,13 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   // The instance admin plane, built after everything it orchestrates. Nothing depends on it.
   const instanceManagement = new InstanceManagementModule({
+    db: deps.db,
+    mailer: deps.mailer,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    inviteeAccountService: userAccounts.inviteeAccountService,
+    oneTimeTokenService: userAccounts.oneTimeTokenService,
     keyStore: deps.keyStore,
     queueService: deps.queueService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
@@ -800,7 +807,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     sessionIssuanceService: userAccounts.sessionIssuanceService,
     orgUserMembershipService: organizations.orgUserMembershipService,
     usageMeteringService: license.usageMeteringService,
-    config: { isCloud: deps.envConfig.isCloud, setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN }
+    config: {
+      isCloud: deps.envConfig.isCloud,
+      isDevelopmentMode: deps.envConfig.isDevelopmentMode,
+      siteUrl: deps.envConfig.SITE_URL,
+      setupToken: deps.envConfig.INSTANCE_SETUP_TOKEN
+    }
   });
 
   // Infisical as an OAuth provider. Nothing depends on it.

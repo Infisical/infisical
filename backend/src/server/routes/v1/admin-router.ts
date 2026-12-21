@@ -3,7 +3,6 @@ import { z } from "zod";
 import { IdentitiesSchema, OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import { InstanceAdminAccess } from "@app/domains/platform/instance-config-core/ce/module";
 import { InstanceSetupPlan, SanitizedInstanceConfigSchema } from "@app/domains/platform/instance-management/ce/module";
-import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -250,7 +249,7 @@ export const registerAdminRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const result = await server.services.superAdmin.getOrganizations({
+      const result = await server.services.instanceOrganization.listOrganizations({
         ...req.query
       });
 
@@ -278,12 +277,11 @@ export const registerAdminRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const organizationMembership = await server.services.superAdmin.deleteOrganizationMembership(
-        req.params.organizationId,
-        req.params.membershipId,
-        req.actor.id,
-        req.actor.type
-      );
+      const organizationMembership = await server.services.instanceOrganization.removeMember({
+        organizationId: req.params.organizationId,
+        membershipId: req.params.membershipId,
+        actor: req.actor.principal
+      });
 
       return {
         organizationMembership: {
@@ -340,7 +338,7 @@ export const registerAdminRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const users = await server.services.superAdmin.deleteUser(req.params.userId);
+      const [users] = await server.services.instanceUser.deleteUsers({ userId: req.params.userId });
 
       return {
         users
@@ -367,56 +365,11 @@ export const registerAdminRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const users = await server.services.superAdmin.deleteUsers(req.body.userIds);
+      const users = await server.services.instanceUser.deleteUsers({ userIds: req.body.userIds });
 
       return {
         users
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/encryption-strategies",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getAdminEncryptionStrategies",
-      response: {
-        200: z.object({
-          strategies: z
-            .object({
-              strategy: z.nativeEnum(RootKeyEncryptionStrategy),
-              enabled: z.boolean()
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-
-    handler: async () => {
-      const encryptionDetails = await server.services.kmsRootKeyService.listEncryptionStrategies();
-      return encryptionDetails;
-    }
-  });
-
-  server.route({
-    method: "PATCH",
-    url: "/encryption-strategies",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "updateAdminEncryptionStrategy",
-      body: z.object({
-        strategy: z.nativeEnum(RootKeyEncryptionStrategy)
-      })
-    },
-    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      await server.services.superAdmin.updateRootEncryptionStrategy(req.body.strategy);
     }
   });
 
@@ -775,7 +728,10 @@ export const registerAdminRouter = async (
     },
     onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const organization = await server.services.superAdmin.createOrganization(req.body, req.actor);
+      const organization = await server.services.instanceOrganization.createOrganization({
+        ...req.body,
+        inviterUserId: req.actor.principal.id
+      });
 
       void server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.OrganizationCreated,
@@ -816,38 +772,6 @@ export const registerAdminRouter = async (
         adminUserId: req.actor.principal.id
       });
 
-      return {
-        organizationMembership: {
-          ...organizationMembership,
-          status: organizationMembership?.status || OrgMembershipStatus.Accepted
-        }
-      };
-    }
-  });
-
-  server.route({
-    method: "POST",
-    url: "/organization-management/organizations/:organizationId/access",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "joinAdminOrganization",
-      params: z.object({
-        organizationId: z.string()
-      }),
-      response: {
-        200: z.object({
-          organizationMembership: OrgMembershipsSchema
-        })
-      }
-    },
-    onRequest: verifyInstanceAdmin([AuthMode.JWT]),
-    handler: async (req) => {
-      const organizationMembership = await server.services.superAdmin.joinOrganization(
-        req.params.organizationId,
-        req.actor
-      );
       return {
         organizationMembership: {
           ...organizationMembership,

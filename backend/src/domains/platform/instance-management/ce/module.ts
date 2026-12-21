@@ -1,24 +1,34 @@
+import { TDbClient } from "@app/db";
 import type { TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { TDomainMailer } from "@app/domains/lib/mail";
+import { TransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   TCredentialService,
   TFederatedAccountService,
+  TInviteeAccountService,
+  TOneTimeTokenService,
   TServerAdminService,
-  TSessionIssuanceService
+  TSessionIssuanceService,
+  TUserService
 } from "@app/domains/platform/user-accounts/ce/module";
 import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 
 import { CacheInvalidationCache } from "./data-access/cache-invalidation-cache";
 import { SetupToken } from "./models/setup-token";
 import { CacheInvalidationService, TCacheInvalidationService } from "./services/cache-invalidation/service";
-import { TInstanceEmailDomains } from "./services/dependencies";
+import { TInstanceEmailDomains, TInstanceManagementStores } from "./services/dependencies";
 import { CacheInvalidationQueue } from "./services/helpers/cache-invalidation-queue";
 import { InstanceEmailDomainService, TInstanceEmailDomainService } from "./services/instance-email-domains/service";
+import { InstanceEncryptionService, TInstanceEncryptionService } from "./services/instance-encryption/service";
 import { InstanceIdentityService, TInstanceIdentityService } from "./services/instance-identities/service";
+import { InstanceOrganizationService, TInstanceOrganizationService } from "./services/instance-organizations/service";
 import { InstanceSettingsService, TInstanceSettingsService } from "./services/instance-settings/service";
 import { InstanceSetupService, TInstanceSetupService } from "./services/instance-setup/service";
 
@@ -26,17 +36,28 @@ export { CacheType } from "./models/cache-invalidation";
 export { InstanceSetupErrorName, InstanceSetupPlan } from "./models/instance-setup-plan";
 export { registerInstanceCacheRouter } from "./router/cache-router";
 export { registerInstanceEmailDomainRouter } from "./router/email-domain-router";
+export { registerInstanceEncryptionRouter } from "./router/encryption-router";
 export { registerInstanceIdentityRouter } from "./router/identity-router";
+export { registerInstanceOrganizationRouter } from "./router/organization-router";
 export { SanitizedInstanceConfigSchema } from "./router/instance-config-schema";
 export { registerInstanceSettingsRouter } from "./router/settings-router";
 export type { TCacheInvalidationService } from "./services/cache-invalidation/service";
 export type { TInstanceEmailDomains } from "./services/dependencies";
 export type { TInstanceEmailDomainService } from "./services/instance-email-domains/service";
+export type { TInstanceEncryptionService } from "./services/instance-encryption/service";
 export type { TInstanceIdentityService } from "./services/instance-identities/service";
+export type { TInstanceOrganizationService } from "./services/instance-organizations/service";
 export type { TInstanceSettingsService } from "./services/instance-settings/service";
 export type { TInstanceAdminIdentity, TInstanceSetupService } from "./services/instance-setup/service";
 
 export type TInstanceManagementDeps = {
+  db: TDbClient;
+  mailer: TDomainMailer;
+  kmsRootKeyService: TKmsRootKeyService;
+  membershipService: TMembershipService;
+  userService: TUserService;
+  inviteeAccountService: TInviteeAccountService;
+  oneTimeTokenService: TOneTimeTokenService;
   keyStore: TDomainKeyStore;
   queueService: TDomainQueue;
   instanceConfigService: TInstanceConfigService;
@@ -52,7 +73,7 @@ export type TInstanceManagementDeps = {
   orgUserMembershipService: TOrgUserMembershipService;
   usageMeteringService: TUsageMeteringService;
   // setupToken is INSTANCE_SETUP_TOKEN: unset leaves setup open to whoever reaches the instance first.
-  config: { isCloud: boolean; setupToken?: string };
+  config: { isCloud: boolean; isDevelopmentMode: boolean; siteUrl?: string; setupToken?: string };
 };
 
 // The instance admin console: what an instance admin does across every org. Each service orchestrates the domains
@@ -67,6 +88,10 @@ export class InstanceManagementModule {
   readonly cacheInvalidationService: TCacheInvalidationService;
 
   readonly instanceSetupService: TInstanceSetupService;
+
+  readonly instanceOrganizationService: TInstanceOrganizationService;
+
+  readonly instanceEncryptionService: TInstanceEncryptionService;
 
   constructor(private readonly deps: TInstanceManagementDeps) {
     this.instanceSettingsService = new InstanceSettingsService(
@@ -97,6 +122,20 @@ export class InstanceManagementModule {
       SetupToken.of(deps.config.setupToken),
       deps.config.isCloud
     );
+    this.instanceOrganizationService = new InstanceOrganizationService(
+      new TransactionRunner<TInstanceManagementStores>(deps.db, (_trx, locks) => ({ locks })),
+      deps.organizationsService,
+      deps.orgUserMembershipService,
+      deps.membershipService,
+      deps.userService,
+      deps.inviteeAccountService,
+      deps.oneTimeTokenService,
+      deps.licenseService,
+      deps.usageMeteringService,
+      deps.mailer,
+      deps.config
+    );
+    this.instanceEncryptionService = new InstanceEncryptionService(deps.kmsRootKeyService, deps.licenseService);
   }
 
   start(): void {
