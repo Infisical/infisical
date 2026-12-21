@@ -56,7 +56,7 @@ const authFor = (overrides: Partial<TManagedMcpAuth> = {}, credential = "lin_sec
     },
     signIn: { userId: "user-1", userEmail: null, orgId: ORG_ID, rootOrgId: ORG_ID },
     expiresAtMs: Date.now() + 3600_000,
-    validUntilMs: Date.now() + 60_000,
+    validUntilMs: Date.now() + 60_500,
     ...overrides
   }) as unknown as TManagedMcpAuth;
 
