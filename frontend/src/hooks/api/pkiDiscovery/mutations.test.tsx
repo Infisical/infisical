@@ -119,6 +119,39 @@ describe("useUpdatePkiDiscovery", () => {
 describe("useTriggerPkiDiscoveryScan", () => {
   afterEach(() => vi.clearAllMocks());
 
+  it("sends one request when Run scan is clicked twice before the first click settles", async () => {
+    const queryClient = new QueryClient();
+    let queue: (value: { data: { message: string } }) => void = () => undefined;
+    vi.mocked(apiRequest.post).mockReturnValue(
+      new Promise((resolve) => {
+        queue = resolve;
+      })
+    );
+
+    const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
+    let clicks: (Promise<unknown> | undefined)[] = [];
+    await act(async () => {
+      const click = () =>
+        hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
+      clicks = [click(), click()];
+    });
+    await act(async () => {
+      queue({ data: { message: "Scan queued successfully" } });
+      await Promise.all(clicks);
+    });
+
+    expect(apiRequest.post).toHaveBeenCalledTimes(1);
+
+    vi.mocked(apiRequest.post).mockResolvedValueOnce({
+      data: { message: "Scan queued successfully" }
+    });
+    await act(async () => {
+      await hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
+    });
+    expect(apiRequest.post).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
   it("stays pending until the jobs list shows the queued scan, so a second click can't reach the server", async () => {
     const queryClient = new QueryClient();
     let showQueuedScan: (status: string) => void = () => undefined;

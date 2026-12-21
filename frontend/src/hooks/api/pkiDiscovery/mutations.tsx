@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 
@@ -123,7 +124,12 @@ export const useDeletePkiDiscovery = () => {
 
 export const useTriggerPkiDiscoveryScan = () => {
   const queryClient = useQueryClient();
-  return useMutation<
+  const inFlight = useRef<Promise<TTriggerPkiDiscoveryScanResponse> | null>(null);
+  const {
+    mutate: _unguarded,
+    mutateAsync,
+    ...mutation
+  } = useMutation<
     TTriggerPkiDiscoveryScanResponse,
     object,
     TTriggerPkiDiscoveryScanDTO & { projectId: string }
@@ -158,6 +164,23 @@ export const useTriggerPkiDiscoveryScan = () => {
     // refetch before the error reaches the button, which then shows the server's reason.
     onError: (_, variables) => refetchDiscovery(queryClient, variables)
   });
+
+  // isPending only disables Run scan after a rerender, so a second click landing first would send a second POST that
+  // the server refuses for the scan the first click just queued. The ref is set in the click itself, and the second
+  // click joins the first one's request instead.
+  const guardedMutateAsync = useCallback(
+    (variables: TTriggerPkiDiscoveryScanDTO & { projectId: string }) => {
+      if (!inFlight.current) {
+        inFlight.current = mutateAsync(variables).finally(() => {
+          inFlight.current = null;
+        });
+      }
+      return inFlight.current;
+    },
+    [mutateAsync]
+  );
+
+  return { ...mutation, mutateAsync: guardedMutateAsync };
 };
 
 export const useUpdatePkiInstallation = () => {
