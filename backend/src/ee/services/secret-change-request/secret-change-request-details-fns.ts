@@ -2,7 +2,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
 import { unique } from "@app/lib/fn";
-import { toAuthorizingTagSets, toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
+import { toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 
 import { TSecretChangeRequestImportVersionLine } from "./secret-change-request-dal";
@@ -10,7 +10,7 @@ import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
 
 export type TSecretApprovalCommitValueAccess = (tags: { slug: string }[]) => boolean;
 
-export type TImportPinLineValueAccess = (folderId: string, tags: { slug: string }[]) => boolean;
+export type TImportPinLineValueAccess = (folderId: string) => boolean;
 
 type TSecretApprovalCommitMetadata = { key: string; value?: string | null; encryptedValue?: string | null };
 
@@ -127,14 +127,10 @@ export type TFormattedSecretApprovalCommitV2Bridge = ReturnType<typeof formatSec
 
 export const formatImportPinLinesAsCommits = ({
   lines,
-  tagsBySecretId,
-  lastRecordedTagsBySecretId,
   decryptor,
   canReadSecretValue
 }: {
   lines: TSecretChangeRequestImportVersionLine[];
-  tagsBySecretId: Record<string, { slug: string }[] | undefined>;
-  lastRecordedTagsBySecretId: Record<string, { slug: string }[] | undefined>;
   decryptor: (arg: { cipherTextBlob: Buffer }) => Buffer;
   canReadSecretValue: TImportPinLineValueAccess;
 }) =>
@@ -142,16 +138,10 @@ export const formatImportPinLinesAsCommits = ({
     const shownVersion = line.toVersion ?? line.fromVersion;
     if (!shownVersion) return [];
 
-    const authorizingTagSets = toAuthorizingTagSets({
-      tags: (line.secretId && tagsBySecretId[line.secretId]) || [],
-      lastRecordedTags: (line.secretId && lastRecordedTagsBySecretId[line.secretId]) || []
-    });
     const versionFolderIds = unique(
       [line.toVersion, line.fromVersion].flatMap((version) => (version ? [version.folderId] : []))
     );
-    const secretValueHidden = !versionFolderIds.every((folderId) =>
-      authorizingTagSets.every((tags) => canReadSecretValue(folderId, tags))
-    );
+    const secretValueHidden = !versionFolderIds.every((folderId) => canReadSecretValue(folderId));
     const decryptValue = (encryptedValue?: Buffer | null) =>
       encryptedValue ? decryptor({ cipherTextBlob: encryptedValue }).toString() : "";
     const readValue = (encryptedValue?: Buffer | null) =>

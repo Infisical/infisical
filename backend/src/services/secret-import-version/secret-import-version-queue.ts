@@ -27,7 +27,7 @@ type TSecretImportVersionQueueFactoryDep = {
     "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForNoKeyUpdate"
   >;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs">;
-  secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findOne" | "updateById" | "transaction">;
+  secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findOne" | "update" | "updateById" | "transaction">;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
     "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
@@ -154,11 +154,16 @@ export const secretImportVersionQueueFactory = ({
           { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId: sourceFolder?.id },
           tx
         );
-        return reconcileImportPins({ secretImportVersionDAL, secretImportId: current.id, sourcePins }, tx);
+        const { upsertedCount, deletedCount } = await reconcileImportPins(
+          { secretImportVersionDAL, secretImportId: current.id, sourcePins },
+          tx
+        );
+        return { upsertedCount, deletedCount, replicationStatus: current.replicationStatus ?? null };
       });
       if (pinChanges === null) return skipped;
 
-      const hasChanged = pinChanges.upsertedCount + pinChanges.deletedCount > 0;
+      const { upsertedCount, deletedCount, replicationStatus } = pinChanges;
+      const hasChanged = upsertedCount + deletedCount > 0;
       const isSyncOwed = secretImport.isReplicationSuccess === false;
       if (hasChanged || shouldSyncUnchanged || isSyncOwed) {
         await secretQueueService.syncSecrets({
@@ -183,13 +188,16 @@ export const secretImportVersionQueueFactory = ({
         });
       }
       if (hasChanged || isResync || isSyncOwed) {
-        await secretImportDAL.updateById(secretImport.id, {
-          lastReplicated: new Date(),
-          replicationStatus: null,
-          isReplicationSuccess: true
-        });
+        await secretImportDAL.update(
+          { id: secretImport.id, replicationStatus },
+          { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true }
+        );
       }
-      return { outcome: hasChanged ? PinReconcileOutcome.Changed : PinReconcileOutcome.Unchanged, ...pinChanges };
+      return {
+        outcome: hasChanged ? PinReconcileOutcome.Changed : PinReconcileOutcome.Unchanged,
+        upsertedCount,
+        deletedCount
+      };
     };
 
     let hasChanges = false;

@@ -358,11 +358,9 @@ const buildService = ({
     },
     secretImportVersionDAL: {
       findPinsByImportId: vi.fn().mockResolvedValue([]),
+      findLiveSecretIds: vi.fn(async (ids: string[]) => new Set(ids)),
       upsertNewerPins: vi.fn().mockResolvedValue(0),
-      delete: vi.fn().mockResolvedValue([]),
-      findTagsBySecretIds: vi
-        .fn()
-        .mockResolvedValue({ tagsBySecretId: new Map(), lastRecordedTagsBySecretId: new Map() })
+      delete: vi.fn().mockResolvedValue([])
     },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     secretQueueService: { syncSecrets: vi.fn().mockResolvedValue(undefined) },
@@ -3142,10 +3140,6 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     built.deps.secretChangeRequestDAL.findOne.mockResolvedValue(PIN_CHANGE_REQUEST);
     built.deps.secretChangeRequestDAL.findBySecretChangeIdBridgeSecretV2.mockResolvedValue([]);
     built.deps.secretChangeRequestDAL.findImportVersionsBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
-    built.deps.secretImportVersionDAL.findTagsBySecretIds.mockResolvedValue({
-      tagsBySecretId: new Map([["secret-a", [{ id: "tag-billing", slug: "billing", name: "billing", color: null }]]]),
-      lastRecordedTagsBySecretId: new Map()
-    });
     built.deps.folderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, folderIds: string[]) =>
       Promise.resolve(folderIds.map((folderId) => FOLDERS_BY_ID[folderId]))
     );
@@ -3221,7 +3215,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     ]);
   });
 
-  test("the values are checked against the folder their versions live in, with the source secret's tags", async () => {
+  test("the values are checked against the folder their versions live in, without tags", async () => {
     const built = buildPinDetailsService();
     const can = asReaderOf(built, "/shared");
 
@@ -3229,7 +3223,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
 
     expect(result.commits).toEqual([expect.objectContaining({ secretValueHidden: false, secretValue: "plain:new" })]);
     expect(can).toHaveBeenCalledWith(
-      expect.objectContaining({ fields: { environment: "prod", secretPath: "/shared", secretTags: ["billing"] } })
+      expect.objectContaining({ fields: { environment: "prod", secretPath: "/shared", secretTags: [] } })
     );
   });
 

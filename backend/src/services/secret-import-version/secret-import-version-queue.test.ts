@@ -7,7 +7,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
 
 import { PIN_RECONCILE_FAILED_STATUS, secretImportVersionQueueFactory } from "./secret-import-version-queue";
-import { PIN_DESTINATION_SYNC_FAILED_STATUS } from "./secret-import-version-types";
+import { PIN_DESTINATION_SYNC_FAILED_STATUS, PINS_AWAITING_APPROVAL_STATUS } from "./secret-import-version-types";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -81,6 +81,7 @@ const createQueue = ({
   const secretImportDAL = {
     find: vi.fn(async () => imports),
     findOne: vi.fn(async ({ id }: { id?: string }) => current.find((imp) => imp.id === id)),
+    update: vi.fn(async (_filter: { id: string; replicationStatus: string | null }, _data: object) => []),
     updateById: vi.fn(async () => undefined),
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX))
   };
@@ -265,11 +266,10 @@ describe("reconciling the pins of the imports that read a folder", () => {
         { type: ProjectEvents.SecretImportMutation, projectId: PROJECT_ID, secretPath: "/", environment: "staging" }
       ]
     });
-    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: null,
-      isReplicationSuccess: true
-    });
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-staging", replicationStatus: null },
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
+    );
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
   });
 
@@ -328,6 +328,7 @@ describe("reconciling the pins of the imports that read a folder", () => {
 
     // Assert
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
     expect(secretImportDAL.updateById).not.toHaveBeenCalled();
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).not.toHaveBeenCalled();
   });
@@ -481,6 +482,7 @@ describe("destinations covered by a secret change policy", () => {
     expect(secretImportVersionDAL.upsertNewerPins).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
     expect(secretImportDAL.updateById).not.toHaveBeenCalled();
   });
 
@@ -582,11 +584,30 @@ describe("a destination that fails to reconcile", () => {
     await run();
 
     // Assert
-    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: null,
-      isReplicationSuccess: true
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-staging", replicationStatus: PIN_RECONCILE_FAILED_STATUS },
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
+    );
+  });
+
+  test("records success only over the status it read under the folder lock, not one written during the sync", async () => {
+    // Setup
+    const { run, secretImportDAL, secretQueueService } = createQueue({ upsertedCount: 1 });
+    let storedStatus: string | null = null;
+    secretQueueService.syncSecrets.mockImplementationOnce(async () => {
+      storedStatus = PINS_AWAITING_APPROVAL_STATUS;
     });
+    secretImportDAL.update.mockImplementationOnce(async (filter: { replicationStatus: string | null }) => {
+      if (filter.replicationStatus === storedStatus) storedStatus = null;
+      return [];
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.update).toHaveBeenCalledTimes(1);
+    expect(storedStatus).toBe(PINS_AWAITING_APPROVAL_STATUS);
   });
 
   test("syncs the destination of an import whose sync could not be queued, even with nothing left to change", async () => {
@@ -605,11 +626,10 @@ describe("a destination that fails to reconcile", () => {
     expect(secretQueueService.syncSecrets).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ environmentSlug: "staging", _depth: 1 })
     );
-    expect(secretImportDAL.updateById).toHaveBeenCalledExactlyOnceWith("import-staging", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: null,
-      isReplicationSuccess: true
-    });
+    expect(secretImportDAL.update).toHaveBeenCalledExactlyOnceWith(
+      { id: "import-staging", replicationStatus: PIN_DESTINATION_SYNC_FAILED_STATUS },
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
+    );
   });
 });
 
@@ -632,12 +652,11 @@ describe("a resync of one pinned import", () => {
     expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(
       expect.objectContaining({ environmentSlug: "prod", _depth: 1 })
     );
-    expect(secretImportDAL.updateById).toHaveBeenCalledTimes(1);
-    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-prod", {
-      lastReplicated: expect.any(Date) as Date,
-      replicationStatus: null,
-      isReplicationSuccess: true
-    });
+    expect(secretImportDAL.update).toHaveBeenCalledTimes(1);
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-prod", replicationStatus: null },
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true }
+    );
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
   });
 
@@ -696,6 +715,7 @@ describe("a resync of one pinned import", () => {
     // Assert
     expect(secretImportVersionService.holdImportPinsForApproval).toHaveBeenCalledTimes(1);
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
     expect(secretImportDAL.updateById).not.toHaveBeenCalled();
   });
 

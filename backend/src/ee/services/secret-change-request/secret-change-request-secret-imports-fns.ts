@@ -437,10 +437,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
         [toVersion, fromVersion].flatMap((version) => (version ? [version.folderId] : []))
       )
     );
-    const [versionFolders, { tagsBySecretId, lastRecordedTagsBySecretId }] = await Promise.all([
-      folderDAL.findSecretPathByFolderIds(projectId, versionFolderIds),
-      secretImportVersionDAL.findTagsBySecretIds(lines.flatMap(({ secretId }) => (secretId ? [secretId] : [])))
-    ]);
+    const versionFolders = await folderDAL.findSecretPathByFolderIds(projectId, versionFolderIds);
     const valueAccessByFolderId = new Map(
       versionFolders.flatMap((folder) =>
         folder
@@ -462,11 +459,8 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
 
     return formatImportPinLinesAsCommits({
       lines,
-      tagsBySecretId: Object.fromEntries(tagsBySecretId),
-      lastRecordedTagsBySecretId: Object.fromEntries(lastRecordedTagsBySecretId),
       decryptor,
-      canReadSecretValue: (folderId, tags) =>
-        valueAccessByFolderId.get(folderId)?.(tags) ?? (isReviewer && isRequestOpen)
+      canReadSecretValue: (folderId) => valueAccessByFolderId.get(folderId)?.([]) ?? (isReviewer && isRequestOpen)
     });
   };
 

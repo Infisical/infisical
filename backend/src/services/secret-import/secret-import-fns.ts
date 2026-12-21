@@ -455,7 +455,6 @@ export const fnSecretsV2FromImports = async ({
   decryptor,
   expandSecretReferences,
   hasSecretAccess,
-  hasPinnedSecretValueAccess,
   importAccessScopeByFolderId,
   viewSecretValue,
   userId,
@@ -494,12 +493,6 @@ export const fnSecretsV2FromImports = async ({
     secretKey: string;
   }) => Promise<string | undefined>;
   hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
-  hasPinnedSecretValueAccess?: (
-    environment: string,
-    secretPath: string,
-    secretName: string,
-    secretTagSlugs: string[]
-  ) => boolean;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   userId?: string;
   personalOverridesBehavior?: PersonalOverridesBehavior;
@@ -759,7 +752,6 @@ export const fnSecretsV2FromImports = async ({
       decryptor,
       viewSecretValue,
       hasSecretAccess,
-      hasSecretValueAccess: hasPinnedSecretValueAccess,
       importAccessScopeByFolderId,
       abortSignal,
       onSecretsLoaded: (pinnedSecretCount) => {
@@ -779,7 +771,6 @@ export const fnSecretsV2FromImports = async ({
             secretImportDAL,
             decryptor,
             hasSecretAccess,
-            hasPinnedSecretValueAccess,
             importAccessScopeByFolderId,
             viewSecretValue,
             userId,

@@ -103,7 +103,10 @@ export type TFnComputeImportPinDiff = {
 export type TApprovedImportPinLine = TImportPinLine & { id: string; toVersion: number | null };
 
 export type TFnApplyImportPinLines = {
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportId" | "upsertNewerPins" | "delete">;
+  secretImportVersionDAL: Pick<
+    TSecretImportVersionDALFactory,
+    "findPinsByImportId" | "findLiveSecretIds" | "upsertNewerPins" | "delete"
+  >;
   secretImportId: string;
   lines: TApprovedImportPinLine[];
 };
@@ -132,12 +135,6 @@ export type TGetSecretsFromPinnedImportsDTO = {
   decryptor: (value?: Buffer | null) => string;
   viewSecretValue: boolean;
   hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
-  hasSecretValueAccess?: (
-    environment: string,
-    secretPath: string,
-    secretName: string,
-    secretTagSlugs: string[]
-  ) => boolean;
   importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
   abortSignal?: AbortSignal;
   onSecretsLoaded?: (loadedSecretCount: number) => void;

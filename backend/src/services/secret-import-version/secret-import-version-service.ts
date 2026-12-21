@@ -118,7 +118,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "tryLockFoldersForNoKeyUpdate"
     | "tryLockFoldersForShare"
   >;
-  projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById">;
+  projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById" | "findByIdForKeyShare" | "lockByProjectId">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -200,6 +200,15 @@ export const secretImportVersionServiceFactory = ({
 
   const $closedByUserId = ({ principal }: TCreatePinnedSecretImportDTO["actor"]) =>
     principal.type === ActorType.USER ? principal.id : null;
+
+  const $holdSourceEnvironment = async (sourceEnv: { id: string; slug: string }, projectId: string, tx: Knex) => {
+    const heldEnv = await projectEnvDAL.findByIdForKeyShare(sourceEnv.id, tx);
+    if (!heldEnv) {
+      throw new NotFoundError({
+        message: `Environment with slug '${sourceEnv.slug}' in project with ID '${projectId}' not found`
+      });
+    }
+  };
 
   const findImportsHeldByChangePolicy = async (
     secretImports: TPolicyCheckedImport[],
@@ -307,6 +316,7 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
+      await $holdSourceEnvironment(importEnv, projectId, tx);
       await assertImportsPerFolderWithinLimit(
         { resourceLimits, secretImportDAL },
         { folderId: folder.id, folderPath: secretPath },
@@ -452,6 +462,7 @@ export const secretImportVersionServiceFactory = ({
           },
           tx
         );
+        await $holdSourceEnvironment(sourceEnv, projectId, tx);
         await secretChangeRequestService.closeImportPinChangeRequests(
           { secretImportId: id, closedByUserId: $closedByUserId(actor) },
           tx
@@ -671,17 +682,16 @@ export const secretImportVersionServiceFactory = ({
     );
     if (!directImports.length) return [];
 
-    const heldImports = await findImportsHeldByChangePolicy(directImports, policyScope, tx);
-    const freeImports = directImports.filter(({ id }) => !heldImports.has(id));
-    const lockedImports = await $tryLockImportsForSecretWrite(freeImports, tx);
+    const lockedImports = await $tryLockImportsForSecretWrite(directImports, tx);
+    const heldImports = await findImportsHeldByChangePolicy(lockedImports, policyScope, tx);
+    const freeImports = lockedImports.filter(({ id }) => !heldImports.has(id));
     if (!freeImports.length) return [];
-    if (!lockedImports.length) return [];
     return secretImportVersionDAL.pinLatestVersionsToDirectImports(
       {
         sourceFolderId: sourceFolder.id,
         importEnv: sourceFolder.envId,
         importPath: sourceFolder.path,
-        secretImportIds: lockedImports.map(({ id }) => id),
+        secretImportIds: freeImports.map(({ id }) => id),
         secretIds
       },
       tx
@@ -691,11 +701,16 @@ export const secretImportVersionServiceFactory = ({
   const $findWritableImportIdsPinningSecrets = async (secretIds: string[], policyScope: TPinPolicyScope, tx: Knex) => {
     const pinningImports = await secretImportVersionDAL.findImportsPinningSecretIds(secretIds, tx);
     if (!pinningImports.length) return [];
-    const heldImports = await findImportsHeldByChangePolicy(pinningImports, policyScope, tx);
+    const lockedImports = await $tryLockImportsForSecretWrite(pinningImports, tx);
+    if (!lockedImports.length) return [];
+    const lockedImportIds = new Set(lockedImports.map(({ id }) => id));
+    const heldImports = await findImportsHeldByChangePolicy(lockedImports, policyScope, tx);
 
-    const blockedImportIds = new Set(heldImports.keys());
+    const blockedImportIds = new Set(
+      pinningImports.flatMap(({ id }) => (heldImports.has(id) || !lockedImportIds.has(id) ? [id] : []))
+    );
     const unblockedImports = pinningImports.filter(({ id }) => !blockedImportIds.has(id));
-    if (heldImports.size && unblockedImports.length) {
+    if (blockedImportIds.size && unblockedImports.length) {
       const sourceFolders = await folderDAL.findByManySecretPath(
         unblockedImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
         tx
@@ -704,7 +719,7 @@ export const secretImportVersionServiceFactory = ({
         unblockedImports.map(({ id }, index) => [id, sourceFolders[index]?.id] as const)
       );
       const blockedSourceFolderIds = new Set(
-        pinningImports.flatMap(({ id, folderId }) => (heldImports.has(id) ? [folderId] : []))
+        pinningImports.flatMap(({ id, folderId }) => (blockedImportIds.has(id) ? [folderId] : []))
       );
       for (let depth = 0; depth <= MAX_REPLICATION_DEPTH; depth += 1) {
         const newlyBlocked = unblockedImports.filter(({ id }) => {
@@ -718,11 +733,7 @@ export const secretImportVersionServiceFactory = ({
         });
       }
     }
-    const lockedImports = await $tryLockImportsForSecretWrite(
-      pinningImports.filter(({ id }) => !blockedImportIds.has(id)),
-      tx
-    );
-    return lockedImports.map(({ id }) => id);
+    return pinningImports.flatMap(({ id }) => (blockedImportIds.has(id) ? [] : [id]));
   };
 
   const movePinsOfUpdatedSecrets = async (
@@ -917,13 +928,25 @@ export const secretImportVersionServiceFactory = ({
     tx: Knex
   ) => {
     const readingImports = await secretImportDAL.findPinnedReadingEnvironment(envId, tx);
-    if (!readingImports.length) return;
-
     const lockedFolderIds = new Set(readingImports.map(({ folderId }) => folderId));
     await folderDAL.lockFoldersForNoKeyUpdate(Array.from(lockedFolderIds), tx);
-    const currentImports = (await secretImportDAL.findPinnedReadingEnvironment(envId, tx)).filter(({ folderId }) =>
-      lockedFolderIds.has(folderId)
+    await projectEnvDAL.lockByProjectId(projectId, tx);
+
+    let currentImports = await secretImportDAL.findPinnedReadingEnvironment(envId, tx);
+    const unlockedFolderIds = unique(currentImports.map(({ folderId }) => folderId)).filter(
+      (folderId) => !lockedFolderIds.has(folderId)
     );
+    if (unlockedFolderIds.length) {
+      const lateFolders = await folderDAL.tryLockFoldersForNoKeyUpdate(unlockedFolderIds, tx);
+      if (lateFolders.length < unlockedFolderIds.length) {
+        throw new ConflictError({
+          message: "A secret import that reads this environment is being changed. Try deleting the environment again."
+        });
+      }
+      currentImports = await secretImportDAL.findPinnedReadingEnvironment(envId, tx);
+    }
+    if (!currentImports.length) return;
+
     const heldImports = await findImportsHeldByChangePolicy(currentImports, { projectId, actor }, tx);
     for (const [secretImportId, heldImport] of heldImports) {
       // eslint-disable-next-line no-await-in-loop

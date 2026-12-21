@@ -11,8 +11,6 @@ export type TSecretImportVersionDALFactory = ReturnType<typeof secretImportVersi
 const UPSERT_CHUNK_SIZE = 500;
 const SECRET_ID_CHUNK_SIZE = 1000;
 
-type TPinnedSecretTag = { id: string; color?: string | null; slug: string; name: string };
-type TTagRow = { tagId: string; tagColor?: string | null; tagSlug: string };
 type TPinnedSecretMetadata = { key: string; value?: string | null; encryptedValue?: Buffer | null };
 type TStoredVersionMetadata = { version: number; metadata: unknown };
 
@@ -292,89 +290,22 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findTagsBySecretIds = async (secretIds: string[], tx?: Knex) => {
+  const findLiveSecretIds = async (secretIds: string[], tx: Knex) => {
     try {
-      const conn = tx || db.replicaNode();
-      const tagsBySecretId = new Map<string, TPinnedSecretTag[]>();
-      const lastRecordedTagsBySecretId = new Map<string, TPinnedSecretTag[]>();
-      const addTag = (
-        tagsOfSecrets: Map<string, TPinnedSecretTag[]>,
-        secretId: string,
-        { tagId, tagColor, tagSlug }: TTagRow
-      ) => {
-        const tags = tagsOfSecrets.get(secretId) ?? [];
-        // the tag junctions have no unique constraint on their pair, so a secret can hold one tag twice
-        if (tags.some(({ id }) => id === tagId)) return;
-        tags.push({ id: tagId, color: tagColor, slug: tagSlug, name: tagSlug });
-        tagsOfSecrets.set(secretId, tags);
-      };
-
+      const liveSecretIds = new Set<string>();
       for (const secretIdChunk of chunkArray([...new Set(secretIds)], SECRET_ID_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
-        const [liveTagRows, liveSecrets] = await Promise.all([
-          conn(TableName.SecretV2JnTag)
-            .whereIn(`${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`, secretIdChunk)
-            .join(
-              TableName.SecretTag,
-              `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`,
-              `${TableName.SecretTag}.id`
-            )
-            .select(
-              db.ref(`${TableName.SecretV2}Id`).withSchema(TableName.SecretV2JnTag).as("secretId"),
-              db.ref("id").withSchema(TableName.SecretTag).as("tagId"),
-              db.ref("color").withSchema(TableName.SecretTag).as("tagColor"),
-              db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug")
-            )
-            .orderBy(`${TableName.SecretTag}.createdAt`, "asc")
-            .orderBy(`${TableName.SecretTag}.id`, "asc"),
-          conn(TableName.SecretV2).whereIn("id", secretIdChunk).select("id")
-        ]);
-        (liveTagRows as (TTagRow & { secretId: string })[]).forEach((row) =>
-          addTag(tagsBySecretId, row.secretId, row)
-        );
-
-        // A held import keeps the pin of a deleted secret until its change request merges, and the secret's tag rows
-        // went with it. Versions get tag rows only when a write set tags, and a write that clears them leaves none, so
-        // the newest version that has any holds either the secret's final tags or tags it lost before it was deleted.
-        // They are returned apart from the live ones, for callers to require access with and without them.
-        const liveSecretIds = new Set(liveSecrets.map(({ id }) => id as string));
-        const deletedSecretIds = secretIdChunk.filter((secretId) => !liveSecretIds.has(secretId));
-        if (deletedSecretIds.length) {
-          // eslint-disable-next-line no-await-in-loop
-          const versionTagRows = (await conn(TableName.SecretVersionV2)
-            .whereIn(`${TableName.SecretVersionV2}.secretId`, deletedSecretIds)
-            .join(
-              TableName.SecretVersionV2Tag,
-              `${TableName.SecretVersionV2Tag}.${TableName.SecretVersionV2}Id`,
-              `${TableName.SecretVersionV2}.id`
-            )
-            .join(
-              TableName.SecretTag,
-              `${TableName.SecretVersionV2Tag}.${TableName.SecretTag}Id`,
-              `${TableName.SecretTag}.id`
-            )
-            .select(
-              db.ref("secretId").withSchema(TableName.SecretVersionV2),
-              db.ref("version").withSchema(TableName.SecretVersionV2),
-              db.ref("id").withSchema(TableName.SecretTag).as("tagId"),
-              db.ref("color").withSchema(TableName.SecretTag).as("tagColor"),
-              db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug")
-            )
-            .orderBy(`${TableName.SecretTag}.createdAt`, "asc")
-            .orderBy(`${TableName.SecretTag}.id`, "asc")) as (TTagRow & { secretId: string; version: number })[];
-
-          const newestTaggedVersion = new Map<string, number>();
-          versionTagRows.forEach(({ secretId, version }) => {
-            newestTaggedVersion.set(secretId, Math.max(newestTaggedVersion.get(secretId) ?? version, version));
-          });
-          versionTagRows
-            .filter(({ secretId, version }) => newestTaggedVersion.get(secretId) === version)
-            .forEach((row) => addTag(lastRecordedTagsBySecretId, row.secretId, row));
-        }
+        const liveSecrets = await tx(TableName.SecretV2)
+          .join(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretV2}.folderId`)
+          .join(TableName.Environment, `${TableName.Environment}.id`, `${TableName.SecretFolder}.envId`)
+          .whereIn(`${TableName.SecretV2}.id`, secretIdChunk)
+          .whereNull(`${TableName.Environment}.deleteAfter`)
+          .select(db.ref("id").withSchema(TableName.SecretV2));
+        liveSecrets.forEach(({ id }) => liveSecretIds.add(id));
       }
-      return { tagsBySecretId, lastRecordedTagsBySecretId };
+      return liveSecretIds;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find tags by secret ids" });
+      throw new DatabaseError({ error, name: "Find live secret ids" });
     }
   };
 
@@ -397,11 +328,9 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
         .orderBy(`${TableName.SecretVersionV2}.key`, "asc");
       if (!versions.length) return [];
 
-      // A version gets tag rows and metadata only when its write passed them, so a value-only update leaves the pinned
-      // version with none. Tags come from the live secret, the same ones a direct read checks. A deleted secret has
-      // none left, only the last tags its versions recorded (lastRecordedTags). Metadata is the pinned version's own:
-      // the live rows only while the pin is the secret's current version, otherwise what the newest version up to the
-      // pin stored.
+      // A version stores metadata only when its write passed it, so a value-only update leaves the pinned version with
+      // none. Read the live rows only while the pin is the secret's current version, otherwise what the newest version
+      // up to the pin stored.
       const livePinSecretIds = new Set<string>();
       const olderPinSecretIds = new Set<string>();
       versions.forEach(({ secretId, version, liveVersion }) => {
@@ -433,11 +362,7 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
         }
         return storedRows;
       };
-      const [{ tagsBySecretId, lastRecordedTagsBySecretId }, liveMetadataRows, storedMetadataRows] = await Promise.all([
-        findTagsBySecretIds(
-          versions.map(({ secretId }) => secretId as string),
-          tx
-        ),
+      const [liveMetadataRows, storedMetadataRows] = await Promise.all([
         findLiveMetadata(),
         findStoredVersionMetadata()
       ]);
@@ -450,8 +375,6 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
         return {
           ...parsedVersion,
           secretImportId: secretImportId as string,
-          tags: tagsBySecretId.get(parsedVersion.secretId) ?? [],
-          lastRecordedTags: lastRecordedTagsBySecretId.get(parsedVersion.secretId) ?? [],
           secretMetadata: pickPinnedVersionMetadata({
             version: parsedVersion.version,
             liveVersion: liveVersion as number | null,
@@ -511,7 +434,7 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     softDeletePinsByImportIds,
     restorePinsByImportIds,
     findPinnedVersionsByImportIds,
-    findTagsBySecretIds,
+    findLiveSecretIds,
     countPinnedKeysNotInDestination
   };
 };

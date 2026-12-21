@@ -193,6 +193,10 @@ export const applyImportPinLines = async (
 ) => {
   const currentPins = await secretImportVersionDAL.findPinsByImportId(secretImportId, tx);
   const currentPinBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin]));
+  const liveSecretIds = await secretImportVersionDAL.findLiveSecretIds(
+    lines.flatMap(({ op, secretId }) => (op === ImportPinLineOp.Delete ? [] : [secretId])),
+    tx
+  );
 
   const pinsToUpsert: { secretImportId: string; secretVersionId: string; secretId: string }[] = [];
   const pinIdsToDelete: string[] = [];
@@ -210,7 +214,7 @@ export const applyImportPinLines = async (
       return;
     }
     if (currentPin?.secretVersionId === line.toSecretVersionId) return;
-    if (currentPin && currentPin.version > line.toVersion) {
+    if (!liveSecretIds.has(line.secretId) || (currentPin && currentPin.version > line.toVersion)) {
       unappliedLines.push(line);
       return;
     }
@@ -253,14 +257,6 @@ export const resolvePinnedKeyWinners = ({ sourceFolderId, versions }: TFnResolve
   return versions.filter((version) => winnerByKey.get(version.key) === version);
 };
 
-export const toAuthorizingTagSets = <T extends { slug: string }>({
-  tags,
-  lastRecordedTags
-}: {
-  tags: T[];
-  lastRecordedTags?: T[];
-}) => (lastRecordedTags?.length ? [tags, lastRecordedTags] : [tags]);
-
 const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
   id: version.secretId,
   version: version.version,
@@ -276,8 +272,8 @@ const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImported
   folderId: version.folderId,
   createdAt: version.createdAt,
   updatedAt: version.updatedAt,
-  tags: version.tags,
-  ...toImportedSecretFields({ ...version, id: version.secretId }, readOptions)
+  tags: [],
+  ...toImportedSecretFields({ ...version, id: version.secretId, tags: [] }, readOptions)
 });
 
 export type TPinnedImportReader = ReturnType<typeof pinnedImportReaderFactory>;
@@ -292,7 +288,6 @@ export const pinnedImportReaderFactory = ({
     decryptor,
     viewSecretValue,
     hasSecretAccess,
-    hasSecretValueAccess,
     importAccessScopeByFolderId,
     abortSignal,
     onSecretsLoaded
@@ -315,18 +310,6 @@ export const pinnedImportReaderFactory = ({
       const sourceFolderId = sourceFolders[index]?.id;
       const versions = resolvePinnedKeyWinners({ sourceFolderId, versions: pinnedVersionsByImportId[id] ?? [] });
       const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
-      const passesWithEveryTagSet = (
-        version: TPinnedSecretVersion,
-        hasAccess: TGetSecretsFromPinnedImportsDTO["hasSecretAccess"]
-      ) =>
-        toAuthorizingTagSets(version).every((tags) =>
-          hasAccess(
-            importEnv.slug,
-            importPath,
-            version.key,
-            tags.map((tag) => tag.slug)
-          )
-        );
       pinnedImportSecrets.push({
         secretPath: importPath,
         environment: importEnv.slug,
@@ -339,13 +322,12 @@ export const pinnedImportReaderFactory = ({
         crossProjectImport: false,
         position,
         secrets: versions
-          .filter((version) => passesWithEveryTagSet(version, hasSecretAccess))
+          .filter((version) => hasSecretAccess(importEnv.slug, importPath, version.key, []))
           .map((version) =>
             toPinnedImportedSecret({
               version,
               decryptor,
-              viewSecretValue:
-                viewSecretValue && (!hasSecretValueAccess || passesWithEveryTagSet(version, hasSecretValueAccess)),
+              viewSecretValue,
               environment: importEnv.slug,
               secretPath
             })

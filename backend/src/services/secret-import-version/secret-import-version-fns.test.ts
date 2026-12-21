@@ -11,11 +11,13 @@ type TImportedPin = Omit<TPin, "id"> & { key?: string; secretImportId?: string; 
 const createDals = ({
   sourceVersions = [],
   importedPins = [],
-  currentPins = []
+  currentPins = [],
+  goneSecretIds = []
 }: {
   sourceVersions?: { id: string; secretId: string; version: number; key?: string }[];
   importedPins?: TImportedPin[];
   currentPins?: TPin[];
+  goneSecretIds?: string[];
 }) => ({
   secretVersionV2BridgeDAL: {
     findLatestSharedVersionsByFolderId: vi.fn(async () =>
@@ -33,6 +35,7 @@ const createDals = ({
       }))
     ),
     findPinsByImportId: vi.fn(async () => currentPins),
+    findLiveSecretIds: vi.fn(async (ids: string[]) => new Set(ids.filter((id) => !goneSecretIds.includes(id)))),
     upsertNewerPins: vi.fn(async (pins: unknown[]) => pins.length),
     delete: vi.fn(async () => [])
   }
@@ -175,7 +178,12 @@ describe("the difference between an import's pins and its source", () => {
 
     // Assert
     expect(lines).toEqual([
-      { op: ImportPinLineOp.Add, secretId: "secret-last", fromSecretVersionId: null, toSecretVersionId: "version-last-1" }
+      {
+        op: ImportPinLineOp.Add,
+        secretId: "secret-last",
+        fromSecretVersionId: null,
+        toSecretVersionId: "version-last-1"
+      }
     ]);
   });
 
@@ -362,6 +370,81 @@ describe("applying the lines of a merged change request to an import's pins", ()
     expect(dals.secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith([], TX);
     expect(dals.secretImportVersionDAL.delete).not.toHaveBeenCalled();
     expect(result.unappliedLines).toEqual([staleUpdate, staleDelete]);
+  });
+
+  test("reports the lines of a secret deleted at the source as not applied and applies the others", async () => {
+    // Setup
+    const dals = createDals({
+      currentPins: [
+        { id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 },
+        { id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-5", version: 5 }
+      ],
+      goneSecretIds: ["secret-gone", "secret-gone-new", "secret-deleted"]
+    });
+    const goneUpdate = {
+      id: "line-1",
+      op: ImportPinLineOp.Update,
+      secretId: "secret-gone",
+      fromSecretVersionId: "version-gone-5",
+      toSecretVersionId: "version-gone-6",
+      toVersion: 6
+    };
+    const goneAdd = {
+      id: "line-2",
+      op: ImportPinLineOp.Add,
+      secretId: "secret-gone-new",
+      fromSecretVersionId: null,
+      toSecretVersionId: "version-gone-new-1",
+      toVersion: 1
+    };
+
+    // Action
+    const result = await apply(dals, [
+      goneUpdate,
+      goneAdd,
+      {
+        id: "line-3",
+        op: ImportPinLineOp.Update,
+        secretId: "secret-a",
+        fromSecretVersionId: "version-a-2",
+        toSecretVersionId: "version-a-3",
+        toVersion: 3
+      }
+    ]);
+
+    // Assert
+    expect(dals.secretImportVersionDAL.findLiveSecretIds).toHaveBeenCalledExactlyOnceWith(
+      ["secret-gone", "secret-gone-new", "secret-a"],
+      TX
+    );
+    expect(dals.secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
+      [{ secretImportId: "import-1", secretVersionId: "version-a-3", secretId: "secret-a" }],
+      TX
+    );
+    expect(result).toEqual({ upsertedCount: 1, deletedCount: 0, unappliedLines: [goneUpdate, goneAdd] });
+  });
+
+  test("still removes the pin of a secret deleted at the source", async () => {
+    // Setup
+    const dals = createDals({
+      currentPins: [{ id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-5", version: 5 }],
+      goneSecretIds: ["secret-gone"]
+    });
+
+    // Action
+    const result = await apply(dals, [
+      {
+        id: "line-1",
+        op: ImportPinLineOp.Delete,
+        secretId: "secret-gone",
+        fromSecretVersionId: "version-gone-5",
+        toSecretVersionId: null,
+        toVersion: null
+      }
+    ]);
+
+    // Assert
+    expect(result).toEqual({ upsertedCount: 0, deletedCount: 1, unappliedLines: [] });
   });
 
   test("treats a line the pins already reflect as applied", async () => {

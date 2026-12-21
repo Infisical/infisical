@@ -33,8 +33,13 @@ folder.
     before waiting behind one that moves the destination under a policy writes pins nobody approved.
   - A secret write or a folder change already holds locks when it reaches the pins, so it takes a try-lock
     (`SKIP LOCKED`) and writes only the imports whose folder came back. A **busy** import is left to the worker,
-    like a held one. Give a new inline writer a try-lock: a blocking lock taken after the write's own insert crosses
+    like a held one. It reads the policy after the try-lock, for the same reason as a waiting writer, so it locks the
+    held imports' folders too. Give a new inline writer a try-lock: a blocking lock taken after the write's own insert crosses
     a rename of a common ancestor, which locks the subtree in id order.
+  - **The source environment row is locked after the destination folder**, never before. Create and repoint take
+    `findByIdForKeyShare` on it and answer not found when it is pending deletion; a soft delete takes
+    `lockByProjectId` once it holds its folders. A folder lock taken while holding the environment must be a
+    try-lock, or it deadlocks with a create that holds the folder and waits for the environment.
   - Whoever rewrites an import's whole set of pins takes the exclusive lock, or a repoint and a reconcile interleave
     and leave pins from the old source. `FOR NO KEY UPDATE` is enough for that and lets secrets be inserted into the
     destination folder meanwhile.
@@ -71,19 +76,11 @@ folder.
   functions, built from DALs alone. Only code that runs for `shouldUseSecretV2Bridge` projects may pass either, since
   pins point at `secret_versions_v2`.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
-  id and its live tags from `findTagsBySecretIds`. Versions get tag rows only when a write sets tags, so never read
-  the pinned version's own tags. A pin with `deletedAt` set is not served (see the environment bullet below). The read
-  checks access against the import's source environment and path with those tags, as a direct import does, so don't
-  drop them.
-- **A pin kept for a deleted secret is authorized with two sets of tags, and must pass with both.** A held import keeps
-  the pin until its change request merges, and the secret's tag rows went with the secret. A write that clears tags
-  leaves no version tag rows, so the newest version that has any (`lastRecordedTags`) holds either the final tags or
-  tags the secret lost before it was deleted. `toAuthorizingTagSets` returns no tags plus that set, and both
-  `getSecretsFromPinnedImports` and `formatImportPinLinesAsCommits` grant only when every set passes: with the
-  recorded set alone a reader allowed by a removed tag gets in, with no tags alone a reader a tag forbids does. The
-  secret is returned with no tags, so a caller that checks an action the reader was not asked about (the value check
-  in `getSecretByName`) passes it as `hasPinnedSecretValueAccess` to `fnSecretsV2FromImports` and reads
-  `secretValueHidden`, instead of checking the returned tags itself.
+  id. A pin with `deletedAt` set is not served (see the environment bullet below).
+- **Tags play no part in a pinned secret's access.** Reads check the import's source environment, path and key with no
+  tags, change request lines check the versions' folders the same way, and the secret is returned with no tags, like
+  the copies of a legacy replicated import. So a rule on a tag neither hides nor grants a pinned secret. Direct imports
+  still check the source secret's tags, including the ones resolved live in a pinned import's chain.
 - **A pinned secret is served with the pinned version's metadata, never the live secret's unless they are the same
   version** (`pickPinnedVersionMetadata`). A held import pins an older version, and the live rows would give its
   destination metadata nobody approved, or a renamed secret's metadata under the key the reader was allowed to see.
@@ -139,7 +136,7 @@ folder.
   that changed.
 - **The set-based statements name the imports they write.** An update or a delete matches pins by secret id, so
   `$findWritableImportIdsPinningSecrets` passes `secretImportIds`: the imports pinning those secrets, without the held
-  ones, the imports whose source is the folder of a blocked one, and the busy ones. The pins of the rest stay, nothing
+  and busy ones, and without the imports whose source is the folder of a blocked one. The pins of the rest stay, nothing
   is synced for them, and the chain stops at a held import until its request is merged. Pass the list of imports to
   write, never a list to exclude, or an import that starts pinning the secret meanwhile is written without its lock.
 - **`moveNewerPinsBySecretIds` is raw SQL on purpose.** Knex's `update().updateFrom(subquery)` emits the bindings of
@@ -157,6 +154,10 @@ folder.
   `PINS_CHANGE_REQUEST_CLOSED_STATUS`, and only over `PINS_AWAITING_APPROVAL_STATUS`, so a refusal or failure reason
   stays. Every request the worker or an import delete closes (`closeOpenRequests`) sends the Closed webhook after
   commit, like a user's close.
+- **A merge applies an `add` or `update` line only while its source secret is live** (`findLiveSecretIds` in
+  `applyImportPinLines`): the secret still exists and its environment isn't pending deletion. The worker closes a
+  request whose source is gone, but only seconds later and one hop at a time, and until then a merge would pin a
+  deleted secret. Such a line is reported as a conflict. `delete` lines skip this check.
 - **An import request is never reopened** (`updateApprovalStatus` refuses with `ReopenImportChangeRequest`, and
   both frontends hide the button). Its lines were diffed against the source when it opened, so a reopened one could
   pin versions the source has since deleted; the next source change opens a fresh request instead. A line's `op` is an `ImportPinLineOp` (`add`, `update`,
@@ -180,8 +181,9 @@ folder.
   when a source secret is deleted or created. All three run in the environment's own transaction, before any
   environment row is written, so the destination folder lock is taken first.
   - **Soft delete** (`softDeletePinsOfEnvironment`) sets `secret_import_versions.deletedAt` on every pin of those
-    imports. It reads the imports again once it holds their folder locks and writes only those: a repoint that held
-    a lock has moved its import to another source, whose pins must stay served. An import under a change policy keeps its pins and gets a request with a `delete` line per pin instead
+    imports. It reads the imports again once it holds their folder locks and the environment lock: a repoint that held
+    a lock has moved its import to another source, whose pins must stay served, and a create may have added one. A new
+    import whose folder is busy fails the delete with a conflict, for the user to retry. An import under a change policy keeps its pins and gets a request with a `delete` line per pin instead
     (`holdImportPinsForApproval` with `isSourceDeleted`, the one request opened outside the worker, because the worker
     returns early for an environment it cannot resolve). After commit it syncs the destinations that stopped serving.
   - **Restore** (`restorePinsOfEnvironment`) clears `deletedAt`, syncs those destinations and queues

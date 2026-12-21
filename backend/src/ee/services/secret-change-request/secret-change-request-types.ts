@@ -453,7 +453,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "update" | "updateById">;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
-    "findPinsByImportId" | "upsertNewerPins" | "delete" | "findTagsBySecretIds"
+    "findPinsByImportId" | "findLiveSecretIds" | "upsertNewerPins" | "delete"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
