@@ -115,6 +115,8 @@ export const IDENTITIES = {
     organizationId: "The organization ID to which the identity belongs.",
     role: "The role of the identity. Possible values are 'no-access', 'member', and 'admin'.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
+    isDisabled:
+      "Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.",
     metadata: "An optional array of key-value pairs to attach to the identity."
   },
   UPDATE: {
@@ -123,6 +125,12 @@ export const IDENTITIES = {
     role: "The new role of the identity.",
     hasDeleteProtection: "Prevents deletion of the identity when enabled.",
     metadata: "An optional array of key-value pairs to attach to the identity."
+  },
+  UPDATE_STATUS: {
+    identityId: "The ID of the machine identity to disable or enable.",
+    projectId: "The ID of the project that owns the machine identity.",
+    isDisabled:
+      "Whether the machine identity is disabled. A disabled identity cannot log in with any auth method, and its existing access tokens are refused until it is enabled again."
   },
   DELETE: {
     identityId: "The ID of the machine identity to delete."

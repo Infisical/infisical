@@ -1636,6 +1636,7 @@
                     "pages": [
                       "api-reference/endpoints/identities/create",
                       "api-reference/endpoints/identities/update",
+                      "api-reference/endpoints/identities/status",
                       "api-reference/endpoints/identities/delete",
                       "api-reference/endpoints/identities/get-by-id",
                       "api-reference/endpoints/identities/details",
@@ -1832,6 +1833,7 @@
                       "api-reference/endpoints/project-identities/list-identity",
                       "api-reference/endpoints/project-identities/get-by-id",
                       "api-reference/endpoints/project-identities/update-identity",
+                      "api-reference/endpoints/project-identities/identity-status",
                       "api-reference/endpoints/project-identities/delete-identity"
                     ]
                   },
