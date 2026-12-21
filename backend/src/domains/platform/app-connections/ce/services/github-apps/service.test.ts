@@ -441,17 +441,20 @@ describe("initiateManifestCreation", () => {
       await expect(initiate(built, { gatewayId: "gw-1" })).rejects.toBeInstanceOf(PermissionDeniedError);
     });
 
-    test("a gateway missing from the org is not found", async () => {
+    test("a gateway missing from the org is not found, before the pool policy is checked", async () => {
+      const gatewayAttachService = new FakeGatewayAttachService();
+      gatewayAttachService.orgsRequiringPools.add(ORG_ID);
       const built = build({
         orgPermission: orgCan(Create, OrgPermissionGatewayActions.AttachGateways),
         licenseService: new FakeLicenseService().setPlan(ORG_ID, { gateway: true }),
-        gateway: gatewayRead(false)
+        gateway: gatewayRead(false, gatewayAttachService)
       });
 
       const result = initiate(built, { gatewayId: "gw-1" });
 
       await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
       await expect(result).rejects.toThrow(getMissingGatewayMessage("gw-1"));
+      expect(gatewayAttachService.calls).toEqual([]);
     });
 
     test("an attachable gateway is accepted", async () => {
