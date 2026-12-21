@@ -55,6 +55,7 @@ import type {
 } from "@app/hooks/api/signers/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
+import type { TRefetchableQuery } from "../pki-discovery/contract";
 import type { TCertStatusHistory } from "./status-history.mock";
 
 export type TListCertificatesDTO = Parameters<typeof useListWorkspaceCertificates>[0];
@@ -113,7 +114,9 @@ export type CertificatesAdapter = {
     certificateProfiles: TCertificateProfile[];
     totalCount: number;
   }>;
-  useInstallations: (dto: TListPkiInstallationsDTO) => V4QueryResult<TListPkiInstallationsResponse>;
+  useInstallations: (
+    dto: TListPkiInstallationsDTO
+  ) => TRefetchableQuery<TListPkiInstallationsResponse>;
   useDeleteCertificate: V4Mutation<TDeleteCertDTO, TDeleteCertResponse>;
   useRevokeCertificate: V4Mutation<TRevokeCertDTO, TRevokeCertResponse>;
   useRenewalPreview: (certificateId: string) => V4QueryResult<TCertificateRenewalPreview>;

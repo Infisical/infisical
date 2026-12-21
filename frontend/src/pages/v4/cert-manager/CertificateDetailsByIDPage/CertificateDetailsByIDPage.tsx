@@ -45,7 +45,7 @@ import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { PkiDiscoveryType, type TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 
-import { failed, saved } from "../../access/toast";
+import { errorMessage, failed, saved } from "../../access/toast";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo } from "../../links";
@@ -133,6 +133,76 @@ const endpointOf = (installation: TPkiInstallation) => {
   if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
+};
+
+export const CertificateInstallations = ({
+  orgId,
+  projectId,
+  certificateId
+}: {
+  orgId: string;
+  projectId: string;
+  certificateId: string;
+}) => {
+  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
+    "certificates"
+  ).useInstallations({ projectId, certificateId });
+  const org = orgHref(orgId, "/cert-manager");
+  return (
+    <List
+      label="Installations"
+      title="Installations"
+      size="sm"
+      loading={isPending && !error}
+      loadingRows={2}
+      empty={
+        error ? (
+          <EmptyState
+            ghost={false}
+            size="sm"
+            media="bare"
+            icon="alert-c"
+            title="Couldn't load installations"
+            description={errorMessage(error)}
+            actions={
+              <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            size="sm"
+            media="bare"
+            icon="search"
+            title="Not found on any host yet"
+            description="Discovery scans list the hosts that serve this certificate."
+          />
+        )
+      }
+    >
+      {(data?.installations ?? []).map((host) => (
+        <ListRow
+          key={host.id}
+          value={host.id}
+          label={host.name ?? endpointOf(host)}
+          media={
+            isCloudInstallation(host) ? (
+              <DiscoveryTypeIcon type={PkiDiscoveryType.AwsAcm} />
+            ) : (
+              <Icon name="server" />
+            )
+          }
+          title={host.name ?? endpointOf(host)}
+          description={[endpointOf(host), host.locationDetails.gatewayName]
+            .filter(Boolean)
+            .join(", ")}
+          meta={`Seen ${formatDistanceToNow(new Date(host.lastSeenAt), { addSuffix: true })}`}
+          href={`${org}/discovery/installations/${host.id}`}
+        />
+      ))}
+    </List>
+  );
 };
 
 const LinkedCertificate = ({
@@ -654,10 +724,6 @@ const CertificateDetail = ({
 }) => {
   const certificates = useV4Adapter("certificates");
   const { data: authorities = [] } = certificates.useCertificateAuthorities();
-  const { data: installations, isPending: installationsPending } = certificates.useInstallations({
-    projectId,
-    certificateId: cert.id
-  });
   const org = orgHref(orgId, "/cert-manager");
   const parentApplication = applicationName ?? cert.applicationName;
   const issuingCa = authorities.find((ca) => ca.id === cert.caId);
@@ -783,43 +849,7 @@ const CertificateDetail = ({
             />
           ))}
         </List>
-        <List
-          label="Installations"
-          title="Installations"
-          size="sm"
-          loading={installationsPending}
-          loadingRows={2}
-          empty={
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="Not found on any host yet"
-              description="Discovery scans list the hosts that serve this certificate."
-            />
-          }
-        >
-          {(installations?.installations ?? []).map((host) => (
-            <ListRow
-              key={host.id}
-              value={host.id}
-              label={host.name ?? endpointOf(host)}
-              media={
-                isCloudInstallation(host) ? (
-                  <DiscoveryTypeIcon type={PkiDiscoveryType.AwsAcm} />
-                ) : (
-                  <Icon name="server" />
-                )
-              }
-              title={host.name ?? endpointOf(host)}
-              description={[endpointOf(host), host.locationDetails.gatewayName]
-                .filter(Boolean)
-                .join(", ")}
-              meta={`Seen ${formatDistanceToNow(new Date(host.lastSeenAt), { addSuffix: true })}`}
-              href={`${org}/discovery/installations/${host.id}`}
-            />
-          ))}
-        </List>
+        <CertificateInstallations orgId={orgId} projectId={projectId} certificateId={cert.id} />
       </DetailLayout>
     </Stack>
   );

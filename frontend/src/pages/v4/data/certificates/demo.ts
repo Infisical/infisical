@@ -1237,12 +1237,19 @@ export const certificatesDemo: CertificatesAdapter = {
     return result({ certificateProfiles: rows, totalCount: rows.length });
   },
   useInstallations: ({ certificateId }) => {
-    const cert = store.use().find((entry) => entry.id === certificateId);
-    const found =
-      cert?.status === CertStatus.ACTIVE && cert.source !== CertSource.Imported
-        ? installations
-        : [];
-    return result({ installations: found, totalCount: found.length });
+    const list = (certs: TCertificate[]) => {
+      const cert = certs.find((entry) => entry.id === certificateId);
+      const found =
+        cert?.status === CertStatus.ACTIVE && cert.source !== CertSource.Imported
+          ? installations
+          : [];
+      return { installations: found, totalCount: found.length };
+    };
+    return {
+      ...result(list(store.use())),
+      isFetching: false,
+      refetch: async () => ({ data: list(store.get()), error: null })
+    };
   },
   useDeleteCertificate: fixtureMutation(({ id }): TDeleteCertResponse => {
     const current = store.get().find((cert) => cert.id === id);
