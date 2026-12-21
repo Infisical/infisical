@@ -166,7 +166,10 @@ export const DiscoveryStatusBadge = ({
   discovery,
   showWarnings = true
 }: {
-  discovery: Pick<TPkiDiscovery, "lastScanStatus" | "isActive" | "lastScanMessage">;
+  discovery: Pick<
+    TPkiDiscovery,
+    "lastScanStatus" | "isActive" | "lastScanMessage" | "lastScannedAt" | "scanInFlight"
+  >;
   showWarnings?: boolean;
 }) => {
   const { tone, label, reason } = discoveryStatus(discovery, showWarnings);
