@@ -33,8 +33,7 @@ const LAST_ATTEMPT = MAX_ATTEMPTS - 1;
 const STALE_LOCKED_AT_MS = 11 * 60_000;
 
 // The unit tests run on in-memory stores, so they can't show that the drop, the failing flag and the alert event
-// commit as the service means them to on Postgres: the drop first, then the flag and the event together in a
-// transaction of their own, emitted once however many workers race for the same edge.
+// commit together on Postgres, emitted once however many workers race for the same edge.
 describe("StreamDeliveryService on Postgres", () => {
   // The stale sweep and the overdue scan touch every stream's rows, so this file gets its own database.
   const h = setupIntegration({ freshDatabase: true });
@@ -218,15 +217,15 @@ describe("StreamDeliveryService on Postgres", () => {
     });
   });
 
-  test("a failed emit keeps the drop and rolls back the failing flag with the event", async () => {
+  test("a failed emit rolls back the drop with the failing flag and the event", async () => {
     const { client, addStream, enqueue, rows, health, emitted, drain } = build({ failEmitAfterWrite: true });
     const stream = await addStream();
     await enqueue(stream, { attempts: LAST_ATTEMPT });
     client.failWith = new Error("Request failed with status code 500");
 
-    await drain(stream);
+    await expect(drain(stream)).rejects.toThrow("emit failed after writing");
 
-    expect(await rows(stream)).toHaveLength(0);
+    expect(await rows(stream)).toHaveLength(1);
     expect(await health(stream)).toEqual({ failingSince: null, lastDeliveryError: null });
     expect(await emitted()).toHaveLength(0);
   });

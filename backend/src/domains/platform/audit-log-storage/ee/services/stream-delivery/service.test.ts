@@ -224,7 +224,7 @@ describe("StreamDeliveryService.runFlushJob", () => {
     expect((await findStream(stream)).lastDeliveryError).toHaveLength(500);
   });
 
-  test("should keep the drop and leave the stream healthy when the alert can't be emitted", async () => {
+  test("should roll back the drop with the flag when the alert can't be emitted", async () => {
     // Setup
     const { clients, addStream, enqueue, rows, setAttempts, drain, findStream, eventEmitter } = setup();
     const stream = await addStream();
@@ -238,10 +238,11 @@ describe("StreamDeliveryService.runFlushJob", () => {
     });
 
     // Action
-    await drain(stream);
+    const result = drain(stream);
 
     // Assert
-    expect(rows(stream)).toEqual([]);
+    await expect(result).rejects.toThrow("outbox unavailable");
+    expect(rows(stream)).toHaveLength(1);
     expect((await findStream(stream)).failingSince).toBeNull();
   });
 

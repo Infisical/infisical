@@ -317,7 +317,7 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     await this.transactionRunner.run(async ({ stores, tx }) => {
       await stores.streamDeliveryStore.saveOutcomes(claimed);
       if (dropped.length > 0) {
-        this.flagFailingAfterCommit(tx, { streamId, orgId, provider }, dropped);
+        await this.flagFailing(stores, tx, { streamId, orgId, provider }, dropped);
       } else if (failed === 0 && sent > 0) {
         // On every clean batch rather than only when the stream was read as failing, so a missed clear can't
         // silence the next outage.
@@ -377,50 +377,41 @@ export class StreamDeliveryService implements TStreamDeliveryService {
       // Null for a stream already deleted, one of the reasons a claim goes stale; flagging it then matches no row.
       const streams = await stores.auditLogStreamStore.findManyByIds(Object.keys(byStream));
       const providerById = new Map(streams.map((stream) => [stream.id, stream.provider]));
-      const dropped = Object.entries(byStream).map(([streamId, streamDrops]) => {
+      const dropped: (TFailingStream & { count: number })[] = [];
+      for (const [streamId, streamDrops] of Object.entries(byStream)) {
         const failing = { streamId, orgId: streamDrops[0].orgId, provider: providerById.get(streamId) ?? null };
-        this.flagFailingAfterCommit(tx, failing, streamDrops);
-        return { ...failing, count: streamDrops.length };
-      });
+        // eslint-disable-next-line no-await-in-loop
+        await this.flagFailing(stores, tx, failing, streamDrops);
+        dropped.push({ ...failing, count: streamDrops.length });
+      }
       return { claimed: stale.length, retried: stale.length - droppedDeliveries.length, dropped };
     });
   }
 
-  // After the commit, in a transaction of its own, so a failed flag or alert never rolls back the drop. Only the
-  // healthy to failing edge emits, so a stream that stays down does not alert again on every drop; the flag and the
-  // event commit together, so a failure leaves the stream healthy and the next drop tries again.
-  private flagFailingAfterCommit(
+  // In the drop's transaction, so the drop, the flag and the alert commit together. Only the healthy to failing edge
+  // emits, so a stream that stays down does not alert again on every drop.
+  private async flagFailing(
+    stores: TAuditLogStreamsStores,
     tx: TTransaction,
     { streamId, orgId, provider }: TFailingStream,
     dropped: StreamDelivery[]
-  ): void {
+  ): Promise<void> {
     const errorMessage = (dropped[0].lastError ?? "").slice(0, MAX_DELIVERY_ERROR_LENGTH);
-    tx.afterCommit(async () => {
-      try {
-        await this.transactionRunner.run(async ({ stores, tx: flagTx }) => {
-          const failingSince = await stores.auditLogStreamStore.markFailing({ streamId, errorMessage });
-          if (!failingSince) return;
-          await this.eventEmitterService.within(flagTx).emit([
-            {
-              id: randomUUID(),
-              type: AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
-              data: toDeliveryFailedPayload({
-                orgId,
-                streamId,
-                provider,
-                errorMessage,
-                droppedCount: dropped.length,
-                failingSince
-              })
-            }
-          ]);
-        });
-      } catch (error) {
-        logger.error(
-          error,
-          `audit-log-stream-outbox: failed to flag stream as failing, no alert was sent [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}]`
-        );
+    const failingSince = await stores.auditLogStreamStore.markFailing({ streamId, errorMessage });
+    if (!failingSince) return;
+    await this.eventEmitterService.within(tx).emit([
+      {
+        id: randomUUID(),
+        type: AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
+        data: toDeliveryFailedPayload({
+          orgId,
+          streamId,
+          provider,
+          errorMessage,
+          droppedCount: dropped.length,
+          failingSince
+        })
       }
-    });
+    ]);
   }
 }
