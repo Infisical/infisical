@@ -1,12 +1,13 @@
-# Infisical Design System (v3)
+# Infisical Design System
 
-This document captures the v3 visual language and product voice used across
-Infisical. It is the single reference for engineers, designers, and AI coding
-agents producing new UI or user-visible copy.
+This document captures Infisical's product voice (§8), which applies to all
+user-visible copy, and the visual system of the `frontend/src/components/v3`
+modules that shared frontend code still imports. Pages are built on Cipher
+(`@infisical/cipher`) under `frontend/src/pages/v4`; follow the
+[app conventions](frontend/AGENTS.md#app-srcpagesv4) for new UI.
 
 **Source of truth for tokens and themes:** [`frontend/src/index.css`](frontend/src/index.css) (`@theme` blocks and theme overrides).
 **Canonical semantic reference:** [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx).
-**Canonical page references:** [`OverviewPage`](frontend/src/pages/secret-manager/OverviewPage) and [`AccessControlPage`](frontend/src/pages/project/AccessControlPage).
 **Component usage reference:** Start with the sibling story in [`v3/generic`](frontend/src/components/v3/generic) or [`v3/platform`](frontend/src/components/v3/platform) when one exists, then check source and consumers. Some exports, including `CopyButton`, `DataGrid`, and `Sidebar`, have no sibling story; the [generic](frontend/src/components/v3/generic/index.ts) and [platform](frontend/src/components/v3/platform/index.ts) barrels are the complete export catalogs.
 
 ---
@@ -26,7 +27,7 @@ action is destructive, not because red is the accent. A project-colored button
 signals project scope, not visual variety. Designers pick intent; hex values
 follow.
 
-Depth is drawn primarily with borders and surface tones; the shared v3 `Card`
+Depth is drawn primarily with borders and surface tones; the shared `Card`
 adds a subtle `shadow-xs`. Motion is restrained and clarifies state changes;
 control and collapse transitions often use 200ms, while overlays own their
 entry/exit timing. Respect reduced-motion behavior rather than assuming all
@@ -149,9 +150,9 @@ Typography uses three intentional families:
 | Badge                   | `text-xs` (auto, via `Badge`)                                             | Never override                                                     |
 | Button                  | `text-sm` (md/sm/lg), `text-xs` (xs)                                      | Auto via `Button` sizing                                           |
 
-### v4 type families
+### Cipher type families
 
-The v4 foundation (Cipher, `@infisical/cipher`) uses Archivo as the sans and
+Cipher (`@infisical/cipher`) uses Archivo as the sans and
 Geist Mono as the mono, through its type role tokens. Mono is only for
 machine-readable values a person copies or compares character by character:
 secret keys, IDs and UUIDs, hashes, fingerprints, serials, IPs and hosts, paths,
@@ -177,9 +178,9 @@ labels, and dropdown menu items. See §8 for voice rules on copy itself.
 
 ## 4. Component Stylings
 
-Use v3 components from [`frontend/src/components/v3/`](frontend/src/components/v3)
-for all UI. A deprecated API carries an `@deprecated` tag that names its
-replacement.
+The components below live in [`frontend/src/components/v3/`](frontend/src/components/v3)
+and serve the shared modules that still import them; new UI uses Cipher. A
+deprecated API carries an `@deprecated` tag that names its replacement.
 
 For exact tokens, classes, and supported variants, read component source and
 the story when present; stories may not enumerate every implemented variant.
@@ -306,7 +307,7 @@ host component; don't override unless necessary.
 ## 5. Layout Principles
 
 - **Page container** — `max-w-8xl` (88rem) centered, `bg-page`.
-- **Page header** — v3 `PageHeader` with scope/product icon + underlined `h1` + description. Import it from `@app/components/v3` and set `scope` to `org`, `namespace`, `instance`, or the applicable `ProjectType`. See [`PageHeader.tsx`](frontend/src/components/v3/platform/PageHeader/PageHeader.tsx).
+- **Page header** — `PageHeader` with scope/product icon + underlined `h1` + description. Import it from `@app/components/v3` and set `scope` to `org`, `namespace`, `instance`, or the applicable `ProjectType`. See [`PageHeader.tsx`](frontend/src/components/v3/platform/PageHeader/PageHeader.tsx).
 - **Header boundary** — `PageHeader` owns the normal 40px bottom margin (`mb-10`). Do not repeat that margin at ordinary callers or add a parent row gap between the header and body. Keep independent card/section spacing in the body layout. Use `className` for genuine compact/responsive cases, such as `mb-6 md:mb-10` for Overview; see the header's spacing stories.
 - **Section** — one `Card` per logical section. Title + optional `DocumentationLinkBadge` in `CardHeader`; primary action in `CardAction` (top-right).
 - **Tables inside Cards** — filters and search sit in the `CardHeader` above the table; pagination sits in the `CardFooter` or bottom of `CardContent`. **Empty state** — when the table has no rows (and isn't loading), hide the `Table` entirely and render `Empty` in its place; never leave a column header floating above a blank body. Add `className="border"` to `Empty` whenever it's nested in a `Card`, `Sheet`, or `Dialog` so the dashed frame is visible against the parent surface (the component ships dashed-but-borderless on purpose for page-level use).
@@ -318,7 +319,7 @@ host component; don't override unless necessary.
 ## 6. Depth & Elevation
 
 Depth is conveyed primarily by layered surface tones and borders. The shared
-v3 `Card` includes `shadow-xs` by default; stronger shadows are reserved for
+`Card` includes `shadow-xs` by default; stronger shadows are reserved for
 elements that float (Popover, DropdownMenu, Sheet, SelectedActionBar).
 
 | Layer           | Surface                                  | Border                              |
@@ -415,11 +416,13 @@ Use `DocumentationLinkBadge` (info variant, external-link icon). Label it
 
 ## 9. Agent Prompt Guide
 
-Pasteable prompt fragments for AI coding agents producing new UI.
+Pasteable prompt fragments for AI coding agents changing the remaining
+`components/v3` modules. New UI uses Cipher; see
+[frontend/AGENTS.md](frontend/AGENTS.md#app-srcpagesv4).
 
 **Before generating UI for any component:**
 
-1. Find the export in the v3 generic or platform barrel and read its source.
+1. Find the export in the `components/v3` generic or platform barrel and read its source.
 2. If a sibling story exists, consult its examples and use-when guidance.
 3. Pick a supported variant by intent and current scope/product, not color preference.
 
@@ -474,22 +477,17 @@ Pasteable prompt fragments for AI coding agents producing new UI.
 **Refer to:**
 
 - [`Badge.stories.tsx`](frontend/src/components/v3/generic/Badge/Badge.stories.tsx) — canonical semantic reference for variant choice.
-- [`OverviewPage`](frontend/src/pages/secret-manager/OverviewPage) — full-page composition reference (v3 PageHeader, Card-with-table, Create Secret Sheet, filters, DropdownMenu + ButtonGroup).
-- [`AccessControlPage`](frontend/src/pages/project/AccessControlPage) — full-page reference (permission-gated actions, `DocumentationLinkBadge`, role badges with `ClockAlertIcon` for expired access).
 - §8 above for any user-visible copy.
 
 ## Appendix: Iteration Guide
 
-1. **Run Storybook** — `cd frontend && npm run storybook` (port 6006). Open
+1. **Run Storybook**: `cd frontend && npm run storybook` (port 6006). Open
    Badge, Button, Card, Table, Sheet first.
-2. **Read the two reference pages** — `OverviewPage` and `AccessControlPage`
-   render the full v3 vocabulary in production.
-3. **Tokens live in `index.css`** — `@theme` blocks and theme overrides. Never
+2. **Tokens live in `index.css`**: `@theme` blocks and theme overrides. Never
    introduce a hex that is not here.
-4. **Adding a variant** — extend the `cva()` block in the component and add
+3. **Adding a variant**: extend the `cva()` block in the component and add
    a story when appropriate. Match the existing variant family rather than
    imposing a tint recipe on neutral, outline, or product variants.
-5. **Use v3.** Don't reach for an API marked `@deprecated`; use the
-   replacement it names.
-6. **Before merging** — `make reviewable-ui` (lint + type-check).
-7. **When in doubt** — mirror `OverviewPage`.
+4. **Follow deprecations.** Don't reach for an API marked `@deprecated`; use
+   the replacement it names.
+5. **Before merging**: `make reviewable-ui` (lint + type-check).
