@@ -105,7 +105,11 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const session = await server.services.pamSession.getSessionById(req.params.sessionId, req.actor);
+      const session = await server.services.pamSession.getSessionById(
+        req.params.sessionId,
+        req.internalPamProjectId,
+        req.actor
+      );
       if (!session) {
         throw new NotFoundError({ message: "Session not found" });
       }
@@ -245,6 +249,7 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { session, projectId, accountName } = await server.services.pamSession.terminateSession(
         req.params.sessionId,
+        req.internalPamProjectId,
         req.actor
       );
 

@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -6,7 +6,6 @@ import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageEndMarks } from "@infisical/cipher/ui/page-end-marks";
-import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
 import {
@@ -23,21 +22,18 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { AccessRestricted, labelledPermission } from "../access/ui";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
-  useCertManagerAdminAccess,
   useCertManagerProjectId,
-  useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
 import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
 import { V4_DEMO_ORG_ID } from "../mode";
-import { useResolveV4Href } from "../resolveV4Href";
 import { usePendingApprovals } from "../secret-manager/pending-approvals";
 import { useAgentVaultNav } from "./agent-vault-nav";
 import { type ShellBannerContext, type ShellBannerScope, PageFrame, ShellBanners } from "./banners";
 import { useShellChrome } from "./chrome";
-import { CommandPalette } from "./command-palette";
+import { CommandPalette, type CommandPaletteHandle } from "./command-palette";
 import { useCornerCard } from "./corner";
 import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
@@ -51,9 +47,11 @@ import {
   productSections,
   projectHome
 } from "./navigation";
-import { NotificationInbox, useNotificationInbox } from "./notifications";
+import { NotificationTray } from "./notifications";
+import { adminOnlyPkiPages, usePkiNav } from "./pki-nav";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
+import { useProductUpgradeGate } from "./product-gate";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -72,8 +70,6 @@ const RoutePageEndMarks = () => {
   });
   return shown ? <PageEndMarks /> : null;
 };
-
-const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");
@@ -202,9 +198,7 @@ export const V4Shell = ({
   const { orgId = session.organization.id } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const inbox = useNotificationInbox(orgId);
+  const palette = useRef<CommandPaletteHandle>(null);
   const [switchingTo, setSwitchingTo] = useState<string>();
   const switching =
     switchingTo !== undefined &&
@@ -237,15 +231,7 @@ export const V4Shell = ({
       : resolved;
   const loadedProjectId = projectAccess.loaded ? located.projectId : undefined;
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
-  const needsPkiNav = located.level === "pki" || paletteOpen;
-  const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
-  const certManagerAdmin = useCertManagerAdminAccess(orgId, needsPkiNav);
-  const pkiHidden = [
-    ...(hasCertificateSyncs ? [] : ["syncs"]),
-    ...(certManagerAdmin.denied
-      ? ["dashboard", "inventory", "discovery", ...adminOnlyPkiPages]
-      : [])
-  ];
+  const { hidden: pkiHidden, certManagerAdmin } = usePkiNav(orgId, located.level === "pki");
   const adminOnlyPage =
     located.level === "pki" &&
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
@@ -258,7 +244,7 @@ export const V4Shell = ({
     (shown, itemId) => withoutNavItem(shown, itemId),
     located
   );
-  const go = (href: string) => navigate({ href: resolve(href) });
+  const go = (href: string) => navigate({ href });
   const subOrgSwitcher = useSubOrgSwitcher({
     orgId,
     go,
@@ -280,6 +266,7 @@ export const V4Shell = ({
   );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blockedProducts = useBlockedProducts(orgId);
+  const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
   const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
@@ -296,7 +283,7 @@ export const V4Shell = ({
     isSubOrganization: session.organization.isSubOrganization,
     blocked,
     nested: nav?.levels,
-    linkTo: (path, search) => ({ to: resolve(`${base}${path}`), search }) as LinkOptions,
+    linkTo: (path, search) => ({ to: `${base}${path}`, search }) as LinkOptions,
     projectCounts: { approvals: approvals.total },
     projectBadges: agentVaultNav.badges,
     productCounts: { requests: pendingCertRequests, "approval-requests": pendingPamRequests }
@@ -309,7 +296,7 @@ export const V4Shell = ({
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
     media: <Icon name="building" {...hueScope(ORG_HUE)} />,
-    href: resolve(`${base}/projects`),
+    href: `${base}/projects`,
     badges: session.organization.isSubOrganization ? (
       <Badge tone="soft" size="sm" collapse>
         Sub
@@ -352,7 +339,7 @@ export const V4Shell = ({
         <PreviewBadge type={product.type} />
       ) : undefined,
     media: <Icon name={product.icon} />,
-    href: resolve(`${base}${productHome(product)}`),
+    href: `${base}${productHome(product)}`,
     switcher: {
       label: "Switch product",
       options: products
@@ -372,7 +359,7 @@ export const V4Shell = ({
       ? {
           label: nameLabel(projectName, "project"),
           media: <Icon name={product.folder} />,
-          href: resolve(`${base}${projectHome(product.type, at.projectId)}`),
+          href: `${base}${projectHome(product.type, at.projectId)}`,
           switcher: {
             label: "Switch project",
             options: session.projects
@@ -397,7 +384,7 @@ export const V4Shell = ({
           ? [
               {
                 label: stackName ?? "Stack",
-                href: resolve(`${base}${at.sections[0].items[0].path}`)
+                href: `${base}${at.sections[0].items[0].path}`
               }
             ]
           : []),
@@ -406,9 +393,7 @@ export const V4Shell = ({
               {
                 label: at.group.label,
                 // A group can open a view of its page, such as All resources, that only its search selects.
-                href: resolve(
-                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
-                )
+                href: `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
               }
             ]
           : []),
@@ -437,18 +422,17 @@ export const V4Shell = ({
         onClickCapture={(event) => routeInternalLinks(event, go)}
       >
         <HuePortal {...hue}>
-          <Popover open={inbox.open} onOpenChange={inbox.onOpenChange}>
-            <PopoverAnchor asChild>
+          <NotificationTray orgId={orgId}>
+            {(notifications) => (
               <TopBar
                 breadcrumb={breadcrumb}
-                notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
+                notifications={notifications}
                 actions={chrome.topBarActions}
-                search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
+                search={{ onClick: () => palette.current?.open(), label: "Search" }}
                 account={chrome.account}
               />
-            </PopoverAnchor>
-            <NotificationInbox orgId={orgId} inbox={inbox} />
-          </Popover>
+            )}
+          </NotificationTray>
           <Sidebar
             className={styles.sidebar}
             label="Main"
@@ -486,17 +470,16 @@ export const V4Shell = ({
           </AppInset>
           {chrome.dialog}
           <CommandPalette
+            ref={palette}
             orgId={orgId}
             projectId={at.projectId}
             hidden={agentVaultNav.hidden}
-            pkiHidden={pkiHidden}
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
           />
         </HuePortal>
       </AppShell>
       <PageFrame scope={banners} />
       {subOrgSwitcher.dialog}
+      {productUpgradeGate}
     </div>
   );
 };

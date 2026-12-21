@@ -483,7 +483,8 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     isCancelled,
     canWriteForRenewal,
     onRenewalAccepted,
-    renewalAccepted
+    renewalAccepted,
+    onOrderAccepted
   }: {
     caId: string;
     profileId?: string;
@@ -506,6 +507,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     canWriteForRenewal?: (params: { submitsRenewal: boolean }) => Promise<boolean>;
     onRenewalAccepted?: () => Promise<void>;
     renewalAccepted?: boolean;
+    onOrderAccepted?: () => Promise<void>;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -665,6 +667,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         throw new BadRequestError({ message: "AWS ACM did not return a certificate ARN" });
       }
       certificateArn = requestResult.CertificateArn;
+      await onOrderAccepted?.();
 
       const describe = await acmClient.send(new DescribeCertificateCommand({ CertificateArn: certificateArn }));
       const detail = describe.Certificate;

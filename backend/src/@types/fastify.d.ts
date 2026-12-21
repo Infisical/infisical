@@ -21,6 +21,7 @@ import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/acce
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
 import { TAgentVaultAccessBundleServiceFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
+import { TAgentVaultAllowedAppsServiceFactory } from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-apps-service";
 import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
@@ -103,7 +104,6 @@ import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
@@ -371,6 +371,7 @@ declare module "fastify" {
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
     agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
+    agentVaultAllowedApps: TAgentVaultAllowedAppsServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;
@@ -468,7 +469,6 @@ declare module "fastify" {
     subOrganization: TSubOrgServiceFactory;
     pkiAlertV2: TPkiAlertV2ServiceFactory;
     approvalPolicy: TApprovalPolicyServiceFactory;
-    ai: TAiServiceFactory;
     delegatedApproval: TDelegatedApprovalServiceFactory;
     delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;
     caSigningConfig: TCaSigningConfigServiceFactory;

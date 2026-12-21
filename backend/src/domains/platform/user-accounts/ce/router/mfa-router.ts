@@ -311,7 +311,7 @@ export const registerUserMfaRouter = async (server: FastifyZodProvider, deps: TM
       operationId: "verifyWebAuthnRegistration",
       body: z.object({
         registrationResponse: RegistrationResponseSchema,
-        name: z.string().optional()
+        name: z.string().max(255).optional()
       }),
       response: {
         200: z.object({
@@ -408,7 +408,7 @@ export const registerUserMfaRouter = async (server: FastifyZodProvider, deps: TM
         id: z.string()
       }),
       body: z.object({
-        name: z.string().optional()
+        name: z.string().max(255).optional()
       }),
       response: {
         200: z.object({
@@ -518,6 +518,9 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
   // Reachable before MFA (requireOrg: false) so enforced-MFA onboarding can set up a factor at login; an account that
   // already has one must prove it first. Never mints recovery codes (only the MFA-gated activate and rotate routes do),
   // so a password-only session can't bootstrap them. Email isn't enrollable: it always works through the account email.
+  // Enrolling proves the new factor, so the response carries a verified activation step-up for that factor and this
+  // login session: the same session could otherwise pass activate's challenge with the factor it just enrolled, and the
+  // proof only spares the user a second code (or a second passkey prompt).
   server.route({
     method: "POST",
     url: "/me/mfa/enroll",
@@ -534,18 +537,21 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         z.object({
           method: z.literal(MfaMethod.WEBAUTHN),
           registrationResponse: RegistrationResponseSchema,
-          name: z.string().optional()
+          name: z.string().max(255).optional()
         })
       ]),
       response: {
-        200: z.object({})
+        200: z.object({
+          activationMfaSessionId: z.string()
+        })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
+      const tokenVersionId = getStepUpSessionId(req);
       await ensureFactorEnrollmentStepUpMfa(stepUp, {
         userId: req.actor.id,
-        tokenVersionId: getStepUpSessionId(req)
+        tokenVersionId
       });
 
       if (req.body.method === MfaMethod.TOTP) {
@@ -558,15 +564,22 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         });
       }
 
-      return {};
+      const activationMfaSessionId = await deps.mfaSessionService.issueVerifiedMfaSession({
+        userId: req.actor.id,
+        resourceId: MfaStepUpResource.MfaActivation,
+        mfaMethod: req.body.method,
+        initiatingTokenVersionId: tokenVersionId
+      });
+
+      return { activationMfaSessionId };
     }
   });
 
   // Recovery codes bypass any org-required MFA method at login, so a session that hasn't proven a second factor must
   // never mint them. An org-scoped token isn't enough: its org may not enforce MFA, which would let a password-only
   // attacker mint codes through the weaker org and replay them against a stricter one. So an isMfaVerified token
-  // enables directly, anything else needs a step-up on the method being enabled first. Rotating codes goes through the
-  // step-up gated POST /me/mfa/recovery-codes.
+  // enables directly, anything else needs a step-up on the method being enabled first, which the activation proof
+  // POST /me/mfa/enroll returns satisfies. Rotating codes goes through the step-up gated POST /me/mfa/recovery-codes.
   server.route({
     method: "POST",
     url: "/me/mfa/activate",

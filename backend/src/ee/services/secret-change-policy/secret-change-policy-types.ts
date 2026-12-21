@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
@@ -177,4 +178,5 @@ export type TSecretChangePolicyServiceFactoryDep = {
     TAutoApprovalServiceFactory,
     "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
   >;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

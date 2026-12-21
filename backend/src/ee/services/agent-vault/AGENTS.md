@@ -31,6 +31,7 @@ agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: di
 agent-vault-session-log/     storage settings, chunk ingest, playback
 agent-vault-mcp-gateway/     MCP gateway admin: list, create, update (public URL under the org lock), rotate, revoke, delete
 agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
+agent-vault-allowed-apps/    which apps members may connect to a project through its MCP gateways, and revoking the rest
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -111,8 +112,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - **Every gate checks a CASL action, never the role.** The actions that stand in for what used to be role checks:
   `read-any`, `edit-any` and `revoke-any` on sessions (other actors' sessions and their session logs; plain `read`,
   `edit` and `revoke` reach only your own), `create-with-inline-services` on sessions, the `agent-vault-variables`
-  subject (global variables), the project's `Settings` subject (session log settings, `read` to view and `edit` to
-  change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
+  subject (global variables), the project's `Settings` subject (session log settings and allowed apps, `read` to view and
+  `edit` to change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
   (grants on bundles, services and skills, and what a delegation's subjects are missing), and `create`, `edit` and `delete` on members, groups or identities, for only the
   kinds a membership change names. Typing a global variable reference into a service or an MCP tool load also takes
   `read-value` on `agent-vault-variables`, checked before the key lookup so a missing key can't be told apart.
@@ -504,26 +505,41 @@ each with one `agent_vault_skill_versions` row holding its files, so reads retur
 
 ## Database and SSH services
 
-`postgres`, `mysql` and `ssh` are service types like `http` and `mcp`, in the same registry
-(`AGENT_VAULT_SERVICE_TYPES`), tables and grants. The agent reaches one with `infisical agent-vault connect <name>`,
+`postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` and `ssh` are service types like `http` and `mcp`, in the
+same registry (`AGENT_VAULT_SERVICE_TYPES`), tables and grants. The agent reaches one with `infisical agent-vault connect <name>`,
 which opens a local port and tunnels each connection to the proxy as `CONNECT <name>.svc.agent-vault:1` over TLS.
 The proxy then runs PAM's protocol handler, which logs in as the service's account.
 
+- **Three config shapes.** `postgres`, `mysql`, `cockroachdb` and `clickhouse` take `database` and `tls`; `redis`
+  takes `tls` but no `database`; `ssh` takes neither. The router schemas (`nativeHasDatabase`, `nativeHasTls`),
+  `toServiceTypeFields` and `serviceTypeReportFieldsOf` each branch on this, and `toServiceTypeFields`'s default arm
+  is the SSH shape, so a new type needs its own arm there.
 - **`hostPattern` is NULL for these types, and the DB enforces it both ways** (`("type" IN ('http','mcp')) =
-  ("hostPattern" IS NOT NULL)`). The server lives in `config` (`host`, `port`, `database`, `tls`). A copy of the host
+  ("hostPattern" IS NOT NULL)`). The server lives in `config` (`host`, `port`, `database`, `tls`, and ClickHouse's
+  `nativePort`). A copy of the host
   in `hostPattern` would let HTTP matching, which has no type filter, attach the database or SSH password as a Basic
   header to any web request to that host, on new and old proxies alike. With no pattern an old proxy, which reads an
   unknown type as `http`, matches nothing. Host-overlap checks skip NULL patterns (`findHostPatternConflicts`), so a
   database never conflicts with an HTTP service on the same host. Every reader of `hostPattern` handles NULL.
 - **The name is how the agent connects**, so it is at most 63 characters (one DNS label) and an inline one must be
   given (the router requires it). `host` takes a host name (letters, digits, `-` and `_`, which Docker Compose names
-  use) or an IP. `host` and `database` refuse `{{`: variables aren't expanded there yet. Postgres pins `database` (PAM's handler overwrites the client's); MySQL only starts in it, and the account's
-  grants decide which other databases the agent can `USE`.
-- **Resolve sends `native: { host, port, database, tls }`**, built by `toResolvedNativeTarget`, never the raw config,
-  so fields of other types stay off the wire. HTTP and MCP services send `native: null`. The proxy prefers an inline
+  use) or an IP. `host` and `database` refuse `{{`: variables aren't expanded there yet. Postgres pins `database` (PAM's handler overwrites the
+  client's); MySQL, CockroachDB and ClickHouse only start in it, and the account's grants decide which other databases
+  the agent can use.
+- **ClickHouse has two ports.** `port` is the HTTP interface (required, with no default, since TLS and plain HTTP use
+  different ports, so it is left out of `AGENT_VAULT_NATIVE_DEFAULT_PORTS`) and `nativePort` the optional native TCP
+  one clickhouse-client needs; the proxy serves both on one local port. They must differ (`checkConfig` on the
+  registry entry, since a refined schema loses the `shape` the field checks read). An update sends `nativePort: null`
+  to remove it, which `buildServiceConfig` drops before parsing; any other null still fails the schema.
+- **Resolve sends `native: { host, port, nativePort, database, tls }`**, built by `toResolvedNativeTarget`, with
+  `nativePort` null for every type but ClickHouse, never the raw config, so fields of other types stay off the wire. HTTP and MCP services send `native: null`. The proxy prefers an inline
   service over a bundle one with the same name (`accessBundleName === null`), so a bundle edit made after a session
   started can't redirect `connect db` to another database.
-- **Credentials.** `basic` for all three, and it must have a username (set, or left to members). `ssh-key` (username,
+- **Credentials.** `basic` for every type, and it must have a username (set, or left to members). A Redis username
+  other than `default` (a `{{variable}}` one, or one left to members, counts as named) needs a password unless the password is left to members
+  (`assertRedisUserHasPassword` on create and on the merged update, and the same check on an inline mint): PAM's Redis
+  handler sends AUTH only with a password, so the user would connect as `default`, which on a stock Redis has no
+  password and every permission. `ssh-key` (username,
   private key, optional certificate) for `ssh` only, enforced by a CHECK too. Its parts span lines, so it takes no
   member-provided field and no `{{variable}}` yet: personal values and variables refuse line breaks. A partial update
   keeps the parts it leaves out, and `certificate: null` removes the certificate; when none is stored it changes nothing,
@@ -531,7 +547,7 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
   refuses an unusable one when a connection is requested.
 - **TLS to the database** is `{ enabled, verify, ca }`, defaulting to enabled and verified, merged one level deep on
   update. A `ca` is parsed on save. It applies only to the proxy's leg to the database. An update can't send
-  `database: null` or `tls: null` for these two types (null is only an SSH service's read-back). The create event
+  `database: null` or `tls: null` to a type that has the field (null is only the read-back of a type without it). The create event
   records `hasTlsCa`, and an update records `tlsCaChanged` (`set`, `removed` or `replaced`) only when the stored CA
   changed, compared ignoring whitespace.
 - **`GET /api/v1/agent-vault/session/proxy-ca-fingerprints`** (session-token auth, like `/session/skills`) returns
@@ -604,7 +620,8 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
   the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
-  `authorizeResourceConsent`.
+  `authorizeResourceConsent`, except the re-reads `recordSignIn` makes under its locks (the MCP gateway row and the
+  project's allowed apps), which have to happen in its transaction to mean anything.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -653,9 +670,30 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
-- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
-  `key` (null when not recognised). The client block is `{ id, name, host, key }` everywhere: the sessions API, resolve,
-  audit events and the CLI's hook payload and session log.
+- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` adds
+  `key` (null when not recognized), which also picks the allowed-apps switch (below). The client block is
+  `{ id, name, host, key }` everywhere: the sessions API, resolve, audit events and the CLI's hook payload and session
+  log.
+- **Allowed apps** (`agent-vault-allowed-apps/`, `agent_vault_allowed_app_configs`, one row per project) decide which
+  apps members may connect. `isAppAllowed` is the one rule: no row allows everything; a recognized key present in the
+  row uses its switch; anything else (an unrecognized client ID, an OAuth application registered in the org, a key
+  recognized in a later release) follows `allowOtherApps`. The first save stores every key known then (all on unless
+  the request says otherwise) and later saves write only the keys they send, so turning off Other apps never turns off
+  an app that was listed when the project saved. Reading the row drops anything that isn't a boolean and never throws,
+  since sign-in and refresh read it.
+- A save revokes, in its own transaction, the live app sessions in the project of every client blocked under the new
+  config (not only the switches it changed, which also catches a sign-in an older pod let through), with the guards of
+  `revokeActiveByMcpGatewayId` and only the rows, like an MCP gateway delete. Locks go allowed-apps advisory lock
+  (`PgSqlLock.AgentVaultAllowedApps`, exclusive for a save, shared in `recordSignIn`), then the project's MCP gateway
+  rows (`FOR SHARE` in id order for a save, the one MCP gateway in `recordSignIn`), then session rows. Keep that order:
+  a save and an MCP gateway delete or URL change both write many session rows, and the MCP gateway lock keeps them from
+  deadlocking. The approval page refuses a blocked app after the membership check (`app-not-allowed`, naming the
+  project and app), `submitAuthorization` refuses it before the KMS work, `recordSignIn` refuses it under the lock,
+  and `checkRefresh` refuses it as a backstop. A save is project `Settings` edit plus sessions `revoke-any`, and is
+  refused in a sub-org, where apps never sign in.
+- A recognized key proves the app only when its redirect is https on the vendor's own domain (Claude, ChatGPT).
+  Claude Code, Codex and VS Code redirect to loopback on any port (RFC 8252 section 7.3, `RedirectUri.isRegisteredIn`),
+  so any local program can present their client ID. Treat those keys as the app's claim, not proof.
 
 ## Host and path grammar
 

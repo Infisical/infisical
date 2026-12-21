@@ -33,7 +33,7 @@ const failureMessage = (error: unknown) => {
 };
 
 const Callback = () => {
-  const search = useSearch({ from: "/v4/agent-vault/oauth/callback" });
+  const search = useSearch({ from: "/agent-vault/oauth/callback" });
   const complete = useV4Adapter("agentVault").useCompleteOauthAuthorization();
   const [outcome, setOutcome] = useState<Outcome>({ status: "working" });
   const started = useRef(false);

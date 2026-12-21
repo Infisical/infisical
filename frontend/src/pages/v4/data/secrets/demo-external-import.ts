@@ -3,7 +3,10 @@ import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/type
 import {
   ExternalMigrationImportStatus,
   type TDopplerConfig,
-  type TDopplerProject
+  type TDopplerProject,
+  type VaultDatabaseRole,
+  type VaultKubernetesRole,
+  type VaultLdapRole
 } from "@app/hooks/api/migration/types";
 
 import type { SecretsExternalImportAdapter, TVaultMount } from "./contract-external-import";
@@ -52,6 +55,95 @@ const configsOf = (project: string, environments: [string, string[]][]): TDopple
       project
     }))
   ]);
+
+const roleMounts: TVaultMount[] = [
+  { path: "database/", type: "database", version: null },
+  { path: "ldap/", type: "ldap", version: null },
+  { path: "kubernetes/", type: "kubernetes", version: null }
+];
+
+const databaseRoles: VaultDatabaseRole[] = [
+  {
+    name: "payments-readonly",
+    mountPath: "database",
+    db_name: "payments-postgres",
+    default_ttl: 3600,
+    max_ttl: 86400,
+    creation_statements: [
+      "CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}';",
+      'GRANT SELECT ON ALL TABLES IN SCHEMA public TO "{{name}}";'
+    ],
+    revocation_statements: ['DROP ROLE IF EXISTS "{{name}}";'],
+    config: {
+      connection_details: {
+        connection_url: "postgresql://{{username}}:{{password}}@payments-db.internal:5432/payments",
+        username: "vault_admin"
+      },
+      plugin_name: "postgresql-database-plugin"
+    }
+  },
+  {
+    name: "orders-writer",
+    mountPath: "database",
+    db_name: "orders-mysql",
+    default_ttl: 1800,
+    max_ttl: 7200,
+    creation_statements: [
+      "CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}';",
+      "GRANT SELECT, INSERT, UPDATE ON orders.* TO '{{name}}'@'%';"
+    ],
+    config: {
+      connection_details: {
+        connection_url: "{{username}}:{{password}}@tcp(orders-db.internal:3306)/orders",
+        username: "vault"
+      },
+      plugin_name: "mysql-database-plugin"
+    }
+  },
+  {
+    name: "events-cassandra",
+    mountPath: "database",
+    db_name: "events-cassandra",
+    default_ttl: 3600,
+    max_ttl: 86400,
+    creation_statements: [
+      "CREATE USER '{{username}}' WITH PASSWORD '{{password}}' NOSUPERUSER;",
+      "GRANT SELECT ON ALL KEYSPACES TO '{{username}}';"
+    ],
+    config: {
+      connection_details: {
+        hosts: "cassandra-1.internal,cassandra-2.internal",
+        username: "cassandra"
+      },
+      plugin_name: "cassandra-database-plugin"
+    }
+  }
+];
+
+const ldapRoles: VaultLdapRole[] = [
+  {
+    name: "service-accounts",
+    mountPath: "ldap",
+    default_ttl: 3600,
+    max_ttl: 86400,
+    creation_ldif:
+      "dn: cn={{.Username}},ou=service,dc=acme,dc=dev\nobjectClass: person\nobjectClass: top\ncn: {{.Username}}\nsn: {{.Username}}\nuserPassword: {{.Password}}",
+    deletion_ldif: "dn: cn={{.Username}},ou=service,dc=acme,dc=dev\nchangetype: delete",
+    config: { binddn: "cn=vault,ou=service,dc=acme,dc=dev", url: "ldaps://ldap.acme.dev:636" }
+  }
+];
+
+const kubernetesRoles: VaultKubernetesRole[] = [
+  {
+    name: "ci-deployer",
+    mountPath: "kubernetes",
+    allowed_kubernetes_namespaces: ["payments"],
+    token_default_ttl: 900,
+    token_max_ttl: 3600,
+    service_account_name: "ci-deployer",
+    config: { kubernetes_host: "https://k8s.acme.dev:6443" }
+  }
+];
 
 const sparse: ImportFixtures = {
   connections: [
@@ -307,6 +399,12 @@ export const secretsExternalImportDemo: SecretsExternalImportAdapter = {
       options?.enabled === false ? undefined : connections.filter((entry) => entry.app === app)
     );
   },
+  useVaultDatabaseRoles: (enabled, namespace, mountPath, connectionId) =>
+    ready(enabled && namespace && mountPath && connectionId ? databaseRoles : undefined),
+  useVaultLdapRoles: (enabled, namespace, mountPath, connectionId) =>
+    ready(enabled && namespace && mountPath && connectionId ? ldapRoles : undefined),
+  useVaultKubernetesRoles: (enabled, namespace, mountPath, connectionId) =>
+    ready(enabled && namespace && mountPath && connectionId ? kubernetesRoles : undefined),
   useVaultNamespaces: (connectionId) => {
     const { vault } = useFixtures();
     return ready(
@@ -315,7 +413,9 @@ export const secretsExternalImportDemo: SecretsExternalImportAdapter = {
   },
   useVaultMounts: (enabled, namespace, connectionId) => {
     const { vault } = useFixtures();
-    return ready(enabled && namespace && connectionId ? vault.mounts : undefined);
+    return ready(
+      enabled && namespace && connectionId ? [...vault.mounts, ...roleMounts] : undefined
+    );
   },
   useVaultSecretPaths: (enabled, namespace, mountPath, connectionId) => {
     const { vault } = useFixtures();

@@ -15,8 +15,9 @@ export const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
 
 export const createGroup = async (
   stores: TGroupStores,
-  { orgId, name, slug, role }: TCreateGroupInput
+  { orgId, name, slug, role, countCap }: TCreateGroupInput
 ): Promise<Group> => {
+  if (countCap) countCap.assertWithin(await stores.groupStore.countInOrgTree(countCap.rootOrgId));
   const group = await stores.groupStore.insert(Group.create({ orgId, name, slug }));
   await stores.membershipStore.insert(
     Membership.create({

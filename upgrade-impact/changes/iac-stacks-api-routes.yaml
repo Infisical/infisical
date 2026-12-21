@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: Infrastructure Management runs, state and locks moved under stacks
-description: Each Infrastructure Management project now holds stacks, and an existing project that has runs, state, saved settings or a connected repository gets one named "default". The run, state, state version and lock routes under /api/v1/iac/projects/{projectId}/ return 404 at their old paths, and engine, working directory and auto-apply are no longer fields of /settings, nor triggerPaths of /vcs-connection.
-action: Change API clients to list stacks with GET /api/v1/iac/projects/{projectId}/stacks and call the same routes under /api/v1/iac/projects/{projectId}/stacks/{stackId}/, and to set engine, working directory, auto-apply and triggerPaths with PATCH on the stack.

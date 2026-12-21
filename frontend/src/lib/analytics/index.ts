@@ -5,7 +5,6 @@ import {
   AnalyticsEvent,
   OrganizationAnalyticsEvent,
   OrganizationAnalyticsEventMap,
-  SignupFlowCompletedProperties,
   ThemePreferenceChangedProperties,
   UiVersion,
   V4SwitchSource
@@ -26,10 +25,6 @@ export const analytics = {
   captureThemePreferenceChanged(properties: ThemePreferenceChangedProperties) {
     const telemetry = new Telemetry().getInstance();
     telemetry.capture(AnalyticsEvent.ThemePreferenceChanged, properties);
-  },
-  captureSignupFlowCompleted(properties: SignupFlowCompletedProperties) {
-    const telemetry = new Telemetry().getInstance();
-    telemetry.capture(AnalyticsEvent.SignupFlowCompleted, properties);
   },
   captureOnboardingDocumentationClicked() {
     const telemetry = new Telemetry().getInstance();
@@ -108,6 +103,8 @@ export type {
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
   SecretsAddResourceMenuSource,
+  SignupMfaPromptEntry,
+  SignupMfaPromptResolvedProperties,
   V4ExposureReason,
   V4SwitchSource
 } from "./events";

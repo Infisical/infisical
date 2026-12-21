@@ -63,7 +63,7 @@ export type ApprovalPoliciesAdapter = {
     secretPath: string;
   }) => Promise<boolean>;
   useDeleteChangePolicy: V4Mutation<TDeleteSecretPolicyDTO, object>;
-  useCreateAccessPolicy: V4Mutation<TCreateAccessPolicyDTO, object>;
+  useCreateAccessPolicy: V4Mutation<TCreateAccessPolicyDTO, { approval: TAccessApprovalPolicy }>;
   useUpdateAccessPolicy: V4Mutation<TUpdateAccessPolicyDTO, object>;
   useDeleteAccessPolicy: V4Mutation<TDeleteAccessPolicyDTO, object>;
   useOpenChangeRequestCount: (dto: {

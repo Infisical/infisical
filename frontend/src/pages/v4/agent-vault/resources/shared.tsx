@@ -6,15 +6,16 @@ import {
   useRef,
   useState
 } from "react";
+import type { CipherLinkTarget } from "@infisical/cipher/lib/link";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
-import { RowButton } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
 import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
@@ -130,6 +131,64 @@ export const ServiceNameCell = ({
   // The button holds the host too, so its expand glyph follows the host rather than sitting between it and the name.
   return <RowButton onClick={onOpen}>{line}</RowButton>;
 };
+
+export const AccessBundlesHint = ({
+  bundles
+}: {
+  bundles?: readonly { id: string; name: string }[];
+}) => {
+  if (!bundles?.length) return null;
+  const content = `${bundles.length === 1 ? "Access bundle" : "Access bundles"}: ${bundles
+    .map((bundle) => bundle.name)
+    .join(", ")}`;
+  return (
+    // Above a row's click cover, so a row that opens a sheet still shows the names on hover.
+    <TooltipText content={content} className={css.bundlesHint} data-row-interactive>
+      <Icon name="package" size="var(--cipher-size-icon-caption)" label={content} />
+    </TooltipText>
+  );
+};
+
+// A description follows its name on the same line, as a service's host does, so every row stays one line tall.
+export const NameAndDescription = ({
+  name,
+  description,
+  children
+}: {
+  name: string;
+  description?: string | null;
+  children?: ReactNode;
+}) => (
+  <Inline gap={8} align="center" wrap={false}>
+    <span title={name} className={css.name}>
+      {name}
+    </span>
+    {description && (
+      <Meta mono={false} truncate title={description} className={css.inlineTarget}>
+        {description}
+      </Meta>
+    )}
+    {children}
+  </Inline>
+);
+
+export const SkillNameCell = ({
+  skill,
+  bundles,
+  link
+}: {
+  skill: { name: string; description?: string | null };
+  bundles?: readonly { id: string; name: string }[];
+  // The URL that opens the skill's sheet, so the row also opens in a new tab.
+  link: CipherLinkTarget;
+}) => (
+  <RowLink link={link} opens="panel">
+    <NameAndDescription name={skill.name} description={skill.description}>
+      {/* Inside the link so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the link. */}
+      <AccessBundlesHint bundles={bundles} />
+    </NameAndDescription>
+  </RowLink>
+);
 
 export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
   const reason = mcpAppUnavailableReason(service);

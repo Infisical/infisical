@@ -11,6 +11,7 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -37,7 +38,7 @@ import { FakeKubernetesGatewayReview } from "../../testing/fake-kubernetes-gatew
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { TGatewayStores, TGatewayUsageReader } from "../dependencies";
 import { OrgGatewayCaService } from "../org-gateway-ca/service";
-import { GatewayService, MAX_GATEWAYS_PER_ORG } from "./service";
+import { GatewayService } from "./service";
 
 // Polls pg_locks until `count` sessions wait on the advisory key, so both creates are known to be blocked on it.
 const waitForAdvisoryWaiters = async (db: Knex, key: number, count: number) => {
@@ -51,6 +52,8 @@ const waitForAdvisoryWaiters = async (db: Knex, key: number, count: number) => {
   }
   throw new Error(`Fewer than ${count} sessions waited on advisory lock ${key}`);
 };
+
+const GATEWAY_CAP = 5;
 
 const unused = async (): Promise<never> => {
   throw new Error("not used by these tests");
@@ -74,6 +77,7 @@ describe("GatewayService on Postgres", () => {
     });
     const connection = poolStoreConnection(h.db, () => h.db);
     const kms = new FakeKmsCore();
+    const licenseService = new FakeLicenseService();
     const orgPermissionService = new FakeOrgPermissionService();
     orgPermissionService.getOrgPermission = async () =>
       ActorPermission.of({
@@ -106,18 +110,20 @@ describe("GatewayService on Postgres", () => {
       new GatewayLoadCache(new InMemoryKeyStore()),
       { probe: unused },
       new FakeHostValidationClient(),
-      false
+      false,
+      licenseService
     );
-    return { service, kms };
+    return { service, kms, licenseService };
   };
 
   test("should let only one of two concurrent createGateway calls take the last slot under the limit", async () => {
     // Setup
-    const { service } = build();
+    const { service, licenseService } = build();
     const org = await h.factories.organization();
+    licenseService.setPlan(org.id, { platformGatewaysPerOrgLimit: GATEWAY_CAP });
     await h
       .db(TableName.GatewayV2)
-      .insert(Array.from({ length: MAX_GATEWAYS_PER_ORG - 1 }, () => ({ orgId: org.id, name: `gw-${randomId()}` })));
+      .insert(Array.from({ length: GATEWAY_CAP - 1 }, () => ({ orgId: org.id, name: `gw-${randomId()}` })));
     const actor = actorContext({ principal: userPrincipal(), org: actorOrg({ id: org.id, name: org.name }) });
     const create = (name: string) =>
       service.createGateway({ actor, name, authMethod: { method: ResourceAuthMethodType.Token } });
@@ -135,10 +141,10 @@ describe("GatewayService on Postgres", () => {
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find((result) => result.status === "rejected") as PromiseRejectedResult;
     expect(rejected.reason).toMatchObject({
-      message: `Organization has reached the maximum limit of ${MAX_GATEWAYS_PER_ORG} gateways`
+      message: `Your organization and its sub-organizations already have the maximum of ${GATEWAY_CAP} gateways. Delete gateways you no longer use before creating another.`
     });
     const [{ count }] = await h.db(TableName.GatewayV2).where({ orgId: org.id }).count("id");
-    expect(Number(count)).toBe(MAX_GATEWAYS_PER_ORG);
+    expect(Number(count)).toBe(GATEWAY_CAP);
   });
 
   test("should store one PAM session key and return it to both of two concurrent first getPamSessionKey calls", async () => {

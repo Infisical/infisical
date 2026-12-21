@@ -94,7 +94,8 @@ const buildCleanup = (h: TIntegration, options: TBuildOptions = {}) => {
     membershipService,
     groupMemberService,
     projectsService: {} as never,
-    emailDomainService: {} as never
+    emailDomainService: {} as never,
+    licenseService: {} as never
   });
   const sweep = groupExitSweepQueueFactory({
     ...lockDeps,
