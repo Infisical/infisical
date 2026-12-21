@@ -84,7 +84,15 @@ const createQueue = ({
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX))
   };
   const secretImportVersionDAL = {
-    findPinsByImportFolderId: vi.fn(async () => importedPins),
+    findPinsByImportFolderId: vi.fn(async () =>
+      importedPins.map((importedPin) => ({
+        key: importedPin.secretId,
+        secretImportId: "import-upstream",
+        position: 1,
+        createdAt: new Date(0),
+        ...importedPin
+      }))
+    ),
     upsertNewerPins: vi.fn(async () => upsertedCount),
     find: vi.fn(async ({ secretImportId }: { secretImportId: string }) =>
       pins.filter((pin) => pin.secretImportId === secretImportId)
@@ -93,7 +101,11 @@ const createQueue = ({
       filter.secretImportId ? pins.filter((pin) => pin.secretImportId === filter.secretImportId) : []
     )
   };
-  const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => latestVersions) };
+  const secretVersionV2BridgeDAL = {
+    findLatestSharedVersionsByFolderId: vi.fn(async () =>
+      latestVersions.map((latestVersion) => ({ key: latestVersion.secretId, createdAt: new Date(0), ...latestVersion }))
+    )
+  };
   const secretImportVersionService = {
     findImportsHeldByChangePolicy: vi.fn(
       async (checkedImports: TStoredImport[]) =>

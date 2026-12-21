@@ -31,7 +31,11 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
         .select(
           db.ref("secretId").withSchema(TableName.SecretImportVersion),
           db.ref("secretVersionId").withSchema(TableName.SecretImportVersion),
-          db.ref("version").withSchema(TableName.SecretVersionV2)
+          db.ref("secretImportId").withSchema(TableName.SecretImportVersion),
+          db.ref("position").withSchema(TableName.SecretImport),
+          db.ref("version").withSchema(TableName.SecretVersionV2),
+          db.ref("key").withSchema(TableName.SecretVersionV2),
+          db.ref("createdAt").withSchema(TableName.SecretVersionV2)
         );
       return pins;
     } catch (error) {

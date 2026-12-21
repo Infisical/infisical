@@ -76,12 +76,20 @@ folder.
   `findUnpinnedImportsInPinnedChains` and adds their secrets after the pinned ones. Those values are not pinned: they
   change with their source, even under a change policy. `getImportsMultiEnv` reports such a pinned import with
   `hasNestedImports: true` and no count. Remove all three together; each carries the same TODO.
-- **One pinned import can hold two pins with the same key** (two secret ids). `resolvePinnedKeyWinners` returns one:
-  the source folder's own secret, otherwise the one pinned by the last pinned import in the source folder, repeated
-  down the chain. Any other read of pins must go through it, or it returns both.
-- **Pins cover every secret the source folder resolves** (`resolveSourcePins`): its own shared secrets at their latest
-  version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct import in the
-  source folder has no pins, so nothing chains through it.
+- **Pins hold what the source folder serves, one secret per key** (`resolveSourcePins`): its own shared secrets at
+  their latest version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct
+  import in the source folder has no pins, so nothing chains through it. When two of those share a key,
+  `pickSourcePinsByKey` pins one: the source folder's own secret, otherwise the one pinned by the last pinned import
+  in the source folder. The other is not pinned, so a different winner is a different set of pins, and a held import
+  gets it as a `delete` line and an `add` line to approve.
+- **A read never picks a key's winner from the positions of the source's imports**, or reordering them would change
+  what a destination under a change policy serves with no request. `resolvePinnedKeyWinners` decides from the import's
+  own pins (the source folder's own secret, otherwise the newest version), and only matters for the two pins an inline
+  secret write can leave under one key until the reconcile worker removes the loser. Any other read of pins must go
+  through it, or it returns both.
+- **Reordering a pinned import syncs its folder** (`updateImport`), because the order decides which secret the imports
+  reading that folder pin and nothing else tells the reconcile worker. A direct import's reorder never changes the
+  order of the pinned ones, so it syncs nothing.
 - **The reconcile worker runs from the `QueueName.SecretSync` worker for the folder that changed** and handles one hop:
   it reconciles the pinned imports reading that folder, then calls `syncSecrets` on each destination whose pins
   changed, which runs it again for the next folder in the chain. It carries `_depth` and the dedupe maps like

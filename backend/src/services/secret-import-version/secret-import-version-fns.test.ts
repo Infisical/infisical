@@ -6,19 +6,32 @@ import { ImportPinLineOp } from "./secret-import-version-types";
 const TX = { name: "pin-transaction" };
 
 type TPin = { id: string; secretId: string; secretVersionId: string; version: number };
+type TImportedPin = Omit<TPin, "id"> & { key?: string; secretImportId?: string; position?: number; createdAt?: Date };
 
 const createDals = ({
   sourceVersions = [],
   importedPins = [],
   currentPins = []
 }: {
-  sourceVersions?: { id: string; secretId: string; version: number }[];
-  importedPins?: { secretId: string; secretVersionId: string; version: number }[];
+  sourceVersions?: { id: string; secretId: string; version: number; key?: string }[];
+  importedPins?: TImportedPin[];
   currentPins?: TPin[];
 }) => ({
-  secretVersionV2BridgeDAL: { findLatestSharedVersionsByFolderId: vi.fn(async () => sourceVersions) },
+  secretVersionV2BridgeDAL: {
+    findLatestSharedVersionsByFolderId: vi.fn(async () =>
+      sourceVersions.map((sourceVersion) => ({ key: sourceVersion.secretId, createdAt: new Date(0), ...sourceVersion }))
+    )
+  },
   secretImportVersionDAL: {
-    findPinsByImportFolderId: vi.fn(async () => importedPins),
+    findPinsByImportFolderId: vi.fn(async () =>
+      importedPins.map((importedPin) => ({
+        key: importedPin.secretId,
+        secretImportId: "import-upstream",
+        position: 1,
+        createdAt: new Date(0),
+        ...importedPin
+      }))
+    ),
     findPinsByImportId: vi.fn(async () => currentPins),
     upsertNewerPins: vi.fn(async (pins: unknown[]) => pins.length),
     delete: vi.fn(async () => [])
@@ -114,6 +127,139 @@ describe("the difference between an import's pins and its source", () => {
         fromSecretVersionId: null,
         toSecretVersionId: "version-upstream-4"
       }
+    ]);
+  });
+
+  test("pins the source folder's own secret, not the one its imports bring under the same key", async () => {
+    // Setup
+    const dals = createDals({
+      sourceVersions: [{ id: "version-own-1", secretId: "secret-own", version: 1, key: "DB_URL" }],
+      importedPins: [{ secretId: "secret-upstream", secretVersionId: "version-upstream-4", version: 4, key: "DB_URL" }]
+    });
+
+    // Action
+    const lines = await diff(dals, "folder-source");
+
+    // Assert
+    expect(lines).toEqual([
+      { op: ImportPinLineOp.Add, secretId: "secret-own", fromSecretVersionId: null, toSecretVersionId: "version-own-1" }
+    ]);
+  });
+
+  test("pins the secret of the last import when two imports in the source folder bring the same key", async () => {
+    // Setup
+    const dals = createDals({
+      importedPins: [
+        {
+          secretId: "secret-last",
+          secretVersionId: "version-last-1",
+          version: 1,
+          key: "DB_URL",
+          secretImportId: "import-last",
+          position: 2
+        },
+        {
+          secretId: "secret-first",
+          secretVersionId: "version-first-7",
+          version: 7,
+          key: "DB_URL",
+          secretImportId: "import-first",
+          position: 1,
+          createdAt: new Date(9)
+        }
+      ]
+    });
+
+    // Action
+    const lines = await diff(dals, "folder-source");
+
+    // Assert
+    expect(lines).toEqual([
+      { op: ImportPinLineOp.Add, secretId: "secret-last", fromSecretVersionId: null, toSecretVersionId: "version-last-1" }
+    ]);
+  });
+
+  test("proposes swapping the pinned secret when the imports in the source folder change order", async () => {
+    // Setup
+    const dals = createDals({
+      importedPins: [
+        {
+          secretId: "secret-a",
+          secretVersionId: "version-a-1",
+          version: 1,
+          key: "DB_URL",
+          secretImportId: "import-a",
+          position: 2
+        },
+        {
+          secretId: "secret-b",
+          secretVersionId: "version-b-1",
+          version: 1,
+          key: "DB_URL",
+          secretImportId: "import-b",
+          position: 1
+        }
+      ],
+      currentPins: [{ id: "pin-b", secretId: "secret-b", secretVersionId: "version-b-1", version: 1 }]
+    });
+
+    // Action
+    const lines = await diff(dals, "folder-source");
+
+    // Assert
+    expect(lines).toEqual([
+      { op: ImportPinLineOp.Add, secretId: "secret-a", fromSecretVersionId: null, toSecretVersionId: "version-a-1" },
+      { op: ImportPinLineOp.Delete, secretId: "secret-b", fromSecretVersionId: "version-b-1", toSecretVersionId: null }
+    ]);
+  });
+
+  test("pins the newest version of a secret that two imports in the source folder pin", async () => {
+    // Setup
+    const dals = createDals({
+      importedPins: [
+        {
+          secretId: "secret-a",
+          secretVersionId: "version-a-2",
+          version: 2,
+          key: "DB_URL",
+          secretImportId: "import-last",
+          position: 2
+        },
+        {
+          secretId: "secret-a",
+          secretVersionId: "version-a-3",
+          version: 3,
+          key: "DB_URL",
+          secretImportId: "import-first",
+          position: 1
+        }
+      ]
+    });
+
+    // Action
+    const lines = await diff(dals, "folder-source");
+
+    // Assert
+    expect(lines).toEqual([
+      { op: ImportPinLineOp.Add, secretId: "secret-a", fromSecretVersionId: null, toSecretVersionId: "version-a-3" }
+    ]);
+  });
+
+  test("pins the newer of two secrets that one import in the source folder holds under the same key", async () => {
+    // Setup
+    const dals = createDals({
+      importedPins: [
+        { secretId: "secret-old", secretVersionId: "version-old-1", version: 1, key: "DB_URL", createdAt: new Date(1) },
+        { secretId: "secret-new", secretVersionId: "version-new-1", version: 1, key: "DB_URL", createdAt: new Date(2) }
+      ]
+    });
+
+    // Action
+    const lines = await diff(dals, "folder-source");
+
+    // Assert
+    expect(lines).toEqual([
+      { op: ImportPinLineOp.Add, secretId: "secret-new", fromSecretVersionId: null, toSecretVersionId: "version-new-1" }
     ]);
   });
 

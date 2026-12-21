@@ -419,6 +419,7 @@ export const secretImportVersionServiceFactory = ({
     }
 
     let isRepointHeld = false;
+    let isReordered = false;
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const current = await findPinnedImportOrThrow({ secretImportDAL, folderId: folder.id, id }, tx);
@@ -470,6 +471,7 @@ export const secretImportVersionServiceFactory = ({
           });
         }
         await secretImportDAL.updateAllPosition(folder.id, current.position, nextPosition, 1, tx);
+        isReordered = true;
       }
 
       if (!isSourceChanging && nextPosition === undefined) return current;
@@ -504,7 +506,7 @@ export const secretImportVersionServiceFactory = ({
     if (isRepointHeld) {
       await $queueReconcileOfSource({ actor, projectId, sourceEnv, sourcePath });
     }
-    if (isSourceChanging) {
+    if (isSourceChanging || isReordered) {
       await $syncImportDestination({
         actor,
         projectId,

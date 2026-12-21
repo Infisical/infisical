@@ -19,7 +19,9 @@ import {
   TFnResolveSourcePins,
   TFnToPinnedImportedSecret,
   TGetSecretsFromPinnedImportsDTO,
+  TImportedSourcePin,
   TImportPinLine,
+  TOwnSourcePin,
   TPinnedImportedSecret,
   TPinnedImportReaderFactoryDep,
   TPinnedImportSecrets,
@@ -51,6 +53,27 @@ export const assertPinnedImportNotCyclic = async ({
   if (reverseImport) throw new BadRequestError({ message: "Cyclic import not allowed" });
 };
 
+export const pickSourcePinsByKey = (ownPins: TOwnSourcePin[], importedPins: TImportedSourcePin[]): TSourcePin[] => {
+  const winnerByKey = new Map<string, TOwnSourcePin & { secretImportId?: string }>();
+  ownPins.forEach((ownPin) => winnerByKey.set(ownPin.key, ownPin));
+  [...importedPins]
+    .sort((a, b) => b.position - a.position)
+    .forEach((importedPin) => {
+      const winner = winnerByKey.get(importedPin.key);
+      const isNewerVersionOfWinner = winner?.secretId === importedPin.secretId && winner.version < importedPin.version;
+      const isNewerPinOfSameImport =
+        winner?.secretImportId === importedPin.secretImportId && winner.createdAt < importedPin.createdAt;
+      if (!winner || isNewerVersionOfWinner || isNewerPinOfSameImport) winnerByKey.set(importedPin.key, importedPin);
+    });
+
+  const newestBySecretId = new Map<string, TSourcePin>();
+  winnerByKey.forEach(({ secretId, secretVersionId, version }) => {
+    const current = newestBySecretId.get(secretId);
+    if (!current || current.version < version) newestBySecretId.set(secretId, { secretId, secretVersionId, version });
+  });
+  return Array.from(newestBySecretId.values());
+};
+
 export const resolveSourcePins = async (
   { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }: TFnResolveSourcePins,
   tx?: Knex
@@ -59,20 +82,16 @@ export const resolveSourcePins = async (
   const latestVersions = await secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId(sourceFolderId, tx);
   const importedPins = await secretImportVersionDAL.findPinsByImportFolderId(sourceFolderId, tx);
 
-  const newestBySecretId = new Map<string, { secretVersionId: string; version: number }>();
-  latestVersions.forEach(({ id, secretId, version }) => {
-    newestBySecretId.set(secretId, { secretVersionId: id, version });
-  });
-  importedPins.forEach(({ secretId, secretVersionId, version }) => {
-    const current = newestBySecretId.get(secretId);
-    if (!current || current.version < version) newestBySecretId.set(secretId, { secretVersionId, version });
-  });
-
-  return Array.from(newestBySecretId, ([secretId, { secretVersionId, version }]) => ({
-    secretId,
-    secretVersionId,
-    version
-  }));
+  return pickSourcePinsByKey(
+    latestVersions.map(({ id, secretId, version, key, createdAt }) => ({
+      secretId,
+      secretVersionId: id,
+      version,
+      key,
+      createdAt
+    })),
+    importedPins
+  );
 };
 
 export const pinSourceVersions = async (
@@ -211,96 +230,20 @@ export const findPinnedImportOrThrow = async (
   return secretImport;
 };
 
-type TPinnedKeyCollision = { key: string; candidates: TPinnedSecretVersion[] };
-
-const pickNewestVersion = (versions: TPinnedSecretVersion[]) =>
-  versions.reduce((newest, version) => (version.createdAt > newest.createdAt ? version : newest));
-
-export const resolvePinnedKeyWinners = async ({
-  secretImportDAL,
-  secretImportVersionDAL,
-  folderDAL,
-  sourceFolderId,
-  versions
-}: TFnResolvePinnedKeyWinners) => {
-  const versionsByKey = groupBy(versions, (version) => version.key);
-  let pending: (TPinnedKeyCollision & { folderId?: string })[] = Object.entries(versionsByKey)
-    .filter(([, candidates]) => candidates.length > 1)
-    .map(([key, candidates]) => ({ key, candidates, folderId: sourceFolderId }));
-  if (!pending.length) return versions;
-
+export const resolvePinnedKeyWinners = ({ sourceFolderId, versions }: TFnResolvePinnedKeyWinners) => {
   const winnerByKey = new Map<string, TPinnedSecretVersion>();
-  for (let depth = 0; pending.length && depth <= MAX_REPLICATION_DEPTH; depth += 1) {
-    const undecided: (TPinnedKeyCollision & { folderId: string })[] = [];
-    pending.forEach(({ key, candidates, folderId }) => {
-      const ownVersion = candidates.find((candidate) => candidate.folderId === folderId);
-      if (ownVersion) winnerByKey.set(key, ownVersion);
-      else if (folderId) undecided.push({ key, candidates, folderId });
-      else winnerByKey.set(key, pickNewestVersion(candidates));
-    });
-    if (!undecided.length) {
-      pending = [];
-      break;
+  versions.forEach((version) => {
+    const winner = winnerByKey.get(version.key);
+    if (!winner) {
+      winnerByKey.set(version.key, version);
+      return;
     }
-
-    // eslint-disable-next-line no-await-in-loop
-    const chainedImports = await secretImportDAL.findPinnedByFolderIds(
-      unique(undecided.map(({ folderId }) => folderId))
-    );
-    const chainedPins = chainedImports.length
-      ? // eslint-disable-next-line no-await-in-loop
-        await secretImportVersionDAL.find({
-          deletedAt: null,
-          $in: {
-            secretImportId: chainedImports.map(({ id }) => id),
-            secretId: unique(undecided.flatMap(({ candidates }) => candidates.map(({ secretId }) => secretId)))
-          }
-        })
-      : [];
-    const pinnedSecretIdsByImportId = new Map<string, Set<string>>();
-    chainedPins.forEach(({ secretImportId, secretId }) => {
-      const secretIds = pinnedSecretIdsByImportId.get(secretImportId) ?? new Set<string>();
-      secretIds.add(secretId);
-      pinnedSecretIdsByImportId.set(secretImportId, secretIds);
-    });
-    const chainedImportsByFolderId = groupBy(chainedImports, (chainedImport) => chainedImport.folderId);
-
-    const descending: (TPinnedKeyCollision & { chainedImport: (typeof chainedImports)[number] })[] = [];
-    undecided.forEach(({ key, candidates, folderId }) => {
-      const importsByLastPosition = [...(chainedImportsByFolderId[folderId] ?? [])].reverse();
-      for (const chainedImport of importsByLastPosition) {
-        const heldSecretIds = pinnedSecretIdsByImportId.get(chainedImport.id);
-        const heldCandidates = candidates.filter(({ secretId }) => heldSecretIds?.has(secretId));
-        if (heldCandidates.length === 1) {
-          winnerByKey.set(key, heldCandidates[0]);
-          return;
-        }
-        if (heldCandidates.length > 1) {
-          descending.push({ key, candidates: heldCandidates, chainedImport });
-          return;
-        }
-      }
-      winnerByKey.set(key, pickNewestVersion(candidates));
-    });
-
-    const chainedSourceFolders = descending.length
-      ? // eslint-disable-next-line no-await-in-loop
-        await folderDAL.findByManySecretPath(
-          descending.map(({ chainedImport }) => ({
-            envId: chainedImport.importEnv.id,
-            secretPath: chainedImport.importPath
-          }))
-        )
-      : [];
-    pending = descending.map(({ key, candidates }, index) => ({
-      key,
-      candidates,
-      folderId: chainedSourceFolders[index]?.id
-    }));
-  }
-
-  pending.forEach(({ key, candidates }) => winnerByKey.set(key, pickNewestVersion(candidates)));
-  return versions.filter((version) => (winnerByKey.get(version.key) ?? version) === version);
+    if (winner.folderId === sourceFolderId) return;
+    if (version.folderId === sourceFolderId || version.createdAt > winner.createdAt) {
+      winnerByKey.set(version.key, version);
+    }
+  });
+  return versions.filter((version) => winnerByKey.get(version.key) === version);
 };
 
 const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
@@ -354,14 +297,7 @@ export const pinnedImportReaderFactory = ({
     const pinnedImportSecrets: TPinnedImportSecrets[] = [];
     for (const [index, { id, folderId, importEnv, importPath, position }] of pinnedImports.entries()) {
       const sourceFolderId = sourceFolders[index]?.id;
-      // eslint-disable-next-line no-await-in-loop
-      const versions = await resolvePinnedKeyWinners({
-        secretImportDAL,
-        secretImportVersionDAL,
-        folderDAL,
-        sourceFolderId,
-        versions: pinnedVersionsByImportId[id] ?? []
-      });
+      const versions = resolvePinnedKeyWinners({ sourceFolderId, versions: pinnedVersionsByImportId[id] ?? [] });
       const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
       pinnedImportSecrets.push({
         secretPath: importPath,

@@ -44,6 +44,10 @@ export type TFnResolveSourcePins = {
 
 export type TSourcePin = { secretId: string; secretVersionId: string; version: number };
 
+export type TOwnSourcePin = TSourcePin & { key: string; createdAt: Date };
+
+export type TImportedSourcePin = TOwnSourcePin & { secretImportId: string; position: number };
+
 export type TFnPinSourceVersions = {
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
@@ -131,14 +135,11 @@ export type TGetSecretsFromPinnedImportsDTO = {
 
 export type TPinnedImportReaderFactoryDep = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds" | "findByFolderIds">;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinnedVersionsByImportIds" | "find">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinnedVersionsByImportIds">;
   folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
 };
 
 export type TFnResolvePinnedKeyWinners = {
-  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds">;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "find">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
   sourceFolderId?: string;
   versions: TPinnedSecretVersion[];
 };

@@ -75,10 +75,25 @@ const createService = (
   const secretImportVersionDAL = {
     batchInsert: vi.fn(),
     delete: vi.fn(),
-    findPinsByImportFolderId: vi.fn(async (folderId: string) => importedPins[folderId] ?? [])
+    findPinsByImportFolderId: vi.fn(async (folderId: string) =>
+      (importedPins[folderId] ?? []).map((importedPin) => ({
+        key: importedPin.secretId,
+        secretImportId: "import-upstream",
+        position: 1,
+        createdAt: new Date(0),
+        ...importedPin
+      }))
+    )
   };
   const secretVersionV2BridgeDAL = {
-    findLatestSharedVersionsByFolderId: vi.fn(async (folderId: string) => latestVersions[folderId] ?? [])
+    findLatestSharedVersionsByFolderId: vi.fn(async (folderId: string) =>
+      (latestVersions[folderId] ?? []).map((latestVersion) => ({
+        key: latestVersion.secretId,
+        version: 1,
+        createdAt: new Date(0),
+        ...latestVersion
+      }))
+    )
   };
   const folderDAL = {
     findBySecretPath: vi.fn(async (_projectId: string, env: string, secretPath: string) =>
@@ -451,9 +466,9 @@ describe("updating a pinned import", () => {
     });
   });
 
-  test("keeps the pins when only the position changes", async () => {
+  test("keeps the pins when only the position changes, and syncs the folder so the imports reading it follow", async () => {
     // Setup
-    const { service, secretImportDAL, secretImportVersionDAL } = createService([
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService } = createService([
       pinned,
       { id: "import-2", importEnv: "env-prod", importPath: "/shared", position: 2 }
     ]);
@@ -465,6 +480,9 @@ describe("updating a pinned import", () => {
     expect(secretImportDAL.updateAllPosition).toHaveBeenCalledWith(destination.id, 1, 2, 1, TX);
     expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ projectId: PROJECT_ID, environmentSlug: "dev", secretPath: "/app" })
+    );
   });
 
   test("refuses a position outside the folder's imports", async () => {
@@ -485,7 +503,7 @@ describe("updating a pinned import", () => {
 
   test("returns the import unchanged when the request changes nothing", async () => {
     // Setup
-    const { service, secretImportDAL } = createService([pinned]);
+    const { service, secretImportDAL, secretQueueService } = createService([pinned]);
 
     // Action
     const result = await update(service, "import-1", {});
@@ -493,6 +511,7 @@ describe("updating a pinned import", () => {
     // Assert
     expect(result).toMatchObject({ id: "import-1", importPath: "/shared" });
     expect(secretImportDAL.update).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
 
   test("refuses repointing onto a source the folder already replicates", async () => {
@@ -639,13 +658,11 @@ const pinnedImport = (id: string, folderId: string, importPath: string, position
 const createReadService = ({
   pinnedImports,
   versions = [],
-  pins = [],
   unpinnedImports = [],
   folderIdByPath = { "/shared": "folder-shared" }
 }: {
   pinnedImports: ReturnType<typeof pinnedImport>[];
   versions?: ReturnType<typeof pinnedVersion>[];
-  pins?: { secretImportId: string; secretId: string }[];
   unpinnedImports?: { id: string; folderId: string }[];
   folderIdByPath?: Record<string, string>;
 }) => {
@@ -660,11 +677,6 @@ const createReadService = ({
   const secretImportVersionDAL = {
     findPinnedVersionsByImportIds: vi.fn(async (importIds: string[]) =>
       versions.filter(({ secretImportId }) => importIds.includes(secretImportId))
-    ),
-    find: vi.fn(async ({ $in }: { $in: { secretImportId: string[]; secretId: string[] } }) =>
-      pins.filter(
-        ({ secretImportId, secretId }) => $in.secretImportId.includes(secretImportId) && $in.secretId.includes(secretId)
-      )
     )
   };
   const folderDAL = {
@@ -842,7 +854,7 @@ describe("reading secrets from pinned imports", () => {
 describe("two pins with the same key in one pinned import", () => {
   test("returns the source folder's own secret over one it inherited", async () => {
     // Setup
-    const { service, secretImportVersionDAL } = createReadService({
+    const { service } = createReadService({
       pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
       versions: [
         pinnedVersion({ secretId: "secret-inherited", key: "DB_URL", folderId: "folder-base", createdAt: new Date(9) }),
@@ -855,60 +867,9 @@ describe("two pins with the same key in one pinned import", () => {
 
     // Assert
     expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-own"]);
-    expect(secretImportVersionDAL.find).not.toHaveBeenCalled();
   });
 
-  test("returns the secret pinned by the last import in the source folder", async () => {
-    // Setup
-    const { service } = createReadService({
-      pinnedImports: [
-        pinnedImport("import-app", "folder-app", "/shared", 1),
-        pinnedImport("import-first", "folder-shared", "/base-a", 1),
-        pinnedImport("import-last", "folder-shared", "/base-b", 2)
-      ],
-      versions: [
-        pinnedVersion({ secretId: "secret-a", key: "DB_URL", folderId: "folder-base-a", createdAt: new Date(9) }),
-        pinnedVersion({ secretId: "secret-b", key: "DB_URL", folderId: "folder-base-b" })
-      ],
-      pins: [
-        { secretImportId: "import-first", secretId: "secret-a" },
-        { secretImportId: "import-last", secretId: "secret-b" }
-      ]
-    });
-
-    // Action
-    const imports = await readPinned(service);
-
-    // Assert
-    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-b"]);
-  });
-
-  test("applies the same order one level down when a single import in the source folder pins both", async () => {
-    // Setup
-    const { service } = createReadService({
-      pinnedImports: [
-        pinnedImport("import-app", "folder-app", "/shared", 1),
-        pinnedImport("import-chained", "folder-shared", "/middle", 1)
-      ],
-      versions: [
-        pinnedVersion({ secretId: "secret-deep", key: "DB_URL", folderId: "folder-deep", createdAt: new Date(9) }),
-        pinnedVersion({ secretId: "secret-middle", key: "DB_URL", folderId: "folder-middle" })
-      ],
-      pins: [
-        { secretImportId: "import-chained", secretId: "secret-deep" },
-        { secretImportId: "import-chained", secretId: "secret-middle" }
-      ],
-      folderIdByPath: { "/shared": "folder-shared", "/middle": "folder-middle" }
-    });
-
-    // Action
-    const imports = await readPinned(service);
-
-    // Assert
-    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-middle"]);
-  });
-
-  test("returns the newest version when no import in the source folder pins either secret any more", async () => {
+  test("returns the newest version when neither secret is the source folder's own", async () => {
     // Setup
     const { service } = createReadService({
       pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
@@ -923,6 +884,28 @@ describe("two pins with the same key in one pinned import", () => {
 
     // Assert
     expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-new"]);
+  });
+
+  test("chooses from the pins alone, whatever order the imports in the source folder have", async () => {
+    // Setup
+    const { service, secretImportDAL } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-app", "folder-app", "/shared", 1),
+        pinnedImport("import-first", "folder-shared", "/base-a", 1),
+        pinnedImport("import-last", "folder-shared", "/base-b", 2)
+      ],
+      versions: [
+        pinnedVersion({ secretId: "secret-a", key: "DB_URL", folderId: "folder-base-a", createdAt: new Date(9) }),
+        pinnedVersion({ secretId: "secret-b", key: "DB_URL", folderId: "folder-base-b" })
+      ]
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-a"]);
+    expect(secretImportDAL.findPinnedByFolderIds).toHaveBeenCalledExactlyOnceWith(["folder-app"]);
   });
 });
 
@@ -1054,7 +1037,11 @@ const createWriteService = ({
     find: vi.fn(async () => []),
     delete: vi.fn(async () => [])
   };
-  const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => sourceVersions) };
+  const secretVersionV2BridgeDAL = {
+    findLatestSharedVersionsByFolderId: vi.fn(async () =>
+      sourceVersions.map((sourceVersion) => ({ key: sourceVersion.secretId, createdAt: new Date(0), ...sourceVersion }))
+    )
+  };
   const lockFree = (folderIds: string[]) => folderIds.filter((id) => !busyFolderIds.includes(id)).map((id) => ({ id }));
   const folderDAL = {
     tryLockFoldersForShare: vi.fn(async (folderIds: string[]) => {
