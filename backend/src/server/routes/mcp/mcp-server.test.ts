@@ -1146,7 +1146,10 @@ describe("insight tools", () => {
 
 describe("certificate tools", () => {
   const projectId = "cert-manager-project-id";
-  const certManagerProjectResolver = { resolve: vi.fn().mockResolvedValue(projectId) };
+  const certManagerProjectResolver = {
+    resolve: vi.fn().mockResolvedValue(projectId),
+    getActiveProjectId: vi.fn().mockResolvedValue(projectId)
+  };
   const callTool = (
     name: string,
     args: Record<string, unknown>,
@@ -1165,6 +1168,26 @@ describe("certificate tools", () => {
   beforeEach(() => {
     sendPostHogEvents.mockClear();
     createAuditLog.mockClear();
+  });
+
+  test("a refused Certificate Manager tool records the denial in the organization's Certificate Manager", async () => {
+    const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
+
+    const result = await callTool(
+      "certificate-manager.get-certificate",
+      { certificateId: "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11" },
+      {
+        certificate: {
+          getCert: vi.fn().mockRejectedValue(new ForbiddenRequestError({ message: "Not allowed" }))
+        },
+        auditLog: { recordPermissionDenied, createAuditLog },
+        telemetry
+      }
+    );
+    await new Promise(setImmediate);
+
+    expect(result.isError).toBe(true);
+    expect(recordPermissionDenied).toHaveBeenCalledWith(expect.objectContaining({ projectId }));
   });
 
   test("a connection with only Secrets Management scopes lists no Certificate Manager tool", async () => {

@@ -133,7 +133,8 @@ export const createMcpToolContext = (
   const registerTool = <T extends z.ZodTypeAny>(
     name: string,
     config: { description: string; inputSchema: T; annotations: ToolAnnotations },
-    run: (args: z.output<T>) => Promise<unknown>
+    run: (args: z.output<T>) => Promise<unknown>,
+    options: { resolveDenialProjectId?: () => Promise<string | null> } = {}
   ) => {
     mcpServer.registerTool(name, { ...config, inputSchema: $toToolInput(config.inputSchema) }, async (args) => {
       const toToolError = (error: unknown) => ({
@@ -172,12 +173,22 @@ export const createMcpToolContext = (
         // secrets-management.create-project without the org permission or a tool the connection's scopes don't cover.
         const denial = $getToolDenial(error) ?? $getToolDenial(causeOf(error));
         if (denial) {
-          void server.services.auditLog.recordPermissionDenied({
-            ...auditLogInfo,
-            orgId: req.actor.orgId,
-            projectId: (args as { projectId?: string }).projectId,
-            metadata: { ...denial, route: `MCP tool ${name}`, method: req.method }
-          });
+          void (async () => {
+            let { projectId } = args as { projectId?: string };
+            if (!projectId && options.resolveDenialProjectId) {
+              try {
+                projectId = (await options.resolveDenialProjectId()) ?? undefined;
+              } catch {
+                projectId = undefined;
+              }
+            }
+            await server.services.auditLog.recordPermissionDenied({
+              ...auditLogInfo,
+              orgId: req.actor.orgId,
+              projectId,
+              metadata: { ...denial, route: `MCP tool ${name}`, method: req.method }
+            });
+          })();
         }
 
         return toToolError(error);

@@ -367,7 +367,8 @@ export const registerCertManagerTools = ({
     registerMcpTool<z.ZodEffects<T, z.output<T>>>(
       name,
       { ...config, inputSchema: $rejectUnknownFields(config.inputSchema) },
-      run
+      run,
+      { resolveDenialProjectId: () => server.services.certManagerProjectResolver.getActiveProjectId(req.actor.orgId) }
     );
   const $resolveProjectId = () => server.services.certManagerProjectResolver.resolve(req.actor.orgId);
 
