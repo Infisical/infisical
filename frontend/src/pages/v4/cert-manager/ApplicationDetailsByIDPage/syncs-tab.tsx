@@ -14,7 +14,6 @@ import {
 import { RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
-import { planGate } from "../../license/plan-gate";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { orgHref } from "../../links";
 import { CreatePkiSyncSheet } from "../components/pki-syncs/create-sync-sheet";
@@ -46,7 +45,7 @@ export const SyncsTab = ({
     refetchInterval: 30_000,
     applicationId: application.id
   });
-  const syncPlan = planGate(useV4Adapter("pkiPolicies").useSubscription(orgId), "pkiSyncs");
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(orgId);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [creating, setCreating] = useState<Creating>();
   const canCreate = appCan(
@@ -77,7 +76,7 @@ export const SyncsTab = ({
   }, [connectionId, connectionName, navigate, pathname]);
 
   const addSync = () => {
-    if (syncPlan.isMissing) {
+    if (!subscription?.pkiSyncs) {
       openUpgradeGate({
         intent: CertificateSyncsUpgradeIntent,
         paywallKey: "cert-manager.application-syncs"
@@ -91,7 +90,7 @@ export const SyncsTab = ({
     <Button
       variant={variant}
       icon="plus"
-      disabledReason={canCreate ? syncPlan.disabledReason : RESTRICTED}
+      disabledReason={canCreate ? undefined : RESTRICTED}
       onClick={addSync}
     >
       Add sync

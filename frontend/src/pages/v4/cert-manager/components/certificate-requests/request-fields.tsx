@@ -42,7 +42,6 @@ import type { TIssuerModifiedField } from "@app/hooks/api/certificates/types";
 import { useOrgId } from "../../../access/permissions";
 import { availableFirst } from "../../../components/available-first";
 import { useV4Adapter } from "../../../data/adapters";
-import { type PlanGate, planGate } from "../../../license/plan-gate";
 import { useUpgradeGate } from "../../../license/useUpgradeGate";
 import {
   extensionPlaceholder,
@@ -409,7 +408,7 @@ const AlgorithmSelect = ({
   getIncompatibilityReason,
   incompatibilityGroup,
   fipsEnabled,
-  pqc
+  hasPqc
 }: {
   label: string;
   options: AlgorithmOption[];
@@ -421,7 +420,7 @@ const AlgorithmSelect = ({
   getIncompatibilityReason: (algorithm: string) => string | undefined;
   incompatibilityGroup?: string;
   fipsEnabled?: boolean;
-  pqc: PlanGate;
+  hasPqc: boolean;
 }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   return (
@@ -433,18 +432,16 @@ const AlgorithmSelect = ({
         invalid={Boolean(error)}
         options={availableFirst(
           options.map((option) => {
-            const isPqc = isPqcAlgorithm(option.value);
-            const gated = isPqc && pqc.isMissing;
+            const gated = isPqcAlgorithm(option.value) && !hasPqc;
             const fipsReason = isAlgorithmUnavailableInFips(option.value, fipsEnabled)
               ? FIPS_UNAVAILABLE_ALGORITHM_REASON
               : undefined;
-            const planReason = isPqc ? pqc.disabledReason : undefined;
             const reason = gated
               ? fipsReason
-              : (fipsReason ?? planReason ?? getIncompatibilityReason(option.value));
+              : (fipsReason ?? getIncompatibilityReason(option.value));
             let group: string | undefined;
             if (fipsReason) group = "Not available in FIPS mode";
-            else if (reason && !planReason) group = incompatibilityGroup ?? "Incompatible";
+            else if (reason) group = incompatibilityGroup ?? "Incompatible";
             return {
               value: option.value,
               label: option.label,
@@ -456,7 +453,7 @@ const AlgorithmSelect = ({
         )}
         value={value || undefined}
         onChange={(next) => {
-          if (isPqcAlgorithm(next) && pqc.isMissing) {
+          if (isPqcAlgorithm(next) && !hasPqc) {
             openUpgradeGate({
               intent: PostQuantumCertificatesUpgradeIntent,
               paywallKey: "cert-manager.certificate-algorithm"
@@ -500,8 +497,9 @@ export const AlgorithmSelectors = ({
   isExternalCa?: boolean;
   requiredKeyUsages?: string[];
 }) => {
-  const pqc = planGate(useV4Adapter("pkiPolicies").useSubscription(useOrgId()), "pkiPqc");
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
   const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
+  const hasPqc = Boolean(subscription?.pkiPqc);
   const fipsEnabled = serverConfig?.fipsEnabled;
   return (
     <Grid columns={2} gap={16}>
@@ -520,7 +518,7 @@ export const AlgorithmSelectors = ({
             caKeyAlgorithm ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : "Incompatible"
           }
           fipsEnabled={fipsEnabled}
-          pqc={pqc}
+          hasPqc={hasPqc}
         />
       )}
       <AlgorithmSelect
@@ -540,7 +538,7 @@ export const AlgorithmSelectors = ({
         }
         incompatibilityGroup="Incompatible"
         fipsEnabled={fipsEnabled}
-        pqc={pqc}
+        hasPqc={hasPqc}
       />
     </Grid>
   );

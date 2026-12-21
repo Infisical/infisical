@@ -26,7 +26,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
-import { planGate, useUpgradeGate } from "../../license";
+import { useUpgradeGate } from "../../license";
 import { orgHref, useGo, v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 import { CreateSignerSheet } from "./create-signer-sheet";
@@ -44,7 +44,7 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
   const go = useGo();
   const adapter = useV4Adapter("codeSigning");
   const { permission } = useProjectPermission(projectId);
-  const signingPlan = planGate(adapter.useSubscription(orgId), "pkiCodeSigning");
+  const { data: subscription } = adapter.useSubscription(orgId);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 300);
@@ -66,11 +66,11 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
     ProjectPermissionCodeSigningActions.Create,
     ProjectPermissionSub.CodeSigners
   )
-    ? signingPlan.disabledReason
+    ? undefined
     : RESTRICTED;
 
   const startCreate = () => {
-    if (signingPlan.isMissing) {
+    if (!subscription?.pkiCodeSigning) {
       openUpgradeGate({ intent: CodeSigningUpgradeIntent, paywallKey: "cert-manager.signers" });
       return;
     }

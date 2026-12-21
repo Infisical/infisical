@@ -48,7 +48,6 @@ import { RegionCombobox } from "../../components/region-combobox";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan } from "../../data/certificate-authorities/contract";
-import { planGate } from "../../license/plan-gate";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { hsmKeySourceReason, keySourceOptions } from "../components/key-source";
 import { stepAside } from "../components/step-aside";
@@ -143,16 +142,15 @@ const SubjectStep = ({ draft, errors, patch }: StepProps) => (
 const KeySourceField = ({
   draft,
   patch,
-  orgId,
+  plan,
   fipsEnabled
-}: StepProps & { orgId: string; fipsEnabled?: boolean }) => {
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
   const { permission } = useCaScope();
-  const planQuery = useV4Adapter("certificateAuthorities").useCaPlan(orgId);
   const canAttach = permission.can(
     ProjectPermissionHsmConnectorActions.Attach,
     ProjectPermissionSub.HsmConnectors
   );
-  const hsmReason = hsmKeySourceReason(planGate(planQuery, "hsm"), canAttach);
+  const hsmReason = hsmKeySourceReason(Boolean(plan?.hsm), canAttach);
   return (
     <Field label="Key source" description={KEY_SOURCE_DESCRIPTIONS[draft.keySource]} wide>
       <Select
@@ -160,7 +158,7 @@ const KeySourceField = ({
         value={draft.keySource}
         options={keySourceOptions({
           hsmReason,
-          awsKms: planGate(planQuery, "pkiAwsKmsSigning")
+          awsKms: { available: Boolean(plan?.pkiAwsKmsSigning) }
         })}
         onValueChange={(next) => {
           const source = next as CertKeySource;
@@ -290,12 +288,12 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
 const KeyTypeField = ({
   draft,
   set,
-  orgId,
+  plan,
   fipsEnabled
-}: StepProps & { orgId: string; fipsEnabled?: boolean }) => {
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const keyType = getCaKeyType(draft.keyAlgorithm);
-  const pqc = planGate(useV4Adapter("certificateAuthorities").useCaPlan(orgId), "pkiPqc");
+  const pqcLocked = !plan?.pkiPqc;
   return (
     <Field label="Key type" description={CA_KEY_TYPE_DESCRIPTIONS[keyType]} wide>
       <Select
@@ -304,13 +302,11 @@ const KeyTypeField = ({
         options={Object.values(CaKeyType).map((type) => ({
           value: type,
           label: CA_KEY_TYPE_LABELS[type],
-          disabled: type !== CaKeyType.Classical && pqc.isLoading,
-          description: type !== CaKeyType.Classical ? pqc.disabledReason : undefined,
-          meta: type !== CaKeyType.Classical && pqc.isMissing ? "Enterprise plan" : undefined
+          meta: type !== CaKeyType.Classical && pqcLocked ? "Enterprise plan" : undefined
         }))}
         onValueChange={(next) => {
           const nextKeyType = next as CaKeyType;
-          if (nextKeyType !== CaKeyType.Classical && pqc.isMissing) {
+          if (nextKeyType !== CaKeyType.Classical && pqcLocked) {
             openUpgradeGate({
               intent: PostQuantumCertificatesUpgradeIntent,
               paywallKey: "cert-manager.ca-key-algorithm"
@@ -332,11 +328,11 @@ const KeyAlgorithmField = ({
   draft,
   errors,
   set,
-  orgId,
+  plan,
   fipsEnabled
-}: StepProps & { orgId: string; fipsEnabled?: boolean }) => {
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
-  const pqc = planGate(useV4Adapter("certificateAuthorities").useCaPlan(orgId), "pkiPqc");
+  const pqcLocked = !plan?.pkiPqc;
   const keyType = getCaKeyType(draft.keyAlgorithm);
   return (
     <Field label="Key algorithm" error={errors.keyAlgorithm} wide>
@@ -348,18 +344,16 @@ const KeyAlgorithmField = ({
           const fipsUnavailable = isAlgorithmUnavailableInFips(value, fipsEnabled);
           let meta: string | undefined;
           if (fipsUnavailable) meta = "Not available in FIPS mode";
-          else if (isPqcAlgorithm(value) && pqc.isMissing) meta = "Enterprise plan";
+          else if (isPqcAlgorithm(value) && pqcLocked) meta = "Enterprise plan";
           return {
             value,
             label,
-            disabledReason: fipsUnavailable
-              ? FIPS_UNAVAILABLE_ALGORITHM_REASON
-              : (isPqcAlgorithm(value) && pqc.disabledReason) || undefined,
+            disabledReason: fipsUnavailable ? FIPS_UNAVAILABLE_ALGORITHM_REASON : undefined,
             meta
           };
         })}
         onValueChange={(next) => {
-          if (isPqcAlgorithm(next) && pqc.isMissing) {
+          if (isPqcAlgorithm(next) && pqcLocked) {
             openUpgradeGate({
               intent: PostQuantumCertificatesUpgradeIntent,
               paywallKey: "cert-manager.ca-key-algorithm"

@@ -36,7 +36,6 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { planGate } from "../../license/plan-gate";
 import { hsmKeySourceReason, keySourceOptions } from "../components/key-source";
 import { AddHsmConnectorSheet } from "../SettingsPage/hsm-connector-wizard";
 
@@ -591,12 +590,12 @@ const HsmConnectorField = ({
   patch,
   orgId,
   projectId,
-  isHsmAvailable
-}: FieldsProps & { orgId: string; projectId: string; isHsmAvailable: boolean }) => {
+  isHsmLicensed
+}: FieldsProps & { orgId: string; projectId: string; isHsmLicensed: boolean }) => {
   const { permission } = useProjectPermission(projectId);
   const { data: connectors = [], isPending: connectorsPending } = useV4Adapter(
     "certificateAuthorities"
-  ).useHsmConnectors({ enabled: isHsmAvailable });
+  ).useHsmConnectors({ enabled: isHsmLicensed });
   const { data: hsmPlan } = useV4Adapter("certManagerSettings").useHsmPlan(orgId);
   const [adding, setAdding] = useState(false);
   const canCreate =
@@ -614,7 +613,7 @@ const HsmConnectorField = ({
     >
       <Combobox
         label="HSM connector"
-        loading={connectorsPending && isHsmAvailable}
+        loading={connectorsPending && isHsmLicensed}
         invalid={Boolean(errors.hsmConnectorId)}
         placeholder="Select an HSM connector"
         emptyText="No HSM connectors yet."
@@ -743,13 +742,14 @@ export const SignerKeyFields = ({
   canUseExistingCertificate?: boolean;
 }) => {
   const { permission } = useProjectPermission(projectId);
-  const hsm = planGate(useV4Adapter("codeSigning").useSubscription(orgId), "hsm");
+  const { data: subscription } = useV4Adapter("codeSigning").useSubscription(orgId);
+  const isHsmLicensed = Boolean(subscription?.hsm);
   const canAttach = permission.can(
     ProjectPermissionHsmConnectorActions.Attach,
     ProjectPermissionSub.HsmConnectors
   );
   const isHsm = draft.keySource === CertKeySource.Hsm;
-  const hsmReason = hsmKeySourceReason(hsm, canAttach);
+  const hsmReason = hsmKeySourceReason(isHsmLicensed, canAttach);
 
   return (
     <>
@@ -783,7 +783,7 @@ export const SignerKeyFields = ({
           patch={patch}
           orgId={orgId}
           projectId={projectId}
-          isHsmAvailable={!hsm.isMissing && !hsm.isLoading}
+          isHsmLicensed={isHsmLicensed}
         />
       )}
       {isHsm && (

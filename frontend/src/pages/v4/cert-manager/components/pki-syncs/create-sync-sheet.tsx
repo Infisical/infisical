@@ -4,7 +4,6 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
 
 import { CertificateSyncsUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
@@ -38,7 +37,6 @@ import { readableFailure, saved } from "../../../access/toast";
 import { ProviderLabel } from "../../../components/provider-label";
 import { useMultiStepClose } from "../../../components/use-multi-step-close";
 import { useV4Adapter } from "../../../data/adapters";
-import { PLAN_LOADING_REASON, planGate } from "../../../license/plan-gate";
 import { useUpgradeGate } from "../../../license/useUpgradeGate";
 import { stepAside } from "../step-aside";
 import { PkiSyncCertificatesFields } from "./certificates/certificates-fields";
@@ -420,7 +418,7 @@ export const CreatePkiSyncSheet = ({
 }) => {
   const [picked, setPicked] = useState<PkiSync>();
   const [round, setRound] = useState(0);
-  const syncPlan = planGate(useV4Adapter("pkiPolicies").useSubscription(useOrgId()), "pkiSyncs");
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const destination = preset ?? picked;
 
@@ -446,23 +444,20 @@ export const CreatePkiSyncSheet = ({
             {
               title: "Service",
               disabledReason: "Choose a service",
-              render: () =>
-                syncPlan.isLoading ? (
-                  <Loader label={PLAN_LOADING_REASON} />
-                ) : (
-                  <PkiSyncDestinationPicker
-                    onSelect={(next) => {
-                      if (syncPlan.isMissing) {
-                        openUpgradeGate({
-                          intent: CertificateSyncsUpgradeIntent,
-                          paywallKey: "pki.sync-provider"
-                        });
-                        return;
-                      }
-                      setPicked(next);
-                    }}
-                  />
-                )
+              render: () => (
+                <PkiSyncDestinationPicker
+                  onSelect={(next) => {
+                    if (!subscription?.pkiSyncs) {
+                      openUpgradeGate({
+                        intent: CertificateSyncsUpgradeIntent,
+                        paywallKey: "pki.sync-provider"
+                      });
+                      return;
+                    }
+                    setPicked(next);
+                  }}
+                />
+              )
             }
           ]}
         />
