@@ -28,8 +28,10 @@ import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
+import { TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../../models/github-app";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TGitHubConnection, TGitHubConnectionConfig } from "../../models/providers/github/github-connection-types";
+import { TResolvedGitHubAppCredentials } from "../../services/dependencies";
 import { isGithubErrorResponse, sanitizeGitHubAxiosError } from "./errors";
 
 export type TGitHubAppCredentialResolverDeps = {
@@ -50,16 +52,6 @@ type TGitHubGatewayConnectionDetails = Awaited<
 export type TGitHubClientDeps = TGitHubAppCredentialResolverDeps & {
   gatewayConnectionService: TGitHubGatewayConnectionService;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
-
-type TResolvedGitHubAppCredentials = {
-  appId: string;
-  slug: string;
-  clientId: string;
-  clientSecret: string;
-  privateKey: string;
-  host: string | null;
-  instanceType: "cloud" | "server" | null;
 };
 
 export const resolveGitHubAppCredentials = async (
@@ -363,6 +355,16 @@ type GitHubRepository = {
 type GitHubEnvironment = {
   id: number;
   name: string;
+};
+
+type TGitHubManifestResponse = {
+  id: number;
+  slug: string;
+  client_id: string;
+  client_secret: string;
+  pem: string;
+  html_url: string;
+  owner?: { login?: string } | null;
 };
 
 export type GithubTokenRespData = {
@@ -673,6 +675,133 @@ export class GitHubClient {
       const axiosError = error as AxiosError;
       if (axiosError.response?.status === 404) return [];
       throw error;
+    }
+  }
+
+  static async convertGitHubAppManifest(
+    {
+      code,
+      host,
+      instanceType,
+      gatewayId,
+      gatewayPoolId
+    }: {
+      code: string;
+      host: string | null;
+      instanceType: TGitHubAppInstanceType;
+      gatewayId: string | null;
+      gatewayPoolId: string | null;
+    },
+    {
+      gatewayConnectionService,
+      gatewayRoutingService
+    }: Pick<TGitHubClientDeps, "gatewayConnectionService" | "gatewayRoutingService">
+  ): Promise<TConvertedGitHubAppManifest> {
+    try {
+      const apiBaseUrl = await resolveGitHubInstanceApiUrl({
+        credentials: { host: host || undefined, instanceType }
+      });
+
+      const requestConfig: AxiosRequestConfig & { url: string } = {
+        url: `https://${apiBaseUrl}/app-manifests/${encodeURIComponent(code)}/conversions`,
+        method: "POST",
+        data: {},
+        headers: {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      };
+
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId, gatewayPoolId });
+
+      const { data } = effectiveGatewayId
+        ? await requestWithGitHubGateway<TGitHubManifestResponse>(
+            { gatewayId: effectiveGatewayId },
+            gatewayConnectionService,
+            requestConfig,
+            await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+          )
+        : await safeRequest.request<TGitHubManifestResponse>(requestConfig);
+
+      return {
+        id: data.id,
+        slug: data.slug,
+        clientId: data.client_id,
+        clientSecret: data.client_secret,
+        privateKey: data.pem,
+        htmlUrl: data.html_url,
+        ownerLogin: data.owner?.login ?? null
+      };
+    } catch (err) {
+      logger.error(
+        {
+          ...sanitizeGitHubAxiosError(err),
+          instanceType,
+          host: host || "github.com",
+          gatewayId,
+          gatewayPoolId
+        },
+        `Failed to exchange GitHub App manifest code [instanceType=${instanceType}] [host=${host || "github.com"}] [gatewayId=${
+          gatewayId ?? "null"
+        }] [gatewayPoolId=${gatewayPoolId ?? "null"}]`
+      );
+      throw new RuleViolationError({
+        message:
+          "Failed to exchange GitHub App manifest code. The code may be expired or invalid. Please try registering the GitHub App again."
+      });
+    }
+  }
+
+  // Runs when an app is deleted, at which point its private key is gone, so any installation left on GitHub could
+  // never be used again. Failures are logged, never thrown: the user can still uninstall from GitHub.
+  static async uninstallGitHubAppInstallations(
+    { appId, privateKey, host, instanceType }: TResolvedGitHubAppCredentials,
+    gitHubAppId: string
+  ): Promise<void> {
+    try {
+      // The host comes from the stored app record, never the caller.
+      assertPlatformGitHubHostAllowed(host ?? undefined);
+
+      const apiBaseUrl = await resolveGitHubInstanceApiUrl({
+        credentials: { host: host ?? undefined, instanceType: instanceType ?? "cloud" }
+      });
+
+      const headers = gitHubAppJwtHeaders(signGitHubAppJwt(appId, privateKey));
+
+      const installationIds: number[] = [];
+      let page = 1;
+      for (;;) {
+        // Pages are fetched one after another since the total isn't known up front.
+        // eslint-disable-next-line no-await-in-loop
+        const { data } = await safeRequest.get<{ id: number }[]>(`https://${apiBaseUrl}/app/installations`, {
+          params: { per_page: 100, page },
+          headers
+        });
+        installationIds.push(...data.map((installation) => installation.id));
+        if (data.length < 100) break;
+        page += 1;
+      }
+
+      const results = await Promise.allSettled(
+        installationIds.map((installationId) =>
+          safeRequest.delete(`https://${apiBaseUrl}/app/installations/${installationId}`, { headers })
+        )
+      );
+
+      results.forEach((result, idx) => {
+        if (result.status === "rejected") {
+          // 404 means the installation is already gone, which is the desired end state.
+          const reason = result.reason as AxiosError;
+          if (reason?.response?.status !== 404) {
+            logger.warn(
+              { err: reason, installationId: installationIds[idx], gitHubAppId },
+              `Failed to uninstall GitHub App installation [installationId=${installationIds[idx]}] [gitHubAppId=${gitHubAppId}]`
+            );
+          }
+        }
+      });
+    } catch (err) {
+      logger.warn(err, `Failed to uninstall GitHub App installations [gitHubAppId=${gitHubAppId}]`);
     }
   }
 

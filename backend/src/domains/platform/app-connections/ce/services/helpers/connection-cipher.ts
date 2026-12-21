@@ -6,7 +6,7 @@ import { TCipherPairSource } from "../dependencies";
 /** Everything a connection stores encrypted uses the data key of the project it lives in, or of its org. */
 export type TCipherScope = { orgId: string; projectId?: string | null };
 
-const dataKeyOf = ({ orgId, projectId }: TCipherScope) =>
+export const dataKeyOf = ({ orgId, projectId }: TCipherScope) =>
   projectId
     ? ({ type: KmsDataKey.SecretManager, projectId } as const)
     : ({ type: KmsDataKey.Organization, orgId } as const);

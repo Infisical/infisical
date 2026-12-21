@@ -795,7 +795,7 @@ type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
   kmsDataKeyService: TKmsDataKeyService;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
-  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
+  gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
   dependents: { get(): TAppConnectionsDependents };
 };
@@ -852,19 +852,21 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     assertPlatformGitHubHostAllowed(host);
   }
 
-  // eslint-disable-next-line class-methods-use-this, @typescript-eslint/no-unused-vars
-  async convertGitHubAppManifest(_input: {
+  convertGitHubAppManifest(input: {
     code: string;
     host: string | null;
     instanceType: TGitHubAppInstanceType;
     gatewayId: string | null;
     gatewayPoolId: string | null;
   }): Promise<TConvertedGitHubAppManifest> {
-    throw new Error("convertGitHubAppManifest is not implemented yet");
+    return GitHubClient.convertGitHubAppManifest(input, {
+      gatewayConnectionService: this.deps.gateway.gatewayConnectionService,
+      gatewayRoutingService: this.deps.gateway.gatewayRoutingService
+    });
   }
 
-  // eslint-disable-next-line class-methods-use-this, @typescript-eslint/no-unused-vars
-  async uninstallGitHubAppInstallations(_credentials: TResolvedGitHubAppCredentials, _gitHubAppId: string) {
-    throw new Error("uninstallGitHubAppInstallations is not implemented yet");
+  // eslint-disable-next-line class-methods-use-this
+  uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string) {
+    return GitHubClient.uninstallGitHubAppInstallations(credentials, gitHubAppId);
   }
 }

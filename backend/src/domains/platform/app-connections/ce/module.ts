@@ -31,6 +31,7 @@ import {
   TAppConnectionsStores,
   TGatewayServices
 } from "./services/dependencies";
+import { GitHubAppCredentialsService, TGitHubAppCredentialsService } from "./services/github-app-credentials/service";
 import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "./services/helpers/connection-permissions";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
@@ -601,6 +602,7 @@ export * from "./services/app-connections/service";
 export * from "./services/connection-access/service";
 export * from "./services/credential-rotation/service";
 export * from "./services/dependencies";
+export * from "./services/github-app-credentials/service";
 export type {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
@@ -640,6 +642,8 @@ export class AppConnectionsModule {
 
   readonly connectionAccessService: TConnectionAccessService;
 
+  readonly gitHubAppCredentialsService: TGitHubAppCredentialsService;
+
   readonly providerRegistry: ConnectionProviderRegistry;
 
   private readonly scheduledRotationService: ScheduledRotationService;
@@ -659,6 +663,11 @@ export class AppConnectionsModule {
       connectionUsageStore: new ConnectionUsageStore(poolStoreConnection(db)),
       credentialRotationStore: new CredentialRotationStore(poolStoreConnection(db))
     };
+    this.gitHubAppCredentialsService = new GitHubAppCredentialsService(
+      stores.gitHubAppStore,
+      deps.kmsDataKeyService,
+      deps.instanceConfigService
+    );
     const transactionRunner = new TransactionRunner<TAppConnectionsStores>(db, (trx, locks) => ({
       appConnectionStore: new AppConnectionStore(singleStoreConnection(trx)),
       gitHubAppStore: new GitHubAppStore(singleStoreConnection(trx)),
