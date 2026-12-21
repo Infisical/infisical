@@ -67,7 +67,7 @@ The installation details show the AWS account, region, service, and ARN. Infisic
 
 A scan removes an installation if the certificate or resource is gone from AWS, but only after it reads an account's region completely. If the scan couldn't read everything in a region, it keeps every installation in that region.
 
-If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Once AWS recovers, the next scan reads the region again. You can [run it yourself](#manual-scans) 24 hours after the last completed scan.
+If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Once AWS recovers, the next scan reads the region again. You can [run it yourself](/documentation/platform/pki/discovery/overview#manual-scans) 24 hours after the last completed scan.
 
 AWS can keep a deleted resource in a certificate's in-use list for up to about 20 minutes, so a scan in that time keeps its installation and a later scan removes it.
 
@@ -134,7 +134,7 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
         Review the job and select **Create job**.
       </Step>
       <Step>
-        Select **Run scan** on the job, or wait for the next scheduled scan.
+        Select **Run scan** on the job, or wait for the next scheduled scan. [Manual scans](/documentation/platform/pki/discovery/overview#manual-scans) have a 24-hour wait between completed scans.
       </Step>
     </Steps>
   </Tab>
@@ -144,10 +144,6 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
     To start a scan, call the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint.
   </Tab>
 </Tabs>
-
-### Manual scans
-
-You can run a scan yourself once 24 hours have passed since the job's last completed scan, whether you ran that scan or it ran on the schedule. Until then, **Run scan** is turned off and shows when you can run the next one. A failed scan doesn't count, so you can run a scan again as soon as one fails, and a scheduled scan that fails runs again the next day.
 
 ## FAQ
 
@@ -159,7 +155,7 @@ You can run a scan yourself once 24 hours have passed since the job's last compl
     CloudFront distributions use certificates from `us-east-1`. Add `us-east-1` to the job's regions.
   </Accordion>
   <Accordion title="Why are some installations still there after I deleted the load balancer?">
-    The scan removes installations only in regions it read completely. Check the job's latest scan for skipped regions or regions that stopped at [5,000 certificates](#certificate-limit), fix the cause, and wait for the next scan, or [run one yourself](#manual-scans) 24 hours after the last completed scan.
+    The scan removes installations only in regions it read completely. Check the job's latest scan for skipped regions or regions that stopped at [5,000 certificates](#certificate-limit), fix the cause, and wait for the next scan, or [run one yourself](/documentation/platform/pki/discovery/overview#manual-scans) 24 hours after the last completed scan.
   </Accordion>
   <Accordion title="Can I scan an account through a gateway?">
     No. Infisical calls AWS directly, so an ACM discovery job doesn't accept a gateway.

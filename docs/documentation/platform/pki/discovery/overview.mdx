@@ -28,6 +28,18 @@ Discovery jobs scan your infrastructure and organize results as **installations*
   </Card>
 </Columns>
 
+## Manual scans
+
+You can scan a job without waiting for its schedule by selecting **Run scan** on the job, or by calling the [Trigger scan](/api-reference/endpoints/pki-discovery/trigger-scan) endpoint. **Run scan** is turned off, and shows the reason, in these cases:
+
+- The job's own scan is queued or running
+- Another discovery job's scan is queued or running (you can start only one manual scan at a time)
+- The job completed a scan less than 24 hours ago, either manual or scheduled (the reason shows when you can run the next one)
+
+If you call the Trigger scan endpoint during the 24-hour wait, the error gives the time, in UTC, when you can run the next scan.
+
+A failed scan doesn't start the 24-hour wait, so you can run the job again as soon as a scan fails. If a scheduled scan fails, the job scans again the next day instead of waiting for its scan interval.
+
 ## Installations
 
 An installation represents a unique location where a certificate was discovered — for example, a specific hostname and port combination.
@@ -55,6 +67,11 @@ When a scan finds a discovered certificate again, it updates the certificate's r
   </Accordion>
   <Accordion title="What happens when a certificate changes at an endpoint?">
     When a subsequent scan detects a different certificate at a location, the installation is updated to reflect the new certificate. The previous certificate association is preserved in the scan history.
+  </Accordion>
+  <Accordion title="Why wasn't my change to a discovery job saved?">
+    If someone else saved the job after you opened it, Infisical doesn't save your changes and shows the job's latest version instead. Review that version, make your changes again, and save.
+
+    To get the same check through the [Update](/api-reference/endpoints/pki-discovery/update) endpoint, send the job's `updatedAt` value from when you read the job as `expectedUpdatedAt`.
   </Accordion>
   <Accordion title="Can I import discovered certificates into my inventory?">
     Yes — if a discovered certificate doesn't match any existing certificate, you can import it into your inventory to track and manage it alongside certificates issued through Infisical.
