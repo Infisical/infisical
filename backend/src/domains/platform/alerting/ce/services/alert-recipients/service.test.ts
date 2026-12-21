@@ -14,6 +14,7 @@ import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
 import { alert as alertRecord, alertChannel } from "../../testing/alert-fixture";
 import { buildUserDirectory } from "../../testing/alert-services-fixture";
 import { InMemoryAlertingStores } from "../../testing/in-memory-alerting-stores";
+import { TAlertApprovers } from "../dependencies";
 import { AlertRecipientService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -35,6 +36,10 @@ const projectMembers = (projectId: string): TChannelRecipientRecord => ({
 });
 const projectAdmins = (projectId: string): TChannelRecipientRecord => ({
   principalType: AlertPrincipalType.ProjectAdmins,
+  principalId: projectId
+});
+const approvers = (projectId: string): TChannelRecipientRecord => ({
+  principalType: AlertPrincipalType.Approvers,
   principalId: projectId
 });
 
@@ -141,7 +146,10 @@ const buildWorld = () => {
   const inTransaction = <T>(work: (tx: ReturnType<AlertRecipientService["within"]>) => Promise<T>) =>
     stores.transactionRunner.run(({ tx }) => work(service.within(tx)));
 
-  const resolve = async (recipients: TChannelRecipientRecord[], scope: { projectId?: string | null } = {}) =>
+  const resolve = async (
+    recipients: TChannelRecipientRecord[],
+    scope: { projectId?: string | null; approvers?: TAlertApprovers } = {}
+  ) =>
     (
       (await service.resolveMany(new Map([["c1", recipients]]), { orgId, projectId: null, ...scope })).get("c1") ?? []
     ).map((recipient) => recipient.email);
@@ -376,6 +384,49 @@ describe("alert recipient resolver: project admins", () => {
   });
 });
 
+describe("alert recipient resolver: approvers", () => {
+  test("expands the approvers the provider names, groups included, and drops those outside the project", async () => {
+    const w = buildWorld();
+    const u1 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const u2 = await w.member();
+    const g1 = await w.addGroup([u2], { inProject: true });
+    const u3 = await w.member();
+
+    const resolved = await w.resolve([approvers(w.projectId)], {
+      projectId: w.projectId,
+      approvers: { userIds: [u1, u3], groupIds: [g1] }
+    });
+
+    expect(sorted(resolved)).toEqual(sorted([emailOf(u1), emailOf(u2)]));
+  });
+
+  test("reaches no one when the provider names no approvers", async () => {
+    const w = buildWorld();
+    await w.member({}, { project: [{ role: ProjectMembershipRole.Admin }] });
+
+    expect(await w.resolve([approvers(w.projectId)], { projectId: w.projectId })).toEqual([]);
+  });
+
+  test("ignores an approvers recipient that names another project", async () => {
+    const w = buildWorld();
+    const u1 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+
+    expect(
+      await w.resolve([approvers(randomUUID())], { projectId: w.projectId, approvers: { userIds: [u1], groupIds: [] } })
+    ).toEqual([]);
+  });
+
+  test("leaves a channel that doesn't name approvers unchanged", async () => {
+    const w = buildWorld();
+    const u1 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const u2 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+
+    expect(await w.resolve([user(u1)], { projectId: w.projectId, approvers: { userIds: [u2], groupIds: [] } })).toEqual(
+      [emailOf(u1)]
+    );
+  });
+});
+
 describe("alert recipient resolver: read source", () => {
   test("reads every access check from the primary", async () => {
     const w = buildWorld();
@@ -401,11 +452,12 @@ describe("alert recipient resolver: read source", () => {
             group(groupId),
             email("a@example.com"),
             projectMembers(w.projectId),
-            projectAdmins(w.projectId)
+            projectAdmins(w.projectId),
+            approvers(w.projectId)
           ]
         ]
       ]),
-      { orgId: w.orgId, projectId: w.projectId }
+      { orgId: w.orgId, projectId: w.projectId, approvers: { userIds: [direct], groupIds: [groupId] } }
     );
 
     spies.forEach((spy) => {
@@ -428,9 +480,10 @@ describe("alert recipient resolver: project-wide recipients without a direct org
       new Map([
         ["members", [projectMembers(w.projectId)]],
         ["admins", [projectAdmins(w.projectId)]],
+        ["approvers", [approvers(w.projectId)]],
         ["named", [user(u1)]]
       ]),
-      { orgId: w.orgId, projectId: w.projectId }
+      { orgId: w.orgId, projectId: w.projectId, approvers: { userIds: [u1], groupIds: [] } }
     );
     const emailsIn = (channelId: string) => (result.get(channelId) ?? []).map((recipient) => recipient.email);
     return { u1, emailsIn };
@@ -441,6 +494,7 @@ describe("alert recipient resolver: project-wide recipients without a direct org
 
     expect(emailsIn("members")).toEqual([emailOf(u1)]);
     expect(emailsIn("admins")).toEqual([emailOf(u1)]);
+    expect(emailsIn("approvers")).toEqual([emailOf(u1)]);
   });
 
   test("drop a member who lost their last group path into the org before the cleanup reached them", async () => {
@@ -448,6 +502,7 @@ describe("alert recipient resolver: project-wide recipients without a direct org
 
     expect(emailsIn("members")).toEqual([]);
     expect(emailsIn("admins")).toEqual([]);
+    expect(emailsIn("approvers")).toEqual([]);
   });
 
   test("drop a group-only member who hasn't finished signup", async () => {
@@ -455,6 +510,7 @@ describe("alert recipient resolver: project-wide recipients without a direct org
 
     expect(emailsIn("members")).toEqual([]);
     expect(emailsIn("admins")).toEqual([]);
+    expect(emailsIn("approvers")).toEqual([]);
   });
 
   test("do not let a user picked by name skip the org check through another channel", async () => {

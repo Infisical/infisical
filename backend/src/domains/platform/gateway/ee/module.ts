@@ -185,7 +185,8 @@ export class GatewayEeModule {
       this.loadCache,
       new GatewayProbeClient(tunnelClient),
       hostValidationClient,
-      deps.isCloud
+      deps.isCloud,
+      deps.licenseService
     );
     this.gatewayPoolService = new GatewayPoolService(
       gatewayPoolStore,
@@ -203,7 +204,8 @@ export class GatewayEeModule {
       deps.orgPermissionService,
       deps.resourceAuthMethodService,
       new RelayProbeClient(),
-      hostValidationClient
+      hostValidationClient,
+      deps.licenseService
     );
     this.gatewayLoginService = new GatewayLoginService(
       transactionRunner,

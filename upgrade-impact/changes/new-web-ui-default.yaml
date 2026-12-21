@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: The new web UI opens by default, with Classic as a fallback
-description: Every user now opens the new web UI, including sign-in, sign-up, OAuth consent and public secret sharing pages. Self-hosted instances never got the earlier gradual rollout, so most users see it for the first time after this upgrade.
-action: No action required. Until a later release removes Classic, a user can switch back to it from the account menu or Personal settings, and the choice applies only in that browser.

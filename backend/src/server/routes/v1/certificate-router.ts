@@ -26,6 +26,7 @@ import {
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
+  MAX_IMPORT_PEM_LENGTH,
   resolvedCustomExtensionSchema,
   subjectAlternativeNameSchema,
   subjectAttributeSchema
@@ -1755,9 +1756,20 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.PkiCertificates],
       description: "Import certificate",
       body: z.object({
-        certificatePem: z.string().trim().min(1).describe(CERTIFICATES.IMPORT.certificatePem),
-        privateKeyPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.privateKeyPem),
-        chainPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.chainPem),
+        certificatePem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .describe(CERTIFICATES.IMPORT.certificatePem),
+        privateKeyPem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .optional()
+          .describe(CERTIFICATES.IMPORT.privateKeyPem),
+        chainPem: z.string().trim().min(1).max(MAX_IMPORT_PEM_LENGTH).optional().describe(CERTIFICATES.IMPORT.chainPem),
         csr: csrSchema.optional().describe(CERTIFICATES.IMPORT.csr),
 
         friendlyName: z.string().trim().max(255).optional().describe(CERTIFICATES.IMPORT.friendlyName),

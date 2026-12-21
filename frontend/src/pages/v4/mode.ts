@@ -1,8 +1,9 @@
 import { redirect } from "@tanstack/react-router";
 
-import { canPreviewV4States } from "@app/helpers/v4AppFlag";
+const PREVIEW_HOST = /^pr-\d+\.preview\.infisical\.com$/;
 
-export { canPreviewV4States, isV4AppEnabled } from "@app/helpers/v4AppFlag";
+export const canPreviewV4States = () =>
+  import.meta.env.DEV || PREVIEW_HOST.test(window.location.hostname);
 
 export const V4_DEMO_ORG_ID = "demo";
 

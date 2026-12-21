@@ -109,6 +109,8 @@ const DATA_SOURCE_EVENT_RETRY_DELAY = ms("30s");
 
 const DUPLICATE_FULL_SCAN_STATUS_MESSAGE =
   "Another scan of this resource was already in progress, so this scan was not started.";
+const RESOURCE_SKIPPED_STATUS_MESSAGE =
+  "This resource was skipped. It was deleted, archived or moved out of the data source's scope, or the App Connection can no longer access it.";
 
 export const secretScanningV2QueueServiceFactory = ({
   queueService,
@@ -259,8 +261,9 @@ export const secretScanningV2QueueServiceFactory = ({
       }
     );
 
+  // Runs in the request, so it reads only the database. The scan job asks the provider about its own resource.
   const queueDataSourceFullScan = async (
-    dataSource: TSecretScanningDataSourceWithConnection,
+    dataSource: Pick<TSecretScanningDataSources, "id">,
     {
       trigger,
       resourceExternalId,
@@ -274,55 +277,25 @@ export const secretScanningV2QueueServiceFactory = ({
     }
   ) => {
     try {
-      const { type } = dataSource;
-
-      const factory = SECRET_SCANNING_FACTORY_MAP[type]({
-        connectionAccessService,
-        instanceConfigService
-      });
-
-      // Only the data source's resources are scanned. The provider is still listed so a renamed resource is cloned
-      // under its current name and a deleted one is skipped.
-      const rawResources = await factory.listRawResources(dataSource);
-
       const scans = await secretScanningV2DAL.resources.transaction(async (tx) => {
         // Read on the primary, since a resource added just before this call may not have reached the replica, and
         // locked, so two requests can't both see no in-flight scan and queue the same resource twice.
-        const existingResources = await secretScanningV2DAL.resources.findByDataSourceIdForUpdate(dataSource.id, tx);
-        const existingByExternalId = new Map(existingResources.map((resource) => [resource.externalId, resource]));
-
-        let filteredRawResources = rawResources.filter((resource) => existingByExternalId.has(resource.externalId));
-
-        // TODO: should add individual resource fetch to factory
-        if (resourceExternalId) {
-          filteredRawResources = filteredRawResources.filter((resource) => resource.externalId === resourceExternalId);
-        }
+        let resources = await secretScanningV2DAL.resources.findByDataSourceIdForUpdate(
+          dataSource.id,
+          resourceExternalId,
+          tx
+        );
 
         if (shouldScanResource) {
-          filteredRawResources = filteredRawResources.filter(shouldScanResource);
+          resources = resources.filter(shouldScanResource);
         }
 
-        if (!filteredRawResources.length) {
+        if (!resources.length) {
           throw new BadRequestError({
             message: resourceExternalId
-              ? "This resource could not be found. It may have been deleted, or the App Connection may no longer have access to it."
+              ? "This resource is no longer in the data source."
               : "This data source has no resources to scan. Add one, then try again."
           });
-        }
-
-        // Only names are refreshed. An upsert would bring back a resource removed after it was read; inserting its
-        // scan fails on the foreign key instead.
-        const resources: typeof existingResources = [];
-        for (const rawResource of filteredRawResources) {
-          const existing = existingByExternalId.get(rawResource.externalId)!;
-
-          if (existing.name === rawResource.name) {
-            resources.push(existing);
-          } else {
-            // eslint-disable-next-line no-await-in-loop
-            const renamed = await secretScanningV2DAL.resources.updateById(existing.id, { name: rawResource.name }, tx);
-            resources.push(renamed ?? existing);
-          }
         }
 
         const inFlightScans = await secretScanningV2DAL.scans.find(
@@ -440,12 +413,40 @@ export const secretScanningV2QueueServiceFactory = ({
 
       const findingsPath = join(tempFolder, "findings.json");
 
+      const dataSourceWithConnection = { ...dataSource, connection } as TSecretScanningDataSourceWithConnection;
+
+      // The provider can't tell us about a rename, and the clone is by name: a stale one fails, or clones whatever
+      // took that name since.
+      // A scan queued from the data source's resources covers what listing the provider covered, so it applies the
+      // list's filters. A resource a push added gets its first scan without them, as it always did: a GitLab group
+      // webhook also delivers subgroup projects, which the list leaves out.
+      const isQueuedFromResources =
+        scan.trigger === SecretScanningScanTrigger.Manual || scan.trigger === SecretScanningScanTrigger.ResourcesAdded;
+
+      const resourceName = await factory.getResourceName(
+        dataSourceWithConnection,
+        resource.externalId,
+        isQueuedFromResources
+      );
+
+      // Closed at once, with no retry and no alert: when the provider was listed up front these resources got no
+      // scan at all.
+      if (!resourceName) {
+        await failScan(scanOutcomeDeps, { scanId, statusMessage: RESOURCE_SKIPPED_STATUS_MESSAGE });
+
+        logger.warn(`secretScanningV2Queue: Full Scan Skipped, the provider does not list the resource ${logDetails}`);
+
+        return;
+      }
+
+      if (resourceName !== resource.name) {
+        await secretScanningV2DAL.resources.updateById(resource.id, { name: resourceName });
+        resource.name = resourceName;
+      }
+
       const scanPath = await factory.getFullScanPath({
-        dataSource: {
-          ...dataSource,
-          connection
-        } as TSecretScanningDataSourceWithConnection,
-        resourceName: resource.name,
+        dataSource: dataSourceWithConnection,
+        resourceName,
         tempFolder
       });
 

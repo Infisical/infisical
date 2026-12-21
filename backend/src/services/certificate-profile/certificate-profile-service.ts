@@ -1,7 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TableName } from "@app/db/schemas";
 import {
   ApplicationCertificatePermissionActions,
   ApplicationPermissionActions,
@@ -10,6 +10,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
@@ -37,7 +38,9 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import type { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
@@ -56,6 +59,7 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   describeReservedExtensionOid,
+  findPresetCriticalityError,
   isReservedExtensionOid,
   resolveCustomExtensions,
   TCustomExtensionRule
@@ -410,6 +414,7 @@ type TCertificateProfileServiceFactoryDep = {
     TPkiApplicationProfileDALFactory,
     "findOneByApplicationAndProfile" | "findByApplicationId" | "findAllByProfileId" | "primaryNode"
   >;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TCertificateProfileServiceFactory = ReturnType<typeof certificateProfileServiceFactory>;
@@ -471,16 +476,20 @@ export const certificateProfileServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   resourceMetadataDAL,
-  pkiApplicationProfileDAL
+  pkiApplicationProfileDAL,
+  licenseService
 }: TCertificateProfileServiceFactoryDep) => {
   const validateProfileCustomExtensions = async ({
     certificatePolicyId,
     caId,
-    defaults
+    defaults,
+    defaultsSubmitted
   }: {
     certificatePolicyId?: string | null;
     caId?: string | null;
     defaults?: TCertificateProfileDefaults | null;
+    // Stored profiles can predate a preset and carry its opposite criticality; they stay editable.
+    defaultsSubmitted: boolean;
   }) => {
     const declarations = defaults?.customExtensions;
     if (!declarations?.length) return;
@@ -502,6 +511,11 @@ export const certificateProfileServiceFactory = ({
 
       if (isReservedExtensionOid(declaration.oid)) {
         throw new BadRequestError({ message: describeReservedExtensionOid(declaration.oid) });
+      }
+
+      const criticalityError = defaultsSubmitted ? findPresetCriticalityError(declaration) : null;
+      if (criticalityError) {
+        throw new BadRequestError({ message: criticalityError });
       }
     }
 
@@ -641,6 +655,16 @@ export const certificateProfileServiceFactory = ({
       });
     }
 
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: certificateProfileDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiCertificateProfilesPerOrg,
+      table: TableName.PkiCertificateProfile,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate profiles. Delete profiles you no longer use before creating another.`
+    });
+
     validateIssuerTypeConstraints(data.issuerType, enrollmentType, data.caId ?? null);
 
     await validateApiOnlyEnrollmentType(data.caId, enrollmentType, externalCertificateAuthorityDAL);
@@ -657,7 +681,8 @@ export const certificateProfileServiceFactory = ({
     await validateProfileCustomExtensions({
       certificatePolicyId: data.certificatePolicyId,
       caId: data.caId,
-      defaults: data.defaults
+      defaults: data.defaults,
+      defaultsSubmitted: true
     });
 
     await validateDefaultsAgainstCa(
@@ -1030,7 +1055,8 @@ export const certificateProfileServiceFactory = ({
     await validateProfileCustomExtensions({
       certificatePolicyId: finalCertificatePolicyId,
       caId: data.caId !== undefined ? data.caId : existingProfile.caId,
-      defaults: finalDefaults
+      defaults: finalDefaults,
+      defaultsSubmitted: data.defaults !== undefined
     });
 
     if (

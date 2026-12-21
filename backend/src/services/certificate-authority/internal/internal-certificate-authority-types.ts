@@ -259,6 +259,7 @@ type TIssueCertFromCaBaseDTO = {
   customExtensions?: TResolvedCustomExtension[];
   // Runs inside the transaction that writes the certificate rows; throwing rolls the certificate back.
   onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+  enforceCertificateQuota?: boolean;
 };
 
 export type TIssueCertFromCaDTO =
@@ -328,6 +329,7 @@ export type TSignCertFromCaDTO =
       customExtensions?: TResolvedCustomExtension[];
       /** See the `onPersisted` note on the internal variant above. */
       onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;
+      enforceCertificateQuota?: boolean;
     } & TActorInput);
 
 export type TGetCaCertificateTemplatesDTO = {

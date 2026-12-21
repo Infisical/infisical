@@ -9,7 +9,9 @@ import { TCertificatePolicy } from "@app/hooks/api/certificatePolicies";
 
 import {
   buildPolicyRules,
+  evaluateCustomExtensions,
   evaluateSubjectStep,
+  validateCustomExtensionPattern,
   withRequiredRows
 } from "./certificatePolicyGuidance";
 
@@ -323,5 +325,68 @@ describe("evaluateSubjectStep with internationalized URIs and domain components"
     expect(
       domainComponents({ allowed: ["xn--bcher-kva,example"] }, ["other", "example"]).isBlocking
     ).toBe(true);
+  });
+});
+
+describe("application policies rules check each OID on its own", () => {
+  const OID = "1.3.6.1.4.1.311.21.10";
+  const KDC = "1.3.6.1.5.2.3.5";
+  const SERVER_AUTH = "1.3.6.1.5.5.7.3.1";
+  const CLIENT_AUTH = "1.3.6.1.5.5.7.3.2";
+  const errorFor = (
+    rule: { allowed?: string[]; required?: string[]; denied?: string[] },
+    value: string
+  ) =>
+    evaluateCustomExtensions({
+      declarations: [],
+      rows: [{ oid: OID, value }],
+      rules: [{ oid: OID, ...rule }]
+    }).errorsByOid[OID];
+
+  it("accepts allowed OIDs in any order and refuses one the rule does not allow", () => {
+    const rule = { allowed: [SERVER_AUTH, CLIENT_AUTH] };
+
+    expect(errorFor(rule, `${CLIENT_AUTH},${SERVER_AUTH}`)).toBeUndefined();
+    expect(errorFor(rule, `${SERVER_AUTH},${KDC}`)).toBe(
+      `The list includes OIDs this policy does not allow: ${KDC}`
+    );
+  });
+
+  it("requires each required OID somewhere in the list and refuses denied ones", () => {
+    expect(errorFor({ required: [KDC], allowed: ["*"] }, SERVER_AUTH)).toBe(
+      `The list must include: ${KDC}`
+    );
+    expect(errorFor({ required: [KDC], allowed: ["*"] }, `${SERVER_AUTH},${KDC}`)).toBeUndefined();
+    expect(errorFor({ denied: [KDC] }, `${SERVER_AUTH},${KDC}`)).toBe(
+      `The list includes OIDs this policy denies: ${KDC}`
+    );
+  });
+
+  it("refuses a rule entry that holds more than one OID", () => {
+    expect(validateCustomExtensionPattern(OID, `${SERVER_AUTH},${CLIENT_AUTH}`)).not.toBeNull();
+    expect(validateCustomExtensionPattern(OID, SERVER_AUTH)).toBeNull();
+    expect(validateCustomExtensionPattern(OID, "*")).toBeNull();
+  });
+
+  it("says the policy needs editing when a saved rule entry holds several OIDs", () => {
+    const stale = `This policy's rule lists ${SERVER_AUTH},${CLIENT_AUTH}, but each entry must be a single OID. The policy needs editing so each entry is one OID.`;
+
+    expect(
+      errorFor({ allowed: [`${SERVER_AUTH},${CLIENT_AUTH}`] }, `${SERVER_AUTH},${CLIENT_AUTH}`)
+    ).toBe(stale);
+    expect(errorFor({ required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }, SERVER_AUTH)).toBe(stale);
+    expect(
+      evaluateCustomExtensions({
+        declarations: [],
+        rows: [],
+        rules: [{ oid: OID, required: [`${SERVER_AUTH},${CLIENT_AUTH}`] }]
+      }).errorsByOid[OID]
+    ).toBe(stale);
+  });
+
+  it("points an entry that is not an OID at a single-OID example", () => {
+    expect(validateCustomExtensionPattern(OID, "serverAuth")).toBe(
+      "Enter a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1"
+    );
   });
 });

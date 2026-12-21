@@ -5,9 +5,8 @@ import { z } from "zod";
 import { InfraSettingsPage } from "./InfraSettingsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+  "/organizations/$orgId/projects/infra-management/$projectId/settings"
 )({
-  staticData: { readiness: "full" },
   component: InfraSettingsPage,
   validateSearch: zodValidator(
     z.object({

@@ -30,6 +30,7 @@ import { isValidEmail } from "@app/helpers/email";
 import {
   ADD_MENU_CHANNEL_TYPES,
   ALERT_CHANNEL_TYPE_LABELS,
+  ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS,
   AlertChannelType,
   AlertPrincipalType,
   channelFormSchema,
@@ -173,6 +174,7 @@ export type TRecipientGroup = { id: string; name: string };
 const GROUP_PREFIX = "group:";
 
 const PROJECT_PRINCIPALS: string[] = [
+  AlertPrincipalType.Approvers,
   AlertPrincipalType.ProjectMembers,
   AlertPrincipalType.ProjectAdmins
 ];
@@ -184,6 +186,7 @@ const EmailRecipientsField = ({
   members,
   projectId,
   projectRecipients,
+  approverRecipients,
   allowEmailAddresses = true,
   groupOptions,
   scope
@@ -194,6 +197,7 @@ const EmailRecipientsField = ({
   members: TMemberEmails;
   projectId?: string;
   projectRecipients?: boolean;
+  approverRecipients?: boolean;
   allowEmailAddresses?: boolean;
   groupOptions?: TRecipientGroup[];
   scope: TRecipientScope;
@@ -219,7 +223,10 @@ const EmailRecipientsField = ({
       recipient.principalType === AlertPrincipalType.User &&
       !members.emailByUserId.has(recipient.principalId)
   );
-  const projectOptions = (projectRecipients ? PROJECT_PRINCIPALS : projectValues).map(
+  const offeredPrincipals = PROJECT_PRINCIPALS.filter((principalType) =>
+    principalType === AlertPrincipalType.Approvers ? approverRecipients : projectRecipients
+  );
+  const projectOptions = [...new Set([...offeredPrincipals, ...projectValues])].map(
     (principalType) => ({
       value: principalType,
       label: recipientLabels[principalType],
@@ -833,6 +840,9 @@ const ChannelCard = ({
             members={members}
             projectId={projectId}
             projectRecipients={projectRecipients}
+            approverRecipients={ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS.includes(
+              resource.resourceType
+            )}
             allowEmailAddresses={allowEmailAddresses}
             groupOptions={groupOptions}
             scope={recipientScopeFor(resource.resourceType)}

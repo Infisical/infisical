@@ -9,7 +9,7 @@ const themeStorage = {
   preferred: "v4-theme",
   override: "v4-theme-override"
 };
-const liveOrgPath = /^\/v4\/organizations\/(?!demo(?:\/|$))[^/]+/;
+const liveOrgPath = /^\/organizations\/(?!demo(?:\/|$))[^/]+/;
 
 const indexPath = path.resolve(import.meta.dirname, "../index.html");
 const check = process.argv.includes("--check");
@@ -47,16 +47,15 @@ const progressBar = themes
   .filter((theme) => defaultTheme[theme.scheme] === theme.id)
   .map((theme) => {
     const accent = bootValue(theme.id, "accent");
-    return `      html[data-v4][data-theme="${theme.scheme}"] #nprogress .bar { background: ${accent}; }
-      html[data-v4][data-theme="${theme.scheme}"] #nprogress .peg { box-shadow: 0 0 10px ${accent}, 0 0 5px ${accent}; }`;
+    return `      html[data-theme="${theme.scheme}"] #nprogress .bar { background: ${accent}; }
+      html[data-theme="${theme.scheme}"] #nprogress .peg { box-shadow: 0 0 10px ${accent}, 0 0 5px ${accent}; }`;
   })
   .join("\n");
 const progressMotion = `      @media (prefers-reduced-motion: reduce) {
-        html[data-v4] #nprogress .bar { transition: none !important; }
+        #nprogress .bar { transition: none !important; }
       }`;
 const bootScript = `(function () {
         var path = location.pathname;
-        if (!/^\\/v4(?:\\/|$)/.test(path)) return;
         var schemes = ${JSON.stringify(Object.fromEntries(themes.map((theme) => [theme.id, theme.scheme])))};
         var legacy = ${JSON.stringify(legacyThemes)};
         var defaults = ${JSON.stringify(defaultTheme)};

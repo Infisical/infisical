@@ -165,15 +165,17 @@ export const refineSignerCertificateInput = (
 
 export const ApprovalPolicyBodySchema = z
   .object({
-    steps: z.array(
-      z.object({
-        stepNumber: z.number().int().min(1),
-        name: z.string().trim().max(64).nullable().optional(),
-        requiredApprovals: z.number().int().min(1),
-        approverUserIds: z.array(z.string().uuid()).default([]),
-        approverGroupIds: z.array(z.string().uuid()).default([])
-      })
-    ),
+    steps: z
+      .array(
+        z.object({
+          stepNumber: z.number().int().min(1),
+          name: z.string().trim().max(64).nullable().optional(),
+          requiredApprovals: z.number().int().min(1),
+          approverUserIds: z.array(z.string().uuid()).max(100).default([]),
+          approverGroupIds: z.array(z.string().uuid()).max(100).default([])
+        })
+      )
+      .max(10),
     constraints: z
       .object({
         maxSignings: z.number().int().min(1).nullable().optional(),

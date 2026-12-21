@@ -5,6 +5,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 import { TransactionRunner, TTransaction } from "@app/domains/lib/transactions";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrgPermissionRelayActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -96,7 +97,8 @@ describe("RelayService.createRelay on Postgres", () => {
       orgPermissionService,
       resourceAuthMethodService,
       new FakeRelayProbeClient(),
-      new FakeHostValidationClient()
+      new FakeHostValidationClient(),
+      new FakeLicenseService()
     );
     return { service, resourceAuthMethodService };
   };

@@ -110,7 +110,7 @@ const useInvalidateSessions = (orgId: string, projectId: string) => {
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.sessions(orgId, projectId) });
 };
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 const useInvalidateMembers = (projectId: string) => {
   const orgId = useOrgId();

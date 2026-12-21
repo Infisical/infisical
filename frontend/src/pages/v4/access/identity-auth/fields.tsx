@@ -107,7 +107,7 @@ export const TrustedIpsField = ({ onChange, ...props }: React.ComponentProps<typ
   const gate = usePlanGate(
     "ipAllowlisting",
     IdentityAuthUpgradeIntent,
-    "organization.identity-auth"
+    "organization.identity-auth-method-modal"
   );
   return (
     <>

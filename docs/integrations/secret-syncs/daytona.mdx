@@ -7,6 +7,9 @@ description: "Learn how to configure a Daytona sync for Infisical."
 
 import CreateApiKey from "/snippets/app-connections/daytona/create-api-key.mdx";
 import ConnectionFormFields from "/snippets/app-connections/daytona/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Daytona Secret Sync pushes secrets from Infisical into a Daytona organization, where sandboxes can read them at runtime. Each Infisical secret becomes a Daytona secret with the same name, unless you customize key names to add a prefix or suffix.
 
@@ -52,7 +55,7 @@ Infisical authenticates to Daytona with an API key that can manage secrets in yo
         </Note>
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         Then select **Continue**.

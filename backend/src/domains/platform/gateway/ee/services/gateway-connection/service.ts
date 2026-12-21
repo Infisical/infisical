@@ -1,6 +1,6 @@
 import * as x509 from "@peculiar/x509";
 
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import {
   createSerialNumber,
@@ -11,6 +11,7 @@ import {
 import { crypto } from "@app/lib/crypto";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
+import { GatewayConfigNotFoundError } from "../../../ce/models/gateway-config-not-found-error";
 import { GatewayTransports } from "../../../ce/models/gateway-transport";
 import {
   GATEWAY_ACTOR_OID,
@@ -244,7 +245,7 @@ export class GatewayConnectionService implements TGatewayConnectionService {
 
   private async findCas(orgId: string) {
     const cas = await this.orgGatewayCaService.findOrgCas(orgId);
-    if (!cas) throw new EntityNotFoundError({ message: `Gateway Config for org ${orgId} not found.` });
+    if (!cas) throw new GatewayConfigNotFoundError(orgId);
     return cas;
   }
 

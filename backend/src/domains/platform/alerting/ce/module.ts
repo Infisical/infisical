@@ -7,6 +7,7 @@ import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transact
 import type { TGroupMemberService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -63,6 +64,7 @@ import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provid
 export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type {
+  TAlertApprovers,
   TAlertContext,
   TAlertDeliveryFailure,
   TAlertItem,
@@ -166,6 +168,7 @@ export type TAlertingDeps = (
   groupMemberService: TGroupMemberService;
   projectsService: TProjectsService;
   emailDomainService: TAlertEmailDomainLookup;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
   // Tests pass fakes; the server uses the real clients.
   webhookClient?: TWebhookClient;
   slackWebhookClient?: TSlackWebhookClient;
@@ -287,7 +290,8 @@ export class AlertingModule {
       ciphers,
       alertChannelService,
       projectsService,
-      deps.slackIntegrationService
+      deps.slackIntegrationService,
+      deps.licenseService
     );
     this.alertLifecycleService = new AlertLifecycleService(
       transactionRunner,
@@ -296,7 +300,8 @@ export class AlertingModule {
       this.registry,
       ciphers,
       alertChannelService,
-      this.alertRecipientService
+      this.alertRecipientService,
+      deps.licenseService
     );
     this.alertChannelTestService = new AlertChannelTestService(
       this.registry,

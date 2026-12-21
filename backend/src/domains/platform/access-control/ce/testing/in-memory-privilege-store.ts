@@ -56,6 +56,14 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
       .map((row) => Privilege.restore(structuredClone(row)));
   }
 
+  async countForActor(scope: TActorPrivilegeScope) {
+    const now = new Date();
+    return (await this.listForActor(scope)).filter(
+      (privilege) =>
+        !(privilege.isTemporary && privilege.temporaryAccessEndTime && privilege.temporaryAccessEndTime <= now)
+    ).length;
+  }
+
   async listForActorWithApprovalStatus(scope: TActorPrivilegeScope) {
     return (await this.listForActor(scope)).map((privilege) => ({
       privilege,

@@ -3,7 +3,7 @@ import { Navigate, useRouteContext } from "@tanstack/react-router";
 import { v4Path } from "../../links";
 
 export const LegacySettingsOauthCallbackRedirect = () => {
-  const { organizationId } = useRouteContext({ from: "/v4/organization/settings/oauth/callback" });
+  const { organizationId } = useRouteContext({ from: "/organization/settings/oauth/callback" });
   return (
     <Navigate
       replace

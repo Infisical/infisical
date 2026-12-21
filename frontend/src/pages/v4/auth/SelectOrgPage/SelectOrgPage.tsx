@@ -12,7 +12,6 @@ import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
-import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
   useGetOrganizationsWithSubOrgs,
@@ -307,7 +306,7 @@ const LiveSelectOrg = () => {
       return;
     }
     if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
-      navigate({ href: toV4Href(redirectTo) });
+      navigate({ href: redirectTo });
       return;
     }
     localStorage.setItem("orgData.id", targetOrgId);

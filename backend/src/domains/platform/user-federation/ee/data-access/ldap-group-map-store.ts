@@ -1,5 +1,5 @@
 import { TableName, TLdapGroupMaps } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -18,6 +18,19 @@ export class LdapGroupMapStore implements TLdapGroupMapStore {
       return rows.map((row) => LdapGroupMap.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListLdapGroupMaps" });
+    }
+  }
+
+  async countByConfigId(ldapConfigId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await this.connection
+        .reader(options)(TableName.LdapGroupMap)
+        .where({ ldapConfigId })
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountLdapGroupMaps" });
     }
   }
 

@@ -210,6 +210,7 @@ export const secretReminderAlertProviderFactory = ({
     assertPermission,
     assertResourceInScope,
     recipientPolicy: { allowProjectAdmins: true },
+    exemptFromScopeAlertLimit: true,
     getResourceNames: async ({ orgId, resourceIds }) =>
       new Map(
         (await secretReminderAlertDAL.findSecretKeysByIds(resourceIds, orgId)).map((secret) => [secret.id, secret.key])

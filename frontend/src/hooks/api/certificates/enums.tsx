@@ -62,6 +62,7 @@ export enum CertExtendedKeyUsage {
   TIMESTAMPING = "time_stamping",
   OCSP_SIGNING = "ocsp_signing",
   SMART_CARD_LOGON = "smart_card_logon",
+  KDC_AUTH = "kdc_auth",
   ANY_PURPOSE = "any_purpose"
 }
 

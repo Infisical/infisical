@@ -6,8 +6,7 @@ import { SecretScanningFindingStatus } from "@app/hooks/api/secretScanningV2/enu
 
 import { SecretScanningFindingsPage } from "./SecretScanningFindingsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/secret-scanning/findings")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/secret-scanning/findings")({
   component: SecretScanningFindingsPage,
   validateSearch: zodValidator(
     z.object({
