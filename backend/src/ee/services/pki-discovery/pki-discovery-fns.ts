@@ -6,6 +6,7 @@ import { Netmask } from "netmask";
 import RE2 from "re2";
 import tls from "tls";
 
+import { TPkiDiscoveryConfigs } from "@app/db/schemas";
 import { getConfig } from "@app/lib/config/env";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
@@ -632,3 +633,48 @@ export const computeLocationFingerprint = (
   const input = parts.join("|");
   return crypto.createHash("sha256").update(input).digest("hex");
 };
+
+const sortKeysDeep = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, sortKeysDeep((value as Record<string, unknown>)[key])])
+    );
+  }
+  return value;
+};
+
+export type TDiscoveryEditableFields = Pick<
+  TPkiDiscoveryConfigs,
+  | "name"
+  | "description"
+  | "targetConfig"
+  | "isAutoScanEnabled"
+  | "scanIntervalDays"
+  | "gatewayId"
+  | "gatewayPoolId"
+  | "isActive"
+>;
+
+// Scan runs rewrite the status columns and the updatedAt trigger fires on every write, so a stale-save check hashes
+// only what an editor can change. Keys are sorted because jsonb does not keep the order the API received.
+export const discoveryEditVersion = (job: TDiscoveryEditableFields): string =>
+  crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify(
+        sortKeysDeep({
+          name: job.name,
+          description: job.description ?? null,
+          targetConfig: job.targetConfig ?? null,
+          isAutoScanEnabled: job.isAutoScanEnabled,
+          scanIntervalDays: job.scanIntervalDays ?? null,
+          gatewayId: job.gatewayId ?? null,
+          gatewayPoolId: job.gatewayPoolId ?? null,
+          isActive: job.isActive
+        })
+      )
+    )
+    .digest("hex");

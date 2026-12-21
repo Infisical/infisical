@@ -129,7 +129,7 @@ const describeWindowsScanFailure = (failure: WinRmRpcFailure, gatewayName: strin
     return "The scan found more certificates than one scan can return. Select fewer certificate stores.";
   }
   if (failure.status === HttpStatusCode.ServiceUnavailable) {
-    return "The gateway is busy with other certificate scans. Try again later.";
+    return "The gateway is busy with other certificate scans. The next scan checks this server again.";
   }
   if (failure.kind === "auth") {
     return "The Windows host rejected the connection's credentials. Check the username and password on the connection.";

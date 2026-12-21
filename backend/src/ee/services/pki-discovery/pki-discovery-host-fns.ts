@@ -179,7 +179,7 @@ export const describeCertificateScanFailure = (failure: TCertificateScanRpcFailu
     return "The scan did not finish in time";
   }
   if (failure.status === CertificateScanRpcStatus.Busy) {
-    return `Gateway '${gatewayName}' is busy with other certificate scans. Try again later.`;
+    return `Gateway '${gatewayName}' is busy with other certificate scans. The next scan checks this server again.`;
   }
   switch (failure.kind) {
     case "auth":

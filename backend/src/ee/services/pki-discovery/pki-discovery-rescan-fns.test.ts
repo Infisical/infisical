@@ -38,7 +38,9 @@ describe("rescanInstallation", () => {
     await rescanInstallation(installation.id, deps);
 
     expect(updateById).toHaveBeenCalledWith(installation.id, {
-      metadata: expect.objectContaining({ lastError: "The scan failed unexpectedly. Try again later." }) as unknown
+      metadata: expect.objectContaining({
+        lastError: "The scan failed unexpectedly. The next scan checks it again."
+      }) as unknown
     });
   });
 });

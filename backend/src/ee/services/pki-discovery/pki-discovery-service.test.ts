@@ -1,5 +1,6 @@
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
+import { ConflictError } from "@app/lib/errors";
 
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
@@ -55,7 +56,8 @@ const setup = (
       transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
       updateById,
       primaryNode: vi.fn(() => "primary"),
-      claimScanSlot: vi.fn(async () => job)
+      claimScanSlot: vi.fn(async () => job),
+      findInFlightScanIds: vi.fn(async () => [])
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
@@ -399,5 +401,281 @@ describe("a job saved before connection IDs were lower-cased", () => {
     await update(legacy);
 
     expect(checkedConnections()).toEqual([]);
+  });
+});
+
+describe("a save from an edit sheet that loaded an older version of the job", () => {
+  const STALE =
+    "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again.";
+  const saved = {
+    id: "job-1",
+    projectId: "project-1",
+    name: "acm",
+    description: null as string | null,
+    discoveryType: PkiDiscoveryType.AwsAcm,
+    targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] } as TPkiDiscoveryTargetConfig,
+    isAutoScanEnabled: true,
+    scanIntervalDays: 7 as number | null,
+    gatewayId: null,
+    gatewayPoolId: null,
+    isActive: true,
+    lastScanStatus: null as string | null,
+    lastScannedAt: null as Date | null,
+    updatedAt: new Date("2026-12-21T09:00:00Z")
+  };
+  type TRow = typeof saved;
+
+  const jobs = ({ replica = saved, locked = replica }: { replica?: TRow; locked?: TRow } = {}) => {
+    const updateById = vi.fn(async (_id: string, update: Partial<TRow>) => ({
+      ...locked,
+      ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
+    }));
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn(async () => replica),
+        findByIdWithInstallationCounts: vi.fn(async () => replica),
+        findByProjectId: vi.fn(async () => [replica]),
+        countByProjectId: vi.fn(async () => 1),
+        findInFlightScanIds: vi.fn(async () => []),
+        findByIdForUpdate: vi.fn(async () => locked),
+        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
+        updateById,
+        primaryNode: vi.fn(() => "primary")
+      },
+      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+      connectionAccessService: {
+        connectForProject: vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
+          id: connectionId,
+          name: connectionId
+        })),
+        findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: id, app: "aws" })))
+      }
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    const openedVersion = async () =>
+      (await service.getDiscovery({ discoveryId: "job-1", actor } as TGetPkiDiscoveryDTO)).editVersion;
+    const save = (edit: Partial<TUpdatePkiDiscoveryDTO> & { expectedEditVersion?: string }) =>
+      service.updateDiscovery({ discoveryId: "job-1", actor, ...edit } as TUpdatePkiDiscoveryDTO);
+    return { service, updateById, openedVersion, save };
+  };
+
+  test("saves when nobody saved the job since the sheet loaded it", async () => {
+    const { openedVersion, save, updateById } = jobs();
+
+    await save({ description: "mine", expectedEditVersion: await openedVersion() });
+
+    expect(updateById).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["changed the description", { description: "theirs" }],
+    [
+      "added a region",
+      { targetConfig: { ...saved.targetConfig, regions: [AWSRegion.US_EAST_1, AWSRegion.US_WEST_2] } }
+    ],
+    ["paused the job", { isActive: false }],
+    ["turned off scheduled scans", { isAutoScanEnabled: false, scanIntervalDays: null }]
+  ])("refuses when another editor %s after the sheet loaded the job", async (_case, theirs) => {
+    const { openedVersion, save, updateById } = jobs({ locked: { ...saved, ...theirs } as TRow });
+
+    const attempt = save({ description: "mine", expectedEditVersion: await openedVersion() });
+
+    await expect(attempt).rejects.toThrow(ConflictError);
+    await expect(attempt).rejects.toThrow(STALE);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test("saves when only a scan ran since the sheet loaded the job", async () => {
+    const { openedVersion, save, updateById } = jobs({
+      locked: {
+        ...saved,
+        lastScanStatus: PkiDiscoveryScanStatus.Completed,
+        lastScannedAt: new Date("2026-12-21T09:30:00Z"),
+        updatedAt: new Date("2026-12-21T09:30:00Z")
+      }
+    });
+
+    await save({ description: "mine", expectedEditVersion: await openedVersion() });
+
+    expect(updateById).toHaveBeenCalledTimes(1);
+  });
+
+  test("a scan status write leaves editVersion unchanged", async () => {
+    const before = await jobs().openedVersion();
+    const after = await jobs({
+      replica: { ...saved, lastScanStatus: PkiDiscoveryScanStatus.Running, updatedAt: new Date() }
+    }).openedVersion();
+
+    expect(before).toEqual(expect.any(String));
+    expect(after).toEqual(before);
+  });
+
+  test("saves when the database returns the target's keys in another order", async () => {
+    const { openedVersion, save, updateById } = jobs({
+      locked: {
+        ...saved,
+        targetConfig: { regions: [AWSRegion.US_EAST_1], connectionIds: [CONNECTION_A] } as TPkiDiscoveryTargetConfig
+      }
+    });
+
+    await save({ description: "mine", expectedEditVersion: await openedVersion() });
+
+    expect(updateById).toHaveBeenCalledTimes(1);
+  });
+
+  test("decides on the locked row when the replica still shows the version the sheet loaded", async () => {
+    const { openedVersion, save, updateById } = jobs({ locked: { ...saved, name: "renamed" } });
+
+    await expect(save({ expectedEditVersion: await openedVersion() })).rejects.toThrow(STALE);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test("saves a request without expectedEditVersion as before, so API callers don't break", async () => {
+    const { save, updateById } = jobs({ locked: { ...saved, description: "theirs" } });
+
+    await save({ description: "mine" });
+
+    expect(updateById).toHaveBeenCalledTimes(1);
+  });
+
+  test("the list, the job and the saved job report the same version for the same fields", async () => {
+    const { service, openedVersion, save } = jobs();
+    const { discoveries } = await service.listDiscoveries({ projectId: "project-1", actor } as Parameters<
+      typeof service.listDiscoveries
+    >[0]);
+    const opened = await openedVersion();
+
+    const updated = await save({ isAutoScanEnabled: true, scanIntervalDays: 7, expectedEditVersion: opened });
+
+    expect(opened).toEqual(expect.any(String));
+    expect(discoveries[0].editVersion).toEqual(opened);
+    expect(updated.editVersion).toEqual(opened);
+  });
+});
+
+describe("projectScanInFlight on the job list and the job page", () => {
+  const job = (id: string) => ({
+    id,
+    projectId: "project-1",
+    name: id,
+    discoveryType: PkiDiscoveryType.AwsAcm,
+    targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
+    isActive: true,
+    lastScanStatus: null
+  });
+
+  const withInFlight = (inFlightIds: string[]) => {
+    const findInFlightScanIds = vi.fn(async () => inFlightIds);
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        findByProjectId: vi.fn(async () => [job("job-1"), job("job-2")]),
+        countByProjectId: vi.fn(async () => 2),
+        findByIdWithInstallationCounts: vi.fn(async (id: string) => job(id)),
+        findInFlightScanIds,
+        primaryNode: vi.fn(() => "primary")
+      },
+      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+      connectionAccessService: { findByIds: vi.fn(async () => []) }
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    const list = async () =>
+      Object.fromEntries(
+        (
+          await service.listDiscoveries({ projectId: "project-1", actor } as Parameters<
+            typeof service.listDiscoveries
+          >[0])
+        ).discoveries.map(({ id, projectScanInFlight }) => [id, projectScanInFlight])
+      );
+    const get = async (id: string) =>
+      (await service.getDiscovery({ discoveryId: id, actor } as TGetPkiDiscoveryDTO)).projectScanInFlight;
+    return { list, get, findInFlightScanIds };
+  };
+
+  test("is false on every job when no scan in the project is pending or running", async () => {
+    const { list, get } = withInFlight([]);
+
+    expect(await list()).toEqual({ "job-1": false, "job-2": false });
+    expect(await get("job-1")).toBe(false);
+  });
+
+  test("is true on every other job while one job's scan is pending or running", async () => {
+    const { list, get } = withInFlight(["job-2"]);
+
+    expect(await list()).toEqual({ "job-1": true, "job-2": false });
+    expect(await get("job-1")).toBe(true);
+    expect(await get("job-2")).toBe(false);
+  });
+
+  test("is read from the primary, where a claim is decided", async () => {
+    const { list, get, findInFlightScanIds } = withInFlight([]);
+
+    await list();
+    await get("job-1");
+
+    expect(findInFlightScanIds.mock.calls).toEqual([
+      ["project-1", "primary"],
+      ["project-1", "primary"]
+    ]);
+  });
+});
+
+describe("the 403 details for a connection an editor can't use", () => {
+  const ruleFor = (connectionId: string, inverted = false) => ({
+    action: "connect",
+    subject: "app-connections",
+    inverted,
+    conditions: { connectionId: { $eq: connectionId } }
+  });
+
+  const refusedWith = async (matchedRules: unknown[], saved: string[], next: string[]) => {
+    const { update } = setup(
+      PkiDiscoveryType.AwsAcm,
+      { connectionIds: saved, regions: [AWSRegion.US_EAST_1] } as TPkiDiscoveryTargetConfig,
+      undefined,
+      {
+        refusedConnectionId: CONNECTION_B,
+        refusal: () =>
+          new PermissionDeniedError({
+            denial: {
+              action: "connect",
+              subject: "app-connections",
+              subjectFields: { connectionId: CONNECTION_B },
+              matchedRules: matchedRules as never
+            }
+          })
+      }
+    );
+    const error = await update({ connectionIds: next, regions: [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1] } as never)
+      .then(() => undefined)
+      .catch((caught: PermissionDeniedError) => caught);
+    return error;
+  };
+
+  test("leaves out the rule for the connection the editor can use when a region is added", async () => {
+    const error = await refusedWith(
+      [ruleFor(CONNECTION_A)],
+      [CONNECTION_A, CONNECTION_B],
+      [CONNECTION_A, CONNECTION_B]
+    );
+
+    expect(error?.message).toContain("'prod-readonly'");
+    expect(error?.details).toEqual([]);
+    expect(error?.denial?.matchedRules).toEqual([]);
+  });
+
+  test("keeps a rule that forbids the refused connection and a rule with no conditions", async () => {
+    const unconditional = { action: "connect", subject: "app-connections", inverted: true };
+    const error = await refusedWith(
+      [ruleFor(CONNECTION_A), ruleFor(CONNECTION_B, true), unconditional],
+      [CONNECTION_A, CONNECTION_B],
+      [CONNECTION_A, CONNECTION_B]
+    );
+
+    expect(error?.details).toEqual([ruleFor(CONNECTION_B, true), unconditional]);
+  });
+
+  test("describes the refused connection when the edit adds it", async () => {
+    const error = await refusedWith([ruleFor(CONNECTION_A)], [CONNECTION_A], [CONNECTION_A, CONNECTION_B]);
+
+    expect(error?.message).toBe(`You can't use the AWS connection with ID ${CONNECTION_B}.`);
+    expect(error?.details).toEqual([]);
   });
 });

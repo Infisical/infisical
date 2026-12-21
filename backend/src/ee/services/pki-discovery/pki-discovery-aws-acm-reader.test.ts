@@ -27,6 +27,7 @@ import {
   ACM_NO_FIPS_ENDPOINT,
   ACM_REGION_NOT_ENABLED,
   MAX_ACM_CERTIFICATES_PER_PAIR,
+  mapAcmError,
   MAX_ACM_LISTING_PAGES,
   openAcmAccountSession,
   readAcmPair,
@@ -165,7 +166,7 @@ describe("openAcmAccountSession", () => {
     const opening = openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
 
     await expect(opening).rejects.toThrow(
-      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again."
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role. The next scan reads the connection's regions again."
     );
     await expect(opening).rejects.not.toThrow(/arn:|GetCallerIdentity/);
     expect(send).toHaveBeenCalledTimes(1);
@@ -321,7 +322,9 @@ describe("openAcmAccountSession", () => {
 
       const opening = openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
 
-      await expect(opening).rejects.toThrow(`AWS STS is temporarily unavailable (${name}). Try again later.`);
+      await expect(opening).rejects.toThrow(
+        `AWS STS is temporarily unavailable (${name}). The next scan reads the connection's regions again.`
+      );
       await expect(opening).rejects.not.toThrow(/credentials|trust policy/);
       expect(send).toHaveBeenCalledTimes(2);
     }
@@ -351,27 +354,27 @@ describe("openAcmAccountSession", () => {
     [
       "a network error and a rejected key",
       [networkError("ECONNRESET"), awsError("InvalidClientTokenId")],
-      "AWS STS rejected the AWS connection's session when Infisical looked up its account (InvalidClientTokenId). Check the connection's credentials or role, then try again."
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (InvalidClientTokenId). Check the connection's credentials or role. The next scan reads the connection's regions again."
     ],
     [
       "a throttle and a denial",
       [awsError("ThrottlingException"), awsError("AccessDenied")],
-      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again."
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role. The next scan reads the connection's regions again."
     ],
     [
       "a network error and a timeout",
       [networkError("ECONNRESET"), awsError("TimeoutError")],
-      "Infisical could not reach AWS STS in any of the job's regions (TimeoutError). Try again later."
+      "Infisical could not reach AWS STS in any of the job's regions (TimeoutError). The next scan reads the connection's regions again."
     ],
     [
       "a network error and a throttle",
       [networkError("ECONNRESET"), awsError("ThrottlingException")],
-      "AWS STS is temporarily unavailable (ThrottlingException). Try again later."
+      "AWS STS is temporarily unavailable (ThrottlingException). The next scan reads the connection's regions again."
     ],
     [
       "a disabled region and a network error",
       [awsError("RegionDisabledException"), networkError("ECONNRESET")],
-      "AWS STS is temporarily unavailable (ECONNRESET). Try again later."
+      "AWS STS is temporarily unavailable (ECONNRESET). The next scan reads the connection's regions again."
     ]
   ])("reports what the regions said when STS fails with %s", async (_, errors, message) => {
     vi.spyOn(STSClient.prototype, "send").mockImplementation(async function send(this: STSClient) {
@@ -677,7 +680,7 @@ describe("readAcmPair errors", () => {
     expect(snapshot.completeness).toEqual({
       kind: "failed",
       reason:
-        "Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later."
+        "Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The next scan reads this region again."
     });
   });
 
@@ -697,7 +700,7 @@ describe("readAcmPair errors", () => {
     expect(snapshot.completeness).toEqual({
       kind: "failed",
       reason:
-        "Infisical hit an unexpected error while calling acm:ListCertificates. Try again, and contact support if it keeps failing."
+        "Infisical hit an unexpected error while calling acm:ListCertificates. The next scan reads this region again. Contact support if it keeps failing."
     });
   });
 
@@ -940,4 +943,29 @@ describe("readAcmPair certificates", () => {
 
     expect(snapshot.certificates[0].inUseBy).toEqual([alb]);
   });
+});
+
+// A scan that skips a region can still complete, and a completed scan holds off manual scans for 24 hours, so no note
+// may ask the user to try again.
+describe("notes on a skipped region or connection", () => {
+  const regionNotes = [
+    awsError("ExpiredTokenException"),
+    awsError("ThrottlingException"),
+    networkError("ECONNRESET"),
+    new TypeError("x is undefined"),
+    awsError("InternalFailure", { $fault: "server" })
+  ].map((error) => mapAcmError(error, "acm:ListCertificates", REGION));
+
+  test.each(regionNotes)("say the next scan reads the region again: %s", (note) => {
+    expect(note).not.toMatch(/try again/i);
+    expect(note).toContain("The next scan reads this region again.");
+  });
+
+  test.each([STS_ENDPOINT_UNRESOLVED, STS_UNRESOLVED_IN_EVERY_REGION, STS_UNEXPECTED_ERROR])(
+    "say the next scan reads the connection's regions again: %s",
+    (note) => {
+      expect(note).not.toMatch(/try again/i);
+      expect(note).toContain("The next scan reads the connection's regions again.");
+    }
+  );
 });

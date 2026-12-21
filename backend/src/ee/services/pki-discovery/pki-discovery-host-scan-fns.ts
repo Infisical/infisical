@@ -80,7 +80,7 @@ import { createPkiInstallationCredentialsDecryptor } from "./pki-installation-cr
 
 const HOST_CONCURRENCY = 8;
 const BYTES_PER_KB = 1024;
-const UNEXPECTED_HOST_SCAN_ERROR = "The scan failed unexpectedly. Try again later.";
+const UNEXPECTED_HOST_SCAN_ERROR = "The scan failed unexpectedly. The next scan checks it again.";
 
 export type THostScanDeps = {
   pkiDiscoveryConfigDAL: TPkiDiscoveryConfigDALFactory;
@@ -358,7 +358,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
     );
     throw new BadRequestError({
       message:
-        "The connection to the gateway dropped during the scan. Check that the gateway and its relay are running, then try again."
+        "The connection to the gateway dropped during the scan. Check that the gateway and its relay are running. The next scan checks it again."
     });
   }
 
@@ -409,7 +409,7 @@ export const withConnectionScanSlot = async <T>(
 ): Promise<T> => {
   if (!(await admitConnectionScanSlot(connectionId, deps))) {
     throw new BadRequestError({
-      message: `The ${connectionKindOf(app)} connection is busy with other jobs. Try again later.`
+      message: `The ${connectionKindOf(app)} connection is busy with other jobs. The next scan uses it again.`
     });
   }
   let renewal: Promise<void> | undefined;

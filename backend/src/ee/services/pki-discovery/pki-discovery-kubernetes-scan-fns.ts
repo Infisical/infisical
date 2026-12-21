@@ -184,7 +184,7 @@ export const describeKubernetesScanFailure = (
     return "The scan found more certificate data than one scan can return. List fewer namespaces on the job.";
   }
   if (failure.status === HttpStatusCode.ServiceUnavailable) {
-    return `Gateway '${cluster.gatewayName}' is busy with other certificate scans. Try again later.`;
+    return `Gateway '${cluster.gatewayName}' is busy with other certificate scans. The next scan checks this cluster again.`;
   }
   if (failure.status === HttpStatusCode.GatewayTimeout) {
     return "The scan did not finish in time";

@@ -93,11 +93,11 @@ export const ACM_JOB_HAS_NO_FIPS_REGION =
 export const STS_SESSION_REJECTED =
   "AWS STS rejected the AWS connection's session when Infisical looked up its account";
 export const STS_ENDPOINT_UNRESOLVED =
-  "Infisical could not resolve the AWS connection's AWS STS endpoint (ENOTFOUND). Check the STS endpoint set on the connection, then try again.";
+  "Infisical could not resolve the AWS connection's AWS STS endpoint (ENOTFOUND). Check the STS endpoint set on the connection. The next scan reads the connection's regions again.";
 export const STS_UNRESOLVED_IN_EVERY_REGION =
-  "Infisical could not resolve AWS STS's endpoint in any of the job's regions (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames, then try again.";
+  "Infisical could not resolve AWS STS's endpoint in any of the job's regions (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames. The next scan reads the connection's regions again.";
 export const STS_UNEXPECTED_ERROR =
-  "Infisical hit an unexpected error while looking up the AWS connection's account. Try again, and contact support if it keeps failing.";
+  "Infisical hit an unexpected error while looking up the AWS connection's account. The next scan reads the connection's regions again. Contact support if it keeps failing.";
 
 const REGION_NOT_ENABLED_ERRORS = ["UnrecognizedClientException", "OptInRequired", "InvalidClientTokenId"];
 const ACCESS_DENIED_ERRORS = ["AccessDeniedException", "AccessDenied", "UnauthorizedOperation"];
@@ -175,9 +175,9 @@ const isUnresolvedHost = (error: unknown) => errorCode(error) === "ENOTFOUND";
 const networkLabel = (error: unknown) => errorCode(error) ?? errorName(error);
 
 const stsUnreachableMessage = (error: unknown) =>
-  `Infisical could not reach AWS STS in any of the job's regions (${networkLabel(error)}). Try again later.`;
+  `Infisical could not reach AWS STS in any of the job's regions (${networkLabel(error)}). The next scan reads the connection's regions again.`;
 const stsUnavailableMessage = (error: unknown) =>
-  `AWS STS is temporarily unavailable (${isAwsNetworkError(error) ? networkLabel(error) : errorName(error)}). Try again later.`;
+  `AWS STS is temporarily unavailable (${isAwsNetworkError(error) ? networkLabel(error) : errorName(error)}). The next scan reads the connection's regions again.`;
 
 // Never returns AWS's own text: denials name the calling principal and the role ARN.
 export const mapAcmError = (error: unknown, action: string, region: AWSRegion): string => {
@@ -188,23 +188,23 @@ export const mapAcmError = (error: unknown, action: string, region: AWSRegion): 
     return `The connection is not allowed to call ${action} in this region (${name}). Grant ${ACM_ACTIONS} to the connection's IAM role or user.`;
   }
   if (EXPIRED_TOKEN_ERRORS.includes(name)) {
-    return "The connection's AWS session expired during the read and could not be renewed. Try again later.";
+    return "The connection's AWS session expired during the read and could not be renewed. The next scan reads this region again.";
   }
   if (error instanceof Error && isAwsThrottlingError(error)) {
-    return "AWS limited requests to AWS Certificate Manager in this region, and Infisical stopped after retrying. Try again later.";
+    return "AWS limited requests to AWS Certificate Manager in this region, and Infisical stopped after retrying. The next scan reads this region again.";
   }
   if (isUnresolvedHost(error)) {
     if (crypto.isFipsModeEnabled() && !ACM_FIPS_REGIONS.includes(region)) return ACM_NO_FIPS_ENDPOINT;
     return "Infisical could not resolve AWS Certificate Manager's endpoint in this region (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames.";
   }
   if (isAwsNetworkError(error)) {
-    return `Infisical could not reach AWS Certificate Manager in this region (${networkLabel(error)}). The region is unreachable from Infisical; try again later.`;
+    return `Infisical could not reach AWS Certificate Manager in this region (${networkLabel(error)}). The next scan reads this region again.`;
   }
   if (!isAwsCallError(error)) {
-    return `Infisical hit an unexpected error while calling ${action}. Try again, and contact support if it keeps failing.`;
+    return `Infisical hit an unexpected error while calling ${action}. The next scan reads this region again. Contact support if it keeps failing.`;
   }
   if (stringField(error, "$fault") === "server") {
-    return `AWS Certificate Manager returned a server error (${name}). Try again later.`;
+    return `AWS Certificate Manager returned a server error (${name}). The next scan reads this region again.`;
   }
   return `AWS Certificate Manager refused ${action} (${name}).`;
 };
@@ -254,11 +254,11 @@ const accountLookupError = (failures: TStsLookupFailure[]) => {
   const name = errorName(error);
   if (!roleAssumed) {
     return new BadRequestError({
-      message: `AWS STS refused to let Infisical assume the AWS connection's role (${name}). Check the connection's credentials and the role's trust policy, then try again.`
+      message: `AWS STS refused to let Infisical assume the AWS connection's role (${name}). Check the connection's credentials and the role's trust policy. The next scan reads the connection's regions again.`
     });
   }
   return new BadRequestError({
-    message: `${STS_SESSION_REJECTED} (${name}). Check the connection's credentials or role, then try again.`
+    message: `${STS_SESSION_REJECTED} (${name}). Check the connection's credentials or role. The next scan reads the connection's regions again.`
   });
 };
 
@@ -603,7 +603,7 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
         countFailure(operation, () =>
           isUnresolvedHost(error)
             ? `Infisical could not resolve AWS Certificate Manager's endpoint in this region on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row, so it stopped reading its certificates and removed nothing.`
-            : `AWS Certificate Manager kept failing in this region (${networkLabel(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. Try again later.`
+            : `AWS Certificate Manager kept failing in this region (${networkLabel(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. The next scan reads this region again.`
         );
       }
       return reason;

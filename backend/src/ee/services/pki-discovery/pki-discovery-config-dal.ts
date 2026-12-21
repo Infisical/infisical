@@ -10,6 +10,12 @@ import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfigDALFactory>;
 
+const IN_FLIGHT_SCAN_STATUSES = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
+
+// The project-wide half of claimScanSlot, shared with the flag that tells the UI a claim would be refused.
+const inFlightScansInProject = (knex: Knex, projectId: string) =>
+  knex(TableName.PkiDiscoveryConfig).where({ projectId }).whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
+
 export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   const pkiDiscoveryConfigOrm = ormify(db, TableName.PkiDiscoveryConfig);
 
@@ -124,22 +130,29 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Jobs of the project whose scan is Pending or Running, by the same query claimScanSlot refuses on.
+  const findInFlightScanIds = async (projectId: string, tx?: Knex) => {
+    try {
+      const rows = await inFlightScansInProject(tx || db.replicaNode(), projectId).select<{ id: string }[]>("id");
+      return rows.map(({ id }) => id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI discovery configs with a scan in flight" });
+    }
+  };
+
   const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex) => {
     try {
-      const inFlight = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
       // The job's own status is a condition on the updated row, so Postgres re-checks it when a concurrent claim
       // commits first; the NOT EXISTS subquery keeps its starting snapshot and can't see that claim.
       const result = await (tx || db)(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
-          void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", inFlight);
+          void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
         })
         .whereNotExists(
-          (tx || db)(TableName.PkiDiscoveryConfig)
+          inFlightScansInProject(tx || db, projectId)
             .select(db.raw("1"))
-            .where({ projectId })
             .whereNot({ id: discoveryId })
-            .whereIn("lastScanStatus", inFlight)
         )
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
         .returning("*");
@@ -248,6 +261,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findDueForScan,
     findByIdWithInstallationCounts,
     findByName,
+    findInFlightScanIds,
     claimScanSlot,
     releaseScanClaim,
     findByGatewayId,

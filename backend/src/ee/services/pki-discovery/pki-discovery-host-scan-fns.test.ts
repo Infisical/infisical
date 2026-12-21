@@ -336,7 +336,7 @@ test("unexpected errors are hidden behind a product message", () => {
     toHostScanErrorMessage(new GatewayTransportError({ message: "TLS connection error: connect ECONNREFUSED" }), "ctx")
   ).toBe("Could not reach the gateway through its relay. Check that the gateway and its relay are running.");
   expect(toHostScanErrorMessage(new Error('relation "x" does not exist'), "ctx")).toBe(
-    "The scan failed unexpectedly. Try again later."
+    "The scan failed unexpectedly. The next scan checks it again."
   );
 });
 

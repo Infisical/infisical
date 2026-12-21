@@ -199,6 +199,8 @@ export type TUpdatePkiDiscoveryDTO = {
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
   isActive?: boolean;
+  // The editVersion the editor loaded; a save is refused when the job's editable fields changed since.
+  expectedEditVersion?: string;
 } & TActorInput;
 
 export type TDeletePkiDiscoveryDTO = {

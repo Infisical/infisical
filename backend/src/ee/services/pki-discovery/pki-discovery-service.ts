@@ -1,9 +1,10 @@
+import { createMongoAbility, MongoQuery, subject as caslSubject } from "@casl/ability";
 import pLimit from "p-limit";
 import { z } from "zod";
 
 import { ProjectType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, TPermissionDenial } from "@app/domains/lib/errors";
 import {
   TConnectionAccessService,
   AppConnectionProvider,
@@ -21,12 +22,13 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { conditionsMatcher } from "@app/lib/casl";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ResourceLimit } from "@app/lib/resource-limits";
 import { assertCertManagerOrgResourceLimit } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
-import { validateTargetConfig } from "./pki-discovery-fns";
+import { discoveryEditVersion, TDiscoveryEditableFields, validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
 import { isGatewayScanType } from "./pki-discovery-host-scan-fns";
 import {
@@ -57,6 +59,31 @@ import {
   TWindowsServerTargetConfig
 } from "./pki-discovery-types";
 
+const STALE_EDIT_MESSAGE =
+  "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again.";
+
+// CASL lists every rule for the action and subject type, so a refusal of one connection would list the grant on
+// another; keep only the rules that apply to the connection that was refused.
+const rulesForRefusedObject = (denial: TPermissionDenial): TPermissionDenial => {
+  if (!denial.subjectFields) return denial;
+  const target = caslSubject(denial.subject, { ...denial.subjectFields });
+  return {
+    ...denial,
+    matchedRules: denial.matchedRules.filter(
+      ({ conditions }) =>
+        !conditions ||
+        createMongoAbility([{ action: denial.action, subject: denial.subject, conditions: conditions as MongoQuery }], {
+          conditionsMatcher
+        }).can(denial.action, target)
+    )
+  };
+};
+
+const withEditVersion = <T extends TDiscoveryEditableFields>(job: T) => ({
+  ...job,
+  editVersion: discoveryEditVersion(job)
+});
+
 const SCAN_RATE_LIMIT_HOURS = 24;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
@@ -81,6 +108,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "primaryNode"
     | "transaction"
     | "findByIdForUpdate"
+    | "findInFlightScanIds"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
     TPkiDiscoveryScanHistoryDALFactory,
@@ -163,7 +191,7 @@ export const pkiDiscoveryServiceFactory = ({
           }
         }
         throw error.denial
-          ? new PermissionDeniedError({ denial: error.denial, cause: error, message })
+          ? new PermissionDeniedError({ denial: rulesForRefusedObject(error.denial), cause: error, message })
           : new PermissionDeniedError({ name: "PermissionDenied", cause: error, message });
       }
     };
@@ -353,6 +381,7 @@ export const pkiDiscoveryServiceFactory = ({
     gatewayId,
     gatewayPoolId,
     isActive,
+    expectedEditVersion,
     actor
   }: TUpdatePkiDiscoveryDTO) => {
     if (gatewayId && gatewayPoolId) {
@@ -458,6 +487,9 @@ export const pkiDiscoveryServiceFactory = ({
         if (!locked) {
           throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
         }
+        if (expectedEditVersion !== undefined && discoveryEditVersion(locked) !== expectedEditVersion) {
+          throw new ConflictError({ message: STALE_EDIT_MESSAGE });
+        }
         if (validatedTargetConfig && existingConnectionIds) {
           const skippedEarlier = new Set(existingConnectionIds);
           const skippable = new Set(connectionsSkippingConnectCheck(locked.targetConfig));
@@ -486,7 +518,7 @@ export const pkiDiscoveryServiceFactory = ({
         );
       });
 
-      return updatedDiscovery;
+      return withEditVersion(updatedDiscovery);
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -539,6 +571,18 @@ export const pkiDiscoveryServiceFactory = ({
     }));
   };
 
+  // Read on the primary, where claimScanSlot decides, so Run scan isn't offered for a claim the server would refuse.
+  const $attachScanFlags = async <T extends TDiscoveryEditableFields & { id: string }>(
+    discoveries: T[],
+    projectId: string
+  ) => {
+    const inFlightIds = await pkiDiscoveryConfigDAL.findInFlightScanIds(projectId, pkiDiscoveryConfigDAL.primaryNode());
+    return discoveries.map((discovery) => ({
+      ...withEditVersion(discovery),
+      projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
+    }));
+  };
+
   const getDiscovery = async ({ discoveryId, actor }: TGetPkiDiscoveryDTO) => {
     const discovery = await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId);
     if (!discovery) {
@@ -571,8 +615,9 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     const [discoveryWithConnections] = await $attachConnections([discovery], actor.org.id);
+    const [withFlags] = await $attachScanFlags([discoveryWithConnections], discovery.projectId);
 
-    return { ...discoveryWithConnections, gatewayName, gatewayPoolName };
+    return { ...withFlags, gatewayName, gatewayPoolName };
   };
 
   const listDiscoveries = async ({ projectId, offset, limit, search, actor }: TListPkiDiscoveriesDTO) => {
@@ -590,7 +635,10 @@ export const pkiDiscoveryServiceFactory = ({
     const discoveries = await pkiDiscoveryConfigDAL.findByProjectId(projectId, { offset, limit, search });
     const totalCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId, { search });
 
-    return { discoveries: await $attachConnections(discoveries, actor.org.id), totalCount };
+    return {
+      discoveries: await $attachScanFlags(await $attachConnections(discoveries, actor.org.id), projectId),
+      totalCount
+    };
   };
 
   const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {

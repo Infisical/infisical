@@ -30,6 +30,18 @@ const DiscoveryConnectionsSchema = z
   .array(z.object({ id: z.string().uuid(), name: z.string(), app: z.nativeEnum(AppConnectionProvider) }))
   .optional();
 
+const EditVersionSchema = z
+  .string()
+  .describe(
+    "Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job."
+  );
+
+const ProjectScanInFlightSchema = z
+  .boolean()
+  .describe(
+    "True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes."
+  );
+
 const ScanHistoryResponseSchema = PkiDiscoveryScanHistorySchema.extend({
   scannedTargets: z
     .array(PkiDiscoveryScannedTargetSchema)
@@ -185,7 +197,9 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             PkiDiscoveryConfigsSchema.extend({
               certificatesFound: z.number(),
               installationsFound: z.number(),
-              connections: DiscoveryConnectionsSchema
+              connections: DiscoveryConnectionsSchema,
+              editVersion: EditVersionSchema,
+              projectScanInFlight: ProjectScanInFlightSchema
             })
           ),
           totalCount: z.number()
@@ -237,7 +251,9 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           linkedInstallationsCount: z.number().optional(),
           gatewayName: z.string().nullable().optional(),
           gatewayPoolName: z.string().nullable().optional(),
-          connections: DiscoveryConnectionsSchema
+          connections: DiscoveryConnectionsSchema,
+          editVersion: EditVersionSchema,
+          projectScanInFlight: ProjectScanInFlightSchema
         })
       }
     },
@@ -301,7 +317,16 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
             .optional()
             .nullable()
             .describe("Gateway pool ID for scanning private networks"),
-          isActive: z.boolean().optional().describe("Whether the discovery configuration is active")
+          isActive: z.boolean().optional().describe("Whether the discovery configuration is active"),
+          expectedEditVersion: z
+            .string()
+            .trim()
+            .min(1)
+            .max(128)
+            .optional()
+            .describe(
+              "The editVersion of the job when you read it. When set and someone else saved the job since, the update is refused with a 409 and nothing is saved. Leave it out to save regardless."
+            )
         })
         .superRefine((data, ctx) => {
           if (data.gatewayId && data.gatewayPoolId) {
@@ -313,7 +338,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
           }
         }),
       response: {
-        200: PkiDiscoveryConfigsSchema
+        200: PkiDiscoveryConfigsSchema.extend({ editVersion: EditVersionSchema })
       }
     },
     handler: async (req) => {
@@ -327,6 +352,7 @@ export const registerPkiDiscoveryRouter = async (server: FastifyZodProvider) => 
         gatewayId: req.body.gatewayId,
         gatewayPoolId: req.body.gatewayPoolId,
         isActive: req.body.isActive,
+        expectedEditVersion: req.body.expectedEditVersion,
         actor: req.actor
       });
 

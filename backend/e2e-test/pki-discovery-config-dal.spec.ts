@@ -119,4 +119,33 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       await tx.rollback();
     }
   });
+
+  test.each([
+    [null, false],
+    [PkiDiscoveryScanStatus.Completed, false],
+    [PkiDiscoveryScanStatus.Failed, false],
+    [PkiDiscoveryScanStatus.Pending, true],
+    [PkiDiscoveryScanStatus.Running, true]
+  ])(
+    "another job whose scan is %s is reported in flight exactly when it refuses the claim: %s",
+    async (otherStatus, refused) => {
+      const tx = await testDb.transaction();
+      try {
+        await tx(TableName.PkiDiscoveryConfig)
+          .where({ projectId: seedData1.project.id })
+          .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
+        const job = await seedJob(tx, "flag-job", null);
+        const other = await seedJob(tx, "flag-other", otherStatus);
+
+        const inFlight = await dal.findInFlightScanIds(seedData1.project.id, tx);
+        const claimed = await dal.claimScanSlot(job, seedData1.project.id, tx);
+
+        expect(inFlight.some((id) => id !== job)).toBe(refused);
+        expect(inFlight.includes(other)).toBe(refused);
+        expect(Boolean(claimed)).toBe(!refused);
+      } finally {
+        await tx.rollback();
+      }
+    }
+  );
 });
