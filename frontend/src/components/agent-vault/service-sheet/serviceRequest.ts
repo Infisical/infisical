@@ -30,6 +30,7 @@ import {
 } from "../oauthVariableForm";
 import {
   hasDatabase,
+  hasTls,
   isAllMethods,
   isCredentialMemberProvided,
   isMemberProvidedOAuthService,
@@ -348,8 +349,19 @@ const buildNativeConnection = (data: TServiceForm, serviceType: TAgentVaultNativ
   name: data.name,
   host: data.host.trim(),
   port: Number(data.port.trim()),
-  ...(hasDatabase(serviceType) ? { database: data.database.trim(), tls: buildNativeTls(data) } : {})
+  ...(hasDatabase(serviceType) ? { database: data.database.trim() } : {}),
+  ...(hasTls(serviceType) ? { tls: buildNativeTls(data) } : {})
 });
+
+const nativePortOf = (data: TServiceForm) =>
+  data.nativePort.trim() ? Number(data.nativePort.trim()) : null;
+
+// Left out when unchanged, so an edit that leaves the native port alone isn't recorded as changing it.
+const withNativePortChange = (service: TAgentVaultService, data: TServiceForm) => {
+  if (service.type !== AgentVaultServiceType.Clickhouse) return {};
+  const next = nativePortOf(data);
+  return next === (service.nativePort ?? null) ? {} : { nativePort: next };
+};
 
 // A service created from a bundle's page goes into that bundle in the same request.
 const intoBundle = (accessBundleId?: string) =>
@@ -396,6 +408,25 @@ const buildNativeCreateRequest = (
         data.credentialType === AgentVaultCredentialType.SshKey
           ? buildSshKeyCredential(data)
           : buildBasicCredential(data)
+    };
+  }
+  if (serviceType === AgentVaultServiceType.Redis) {
+    return {
+      ...intoBundle(accessBundleId),
+      type: serviceType,
+      ...connection,
+      credential: buildBasicCredential(data)
+    };
+  }
+  if (serviceType === AgentVaultServiceType.Clickhouse) {
+    const nativePort = nativePortOf(data);
+    return {
+      ...intoBundle(accessBundleId),
+      type: serviceType,
+      ...connection,
+      ...(nativePort ? { nativePort } : {}),
+      database: data.database.trim(),
+      credential: buildBasicCredential(data)
     };
   }
   return {
@@ -456,6 +487,7 @@ export const buildUpdateServiceRequest = (
       serviceId: service.id,
       type: data.serviceType,
       ...buildNativeConnection(data, data.serviceType),
+      ...withNativePortChange(service, data),
       description,
       credential: buildNativeCredentialPatch(data),
       ...withHookChange(service, data)

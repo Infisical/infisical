@@ -38,7 +38,9 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApproverType
+  ApproverType,
+  isCertificateActionPolicyType,
+  type TCertificateActionPolicyType
 } from "@app/hooks/api/approvalPolicies/types";
 import {
   ApprovalRequestApprovalDecision,
@@ -57,9 +59,10 @@ import { certificateHref, orgHref, useGo, v4Path } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
 import {
   certDataOf,
+  certificateActionDataOf,
   decisionBlock,
+  policyTypeLabel,
   RequestStatus,
-  revocationDataOf,
   signingDataOf,
   useApproverLabel
 } from "../components/approval";
@@ -82,7 +85,7 @@ const backOf = (orgId: string, type: ApprovalPolicyType, origin: Origin) => {
       label: origin.applicationName,
       href: `${pki}/applications/${origin.applicationName}?selectedTab=requests`
     };
-  if (origin.from === "root-requests" || type === ApprovalPolicyType.CertRevocation)
+  if (origin.from === "root-requests" || isCertificateActionPolicyType(type))
     return {
       label: "Approval requests",
       href: isSigning ? `${pki}/requests?selectedTab=signing-requests` : `${pki}/requests`
@@ -99,7 +102,23 @@ const backOf = (orgId: string, type: ApprovalPolicyType, origin: Origin) => {
 const titleOf = (type: ApprovalPolicyType) => {
   if (type === ApprovalPolicyType.CertCodeSigning) return "Signing request";
   if (type === ApprovalPolicyType.CertRevocation) return "Certificate revocation request";
+  if (type === ApprovalPolicyType.CertDeletion) return "Certificate deletion request";
   return "Certificate approval request";
+};
+
+const certificateActionDecisionCopy: Record<
+  TCertificateActionPolicyType,
+  { approve: string; reject: string }
+> = {
+  [ApprovalPolicyType.CertRevocation]: {
+    approve:
+      "Once every step approves, the certificate is revoked with the requester's reason. You cannot undo this.",
+    reject: "The request is closed and the certificate stays active. The requester can ask again."
+  },
+  [ApprovalPolicyType.CertDeletion]: {
+    approve: "Once every step approves, the certificate is deleted. You cannot undo this.",
+    reject: "The request is closed and the certificate stays. The requester can ask again."
+  }
 };
 
 const DecisionDialog = ({
@@ -117,13 +136,15 @@ const DecisionDialog = ({
   const [comment, setComment] = useState("");
   const [pending, setPending] = useState(false);
   const isApprove = decision === ApprovalRequestApprovalDecision.Approved;
-  const isRevocation = request.type === ApprovalPolicyType.CertRevocation;
-  const approveDescription = isRevocation
-    ? "Once every step approves, the certificate is revoked with the requester's reason. You cannot undo this."
-    : "The requester gets the access described on this request as soon as you approve.";
-  const rejectDescription = isRevocation
-    ? "The request is closed and the certificate stays active. The requester can ask again."
-    : "The request is closed and the requester gets no access. They can open a new one.";
+  const actionCopy = isCertificateActionPolicyType(request.type)
+    ? certificateActionDecisionCopy[request.type]
+    : undefined;
+  const approveDescription =
+    actionCopy?.approve ??
+    "The requester gets the access described on this request as soon as you approve.";
+  const rejectDescription =
+    actionCopy?.reject ??
+    "The request is closed and the requester gets no access. They can open a new one.";
   const close = () => {
     setComment("");
     onClose();
@@ -297,14 +318,14 @@ const RequestDetail = ({
   const isSigning = request.type === ApprovalPolicyType.CertCodeSigning;
   const back = backOf(orgId, request.type, origin);
   const certData = certDataOf(request);
-  const revocationData = revocationDataOf(request);
+  const actionData = certificateActionDataOf(request);
   const signingData = signingDataOf(request);
   const requester = request.requesterName || "Unknown";
   const isPending = request.status === ApprovalRequestStatus.Pending;
   const block = decisionBlock(request, { userId: user.id, groupIds: viewer?.groupIds ?? [] });
   const cancelBlock =
     request.requesterId === user.id ? undefined : "Only the requester can cancel this request";
-  const requestedCommonName = revocationData ? undefined : certData?.certificateRequest?.commonName;
+  const requestedCommonName = actionData ? undefined : certData?.certificateRequest?.commonName;
   const facts: DataListItem[] = [
     ["Requester", requester],
     ["Email", request.requesterEmail || "None"],
@@ -321,7 +342,7 @@ const RequestDetail = ({
             : [])
         ] as DataListItem[])
       : ([
-          ["Profile", revocationData?.profileName ?? certData?.profileName],
+          ["Profile", actionData?.profileName ?? certData?.profileName],
           ...(requestedCommonName ? [["Common name", requestedCommonName]] : []),
           ...(application
             ? [
@@ -396,11 +417,15 @@ const RequestDetail = ({
           secondary={
             <>
               {isSigning && <SigningScopeCard request={request} />}
-              {revocationData && (
+              {actionData && (
                 <Card
                   variant="framed"
-                  title="Revocation"
-                  hint="The certificate stays active until this request is approved. Once approved, it is revoked with this reason and added to its CA's revocation list."
+                  title={policyTypeLabel(request.type)}
+                  hint={
+                    "revocationReason" in actionData
+                      ? "The certificate stays active until this request is approved. Once approved, it is revoked with this reason and added to its CA's revocation list."
+                      : "The certificate isn't deleted until this request is approved. Deleting doesn't revoke it, so an active certificate stays trusted until it expires."
+                  }
                 >
                   <DataList
                     variant="props"
@@ -410,24 +435,28 @@ const RequestDetail = ({
                         "Certificate",
                         <Button key="certificate" variant="link" asChild>
                           <a
-                            href={certificateHref(orgId, revocationData.certificateId, {
+                            href={certificateHref(orgId, actionData.certificateId, {
                               applicationName: origin.applicationName
                             })}
                           >
-                            {revocationData.commonName || revocationData.serialNumber.toUpperCase()}
+                            {actionData.commonName || actionData.serialNumber.toUpperCase()}
                           </a>
                         </Button>
                       ],
-                      [
-                        "Revocation reason",
-                        crlReasonToNameMap[revocationData.revocationReason as CrlReason] ??
-                          revocationData.revocationReason
-                      ],
+                      ...("revocationReason" in actionData
+                        ? ([
+                            [
+                              "Revocation reason",
+                              crlReasonToNameMap[actionData.revocationReason as CrlReason] ??
+                                actionData.revocationReason
+                            ]
+                          ] as DataListItem[])
+                        : []),
                       [
                         "Serial number",
                         <TruncatedValue
                           key="serial"
-                          value={revocationData.serialNumber.toUpperCase()}
+                          value={actionData.serialNumber.toUpperCase()}
                           copyLabel="Copy serial number to clipboard"
                         />
                       ]
@@ -463,7 +492,7 @@ const RequestDetail = ({
               <StepList key={step.id} step={step} index={index} label={label} />
             ))
           )}
-          {!isSigning && !revocationData && <CertificateSections orgId={orgId} request={request} />}
+          {!isSigning && !actionData && <CertificateSections orgId={orgId} request={request} />}
         </DetailLayout>
       </Stack>
       <DecisionDialog request={request} decision={decision} onClose={() => setDecision(null)} />

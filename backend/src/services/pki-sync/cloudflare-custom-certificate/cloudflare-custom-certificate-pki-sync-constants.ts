@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 export enum CloudflareBundleMethod {
@@ -46,7 +46,7 @@ export const CLOUDFLARE_CUSTOM_CERTIFICATE_NAMING = {
  */
 export const CLOUDFLARE_CUSTOM_CERTIFICATE_PKI_SYNC_LIST_OPTION = {
   name: "Cloudflare Custom SSL Certificate" as const,
-  connection: AppConnection.Cloudflare,
+  connection: AppConnectionProvider.Cloudflare,
   destination: PkiSync.CloudflareCustomCertificate,
   canImportCertificates: false,
   canRemoveCertificates: true,

@@ -364,7 +364,11 @@ const strategies = createFixtureStore([
 
 const rootKey = createFixtureStore<TEncryptionRootKey>({
   encryptionStrategy: RootKeyEncryptionStrategy.Software,
-  active: { label: "root-2026-08", name: null, activatedAt: "2026-08-01T09:00:00Z" },
+  active: {
+    label: "root-2026-08",
+    name: "Production Q3 2026",
+    activatedAt: "2026-08-01T09:00:00Z"
+  },
   staged: null,
   expiring: {
     label: "root-2026-02",
@@ -378,7 +382,7 @@ const rootKey = createFixtureStore<TEncryptionRootKey>({
 const rotations = createFixtureStore<TEncryptionKeyRotation[]>([
   {
     label: "root-2026-08",
-    name: null,
+    name: "Production Q3 2026",
     activatedAt: "2026-08-01T09:00:00Z",
     supersededAt: null,
     retiredAt: null
@@ -667,6 +671,18 @@ export const adminDemo: AdminAdapter = {
           }
         : {})
     };
+  }),
+  useUpdateEncryptionKeyName: fixtureMutation(({ label, name }) => {
+    rotations.update((current) =>
+      current.map((entry) => (entry.label === label ? { ...entry, name } : entry))
+    );
+    rootKey.update((current) => ({
+      ...current,
+      active: current.active.label === label ? { ...current.active, name } : current.active,
+      staged: current.staged?.label === label ? { ...current.staged, name } : current.staged,
+      expiring: current.expiring?.label === label ? { ...current.expiring, name } : current.expiring
+    }));
+    return { label, name };
   }),
   useDeleteStagedEncryptionKey: fixtureMutation(() => {
     rootKey.update((current) => ({ ...current, staged: null }));

@@ -32,7 +32,9 @@ export type ShellAdapter = {
   useAssumedPrivileges: (projectId: string) => V4QueryResult<AssumedPrivileges | null>;
   useExitAssumedPrivileges: V4Mutation<{ projectId: string }>;
   useCertManagerInstance: (orgId: string) => V4QueryResult<CertManagerInstance>;
-  useNotifications: (orgId: string) => V4QueryResult<TUserNotification[]>;
+  useNotifications: (
+    orgId: string
+  ) => V4QueryResult<TUserNotification[]> & { refetch: () => Promise<unknown> };
   useMarkAllNotificationsRead: V4Mutation<{ orgId: string }>;
   useMarkNotificationsRead: V4Mutation<{ orgId: string; notificationIds: string[] }>;
   useDeleteNotifications: V4Mutation<{ orgId: string; notificationIds: string[] }>;

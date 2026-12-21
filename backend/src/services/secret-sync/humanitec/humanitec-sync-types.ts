@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { THumanitecConnection } from "@app/services/app-connection/humanitec";
+import { THumanitecConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateHumanitecSyncSchema, HumanitecSyncListItemSchema, HumanitecSyncSchema } from "./humanitec-sync-schemas";
 

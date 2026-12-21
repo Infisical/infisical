@@ -3,6 +3,8 @@ title: "MCP servers"
 description: "Remote MCP servers that an AI agent can use during a session without holding their credentials."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 An MCP service lets an agent use a remote [MCP server](https://modelcontextprotocol.io/) during a [session](/documentation/platform/agent-vault/sessions).
 
 You add the MCP server to your agent with its real URL and no credentials. When the agent connects to the server, the [proxy](/documentation/platform/agent-vault/proxies) attaches the service's credential, so the agent can call the server's tools without ever holding the credential.
@@ -245,7 +247,7 @@ The proxy replaces every match of a common value or pattern in the text and JSON
   <Tab title="Through the API">
     Send the rules in `responseMasking` when you call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
 
-    ```bash
+    ```bash inline
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -303,7 +305,7 @@ For a large tool result, the agent can call the tool again and ask for less, suc
 
         Otherwise, add the server:
 
-        ```bash
+        ```bash inline
         claude mcp add --transport http linear https://mcp.linear.app/mcp
         ```
 
@@ -312,7 +314,7 @@ For a large tool result, the agent can call the tool again and ask for less, suc
       <Tab title="Codex">
         In `~/.codex/config.toml`, add the server by its URL:
 
-        ```toml
+        ```toml inline
         [mcp_servers.linear]
         url = "https://mcp.linear.app/mcp"
         ```
@@ -324,7 +326,7 @@ For a large tool result, the agent can call the tool again and ask for less, suc
       <Tab title="OpenCode">
         In `opencode.json`, add the server as a remote MCP server with OAuth turned off:
 
-        ```json
+        ```json inline
         {
           "$schema": "https://opencode.ai/config.json",
           "mcp": {
@@ -342,7 +344,7 @@ For a large tool result, the agent can call the tool again and ask for less, suc
   <Step>
     Start the agent with the command from the session. For example, with Claude Code:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- claude
     ```
   </Step>
@@ -361,7 +363,7 @@ Most MCP clients load their servers only when they start, so an agent can't add 
 
 This example builds the value of Claude Code's `--mcp-config` from a session's token. If you use EU Cloud or self-host Infisical, replace `https://app.infisical.com` with the URL of your instance:
 
-```python
+```python inline
 import json
 
 import requests
@@ -420,7 +422,7 @@ To set it up, follow the [Claude, ChatGPT and other apps guide](/documentation/p
 
     **The service rejected your credential:** The server rejected the token you set for a [member-provided](#member-provided-credentials) service. [Update your personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service.
 
-    **Reconnect your account:** The service is [member provided](#member-provided-credentials), and the provider no longer accepts your login, or the server asked for scopes your connection doesn't grant. On the **Services** page, select **Requires Setup** or **Missing Scopes** next to the service, then select **Reconnect**. If the message under your connection says the provider refused the service's OAuth app, reconnecting won't help. Ask a project admin to update the service's OAuth app.
+    **Reconnect your account:** The service is [member provided](#member-provided-credentials), and the provider no longer accepts your login, or the server asked for scopes your connection doesn't grant. Go to **My resources** > **Services** (**Services** in the classic UI), select **Reconnect** next to the service, and [sign in to the provider again](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values). If the provider refused the service's OAuth app, reconnecting won't help. Ask a project admin to update the service's OAuth app.
   </Accordion>
   <Accordion title="The agent gets a 403 response that says the sign-in isn't connected">
     The proxy refuses requests to the service with a `403` response and the `policy_blocked` error code, and the message says the sign-in used by the service isn't connected in Infisical Agent Vault. The service shows **Not Connected**: nobody has authorized it yet, or an edit disconnected it. Open the service's menu, select **Edit**, and continue to the **Credential** step. Select **Authorize**, sign in to the provider, then continue and select **Save**. If the service uses an [OAuth variable](#oauth-variable), [authorize the variable](/documentation/platform/agent-vault/oauth-variables#create-an-oauth-variable) instead.

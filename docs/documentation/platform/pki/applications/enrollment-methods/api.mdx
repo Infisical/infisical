@@ -4,6 +4,8 @@ sidebarTitle: "API"
 description: "Issue certificates through the Infisical UI, Agent, or API with optional server-driven auto-renewal."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Tip>
   New to Infisical Certificate Management? Start with [Issue Your First Certificate](/documentation/platform/pki/quick-starts/issue-first-certificate).
 </Tip>
@@ -16,7 +18,7 @@ API enrollment is the default method for issuing certificates through the Infisi
 
 ## When to use API enrollment
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Custom Integrations" icon="code">
     Build certificate issuance into your own tooling and automation.
   </Card>
@@ -29,11 +31,11 @@ API enrollment is the default method for issuing certificates through the Infisi
   <Card title="One-Off Requests" icon="pointer">
     Issue certificates manually through the UI when needed.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Infisical Agent" icon="bot" href="/documentation/platform/pki/guides/applications/infisical-agent">
     Issue and renew certificates automatically with the Infisical Agent.
   </Card>
@@ -43,7 +45,7 @@ API enrollment is the default method for issuing certificates through the Infisi
   <Card title="Kubernetes (Infisical Issuer)" icon="settings" href="/documentation/platform/pki/guides/applications/k8s-cert-manager-issuer">
     Issue and renew Kubernetes TLS certificates with the Infisical cert-manager issuer.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Configure API enrollment
 
@@ -126,7 +128,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     Let Infisical generate the private key:
     
-    ```bash
+    ```bash inline
     curl -X POST 'https://app.infisical.com/api/v1/cert-manager/certificates' \
       -H 'Authorization: Bearer <access-token>' \
       -H 'Content-Type: application/json' \
@@ -150,7 +152,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     **Response:**
     
-    ```json
+    ```json inline
     {
       "certificate": {
         "certificate": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
@@ -167,7 +169,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     Bring your own private key:
     
-    ```bash
+    ```bash inline
     curl -X POST 'https://app.infisical.com/api/v1/cert-manager/certificates' \
       -H 'Authorization: Bearer <access-token>' \
       -H 'Content-Type: application/json' \
@@ -204,7 +206,7 @@ If an [approval policy](/documentation/platform/pki/applications/approvals#renew
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="ACME Enrollment" icon="bot" href="/documentation/platform/pki/applications/enrollment-methods/acme">
     Use Certbot, cert-manager, or other ACME clients.
   </Card>
@@ -217,4 +219,4 @@ If an [approval policy](/documentation/platform/pki/applications/approvals#renew
   <Card title="Alerting" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
     Get notified when certificates are about to expire.
   </Card>
-</CardGroup>
+</Columns>

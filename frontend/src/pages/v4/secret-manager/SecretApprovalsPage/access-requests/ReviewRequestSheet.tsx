@@ -39,6 +39,11 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getAccessDurationLabel } from "@app/helpers/accessApprovalRequest";
+import {
+  getActionLabelsForSubject,
+  PROJECT_PERMISSION_OBJECT
+} from "@app/helpers/projectRolePermissions";
 import {
   ApproverType,
   type TAccessApprovalPolicy,
@@ -51,11 +56,6 @@ import {
   canModifyByGrantConditions,
   getMemberAssignPrivilegesConditions
 } from "@app/lib/fn/permission";
-import {
-  getActionLabelsForSubject,
-  PROJECT_PERMISSION_OBJECT
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
-import { getAccessDurationLabel } from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { failed, toast } from "../../../access/toast";

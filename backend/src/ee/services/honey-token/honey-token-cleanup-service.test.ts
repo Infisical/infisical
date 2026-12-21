@@ -48,7 +48,7 @@ const buildService = (tokens: ReturnType<typeof token>[]) => {
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       })
     },
-    appConnectionDAL: { findById: async () => null },
+    connectionAccessService: { reveal: async () => null },
     alertLifecycleService
   } as never);
 

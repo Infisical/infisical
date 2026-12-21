@@ -1,7 +1,14 @@
 import { Knex } from "knex";
+import { v7 as uuidv7, validate as isUuid, version as uuidVersion } from "uuid";
 
 import { TDbClient } from "@app/db";
-import { TableName, TCertificateRequests, TCertificates } from "@app/db/schemas";
+import {
+  TableName,
+  TCertificateRequests,
+  TCertificateRequestsInsert,
+  TCertificateRequestsUpdate,
+  TCertificates
+} from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -10,11 +17,29 @@ import {
   type ProcessedPermissionRules
 } from "@app/lib/knex/permission-filter-utils";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
+import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
 import { CertificateRequestStatus } from "./certificate-request-types";
+
+const getCertificateRequestCreatedAtWindow = (id: string) => {
+  if (!isUuid(id) || uuidVersion(id) !== 7) return undefined;
+  const createdAtMs = parseInt(id.replaceAll("-", "").slice(0, 12), 16);
+  return { from: new Date(createdAtMs), to: new Date(createdAtMs + 1) };
+};
+
+const whereCertificateRequestId = <TQuery extends Knex.QueryBuilder>(query: TQuery, id: string): TQuery => {
+  void query.where(`${TableName.CertificateRequests}.id`, id);
+  const window = getCertificateRequestCreatedAtWindow(id);
+  if (window) {
+    void query
+      .where(`${TableName.CertificateRequests}.createdAt`, ">=", window.from)
+      .where(`${TableName.CertificateRequests}.createdAt`, "<", window.to);
+  }
+  return query;
+};
 
 // The request that produced a certificate: the first one linked to it. Callers pick the columns and the connection.
 export const originatingCertificateRequestQuery = (knex: Knex, certificateId: string) =>
@@ -51,9 +76,38 @@ export type TCertificateRequestDALFactory = ReturnType<typeof certificateRequest
 export const certificateRequestDALFactory = (db: TDbClient) => {
   const certificateRequestOrm = ormify(db, TableName.CertificateRequests);
 
+  const create = async (data: Omit<TCertificateRequestsInsert, "id"> & { createdAt?: Date }, tx?: Knex) => {
+    const createdAt = data.createdAt ?? new Date();
+    return certificateRequestOrm.create(
+      { ...data, id: uuidv7({ msecs: createdAt.getTime() }), createdAt } as TCertificateRequestsInsert,
+      tx
+    );
+  };
+
+  const findById = async (id: string, tx?: Knex): Promise<TCertificateRequests> => {
+    try {
+      return (await whereCertificateRequestId((tx || db.replicaNode())(TableName.CertificateRequests), id).first(
+        "*"
+      )) as TCertificateRequests;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate request by ID" });
+    }
+  };
+
+  const updateById = async (id: string, data: TCertificateRequestsUpdate, tx?: Knex): Promise<TCertificateRequests> => {
+    try {
+      const [updated] = (await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
+        .update(data)
+        .returning("*")) as TCertificateRequests[];
+      return updated;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update certificate request by ID" });
+    }
+  };
+
   const findByIdWithCertificate = async (id: string): Promise<TCertificateRequestWithCertificate | null> => {
     try {
-      const result = (await db(TableName.CertificateRequests)
+      const result = (await whereCertificateRequestId(db(TableName.CertificateRequests), id)
         .leftJoin(
           TableName.Certificate,
           `${TableName.CertificateRequests}.certificateId`,
@@ -64,7 +118,6 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
           `${TableName.CertificateRequests}.profileId`,
           `${TableName.PkiCertificateProfile}.id`
         )
-        .where(`${TableName.CertificateRequests}.id`, id)
         .select(selectAllTableCols(TableName.CertificateRequests))
         .select(db.ref("slug").withSchema(TableName.PkiCertificateProfile).as("profileName"))
         .select(db.ref("id").withSchema(TableName.Certificate).as("certId"))
@@ -123,8 +176,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
       if (status === CertificateRequestStatus.FAILED || status === CertificateRequestStatus.REJECTED) {
         updateData.encryptedPrivateKey = null;
       }
-      const [updated] = await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      const [updated] = await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .whereIn("status", fromStatuses)
         .update(updateData)
         .returning("*");
@@ -136,7 +188,9 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
 
   const findByIdForUpdate = async (id: string, tx?: Knex): Promise<TCertificateRequests | undefined> => {
     try {
-      return await (tx || db)(TableName.CertificateRequests).where({ id }).forUpdate().first();
+      return await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
+        .forUpdate()
+        .first();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find certificate request by ID for update" });
     }
@@ -144,8 +198,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
 
   const updateMetadataIfPending = async (id: string, metadata: string, tx?: Knex): Promise<boolean> => {
     try {
-      const updatedRows = await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      const updatedRows = await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
         .update({ metadata });
       return updatedRows > 0;
@@ -167,8 +220,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
 
   const setPendingMessage = async (id: string, pendingMessage: string, tx?: Knex): Promise<void> => {
     try {
-      await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
         .update({ pendingMessage });
     } catch (error) {
@@ -192,9 +244,10 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
   ): Promise<TCertificateRequests | null> => {
     const storedMetadata = `COALESCE(CASE WHEN "metadata" ~ '^\\s*\\{' THEN "metadata"::jsonb END, '{}'::jsonb)`;
     try {
-      const pendingRequest = db(TableName.CertificateRequests)
-        .where({ id })
-        .where("status", CertificateRequestStatus.PENDING);
+      const pendingRequest = whereCertificateRequestId(db(TableName.CertificateRequests), id).where(
+        "status",
+        CertificateRequestStatus.PENDING
+      );
       if (onlyIfMetadataPath) {
         const { path, is } = onlyIfMetadataPath;
         const storedValue = `(${storedMetadata} #>> string_to_array(?, '.'))`;
@@ -222,8 +275,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     tx?: Knex
   ): Promise<TCertificateRequests | null> => {
     try {
-      const [updated] = await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      const [updated] = await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .where("status", CertificateRequestStatus.PENDING)
         .update({ ...fields, status: CertificateRequestStatus.PENDING_VALIDATION })
         .returning("*");
@@ -239,8 +291,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     tx?: Knex
   ): Promise<TCertificateRequests | null> => {
     try {
-      const [updated] = await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      const [updated] = await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .whereIn("status", [
           CertificateRequestStatus.PENDING,
           CertificateRequestStatus.PENDING_VALIDATION,
@@ -268,8 +319,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     tx?: Knex
   ): Promise<TCertificateRequests | null> => {
     try {
-      const [updated] = await (tx || db)(TableName.CertificateRequests)
-        .where({ id })
+      const [updated] = await whereCertificateRequestId((tx || db)(TableName.CertificateRequests), id)
         .where((unlinked) => {
           void unlinked
             .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
@@ -672,37 +722,41 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findPendingIdsWithDcvRecordsOnConnection = async (
-    connectionId: string,
-    { limit, tx }: { limit: number; tx?: Knex }
-  ): Promise<string[]> => {
-    try {
-      const rows = (await (tx || db)(TableName.CertificateRequests)
-        .where("status", CertificateRequestStatus.PENDING_VALIDATION)
-        .whereLike("metadata", `%${sanitizeSqlLikeString(connectionId)}%`)
-        .select("id", "metadata")
-        .limit(limit)) as { id: string; metadata: string | null }[];
-      return rows
-        .filter(({ metadata }) => {
-          try {
-            const parsed = JSON.parse(metadata ?? "null") as {
-              zerossl?: { dcvRecords?: { appConnectionId?: string }[] };
-            } | null;
-            return Boolean(parsed?.zerossl?.dcvRecords?.some((record) => record.appConnectionId === connectionId));
-          } catch {
-            return false;
-          }
-        })
-        .map(({ id }) => id);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find pending certificate requests with DNS records on a connection" });
-    }
+  const countPendingInOrgTree = async (orgId: string, tx?: Knex) => {
+    const conn = tx || db;
+    const [result] = (await conn(TableName.CertificateRequests)
+      .where((qb) => {
+        void qb
+          .where("status", CertificateRequestStatus.PENDING_VALIDATION)
+          .orWhere((awaitingApproval) => {
+            void awaitingApproval.where("status", CertificateRequestStatus.PENDING_APPROVAL).whereIn(
+              "approvalRequestId",
+              conn(TableName.ApprovalRequests)
+                .select("id")
+                .where("status", ApprovalRequestStatus.Pending)
+                .where((open) => {
+                  void open.whereNull("expiresAt").orWhere("expiresAt", ">", conn.fn.now());
+                })
+            );
+          })
+          .orWhere((pending) => {
+            void pending.where("status", CertificateRequestStatus.PENDING).where((issuable) => {
+              void issuable.whereNotNull("caId").orWhereNotNull("csr");
+            });
+          });
+      })
+      .whereIn("projectId", certManagerProjectIdsInOrgTree(conn, orgId))
+      .count("id as count")) as unknown as [{ count: string }];
+    return Number(result.count);
   };
 
   return {
     ...certificateRequestOrm,
-    findPendingIdsWithDcvRecordsOnConnection,
+    create,
+    findById,
+    updateById,
     findRequesterOfCertificate,
+    countPendingInOrgTree,
     findIdsByCertificateIds,
     findByIdWithCertificate,
     findPendingByProjectId,

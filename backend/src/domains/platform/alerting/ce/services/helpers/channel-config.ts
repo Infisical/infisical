@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { TAlertChannelSender, TAlertChannelSenders } from "../dependencies";
+import { AlertChannelType } from "../../models/enums";
+import { TAlertChannelSender, TAlertChannelSenders, TResourceAlertProvider } from "../dependencies";
 
 export const requireChannelSender = (senders: TAlertChannelSenders, channelType: string): TAlertChannelSender => {
   const sender = (senders as Partial<Record<string, TAlertChannelSender>>)[channelType];
@@ -43,4 +44,20 @@ export const mergeChannelConfigWithStored = (
     if (value === "" || value === null || value === undefined) delete merged[field];
   });
   return merged;
+};
+
+export const assertChannelConfigsAllowed = (
+  provider: Pick<TResourceAlertProvider, "allowsOneEmailToAllRecipients">,
+  channels: { channelType: string; config?: Record<string, unknown> }[]
+): void => {
+  if (provider.allowsOneEmailToAllRecipients) return;
+  const grouped = channels.some(
+    (channel) => channel.channelType === AlertChannelType.Email && channel.config?.sendOneEmailToAllRecipients === true
+  );
+  if (grouped) {
+    throw new RuleViolationError({
+      message:
+        "This alert type sends a separate email to each recipient. Remove sendOneEmailToAllRecipients from the email channel config."
+    });
+  }
 };

@@ -2,6 +2,7 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
 import { AccessToken } from "../../models/access-token";
@@ -31,6 +32,7 @@ export type TTokenAuthServiceDeps = {
   identityLoginService: Pick<TIdentityLoginService, "resolveScope" | "recordLogin">;
   authMethodAdminService: TAuthMethodAdminService;
   accessTokenService: Pick<TAccessTokenService, "within" | "revokeToken">;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
   config: { maxMachineIdentityTokenAgeSeconds: number };
 };
 
@@ -172,20 +174,33 @@ export class TokenAuthService implements TTokenAuthService {
       });
     }
     const scope = await identityLoginService.resolveScope({ identity, organizationSlug });
+    const limits = await this.deps.licenseService.getResourceLimits(managed.orgId);
     const { accessToken, identityAccessToken } = await authMethodAdminService.runChange<TIssuedAccessToken>(
       {
         ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialAdded),
         credential: (issued) => ({ id: issued.identityAccessToken.id, name })
       },
-      ({ tx }) =>
-        this.deps.accessTokenService.within(tx).issuePersisted({
+      async ({ tx, stores }) => {
+        if (limits.max(ResourceLimit.TokenAuthTokensPerIdentity) !== null) {
+          limits.assertWithin({
+            limit: ResourceLimit.TokenAuthTokensPerIdentity,
+            used: await stores.accessTokenStore.countLiveForAuthMethod({
+              identityId: identity.id,
+              authMethod: AUTH_METHOD
+            }),
+            describe: (max) =>
+              `Machine identity '${identity.name}' already has the maximum of ${max} tokens. Revoke tokens you no longer use before creating another.`
+          });
+        }
+        return this.deps.accessTokenService.within(tx).issuePersisted({
           identityId: identity.id,
           identityName: identity.name,
           authMethod: AUTH_METHOD,
           ...scope,
           policy: tokenAuth.policy,
           name: name ?? null
-        })
+        });
+      }
     );
     await identityLoginService.recordLogin({ identity, authMethod: AUTH_METHOD });
 

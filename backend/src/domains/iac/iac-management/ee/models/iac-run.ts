@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
-import { IacEngine, TIacExecutionSettings } from "./iac-project-settings";
+import { IacEngine, TIacExecutionSettings } from "./iac-stack";
 import { IacVcsProvider } from "./iac-vcs-connection";
 
 export enum IacRunStatus {
@@ -46,6 +46,7 @@ export type TIacPlanChanges = { add: number; change: number; destroy: number };
 export type TIacRunRecord = {
   id: string;
   projectId: string;
+  stackId: string;
   status: IacRunStatus;
   kind: IacRunKind;
   trigger: IacRunTrigger;
@@ -86,6 +87,7 @@ export class IacRun {
 
   static create(input: {
     projectId: string;
+    stackId: string;
     kind: IacRunKind;
     trigger: IacRunTrigger;
     message: string;
@@ -111,6 +113,7 @@ export class IacRun {
     return new IacRun({
       id: randomUUID(),
       projectId: input.projectId,
+      stackId: input.stackId,
       status: IacRunStatus.Pending,
       kind: input.kind,
       trigger: input.trigger,
@@ -122,7 +125,7 @@ export class IacRun {
       pullRequestNumber: input.pullRequestNumber ?? null,
       createdByUserId: input.createdByUserId,
       confirmedByUserId: null,
-      // A destroy is always confirmed by a person, whatever the project's auto-apply setting.
+      // A destroy is always confirmed by a person, whatever the stack's auto-apply setting.
       autoApply: input.settings.autoApply && input.kind === IacRunKind.PlanAndApply,
       engine: input.settings.engine,
       engineVersion: input.settings.engineVersion,
@@ -152,6 +155,10 @@ export class IacRun {
     return this.record.projectId;
   }
 
+  get stackId() {
+    return this.record.stackId;
+  }
+
   get status() {
     return this.record.status;
   }
@@ -168,7 +175,7 @@ export class IacRun {
     return this.record.baseStateVersionId;
   }
 
-  // A speculative plan only reads state, so it never takes the project lock and never applies.
+  // A speculative plan only reads state, so it never takes the stack's lock and never applies.
   get isSpeculative() {
     return this.record.kind === IacRunKind.Speculative;
   }

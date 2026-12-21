@@ -115,6 +115,14 @@ export const useMoveSecretRotation = () => {
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
       });
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey: [scope, name] }) =>
+          name === "secrets" &&
+          typeof scope === "object" &&
+          scope !== null &&
+          "projectId" in scope &&
+          scope.projectId === projectId
+      });
       if (destinationSecretPath !== secretPath) {
         queryClient.invalidateQueries({
           queryKey: dashboardKeys.getDashboardSecrets({

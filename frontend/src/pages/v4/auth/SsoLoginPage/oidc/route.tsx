@@ -10,8 +10,7 @@ const QueryParamsSchema = z.object({
   organizationSlug: z.string().optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/_v4-auth/login/oidc")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/_v4-auth/login/oidc")({
   component: () => <SsoLoginPage type="OIDC" />,
   validateSearch: zodValidator(QueryParamsSchema),
   search: {

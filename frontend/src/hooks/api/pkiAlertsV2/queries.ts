@@ -85,6 +85,26 @@ export const useGetPkiAlertsV2 = (
   });
 };
 
+export const useGetAllPkiAlertsV2 = (options?: { enabled?: boolean }) => {
+  return useQuery({
+    queryKey: [pkiAlertsV2Keys.all[0], "all-pages"] as const,
+    queryFn: async () => {
+      const limit = 100;
+      const alerts: TPkiAlertV2[] = [];
+      let total = Infinity;
+      while (alerts.length < total) {
+        // eslint-disable-next-line no-await-in-loop
+        const page = await fetchPkiAlertsV2({ limit, offset: alerts.length });
+        alerts.push(...page.alerts);
+        total = page.total;
+        if (!page.alerts.length) break;
+      }
+      return alerts;
+    },
+    ...options
+  });
+};
+
 export const useGetPkiAlertV2ById = (
   params: TGetPkiAlertV2ById,
   options?: Omit<

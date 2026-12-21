@@ -38,7 +38,7 @@ Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their app
 
 Start the MCP gateway with [`infisical agent-vault mcp-gateway`](/cli/reference#agent-vault-mcp-gateway) and its token:
 
-```bash
+```bash inline
 INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> \
 infisical agent-vault mcp-gateway \
   --domain <your-instance-url> \
@@ -78,10 +78,58 @@ These changes affect apps that members already connected:
 - **Changing the public URL:** disconnects the apps connected through the MCP gateway, and members connect them again with the new MCP URL
 - **Revoking access:** apps stop working until you [rotate the token](#rotate-the-token) and restart the MCP gateway with it, and then work again without members allowing them again
 - **Deleting the MCP gateway:** disconnects the apps connected through it, and members connect them again through another MCP gateway
+- **[Turning off an app](#choose-which-apps-can-connect):** disconnects that app for every member of the project, and members can't connect it again until an admin turns it back on
 
 ### Rotate the token
 
 Select **Rotate MCP Gateway Token** on the MCP gateway's menu, then restart the MCP gateway with the new token. The old token stops working right away.
+
+## Choose which apps can connect
+
+Admins of the project choose which apps members can connect to it. Until an admin turns an app off, members can connect any app.
+
+<Note>
+You can choose which apps can connect only in the new UI. To switch, go to **Personal Settings** > **General** and select **Switch to new UI**. If you stay on the classic UI, use the API.
+</Note>
+
+<Tabs>
+  <Tab title="Dashboard">
+    <Steps>
+      <Step>
+        In your Agent Vault project, go to **Administration** > **Settings** > **Connected apps** and select **Allowed apps**.
+      </Step>
+      <Step>
+        Turn each app on or off: Claude, Claude Code, ChatGPT, Codex, VS Code, and **Other apps**, which covers every app that isn't in the list.
+      </Step>
+      <Step>
+        If you turned an app off, select **Turn off** to confirm.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Update allowed apps](/api-reference/endpoints/agent-vault-settings/update-allowed-apps) endpoint with only the apps you want to change. Name each app by its key: `claude`, `claude-code`, `chatgpt`, `codex`, or `vscode`. Set `allowOtherApps` to turn **Other apps** on or off.
+
+    ```bash inline
+    curl -X PATCH "https://app.infisical.com/api/v1/agent-vault/settings/allowed-apps?projectId=<project-id>" \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{"apps": {"chatgpt": false}, "allowOtherApps": false}'
+    ```
+
+    To see whether each app is allowed, call the [Get allowed apps](/api-reference/endpoints/agent-vault-settings/get-allowed-apps) endpoint.
+  </Tab>
+</Tabs>
+
+**Other apps** also covers OAuth applications your organization registered. If Infisical adds an app to the list in a later release, that app follows **Other apps** until an admin turns it on or off.
+
+When you turn an app off:
+
+- Connections of that app stop working at the MCP gateway's next [poll](#settings)
+- Members who try to connect the app see that the project doesn't allow the app
+
+<Note>
+Claude Code, Codex, and VS Code finish signing in on the member's own computer, so Infisical can't confirm which program is signing in. Allowing them means trusting the software your members run. Claude and ChatGPT sign in through their own websites, so Infisical can confirm it's them.
+</Note>
 
 ## Services apps can use
 
@@ -101,7 +149,12 @@ MCP services that use the older HTTP+SSE transport (**SSE** in the service's **T
 
 Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app [loses access](/documentation/platform/agent-vault/sessions#access-changes) the same way the member's other sessions do.
 
-To disconnect an app, [revoke its session](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
+To [disconnect an app](/documentation/platform/agent-vault/revoke-a-session#app-sessions), go to **Connected apps** in the new UI, or to **Sessions** in the classic UI:
+
+- Members find the apps they connected under **My resources** > **Connected apps**
+- Admins find every member's apps under **Administration** > **Settings** > **Connected apps**
+
+Admins also see each app connection as a session on the **Sessions** page.
 
 ## Troubleshooting
 

@@ -22,6 +22,17 @@ export type SecretUpdate = (
   onFieldError?: (message: string) => void
 ) => Promise<boolean>;
 
+export type TargetUpdate = {
+  secret: Secret;
+  patch: Pick<SecretPatch, "comment" | "tags" | "metadata">;
+};
+
+export type TargetOutcome = {
+  environment: string;
+  status: "written" | "held" | "failed";
+  error?: string;
+};
+
 type Of<K extends Resource["kind"]> = Extract<Resource, { kind: K }>;
 
 export type RowAction =
@@ -38,7 +49,7 @@ export type RowAction =
       action: "validate" | "credentials" | "rotate" | "reconcile" | "edit" | "delete";
       entry: Of<"rotation">;
     }
-  | { kind: "honey"; action: "details" | "edit" | "revoke"; entry: Of<"honey"> }
+  | { kind: "honey"; action: "details" | "edit" | "revoke" | "delete"; entry: Of<"honey"> }
   | { kind: "proxy"; action: "edit" | "delete"; entry: Of<"proxy"> };
 
 export type RowActionTone = "ok" | "bad" | "neutral";

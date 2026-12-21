@@ -117,6 +117,17 @@ export interface AgentVaultMcpGatewayDeleteEvent {
   };
 }
 
+export interface AgentVaultAllowedAppsUpdateEvent {
+  type: EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE;
+  metadata: {
+    // Only the switches the save flipped: recognized apps by key, and the switch for every other app.
+    apps?: Partial<Record<string, boolean>>;
+    allowOtherApps?: boolean;
+    // App connections the save disconnected, including any left from a sign-in it didn't flip a switch for.
+    disconnectedAppSessionCount: number;
+  };
+}
+
 export interface AgentVaultSessionLogSettingsUpdateEvent {
   type: EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE;
   metadata: {
@@ -200,6 +211,8 @@ export interface AgentVaultServiceCreateEvent {
     // Database and SSH services only. A host pattern is never set on those, so they report these instead.
     host?: string;
     port?: number;
+    // ClickHouse services only: the native TCP port, beside the HTTP one in `port`.
+    nativePort?: number;
     database?: string;
     tlsEnabled?: boolean;
     tlsVerify?: boolean;
@@ -255,6 +268,8 @@ export interface AgentVaultServiceUpdateEvent {
     // Database and SSH services only. A host pattern is never set on those, so they report these instead.
     host?: string;
     port?: number;
+    // Null when the update removed a ClickHouse service's native port.
+    nativePort?: number | null;
     database?: string;
     tlsEnabled?: boolean;
     tlsVerify?: boolean;
@@ -778,6 +793,7 @@ export interface AgentVaultSessionMintEvent {
           hostPattern?: string;
           host?: string;
           port?: number;
+          nativePort?: number;
           database?: string;
           tlsEnabled?: boolean;
           tlsVerify?: boolean;
@@ -942,6 +958,7 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultMcpGatewayRevokeEvent
   | AgentVaultMcpGatewayDeleteEvent
   | AgentVaultSessionLogSettingsUpdateEvent
+  | AgentVaultAllowedAppsUpdateEvent
   | AgentVaultAccessBundleCreateEvent
   | AgentVaultAccessBundleUpdateEvent
   | AgentVaultAccessBundleDeleteEvent

@@ -7,6 +7,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
 import {
   TCreateExternalKmsDTO,
@@ -65,7 +66,22 @@ export const externalKmsServiceFactory = ({
       });
     }
 
-    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider }));
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    const countCap =
+      resourceLimits.max(ResourceLimit.ExternalKmsPerOrg) === null
+        ? undefined
+        : {
+            rootOrgId: actor.org.rootOrgId,
+            assertWithin: (used: number) =>
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.ExternalKmsPerOrg,
+                used,
+                describe: (max) =>
+                  `Your organization and its sub-organizations already have the maximum of ${max} external KMS configurations. Delete external KMS configurations you no longer use before adding another.`
+              })
+          };
+
+    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider, countCap }));
   };
 
   const updateById = async ({ provider, description, actor, id: kmsId, name }: TUpdateExternalKmsDTO) => {

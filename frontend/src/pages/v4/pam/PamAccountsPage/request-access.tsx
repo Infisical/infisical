@@ -32,6 +32,10 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
+import {
+  formatAccessDurationLimit,
+  getAccessDurationOptions
+} from "@app/helpers/pamAccessDuration";
 import type {
   TAutoApprovalInputDetails,
   TAutoApprovalInputValue
@@ -54,15 +58,15 @@ import { failed, readableFailure, saved, toast } from "../../access/toast";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import type { PamAccessAdapter } from "../../data/pam-access/contract";
+import { DeviceVerification, isDeviceVerificationRequired } from "../device-verification";
 
-const DURATION_OPTIONS = [
-  { value: "15m", label: "15 minutes" },
-  { value: "1h", label: "1 hour" },
-  { value: "4h", label: "4 hours" },
-  { value: "1d", label: "1 day" },
-  { value: "3d", label: "3 days" },
-  { value: "7d", label: "1 week" }
-];
+const durationChoices = (maxSeconds: number | null) => {
+  const options = getAccessDurationOptions(maxSeconds);
+  const fallback = options.some(({ value }) => value === "1h")
+    ? "1h"
+    : options[options.length - 1].value;
+  return { options, fallback };
+};
 
 const BREAK_GLASS_MIN = 10;
 const GRANTED_BY_BREAK_GLASS = "Access granted. The approvers you skipped have been notified.";
@@ -381,10 +385,10 @@ type RequestContext = {
   overview: ReactNode;
 };
 
-const isDraftDirty = (draft: RequestDraft) =>
+const isDraftDirty = (draft: RequestDraft, defaultDuration: string) =>
   Boolean(
     draft.reason.trim() ||
-    draft.duration !== EMPTY_DRAFT.duration ||
+    draft.duration !== defaultDuration ||
     draft.breakGlass ||
     Object.values(draft.inputs).some((value) => value.trim())
   );
@@ -412,7 +416,8 @@ const requestPayload = (
   accessType: PamAccessType,
   draft: RequestDraft,
   breakGlass: boolean,
-  inputs: TAutoApprovalInputDetails[] = []
+  inputs: TAutoApprovalInputDetails[] = [],
+  deviceVerificationId?: string
 ) => {
   const autoApprovalInputs = breakGlass ? [] : toInputValues(inputs, draft.inputs);
   return {
@@ -421,7 +426,8 @@ const requestPayload = (
     reason: draft.reason.trim() || undefined,
     accessType,
     breakGlass: breakGlass || undefined,
-    autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined
+    autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined,
+    deviceVerificationId
   };
 };
 
@@ -548,7 +554,9 @@ const RequestFields = ({
   breakGlassOnSubmit,
   isBreakGlassOnly,
   canBreakGlass,
-  approvers
+  approvers,
+  maxAccessDurationSeconds,
+  deviceCheck
 }: {
   draft: RequestDraft;
   onChange: (patch: Partial<RequestDraft>) => void;
@@ -558,6 +566,8 @@ const RequestFields = ({
   isBreakGlassOnly: boolean;
   canBreakGlass: boolean;
   approvers: AccountApprovers;
+  maxAccessDurationSeconds: number | null;
+  deviceCheck?: ReactNode;
 }) => (
   <>
     <AccessTypeNotice isCredential={isCredential} />
@@ -585,16 +595,21 @@ const RequestFields = ({
     <Field
       label={isCredential ? "How long you need it" : "Requested duration"}
       wide
-      description={
+      description={`${
         isCredential
           ? "How long you can reveal the credential for."
           : "How long you can launch sessions for once approved."
-      }
+      }${
+        maxAccessDurationSeconds !== null
+          ? ` This account allows up to ${formatAccessDurationLimit(maxAccessDurationSeconds)}.`
+          : ""
+      }`}
     >
+      {/* v4-check-ignore select-option-count -- the six presets, trimmed to the account cap plus the cap itself */}
       <Select
         label="Duration"
         value={draft.duration}
-        options={DURATION_OPTIONS}
+        options={durationChoices(maxAccessDurationSeconds).options}
         onValueChange={(duration) => onChange({ duration })}
       />
     </Field>
@@ -611,6 +626,7 @@ const RequestFields = ({
         onChange={(key, value) => onChange({ inputs: { ...draft.inputs, [key]: value } })}
       />
     )}
+    {deviceCheck}
     <ApprovalWorkflow steps={approvers?.steps ?? []} waiting={false} />
     {canBreakGlass && (
       <Switch
@@ -642,19 +658,37 @@ const NewRequestSheet = ({
 }) => {
   const createRequest = useV4Adapter("pamAccess").useCreateAccessRequest();
   const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const [deviceVerificationId, setDeviceVerificationId] = useState<string>();
   const completed = useRef(false);
   const { target, account, accessType, isCredential, approvers } = context;
   const requireReason = Boolean(account?.requireReason);
+  const requireDevicePosture = Boolean(account?.requireDevicePosture);
   const isBreakGlassOnly = breakGlassIsOnlyWayIn(account, approvers);
   const breakGlassOnSubmit = draft.breakGlass || isBreakGlassOnly;
+  const maxAccessDurationSeconds = account?.maxAccessDurationSeconds ?? null;
+  const defaultDuration = durationChoices(maxAccessDurationSeconds).fallback;
+
+  useEffect(() => {
+    setDraft((current) => ({ ...current, duration: defaultDuration }));
+  }, [account?.id, defaultDuration]);
 
   const close = () => {
     setDraft(EMPTY_DRAFT);
+    setDeviceVerificationId(undefined);
     onClose();
   };
-  const guard = useDiscardChangesGuard({ isDirty: isDraftDirty(draft), onDiscard: close });
+  const guard = useDiscardChangesGuard({
+    isDirty: isDraftDirty(draft, defaultDuration),
+    onDiscard: close
+  });
   const update = (patch: Partial<RequestDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
+
+  const submitBlocker = () => {
+    if (!context.loaded) return "Loading approvers";
+    if (requireDevicePosture && !deviceVerificationId) return "Verify this device first";
+    return undefined;
+  };
 
   const submit = async () => {
     if (!account || !target) return;
@@ -665,7 +699,8 @@ const NewRequestSheet = ({
           accessType,
           draft,
           breakGlassOnSubmit,
-          approvers?.autoApprovalInputs
+          approvers?.autoApprovalInputs,
+          deviceVerificationId
         )
       )
       .catch(readableFailure("Couldn't submit the request"));
@@ -699,7 +734,7 @@ const NewRequestSheet = ({
             title: "Request",
             completeVariant: breakGlassOnSubmit ? "destructive" : "accent",
             completeIcon: breakGlassOnSubmit ? undefined : "send",
-            disabledReason: context.loaded ? undefined : "Loading approvers",
+            disabledReason: submitBlocker(),
             validate: () => validateDraft(draft, breakGlassOnSubmit, requireReason),
             content: (
               <Stack gap={24}>
@@ -714,6 +749,24 @@ const NewRequestSheet = ({
                     isBreakGlassOnly={isBreakGlassOnly}
                     canBreakGlass={Boolean(account?.canBreakGlass)}
                     approvers={approvers}
+                    maxAccessDurationSeconds={maxAccessDurationSeconds}
+                    deviceCheck={
+                      requireDevicePosture &&
+                      account && (
+                        <Card
+                          title="Device check"
+                          description="Requests for this account must come from a device that passes the posture checks."
+                        >
+                          <DeviceVerification
+                            accountId={account.id}
+                            accessType={accessType}
+                            forRequest
+                            onVerified={setDeviceVerificationId}
+                            onExpired={() => setDeviceVerificationId(undefined)}
+                          />
+                        </Card>
+                      )
+                    }
                   />
                 ) : (
                   <LoadingRequest />
@@ -868,6 +921,8 @@ export const CredentialsDialog = ({
   const [mfaError, setMfaError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [pending, setPending] = useState(false);
+  const [needsDeviceCheck, setNeedsDeviceCheck] = useState(false);
+  const [deviceVerificationId, setDeviceVerificationId] = useState<string>();
   const openId = useRef(account?.id);
   useEffect(() => {
     openId.current = account?.id;
@@ -887,21 +942,33 @@ export const CredentialsDialog = ({
     setCredentials(undefined);
     setMfaError("");
     setVerifying(false);
+    setNeedsDeviceCheck(false);
+    setDeviceVerificationId(undefined);
     onOpenChange(false);
   };
 
-  const run = async (accountId: string, mfaSessionId?: string): Promise<void> => {
+  const run = async (
+    accountId: string,
+    mfaSessionId?: string,
+    verificationId = deviceVerificationId
+  ): Promise<void> => {
     const stale = () => openId.current !== accountId;
     setMfaError("");
     try {
       const result = await reveal.mutateAsync({
         accountId,
         reason: reason.trim() || undefined,
-        mfaSessionId
+        mfaSessionId,
+        deviceVerificationId: verificationId
       });
       if (!stale()) setCredentials(result.credentials);
     } catch (error) {
       if (stale()) return;
+      if (isDeviceVerificationRequired(error)) {
+        setDeviceVerificationId(undefined);
+        setNeedsDeviceCheck(true);
+        return;
+      }
       const challenge = mfaSessionId ? undefined : mfaSessionIdOf(error);
       if (!challenge) {
         failed("Failed to reveal credentials", error);
@@ -911,19 +978,25 @@ export const CredentialsDialog = ({
       const outcome = await runMfa(challenge);
       if (stale()) return;
       setVerifying(false);
-      if (outcome === "verified") await run(accountId, challenge);
+      if (outcome === "verified") await run(accountId, challenge, verificationId);
       else setMfaError(MFA_FAILURE[outcome]);
     }
   };
 
-  const submit = async () => {
+  const submit = async (verificationId?: string) => {
     if (!account) return;
     setPending(true);
     try {
-      await run(account.id);
+      await run(account.id, undefined, verificationId ?? deviceVerificationId);
     } finally {
       setPending(false);
     }
+  };
+
+  const revealBlocker = () => {
+    if (requireReason && !reason.trim()) return "Give a reason first";
+    if (needsDeviceCheck) return "Verify this device first";
+    return undefined;
   };
 
   return (
@@ -981,6 +1054,19 @@ export const CredentialsDialog = ({
               </Field>
             </form>
           )}
+          {!credentials && needsDeviceCheck && account && (
+            <DeviceVerification
+              accountId={account.id}
+              accessType={PamAccessType.Credential}
+              autoStart
+              onExpired={() => setDeviceVerificationId(undefined)}
+              onVerified={(verificationId) => {
+                setDeviceVerificationId(verificationId);
+                setNeedsDeviceCheck(false);
+                submit(verificationId);
+              }}
+            />
+          )}
         </Stack>
         <DialogFooter>
           <Button variant="ghost" onClick={close}>
@@ -993,7 +1079,7 @@ export const CredentialsDialog = ({
               type="submit"
               form="pam-reveal-credentials"
               loading={pending || verifying}
-              disabledReason={requireReason && !reason.trim() ? "Give a reason first" : undefined}
+              disabledReason={revealBlocker()}
             >
               Reveal
             </Button>

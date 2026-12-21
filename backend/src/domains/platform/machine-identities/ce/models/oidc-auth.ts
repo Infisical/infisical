@@ -1,11 +1,14 @@
-import picomatch from "picomatch";
-
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { getValueByDot } from "@app/lib/template/dot-access";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
+import {
+  doesAudienceMatchPolicy,
+  doesSingleClaimValueMatchPolicy,
+  findBoundClaimFailure,
+  splitCommaSeparatedPolicyValues
+} from "./policy-values";
 
 export type TOidcAuthRecord = TAuthMethodConfigRecord & {
   oidcDiscoveryUrl: string;
@@ -38,14 +41,6 @@ export type TOidcClaimsRefusal =
 
 export const OIDC_TEMPLATE_BINDING_REQUIRED_MESSAGE =
   "When using an auth template, set a subject or at least one claim binding to restrict which workloads can authenticate as this identity.";
-
-const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], policyValue: string) => {
-  if (Array.isArray(fieldValue)) {
-    return fieldValue.some((entry) => entry === policyValue || picomatch.isMatch(entry, policyValue, { bash: true }));
-  }
-
-  return policyValue === fieldValue || picomatch.isMatch(fieldValue, policyValue, { bash: true });
-};
 
 // An identity's OIDC Auth config: the provider whose tokens it accepts and which of their claims may log in.
 export class OidcAuth {
@@ -138,13 +133,13 @@ export class OidcAuth {
   // In legacy order; null when the token may log in.
   findClaimsRefusal(tokenData: TOidcTokenClaims): TOidcClaimsRefusal | null {
     const { boundSubject, boundAudiences, boundClaims } = this.record;
-    if (boundSubject && !doesClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
+    if (boundSubject && !doesSingleClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
       return { forbidden: true, message: "Access denied: OIDC subject not allowed." };
     }
 
     if (boundAudiences) {
       const isAllowed = splitCommaSeparatedPolicyValues(boundAudiences).some((policyValue) =>
-        doesAudValueMatchOidcPolicy(tokenData.aud, policyValue)
+        doesAudienceMatchPolicy(tokenData.aud, policyValue)
       );
       if (!isAllowed) {
         return {

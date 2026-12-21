@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The intended answer is 404 (pinned in TestPamSession_KnownIssues); today it is 403, so either counts as refused here.
+// requireCrossTenantRefusal requires another organization's session to look like it does not exist.
 func requireCrossTenantRefusal(t *testing.T, status int, body []byte) {
 	t.Helper()
-	require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, status, "body: %s", apierr.Body(body))
+	require.Equalf(t, http.StatusNotFound, status, "body: %s", apierr.Body(body))
 }
 
 // requireNoSessionData requires a refusal body to name nothing of the session it refused.

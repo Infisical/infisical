@@ -1,36 +1,55 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
+import { isInfraRunActive } from "./display";
 import {
   buildApplyLog,
   buildPlanLog,
   demoInfraRunLinks,
   getInfraEngineLabel,
   SAMPLE_CHANGE_SETS,
-  seedInfraProject
+  seedInfraProject,
+  TInfraStackSeed
 } from "./seed";
 import {
   InfraChangeAction,
   InfraRunKind,
   InfraRunStatus,
   InfraRunTrigger,
-  TInfraDynamicCredential,
   TInfraResource,
   TInfraResourceChange,
   TInfraRun,
   TInfraSettings,
   TInfraVariable,
+  TCreateInfraStackDTO,
   TInfraProject,
+  TInfraScope,
+  TInfraStack,
+  TInfraStackRef,
   TStartInfraRunDTO,
-  TUpsertInfraCredentialDTO,
   TUpsertInfraVariableDTO
 } from "./types";
 
 // Browser-local fixture data behind the v4 demo adapter. Live pages read the API through ./live.
 
-const STORAGE_KEY = "infisical.infra-management.projects.v3";
+const STORAGE_KEY = "infisical.infra-management.projects.v4";
 const PHASE_MS = 2500;
 
-type InfraProjects = Record<string, TInfraProject>;
+type DemoStack = {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  data: TInfraStackSeed;
+};
+type DemoShared = Pick<TInfraSettings, "executor" | "vcs">;
+// `shared` is absent from projects stored before it existed, whose stacks all carry the same copy.
+type DemoProject = { stacks: DemoStack[]; variables: TInfraVariable[]; shared?: DemoShared };
+
+const sharedOf = (project: DemoProject): DemoShared => {
+  const source = project.shared ?? project.stacks[0]?.data.settings;
+  return { executor: source?.executor ?? null, vcs: source?.vcs ?? null };
+};
+type InfraProjects = Record<string, DemoProject>;
 
 const load = (): InfraProjects => {
   try {
@@ -60,21 +79,75 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+const SEED_STACKS = [
+  { name: "prod", description: "Production", directory: "infra/environments/prod", runs: 99 },
+  { name: "staging", description: "Staging", directory: "infra/environments/staging", runs: 3 },
+  { name: "dev", description: "Shared development", directory: "infra/environments/dev", runs: 0 }
+];
+
+const seedProject = (projectId: string): DemoProject => {
+  const seeded = seedInfraProject(projectId);
+  const stacks = SEED_STACKS.map(({ name, description, directory, runs }, index): DemoStack => {
+    const kept = seeded.runs.slice(0, runs).map((run) => ({ ...run, id: `${run.id}-${name}` }));
+    const hasState = kept.length > 0;
+    return {
+      id: `stack-${name}`,
+      name,
+      description,
+      createdAt: new Date(Date.now() - (30 - index) * 86_400_000).toISOString(),
+      data: {
+        ...seeded,
+        runs: kept,
+        stateVersions: hasState
+          ? seeded.stateVersions.map((version) => ({
+              ...version,
+              id: `${version.id}-${name}`,
+              runId: version.runId && `${version.runId}-${name}`
+            }))
+          : [],
+        resources: hasState ? seeded.resources : [],
+        outputs: hasState ? seeded.outputs : [],
+        // Only the first variable is a stack's own; the rest are the project's.
+        variables: seeded.variables
+          .slice(0, 1)
+          .map((variable) => ({ ...variable, id: `${variable.id}-${name}`, value: name })),
+        settings: {
+          ...seeded.settings,
+          workingDirectory: directory,
+          triggerPaths: [directory, "infra/modules"]
+        }
+      }
+    };
+  });
+  return { stacks, variables: seeded.variables };
+};
+
 const ensure = (projectId: string) => {
   if (!infraProjects[projectId]) {
-    infraProjects = {
-      ...infraProjects,
-      [projectId]: seedInfraProject(projectId)
-    };
+    infraProjects = { ...infraProjects, [projectId]: seedProject(projectId) };
   }
   return infraProjects[projectId];
 };
 
-const update = (projectId: string, change: (infraProject: TInfraProject) => TInfraProject) =>
+const stackOf = ({ projectId, stackId }: TInfraStackRef) => {
+  const stack = ensure(projectId).stacks.find((entry) => entry.id === stackId);
+  if (!stack) throw new Error("Stack not found");
+  return stack;
+};
+
+const updateProject = (projectId: string, change: (project: DemoProject) => DemoProject) =>
   commit({ ...infraProjects, [projectId]: change(ensure(projectId)) });
 
-const updateRun = (projectId: string, runId: string, patch: Partial<TInfraRun>) =>
-  update(projectId, (infraProject) => ({
+const update = (ref: TInfraStackRef, change: (stack: TInfraStackSeed) => TInfraStackSeed) =>
+  updateProject(ref.projectId, (project) => ({
+    ...project,
+    stacks: project.stacks.map((stack) =>
+      stack.id === ref.stackId ? { ...stack, data: change(stack.data) } : stack
+    )
+  }));
+
+const updateRun = (ref: TInfraStackRef, runId: string, patch: Partial<TInfraRun>) =>
+  update(ref, (infraProject) => ({
     ...infraProject,
     runs: infraProject.runs.map((run) => (run.id === runId ? { ...run, ...patch } : run))
   }));
@@ -121,8 +194,8 @@ const applyChangesToResources = (
   return next;
 };
 
-const finishApply = (projectId: string, runId: string) =>
-  update(projectId, (infraProject) => {
+const finishApply = (ref: TInfraStackRef, runId: string) =>
+  update(ref, (infraProject) => {
     const run = infraProject.runs.find((r) => r.id === runId);
     if (!run || run.status !== InfraRunStatus.Applying) return infraProject;
     const resources = applyChangesToResources(infraProject.resources, run.resourceChanges);
@@ -155,13 +228,13 @@ const finishApply = (projectId: string, runId: string) =>
     };
   });
 
-const beginApply = (projectId: string, runId: string) => {
-  updateRun(projectId, runId, { status: InfraRunStatus.Applying });
-  setTimeout(() => finishApply(projectId, runId), PHASE_MS);
+const beginApply = (ref: TInfraStackRef, runId: string) => {
+  updateRun(ref, runId, { status: InfraRunStatus.Applying });
+  setTimeout(() => finishApply(ref, runId), PHASE_MS);
 };
 
-const finishPlan = (projectId: string, runId: string) => {
-  const infraProject = ensure(projectId);
+const finishPlan = (ref: TInfraStackRef, runId: string) => {
+  const infraProject = stackOf(ref).data;
   const run = infraProject.runs.find((r) => r.id === runId);
   if (!run || run.status !== InfraRunStatus.Planning) return;
 
@@ -181,7 +254,7 @@ const finishPlan = (projectId: string, runId: string) => {
       : SAMPLE_CHANGE_SETS[infraProject.runs.length % SAMPLE_CHANGE_SETS.length];
 
   const isFinished = run.kind === InfraRunKind.Speculative || changes.length === 0;
-  updateRun(projectId, runId, {
+  updateRun(ref, runId, {
     resourceChanges: changes,
     planLog: buildPlanLog(changes, infraProject.settings, run.kind === InfraRunKind.Destroy),
     durationSeconds: 34,
@@ -189,16 +262,84 @@ const finishPlan = (projectId: string, runId: string) => {
   });
 
   if (!isFinished && infraProject.settings.autoApply && run.kind !== InfraRunKind.Destroy) {
-    beginApply(projectId, runId);
+    beginApply(ref, runId);
   }
 };
 
+const queue = (ref: TInfraStackRef, run: TInfraRun) => {
+  update(ref, (current) => ({ ...current, runs: [run, ...current.runs] }));
+  setTimeout(() => {
+    updateRun(ref, run.id, { status: InfraRunStatus.Planning });
+    setTimeout(() => finishPlan(ref, run.id), PHASE_MS);
+  }, PHASE_MS / 2);
+  return run;
+};
+
+const updateVariables = (
+  { projectId, stackId }: TInfraScope,
+  change: (variables: TInfraVariable[]) => TInfraVariable[]
+) =>
+  stackId
+    ? update({ projectId, stackId }, (stack) => ({ ...stack, variables: change(stack.variables) }))
+    : updateProject(projectId, (project) => ({
+        ...project,
+        variables: change(project.variables)
+      }));
+
 export const demoInfraManagerActions = {
-  startRun: ({ projectId, message, kind, createdBy }: TStartInfraRunDTO) => {
-    const infraProject = ensure(projectId);
-    const branch = infraProject.settings.vcs?.branch ?? "main";
+  createStack: (projectId: string, { name, description }: TCreateInfraStackDTO) => {
+    const project = ensure(projectId);
+    if (project.stacks.some((stack) => stack.name === name)) {
+      throw new Error(`This project already has a stack named '${name}'`);
+    }
+    const blank = seedInfraProject(projectId, true);
+    const stack: DemoStack = {
+      id: id("stack"),
+      name,
+      description,
+      createdAt: new Date().toISOString(),
+      data: {
+        ...blank,
+        settings: {
+          ...blank.settings,
+          ...sharedOf(project)
+        }
+      }
+    };
+    updateProject(projectId, (current) => ({ ...current, stacks: [...current.stacks, stack] }));
+    return { id: stack.id };
+  },
+  updateStack: (
+    { projectId, stackId }: TInfraStackRef,
+    patch: Partial<Pick<TInfraStack, "name" | "description">>
+  ) => {
+    if (
+      ensure(projectId).stacks.some((stack) => stack.id !== stackId && stack.name === patch.name)
+    ) {
+      throw new Error(`This project already has a stack named '${patch.name}'`);
+    }
+    updateProject(projectId, (project) => ({
+      ...project,
+      stacks: project.stacks.map((stack) => (stack.id === stackId ? { ...stack, ...patch } : stack))
+    }));
+  },
+  deleteStack: ({ projectId, stackId }: TInfraStackRef) => {
+    if (stackOf({ projectId, stackId }).data.runs.some(isInfraRunActive)) {
+      throw new Error(
+        "The stack has runs that have not finished. Wait for them, or cancel them, before deleting the stack."
+      );
+    }
+    updateProject(projectId, (project) => ({
+      ...project,
+      stacks: project.stacks.filter((stack) => stack.id !== stackId)
+    }));
+  },
+  startRun: ({ projectId, stackId, message, kind, createdBy }: TStartInfraRunDTO) => {
+    const ref = { projectId, stackId };
+    const { settings } = stackOf(ref).data;
+    const branch = settings.branch || settings.vcs?.branch || "main";
     const commitSha = Math.random().toString(16).slice(2, 9);
-    const run: TInfraRun = {
+    return queue(ref, {
       id: id("run"),
       projectId,
       message,
@@ -209,24 +350,18 @@ export const demoInfraManagerActions = {
       createdBy,
       branch,
       commitSha,
-      links: demoInfraRunLinks(infraProject.settings.vcs?.repository, { branch, commitSha }),
+      links: demoInfraRunLinks(settings.vcs?.repository, { branch, commitSha }),
       durationSeconds: 0,
-      executorName: infraProject.settings.executor?.name ?? "",
-      engineLabel: getInfraEngineLabel(infraProject.settings),
+      executorName: settings.executor?.name ?? "",
+      engineLabel: getInfraEngineLabel(settings),
       resourceChanges: [],
-      planLog: `Waiting for gateway ${infraProject.settings.executor?.name ?? ""} to pick up the run...`
-    };
-    update(projectId, (current) => ({ ...current, runs: [run, ...current.runs] }));
-    setTimeout(() => {
-      updateRun(projectId, run.id, { status: InfraRunStatus.Planning });
-      setTimeout(() => finishPlan(projectId, run.id), PHASE_MS);
-    }, PHASE_MS / 2);
-    return run;
+      planLog: `Waiting for gateway ${settings.executor?.name ?? ""} to pick up the run...`
+    });
   },
-  retryRun: (projectId: string, runId: string): TInfraRun => {
-    const original = ensure(projectId).runs.find((entry) => entry.id === runId);
+  retryRun: (ref: TInfraStackRef, runId: string): TInfraRun => {
+    const original = stackOf(ref).data.runs.find((entry) => entry.id === runId);
     if (!original) throw new Error("Run not found");
-    const run: TInfraRun = {
+    return queue(ref, {
       ...original,
       id: id("run"),
       status: InfraRunStatus.Pending,
@@ -234,33 +369,27 @@ export const demoInfraManagerActions = {
       durationSeconds: 0,
       resourceChanges: [],
       errorMessage: undefined
-    };
-    update(projectId, (current) => ({ ...current, runs: [run, ...current.runs] }));
-    setTimeout(() => {
-      updateRun(projectId, run.id, { status: InfraRunStatus.Planning });
-      setTimeout(() => finishPlan(projectId, run.id), PHASE_MS);
-    }, PHASE_MS / 2);
-    return run;
+    });
   },
-  confirmRun: (projectId: string, runId: string) => beginApply(projectId, runId),
-  discardRun: (projectId: string, runId: string) =>
-    updateRun(projectId, runId, { status: InfraRunStatus.Discarded }),
-  cancelRun: (projectId: string, runId: string) =>
-    updateRun(projectId, runId, { status: InfraRunStatus.Canceled }),
-  lock: (projectId: string, lockedBy: string, reason: string) =>
-    update(projectId, (infraProject) => ({
+  confirmRun: (ref: TInfraStackRef, runId: string) => beginApply(ref, runId),
+  discardRun: (ref: TInfraStackRef, runId: string) =>
+    updateRun(ref, runId, { status: InfraRunStatus.Discarded }),
+  cancelRun: (ref: TInfraStackRef, runId: string) =>
+    updateRun(ref, runId, { status: InfraRunStatus.Canceled }),
+  lock: (ref: TInfraStackRef, lockedBy: string, reason: string) =>
+    update(ref, (infraProject) => ({
       ...infraProject,
       settings: {
         ...infraProject.settings,
         lock: { lockedBy, reason, lockedAt: new Date().toISOString() }
       }
     })),
-  unlock: (projectId: string) =>
-    update(projectId, (infraProject) => ({
+  unlock: (ref: TInfraStackRef) =>
+    update(ref, (infraProject) => ({
       ...infraProject,
       settings: { ...infraProject.settings, lock: null }
     })),
-  importState: async (projectId: string, file: File, importedBy: string) => {
+  importState: async (ref: TInfraStackRef, file: File, importedBy: string) => {
     type TRawResource = {
       type?: string;
       name?: string;
@@ -279,7 +408,7 @@ export const demoInfraManagerActions = {
     }
     const now = new Date().toISOString();
     const resources = state.resources ?? [];
-    update(projectId, (infraProject) => ({
+    update(ref, (infraProject) => ({
       ...infraProject,
       resources: resources.map(({ type = "", name = "", provider = "", module = "" }) => ({
         address: [module, type, name].filter(Boolean).join("."),
@@ -308,51 +437,94 @@ export const demoInfraManagerActions = {
       ]
     }));
   },
-  upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) =>
-    update(projectId, (infraProject) => {
+  upsertVariable: (scope: TInfraScope, variable: TUpsertInfraVariableDTO) =>
+    updateVariables(scope, (variables) => {
       const next: TInfraVariable = {
         ...variable,
         id: variable.id ?? id("var"),
         updatedAt: new Date().toISOString()
       };
-      return {
-        ...infraProject,
-        variables: variable.id
-          ? infraProject.variables.map((v) => (v.id === variable.id ? next : v))
-          : [...infraProject.variables, next]
-      };
+      return variable.id
+        ? variables.map((v) => (v.id === variable.id ? next : v))
+        : [...variables, next];
     }),
-  deleteVariable: (projectId: string, variableId: string) =>
-    update(projectId, (infraProject) => ({
-      ...infraProject,
-      variables: infraProject.variables.filter((v) => v.id !== variableId)
-    })),
-  upsertCredential: (projectId: string, credential: TUpsertInfraCredentialDTO) =>
-    update(projectId, (infraProject) => {
-      const existing = infraProject.credentials.find((c) => c.id === credential.id);
-      const next: TInfraDynamicCredential = {
-        ...credential,
-        id: credential.id ?? id("cred"),
-        lastIssuedAt: existing?.lastIssuedAt ?? null
-      };
-      return {
-        ...infraProject,
-        credentials: existing
-          ? infraProject.credentials.map((c) => (c.id === existing.id ? next : c))
-          : [...infraProject.credentials, next]
-      };
-    }),
-  deleteCredential: (projectId: string, credentialId: string) =>
-    update(projectId, (infraProject) => ({
-      ...infraProject,
-      credentials: infraProject.credentials.filter((c) => c.id !== credentialId)
-    })),
-  updateSettings: (projectId: string, patch: Partial<TInfraSettings>) =>
-    update(projectId, (infraProject) => ({
-      ...infraProject,
-      settings: { ...infraProject.settings, ...patch }
-    }))
+  deleteVariable: (scope: TInfraScope, variableId: string) =>
+    updateVariables(scope, (variables) => variables.filter((v) => v.id !== variableId)),
+  updateSettings: ({ projectId, stackId }: TInfraScope, patch: Partial<TInfraSettings>) => {
+    const { executor, vcs, ...own } = patch;
+    const shared = {
+      ...(executor === undefined ? {} : { executor }),
+      ...(vcs === undefined ? {} : { vcs })
+    };
+    updateProject(projectId, (project) => ({
+      ...project,
+      shared: { ...sharedOf(project), ...shared },
+      stacks: project.stacks.map((stack) => ({
+        ...stack,
+        data: {
+          ...stack.data,
+          settings: {
+            ...stack.data.settings,
+            ...shared,
+            ...(stack.id === stackId ? own : {})
+          }
+        }
+      }))
+    }));
+  }
 };
 
-export const useDemoInfraProject = (projectId: string): TInfraProject =>
-  useSyncExternalStore(subscribe, () => ensure(projectId));
+const toStack = ({ id: stackId, name, description, createdAt, data }: DemoStack): TInfraStack => ({
+  id: stackId,
+  name,
+  description,
+  engineLabel: getInfraEngineLabel(data.settings),
+  workingDirectory: data.settings.workingDirectory,
+  branch: data.settings.branch || data.settings.vcs?.branch || "",
+  isBranchInherited: !data.settings.branch,
+  triggerPaths: data.settings.triggerPaths,
+  isLocked: Boolean(data.settings.lock),
+  latestRun: data.runs[0] ?? null,
+  createdAt
+});
+
+export const useDemoInfraStackName = (projectId: string, stackId: string | null) =>
+  useSyncExternalStore(subscribe, () =>
+    stackId ? ensure(projectId).stacks.find((stack) => stack.id === stackId)?.name : undefined
+  );
+
+export const useDemoInfraProject = (projectId: string, stackId: string | null): TInfraProject => {
+  const project = useSyncExternalStore(subscribe, () => ensure(projectId));
+  return useMemo(() => {
+    const stacks = project.stacks.map(toStack);
+    const own = project.stacks.find((stack) => stack.id === stackId);
+    if (own) {
+      return {
+        ...own.data,
+        stackId,
+        stack: toStack(own),
+        stacks,
+        inheritedVariables: project.variables.map((variable) => ({
+          ...variable,
+          isOverridden: own.data.variables.some(
+            (entry) => entry.category === variable.category && entry.key === variable.key
+          )
+        }))
+      };
+    }
+    const blank = seedInfraProject(projectId, true);
+    return {
+      ...blank,
+      stackId,
+      stack: null,
+      stacks,
+      inheritedVariables: [],
+      variables: project.variables,
+      loadError: stackId ? "This stack doesn't exist. It may have been deleted." : undefined,
+      settings: {
+        ...blank.settings,
+        ...sharedOf(project)
+      }
+    };
+  }, [project, projectId, stackId]);
+};

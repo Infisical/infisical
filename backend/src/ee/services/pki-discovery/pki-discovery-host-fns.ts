@@ -1,9 +1,8 @@
 import net from "net";
 import { z } from "zod";
 
+import { AppConnectionProvider, APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { CertificateScanRpcStatus, TCertificateScanRpcFailure } from "@app/domains/platform/gateway/ce/module";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import {
@@ -111,7 +110,7 @@ export const planHostFileImport = (
 };
 
 export const hostConnectionWithoutGatewayMessage = (
-  type: { label: string; app: AppConnection },
+  type: { label: string; app: AppConnectionProvider },
   connectionName: string
 ) =>
   `${APP_CONNECTION_NAME_MAP[type.app]} connection '${connectionName}' does not use a gateway. ${type.label} discovery runs on the gateway, so assign one to the connection.`;

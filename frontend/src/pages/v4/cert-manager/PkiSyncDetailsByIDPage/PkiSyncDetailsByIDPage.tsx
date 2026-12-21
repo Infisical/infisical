@@ -22,6 +22,10 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { StethoscopeIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+import {
+  ProjectPermissionAuditLogsActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import { Timezone } from "@app/helpers/datetime";
 import { getPkiSyncFailureMessage } from "@app/helpers/pkiSyncs";
 import { eventToNameMap, userAgentTypeToNameMap } from "@app/hooks/api/auditLogs/constants";
@@ -31,6 +35,7 @@ import { PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
 
 import { Dash } from "../../access/org/detail-parts";
+import { useProjectPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
 import { toast } from "../../access/toast";
 import { EditDetailsButton, RESTRICTED } from "../../access/ui";
@@ -120,6 +125,11 @@ const logColumns = (onOpen: (log: AuditLog) => void): DataTableColumn<AuditLog>[
 const LogsCard = ({ sync }: { sync: TPkiSync }) => {
   const { organization } = useV4Session();
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
+  const { permission } = useProjectPermission(sync.projectId);
+  const readable = permission.can(
+    ProjectPermissionAuditLogsActions.Read,
+    ProjectPermissionSub.AuditLogs
+  );
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const columns = useMemo(() => logColumns(setOpened), []);
@@ -135,7 +145,8 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
       eventMetadata: { syncId: sync.id },
       projectId: sync.projectId
     },
-    sync.projectId
+    sync.projectId,
+    { enabled: readable }
   );
   if (plan && !plan.auditLogs)
     return (
@@ -150,6 +161,12 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
             </Button>
           }
         />
+      </Card>
+    );
+  if (!readable)
+    return (
+      <Card variant="framed" title="Sync logs">
+        <EmptyState size="sm" icon="lock" title="Your role doesn't allow viewing sync logs" />
       </Card>
     );
   const rows = logs.error ? [] : (logs.data?.pages ?? []).flat();

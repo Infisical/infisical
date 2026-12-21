@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { CertManagerAuditLogsPage } from "../AuditLogsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/audit-logs")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/audit-logs")({
   component: CertManagerAuditLogsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
   beforeLoad: async (ctx) => {

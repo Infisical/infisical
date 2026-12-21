@@ -1,6 +1,11 @@
 import { describe, expectTypeOf, test } from "vitest";
 
 import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
+import type {
+  AppConnectionProvider,
+  TCreateAppConnectionDTO,
+  TUpdateAppConnectionDTO
+} from "@app/domains/platform/app-connections/ce/module";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
 import type { TLdapAllowedField } from "@app/domains/platform/machine-identities/ce/module";
@@ -42,11 +47,7 @@ import type {
   TUpdateSecretScanningDataSourceDTO,
   TUpdateSecretScanningFindingDTO
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
-import type { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import type {
-  TCreateAppConnectionDTO,
-  TUpdateAppConnectionDTO
-} from "@app/services/app-connection/app-connection-types";
+import type { KemAlgorithm } from "@app/lib/crypto/kem";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
 import type {
   CaCrlRegenerationTrigger,
@@ -105,7 +106,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${SecretScanningScanStatus}`>().toEqualTypeOf<Catalog.TAuditLogSecretScanningScanStatus>();
     expectTypeOf<`${SecretScanningScanType}`>().toEqualTypeOf<Catalog.TAuditLogSecretScanningScanType>();
     expectTypeOf<`${SecretScanningFindingStatus}`>().toEqualTypeOf<Catalog.TAuditLogSecretScanningFindingStatus>();
-    expectTypeOf<`${AppConnection}`>().toEqualTypeOf<Catalog.TAuditLogAppConnection>();
+    expectTypeOf<`${AppConnectionProvider}`>().toEqualTypeOf<Catalog.TAuditLogAppConnection>();
     expectTypeOf<`${CaCrlRegenerationTrigger}`>().toEqualTypeOf<Catalog.TAuditLogCaCrlRegenerationTrigger>();
     expectTypeOf<`${CaStatus}`>().toEqualTypeOf<Catalog.TAuditLogCaStatus>();
     expectTypeOf<`${CertificateIssuanceOperation}`>().toEqualTypeOf<Catalog.TAuditLogCertificateIssuanceOperation>();
@@ -115,6 +116,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${CertExtendedKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertExtendedKeyUsage>();
     expectTypeOf<`${CertificateRevocationSource}`>().toEqualTypeOf<Catalog.TAuditLogCertificateRevocationSource>();
     expectTypeOf<`${CertKeyAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyAlgorithm>();
+    expectTypeOf<`${KemAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogKemAlgorithm>();
     expectTypeOf<`${CertKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyUsage>();
     expectTypeOf<`${CertStatus}`>().toEqualTypeOf<Catalog.TAuditLogCertStatus>();
     expectTypeOf<`${CrlReason}`>().toEqualTypeOf<Catalog.TAuditLogCrlReason>();

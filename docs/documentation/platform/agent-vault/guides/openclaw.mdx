@@ -8,6 +8,7 @@ import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
 import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
 import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
 import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through using Agent Vault to launch OpenClaw so it can call HTTP APIs and MCP servers without having access to their credentials.
 
@@ -36,7 +37,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
 
     Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `openclaw tui --local`, which starts OpenClaw's terminal UI without a separate Gateway:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- openclaw tui --local
     ```
 
@@ -61,14 +62,14 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         OpenClaw needs a model provider before it starts, so onboard it first, with a placeholder as the provider's key. This example uses Anthropic. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v openclaw-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \
@@ -82,7 +83,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
 
         Then start OpenClaw with the same volume:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v openclaw-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

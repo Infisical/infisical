@@ -12,6 +12,7 @@ export type TOrgManagementStores = { locks: TStoreLocks };
 export type TIncidentContactStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<IncidentContact[]>;
   findByEmail(orgId: string, email: string, options?: TReadOptions): Promise<IncidentContact | null>;
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   insert(contact: IncidentContact): Promise<IncidentContact>;
   // Null when the org has no contact with that id.
   deleteById(orgId: string, id: string): Promise<IncidentContact | null>;

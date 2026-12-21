@@ -33,7 +33,7 @@ Infisical uses an organization-level app connection to check the storage and to 
       <Step>
         For AWS S3, give the connection's credentials these permissions, replacing `<bucket-name>` with the name of your bucket:
 
-        ```json
+        ```json inline
         {
           "Version": "2012-10-17",
           "Statement": [
@@ -54,7 +54,7 @@ Infisical uses an organization-level app connection to check the storage and to 
       <Step>
         Add a CORS policy to the bucket. If you use a different Infisical URL, such as `https://eu.infisical.com` or your own domain, replace `https://app.infisical.com` with that URL.
 
-        ```json
+        ```json inline
         [
           {
             "AllowedHeaders": ["*"],
@@ -181,7 +181,7 @@ Infisical never deletes recordings from your storage, so you decide how long to 
 
 Infisical stores each session's recording under its own path in the bucket or container:
 
-```text
+```text inline
 <prefix>/<project-id>/<session-id>/
 ```
 

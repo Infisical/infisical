@@ -34,17 +34,21 @@ export const registerDeprecatedProjectMembershipRouter = async (
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase"),
-        roleSlugs: z.string().array().min(1).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
+        roleSlugs: z.string().max(255).array().min(1).max(50).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
       }),
       response: {
         200: z.object({
@@ -123,13 +127,17 @@ export const registerDeprecatedProjectMembershipRouter = async (
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase")

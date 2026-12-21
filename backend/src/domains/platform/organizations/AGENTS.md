@@ -122,7 +122,8 @@ built after this domain; something another domain needs stays here.
   table goes through its owner's service. Don't add to this list.
 - **Declared exception, org-row columns other domains own:** login, MFA, secret sharing, AI and billing columns live
   on `organizations`. Updating those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for
-  now. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
+  now. The AI columns (`aiConnectionId`, `aiModel`) are the exception: only the AI domain touches them, through
+  `organizationsService.findAiSettings` / `updateAiSettings`, which check nothing (AI does the checks). Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
   `EmailDomainStore.listOrgManagementFlags` and `isOrgAuthEnforced`), since Organizations EE is built before User
   Federation and can't ask its `orgSsoSettingsService`.
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,

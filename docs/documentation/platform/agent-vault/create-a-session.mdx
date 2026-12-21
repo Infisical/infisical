@@ -5,6 +5,7 @@ description: "Create a session and start an agent with its token."
 ---
 
 import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A [session](/documentation/platform/agent-vault/sessions) gives an agent access to services in an [Agent Vault project](/documentation/platform/agent-vault/projects) until the session expires or someone [revokes it](/documentation/platform/agent-vault/revoke-a-session).
 
@@ -30,7 +31,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
   <Tab title="Dashboard" id="create-a-session-in-the-dashboard">
     <Steps>
       <Step>
-        In your Agent Vault project, go to **Sessions** and select **Create Session**.
+        In your Agent Vault project, go to **My resources** > **Services** and select **Create session**.
       </Step>
       <Step>
         Select **Your Own Sandbox**, then select the **Create Now** tab.
@@ -65,7 +66,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     If you start the agent yourself, the CLI creates the session as the user you're logged in as:
 
-    ```bash
+    ```bash inline
     export INFISICAL_AGENT_VAULT_PROJECT_ID=<project-id>
     infisical agent-vault run --access-bundle <access-bundle-name> --ttl 2h --proxy <proxy-host>:17323 -- <agent-command>
     ```
@@ -82,7 +83,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     On the agent's machine, set the machine identity's credentials, the ID of your Agent Vault project, and the proxy's address in the environment:
 
-    ```bash
+    ```bash inline
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
     export INFISICAL_AGENT_VAULT_PROJECT_ID=<project-id>
@@ -122,7 +123,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     Log in as the machine identity by calling the Universal Auth [Login](/api-reference/endpoints/universal-auth/login) endpoint with the client ID and client secret:
 
-    ```bash
+    ```bash inline
     curl -X POST https://app.infisical.com/api/v1/auth/universal-auth/login \
       -H "Content-Type: application/json" \
       -d '{"clientId": "<client-id>", "clientSecret": "<client-secret>"}'
@@ -136,7 +137,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     Then call the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint with the access token, and the ID of your Agent Vault project in `projectId`:
 
-    ```bash
+    ```bash inline
     curl -X POST https://app.infisical.com/api/v1/agent-vault/sessions \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -147,7 +148,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     The response includes the session's ID, project ID, label, token, and expiry time:
 
-    ```json
+    ```json inline
     {
       "session": {
         "id": "6f1c2a9e-3b7d-4e8a-9c41-2d5f7b8e0a13",
@@ -168,7 +169,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     Log in as the machine identity, then call `agent_vault.sessions.create`:
 
-    ```python
+    ```python inline
     from infisical_sdk import InfisicalSDKClient
 
     client = InfisicalSDKClient(host="https://app.infisical.com")
@@ -196,7 +197,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     Log in as the machine identity, then call `agentVault().sessions.create`:
 
-    ```typescript
+    ```typescript inline
     import { InfisicalSDK } from "@infisical/sdk";
 
     const client = new InfisicalSDK();
@@ -224,7 +225,7 @@ If a scheduled job, CI, or your own code creates sessions, it creates them as a 
 
     Log in as the machine identity, then call `AgentVault().Sessions().Create`:
 
-    ```go
+    ```go inline
     import infisical "github.com/infisical/go-sdk"
 
     client := infisical.NewInfisicalClient(context.Background(), infisical.Config{})
@@ -270,7 +271,7 @@ If you created the session with `infisical agent-vault run --access-bundle`, the
   <Tab title="With the CLI">
     Start the agent with `infisical agent-vault run`, and pass the session token and the proxy's address:
 
-    ```bash
+    ```bash inline
     export INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token>
     infisical agent-vault run --proxy <proxy-host>:17323 -- <agent-command>
     ```
@@ -280,7 +281,7 @@ If you created the session with `infisical agent-vault run --access-bundle`, the
   <Tab title="Without the CLI">
     Set these environment variables for the agent's process, and point its certificate variables at the proxy's certificate, as [Connect your own agent](/documentation/platform/agent-vault/guides/custom-agent) describes:
 
-    ```bash
+    ```bash inline
     export HTTPS_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export HTTP_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export INFISICAL_AGENT_VAULT_URL=https://app.infisical.com
@@ -300,7 +301,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
   <Tab title="Schedule (cron)">
     Store the environment variables in a file that only the job's user can read, such as `/etc/agent-vault/agent.env` with mode `0600`:
 
-    ```bash
+    ```bash inline
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
     export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
     export INFISICAL_AGENT_VAULT_PROJECT_ID=<project-id>
@@ -309,7 +310,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
 
     Then load the file in the crontab entry. This entry runs the agent every 30 minutes:
 
-    ```bash
+    ```bash inline
     */30 * * * * . /etc/agent-vault/agent.env && /usr/local/bin/run-agent.sh
     ```
   </Tab>
@@ -318,7 +319,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
 
     Store the variables in `/etc/agent-vault/agent.env` with mode `0600`, without the `export` keyword, then create `/etc/systemd/system/agent.service`:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Agent through Infisical Agent Vault
     After=network-online.target
@@ -338,7 +339,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
   <Tab title="Container">
     Install the CLI in the agent's image and start the agent through `infisical agent-vault run`. For an image based on Debian or Ubuntu:
 
-    ```dockerfile
+    ```dockerfile inline
     RUN apt-get update && apt-get install -y curl \
       && curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash \
       && apt-get install -y infisical
@@ -349,7 +350,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
 
     Pass the environment variables when you start the container, such as from a file that lists each variable as `NAME=value`, without the `export` keyword:
 
-    ```bash
+    ```bash inline
     docker run --env-file agent.env <agent-image>
     ```
 
@@ -358,7 +359,7 @@ To give an agent a new session every time it runs, start the agent as a machine 
   <Tab title="CI (GitHub Actions)">
     Store the client ID and client secret as [repository secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions), commit the script to the repository, then run it in a job step:
 
-    ```yaml
+    ```yaml inline
     - name: Install the Infisical CLI
       run: |
         curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | sudo -E bash
@@ -391,7 +392,7 @@ In your Agent Vault project, go to **Sessions**. If you're an admin of the proje
 
 <AccordionGroup>
   <Accordion title="Creating the session fails with &quot;No access bundle named ... is granted to you&quot;">
-    The user or machine identity doesn't have a grant on the access bundle, the name you sent is wrong, or the access bundle is in a different project from the one you sent. Check the name on the project's **Access Bundles** page, and [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to whoever creates the session.
+    The user or machine identity doesn't have a grant on the access bundle, the name you sent is wrong, or the access bundle is in a different project from the one you sent. Ask an admin to check the name under **All resources** > **Access bundles** and to [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to whoever creates the session.
   </Accordion>
   <Accordion title="Creating the session fails with &quot;You can't use a service called ...&quot;">
     Whoever creates the session has no direct grant on the service and no access bundle that holds it, or no service in the project has that name. Check the name on the project's **Services** page, then grant whoever creates the session the [service directly](/documentation/platform/agent-vault/services#grant-a-service-directly) or an [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it.
@@ -438,11 +439,11 @@ In your Agent Vault project, go to **Sessions**. If you're an admin of the proje
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Revoke a session" icon="ban" href="/documentation/platform/agent-vault/revoke-a-session">
     End a session before it expires so its agent stops getting credentials.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Keep an encrypted record of every request, statement, and command an AI agent makes, stored by Infisical or in your own Amazon S3 bucket.
   </Card>
-</CardGroup>
+</Columns>

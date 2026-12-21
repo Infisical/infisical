@@ -98,11 +98,13 @@ function DynamicSecretFormSections({
   mode,
   definition,
   context,
+  dynamicSecretId,
   setSubmitState
 }: {
   mode: "create" | "edit";
   definition: DynamicSecretFlowProvider;
   context: DynamicSecretFlowContext;
+  dynamicSecretId?: string;
   setSubmitState: (state: { isDisabled?: boolean; isPending?: boolean }) => void;
 }) {
   const { control } = useFormContext<FieldValues>();
@@ -227,7 +229,14 @@ function DynamicSecretFormSections({
           </Heading>
         )}
         {fields && <ProviderFormItems items={fields} />}
-        {Renderer && <Renderer mode={mode} context={context} setSubmitState={setSubmitState} />}
+        {Renderer && (
+          <Renderer
+            mode={mode}
+            context={context}
+            dynamicSecretId={dynamicSecretId}
+            setSubmitState={setSubmitState}
+          />
+        )}
       </Stack>
     </Stack>
   );
@@ -704,6 +713,7 @@ export function DynamicSecretEditSheet({
             mode="edit"
             definition={definition}
             context={context}
+            dynamicSecretId={entry?.id}
             setSubmitState={(state) => setSubmitState((current) => ({ ...current, ...state }))}
           />
         </form>
