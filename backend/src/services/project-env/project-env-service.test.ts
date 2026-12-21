@@ -57,11 +57,13 @@ const createService = ({
       id: DELETED_ENV_ID,
       projectId: PROJECT_ID,
       slug: "legacy",
+      name: "Legacy",
       deleteAfter: new Date(Date.now() + 86_400_000)
     }),
     findLastEnvPosition: vi.fn().mockResolvedValue(primaryEnvs),
     create: vi.fn((data: object) => Promise.resolve({ id: "new-env", ...data })),
     restoreById: vi.fn().mockResolvedValue({ id: DELETED_ENV_ID }),
+    softDeleteById: vi.fn().mockResolvedValue({ id: DELETED_ENV_ID }),
     delete: vi.fn().mockResolvedValue([{ id: DELETED_ENV_ID, position: 2 }]),
     closePositionGap: vi.fn(),
     transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb(TX))
@@ -77,7 +79,11 @@ const createService = ({
   const secretImportDAL = {
     findFolderPastLimitOnSourceRestore: vi.fn().mockResolvedValue(restore.importPastLimit)
   };
-  const secretImportVersionService = { releasePinsOfDeletedEnvironment: vi.fn() };
+  const secretImportVersionService = {
+    softDeletePinsOfEnvironment: vi.fn(),
+    restorePinsOfEnvironment: vi.fn(),
+    releasePinsOfDeletedEnvironment: vi.fn()
+  };
 
   const service = projectEnvServiceFactory({
     projectEnvDAL: projectEnvDAL as never,
@@ -104,12 +110,17 @@ const createService = ({
   const createEnvironment = () =>
     service.createEnvironment({ projectId: PROJECT_ID, actor, name: "Staging", slug: "staging" });
   const restoreEnvironment = () => service.restoreEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID });
+  const softDeleteEnvironment = () => {
+    projectEnvDAL.findOne.mockResolvedValue({ id: DELETED_ENV_ID, projectId: PROJECT_ID, position: 2 });
+    return service.deleteEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID });
+  };
   const hardDeleteEnvironment = () =>
     service.deleteEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID, hardDelete: true });
 
   return {
     createEnvironment,
     restoreEnvironment,
+    softDeleteEnvironment,
     hardDeleteEnvironment,
     projectEnvDAL,
     webhookDAL,
@@ -236,5 +247,62 @@ describe("deleteEnvironment hard delete", () => {
       projectEnvDAL.delete.mock.invocationCallOrder[0]
     );
     expect(projectEnvDAL.delete).toHaveBeenCalledWith({ id: DELETED_ENV_ID, projectId: PROJECT_ID }, TX);
+  });
+});
+
+describe("pinned imports of a soft-deleted or restored environment", () => {
+  const pinRequest = { projectId: PROJECT_ID, orgId: ORG_ID, actor: ActorType.USER, actorId: "actor-id" };
+
+  test("a soft delete marks the environment's pins deleted before any environment row is written", async () => {
+    // Setup
+    const { softDeleteEnvironment, projectEnvDAL, secretImportVersionService } = createService();
+
+    // Action
+    await softDeleteEnvironment();
+
+    // Assert
+    expect(secretImportVersionService.softDeletePinsOfEnvironment).toHaveBeenCalledExactlyOnceWith(
+      { ...pinRequest, envId: DELETED_ENV_ID },
+      TX
+    );
+    expect(secretImportVersionService.softDeletePinsOfEnvironment.mock.invocationCallOrder[0]).toBeLessThan(
+      projectEnvDAL.closePositionGap.mock.invocationCallOrder[0]
+    );
+    expect(projectEnvDAL.softDeleteById).toHaveBeenCalledOnce();
+    expect(secretImportVersionService.releasePinsOfDeletedEnvironment).not.toHaveBeenCalled();
+  });
+
+  test("a restore brings the environment's pins back before the environment row is written", async () => {
+    // Setup
+    const { restoreEnvironment, projectEnvDAL, secretImportVersionService } = createService();
+
+    // Action
+    await restoreEnvironment();
+
+    // Assert
+    expect(secretImportVersionService.restorePinsOfEnvironment).toHaveBeenCalledExactlyOnceWith(
+      { ...pinRequest, environment: { id: DELETED_ENV_ID, slug: "legacy", name: "Legacy" } },
+      TX
+    );
+    expect(secretImportVersionService.restorePinsOfEnvironment.mock.invocationCallOrder[0]).toBeLessThan(
+      projectEnvDAL.restoreById.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("a restore refused by a limit leaves the pins deleted", async () => {
+    // Setup
+    config.isCloud = true;
+    const { restoreEnvironment, secretImportVersionService } = createService({
+      plan: { secretsWebhooksPerProjectLimit: 3 },
+      restore: { webhooksInEnv: 2, projectWebhooks: 2 }
+    });
+
+    // Action
+    const result = restoreEnvironment();
+
+    // Assert
+    await expect(result).rejects.toThrow("past the maximum of 3 webhooks");
+    expect(secretImportVersionService.restorePinsOfEnvironment).not.toHaveBeenCalled();
+    config.isCloud = false;
   });
 });

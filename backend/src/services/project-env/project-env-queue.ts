@@ -8,7 +8,6 @@ import { logger } from "@app/lib/logger";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { TSecretImportVersionDALFactory } from "../secret-import-version/secret-import-version-dal";
 import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TProjectEnvDALFactory } from "./project-env-dal";
 
@@ -42,7 +41,6 @@ type TProjectEnvQueueFactoryDep = {
     | "hardDeleteEnvironmentApprovalSecretLinksInBatches"
     | "hardDeleteEnvironmentSecretsInBatches"
   >;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findImportsPinningEnvironmentVersions">;
   secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "releasePinsOfDeletedEnvironment">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -54,7 +52,6 @@ export type TProjectEnvQueueFactory = ReturnType<typeof projectEnvQueueFactory>;
 
 export const projectEnvQueueFactory = ({
   projectEnvDAL,
-  secretImportVersionDAL,
   secretImportVersionService,
   keyStore,
   auditLogService,
@@ -110,8 +107,6 @@ export const projectEnvQueueFactory = ({
         return;
       }
 
-      const chainedPinImports = await secretImportVersionDAL.findImportsPinningEnvironmentVersions(envId);
-
       // secret_versions_v2 has no FK back to the folder/env tree, so the cascade below would orphan it.
       // must be deleted first, while its folders still exist to identify the rows.
       await projectEnvDAL.hardDeleteEnvironmentSecretVersionsInBatches(
@@ -152,6 +147,10 @@ export const projectEnvQueueFactory = ({
         }
       );
 
+      let deletedBy = { actor: ActorType.PLATFORM, actorId: "" };
+      if (fresh.deletedByUserId) deletedBy = { actor: ActorType.USER, actorId: fresh.deletedByUserId };
+      else if (fresh.deletedByIdentityId) deletedBy = { actor: ActorType.IDENTITY, actorId: fresh.deletedByIdentityId };
+
       const deleted = await projectEnvDAL
         .transaction(async (tx) => {
           await secretImportVersionService.releasePinsOfDeletedEnvironment(
@@ -159,10 +158,8 @@ export const projectEnvQueueFactory = ({
               projectId,
               orgId: fresh.orgId,
               envId,
-              actor: ActorType.PLATFORM,
-              actorId: "",
-              closedByUserId: null,
-              pinnedImportIdsToSync: chainedPinImports.map(({ id }) => id)
+              ...deletedBy,
+              closedByUserId: null
             },
             tx
           );

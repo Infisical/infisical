@@ -21,12 +21,16 @@ const PROJECT_ID = "project-1";
 const ORG_ID = "org-1";
 const TX = { name: "delete-transaction" };
 
-const createWorker = ({ restoredMidFlight = false }: { restoredMidFlight?: boolean } = {}) => {
+const createWorker = ({
+  restoredMidFlight = false,
+  deletedByUserId = null
+}: { restoredMidFlight?: boolean; deletedByUserId?: string | null } = {}) => {
   const projectEnvDAL = {
     findByIdWithOrgIncludingExpired: vi.fn(async () => ({
       id: ENV_ID,
       orgId: ORG_ID,
-      deleteAfter: new Date(Date.now() - 1000)
+      deleteAfter: new Date(Date.now() - 1000),
+      deletedByUserId
     })),
     findExpiredForHardDelete: vi.fn(),
     hardDeleteIfExpired: vi.fn(async () =>
@@ -38,9 +42,6 @@ const createWorker = ({ restoredMidFlight = false }: { restoredMidFlight?: boole
     hardDeleteEnvironmentSecretReferencesInBatches: vi.fn(),
     hardDeleteEnvironmentApprovalSecretLinksInBatches: vi.fn(),
     hardDeleteEnvironmentSecretsInBatches: vi.fn()
-  };
-  const secretImportVersionDAL = {
-    findImportsPinningEnvironmentVersions: vi.fn(async () => [{ id: "import-chained", folderId: "folder-staging" }])
   };
   const secretImportVersionService = { releasePinsOfDeletedEnvironment: vi.fn() };
   const auditLogService = { createAuditLog: vi.fn() };
@@ -54,7 +55,6 @@ const createWorker = ({ restoredMidFlight = false }: { restoredMidFlight?: boole
 
   const worker = projectEnvQueueFactory({
     projectEnvDAL,
-    secretImportVersionDAL,
     secretImportVersionService,
     keyStore: { acquireLock: vi.fn(async () => ({ release: vi.fn() })) },
     auditLogService,
@@ -64,35 +64,48 @@ const createWorker = ({ restoredMidFlight = false }: { restoredMidFlight?: boole
   worker.init();
 
   const run = () => handler({ data: { envId: ENV_ID, projectId: PROJECT_ID } });
-  return { run, projectEnvDAL, secretImportVersionDAL, secretImportVersionService, auditLogService };
+  return { run, projectEnvDAL, secretImportVersionService, auditLogService };
 };
 
 describe("hard-deleting an expired environment", () => {
-  test("releases its pins in the delete transaction, syncing imports whose chained pins the batches removed", async () => {
+  test("releases its pins in the delete transaction, as the user who deleted it so change policies still apply", async () => {
     // Setup
-    const { run, projectEnvDAL, secretImportVersionDAL, secretImportVersionService } = createWorker();
+    const { run, projectEnvDAL, secretImportVersionService } = createWorker({ deletedByUserId: "user-1" });
 
     // Action
     await run();
 
     // Assert
-    expect(secretImportVersionDAL.findImportsPinningEnvironmentVersions.mock.invocationCallOrder[0]).toBeLessThan(
-      projectEnvDAL.hardDeleteEnvironmentSecretVersionsInBatches.mock.invocationCallOrder[0]
-    );
     expect(secretImportVersionService.releasePinsOfDeletedEnvironment).toHaveBeenCalledExactlyOnceWith(
       {
         projectId: PROJECT_ID,
         orgId: ORG_ID,
         envId: ENV_ID,
-        actor: ActorType.PLATFORM,
-        actorId: "",
-        closedByUserId: null,
-        pinnedImportIdsToSync: ["import-chained"]
+        actor: ActorType.USER,
+        actorId: "user-1",
+        closedByUserId: null
       },
       TX
     );
+    expect(projectEnvDAL.hardDeleteEnvironmentSecretVersionsInBatches.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionService.releasePinsOfDeletedEnvironment.mock.invocationCallOrder[0]
+    );
     expect(secretImportVersionService.releasePinsOfDeletedEnvironment.mock.invocationCallOrder[0]).toBeLessThan(
       projectEnvDAL.hardDeleteIfExpired.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("releases its pins as the platform when whoever deleted it is no longer known", async () => {
+    // Setup
+    const { run, secretImportVersionService } = createWorker();
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionService.releasePinsOfDeletedEnvironment).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ actor: ActorType.PLATFORM, actorId: "", closedByUserId: null }),
+      TX
     );
   });
 

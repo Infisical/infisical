@@ -24,6 +24,8 @@ export async function up(knex: Knex): Promise<void> {
 
         t.unique(["secretId", "secretImportId"]);
 
+        t.timestamp("deletedAt", { useTz: true }).nullable();
+
         t.timestamps(true, true, true);
       });
       await createOnUpdateTrigger(tx, TableName.SecretImportVersion);

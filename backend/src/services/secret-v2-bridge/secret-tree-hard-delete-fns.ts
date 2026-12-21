@@ -59,24 +59,37 @@ const runPruneBatches = async (
   return totalAffected;
 };
 
+export type TKeptVersionIdsSubquery = (tx: Knex) => Knex.QueryBuilder;
+
+export const versionIdsPinnedOutsideEnvSubquery =
+  (envId: string): TKeptVersionIdsSubquery =>
+  (tx) =>
+    tx(TableName.SecretImportVersion)
+      .join(TableName.SecretImport, `${TableName.SecretImport}.id`, `${TableName.SecretImportVersion}.secretImportId`)
+      .join(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretImport}.folderId`)
+      .whereNot(`${TableName.SecretImport}.importEnv`, envId)
+      .whereNot(`${TableName.SecretFolder}.envId`, envId)
+      .select(`${TableName.SecretImportVersion}.secretVersionId`);
+
 export const hardDeleteSecretVersionsInBatches = (
   db: Knex,
   folderIds: TFolderIdsSubquery,
-  opts: TSecretTreePruneOpts
+  opts: TSecretTreePruneOpts,
+  keptVersionIds?: TKeptVersionIdsSubquery
 ) =>
   runPruneBatches(db, opts, async (tx) => {
-    const batch = await tx(TableName.SecretVersionV2)
-      .whereIn("folderId", folderIds(tx))
-      .select("id")
-      .limit(opts.batchSize);
+    const batchQuery = tx(TableName.SecretVersionV2).whereIn("folderId", folderIds(tx));
+    if (keptVersionIds) void batchQuery.whereNotIn("id", keptVersionIds(tx));
+    const batch = await batchQuery.select("id").limit(opts.batchSize);
     if (!batch.length) return 0;
     const versionIds = batch.map(({ id }) => id as string);
     // Pins and change request lines refuse the delete through their foreign keys, including ones held by imports
     // outside the deleted scope. Those imports then read nothing, as a direct import of a deleted folder does.
     await tx(TableName.SecretImportVersion).whereIn("secretVersionId", versionIds).delete();
     await tx(TableName.SecretChangeRequestImportVersion)
-      .whereIn("fromSecretVersionId", versionIds)
-      .orWhereIn("toSecretVersionId", versionIds)
+      .where((qb) => {
+        void qb.whereIn("fromSecretVersionId", versionIds).orWhereIn("toSecretVersionId", versionIds);
+      })
       .delete();
     const deleted = await tx(TableName.SecretVersionV2).whereIn("id", versionIds).delete();
     return deleted;

@@ -250,6 +250,7 @@ export const resolvePinnedKeyWinners = async ({
     const chainedPins = chainedImports.length
       ? // eslint-disable-next-line no-await-in-loop
         await secretImportVersionDAL.find({
+          deletedAt: null,
           $in: {
             secretImportId: chainedImports.map(({ id }) => id),
             secretId: unique(undecided.flatMap(({ candidates }) => candidates.map(({ secretId }) => secretId)))

@@ -320,12 +320,26 @@ export const secretImportDALFactory = (db: TDbClient) => {
   ) => {
     try {
       if (!folderIds.length) return [];
-      const docs = await (tx || db.replicaNode())(TableName.SecretImport)
+      const conn = tx || db.replicaNode();
+      const docs = await conn(TableName.SecretImport)
         .whereIn("folderId", folderIds)
         .where(filter)
         .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
         .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-        .whereNull(`${TableName.Environment}.deleteAfter`)
+        .where((bd) => {
+          void bd.whereNull(`${TableName.Environment}.deleteAfter`);
+          if ("isPinned" in filter) {
+            void bd.orWhereExists(
+              conn(TableName.SecretImportVersion)
+                .whereRaw("?? = ??", [
+                  `${TableName.SecretImportVersion}.secretImportId`,
+                  `${TableName.SecretImport}.id`
+                ])
+                .whereNull(`${TableName.SecretImportVersion}.deletedAt`)
+                .select(db.raw("1"))
+            );
+          }
+        })
         .whereNull(`${TableName.Project}.deleteAfter`)
         .select(
           db.ref("*").withSchema(TableName.SecretImport) as unknown as keyof TSecretImports,
@@ -368,6 +382,26 @@ export const secretImportDALFactory = (db: TDbClient) => {
       return docs;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find pinned secret imports by environment" });
+    }
+  };
+
+  const findPinnedReadingEnvironment = async (envId: string, tx: Knex) => {
+    try {
+      const docs = (await tx(TableName.SecretImport)
+        .join(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretImport}.folderId`)
+        .where(`${TableName.SecretImport}.isPinned`, true)
+        .where(`${TableName.SecretImport}.importEnv`, envId)
+        .whereNot(`${TableName.SecretFolder}.envId`, envId)
+        .select(
+          db.ref("id").withSchema(TableName.SecretImport),
+          db.ref("folderId").withSchema(TableName.SecretImport),
+          db.ref("importEnv").withSchema(TableName.SecretImport),
+          db.ref("importPath").withSchema(TableName.SecretImport),
+          db.ref("ignoreChangePolicy").withSchema(TableName.SecretImport)
+        )) as { id: string; folderId: string; importEnv: string; importPath: string; ignoreChangePolicy: boolean }[];
+      return docs;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pinned secret imports reading an environment" });
     }
   };
 
@@ -848,6 +882,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
     findImportByFolderIds,
     findPinnedReadingPaths,
     findPinnedByEnvId,
+    findPinnedReadingEnvironment,
     findFolderIdsWithImports,
     findFolderIdsWithDirectSameProjectImports,
     findLastImportPosition,

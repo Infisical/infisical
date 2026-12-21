@@ -65,10 +65,9 @@ folder.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
   id and its tags from `findTagsBySecretIds`: the live secret's tags while it exists, and once it is deleted (a held
   import keeps its pin until the change request merges) the tags of its newest version that has any. Versions get
-  tag rows only when a write sets tags, so never read the pinned version's own tags. A pin whose version sits in a
-  soft-deleted environment is hidden (`findPinnedVersionsByImportIds` and `countPinnedKeysNotInDestination` filter
-  `deleteAfter`), as a direct import of that environment is, and comes back on restore. The read checks access against
-  the import's source environment and path with those tags, as a direct import does, so don't drop them.
+  tag rows only when a write sets tags, so never read the pinned version's own tags. A pin with `deletedAt` set is not
+  served (see the environment bullet below). The read checks access against the import's source environment and path
+  with those tags, as a direct import does, so don't drop them.
 - **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
   imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
   folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
@@ -137,12 +136,31 @@ folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
   requests stay listed after their import is deleted; code that reads one must handle the import being gone.
-- **Hard-deleting an environment releases its pins first** (`releasePinsOfDeletedEnvironment`, from both
-  `deleteEnvironment` with `hardDelete` and the `processEnvHardDelete` worker, in the delete transaction). The cascade
-  removes the pinned imports inside the environment or reading it, but not their open requests (no foreign key), and
-  not the pins that imports further up a chain hold on its versions (`secret_versions_v2` has no environment column).
-  It closes the former, deletes the latter under the destination folder locks, and syncs the imports that lost pins
-  after commit. Any new path that deletes an environment must call it before the row goes.
+- **Deleting or restoring an environment changes only the imports that read it directly** (`importEnv`, found by
+  `secretImportDAL.findPinnedReadingEnvironment`); the rest of a chain follows through the reconcile worker, as it does
+  when a source secret is deleted or created. All three run in the environment's own transaction, before any
+  environment row is written, so the destination folder lock is taken first.
+  - **Soft delete** (`softDeletePinsOfEnvironment`) sets `secret_import_versions.deletedAt` on every pin of those
+    imports. An import under a change policy keeps its pins and gets a request with a `delete` line per pin instead
+    (`holdImportPinsForApproval` with `isSourceDeleted`, the one request opened outside the worker, because the worker
+    returns early for an environment it cannot resolve). After commit it syncs the destinations that stopped serving.
+  - **Restore** (`restorePinsOfEnvironment`) clears `deletedAt`, syncs those destinations and queues
+    `reconcileSecretImportPins` for every source path read in the environment. The worker closes a delete request
+    that is still open and opens an `add` request where it was already merged.
+  - **Hard delete** (`releasePinsOfDeletedEnvironment`, from `deleteEnvironment` with `hardDelete` and the
+    `processEnvHardDelete` worker) closes the open requests of the imports the cascade removes (no foreign key), then
+    syncs the folders that imported the environment. Any new path that deletes an environment must call it before the
+    row goes. It syncs nothing for `ActorType.PLATFORM`, which bypasses every policy and would remove pins a pending
+    request covers, so the expiry worker passes whoever soft-deleted the environment.
+  - **`deletedAt` is what readers check**: `findPinnedVersionsByImportIds`, `countPinnedKeysNotInDestination`,
+    `findPinsByImportFolderId` (so the next hop sees the pin as gone) and `resolvePinnedKeyWinners`. A new read of pins
+    must filter it too. Writers don't: a pin is only marked while its import's source environment is pending deletion,
+    and nothing reconciles that import until restore clears the mark.
+  - `findPinnedByFolderIds` returns a pinned import of an environment pending deletion only while it still has a pin
+    without `deletedAt`, which is how a destination under a policy keeps serving until its delete request merges.
+  - The expiry worker's version batches skip versions pinned by an import outside the environment
+    (`versionIdsPinnedOutsideEnvSubquery`), or a pending delete request would lose its lines and its destination the
+    secrets. `pruneOrphanedVersions` removes them once nothing pins them.
 - **`folderCommitService` cannot tell which imports are held**, because the services that know
   (`secretChangePolicyService`, and this one) are built after it. Its rollback and revert entry points take a
   `reconcilePinnedImports` callback instead, which `pitService` builds from `reconcilePinsOfSourcePaths`. That is the

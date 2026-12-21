@@ -10,7 +10,8 @@ import {
   hardDeleteApprovalSecretLinksInBatches,
   hardDeleteSecretReferencesInBatches,
   hardDeleteSecretsInBatches,
-  hardDeleteSecretVersionsInBatches
+  hardDeleteSecretVersionsInBatches,
+  versionIdsPinnedOutsideEnvSubquery
 } from "../secret-v2-bridge/secret-tree-hard-delete-fns";
 
 export type TProjectEnvDALFactory = ReturnType<typeof projectEnvDALFactory>;
@@ -266,7 +267,8 @@ export const projectEnvDALFactory = (db: TDbClient) => {
     hardDeleteSecretVersionsInBatches(
       db,
       envFolderIdsSubquery(envId),
-      pruneOpts(batchSize, statementTimeoutMs, interBatchSleepMs, onBatchCommitted)
+      pruneOpts(batchSize, statementTimeoutMs, interBatchSleepMs, onBatchCommitted),
+      versionIdsPinnedOutsideEnvSubquery(envId)
     );
 
   const hardDeleteEnvironmentSecretReferencesInBatches = (

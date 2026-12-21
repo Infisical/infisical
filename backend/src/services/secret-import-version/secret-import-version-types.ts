@@ -156,6 +156,7 @@ export type THoldImportPinsForApprovalDTO = TPinWriteActor & {
   secretImportId: string;
   policyId: string;
   destinationFolder: { id: string; path: string; environmentSlug: string };
+  isSourceDeleted?: boolean;
 };
 
 export type TPinPolicyScope = Pick<TPinWriteActor, "projectId" | "actor">;
@@ -178,20 +179,30 @@ export type TReconcilePinsOfSourcePathsDTO = TPinWriteActor & {
   sourcePaths: TPinnedImportSourcePath[];
 };
 
-export type TSyncPinnedImportDestinationsDTO = {
+type TPinSyncScope = {
   projectId: string;
   orgId: string;
   actor: ActorType;
   actorId: string;
+};
+
+export type TSyncPinnedImportDestinationsDTO = TPinSyncScope & {
   secretImportIds: string[];
 };
 
-export type TReleasePinsOfDeletedEnvironmentDTO = {
-  projectId: string;
-  orgId: string;
+export type TSyncDestinationFoldersDTO = TPinSyncScope & {
+  folderIds: string[];
+};
+
+export type TSoftDeletePinsOfEnvironmentDTO = TPinSyncScope & {
   envId: string;
-  actor: ActorType;
-  actorId: string;
+};
+
+export type TRestorePinsOfEnvironmentDTO = TPinSyncScope & {
+  environment: { id: string; slug: string; name: string };
+};
+
+export type TReleasePinsOfDeletedEnvironmentDTO = TPinSyncScope & {
+  envId: string;
   closedByUserId: string | null;
-  pinnedImportIdsToSync?: string[];
 };

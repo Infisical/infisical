@@ -12,6 +12,7 @@ export const SecretImportVersionsSchema = z.object({
   secretImportId: z.string().uuid(),
   secretVersionId: z.string().uuid(),
   secretId: z.string().uuid(),
+  deletedAt: z.date().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });

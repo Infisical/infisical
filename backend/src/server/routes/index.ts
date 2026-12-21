@@ -2256,7 +2256,6 @@ export const registerRoutes = async (
     cronJob,
     queueService,
     projectEnvDAL,
-    secretImportVersionDAL,
     secretImportVersionService,
     keyStore,
     auditLogService

@@ -1828,45 +1828,81 @@ describe("syncing the destinations whose pins a secret write changed", () => {
   });
 });
 
-describe("releasing the pins of a hard-deleted environment", () => {
+describe("the pins of an environment that is deleted or restored", () => {
   const ENV_ID = "env-deleted";
-  const releaseRequest = {
-    projectId: PROJECT_ID,
-    orgId: ORG_ID,
-    envId: ENV_ID,
-    actor: ActorType.USER,
-    actorId: "user-1",
-    closedByUserId: "user-1"
+  const environmentRequest = { projectId: PROJECT_ID, orgId: ORG_ID, actor: ActorType.USER, actorId: "user-1" };
+  const freeImport = {
+    id: "import-free",
+    folderId: "folder-staging",
+    importEnv: ENV_ID,
+    importPath: "/",
+    ignoreChangePolicy: false
+  };
+  const heldImport = {
+    id: "import-held",
+    folderId: "folder-dev",
+    importEnv: ENV_ID,
+    importPath: "/app",
+    ignoreChangePolicy: false
+  };
+  const folders: Record<string, { id: string; path: string; environmentSlug: string; environmentName: string }> = {
+    "folder-staging": { id: "folder-staging", path: "/", environmentSlug: "staging", environmentName: "Staging" },
+    "folder-dev": { id: "folder-dev", path: "/", environmentSlug: "dev", environmentName: "Dev" }
   };
 
-  const createReleaseService = () => {
+  const createEnvironmentPinService = () => {
     const secretImportDAL = {
+      findPinnedReadingEnvironment: vi.fn(async () => [freeImport, heldImport]),
       findPinnedByEnvId: vi.fn(async () => [
-        { id: "import-reading-deleted", folderId: "folder-dev" },
+        { id: "import-free", folderId: "folder-staging" },
+        { id: "import-held", folderId: "folder-dev" },
         { id: "import-inside-deleted", folderId: "folder-deleted" }
       ]),
-      findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, folderId: `folder-of-${id}` })))
+      findOne: vi.fn(async ({ id }: { id: string }) => ({ ...heldImport, id, isPinned: true, replicationStatus: null })),
+      updateById: vi.fn()
     };
     const secretImportVersionDAL = {
-      findImportsPinningEnvironmentVersions: vi.fn(async () => [
-        { id: "import-reading-deleted", folderId: "folder-dev" },
-        { id: "import-chained", folderId: "folder-staging" }
+      softDeletePinsByImportIds: vi.fn(async (ids: string[]) => ids),
+      restorePinsByImportIds: vi.fn(async () => ["import-free"]),
+      findPinsByImportId: vi.fn(async () => [
+        { id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-1", version: 1 }
       ]),
-      deletePinsOfEnvironmentVersions: vi.fn(async () => ["import-chained"])
+      findPinsByImportFolderId: vi.fn(async () => [])
     };
+    const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => []) };
     const folderDAL = {
       lockFoldersForUpdate: vi.fn(),
+      lockFoldersForNoKeyUpdate: vi.fn(),
+      findByManySecretPath: vi.fn(async () => [{ id: "folder-deleted" }]),
       findSecretPathByFolderIds: vi.fn(async (_projectId: string, folderIds: string[]) =>
-        folderIds.map((id) => ({ id, path: "/", environmentSlug: "staging", environmentName: "Staging" }))
+        folderIds.map((id) => folders[id])
       )
     };
-    const secretChangeRequestService = { closeImportPinChangeRequests: vi.fn() };
-    const secretQueueService = { syncSecrets: vi.fn() };
+    const secretChangePolicyService = {
+      getSecretApprovalPolicyByPaths: vi.fn(
+        async (_projectId: string, environment: string, paths: string[]) =>
+          new Map(
+            environment === "dev"
+              ? paths.map((path) => [path, { id: "policy-dev", bypassForMachineIdentities: false }] as const)
+              : []
+          )
+      )
+    };
+    const secretChangeRequestService = {
+      closeImportPinChangeRequests: vi.fn(),
+      syncImportPinChangeRequest: vi.fn(async () => ({
+        outcome: ImportPinChangeRequestOutcome.Opened,
+        approvalRequestId: "request-1"
+      }))
+    };
+    const secretQueueService = { syncSecrets: vi.fn(), reconcileSecretImportPins: vi.fn() };
     const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn() };
     const service = secretImportVersionServiceFactory({
       secretImportDAL,
       secretImportVersionDAL,
+      secretVersionV2BridgeDAL,
       folderDAL,
+      secretChangePolicyService,
       secretChangeRequestService,
       secretQueueService,
       secretV2BridgeDAL
@@ -1893,71 +1929,173 @@ describe("releasing the pins of a hard-deleted environment", () => {
     return { tx: { executionPromise }, commit, rollback };
   };
 
-  test("closes the requests of the imports the delete removes and drops chained pins under the folder locks", async () => {
+  const syncedPaths = (secretQueueService: { syncSecrets: ReturnType<typeof vi.fn> }) =>
+    secretQueueService.syncSecrets.mock.calls.map(([{ environmentSlug }]) => environmentSlug as string);
+
+  test("a soft delete marks the pins of the imports reading it deleted, under their folder locks", async () => {
     // Setup
-    const { service, folderDAL, secretChangeRequestService, secretImportVersionDAL, secretV2BridgeDAL } =
-      createReleaseService();
+    const { service, folderDAL, secretImportVersionDAL, secretV2BridgeDAL } = createEnvironmentPinService();
     const { tx } = transactionCommitting();
 
     // Action
-    await service.releasePinsOfDeletedEnvironment(releaseRequest, tx as never);
+    await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx as never);
 
     // Assert
-    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledExactlyOnceWith(
-      ["folder-dev", "folder-deleted", "folder-staging"],
-      tx
-    );
-    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledTimes(2);
-    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
-      { secretImportId: "import-reading-deleted", closedByUserId: "user-1" },
-      tx
-    );
-    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
-      { secretImportId: "import-inside-deleted", closedByUserId: "user-1" },
-      tx
-    );
-    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      secretChangeRequestService.closeImportPinChangeRequests.mock.invocationCallOrder[0]
-    );
-    expect(secretImportVersionDAL.deletePinsOfEnvironmentVersions).toHaveBeenCalledExactlyOnceWith(
-      { envId: ENV_ID, secretImportIds: ["import-chained"] },
-      tx
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenNthCalledWith(1, ["folder-staging", "folder-dev"], tx);
+    expect(secretImportVersionDAL.softDeletePinsByImportIds).toHaveBeenCalledExactlyOnceWith(["import-free"], tx);
+    expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretImportVersionDAL.softDeletePinsByImportIds.mock.invocationCallOrder[0]
     );
     expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
   });
 
-  test("syncs only the surviving imports that lost pins, and only once the delete commits", async () => {
+  test("a soft delete keeps the pins of an import under a change policy and requests the delete of each one", async () => {
     // Setup
-    const { service, secretImportDAL, secretQueueService } = createReleaseService();
+    const { service, folderDAL, secretChangeRequestService } = createEnvironmentPinService();
+    const { tx } = transactionCommitting();
+
+    // Action
+    await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx as never);
+
+    // Assert
+    expect(folderDAL.findByManySecretPath).not.toHaveBeenCalled();
+    expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        policyId: "policy-dev",
+        secretImportId: "import-held",
+        folderId: "folder-dev",
+        lines: [{ op: ImportPinLineOp.Delete, fromSecretVersionId: "version-a-1", toSecretVersionId: null }]
+      }),
+      tx
+    );
+  });
+
+  test("a soft delete syncs only the destinations that stopped serving, and only once it commits", async () => {
+    // Setup
+    const { service, secretQueueService } = createEnvironmentPinService();
     const { tx, commit } = transactionCommitting();
 
     // Action
-    await service.releasePinsOfDeletedEnvironment(
-      { ...releaseRequest, pinnedImportIdsToSync: ["import-chained-earlier", "import-inside-deleted"] },
-      tx as never
-    );
+    await service.softDeletePinsOfEnvironment({ ...environmentRequest, envId: ENV_ID }, tx as never);
     const syncedBeforeCommit = secretQueueService.syncSecrets.mock.calls.length;
     commit();
     await vi.waitFor(() => expect(secretQueueService.syncSecrets).toHaveBeenCalled());
 
     // Assert
     expect(syncedBeforeCommit).toBe(0);
-    expect(secretImportDAL.findByIds).toHaveBeenCalledExactlyOnceWith(["import-chained", "import-chained-earlier"]);
+    expect(syncedPaths(secretQueueService)).toEqual(["staging"]);
   });
 
-  test("syncs nothing when the delete rolls back", async () => {
+  test("a restore brings the deleted pins back and leaves the open requests to the reconcile job", async () => {
     // Setup
-    const { service, secretImportDAL } = createReleaseService();
+    const { service, folderDAL, secretImportVersionDAL, secretQueueService } = createEnvironmentPinService();
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.restorePinsOfEnvironment(
+      { ...environmentRequest, environment: { id: ENV_ID, slug: "prod", name: "Production" } },
+      tx as never
+    );
+    const queuedBeforeCommit = secretQueueService.reconcileSecretImportPins.mock.calls.length;
+    commit();
+    await vi.waitFor(() => expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(2));
+
+    // Assert
+    expect(folderDAL.lockFoldersForNoKeyUpdate).toHaveBeenCalledExactlyOnceWith(["folder-staging", "folder-dev"], tx);
+    expect(secretImportVersionDAL.restorePinsByImportIds).toHaveBeenCalledExactlyOnceWith(
+      ["import-free", "import-held"],
+      tx
+    );
+    expect(queuedBeforeCommit).toBe(0);
+    expect(syncedPaths(secretQueueService)).toEqual(["staging"]);
+    expect(secretQueueService.reconcileSecretImportPins.mock.calls.map(([job]) => job as unknown)).toEqual([
+      { ...environmentRequest, secretPath: "/", environmentSlug: "prod", environmentName: "Production" },
+      { ...environmentRequest, secretPath: "/app", environmentSlug: "prod", environmentName: "Production" }
+    ]);
+  });
+
+  test("a restore that rolls back syncs and queues nothing", async () => {
+    // Setup
+    const { service, secretQueueService } = createEnvironmentPinService();
     const { tx, rollback } = transactionCommitting();
 
     // Action
-    await service.releasePinsOfDeletedEnvironment(releaseRequest, tx as never);
-    rollback(new Error("environment restored"));
+    await service.restorePinsOfEnvironment(
+      { ...environmentRequest, environment: { id: ENV_ID, slug: "prod", name: "Production" } },
+      tx as never
+    );
+    rollback(new Error("slug taken"));
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
 
     // Assert
-    expect(secretImportDAL.findByIds).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
+  });
+
+  test("a hard delete closes the requests of the imports it removes, under their folder locks", async () => {
+    // Setup
+    const { service, folderDAL, secretChangeRequestService, secretV2BridgeDAL } = createEnvironmentPinService();
+    const { tx } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(
+      { ...environmentRequest, envId: ENV_ID, closedByUserId: "user-1" },
+      tx as never
+    );
+
+    // Assert
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledExactlyOnceWith(
+      ["folder-staging", "folder-dev", "folder-deleted"],
+      tx
+    );
+    expect(secretChangeRequestService.closeImportPinChangeRequests.mock.calls.map(([request]) => request)).toEqual([
+      { secretImportId: "import-free", closedByUserId: "user-1" },
+      { secretImportId: "import-held", closedByUserId: "user-1" },
+      { secretImportId: "import-inside-deleted", closedByUserId: "user-1" }
+    ]);
+    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretChangeRequestService.closeImportPinChangeRequests.mock.invocationCallOrder[0]
+    );
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
+  });
+
+  test("a hard delete syncs the folders that imported the environment once it commits, so the chain follows", async () => {
+    // Setup
+    const { service, secretQueueService } = createEnvironmentPinService();
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(
+      { ...environmentRequest, envId: ENV_ID, closedByUserId: "user-1" },
+      tx as never
+    );
+    const syncedBeforeCommit = secretQueueService.syncSecrets.mock.calls.length;
+    commit();
+    await vi.waitFor(() => expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(2));
+
+    // Assert
+    expect(syncedBeforeCommit).toBe(0);
+    expect(syncedPaths(secretQueueService)).toEqual(["staging", "dev"]);
+  });
+
+  test("a hard delete by the platform syncs nothing, since the platform bypasses every change policy", async () => {
+    // Setup
+    const { service, secretQueueService } = createEnvironmentPinService();
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(
+      { ...environmentRequest, envId: ENV_ID, actor: ActorType.PLATFORM, actorId: "", closedByUserId: null },
+      tx as never
+    );
+    commit();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    // Assert
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
 });

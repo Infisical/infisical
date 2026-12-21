@@ -38,7 +38,10 @@ type TProjectEnvServiceFactoryDep = {
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "waitTillReady" | "deleteItem">;
   approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "findPolicyByEnvId">;
-  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "releasePinsOfDeletedEnvironment">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "softDeletePinsOfEnvironment" | "restorePinsOfEnvironment" | "releasePinsOfDeletedEnvironment"
+  >;
 };
 
 export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFactory>;
@@ -273,6 +276,17 @@ export const projectEnvServiceFactory = ({
             name: "DeleteEnvironment"
           });
 
+        await secretImportVersionService.softDeletePinsOfEnvironment(
+          {
+            projectId,
+            orgId: actor.org.id,
+            envId: id,
+            actor: actor.principal.type,
+            actorId: actor.principal.id
+          },
+          tx
+        );
+
         const maxPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         // Shift active rows first (closes the gap at oldPos), then place the
         // soft-deleted row at the pre-shift max active position. That slot is
@@ -423,6 +437,16 @@ export const projectEnvServiceFactory = ({
           });
         }
         await $assertRestoreWithinLimits({ resourceLimits, projectId, envId: id, envSlug: target.slug }, tx);
+        await secretImportVersionService.restorePinsOfEnvironment(
+          {
+            projectId,
+            orgId: actor.org.id,
+            environment: { id, slug: target.slug, name: target.name },
+            actor: actor.principal.type,
+            actorId: actor.principal.id
+          },
+          tx
+        );
         const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const doc = await projectEnvDAL.restoreById(id, projectId, lastPos + 1, tx);
         if (!doc)
