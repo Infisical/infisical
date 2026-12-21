@@ -124,16 +124,19 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
+  const inFlight = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
+
+  // The job's own status is a condition on the updated row, so Postgres re-checks it when a concurrent claim
+  // commits first; a NOT EXISTS subquery keeps its starting snapshot and can't see that claim.
+  const whereOwnScanIdle = (qb: Knex.QueryBuilder) => {
+    void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", inFlight);
+  };
+
   const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex) => {
     try {
-      const inFlight = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
-      // The job's own status is a condition on the updated row, so Postgres re-checks it when a concurrent claim
-      // commits first; the NOT EXISTS subquery keeps its starting snapshot and can't see that claim.
       const result = await (tx || db)(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
-        .where((qb) => {
-          void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", inFlight);
-        })
+        .where(whereOwnScanIdle)
         .whereNotExists(
           (tx || db)(TableName.PkiDiscoveryConfig)
             .select(db.raw("1"))
@@ -147,6 +150,32 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
       return result[0] ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Claim PKI discovery scan slot" });
+    }
+  };
+
+  // Scheduled scans don't take the project slot; this only keeps a second scan of the same job from being queued.
+  const claimScheduledScan = async (discoveryId: string, tx?: Knex) => {
+    try {
+      const result = await (tx || db)(TableName.PkiDiscoveryConfig)
+        .where({ id: discoveryId })
+        .where(whereOwnScanIdle)
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
+        .returning("*");
+
+      return result[0] ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Claim PKI discovery scheduled scan" });
+    }
+  };
+
+  // Undoes a claim whose scan never reached the queue, so the job isn't left Pending with nothing to run it.
+  const releaseScanClaim = async (discoveryId: string, previousStatus: string | null, tx?: Knex) => {
+    try {
+      await (tx || db)(TableName.PkiDiscoveryConfig)
+        .where({ id: discoveryId, lastScanStatus: PkiDiscoveryScanStatus.Pending })
+        .update({ lastScanStatus: previousStatus });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Release PKI discovery scan claim" });
     }
   };
 
@@ -238,6 +267,8 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findByIdWithInstallationCounts,
     findByName,
     claimScanSlot,
+    claimScheduledScan,
+    releaseScanClaim,
     findByGatewayId,
     countByGatewayId,
     findByGatewayPoolId,

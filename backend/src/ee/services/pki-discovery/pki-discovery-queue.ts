@@ -129,12 +129,22 @@ export const pkiDiscoveryQueueFactory = ({
 
             for (const config of dueConfigs.filter(({ lastScanStatus }) => !isScanInFlight(lastScanStatus))) {
               // eslint-disable-next-line no-await-in-loop
-              await queueService.queue(
-                QueueName.PkiDiscoveryScan,
-                QueueJobs.PkiDiscoveryRunScan,
-                { discoveryId: config.id },
-                { jobId: `pki-discovery-scan-${config.id}` }
-              );
+              const claimed = await pkiDiscoveryConfigDAL.claimScheduledScan(config.id);
+              // eslint-disable-next-line no-continue
+              if (!claimed) continue;
+              try {
+                // eslint-disable-next-line no-await-in-loop
+                await queueService.queue(
+                  QueueName.PkiDiscoveryScan,
+                  QueueJobs.PkiDiscoveryRunScan,
+                  { discoveryId: config.id },
+                  { jobId: `pki-discovery-scan-${config.id}` }
+                );
+              } catch (error) {
+                // eslint-disable-next-line no-await-in-loop
+                await pkiDiscoveryConfigDAL.releaseScanClaim(config.id, config.lastScanStatus ?? null);
+                throw error;
+              }
             }
           }
         } catch (error) {

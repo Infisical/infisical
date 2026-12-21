@@ -16,7 +16,10 @@ describe("scheduled discovery pass", () => {
     const start = vi.fn<(name: QueueName, handler: (job: { name: QueueJobs }) => Promise<void>) => void>();
     const queue = vi.fn<(name: QueueName, job: QueueJobs, data: { discoveryId: string }) => Promise<void>>();
     pkiDiscoveryQueueFactory({
-      pkiDiscoveryConfigDAL: { findDueForScan: vi.fn(async () => dueJobs) },
+      pkiDiscoveryConfigDAL: {
+        findDueForScan: vi.fn(async () => dueJobs),
+        claimScheduledScan: vi.fn(async (id: string) => ({ id }))
+      },
       queueService: { start, queue },
       cronJob: { register: vi.fn() }
     } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]).startPkiDiscoveryScanQueue();

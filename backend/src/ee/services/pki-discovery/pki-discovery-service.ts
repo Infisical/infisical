@@ -77,6 +77,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "countByProjectId"
     | "findByIdWithInstallationCounts"
     | "claimScanSlot"
+    | "releaseScanClaim"
     | "primaryNode"
     | "transaction"
     | "findByIdForUpdate"
@@ -636,7 +637,12 @@ export const pkiDiscoveryServiceFactory = ({
       });
     }
 
-    await queuePkiDiscoveryScan(discoveryId);
+    try {
+      await queuePkiDiscoveryScan(discoveryId);
+    } catch (error) {
+      await pkiDiscoveryConfigDAL.releaseScanClaim(discoveryId, discovery.lastScanStatus ?? null);
+      throw error;
+    }
 
     return { message: "Scan queued successfully", name: discovery.name, projectId: discovery.projectId };
   };

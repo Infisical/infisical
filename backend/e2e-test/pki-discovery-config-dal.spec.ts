@@ -90,4 +90,48 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       await tx.rollback();
     }
   });
+
+  const seedJob = async (tx: Knex, name: string, lastScanStatus: string | null) => {
+    const [row] = await tx(TableName.PkiDiscoveryConfig)
+      .insert({
+        projectId: seedData1.project.id,
+        name,
+        discoveryType: PkiDiscoveryType.Network,
+        targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
+        lastScanStatus
+      })
+      .returning("id");
+    return (row as { id: string }).id;
+  };
+
+  test("a scheduled claim ignores other jobs in the project but not the job's own scan", async () => {
+    const tx = await testDb.transaction();
+    try {
+      await seedJob(tx, "scheduled-other-running", PkiDiscoveryScanStatus.Running);
+      const idle = await seedJob(tx, "scheduled-idle", PkiDiscoveryScanStatus.Completed);
+      const pending = await seedJob(tx, "scheduled-pending", PkiDiscoveryScanStatus.Pending);
+
+      expect(Boolean(await dal.claimScheduledScan(idle, tx))).toBe(true);
+      expect(await dal.claimScheduledScan(pending, tx)).toBeNull();
+      expect((await dal.findById(idle, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Pending);
+    } finally {
+      await tx.rollback();
+    }
+  });
+
+  test("releasing a claim restores the earlier status only while the job is still pending", async () => {
+    const tx = await testDb.transaction();
+    try {
+      const pending = await seedJob(tx, "release-pending", PkiDiscoveryScanStatus.Pending);
+      const running = await seedJob(tx, "release-running", PkiDiscoveryScanStatus.Running);
+
+      await dal.releaseScanClaim(pending, PkiDiscoveryScanStatus.Failed, tx);
+      await dal.releaseScanClaim(running, PkiDiscoveryScanStatus.Failed, tx);
+
+      expect((await dal.findById(pending, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Failed);
+      expect((await dal.findById(running, tx))?.lastScanStatus).toBe(PkiDiscoveryScanStatus.Running);
+    } finally {
+      await tx.rollback();
+    }
+  });
 });
