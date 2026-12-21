@@ -32,8 +32,13 @@ export const DISABLE_MORE_PRIVILEGED = "Failed to disable or enable a more privi
 export const DISABLE_SELF = "A machine identity can't disable itself. Ask an admin or another identity to disable it.";
 
 // Disabling itself would refuse the caller's own token at once, and a disabled identity can't enable itself again.
+// The route accepts any case of the UUID and Postgres matches it, so compare without case.
 export const assertNotDisablingSelf = (actor: TActorContext, identityId: string, isDisabled: boolean): void => {
-  if (isDisabled && actor.principal.type === ActorType.IDENTITY && actor.principal.id === identityId) {
+  if (
+    isDisabled &&
+    actor.principal.type === ActorType.IDENTITY &&
+    actor.principal.id.toLowerCase() === identityId.toLowerCase()
+  ) {
     throw new RuleViolationError({ message: DISABLE_SELF });
   }
 };
