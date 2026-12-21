@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
@@ -110,9 +111,11 @@ func acmTarget(regions []string, conns ...*acmAccount) map[string]any {
 
 func newACMDiscovery(t *testing.T, tn *harness.Tenant, proj *pki.Project, regions []string, conns ...*acmAccount) uuid.UUID {
 	t.Helper()
-	res := createACMJob(t, tn.Admin, proj, acmTarget(regions, conns...))
-	require.NotNilf(t, res.JSON200, "creating an ACM discovery returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.Id
+	ids := make([]uuid.UUID, len(conns))
+	for i, c := range conns {
+		ids[i] = c.ConnID
+	}
+	return pki.NewACMDiscovery(t, tn.Admin, proj, regions, ids...)
 }
 
 // discoveryCount is how many discovery jobs the project holds.
@@ -124,47 +127,31 @@ func discoveryCount(t *testing.T, tn *harness.Tenant, proj *pki.Project) int {
 	return int(res.JSON200.TotalCount)
 }
 
-type acmInstallation struct {
-	ID      uuid.UUID
-	Type    string
-	Kind    string
-	ARN     string
-	Service string
-	Region  string
-}
-
-// acmInstallations is every installation of the project in the AWS account, by ARN.
-func acmInstallations(t *testing.T, tn *harness.Tenant, proj *pki.Project, accountID string) map[string]acmInstallation {
+// targetStatus is how completely the scan read one region of one connection: complete,
+// partial or failed.
+func targetStatus(t *testing.T, got *api.GetPkiDiscoveryLatestScanResponse, connectionName, region string) string {
 	t.Helper()
-	out := map[string]acmInstallation{}
-	for offset := 0; ; offset += 100 {
-		res, err := tn.Admin.API.ListPkiInstallationsWithResponse(t.Context(), &api.ListPkiInstallationsParams{
-			ProjectId: new(proj.ID.String()),
-			Offset:    new(float32(offset)),
-			Limit:     new(float32(100)),
-		})
-		require.NoError(t, err)
-		require.NotNilf(t, res.JSON200, "listing installations returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		for _, i := range res.JSON200.Installations {
-			details, _ := i.LocationDetails.(map[string]any)
-			if i.LocationType != "cloud" || details["accountId"] != accountID {
-				continue
-			}
-			inst := acmInstallation{ID: i.Id}
-			if i.Type != nil {
-				inst.Type = *i.Type
-			}
-			inst.Kind, _ = details["kind"].(string)
-			inst.ARN, _ = details["arn"].(string)
-			inst.Service, _ = details["awsService"].(string)
-			inst.Region, _ = details["region"].(string)
-			require.NotContainsf(t, out, inst.ARN, "two installations for %s", inst.ARN)
-			out[inst.ARN] = inst
-		}
-		if len(res.JSON200.Installations) < 100 {
-			return out
+	require.NotNil(t, got.JSON200.ScannedTargets)
+	for _, target := range *got.JSON200.ScannedTargets {
+		if target.ConnectionName == connectionName && target.Region == region {
+			return string(target.Status)
 		}
 	}
+	require.Failf(t, "no scanned target", "%s in %s", connectionName, region)
+	return ""
+}
+
+// seedDomains seeds n certificates in region and returns their ARNs, sorted as ACM
+// lists them.
+func (a *acmAccount) seedDomains(t *testing.T, region string, n int) []string {
+	t.Helper()
+	certs := make([]aws.ACMCertificate, n)
+	for i := range certs {
+		certs[i] = aws.ACMCertificate{DomainName: targetName()}
+	}
+	arns := a.seed(t, region, certs...)
+	slices.Sort(arns)
+	return arns
 }
 
 // certificateExists reports whether the certificate can still be read from the inventory.

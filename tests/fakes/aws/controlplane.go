@@ -230,6 +230,13 @@ func Deny(svc service, action string) Fragment {
 	return Fragment{svc, Policy{Denied: []string{svc.name + ":" + action}}}
 }
 
+// ACMInvocations is how many calls to action ACM in region received from the account,
+// each counted once however many times the SDK retried it.
+func (cp *ControlPlane) ACMInvocations(tt *testing.T, region, action string) int {
+	tt.Helper()
+	return cp.ACMRegion(tt, region).State(tt).Invocations[action]
+}
+
 // Certificates is every ACM certificate the account holds, by ARN.
 func (cp *ControlPlane) Certificates(tt *testing.T) map[string]*ACMCertificate {
 	tt.Helper()
@@ -303,6 +310,12 @@ func regionEnabled(region string, enabled bool) []Fragment {
 // lifts that action's limit.
 func ThrottleACM(region string, perSecond map[string]float64) Fragment {
 	return Fragment{ACMIn(region), map[string]any{"rateLimits": perSecond}}
+}
+
+// UnavailableACM puts ACM in region in an outage for each action, such as
+// ACMOutageLaterPages for ListCertificates. ACMOutageNone lifts it.
+func UnavailableACM(region string, outages map[string]ACMOutage) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"outages": outages}}
 }
 
 // SlowACM makes ACM in region wait before answering each call to an action, such as

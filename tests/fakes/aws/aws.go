@@ -326,7 +326,7 @@ type handler struct {
 	// admit, when set, runs before the state lock is taken: it refuses a call over the
 	// service's rate limit and says how long to wait before answering, so a slow answer
 	// does not hold up the account's other calls.
-	admit func(action string) (time.Duration, *apiError)
+	admit func(c call, r *http.Request) (time.Duration, *apiError)
 }
 
 // serve authenticates, resolves the action, applies the policy and renders the answer
@@ -369,7 +369,7 @@ func (h handler) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.admit != nil {
-		delay, admitErr := h.admit(c.action)
+		delay, admitErr := h.admit(c, r)
 		if admitErr != nil {
 			h.fail(w, admitErr)
 			return

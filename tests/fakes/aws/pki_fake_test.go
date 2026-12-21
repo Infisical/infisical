@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -748,6 +749,48 @@ func TestAWSFake_CertificateDiscovery(t *testing.T) {
 		// Assert
 		require.Equal(t, http.StatusOK, status)
 		require.GreaterOrEqual(t, time.Since(start), 200*time.Millisecond)
+	})
+
+	t.Run("should answer 503 to the pages an outage covers until it is lifted", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		cp.Seed(t, aws.SeedACMCertificatesIn(region, aws.ACMCertificate{DomainName: "a.test"}, aws.ACMCertificate{DomainName: "b.test"}))
+		cp.Seed(t, aws.UnavailableACM(region, map[string]aws.ACMOutage{"ListCertificates": aws.ACMOutageLaterPages}))
+
+		// Action
+		firstStatus, first := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1})
+		laterStatus, later := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1, "NextToken": first["NextToken"]})
+		cp.Seed(t, aws.UnavailableACM(region, map[string]aws.ACMOutage{"ListCertificates": aws.ACMOutageNone}))
+		liftedStatus, _ := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1, "NextToken": first["NextToken"]})
+
+		// Assert
+		require.Equal(t, http.StatusOK, firstStatus)
+		require.Equal(t, http.StatusServiceUnavailable, laterStatus)
+		require.Equal(t, "ServiceUnavailable", later["__type"])
+		require.Equal(t, http.StatusOK, liftedStatus)
+	})
+
+	t.Run("should count a call the SDK retried once", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		cp.Seed(t, aws.UnavailableACM(region, map[string]aws.ACMOutage{"DescribeCertificate": aws.ACMOutageEveryCall}))
+		describe := func(attempt int) int {
+			status, _ := a.send(t, aws.ACMIn(region).Host(), "acm", region, map[string]string{
+				"Content-Type":    "application/x-amz-json-1.1",
+				"X-Amz-Target":    "CertificateManager.DescribeCertificate",
+				"amz-sdk-request": "attempt=" + strconv.Itoa(attempt) + "; max=3",
+			}, []byte(`{"CertificateArn":"arn:aws:acm:eu-west-1:1:certificate/x"}`))
+			return status
+		}
+
+		// Action
+		statuses := []int{describe(1), describe(2), describe(3), describe(1)}
+
+		// Assert
+		require.Equal(t, []int{503, 503, 503, 503}, statuses)
+		require.Equal(t, 2, cp.ACMInvocations(t, region, "DescribeCertificate"))
 	})
 }
 

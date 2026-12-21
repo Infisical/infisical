@@ -18,6 +18,7 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -246,7 +247,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 		require.Empty(t, scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount), "Regions scanned is connections x regions")
 		require.Equal(t, 3, count(got.JSON200.CertificatesFoundCount))
-		rows := acmInstallations(t, tn, proj, acct.AccountID)
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Len(t, rows, 3)
 		for _, arn := range arns {
 			require.Equal(t, "aws-acm-certificate", rows[arn].Kind)
@@ -275,7 +276,7 @@ func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
-		rows := acmInstallations(t, tn, proj, acct.AccountID)
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Len(t, rows, 4)
 		require.Equal(t, "load_balancer", rows[alb].Type)
 		require.Equal(t, "elasticloadbalancing", rows[alb].Service)
@@ -329,7 +330,7 @@ connections' keys reach the same account, so a second read of the region would s
 		}
 		require.Len(t, readBy, 1, "only the connection that didn't read the region names the one that did")
 		require.Contains(t, []map[string]string{{first.Name: second.Name}, {second.Name: first.Name}}, readBy)
-		rows := acmInstallations(t, tn, proj, first.AccountID)
+		rows := pki.ACMInstallations(t, tn.Admin, proj, first.AccountID)
 		require.Len(t, rows, 2)
 		require.Contains(t, rows, arns[0])
 		require.Contains(t, rows, alb)
@@ -379,7 +380,7 @@ connections' keys reach the same account, so a second read of the region would s
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, "AWS Certificate Manager in ap-southeast-2 ("+acct.Name+"): "+acmRegionNotEnabled, scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
-		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
 	t.Run("should fail a region whose connections drop as unreachable without holding up the scan", func(t *testing.T) {
@@ -399,7 +400,7 @@ connections' keys reach the same account, so a second read of the region would s
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, "AWS Certificate Manager in us-west-2 ("+acct.Name+"): Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later.", scanMessage(got))
-		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
 	t.Run("should name the ACM actions to grant, and no ARN, when listing is denied in a region", func(t *testing.T) {
@@ -420,7 +421,7 @@ connections' keys reach the same account, so a second read of the region would s
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, "AWS Certificate Manager in eu-central-1 ("+acct.Name+"): The connection is not allowed to call acm:ListCertificates in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
 		require.NotContains(t, scanMessage(got), "arn:")
-		require.Contains(t, acmInstallations(t, tn, proj, acct.AccountID), arns[0])
+		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
 	t.Run("should fail every region of a connection with one reason when STS will not name its account", func(t *testing.T) {
@@ -442,7 +443,7 @@ connections' keys reach the same account, so a second read of the region would s
 		require.Equal(t, acct.Name+": AWS STS could not confirm which account the AWS connection belongs to (AccessDenied). Check the connection's credentials and allow sts:GetCallerIdentity, then try again.", scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
-		require.Empty(t, acmInstallations(t, tn, proj, acct.AccountID))
+		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
 	})
 
 	t.Run("should fail the scan when every region of every connection failed", func(t *testing.T) {
@@ -490,7 +491,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		alb := acct.loadBalancerARN(aws.Region)
 		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}})
 		rescan(t, tn, proj, acct)
-		before := acmInstallations(t, tn, proj, acct.AccountID)
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Contains(t, before, alb)
 		certID := certificatesAt(t, tn, before[arns[0]].ID)[0].ID
 		body := acct.cp.CertificatesIn(t, aws.Region)[arns[0]].Certificate
@@ -502,7 +503,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, 1, count(got.JSON200.InstallationsRemovedCount))
-		after := acmInstallations(t, tn, proj, acct.AccountID)
+		after := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.NotContains(t, after, alb)
 		require.Contains(t, after, arns[0])
 		require.True(t, certificateExists(t, tn, certID))
@@ -522,7 +523,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		acct := newACMAccount(t, tn)
 		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()}, aws.ACMCertificate{DomainName: targetName()})
 		rescan(t, tn, proj, acct)
-		before := acmInstallations(t, tn, proj, acct.AccountID)
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		certID := certificatesAt(t, tn, before[arns[1]].ID)[0].ID
 		acct.cp.Seed(t, aws.RemoveACMCertificateIn(aws.Region, arns[1]))
 
@@ -532,7 +533,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		// Assert
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, 1, count(got.JSON200.InstallationsRemovedCount))
-		after := acmInstallations(t, tn, proj, acct.AccountID)
+		after := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.NotContains(t, after, arns[1])
 		require.Contains(t, after, arns[0])
 		require.True(t, certificateExists(t, tn, certID))
@@ -548,7 +549,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		alb := acct.loadBalancerARN(aws.Region)
 		arns := acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName(), InUseBy: []string{alb}})
 		rescan(t, tn, proj, acct)
-		before := acmInstallations(t, tn, proj, acct.AccountID)
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Len(t, before, 2)
 		acct.cp.Seed(t, aws.Deny(aws.ACM, "DescribeCertificate"))
 
@@ -559,7 +560,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
 		require.Equal(t, "AWS Certificate Manager in us-east-1 ("+acct.Name+"): 1 certificate could not be read. The connection is not allowed to call acm:DescribeCertificate in this region (AccessDeniedException). "+acmGrant, scanMessage(got))
 		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
-		require.Equal(t, before, acmInstallations(t, tn, proj, acct.AccountID))
+		require.Equal(t, before, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
 		require.Contains(t, before, arns[0])
 	})
 
@@ -572,7 +573,7 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		acct := newACMAccount(t, tn)
 		acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
 		rescan(t, tn, proj, acct)
-		before := acmInstallations(t, tn, proj, acct.AccountID)
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
 		require.Len(t, before, 1)
 		acct.cp.Seed(t, aws.Deny(aws.ACM, "ListCertificates"))
 
@@ -582,8 +583,183 @@ func TestPkiDiscoveryAwsAcm_Removal(t *testing.T) {
 		// Assert
 		require.Equal(t, "failed", got.JSON200.Status)
 		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
-		require.Equal(t, before, acmInstallations(t, tn, proj, acct.AccountID))
+		require.Equal(t, before, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
 	})
+}
+
+// acmUnavailable is the body ACM answers 503 with
+// (https://docs.aws.amazon.com/acm/latest/APIReference/CommonErrors.html).
+const acmUnavailable = `{"__type":"ServiceUnavailable","message":"The service is temporarily unavailable. Try again later."}`
+
+// stsError is an STS Query error body for code.
+func stsError(kind, code, message string) string {
+	return `<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>` + kind + `</Type><Code>` + code +
+		`</Code><Message>` + message + `</Message></Error><RequestId>` + uuid.NewString() + `</RequestId></ErrorResponse>`
+}
+
+func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	rescan := func(t *testing.T, tn *harness.Tenant, proj *pki.Project, acct *acmAccount) *api.GetPkiDiscoveryLatestScanResponse {
+		t.Helper()
+		return scanned(t, tn, newACMDiscovery(t, tn, proj, []string{aws.Region}, acct))
+	}
+
+	t.Run("should import every certificate when ACM throttles below Infisical's own pace", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical paces ACM at its documented quotas (8 lists, 10 describes and 10 downloads
+			a second). The fake allows 2 lists and 5 describes and downloads a second, so only the
+			SDK's adaptive retry gets every call through. 105 certificates need two listing pages
+			and at least 21 seconds at that rate, so the wait is 60 seconds.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seedDomains(t, aws.Region, 105)
+		acct.cp.Seed(t, aws.ThrottleACM(aws.Region, map[string]float64{"ListCertificates": 2, "DescribeCertificate": 5, "GetCertificate": 5}))
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+
+		// Action
+		triggerScan(t, tn, discovery)
+		got := pki.ScanFinished(t, tn.Admin, discovery, wait.Timeout(60*time.Second))
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, "complete", targetStatus(t, got, acct.Name, aws.Region), scanMessage(got))
+		require.NotContains(t, scanMessage(got), "AWS limited")
+		require.Empty(t, scanMessage(got))
+		require.Equal(t, 105, count(got.JSON200.CertificatesFoundCount))
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		require.Len(t, rows, 105)
+		for _, arn := range arns {
+			require.Contains(t, rows, arn)
+		}
+	})
+
+	t.Run("should complete a region when ACM answers 503 twice and then recovers", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seedDomains(t, aws.Region, 3)
+		acct.cp.ACM.Fail(t, http.MethodPost, "/", http.StatusServiceUnavailable, fakenet.Times(2), fakenet.Body(acmUnavailable))
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, "complete", targetStatus(t, got, acct.Name, aws.Region), scanMessage(got))
+		require.Empty(t, scanMessage(got))
+		rows := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		require.Len(t, rows, 3)
+		for _, arn := range arns {
+			require.Contains(t, rows, arn)
+		}
+		require.Equal(t, 2, countStatus(acct.cp.ACM.Calls(t), http.StatusServiceUnavailable), "both injected 503s reached Infisical")
+	})
+
+	t.Run("should keep the installations of a later listing page when ACM fails after the first page", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical lists 100 certificates a page and ACM lists them by ARN, so the 101st
+			ARN is the one only the second page names.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		arns := acct.seedDomains(t, aws.Region, 101)
+		first := rescan(t, tn, proj, acct)
+		require.Equal(t, "complete", targetStatus(t, first, acct.Name, aws.Region), scanMessage(first))
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		require.Contains(t, before, arns[100])
+		acct.cp.Seed(t, aws.UnavailableACM(aws.Region, map[string]aws.ACMOutage{"ListCertificates": aws.ACMOutageLaterPages}))
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, "partial", targetStatus(t, got, acct.Name, aws.Region))
+		require.Contains(t, scanMessage(got), "removed nothing")
+		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
+		require.Equal(t, before, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
+	})
+
+	t.Run("should stop reading a region whose DescribeCertificate keeps failing, and remove nothing", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical describes 5 certificates at a time and stops after 10 calls in a row fail
+			for a reason a retry could clear, so it describes about 14 of the 40, each counted once
+			however often the SDK retried it.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.seedDomains(t, aws.Region, 40)
+		first := rescan(t, tn, proj, acct)
+		require.Equal(t, "complete", targetStatus(t, first, acct.Name, aws.Region), scanMessage(first))
+		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
+		require.Len(t, before, 40)
+		acct.cp.Seed(t, aws.UnavailableACM(aws.Region, map[string]aws.ACMOutage{"DescribeCertificate": aws.ACMOutageEveryCall}))
+		describedBefore := acct.cp.ACMInvocations(t, aws.Region, "DescribeCertificate")
+
+		// Action
+		got := rescan(t, tn, proj, acct)
+
+		// Assert
+		require.Equal(t, "completed", got.JSON200.Status, scanMessage(got))
+		require.Equal(t, "partial", targetStatus(t, got, acct.Name, aws.Region))
+		require.Contains(t, scanMessage(got), "kept failing")
+		require.Contains(t, scanMessage(got), "removed nothing")
+		require.Equal(t, 0, count(got.JSON200.InstallationsRemovedCount))
+		require.Equal(t, before, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
+		require.Less(t, acct.cp.ACMInvocations(t, aws.Region, "DescribeCertificate")-describedBefore, 40, "Infisical stopped before describing every certificate")
+	})
+
+	t.Run("should say AWS STS is temporarily unavailable when STS throttles or fails in every region", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		acct.seed(t, aws.Region, aws.ACMCertificate{DomainName: targetName()})
+		acct.cp.STSRegion(t, aws.Region).Fail(t, http.MethodPost, "/", http.StatusBadRequest,
+			fakenet.Body(stsError("Sender", "Throttling", "Rate exceeded")))
+		acct.cp.STSRegion(t, "us-east-2").Fail(t, http.MethodPost, "/", http.StatusServiceUnavailable,
+			fakenet.Body(stsError("Receiver", "ServiceUnavailable", "The service is temporarily unavailable. Try again later.")))
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "us-east-2"}, acct)
+
+		// Action
+		got := scanned(t, tn, discovery)
+
+		// Assert
+		require.Equal(t, "failed", got.JSON200.Status)
+		require.Contains(t, scanMessage(got), "AWS STS is temporarily unavailable")
+		require.NotContains(t, scanMessage(got), "trust policy")
+		require.NotContains(t, scanMessage(got), "allow sts:GetCallerIdentity")
+		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
+		require.Positive(t, countStatus(acct.cp.STSRegion(t, "us-east-2").Calls(t), http.StatusServiceUnavailable), "the lookup moved on to the next region")
+		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
+		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
+	})
+}
+
+// countStatus is how many of the calls were answered with status.
+func countStatus(calls []fakenet.Call, status int) int {
+	n := 0
+	for _, c := range calls {
+		if c.Status == status {
+			n++
+		}
+	}
+	return n
 }
 
 func TestPkiDiscoveryAwsAcm_Trigger(t *testing.T) {

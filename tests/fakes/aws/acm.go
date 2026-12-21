@@ -28,6 +28,14 @@ type CertificateManager struct {
 	RateLimits map[string]float64 `json:"rateLimits,omitempty"`
 	// LatencyMs delays every answer to an action by that many milliseconds.
 	LatencyMs map[string]int `json:"latencyMs,omitempty"`
+	// Outages makes the calls to an action that the outage covers answer 503
+	// ServiceUnavailable, as ACM does while it is temporarily unavailable
+	// (https://docs.aws.amazon.com/acm/latest/APIReference/CommonErrors.html).
+	Outages map[string]ACMOutage `json:"outages,omitempty"`
+	// Invocations counts each action's calls once however many times the caller retried
+	// them: the AWS SDKs number every attempt in the amz-sdk-request header, and only the
+	// first attempt (or a request without the header) counts.
+	Invocations map[string]int `json:"invocations,omitempty"`
 	// NextValidityDays, when set, is how long the next certificate RequestCertificate
 	// issues is valid instead of AmazonIssuedValidityDays, so a test can make one that is
 	// already inside its renewal window. Renewals keep the usual validity.
@@ -109,6 +117,30 @@ type ValidationRecord struct {
 
 const acmMaxList = 1000
 
+// ACMOutage is which calls to one action an outage covers.
+type ACMOutage string
+
+const (
+	// ACMOutageNone lifts an action's outage.
+	ACMOutageNone ACMOutage = ""
+	// ACMOutageEveryCall covers every call.
+	ACMOutageEveryCall ACMOutage = "every-call"
+	// ACMOutageLaterPages covers only the calls that carry a NextToken, so the first page
+	// of a listing answers and the pages after it do not.
+	ACMOutageLaterPages ACMOutage = "later-pages"
+)
+
+func (o ACMOutage) covers(c call) bool {
+	switch o {
+	case ACMOutageEveryCall:
+		return true
+	case ACMOutageLaterPages:
+		var in struct{ NextToken string }
+		return json.Unmarshal(c.body, &in) == nil && in.NextToken != ""
+	}
+	return false
+}
+
 // amazonCA is the issuing CA behind every certificate ACM issues, the same for every
 // account as Amazon's is.
 var amazonCA = struct {
@@ -159,14 +191,27 @@ func (m *CertificateManager) Snapshot() ([]byte, error) {
 		Certificates map[string]*ACMCertificate `json:"certificates"`
 		RateLimits   map[string]float64         `json:"rateLimits,omitempty"`
 		LatencyMs    map[string]int             `json:"latencyMs,omitempty"`
-	}{m.Policy, m.Certificates, m.RateLimits, m.LatencyMs})
+		Outages      map[string]ACMOutage       `json:"outages,omitempty"`
+		Invocations  map[string]int             `json:"invocations,omitempty"`
+	}{m.Policy, m.Certificates, m.RateLimits, m.LatencyMs, m.Outages, m.Invocations})
 }
 
-// admit throttles a call over the action's rate, with a bucket that holds one second of
-// requests, and says how long to wait before answering it.
-func (m *CertificateManager) admit(action string) (time.Duration, *apiError) {
+// admit counts the call, refuses it during an outage that covers it, throttles it over
+// the action's rate, with a bucket that holds one second of requests, and says how long
+// to wait before answering it.
+func (m *CertificateManager) admit(c call, r *http.Request) (time.Duration, *apiError) {
+	action := c.action
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if attempt := r.Header.Get("amz-sdk-request"); attempt == "" || strings.HasPrefix(attempt, "attempt=1;") {
+		if m.Invocations == nil {
+			m.Invocations = map[string]int{}
+		}
+		m.Invocations[action]++
+	}
+	if m.Outages[action].covers(c) {
+		return 0, errf(http.StatusServiceUnavailable, "ServiceUnavailable", "The service is temporarily unavailable. Try again later.")
+	}
 	delay := time.Duration(m.LatencyMs[action]) * time.Millisecond
 	rate := m.RateLimits[action]
 	if rate <= 0 {
@@ -205,6 +250,7 @@ func (m *CertificateManager) Seed(raw []byte) error {
 		ReleaseValidation bool                       `json:"releaseValidation"`
 		RateLimits        map[string]float64         `json:"rateLimits"`
 		LatencyMs         map[string]int             `json:"latencyMs"`
+		Outages           map[string]ACMOutage       `json:"outages"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
@@ -232,6 +278,16 @@ func (m *CertificateManager) Seed(raw []byte) error {
 			m.LatencyMs = map[string]int{}
 		}
 		m.LatencyMs[action] = ms
+	}
+	for action, outage := range in.Outages {
+		if outage == ACMOutageNone {
+			delete(m.Outages, action)
+			continue
+		}
+		if m.Outages == nil {
+			m.Outages = map[string]ACMOutage{}
+		}
+		m.Outages[action] = outage
 	}
 	if in.NextValidityDays > 0 {
 		m.NextValidityDays = in.NextValidityDays
