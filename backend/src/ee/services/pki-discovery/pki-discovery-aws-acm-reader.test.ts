@@ -27,6 +27,7 @@ import {
   ACM_NO_FIPS_ENDPOINT,
   ACM_REGION_NOT_ENABLED,
   MAX_ACM_CERTIFICATES_PER_PAIR,
+  MAX_ACM_LISTING_PAGES,
   openAcmAccountSession,
   readAcmPair,
   STS_ENDPOINT_UNRESOLVED,
@@ -567,6 +568,21 @@ describe("readAcmPair listing", () => {
     expect(acmCommands.filter((command) => command === "ListCertificates").length).toBeLessThan(5);
   });
 
+  test("stops after its page budget when ACM keeps sending new page tokens for certificates it already listed", async () => {
+    const pages = Array.from({ length: MAX_ACM_LISTING_PAGES * 3 }, (_, i) => ({
+      arns: [certArn("a")],
+      NextToken: `t${i}`
+    }));
+    const snapshot = await read({ primary: pages });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(
+      new RegExp(`ListCertificates kept returning a next page after ${MAX_ACM_LISTING_PAGES} pages.*removed nothing`)
+    );
+    expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("a")]);
+    expect(acmCommands.filter((command) => command === "ListCertificates")).toHaveLength(MAX_ACM_LISTING_PAGES);
+  });
+
   test("stops past 5,000 certificates, logs a warning and marks the region partial", async () => {
     const arns = Array.from({ length: MAX_ACM_CERTIFICATES_PER_PAIR + 1 }, (_, i) => certArn(`c${i}`));
     const snapshot = await read({ primary: [{ arns }] });
@@ -841,6 +857,22 @@ describe("readAcmPair early stop", () => {
     expect(reasonOf(snapshot)).toMatch(/could not resolve.*removed nothing/);
     expect(reasonOf(snapshot)).not.toMatch(/try again later/i);
     expect(count("DescribeCertificate")).toBeLessThan(30);
+  });
+
+  test("descriptions without a status on every certificate also stop the read, and remove nothing", async () => {
+    const snapshot = await read({ primary: [{ arns }], describe: () => ({ Status: undefined }) });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/DescribeCertificate returned no status.*stopped reading.*removed nothing/);
+    expect(count("DescribeCertificate")).toBeLessThan(30);
+  });
+
+  test("downloads without a body on every certificate also stop the read", async () => {
+    const snapshot = await read({ primary: [{ arns }], get: () => ({}) });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/returned no certificate body.*stopped reading.*removed nothing/);
+    expect(count("GetCertificate")).toBeLessThan(30);
   });
 
   test("AccessDenied on every description is not an outage and never stops the read", async () => {

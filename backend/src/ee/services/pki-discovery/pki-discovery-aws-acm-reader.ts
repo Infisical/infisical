@@ -35,6 +35,9 @@ import {
 
 export const MAX_ACM_CERTIFICATES_PER_PAIR = 5000;
 const ACM_PAGE_SIZE = 1000;
+// ACM may return fewer than MaxItems per page, so this leaves room for short pages while still ending a listing whose
+// next-page tokens never run out.
+export const MAX_ACM_LISTING_PAGES = 100;
 const ACM_CERTIFICATE_CONCURRENCY = 5;
 // Each call already ran the SDK's retries, so this many failing in a row means ACM itself is down in the region. Without
 // a stop, an outage keeps the read (and the connection's scan slot) busy for hours.
@@ -457,7 +460,7 @@ const createPairClient = (session: TAcmAccountSession, region: AWSRegion) => {
   };
 };
 
-type TListingStop = "capped" | "repeated-token";
+type TListingStop = "capped" | "repeated-token" | "page-limit";
 
 // `stopped`: the read stopped starting requests (the session expired, or ACM kept failing) before this one ran.
 type TDescribeOutcome =
@@ -505,7 +508,10 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
     const listAll = async (filters: ListCertificatesCommandInput): Promise<TListingStop | undefined> => {
       const seenTokens = new Set<string>();
       let nextToken: string | undefined;
+      let pages = 0;
       do {
+        if (pages >= MAX_ACM_LISTING_PAGES) return "page-limit";
+        pages += 1;
         // eslint-disable-next-line no-await-in-loop
         const page = await acm.list({ ...filters, MaxItems: ACM_PAGE_SIZE, NextToken: nextToken });
         for (const { CertificateArn: arn } of page.CertificateSummaryList ?? []) {
@@ -525,6 +531,10 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
       if (stop === "capped") {
         logger.warn(`AWS ACM discovery stopped listing at ${MAX_ACM_CERTIFICATES_PER_PAIR} certificates ${logContext}`);
         return `This region has more than ${MAX_ACM_CERTIFICATES_PER_PAIR.toLocaleString("en-US")} certificates, so Infisical read the first ${MAX_ACM_CERTIFICATES_PER_PAIR.toLocaleString("en-US")} and removed nothing.`;
+      }
+      if (stop === "page-limit") {
+        logger.warn(`AWS ACM discovery stopped listing after ${MAX_ACM_LISTING_PAGES} pages ${logContext}`);
+        return `AWS Certificate Manager's ListCertificates kept returning a next page after ${MAX_ACM_LISTING_PAGES} pages, so Infisical stopped listing and removed nothing.`;
       }
       return "AWS Certificate Manager returned the same page of certificates twice, so Infisical stopped listing and removed nothing.";
     };
@@ -571,8 +581,16 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
     const downloadFailures: string[] = [];
     // Set once, by whichever comes first; no new describe or get starts after it, and calls in flight finish.
     let stopReason: string | undefined;
-    // Kept per operation: a successful describe says nothing about GetCertificate, which can fail on its own.
-    const consecutiveTransientFailures = { describe: 0, get: 0 };
+    // Kept per operation: a successful describe says nothing about GetCertificate, which can fail on its own. A reply
+    // missing what was asked for counts too, or a region of malformed replies would still call ACM for every
+    // certificate.
+    const consecutiveFailures = { describe: 0, get: 0 };
+    const countFailure = (operation: "describe" | "get", stopMessage: () => string) => {
+      consecutiveFailures[operation] += 1;
+      if (consecutiveFailures[operation] < ACM_CONSECUTIVE_FAILURE_LIMIT) return;
+      logger.warn(`AWS ACM discovery stopped reading after repeated failures ${logContext}`);
+      stopReason ??= stopMessage();
+    };
     const recordFailure = (error: unknown, operation: "describe" | "get") => {
       const reason = toReason(error, operation === "describe" ? "acm:DescribeCertificate" : "acm:GetCertificate");
       if (error instanceof AcmSessionExpiredError) {
@@ -580,13 +598,13 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
         return reason;
       }
       // A denial mixed into an outage says nothing about whether ACM recovered, so only a success resets the count.
-      if (isAwsTransientError(error) || isUnresolvedHost(error)) consecutiveTransientFailures[operation] += 1;
-      if (consecutiveTransientFailures[operation] >= ACM_CONSECUTIVE_FAILURE_LIMIT) {
-        logger.warn(`AWS ACM discovery stopped reading after repeated failures ${logContext}`);
-        // The per-certificate reason already tells the administrator what to fix, and waiting won't fix it.
-        stopReason ??= isUnresolvedHost(error)
-          ? `Infisical could not resolve AWS Certificate Manager's endpoint in this region on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row, so it stopped reading its certificates and removed nothing.`
-          : `AWS Certificate Manager kept failing in this region (${networkLabel(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. Try again later.`;
+      // The per-certificate reason of a denial already tells the administrator what to fix, and waiting won't fix it.
+      if (isAwsTransientError(error) || isUnresolvedHost(error)) {
+        countFailure(operation, () =>
+          isUnresolvedHost(error)
+            ? `Infisical could not resolve AWS Certificate Manager's endpoint in this region on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row, so it stopped reading its certificates and removed nothing.`
+            : `AWS Certificate Manager kept failing in this region (${networkLabel(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. Try again later.`
+        );
       }
       return reason;
     };
@@ -595,14 +613,21 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
       if (stopReason) return { kind: "stopped" };
       try {
         const detail = (await acm.describe(arn)).Certificate;
-        consecutiveTransientFailures.describe = 0;
-        if (!detail?.Status) return { kind: "unreadable", reason: ACM_NO_STATUS_REASON };
+        if (!detail?.Status) {
+          countFailure(
+            "describe",
+            () =>
+              `AWS Certificate Manager's DescribeCertificate returned no status for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
+          );
+          return { kind: "unreadable", reason: ACM_NO_STATUS_REASON };
+        }
+        consecutiveFailures.describe = 0;
         // Revoked or pending since the listing: it is gone from what ACM holds now.
         if (!ACM_LISTED_STATUSES.includes(detail.Status)) return { kind: "gone" };
         return { kind: "present", inUseBy: detail.InUseBy ?? [] };
       } catch (error) {
         if (errorName(error) === "ResourceNotFoundException") {
-          consecutiveTransientFailures.describe = 0;
+          consecutiveFailures.describe = 0;
           return { kind: "gone" };
         }
         const reason = recordFailure(error, "describe");
@@ -628,10 +653,18 @@ export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion
           if (stopReason) return certificate;
           try {
             const body = await acm.get(arn);
-            consecutiveTransientFailures.get = 0;
             certificate.pem = body.Certificate ?? null;
             certificate.chainPem = body.CertificateChain ?? null;
-            if (!certificate.pem) downloadFailures.push("AWS Certificate Manager returned no certificate body.");
+            if (certificate.pem) {
+              consecutiveFailures.get = 0;
+            } else {
+              downloadFailures.push("AWS Certificate Manager returned no certificate body.");
+              countFailure(
+                "get",
+                () =>
+                  `AWS Certificate Manager's GetCertificate returned no certificate body for ${ACM_CONSECUTIVE_FAILURE_LIMIT} certificates in a row, so Infisical stopped reading its certificates and removed nothing.`
+              );
+            }
           } catch (error) {
             downloadFailures.push(recordFailure(error, "get"));
           }
