@@ -347,7 +347,12 @@ export const registerPamWebAccessRouter = async (
           gatewayServerCertificateChain: z
             .string()
             .optional()
-            .describe("Server certificate chain for the gateway connection")
+            .describe("Server certificate chain for the gateway connection"),
+          sessionDurationMs: z
+            .number()
+            .describe(
+              "How long the session lasts, in milliseconds. It can be shorter than the requested duration: the account's max session duration and the time left on an access grant cap it."
+            )
         })
       }
     },
@@ -422,7 +427,8 @@ export const registerPamWebAccessRouter = async (
         relayServerCertificateChain: result.relayServerCertificateChain,
         gatewayClientCertificate: result.gatewayClientCertificate,
         gatewayClientPrivateKey: result.gatewayClientPrivateKey,
-        gatewayServerCertificateChain: result.gatewayServerCertificateChain
+        gatewayServerCertificateChain: result.gatewayServerCertificateChain,
+        sessionDurationMs: result.sessionDurationMs
       };
     }
   });
