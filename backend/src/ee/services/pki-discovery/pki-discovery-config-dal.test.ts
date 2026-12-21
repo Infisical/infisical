@@ -4,6 +4,8 @@ import { TDbClient } from "@app/db";
 import { PgSqlLock } from "@app/keystore/keystore";
 
 import { pkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
+import { failScanRun, finishScanRun, startScanRun } from "./pki-discovery-scan-run-fns";
+import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 type TCall = { handle: string; op: string; args: unknown[] };
 
@@ -76,5 +78,43 @@ describe("claimScanSlot", () => {
     const { dal } = setup(null);
 
     await expect(dal.claimScanSlot("job-1", "project-1")).resolves.toBeNull();
+  });
+});
+
+describe("findScanStates", () => {
+  test("reads back every column a scan writes to its job", async () => {
+    const { calls, dal } = setup();
+    const deps = {
+      pkiDiscoveryConfigDAL: dal,
+      pkiDiscoveryScanHistoryDAL: { create: async () => ({ id: "scan-1" }), updateById: async () => ({}) }
+    } as unknown as Parameters<typeof startScanRun>[2];
+    await dal.claimScanSlot("job-1", "project-1");
+    await dal.releaseScanClaim("job-1", null);
+    await startScanRun("job-1", new Date(), deps);
+    await finishScanRun(
+      {
+        discoveryId: "job-1",
+        scanHistoryId: "scan-1",
+        status: PkiDiscoveryScanStatus.Completed,
+        completedAt: new Date(),
+        targetsScannedCount: 1,
+        certificatesFoundCount: 1,
+        installationsFoundCount: 1,
+        errorMessage: null
+      },
+      deps
+    );
+    await failScanRun("job-1", "scan-1", new Error("failed"), deps);
+    const written = new Set(
+      calls.filter(({ op }) => op === "update").flatMap(({ args }) => Object.keys(args[0] as object))
+    );
+    calls.length = 0;
+
+    await dal.findScanStates("project-1", ["job-1"], fakeKnex("primary", calls, null));
+
+    const selected = calls.filter(({ op }) => op === "select").flatMap(({ args }) => args as string[]);
+    expect(written.size).toBeGreaterThan(0);
+    expect(selected.filter((column) => column !== "id").sort()).toEqual([...written].sort());
+    expect(calls.every(({ handle }) => handle === "primary")).toBe(true);
   });
 });

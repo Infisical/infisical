@@ -2,6 +2,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { ConflictError } from "@app/lib/errors";
 
+import { TDiscoveryScanState } from "./pki-discovery-config-dal";
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
   PkiDiscoveryScanStatus,
@@ -15,6 +16,15 @@ import {
 const CONNECTION_A = "6f9619ff-8b86-4d01-b42d-00c04fc964ff";
 const CONNECTION_B = "7a9619ff-8b86-4d01-b42d-00c04fc964ff";
 const actor = { org: { id: "org-1" } } as unknown as TUpdatePkiDiscoveryDTO["actor"];
+
+const scanState = (id: string, state: Partial<TDiscoveryScanState> = {}): TDiscoveryScanState => ({
+  id,
+  lastScanStatus: null,
+  lastScanJobId: null,
+  lastScanMessage: null,
+  lastScannedAt: null,
+  ...state
+});
 
 const setup = (
   discoveryType: PkiDiscoveryType,
@@ -67,7 +77,7 @@ const setup = (
       updateById,
       primaryNode: vi.fn(() => "primary"),
       claimScanSlot: vi.fn(async () => job),
-      findInFlightScanIds: vi.fn(async () => [])
+      findScanStates: vi.fn(async () => [scanState("job-1")])
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
@@ -453,8 +463,8 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
   const jobs = ({
     replica = saved,
     locked = replica,
-    inFlightIds = []
-  }: { replica?: TRow; locked?: TRow; inFlightIds?: string[] } = {}) => {
+    lastScanStatus = null
+  }: { replica?: TRow; locked?: TRow; lastScanStatus?: PkiDiscoveryScanStatus | null } = {}) => {
     const updateById = vi.fn(async (_id: string, update: Partial<TRow>) => ({
       ...locked,
       ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
@@ -465,7 +475,7 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
         findByIdWithInstallationCounts: vi.fn(async () => replica),
         findByProjectId: vi.fn(async () => [replica]),
         countByProjectId: vi.fn(async () => 1),
-        findInFlightScanIds: vi.fn(async () => inFlightIds),
+        findScanStates: vi.fn(async () => [scanState("job-1", { lastScanStatus })]),
         findByIdForUpdate: vi.fn(async () => locked),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
         updateById,
@@ -515,7 +525,7 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
   });
 
   test("the saved job reports its own scan and the project's from the primary", async () => {
-    const { save } = jobs({ inFlightIds: ["job-1"] });
+    const { save } = jobs({ lastScanStatus: PkiDiscoveryScanStatus.Pending });
 
     const updated = await save({ description: "mine" });
 
@@ -602,13 +612,17 @@ describe("projectScanInFlight on the job list and the job page", () => {
   });
 
   const withInFlight = (inFlightIds: string[]) => {
-    const findInFlightScanIds = vi.fn(async () => inFlightIds);
+    const findScanStates = vi.fn(async () =>
+      ["job-1", "job-2"].map((id) =>
+        scanState(id, { lastScanStatus: inFlightIds.includes(id) ? PkiDiscoveryScanStatus.Running : null })
+      )
+    );
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {
         findByProjectId: vi.fn(async () => [job("job-1"), job("job-2")]),
         countByProjectId: vi.fn(async () => 2),
         findByIdWithInstallationCounts: vi.fn(async (id: string) => job(id)),
-        findInFlightScanIds,
+        findScanStates,
         primaryNode: vi.fn(() => "primary")
       },
       projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
@@ -629,7 +643,7 @@ describe("projectScanInFlight on the job list and the job page", () => {
       } as TGetPkiDiscoveryDTO);
       return { scanInFlight, projectScanInFlight };
     };
-    return { list, get, findInFlightScanIds };
+    return { list, get, findScanStates };
   };
 
   test("is false on every job when no scan in the project is pending or running", async () => {
@@ -651,14 +665,14 @@ describe("projectScanInFlight on the job list and the job page", () => {
   });
 
   test("is read from the primary, where a claim is decided", async () => {
-    const { list, get, findInFlightScanIds } = withInFlight([]);
+    const { list, get, findScanStates } = withInFlight([]);
 
     await list();
     await get("job-1");
 
-    expect(findInFlightScanIds.mock.calls).toEqual([
-      ["project-1", "primary"],
-      ["project-1", "primary"]
+    expect(findScanStates.mock.calls).toEqual([
+      ["project-1", ["job-1", "job-2"], "primary"],
+      ["project-1", ["job-1"], "primary"]
     ]);
   });
 });
@@ -746,11 +760,16 @@ describe("a job just created", () => {
       isActive: true,
       lastScanStatus: null
     };
+    const findScanStates = vi.fn(async () => [
+      scanState("job-new"),
+      scanState("job-other", { lastScanStatus: PkiDiscoveryScanStatus.Running })
+    ]);
     const service = pkiDiscoveryServiceFactory({
       pkiDiscoveryConfigDAL: {
         create: vi.fn(async () => created),
+        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
         findByIdWithInstallationCounts: vi.fn(async () => created),
-        findInFlightScanIds: vi.fn(async () => ["job-other"]),
+        findScanStates,
         primaryNode: vi.fn(() => "primary")
       },
       projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
@@ -776,5 +795,7 @@ describe("a job just created", () => {
     expect(job.editVersion).toEqual(expect.any(String));
     expect(job.editVersion).toEqual(read.editVersion);
     expect(job).toMatchObject({ scanInFlight: false, projectScanInFlight: true });
+    // In the insert's transaction, so nobody can delete the job before its scan state is read.
+    expect(findScanStates.mock.calls[0]).toEqual(["project-1", ["job-new"], "tx"]);
   });
 });

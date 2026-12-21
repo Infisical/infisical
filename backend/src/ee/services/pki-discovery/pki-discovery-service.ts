@@ -106,7 +106,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "primaryNode"
     | "transaction"
     | "findByIdForUpdate"
-    | "findInFlightScanIds"
+    | "findScanStates"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
     TPkiDiscoveryScanHistoryDALFactory,
@@ -137,18 +137,34 @@ export const pkiDiscoveryServiceFactory = ({
   connectionAccessService,
   queuePkiDiscoveryScan
 }: TPkiDiscoveryServiceFactoryDep) => {
-  // Read on the primary, where claimScanSlot decides, so Run scan isn't offered for a claim the server would refuse.
-  const $attachScanFlags = async <T extends TDiscoveryEditableFields & { id: string }>(
+  // The scan fields and both flags come from one primary read: the UI stops polling once the flags clear, so results
+  // from a replica that is behind would stay on screen. A job the primary no longer has was deleted, and is left out.
+  const $attachScanState = async <T extends TDiscoveryEditableFields & { id: string }>(
     discoveries: T[],
-    projectId: string
+    projectId: string,
+    primary = pkiDiscoveryConfigDAL.primaryNode()
   ) => {
-    const inFlightIds = await pkiDiscoveryConfigDAL.findInFlightScanIds(projectId, pkiDiscoveryConfigDAL.primaryNode());
-    return discoveries.map((discovery) => ({
-      ...discovery,
-      editVersion: discoveryEditVersion(discovery),
-      scanInFlight: inFlightIds.includes(discovery.id),
-      projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
-    }));
+    if (!discoveries.length) return [];
+    const scanStates = await pkiDiscoveryConfigDAL.findScanStates(
+      projectId,
+      discoveries.map(({ id }) => id),
+      primary
+    );
+    const scanStateById = new Map(scanStates.map((scanState) => [scanState.id, scanState]));
+    const inFlightIds = scanStates.filter(({ lastScanStatus }) => isScanInFlight(lastScanStatus)).map(({ id }) => id);
+    return discoveries.flatMap((discovery) => {
+      const scanState = scanStateById.get(discovery.id);
+      if (!scanState) return [];
+      return [
+        {
+          ...discovery,
+          ...scanState,
+          editVersion: discoveryEditVersion(discovery),
+          scanInFlight: isScanInFlight(scanState.lastScanStatus),
+          projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
+        }
+      ];
+    });
   };
 
   const $parseTargetConfig = <T>(schema: z.ZodTypeAny, targetConfig: TPkiDiscoveryTargetConfig): T => {
@@ -358,21 +374,26 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     try {
-      const discovery = await pkiDiscoveryConfigDAL.create({
-        projectId,
-        name,
-        description,
-        discoveryType,
-        targetConfig: validatedTargetConfig,
-        isAutoScanEnabled: isAutoScanEnabled ?? false,
-        scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
-        gatewayId: gatewayPoolId ? null : gatewayId,
-        gatewayPoolId: gatewayPoolId ?? null,
-        isActive: true
+      // The scan state is read in the same transaction, so a delete right after the insert can't leave it missing.
+      return await pkiDiscoveryConfigDAL.transaction(async (tx) => {
+        const discovery = await pkiDiscoveryConfigDAL.create(
+          {
+            projectId,
+            name,
+            description,
+            discoveryType,
+            targetConfig: validatedTargetConfig,
+            isAutoScanEnabled: isAutoScanEnabled ?? false,
+            scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
+            gatewayId: gatewayPoolId ? null : gatewayId,
+            gatewayPoolId: gatewayPoolId ?? null,
+            isActive: true
+          },
+          tx
+        );
+        const [withScanState] = await $attachScanState([discovery], projectId, tx);
+        return withScanState;
       });
-
-      const [withFlags] = await $attachScanFlags([discovery], projectId);
-      return withFlags;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -401,7 +422,7 @@ export const pkiDiscoveryServiceFactory = ({
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
     }
 
-    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -492,10 +513,10 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     try {
-      // The Connect checks above call KMS, so they run before the transaction against a replica read. Under the lock,
+      // The Connect checks above call KMS, so they run before the transaction against an unlocked read. Under the lock,
       // the saved job decides which connections needed one, and an edit that raced another is refused rather than
       // saved with a connection left unchecked.
-      const updatedDiscovery = await pkiDiscoveryConfigDAL.transaction(async (tx) => {
+      return await pkiDiscoveryConfigDAL.transaction(async (tx) => {
         const locked = await pkiDiscoveryConfigDAL.findByIdForUpdate(discoveryId, tx);
         if (!locked) {
           throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
@@ -515,7 +536,7 @@ export const pkiDiscoveryServiceFactory = ({
             });
           }
         }
-        return pkiDiscoveryConfigDAL.updateById(
+        const updatedDiscovery = await pkiDiscoveryConfigDAL.updateById(
           discoveryId,
           {
             name,
@@ -529,10 +550,9 @@ export const pkiDiscoveryServiceFactory = ({
           },
           tx
         );
+        const [withScanState] = await $attachScanState([updatedDiscovery], updatedDiscovery.projectId, tx);
+        return withScanState;
       });
-
-      const [withFlags] = await $attachScanFlags([updatedDiscovery], updatedDiscovery.projectId);
-      return withFlags;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -586,7 +606,10 @@ export const pkiDiscoveryServiceFactory = ({
   };
 
   const getDiscovery = async ({ discoveryId, actor }: TGetPkiDiscoveryDTO) => {
-    const discovery = await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId);
+    // A job just created may not have reached the replica yet.
+    const discovery =
+      (await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId)) ??
+      (await pkiDiscoveryConfigDAL.findByIdWithInstallationCounts(discoveryId, pkiDiscoveryConfigDAL.primaryNode()));
     if (!discovery) {
       throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
     }
@@ -617,9 +640,12 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     const [discoveryWithConnections] = await $attachConnections([discovery], actor.org.id);
-    const [withFlags] = await $attachScanFlags([discoveryWithConnections], discovery.projectId);
+    const withScanState = (await $attachScanState([discoveryWithConnections], discovery.projectId)).at(0);
+    if (!withScanState) {
+      throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
+    }
 
-    return { ...withFlags, gatewayName, gatewayPoolName };
+    return { ...withScanState, gatewayName, gatewayPoolName };
   };
 
   const listDiscoveries = async ({ projectId, offset, limit, search, actor }: TListPkiDiscoveriesDTO) => {
@@ -636,10 +662,12 @@ export const pkiDiscoveryServiceFactory = ({
 
     const discoveries = await pkiDiscoveryConfigDAL.findByProjectId(projectId, { offset, limit, search });
     const totalCount = await pkiDiscoveryConfigDAL.countByProjectId(projectId, { search });
+    const withScanState = await $attachScanState(await $attachConnections(discoveries, actor.org.id), projectId);
 
     return {
-      discoveries: await $attachScanFlags(await $attachConnections(discoveries, actor.org.id), projectId),
-      totalCount
+      discoveries: withScanState,
+      // The count can come from another replica, one that already left the deleted jobs out.
+      totalCount: Math.max(totalCount - (discoveries.length - withScanState.length), withScanState.length)
     };
   };
 

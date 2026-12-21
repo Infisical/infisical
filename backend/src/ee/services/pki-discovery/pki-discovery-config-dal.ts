@@ -13,9 +13,10 @@ export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfig
 
 const IN_FLIGHT_SCAN_STATUSES = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
 
-// The project-wide half of claimScanSlot, shared with the flag that tells the UI a claim would be refused.
-const inFlightScansInProject = (knex: Knex, projectId: string) =>
-  knex(TableName.PkiDiscoveryConfig).where({ projectId }).whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
+// Every column a scan writes to its job.
+const SCAN_STATE_COLUMNS = ["lastScanStatus", "lastScanJobId", "lastScanMessage", "lastScannedAt"] as const;
+
+export type TDiscoveryScanState = Pick<TPkiDiscoveryConfigs, "id" | (typeof SCAN_STATE_COLUMNS)[number]>;
 
 export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   const pkiDiscoveryConfigOrm = ormify(db, TableName.PkiDiscoveryConfig);
@@ -131,13 +132,18 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Jobs of the project whose scan is Pending or Running, by the same query claimScanSlot refuses on.
-  const findInFlightScanIds = async (projectId: string, tx?: Knex) => {
+  // The given jobs, plus every job of the project whose scan would make claimScanSlot refuse another. `primary` is
+  // required because a replica behind a scan's last write would report the scan before it.
+  const findScanStates = async (projectId: string, discoveryIds: string[], primary: Knex) => {
     try {
-      const rows = await inFlightScansInProject(tx || db.replicaNode(), projectId).select<{ id: string }[]>("id");
-      return rows.map(({ id }) => id);
+      return await primary(TableName.PkiDiscoveryConfig)
+        .where({ projectId })
+        .where((qb) => {
+          void qb.whereIn("id", discoveryIds).orWhereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
+        })
+        .select<TDiscoveryScanState[]>("id", ...SCAN_STATE_COLUMNS);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find PKI discovery configs with a scan in flight" });
+      throw new DatabaseError({ error, name: "Find PKI discovery scan states" });
     }
   };
 
@@ -151,7 +157,13 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
         .where((qb) => {
           void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
         })
-        .whereNotExists(inFlightScansInProject(trx, projectId).select(trx.raw("1")).whereNot({ id: discoveryId }))
+        .whereNotExists(
+          trx(TableName.PkiDiscoveryConfig)
+            .select(trx.raw("1"))
+            .where({ projectId })
+            .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
+            .whereNot({ id: discoveryId })
+        )
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
         .returning("*");
 
@@ -263,7 +275,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     findDueForScan,
     findByIdWithInstallationCounts,
     findByName,
-    findInFlightScanIds,
+    findScanStates,
     claimScanSlot,
     releaseScanClaim,
     findByGatewayId,
