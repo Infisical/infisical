@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { useQueries, useQuery, UseQueryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
@@ -10,10 +9,7 @@ import {
   TAvailableAppConnectionsResponse,
   TListAppConnections
 } from "@app/hooks/api/appConnections/types";
-import {
-  TAppConnectionOption,
-  TAppConnectionOptionMap
-} from "@app/hooks/api/appConnections/types/app-options";
+import { TAppConnectionOption } from "@app/hooks/api/appConnections/types/app-options";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 export const appConnectionKeys = {
@@ -50,18 +46,6 @@ export const useAppConnectionOptions = (
     },
     ...options
   });
-};
-
-export const useGetAppConnectionOption = <T extends AppConnection>(app: T) => {
-  const { data: options = [], isPending } = useAppConnectionOptions();
-
-  return useMemo(() => {
-    const foundOption = options.find((opt) => opt.app === app);
-    return {
-      option: (foundOption as TAppConnectionOptionMap[T]) ?? {},
-      isLoading: isPending
-    };
-  }, [options, app, isPending]);
 };
 
 export const useListAppConnections = (
