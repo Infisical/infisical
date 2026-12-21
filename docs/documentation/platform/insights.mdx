@@ -229,7 +229,7 @@ Each row shows:
 - **Environments**: the environments that contain those unread secrets
 - **Access Paths**: the roles, additional privileges, groups, and folder access that give the identity its access
 
-To find an identity by name, use the search box. Select a row to see that identity's unread secrets, grouped by environment. To open a secret, hover over its row and select the arrow icon.
+To find an identity by name, use the search box. Select an identity's name to see its unread secrets, grouped by environment. To open a secret in the secrets overview, select its key.
 
 ### Who is counted
 
@@ -253,15 +253,15 @@ Infisical recalculates the card at most once a day. The **Updates in** badge nex
 
 ### Read activity for a secret
 
-To see who has read a single secret, open the secret's **More secret actions** menu in the secrets overview and select **View Access**. The **Graph** view connects each identity that can read the value to the secret and shows whether their access is direct or through a group.
+To see who has read a single secret, open the secret's **More secret actions** menu in the secrets overview and select **View access**. The sheet lists each user, group, and machine identity with access to the secret and what they're allowed to do.
 
-If your role has the **Read** permission on **Insights**, both views also show read activity. In the graph, a dashed line means the identity hasn't read the secret, and project admins always have a plain line. The **Table** view adds a **Last Read** column:
+If your role has the **Read** permission on **Insights**, the sheet also has a **Last read** column for each user and machine identity that can read the value:
 
 | Value | Meaning |
 |---|---|
 | **Today**, **Yesterday**, or **N days ago** | When the identity last read the secret's value |
-| **No Reads** | The identity hasn't read the value in the last 30 days and counts as unused access |
-| **No Reads Yet** | The identity isn't counted yet, for example because it's a project admin, or the secret, its access, or the project's read history is newer than 30 days (hover over the badge to see why) |
+| **No reads** | The identity hasn't read the value in the last 30 days and counts as unused access |
+| **No reads yet** | The identity isn't counted yet, for example because it's a project admin, or the secret, its access, or the project's read history is newer than 30 days (hover over the badge to see why) |
 
 ## Duplicated secrets
 
