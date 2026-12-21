@@ -81,7 +81,7 @@ The agent [opens the service's local port](/documentation/platform/agent-vault/d
 
 The proxy only reads request bodies that are uncompressed or compressed with `gzip` or `deflate`. Python's `clickhouse-connect` uses another compression method by default. When the agent creates the client, set `compress` to `False` or `'gzip'`:
 
-```python
+```python inline
 # Replace 52820 with the port that connect printed.
 client = clickhouse_connect.get_client(host="127.0.0.1", port=52820, compress=False)
 ```

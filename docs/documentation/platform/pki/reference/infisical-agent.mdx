@@ -360,7 +360,7 @@ With `private-key-source: local`, the private key never leaves the machine. At e
 
 Add `private-key-source: "local"` to an entry in the `certificates` list of your [configuration file](#configuration-file):
 
-```yaml
+```yaml inline
 certificates:
   - application-name: "web-services"
     profile-name: "web-server"
@@ -405,7 +405,7 @@ Switching doesn't delete the previous certificate or the private key Infisical m
 
 If you make the key pair and CSR yourself, set `csr-path` and leave out `file-output.private-key`. The agent sends the CSR to Infisical, and this example writes only the certificate. To write the chain too, add `file-output.chain.path` or use a [full-chain certificate file](#full-chain-certificate-file). The key stays wherever you made it. It needs the same [issuer and permission](#keys-made-on-the-machine) as keys made on the machine.
 
-```yaml
+```yaml inline
 certificates:
   - application-name: "web-services"
     profile-name: "web-server"
