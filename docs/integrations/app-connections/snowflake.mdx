@@ -80,7 +80,7 @@ When you submit the form, Infisical signs in to Snowflake with the account ident
 <Accordion title="Create the connection with the API">
     Send the account identifier, username, and programmatic access token to the create endpoint for Snowflake connections. The token goes in the `password` field.
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/app-connections/snowflake \
       --header 'Authorization: Bearer <access-token>' \

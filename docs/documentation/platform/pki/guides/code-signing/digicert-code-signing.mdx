@@ -64,7 +64,7 @@ If the key doesn't match the certificate, the request fails and nothing changes.
   <Tab title="API">
     To create a signer that uses the certificate, call [the endpoint that creates a signer](/api-reference/endpoints/code-signing/signers/create) with `externalConfiguration.importFromExternalOrderId` set to the order ID and `certificate.hsmKeyLabel` set to the key's label. If more than one private key in the slot has that label, also set `certificate.hsmKeyId` to the key's hex-encoded `CKA_ID`:
 
-    ```json
+    ```json inline
     {
       "certificate": {
         "keySource": "hsm",

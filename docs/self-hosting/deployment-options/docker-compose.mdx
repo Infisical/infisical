@@ -40,7 +40,7 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   <Step>
     Check that Docker and Docker Compose are installed. Both commands print a version:
 
-    ```bash
+    ```bash inline
     docker --version
     docker compose version
     ```
@@ -51,12 +51,12 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
 
     <Tabs>
       <Tab title="curl">
-        ```bash
+        ```bash inline
         curl -o docker-compose.prod.yml https://raw.githubusercontent.com/Infisical/infisical/main/docker-compose.prod.yml
         ```
       </Tab>
       <Tab title="wget">
-        ```bash
+        ```bash inline
         wget -O docker-compose.prod.yml https://raw.githubusercontent.com/Infisical/infisical/main/docker-compose.prod.yml
         ```
       </Tab>
@@ -68,12 +68,12 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
 
     <Tabs>
       <Tab title="curl">
-        ```bash
+        ```bash inline
         curl -o .env https://raw.githubusercontent.com/Infisical/infisical/main/.env.example
         ```
       </Tab>
       <Tab title="wget">
-        ```bash
+        ```bash inline
         wget -O .env https://raw.githubusercontent.com/Infisical/infisical/main/.env.example
         ```
       </Tab>
@@ -84,7 +84,7 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
     <Warning>
       The `.env` file contains the secrets that protect your deployment. Don't commit it to version control, and restrict access to it:
 
-      ```bash
+      ```bash inline
       chmod 600 .env
       ```
     </Warning>
@@ -93,7 +93,7 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   <Step>
     The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
 
-    ```bash
+    ```bash inline
     sed -i.bak \
       -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
       -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
@@ -115,7 +115,7 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   <Step>
     Start all services in the background:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml up -d
     ```
 
@@ -129,13 +129,13 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   <Step>
     Check that all three services have the status `Up`:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml ps
     ```
 
     Then check that Infisical responds:
 
-    ```bash
+    ```bash inline
     curl -s http://localhost:80/api/status | head -c 100
     ```
   </Step>
@@ -161,7 +161,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   <Step>
     Check that Podman and Podman Compose are installed:
 
-    ```bash
+    ```bash inline
     podman version
     podman-compose version
     ```
@@ -174,12 +174,12 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
     <Tabs>
       <Tab title="curl">
-        ```bash
+        ```bash inline
         curl -o docker-compose.prod.yml https://raw.githubusercontent.com/Infisical/infisical/main/docker-compose.prod.yml
         ```
       </Tab>
       <Tab title="wget">
-        ```bash
+        ```bash inline
         wget -O docker-compose.prod.yml https://raw.githubusercontent.com/Infisical/infisical/main/docker-compose.prod.yml
         ```
       </Tab>
@@ -191,12 +191,12 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
     <Tabs>
       <Tab title="curl">
-        ```bash
+        ```bash inline
         curl -o .env https://raw.githubusercontent.com/Infisical/infisical/main/.env.example
         ```
       </Tab>
       <Tab title="wget">
-        ```bash
+        ```bash inline
         wget -O .env https://raw.githubusercontent.com/Infisical/infisical/main/.env.example
         ```
       </Tab>
@@ -207,7 +207,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
     <Warning>
       The `.env` file contains the secrets that protect your deployment. Don't commit it to version control, and restrict access to it:
 
-      ```bash
+      ```bash inline
       chmod 600 .env
       ```
     </Warning>
@@ -216,7 +216,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   <Step>
     The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
 
-    ```bash
+    ```bash inline
     sed -i.bak \
       -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
       -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
@@ -238,7 +238,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   <Step>
     Initialize and start the Podman machine:
 
-    ```bash
+    ```bash inline
     podman machine init --now
     podman machine set --rootful
     podman machine start
@@ -252,7 +252,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   <Step>
     Start all services in the background:
 
-    ```bash
+    ```bash inline
     podman-compose -f docker-compose.prod.yml up -d
     ```
   </Step>
@@ -271,19 +271,19 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
 To stop all Infisical services:
 
-```bash
+```bash inline
 docker compose -f docker-compose.prod.yml down
 ```
 
 To restart services:
 
-```bash
+```bash inline
 docker compose -f docker-compose.prod.yml up -d
 ```
 
 To restart a specific service, such as after configuration changes:
 
-```bash
+```bash inline
 docker compose -f docker-compose.prod.yml restart backend
 ```
 
@@ -302,7 +302,7 @@ The Docker Compose file stores data in two named volumes:
 
 To view volumes:
 
-```bash
+```bash inline
 docker volume ls | grep -E "pg_data|redis_data"
 ```
 
@@ -351,7 +351,7 @@ docker logs <container_name> --since 1h
 
     <Tabs>
       <Tab title="UFW (Ubuntu and Debian)">
-        ```bash
+        ```bash inline
         sudo ufw allow 80/tcp
         sudo ufw allow 443/tcp
         sudo ufw deny 5432/tcp
@@ -360,7 +360,7 @@ docker logs <container_name> --since 1h
         ```
       </Tab>
       <Tab title="firewalld (RHEL and CentOS)">
-        ```bash
+        ```bash inline
         sudo firewall-cmd --permanent --add-service=http
         sudo firewall-cmd --permanent --add-service=https
         sudo firewall-cmd --reload
@@ -374,7 +374,7 @@ docker logs <container_name> --since 1h
 
     <Tabs>
       <Tab title="AWS SES">
-        ```env
+        ```env inline
         SMTP_HOST=email-smtp.us-east-1.amazonaws.com
         SMTP_PORT=587
         SMTP_USERNAME=<your-ses-smtp-username>
@@ -384,7 +384,7 @@ docker logs <container_name> --since 1h
         ```
       </Tab>
       <Tab title="SendGrid">
-        ```env
+        ```env inline
         SMTP_HOST=smtp.sendgrid.net
         SMTP_PORT=587
         SMTP_USERNAME=apikey
@@ -394,7 +394,7 @@ docker logs <container_name> --since 1h
         ```
       </Tab>
       <Tab title="Gmail">
-        ```env
+        ```env inline
         SMTP_HOST=smtp.gmail.com
         SMTP_PORT=587
         SMTP_USERNAME=<your-email>@gmail.com
@@ -408,7 +408,7 @@ docker logs <container_name> --since 1h
         </Note>
       </Tab>
       <Tab title="Other providers">
-        ```env
+        ```env inline
         SMTP_HOST=smtp.example.com
         SMTP_PORT=587
         SMTP_USERNAME=<your-smtp-username>
@@ -421,7 +421,7 @@ docker logs <container_name> --since 1h
 
     Then restart Infisical:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml restart backend
     ```
   </Accordion>
@@ -433,7 +433,7 @@ docker logs <container_name> --since 1h
       <Step>
         Get a TLS certificate, for example from Let's Encrypt:
 
-        ```bash
+        ```bash inline
         sudo apt install certbot
         sudo certbot certonly --standalone -d secrets.example.com
         ```
@@ -441,7 +441,7 @@ docker logs <container_name> --since 1h
       <Step>
         Copy the certificate and key into a directory for NGINX:
 
-        ```bash
+        ```bash inline
         mkdir -p ./nginx/certs
         sudo cp /etc/letsencrypt/live/secrets.example.com/fullchain.pem ./nginx/certs/
         sudo cp /etc/letsencrypt/live/secrets.example.com/privkey.pem ./nginx/certs/
@@ -450,7 +450,7 @@ docker logs <container_name> --since 1h
       <Step>
         Add an NGINX service to `docker-compose.prod.yml`:
 
-        ```yaml
+        ```yaml inline
         nginx:
           image: nginx:alpine
           ports:
@@ -466,7 +466,7 @@ docker logs <container_name> --since 1h
       <Step>
         Create `./nginx/nginx.conf`:
 
-        ```nginx
+        ```nginx inline
         events {}
 
         http {
@@ -497,14 +497,14 @@ docker logs <container_name> --since 1h
       <Step>
         Set `SITE_URL` in `.env` to your HTTPS address:
 
-        ```env
+        ```env inline
         SITE_URL=https://secrets.example.com
         ```
       </Step>
       <Step>
         Restart the services:
 
-        ```bash
+        ```bash inline
         docker compose -f docker-compose.prod.yml down
         docker compose -f docker-compose.prod.yml up -d
         ```
@@ -519,7 +519,7 @@ docker logs <container_name> --since 1h
       <Step>
         Point Infisical at the external services in `.env`:
 
-        ```env
+        ```env inline
         DB_CONNECTION_URI=postgresql://<user>:<password>@<host>:5432/<dbname>
         REDIS_URL=redis://:<password>@<host>:6379
         ```
@@ -536,19 +536,19 @@ docker logs <container_name> --since 1h
   <Accordion title="Back up the database">
     Back up the database:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d).sql
     ```
 
     To back up every day at 2:00, add this line to your crontab (`crontab -e`):
 
-    ```bash
+    ```bash inline
     0 2 * * * cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
     ```
 
     Restore a backup:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml exec -T db psql -U infisical infisical < backup.sql
     ```
 
@@ -562,7 +562,7 @@ docker logs <container_name> --since 1h
       <Step>
         Turn on metrics in `.env`:
 
-        ```env
+        ```env inline
         OTEL_TELEMETRY_COLLECTION_ENABLED=true
         OTEL_EXPORT_TYPE=prometheus
         ```
@@ -570,7 +570,7 @@ docker logs <container_name> --since 1h
       <Step>
         Expose port `9464` on the `backend` service in `docker-compose.prod.yml`:
 
-        ```yaml
+        ```yaml inline
         ports:
           - "80:8080"
           - "9464:9464"
@@ -589,7 +589,7 @@ docker logs <container_name> --since 1h
       <Step>
         Back up the database:
 
-        ```bash
+        ```bash inline
         docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_before_upgrade.sql
         ```
       </Step>
@@ -599,7 +599,7 @@ docker logs <container_name> --since 1h
       <Step>
         Pull the new image and restart:
 
-        ```bash
+        ```bash inline
         docker compose -f docker-compose.prod.yml pull
         docker compose -f docker-compose.prod.yml up -d
         ```
@@ -607,7 +607,7 @@ docker logs <container_name> --since 1h
       <Step>
         Watch the logs until the database migrations finish:
 
-        ```bash
+        ```bash inline
         docker compose -f docker-compose.prod.yml logs -f backend
         ```
       </Step>
@@ -623,7 +623,7 @@ docker logs <container_name> --since 1h
   <Accordion title="Containers fail to start">
     Check the container status and startup logs:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml ps -a
     docker compose -f docker-compose.prod.yml logs
     ```
@@ -638,20 +638,20 @@ docker logs <container_name> --since 1h
   <Accordion title="Database connection errors">
     Check that PostgreSQL is running and accepts the credentials:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml exec db pg_isready
     docker compose -f docker-compose.prod.yml exec db psql -U infisical -c "SELECT 1"
     ```
 
     Look for connection errors in the Infisical logs:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml logs backend | grep -i "database\|postgres\|connection"
     ```
 
     If the database is corrupted, restore it from a backup, or delete the volumes and start again. This deletes all data:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml down -v
     docker compose -f docker-compose.prod.yml up -d
     ```
@@ -660,14 +660,14 @@ docker logs <container_name> --since 1h
   <Accordion title="Can't open Infisical in the browser">
     Check that Infisical responds, and that port 80 is listening:
 
-    ```bash
+    ```bash inline
     curl -v http://localhost:80/api/status
     sudo ss -tlnp | grep :80
     ```
 
     Check your firewall rules:
 
-    ```bash
+    ```bash inline
     sudo ufw status
     sudo firewall-cmd --list-all
     ```
@@ -678,7 +678,7 @@ docker logs <container_name> --since 1h
   <Accordion title="Email isn't sent">
     Check that the container can reach your SMTP server, and look for email errors in the logs:
 
-    ```bash
+    ```bash inline
     docker compose -f docker-compose.prod.yml exec backend nc -zv smtp.example.com 587
     docker compose -f docker-compose.prod.yml logs backend | grep -i "smtp\|email\|mail"
     ```
@@ -693,7 +693,7 @@ docker logs <container_name> --since 1h
   <Accordion title="Performance issues">
     Check resource usage and the active database queries:
 
-    ```bash
+    ```bash inline
     docker stats
     docker compose -f docker-compose.prod.yml exec db psql -U infisical -c "SELECT * FROM pg_stat_activity WHERE state = 'active'"
     ```

@@ -150,7 +150,7 @@ We recommend periodically restoring from a backup to verify the backup and resto
 
 Unlike PostgreSQL, Redis has no built-in backup in this setup, so you set up your own. For example, run a Kubernetes CronJob that takes a snapshot of each Redis instance over the network and uploads it to object storage:
 
-```bash
+```bash inline
 redis-cli -h <redis-service> -a "$REDIS_PASSWORD" --rdb /backup/dump.rdb
 ```
 

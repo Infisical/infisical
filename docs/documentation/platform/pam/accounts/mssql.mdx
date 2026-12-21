@@ -85,13 +85,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access analytics/reporting-db
     ```
 
     The proxy keeps running in that terminal and prints its port. In a second terminal, connect your SQL Server client, such as `sqlcmd` or Azure Data Studio, to that port:
 
-    ```bash
+    ```bash inline
     sqlcmd -S localhost,<port> -d analytics
     ```
 

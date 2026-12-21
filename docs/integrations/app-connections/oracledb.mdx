@@ -20,7 +20,7 @@ Infisical supports connecting to OracleDB using a database user.
 <Steps>
     <Step title="Create a User">
         Infisical recommends creating a designated user in your Oracle Database for your connection.
-        ```SQL
+        ```SQL inline
         -- create user
         CREATE USER infisical IDENTIFIED BY "my-password";
 
@@ -39,7 +39,7 @@ Infisical supports connecting to OracleDB using a database user.
         <Tabs>
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to alter other users' passwords:
-                ```SQL
+                ```SQL inline
                 -- enable permissions to alter login credentials
                 GRANT ALTER USER TO infisical;
                 ```
@@ -87,7 +87,7 @@ Infisical supports connecting to OracleDB using a database user.
                     <Step title="Prepare your wallet">
                         Ensure your `sqlnet.ora` file points to the correct wallet directory. Update the `DIRECTORY` path to match where you'll mount the wallet in the container:
 
-                        ```ini
+                        ```ini inline
                         WALLET_LOCATION =
                         (SOURCE =
                           (METHOD = FILE)
@@ -104,7 +104,7 @@ Infisical supports connecting to OracleDB using a database user.
                         Mount your wallet directory and set the `TNS_ADMIN` environment variable to point to it.
 
                         **Environment Variable (`.env` file):**
-                        ```ini
+                        ```ini inline
                         TNS_ADMIN=/app/wallet
                         ```
 
@@ -112,7 +112,7 @@ Infisical supports connecting to OracleDB using a database user.
 
                         <Tabs>
                             <Tab title="Docker">
-                                ```bash
+                                ```bash inline
                                 docker run -d \
                                   -v /path/to/your/wallet:/app/wallet:ro \
                                   --env-file .env \
@@ -121,7 +121,7 @@ Infisical supports connecting to OracleDB using a database user.
                                 ```
                             </Tab>
                             <Tab title="Docker Compose">
-                                ```yaml
+                                ```yaml inline
                                 services:
                                   infisical:
                                     image: infisical/infisical:latest

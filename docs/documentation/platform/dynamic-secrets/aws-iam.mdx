@@ -30,7 +30,7 @@ Infisical needs an AWS IAM principal (a user or a role) with the required permis
   <Tab title="IAM User">
     Required permissions for creating temporary IAM users:
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [
@@ -70,7 +70,7 @@ Infisical needs an AWS IAM principal (a user or a role) with the required permis
   <Tab title="Temporary Credentials">
     Required permissions for Access Key and Assume Role methods:
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [
@@ -114,7 +114,7 @@ Infisical needs an AWS IAM principal (a user or a role) with the required permis
                 </Step>
                 <Step title="Create an Inline Policy">
                     Attach the following inline permission policy to the IAM User to allow it to assume any IAM Roles:
-                    ```json
+                    ```json inline
                     {
                         "Version": "2012-10-17",
                         "Statement": [
@@ -336,7 +336,7 @@ Infisical needs an AWS IAM principal (a user or a role) with the required permis
             5. Attach the permission policy detailed in the **Prerequisite** section at the top of this page.
             6. After creating the role, edit its **Trust relationship** to specify the service account Infisical is using in your cluster. This ensures only the Infisical pod can assume this role.
 
-            ```json
+            ```json inline
             {
                 "Version": "2012-10-17",
                 "Statement": [
@@ -362,7 +362,7 @@ Infisical needs an AWS IAM principal (a user or a role) with the required permis
             For the IRSA mechanism to work, the Infisical service account in your Kubernetes cluster must be annotated with the ARN of the IAM role you just created.
 
             Run the following command, replacing the placeholders with your values:
-            ```bash
+            ```bash inline
             kubectl annotate serviceaccount -n <infisical-namespace> <infisical-service-account> \
             eks.amazonaws.com/role-arn=arn:aws:iam::<account-id>:role/<iam-role-name>
             ```

@@ -41,7 +41,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         After installation, you can verify that Certbot has been installed correctly by running:
 
-        ```bash
+        ```bash inline
         certbot --version
         ```
     </Step>
@@ -51,13 +51,13 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Stop your Tomcat server:
 
-        ```bash
+        ```bash inline
         sudo systemctl stop tomcat
         ```
 
         Run the following command to request a certificate from Infisical:
 
-        ```bash
+        ```bash inline
         sudo certbot certonly \
           --standalone \
           --server "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" \
@@ -85,7 +85,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Because Tomcat requires manual SSL configuration, you'll need to configure the SSL connector in your Tomcat server.xml file to reference these certificate files. You can restart Tomcat after the certificate is issued, but SSL won't be enabled until you complete the server configuration.
 
-        ```bash
+        ```bash inline
         sudo systemctl start tomcat
         ```
     </Step>
@@ -95,7 +95,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Edit your Tomcat server.xml file (typically located at `/opt/tomcat/conf/server.xml` or `/usr/share/tomcat/conf/server.xml`):
 
-        ```xml
+        ```xml inline
         <Connector port="8443"
                    protocol="org.apache.coyote.http11.Http11NioProtocol"
                    maxThreads="150"
@@ -111,7 +111,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Restart Tomcat to apply the SSL configuration:
 
-        ```bash
+        ```bash inline
         sudo systemctl restart tomcat
         ```
 
@@ -127,7 +127,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Check that the certificate files were created by Certbot:
 
-        ```bash
+        ```bash inline
         sudo ls -la /etc/letsencrypt/live/example.infisical.com/
         ```
 
@@ -143,7 +143,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         To test the renewal process without affecting your live certificates, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --dry-run
         ```
 
@@ -151,7 +151,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         For actual renewal, since Tomcat requires the standalone authenticator, you'll need to stop the server, perform the renewal, and restart:
 
-        ```bash
+        ```bash inline
         # Stop Tomcat
         sudo systemctl stop tomcat
 
@@ -172,7 +172,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Create a deploy hook to automate post-renewal tasks. Create `/etc/letsencrypt/renewal-hooks/deploy/tomcat-renewal.sh`:
 
-        ```bash
+        ```bash inline
         #!/bin/bash
         # Tomcat certificate renewal hook
         # This runs AFTER Certbot successfully renews certificates
@@ -207,7 +207,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         Make the hook executable:
 
-        ```bash
+        ```bash inline
         sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/tomcat-renewal.sh
         ```
 
@@ -223,7 +223,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         After Certbot renews your certificates, ensure they're readable by Tomcat:
 
-        ```bash
+        ```bash inline
         sudo chown root:tomcat /etc/letsencrypt/live/example.infisical.com/cert.pem
         sudo chown root:tomcat /etc/letsencrypt/live/example.infisical.com/privkey.pem
         sudo chown root:tomcat /etc/letsencrypt/live/example.infisical.com/chain.pem
@@ -234,7 +234,7 @@ Set up automatic TLS certificates for your [Apache Tomcat](https://tomcat.apache
 
         **Step 2: Restart Tomcat to load new certificates**
 
-        ```bash
+        ```bash inline
         sudo systemctl restart tomcat
         ```
 

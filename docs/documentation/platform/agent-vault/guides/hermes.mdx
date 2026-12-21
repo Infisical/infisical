@@ -39,7 +39,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
 
     Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `hermes --tui`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- hermes --tui
     ```
 
@@ -67,14 +67,14 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         Start Hermes in a container. This example uses Anthropic. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v hermes-home:/home/hermes/.hermes \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

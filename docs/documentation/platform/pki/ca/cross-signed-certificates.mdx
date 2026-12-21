@@ -60,14 +60,14 @@ Each internal CA holds one cross-signed certificate. Cross-sign your Infisical r
   <Tab title="API">
     Call [the endpoint to get a CA's CSR](/api-reference/endpoints/certificate-authorities/internal/csr) and save the CSR to a file:
 
-    ```bash
+    ```bash inline
     curl --location --request GET 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>/csr' \
       --header 'Authorization: Bearer <access-token>' | jq -r '.csr' > <ca-name>.csr
     ```
 
     Have your old CA [sign the CSR](#sign-the-csr-with-the-old-ca). Then call [the endpoint to import a cross-signed certificate](/api-reference/endpoints/certificate-authorities/internal/import-cross-signed-cert) with the signed certificate and the old CA's certificates, starting with the CA that signed the cross-signed certificate and ending with the old root:
 
-    ```bash
+    ```bash inline
     curl --location --request PUT 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>/cross-signed-certificate' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -87,7 +87,7 @@ The old CA has to sign the CSR as a CA certificate that can sign certificates, a
 
 If your old CA is a key and certificate you hold, you can sign the CSR with OpenSSL. Replace the file names with your own, and set `-days` so the cross-signed certificate doesn't outlast the old CA's certificate:
 
-```bash
+```bash inline
 openssl x509 -req -in <ca-name>.csr \
   -CA old-root.pem -CAkey old-root.key -CAcreateserial \
   -days 1095 -sha256 \

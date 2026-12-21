@@ -39,13 +39,13 @@ To add one of these services to an access bundle, follow the page for its type:
   <Step>
     Have the agent run `infisical agent-vault connect` with the names of the services it needs, or with `--all`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault connect --all
     ```
 
     Once the ports are open, the command prints each service's local address and an example command that reaches it:
 
-    ```text
+    ```text inline
     analytics (PostgreSQL)
       Address:  127.0.0.1:52817
       Example:  psql "postgres://agent@127.0.0.1:52817/?sslmode=disable"
@@ -74,7 +74,7 @@ The ports accept connections from any user on the machine. On a shared machine, 
 
 By default, each service gets a free port, which changes each time `connect` starts. To use the same port every time, name one service and pass `--port`:
 
-```bash
+```bash inline
 infisical agent-vault connect analytics --port 5432
 ```
 
@@ -93,7 +93,7 @@ If a service has a [hook](/documentation/platform/agent-vault/hooks), the proxy 
 
 Pass the session token and the proxy's address:
 
-```bash
+```bash inline
 infisical agent-vault connect analytics --session-token <session-token> --proxy <proxy-host>:17323
 ```
 

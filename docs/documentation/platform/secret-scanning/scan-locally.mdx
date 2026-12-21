@@ -15,7 +15,7 @@ The [Infisical CLI](/cli/overview) includes a secret scanner, `infisical scan`, 
 
 To scan the full history of the Git repository you're in, run:
 
-```bash
+```bash inline
 infisical scan --verbose
 ```
 
@@ -25,7 +25,7 @@ The scan reads every commit on every branch. To scan a range of commits instead,
 
 To scan the current files in a directory or a file without reading Git history, add `--no-git` and point `--source` at the directory or file:
 
-```bash
+```bash inline
 infisical scan --no-git --source ./config --verbose
 ```
 

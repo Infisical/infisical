@@ -43,7 +43,7 @@ For complete details, see the official [cert-manager documentation](https://cert
 
     Install cert-manager in your Kubernetes cluster by following the official guide [here](https://cert-manager.io/docs/installation/) or by applying the manifest directly:
 
-    ```bash
+    ```bash inline
     kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.19.1/cert-manager.yaml
     ```
 
@@ -54,7 +54,7 @@ For complete details, see the official [cert-manager documentation](https://cert
 
     <Tabs>
         <Tab title="kubectl command">
-            ```bash
+            ```bash inline
             kubectl create secret generic infisical-acme-eab-secret \
                 --namespace <namespace_you_want_to_issue_certificates_in> \
                 --from-literal=eabSecret=<eab_secret>
@@ -71,7 +71,7 @@ For complete details, see the official [cert-manager documentation](https://cert
                 eabSecret: <eab_secret>
             ```
 
-            ```bash
+            ```bash inline
             kubectl apply -f acme-eab-secret.yaml
             ```
         </Tab>
@@ -114,17 +114,17 @@ For complete details, see the official [cert-manager documentation](https://cert
                     className: nginx
     ```
 
-    ```
+    ```text inline
     kubectl apply -f issuer-infisical.yaml
     ```
 
     You can check that the issuer was created successfully by running the following command:
 
-    ```bash
+    ```bash inline
     kubectl get issuers.cert-manager.io -n <namespace_of_issuer> -o wide
     ```
 
-    ```bash
+    ```bash inline
     NAME               AGE
     issuer-infisical   21h
     ```
@@ -182,11 +182,11 @@ For complete details, see the official [cert-manager documentation](https://cert
 
     You can check that the certificate was created successfully by running the following command:
 
-    ```bash
+    ```bash inline
     kubectl get certificates -n <namespace_of_your_certificate> -o wide
     ```
 
-    ```bash
+    ```bash inline
     NAME                    READY   SECRET                  ISSUER             STATUS                                          AGE
     certificate-by-issuer   True    certificate-by-issuer   issuer-infisical   Certificate is up to date and has not expired   20h
     ```
@@ -195,22 +195,22 @@ For complete details, see the official [cert-manager documentation](https://cert
   <Step title="Use Certificate in Kubernetes Secret">
     Since the actual certificate and private key are stored in a Kubernetes secret, we can check that the secret was created successfully by running the following command:
 
-    ```bash
+    ```bash inline
     kubectl get secret certificate-by-issuer -n <namespace_of_your_certificate>
     ```
 
-    ```bash
+    ```bash inline
     NAME                    TYPE                DATA   AGE
     certificate-by-issuer   kubernetes.io/tls   2      26h
     ```
 
     We can `describe` the secret to get more information about it:
 
-    ```bash
+    ```bash inline
     kubectl describe secret certificate-by-issuer -n default
     ```
 
-    ```bash
+    ```bash inline
     Name:         certificate-by-issuer
     Namespace:    default
     Labels:       controller.cert-manager.io/fao=true
@@ -237,7 +237,7 @@ For complete details, see the official [cert-manager documentation](https://cert
 
     We can decode the certificate and print it out using `openssl`:
 
-    ```bash
+    ```bash inline
     kubectl get secret certificate-by-issuer -n default -o jsonpath='{.data.tls\.crt}' | base64 --decode | openssl x509 -text -noout
     ```
 
@@ -257,7 +257,7 @@ If your application requires `ca.crt` (e.g., for mTLS), use [trust-manager](http
 
 **1. Install trust-manager**
 
-```bash
+```bash inline
 helm repo add jetstack https://charts.jetstack.io --force-update
 
 helm upgrade trust-manager jetstack/trust-manager \
@@ -310,7 +310,7 @@ The Bundle `metadata.name` must match your Certificate's `secretName`. Update `n
 
 **4. Verify**
 
-```bash
+```bash inline
 kubectl get secret certificate-by-issuer -o yaml
 ```
 

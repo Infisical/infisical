@@ -69,7 +69,7 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
 
     In the same directory, start both services:
 
-    ```bash
+    ```bash inline
     docker compose up
     ```
   </Step>
@@ -83,14 +83,14 @@ The migration script runs much faster against a local copy of the production dat
   <Step>
     Dump the production MongoDB data to your machine:
 
-    ```bash
+    ```bash inline
     mongodump --uri=<your_mongo_prod_uri> --archive="mongodump-db" --db=<db name> --excludeCollection=auditlogs
     ```
   </Step>
   <Step>
     Restore the dump to the local MongoDB instance:
 
-    ```bash
+    ```bash inline
     mongorestore --uri=mongodb://root:example@localhost:27017/ --archive="mongodump-db"
     ```
   </Step>
@@ -104,14 +104,14 @@ The migration script transforms the MongoDB data into its PostgreSQL equivalent.
   <Step>
     Clone the Infisical repository at the migration version:
 
-    ```bash
+    ```bash inline
     git clone -b infisical/v0.46.11-postgres https://github.com/Infisical/infisical.git
     ```
   </Step>
   <Step>
     Install the backend dependencies:
 
-    ```bash
+    ```bash inline
     cd backend
     npm install
     ```
@@ -119,7 +119,7 @@ The migration script transforms the MongoDB data into its PostgreSQL equivalent.
   <Step>
     Install the script's dependencies:
 
-    ```bash
+    ```bash inline
     cd ../pg-migrator
     npm install
     ```
@@ -127,19 +127,19 @@ The migration script transforms the MongoDB data into its PostgreSQL equivalent.
   <Step>
     Run the migration script:
 
-    ```bash
+    ```bash inline
     npm run migration
     ```
 
     When the script asks for the MongoDB connection string, enter the one for the local MongoDB instance, with the name of your MongoDB database in place of `<db-name>`. If you don't know the name, look it up in [Compass](https://www.mongodb.com/products/tools/compass).
 
-    ```text
+    ```text inline
     mongodb://root:example@localhost:27017/<db-name>?authSource=admin
     ```
 
     When the script asks for the PostgreSQL connection string, enter the one for the local PostgreSQL instance:
 
-    ```text
+    ```text inline
     postgres://infisical:infisical@localhost/infisical?sslmode=disable
     ```
   </Step>
@@ -156,14 +156,14 @@ Dump the local PostgreSQL database, which now holds the migrated data, and resto
   <Step>
     Dump the local PostgreSQL database:
 
-    ```bash
+    ```bash inline
     pg_dump -h localhost -U infisical -Fc -b -v -f dumpfilelocation.sql -d infisical
     ```
   </Step>
   <Step>
     Restore the dump to your production PostgreSQL database, with its host, user, and database name:
 
-    ```bash
+    ```bash inline
     pg_restore --clean -v -h <host> -U <db-user-name> -d <database-name> -j 2 dumpfilelocation.sql
     ```
   </Step>

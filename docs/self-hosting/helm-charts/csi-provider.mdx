@@ -14,13 +14,13 @@ The [Infisical CSI Provider](/integrations/platforms/kubernetes-csi) works with 
   <Step>
     Install the Secrets Store CSI Driver:
 
-    ```bash
+    ```bash inline
     helm repo add secrets-store-csi-driver https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts
     ```
 
     <Tabs>
       <Tab title="Standard">
-        ```bash
+        ```bash inline
         helm install csi secrets-store-csi-driver/secrets-store-csi-driver \
           --namespace kube-system \
           --set "tokenRequests[0].audience=infisical" \
@@ -31,7 +31,7 @@ The [Infisical CSI Provider](/integrations/platforms/kubernetes-csi) works with 
       </Tab>
 
       <Tab title="Without a custom audience (such as EKS)">
-        ```bash
+        ```bash inline
         helm install csi secrets-store-csi-driver/secrets-store-csi-driver \
           --namespace kube-system \
           --set enableSecretRotation=true \
@@ -49,7 +49,7 @@ The [Infisical CSI Provider](/integrations/platforms/kubernetes-csi) works with 
   <Step>
     Install the Infisical CSI Provider:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
 
@@ -60,7 +60,7 @@ The [Infisical CSI Provider](/integrations/platforms/kubernetes-csi) works with 
   <Step>
     Check that the provider pods are running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n kube-system -l app=infisical-csi-provider
     ```
   </Step>
@@ -68,7 +68,7 @@ The [Infisical CSI Provider](/integrations/platforms/kubernetes-csi) works with 
 
 ## Uninstall
 
-```bash
+```bash inline
 helm uninstall infisical-csi-provider
 ```
 

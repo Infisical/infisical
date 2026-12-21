@@ -57,7 +57,7 @@ If you self-host Infisical, configure the load balancer or ingress that terminat
 
 To check that an Infisical instance offers `X25519MLKEM768`, run the following command with OpenSSL 3.5 or later, replacing `<your-infisical-domain>` with the domain of your instance, such as `app.infisical.com`:
 
-```bash
+```bash inline
 openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 

@@ -20,7 +20,7 @@ Skills follow the [Agent Skills](https://agentskills.io) format, so the same fol
 
 A skill is a folder with a `SKILL.md` file at its root. `SKILL.md` starts with a header that names and describes the skill, followed by the instructions in Markdown:
 
-```markdown
+```markdown inline
 ---
 name: code-review
 description: Reviews a pull request against the team checklist. Use when asked to review code.
@@ -69,7 +69,7 @@ If you self-host Infisical behind a reverse proxy or load balancer, set its requ
   <Tab title="CLI">
     Log in to the CLI as an admin of the Agent Vault project, then run [`infisical agent-vault skills push`](/cli/reference#agent-vault-skills-push) on the host that has the skill folder, replacing `<project-id>` with the [project's ID](/documentation/platform/agent-vault/projects#find-the-project-id):
 
-    ```bash
+    ```bash inline
     infisical agent-vault skills push ./skills/code-review --project-id <project-id>
     ```
 
@@ -154,7 +154,7 @@ You can't rename or delete `SKILL.md`. The editor doesn't show binary files, suc
   <Tab title="CLI">
     If you don't have the skill folder on this host, download it with [`infisical agent-vault skills pull`](/cli/reference#agent-vault-skills-pull):
 
-    ```bash
+    ```bash inline
     infisical agent-vault skills pull code-review ./skills/code-review --project-id <project-id>
     ```
 
@@ -162,7 +162,7 @@ You can't rename or delete `SKILL.md`. The editor doesn't show binary files, suc
 
     Change the files in the skill folder, then push the folder again:
 
-    ```bash
+    ```bash inline
     infisical agent-vault skills push ./skills/code-review --project-id <project-id>
     ```
 
@@ -223,7 +223,7 @@ To delete a skill and every version of it:
   <Tab title="CLI">
     Run [`infisical agent-vault skills delete`](/cli/reference#agent-vault-skills-delete) with the skill's name and the [project's ID](/documentation/platform/agent-vault/projects#find-the-project-id), then type the name when the CLI asks. The command needs `--project-id` on the command line, even if you've set the project in an environment variable:
 
-    ```bash
+    ```bash inline
     infisical agent-vault skills delete code-review --project-id <project-id>
     ```
 
@@ -335,7 +335,7 @@ Each time an agent starts with the session, it gets the latest version of each s
 
 To give one session a skill that you don't keep in the project, send the skill's files in `skills` when you call the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint. Each skill takes the same `files` as the [Create skill](/api-reference/endpoints/agent-vault-skills/create) endpoint, and Infisical reads the skill's name and description from its `SKILL.md`:
 
-```json
+```json inline
 {
   "projectId": "<project-id>",
   "accessBundle": "<access-bundle-name>",

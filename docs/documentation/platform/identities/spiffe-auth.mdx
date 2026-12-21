@@ -151,7 +151,7 @@ In the following steps, we explore how to create and use identities to access th
     <Accordion title="Sample code for obtaining a JWT-SVID and authenticating">
       The following example uses Node.js, but you can use any language that supports the SPIFFE Workload API or can obtain a JWT-SVID from your SPIRE Agent.
 
-      ```javascript
+      ```javascript inline
       const axios = require("axios");
 
       // Obtain JWT-SVID from SPIRE Agent via the Workload API,
@@ -177,7 +177,7 @@ In the following steps, we explore how to create and use identities to access th
     <Accordion title="Using go-spiffe to fetch and authenticate">
       If your workload uses the [go-spiffe](https://github.com/spiffe/go-spiffe) library, you can fetch a JWT-SVID directly from the Workload API.
 
-      ```go
+      ```go inline
       package main
 
       import (

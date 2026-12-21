@@ -70,7 +70,7 @@ If you have never deployed a Gateway before, read [Gateway Deployment](/document
 
     <Tabs>
       <Tab title="Linux (Production)">
-        ```bash
+        ```bash inline
         sudo infisical gateway systemd install <gateway-name> \
           --enroll-method=token \
           --token=<enrollment-token> \
@@ -82,7 +82,7 @@ If you have never deployed a Gateway before, read [Gateway Deployment](/document
         The systemd unit captures the `--pkcs11-module` flag, so restarts pick up the same driver.
       </Tab>
       <Tab title="Foreground">
-        ```bash
+        ```bash inline
         infisical gateway start <gateway-name> \
           --enroll-method=token \
           --token=<enrollment-token> \

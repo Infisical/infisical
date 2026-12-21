@@ -34,7 +34,7 @@ Before importing anything, you need to establish a secure connection between Inf
     In your Vault instance, create a policy that allows Infisical to read your secrets, policies, and authentication configurations. This policy grants read-only access and doesn't allow Infisical to modify or create resources within your Vault instance.
 
     <Accordion title="View the complete policy">
-    ```hcl
+    ```hcl inline
     # System endpoints - for listing namespaces, policies, mounts, and auth methods
     path "sys/namespaces" {
       capabilities = ["list"]
@@ -311,7 +311,7 @@ Infisical can translate your Vault HCL policies into [Infisical project roles](/
 
 **Example translation:**
 
-```hcl
+```hcl inline
 # Vault policy
 path "secret/data/app/*" {
   capabilities = ["read", "list"]

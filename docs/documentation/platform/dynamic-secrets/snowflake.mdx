@@ -45,7 +45,7 @@ Dashboard](/images/platform/dynamic-secrets/snowflake/dynamic-secret-create-user
         ![Go into workspace](/images/app-connections/snowflake/step-4-workspace.png)
 
 
-        ```SQL
+        ```SQL inline
         CREATE NETWORK POLICY PREVIOUSLY_CREATED_USER
             ALLOWED_IP_LIST = ('0.0.0.0/0')
             COMMENT = 'Allow access from any IP';

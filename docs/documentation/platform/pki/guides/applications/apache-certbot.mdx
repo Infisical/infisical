@@ -41,7 +41,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         After installation, you can verify that Certbot has been installed correctly by running:
 
-        ```bash
+        ```bash inline
         certbot --version
         ```
     </Step>
@@ -49,7 +49,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
     <Step title="Request Certificate Using Certbot">
         Run the following command to request a certificate from Infisical:
 
-        ```bash
+        ```bash inline
         sudo certbot certonly \
           --apache \
           --server "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" \
@@ -79,7 +79,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         Here's an example SSL virtual host configuration for Apache:
 
-        ```apache
+        ```apache inline
         <VirtualHost *:443>
             ServerName example.infisical.com
             DocumentRoot /var/www/html
@@ -95,7 +95,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         After updating the virtual host configuration, test and reload Apache to apply the changes:
 
-        ```bash
+        ```bash inline
         sudo apache2ctl configtest
         sudo systemctl reload apache2
         ```
@@ -110,7 +110,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         Check that the certificate files were created by Certbot:
 
-        ```bash
+        ```bash inline
         sudo ls -la /etc/letsencrypt/live/example.infisical.com/
         ```
 
@@ -126,7 +126,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         Note that Certbot automatically renews certificates when they are within 30 days of expiration; renewal settings can be adjusted in `/etc/letsencrypt/renewal/{domain-name}.conf`.
 
-        ```ini
+        ```ini inline
         # ... your existing configuration ...
 
         renew_before_expiry = 30 days
@@ -134,7 +134,7 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         To test the renewal process, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --dry-run
         ```
 
@@ -142,13 +142,13 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         To trigger an actual renewal immediately, run the following command:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --force-renewal
         ```
 
         Note that after a certificate is renewed, Apache must be reloaded so it can begin using the new certificate. To do this, run the following command:
 
-        ```bash
+        ```bash inline
         sudo systemctl reload apache2
         ```
 
@@ -156,20 +156,20 @@ Set up automatic TLS certificates for your [Apache HTTP Server](https://httpd.ap
 
         Inside `/etc/letsencrypt/renewal-hooks/deploy/reload-apache.sh`, add the following:
 
-        ```bash
+        ```bash inline
         #!/bin/sh
         systemctl reload apache2
         ```
 
         Then make the hook executable:
 
-        ```bash
+        ```bash inline
         sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-apache.sh
         ```
 
         Alternatively, you can use the `--post-hook` option when manually renewing:
 
-        ```bash
+        ```bash inline
         sudo certbot renew --post-hook "systemctl reload apache2"
         ```
 

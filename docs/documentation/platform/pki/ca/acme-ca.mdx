@@ -61,7 +61,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your AWS connection has the following minimum permissions for Route53 DNS validation:
 
-                ```json
+                ```json inline
                 {
                   "Version": "2012-10-17",
                   "Statement": [
@@ -113,7 +113,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 2. Ensure your Cloudflare token has the following minimum permissions for DNS validation:
 
-                ```
+                ```text inline
                 Account:Account Settings:Read
                 Zone:DNS:Edit
                 ```
@@ -166,7 +166,7 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
 
                 3. Enable the Google Cloud APIs that Infisical uses on that same project:
 
-                ```bash
+                ```bash inline
                 gcloud services enable \
                     dns.googleapis.com \
                     cloudresourcemanager.googleapis.com \

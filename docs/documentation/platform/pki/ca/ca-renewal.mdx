@@ -43,7 +43,7 @@ Renew a CA certificate to extend its validity period. The renewal process varies
 
     ### Sample request
 
-    ```bash
+    ```bash inline
     curl --location --request POST 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>/renew' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -55,7 +55,7 @@ Renew a CA certificate to extend its validity period. The renewal process varies
 
     ### Sample response
 
-    ```json
+    ```json inline
     {
       "certificate": "...",
       "certificateChain": "...",

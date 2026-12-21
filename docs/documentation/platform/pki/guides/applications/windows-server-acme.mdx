@@ -43,14 +43,14 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
                 4. Open Command Prompt or PowerShell as Administrator.
                 5. Navigate to the win-acme folder.
 
-                ```powershell
+                ```powershell inline
                 cd C:\win-acme
                 ```
             </Tab>
             <Tab title=".NET Tool (Global Install)">
                 If you have [.NET Core](https://dotnet.microsoft.com/en-us/download) installed, you can install win-acme as a global tool:
 
-                ```powershell
+                ```powershell inline
                 dotnet tool install win-acme --global
                 ```
 
@@ -62,7 +62,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
     <Step title="Request Certificate Using Command Line">
         Run the following win-acme command to request a certificate from Infisical:
 
-        ```powershell
+        ```powershell inline
         wacs.exe --target manual --host example.infisical.com --baseuri "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" --eab-key-identifier "your-eab-key-identifier" --eab-key "your-eab-secret" --validation selfhosting --store pemfiles --pemfilespath "C:\certificates" --verbose
         ```
 
@@ -96,21 +96,21 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
             <Tab title="Windows Certificate Store">
                 Store certificates directly in the [Windows Certificate Store](https://docs.microsoft.com/en-us/windows-hardware/drivers/install/certificate-stores) for integration with IIS and other Windows services:
 
-                ```powershell
+                ```powershell inline
                 wacs.exe --target manual --host example.infisical.com --baseuri "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" --eab-key-identifier "your-eab-key-identifier" --eab-key "your-eab-secret" --validation selfhosting --store certificatestore --verbose
                 ```
             </Tab>
             <Tab title="PFX Files">
                 Generate [PFX files](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil) with password protection for easy deployment across Windows environments:
 
-                ```powershell
+                ```powershell inline
                 wacs.exe --target manual --host example.infisical.com --baseuri "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" --eab-key-identifier "your-eab-key-identifier" --eab-key "your-eab-secret" --validation selfhosting --store pfxfile --pfxfilepath "C:\certificates" --pfxpassword "your-secure-password" --verbose
                 ```
             </Tab>
             <Tab title="IIS Central SSL">
                 For IIS Central SSL store integration in high-scale environments:
 
-                ```powershell
+                ```powershell inline
                 wacs.exe --target manual --host example.infisical.com --baseuri "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" --eab-key-identifier "your-eab-key-identifier" --eab-key "your-eab-secret" --validation selfhosting --store centralssl --centralsslstore "C:\CentralSSL" --verbose
                 ```
             </Tab>
@@ -124,7 +124,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
 
         Include the `--setuptaskscheduler` parameter in your initial command to automatically create the renewal task:
 
-        ```powershell
+        ```powershell inline
         wacs.exe --target manual --host example.infisical.com --baseuri "https://your-infisical-instance.com/api/v1/cert-manager/acme/applications/{application-id}/profiles/{profile-id}/directory" --eab-key-identifier "your-eab-key-identifier" --eab-key "your-eab-secret" --validation selfhosting --store pemfiles --pemfilespath "C:\certificates" --setuptaskscheduler --verbose
         ```
 
@@ -132,7 +132,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
 
         You can test the renewal process manually before setting up automation to ensure the configuration works correctly:
 
-        ```powershell
+        ```powershell inline
         wacs.exe --renew --force --verbose
         ```
 
@@ -142,7 +142,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
 
         Check that the scheduled task was created successfully:
 
-        ```powershell
+        ```powershell inline
         Get-ScheduledTask -TaskName "*win-acme*"
         ```
 
@@ -164,7 +164,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
             <Tab title="PEM Files">
                 Check your specified PEM files directory to ensure all certificate components are present:
 
-                ```powershell
+                ```powershell inline
                 Get-ChildItem "C:\certificates" -Filter "*.pem"
                 ```
 
@@ -179,7 +179,7 @@ Set up automatic TLS certificates for your [Windows Server](https://www.microsof
             <Tab title="Windows Certificate Store">
                 If you used the certificate store option, check that the certificate was properly installed using PowerShell:
 
-                ```powershell
+                ```powershell inline
                 Get-ChildItem -Path Cert:\LocalMachine\My | Where-Object {$_.Subject -like "*example.infisical.com*"}
                 ```
 

@@ -43,13 +43,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 Start the local proxy:
 
-```bash
+```bash inline
 infisical pam access backend-team/users-db
 ```
 
 The proxy keeps running in that terminal and prints its port. In a second terminal, connect your MongoDB client, such as `mongosh`, to that port:
 
-```bash
+```bash inline
 mongosh "mongodb://localhost:<port>/users"
 ```
 

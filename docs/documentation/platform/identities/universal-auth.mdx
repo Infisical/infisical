@@ -207,7 +207,7 @@ The following example runs a nightly job on a Linux server as the identity:
   <Step>
     Make the file readable only by the user that runs the job:
 
-    ```bash
+    ```bash inline
     sudo chown <job-user> /etc/nightly-report/infisical.env
     sudo chmod 600 /etc/nightly-report/infisical.env
     ```
@@ -236,7 +236,7 @@ The following example runs a nightly job on a Linux server as the identity:
   <Step>
     Make the script executable with `chmod +x`. Then, as the job's user, run `crontab -e` and add a line that runs the script, such as every night at 2:00:
 
-    ```text
+    ```text inline
     0 2 * * * /opt/nightly-report/run.sh
     ```
   </Step>
@@ -263,7 +263,7 @@ In many automated, cloud-native, or ephemeral environments (such as VMs, contain
 4. The workload authenticates with Infisical using the Client Secret and Client ID to obtain the initial access token (JWT).
 5. The workload uses the access token to authenticate and continuously renews it before expiration:
 
-```bash
+```bash inline
 curl --location --request POST 'https://app.infisical.com/api/v1/auth/universal-auth/renew' \
   --header 'Authorization: Bearer <accessToken>'
 ```

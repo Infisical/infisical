@@ -26,7 +26,7 @@ Install the CLI with the package manager for your operating system.
 
 Check that the installation worked:
 
-```bash
+```bash inline
 infisical --version
 ```
 
@@ -69,7 +69,7 @@ If your Infisical instance is behind a service that requires its own headers, su
       <Step>
         Log in with the client ID and client secret, and store the access token in the `INFISICAL_TOKEN` environment variable:
 
-        ```bash
+        ```bash inline
         export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id=<identity-client-id> --client-secret=<identity-client-secret> --silent --plain)
         ```
 
@@ -78,7 +78,7 @@ If your Infisical instance is behind a service that requires its own headers, su
       <Step>
         Pass the project and environment to each command. With a machine identity, the CLI doesn't read the project from the [project config file](/cli/project-config), so commands such as [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) need `--projectId` (or `INFISICAL_PROJECT_ID`). Pass `--env` as well, or the command can read the `dev` environment:
 
-        ```bash
+        ```bash inline
         infisical secrets-manager run --projectId=<project-id> --env=prod -- npm start
         ```
 
@@ -90,13 +90,13 @@ If your Infisical instance is behind a service that requires its own headers, su
 
 ## Step 3: Check that you're logged in
 
-```bash
+```bash inline
 infisical login status
 ```
 
 The CLI asks your Infisical instance whether your login is valid. If it is, the output starts with the account or machine identity you're logged in as, followed by the instance the CLI connected to:
 
-```text
+```text inline
 ✓ Authenticated as <your-email-or-identity-name>
   - Domain: https://app.infisical.com
 ```

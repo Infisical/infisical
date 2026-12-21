@@ -130,7 +130,7 @@ If you'd rather have pipelines fetch secrets from Infisical when they run, witho
 
 Each synced secret appears in Jenkins as a Secret text credential with the description `Managed by Infisical`. To read one in a pipeline, bind it to an environment variable with the `withCredentials` step:
 
-```groovy
+```groovy inline
 pipeline {
     agent any
     stages {

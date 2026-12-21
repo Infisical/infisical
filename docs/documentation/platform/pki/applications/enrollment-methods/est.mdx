@@ -114,7 +114,7 @@ Configure your EST client with the EST endpoint URL and passphrase.
     4. Use the bootstrap/manufacturer certificate for client authentication
     5. Generate a CSR and call `/simpleenroll`
     
-    ```bash
+    ```bash inline
     # Example using curl (simplified)
     curl --cert bootstrap-cert.pem --key bootstrap-key.pem \
       -u "device-001:<EST-passphrase>" \
@@ -134,7 +134,7 @@ Configure your EST client with the EST endpoint URL and passphrase.
     2. Generate a new CSR
     3. Call `/simplereenroll`
     
-    ```bash
+    ```bash inline
     curl --cert current-cert.pem --key current-key.pem \
       -u "device-001:<EST-passphrase>" \
       --data-binary @device.csr \
@@ -149,7 +149,7 @@ Configure your EST client with the EST endpoint URL and passphrase.
   <Tab title="Get CA Chain">
     Retrieve the CA certificate chain for validation:
     
-    ```bash
+    ```bash inline
     curl "https://app.infisical.com:8443/.well-known/est/applications/{application-id}/profiles/{profile-id}/cacerts"
     ```
     

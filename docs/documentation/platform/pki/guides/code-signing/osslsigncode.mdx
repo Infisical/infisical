@@ -24,7 +24,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -37,7 +37,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -52,18 +52,18 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 <Tabs>
   <Tab title="Ubuntu / Debian">
-    ```bash
+    ```bash inline
     sudo apt-get update
     sudo apt-get install -y osslsigncode opensc
     ```
   </Tab>
   <Tab title="macOS (Homebrew)">
-    ```bash
+    ```bash inline
     brew install osslsigncode opensc
     ```
   </Tab>
   <Tab title="Build from source">
-    ```bash
+    ```bash inline
     git clone https://github.com/mtrojnar/osslsigncode.git
     cd osslsigncode
     mkdir build && cd build
@@ -78,11 +78,11 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Use `pkcs11-tool` to list available signers and note the token label:
 
-```bash
+```bash inline
 pkcs11-tool --module /usr/local/lib/libinfisical-pkcs11.so --list-slots
 ```
 
-```
+```text inline
 Available slots:
 Slot 0 (0x0): release-signer
   token label        : release-signer
@@ -93,7 +93,7 @@ Slot 0 (0x0): release-signer
 
 Use `osslsigncode` with the PKCS#11 module to sign your binary:
 
-```bash
+```bash inline
 osslsigncode sign \
   -pkcs11module /usr/local/lib/libinfisical-pkcs11.so \
   -pkcs11cert "pkcs11:object=release-signer;type=cert" \
@@ -131,19 +131,19 @@ osslsigncode can sign the following Windows artifact types:
 
 Verify the signed binary:
 
-```bash
+```bash inline
 osslsigncode verify MyApp-signed.exe
 ```
 
 The output confirms the signature is valid:
 
-```
+```text inline
 Signature verification: ok
 ```
 
 ## CI/CD integration
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"

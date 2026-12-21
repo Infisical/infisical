@@ -13,7 +13,7 @@ To check that the proxy attaches credentials, call an authenticated endpoint of 
   <Tab title="With `curl`">
     Run `curl` through the proxy in place of your agent's command:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- curl -sS <endpoint-url>
     ```
 

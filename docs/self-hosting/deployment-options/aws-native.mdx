@@ -61,7 +61,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that you have at least two public and two private subnets in different AZs, a NAT gateway with an Elastic IP, and the security groups:
 
-    ```bash
+    ```bash inline
     aws ec2 describe-vpcs --filters "Name=tag:Name,Values=*infisical*"
     aws ec2 describe-subnets --filters "Name=vpc-id,Values=<vpc-id>"
     ```
@@ -74,7 +74,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create a PostgreSQL 14 or later RDS instance in the private subnets, with the RDS security group, Multi-AZ deployment, no public access, and automated backups kept for at least 7 days:
 
-    ```bash
+    ```bash inline
     aws rds create-db-instance \
       --db-instance-identifier infisical-db \
       --db-instance-class db.t3.small \
@@ -94,7 +94,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create an ElastiCache Redis replication group in the private subnets, with the Redis security group, Multi-AZ with automatic failover, and encryption in transit and at rest:
 
-    ```bash
+    ```bash inline
     aws elasticache create-replication-group \
       --replication-group-id infisical-redis \
       --replication-group-description "Redis for Infisical" \
@@ -112,7 +112,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Wait for both to become available:
 
-    ```bash
+    ```bash inline
     aws rds describe-db-instances --db-instance-identifier infisical-db --query 'DBInstances[0].DBInstanceStatus'
     aws elasticache describe-replication-groups --replication-group-id infisical-redis --query 'ReplicationGroups[0].Status'
     ```
@@ -130,7 +130,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Generate the encryption key and auth secret:
 
-    ```bash
+    ```bash inline
     ENCRYPTION_KEY=$(openssl rand -base64 32)
     echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
 
@@ -147,7 +147,7 @@ For production deployments with many users or secrets, increase these values.
 
     <Tabs>
       <Tab title="Parameter Store">
-        ```bash
+        ```bash inline
         aws ssm put-parameter --name "/infisical/ENCRYPTION_KEY" --value "$ENCRYPTION_KEY" --type "SecureString"
         aws ssm put-parameter --name "/infisical/AUTH_SECRET" --value "$AUTH_SECRET" --type "SecureString"
         aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical" --type "SecureString"
@@ -156,12 +156,12 @@ For production deployments with many users or secrets, increase these values.
 
         Check that the parameters exist:
 
-        ```bash
+        ```bash inline
         aws ssm get-parameters --names "/infisical/ENCRYPTION_KEY" "/infisical/AUTH_SECRET" --with-decryption
         ```
       </Tab>
       <Tab title="Secrets Manager">
-        ```bash
+        ```bash inline
         aws secretsmanager create-secret --name "infisical/ENCRYPTION_KEY" --secret-string "$ENCRYPTION_KEY"
         aws secretsmanager create-secret --name "infisical/AUTH_SECRET" --secret-string "$AUTH_SECRET"
         aws secretsmanager create-secret --name "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical"
@@ -170,7 +170,7 @@ For production deployments with many users or secrets, increase these values.
 
         Check that the secrets exist:
 
-        ```bash
+        ```bash inline
         aws secretsmanager list-secrets --filters Key=name,Values=infisical
         ```
       </Tab>
@@ -201,7 +201,7 @@ For production deployments with many users or secrets, increase these values.
 
     Create the role and attach the managed policy:
 
-    ```bash
+    ```bash inline
     aws iam create-role \
       --role-name InfisicalECSExecutionRole \
       --assume-role-policy-document file://ecs-task-execution-trust-policy.json
@@ -266,7 +266,7 @@ For production deployments with many users or secrets, increase these values.
 
     Attach the policy to the execution role:
 
-    ```bash
+    ```bash inline
     aws iam put-role-policy \
       --role-name InfisicalECSExecutionRole \
       --policy-name InfisicalSecretsAccess \
@@ -296,7 +296,7 @@ For production deployments with many users or secrets, increase these values.
 
     Create the role and attach the policy:
 
-    ```bash
+    ```bash inline
     aws iam create-role \
       --role-name InfisicalTaskRole \
       --assume-role-policy-document file://ecs-task-execution-trust-policy.json
@@ -310,7 +310,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that the roles exist:
 
-    ```bash
+    ```bash inline
     aws iam get-role --role-name InfisicalECSExecutionRole
     aws iam get-role --role-name InfisicalTaskRole
     ```
@@ -323,7 +323,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create the cluster:
 
-    ```bash
+    ```bash inline
     aws ecs create-cluster \
       --cluster-name infisical-cluster \
       --capacity-providers FARGATE FARGATE_SPOT \
@@ -401,7 +401,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Register the task definition, and check that it's registered:
 
-    ```bash
+    ```bash inline
     aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
     aws ecs describe-task-definition --task-definition infisical
     ```
@@ -414,7 +414,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create the ALB in the public subnets:
 
-    ```bash
+    ```bash inline
     aws elbv2 create-load-balancer \
       --name infisical-alb \
       --subnets <public-subnet-1> <public-subnet-2> \
@@ -426,7 +426,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create a target group:
 
-    ```bash
+    ```bash inline
     aws elbv2 create-target-group \
       --name infisical-tg \
       --protocol HTTP \
@@ -442,7 +442,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create an HTTP listener:
 
-    ```bash
+    ```bash inline
     aws elbv2 create-listener \
       --load-balancer-arn <alb-arn> \
       --protocol HTTP \
@@ -453,7 +453,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check that the ALB is active, and note its DNS name:
 
-    ```bash
+    ```bash inline
     aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].State.Code'
     aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].DNSName' --output text
     ```
@@ -466,7 +466,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Create the ECS service behind the ALB:
 
-    ```bash
+    ```bash inline
     aws ecs create-service \
       --cluster infisical-cluster \
       --service-name infisical-service \
@@ -487,7 +487,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Check the service, its tasks, and the target health:
 
-    ```bash
+    ```bash inline
     aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].status'
 
     aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service
@@ -499,7 +499,7 @@ For production deployments with many users or secrets, increase these values.
   <Step>
     Once the tasks are running and healthy, check Infisical through the ALB DNS name:
 
-    ```bash
+    ```bash inline
     curl http://<alb-dns-name>/api/status
     ```
   </Step>
@@ -518,7 +518,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Request a certificate from AWS Certificate Manager:
 
-        ```bash
+        ```bash inline
         aws acm request-certificate \
           --domain-name infisical.example.com \
           --validation-method DNS \
@@ -531,7 +531,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Create an HTTPS listener:
 
-        ```bash
+        ```bash inline
         aws elbv2 create-listener \
           --load-balancer-arn <alb-arn> \
           --protocol HTTPS \
@@ -544,7 +544,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Redirect HTTP to HTTPS:
 
-        ```bash
+        ```bash inline
         aws elbv2 modify-listener \
           --listener-arn <http-listener-arn> \
           --default-actions Type=redirect,RedirectConfig="{Protocol=HTTPS,Port=443,StatusCode=HTTP_301}"
@@ -553,7 +553,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Create a Route 53 record for the domain:
 
-        ```bash
+        ```bash inline
         aws route53 change-resource-record-sets \
           --hosted-zone-id <hosted-zone-id> \
           --change-batch '{
@@ -585,7 +585,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Verify your domain in Amazon SES:
 
-        ```bash
+        ```bash inline
         aws ses verify-domain-identity --domain example.com
         ```
       </Step>
@@ -595,7 +595,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Add the SMTP variables to your task definition:
 
-        ```json
+        ```json inline
         {
           "environment": [
             { "name": "SMTP_HOST", "value": "email-smtp.<region>.amazonaws.com" },
@@ -671,7 +671,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Push the Infisical image to an ECR repository:
 
-        ```bash
+        ```bash inline
         aws ecr create-repository --repository-name infisical
 
         aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <account-id>.dkr.ecr.<region>.amazonaws.com
@@ -690,7 +690,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Database migrations">
     Infisical runs database migrations automatically when it starts. To manage them yourself, open a shell in a running container with ECS Exec:
 
-    ```bash
+    ```bash inline
     aws ecs execute-command \
       --cluster infisical-cluster \
       --task <task-id> \
@@ -701,7 +701,7 @@ For production deployments with many users or secrets, increase these values.
 
     Then, in the container:
 
-    ```bash
+    ```bash inline
     # Check the migration status
     npm run migration:status
 
@@ -725,7 +725,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Install the Session Manager plugin:
 
-        ```bash
+        ```bash inline
         # macOS
         brew install session-manager-plugin
 
@@ -737,7 +737,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Open a shell in a container:
 
-        ```bash
+        ```bash inline
         TASK_ID=$(aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service --query 'taskArns[0]' --output text | cut -d'/' -f3)
 
         aws ecs execute-command \
@@ -751,7 +751,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Check the environment and the connections to the database and Redis:
 
-        ```bash
+        ```bash inline
         env | grep -E "DB_|REDIS_|SITE_"
 
         timeout 5 bash -c '</dev/tcp/<rds-endpoint>/5432' && echo reachable
@@ -766,7 +766,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Backups">
     RDS automated backups are on by default. Keep them for at least 7 days, and take a manual snapshot before each upgrade:
 
-    ```bash
+    ```bash inline
     aws rds create-db-snapshot \
       --db-instance-identifier infisical-db \
       --db-snapshot-identifier infisical-pre-upgrade-$(date +%Y%m%d)
@@ -774,7 +774,7 @@ For production deployments with many users or secrets, increase these values.
 
     For disaster recovery in another region, export snapshots to S3:
 
-    ```bash
+    ```bash inline
     aws rds start-export-task \
       --export-task-identifier infisical-export-$(date +%Y%m%d) \
       --source-arn arn:aws:rds:<region>:<account-id>:snapshot:infisical-snapshot \
@@ -795,7 +795,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Back up the database:
 
-        ```bash
+        ```bash inline
         aws rds create-db-snapshot \
           --db-instance-identifier infisical-db \
           --db-snapshot-identifier infisical-pre-upgrade-$(date +%Y%m%d)
@@ -804,14 +804,14 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Set the new image tag in `infisical-task-definition.json`, and register the new revision:
 
-        ```bash
+        ```bash inline
         aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
         ```
       </Step>
       <Step>
         Update the service to the new revision:
 
-        ```bash
+        ```bash inline
         aws ecs update-service \
           --cluster infisical-cluster \
           --service infisical-service \
@@ -821,7 +821,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Watch the deployment, then check Infisical's health:
 
-        ```bash
+        ```bash inline
         aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].deployments'
         curl https://infisical.example.com/api/status
         ```
@@ -834,14 +834,14 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Stop the tasks, so nothing writes to the database:
 
-        ```bash
+        ```bash inline
         aws ecs update-service --cluster infisical-cluster --service infisical-service --desired-count 0
         ```
       </Step>
       <Step>
         Restore the snapshot to a new RDS instance, with the same settings as the original:
 
-        ```bash
+        ```bash inline
         aws rds restore-db-instance-from-db-snapshot \
           --db-instance-identifier infisical-db-restored \
           --db-snapshot-identifier infisical-pre-upgrade-<date> \
@@ -859,12 +859,12 @@ For production deployments with many users or secrets, increase these values.
 
         <Tabs>
           <Tab title="Parameter Store">
-            ```bash
+            ```bash inline
             aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical" --type "SecureString" --overwrite
             ```
           </Tab>
           <Tab title="Secrets Manager">
-            ```bash
+            ```bash inline
             aws secretsmanager put-secret-value --secret-id "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical"
             ```
           </Tab>
@@ -873,7 +873,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Deploy the previous revision and start the tasks again:
 
-        ```bash
+        ```bash inline
         aws ecs update-service \
           --cluster infisical-cluster \
           --service infisical-service \
@@ -889,13 +889,13 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Monitoring and alerting">
     The tasks send their logs to the `/ecs/infisical` CloudWatch log group. Set a retention period for it:
 
-    ```bash
+    ```bash inline
     aws logs put-retention-policy --log-group-name /ecs/infisical --retention-in-days 30
     ```
 
     Create CloudWatch alarms for high CPU and unhealthy targets:
 
-    ```bash
+    ```bash inline
     aws cloudwatch put-metric-alarm \
       --alarm-name infisical-high-cpu \
       --metric-name CPUUtilization \
@@ -923,7 +923,7 @@ For production deployments with many users or secrets, increase these values.
 
     Turn on Container Insights:
 
-    ```bash
+    ```bash inline
     aws ecs update-cluster-settings \
       --cluster infisical-cluster \
       --settings name=containerInsights,value=enabled
@@ -935,7 +935,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Register the service as a scalable target:
 
-        ```bash
+        ```bash inline
         aws application-autoscaling register-scalable-target \
           --service-namespace ecs \
           --scalable-dimension ecs:service:DesiredCount \
@@ -947,7 +947,7 @@ For production deployments with many users or secrets, increase these values.
       <Step>
         Create a target tracking scaling policy:
 
-        ```bash
+        ```bash inline
         aws application-autoscaling put-scaling-policy \
           --service-namespace ecs \
           --scalable-dimension ecs:service:DesiredCount \
@@ -974,7 +974,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="ECS tasks fail to start">
     Check why the task stopped, and read its logs:
 
-    ```bash
+    ```bash inline
     aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn> --query 'tasks[0].stoppedReason'
     aws logs tail /ecs/infisical --follow
     ```
@@ -990,7 +990,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Database connection errors">
     Open a shell in the container, and test the connection to the database:
 
-    ```bash
+    ```bash inline
     aws ecs execute-command --cluster infisical-cluster --task <task-id> --container infisical --interactive --command "/bin/sh"
 
     timeout 5 bash -c '</dev/tcp/<rds-endpoint>/5432' && echo reachable
@@ -1000,7 +1000,7 @@ For production deployments with many users or secrets, increase these values.
 
     Check the connection string:
 
-    ```bash
+    ```bash inline
     aws ssm get-parameter --name /infisical/DB_CONNECTION_URI --with-decryption
     ```
   </Accordion>
@@ -1008,7 +1008,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="ALB health checks fail">
     Check the target health, and the health check endpoint from inside the container:
 
-    ```bash
+    ```bash inline
     aws elbv2 describe-target-health --target-group-arn <target-group-arn>
 
     # In the container
@@ -1026,7 +1026,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Infisical doesn't load in the browser">
     Check that the ALB responds, and that your domain resolves:
 
-    ```bash
+    ```bash inline
     curl -v http://<alb-dns-name>/api/status
     nslookup infisical.example.com
     ```
@@ -1037,7 +1037,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Emails aren't sent">
     Check the SES sending quota:
 
-    ```bash
+    ```bash inline
     aws ses get-send-quota
     ```
 
@@ -1045,7 +1045,7 @@ For production deployments with many users or secrets, increase these values.
 
     Test the SMTP connection from inside the container, and search the logs for email errors:
 
-    ```bash
+    ```bash inline
     timeout 5 bash -c '</dev/tcp/email-smtp.<region>.amazonaws.com/587' && echo reachable
 
     aws logs filter-log-events --log-group-name /ecs/infisical --filter-pattern "smtp OR email OR mail"
@@ -1055,7 +1055,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Performance issues">
     Check the CPU use of the ECS tasks and the RDS instance:
 
-    ```bash
+    ```bash inline
     aws cloudwatch get-metric-statistics \
       --namespace AWS/ECS \
       --metric-name CPUUtilization \
@@ -1088,7 +1088,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="ECS Exec doesn't work">
     Check that the service has ECS Exec turned on, that the task role has the SSM permissions, and the status of the managed agent:
 
-    ```bash
+    ```bash inline
     aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].enableExecuteCommand'
     aws iam get-role-policy --role-name InfisicalTaskRole --policy-name InfisicalEcsExec
     aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn> --query 'tasks[0].containers[0].managedAgents'

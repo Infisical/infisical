@@ -13,7 +13,7 @@ The Infisical ClickHouse dynamic secret allows you to generate ClickHouse databa
 
 Create a user with the required permissions in your ClickHouse instance. This user will be used to create new accounts on-demand.
 
-```sql
+```sql inline
 CREATE USER 'infisical' IDENTIFIED WITH sha256_password BY '<strong-password>';
 GRANT CREATE USER, DROP USER, GRANT OPTION ON *.* TO 'infisical';
 ```
@@ -92,7 +92,7 @@ GRANT CREATE USER, DROP USER, GRANT OPTION ON *.* TO 'infisical';
 
       Available template variables: `{{username}}`, `{{password}}`, `{{database}}`, `{{expiration}}`.
 
-      ```sql
+      ```sql inline
       CREATE USER '{{username}}' IDENTIFIED WITH sha256_password BY '{{password}}';
       GRANT SELECT ON {{database}}.* TO '{{username}}';
       ```
@@ -101,7 +101,7 @@ GRANT CREATE USER, DROP USER, GRANT OPTION ON *.* TO 'infisical';
     <ParamField path="Revocation Statement" type="string">
       ClickHouse statement used to revoke the dynamic user when a lease expires or is manually deleted.
 
-      ```sql
+      ```sql inline
       DROP USER IF EXISTS '{{username}}';
       ```
     </ParamField>

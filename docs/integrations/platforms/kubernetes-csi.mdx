@@ -57,11 +57,11 @@ In order to use the Infisical CSI provider, you'll first have to install the [Se
 
 For most Kubernetes clusters, use the following installation:
 
-```bash
+```bash inline
 helm repo add secrets-store-csi-driver https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts
 ```
 
-```bash
+```bash inline
 helm install csi secrets-store-csi-driver/secrets-store-csi-driver \
 --namespace=kube-system \
 --set "tokenRequests[0].audience=infisical" \
@@ -90,7 +90,7 @@ The flags configure the following:
 
 Some Kubernetes environments (such as AWS EKS) don't support custom audiences and will reject tokens with non-default audiences. For these environments, use this installation instead:
 
-```bash
+```bash inline
 helm install csi secrets-store-csi-driver/secrets-store-csi-driver \
 --namespace=kube-system \
 --set enableSecretRotation=true \
@@ -111,7 +111,7 @@ You would then have to install the Infisical CSI provider to your cluster.
 
 **Install the latest Infisical Helm repository**
 
-```bash
+```bash inline
 helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
 
 helm repo update
@@ -119,13 +119,13 @@ helm repo update
 
 **Install the Helm Chart**
 
-```bash
+```bash inline
 helm install infisical-csi-provider infisical-helm-charts/infisical-csi-provider
 ```
 
 For a list of all supported arguments for the helm installation, you can run the following:
 
-```bash
+```bash inline
 helm show values infisical-helm-charts/infisical-csi-provider
 ```
 
@@ -151,7 +151,7 @@ the connection between the CSI driver and the Infisical CSI provider for secret 
 
 #### Standard configuration
 
-```yaml
+```yaml inline
 apiVersion: secrets-store.csi.x-k8s.io/v1
 kind: SecretProviderClass
 metadata:
@@ -177,7 +177,7 @@ spec:
 
 For environments that don't support custom audiences (such as AWS EKS), use this configuration instead:
 
-```yaml
+```yaml inline
 apiVersion: secrets-store.csi.x-k8s.io/v1
 kind: SecretProviderClass
 metadata:
@@ -275,7 +275,7 @@ spec:
 
 A pod can use the Secret Provider Class by mounting it as a CSI volume:
 
-```yaml
+```yaml inline
 apiVersion: v1
 kind: Pod
 metadata:
@@ -305,7 +305,7 @@ When the pod is created, the secrets are mounted as individual files in the /mnt
 
 To verify your secrets are mounted correctly:
 
-```bash
+```bash inline
 # Check pod status
 kubectl get pod nginx-secrets-store
 
@@ -317,13 +317,13 @@ kubectl exec -it nginx-secrets-store -- ls -l /mnt/secrets-store
 
 To troubleshoot issues with the Infisical CSI provider, refer to the logs of the Infisical CSI provider running on the same node as your pod.
 
-```bash
+```bash inline
 kubectl logs infisical-csi-provider-7x44t
 ```
 
 You can also refer to the logs of the secrets store CSI driver. Modify the command below with the appropriate pod and namespace of your secrets store CSI driver installation.
 
-```bash
+```bash inline
 kubectl logs csi-secrets-store-csi-driver-7h4jp -n=kube-system
 ```
 

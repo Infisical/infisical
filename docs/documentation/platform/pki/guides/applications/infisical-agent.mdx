@@ -15,7 +15,7 @@ Automatically request, persist, and renew certificates on a server using the Inf
 
 <Steps>
   <Step title="Install Infisical CLI">
-    ```bash
+    ```bash inline
     # macOS
     brew install infisical/get-cli/infisical
 
@@ -27,7 +27,7 @@ Automatically request, persist, and renew certificates on a server using the Inf
   <Step title="Create Agent Configuration">
     Save your machine identity's client ID and client secret into files on the target machine, then create `/etc/infisical/agent-config.yaml` pointing at them:
     
-    ```yaml
+    ```yaml inline
     version: v2
 
     infisical:
@@ -65,7 +65,7 @@ Automatically request, persist, and renew certificates on a server using the Inf
     | `profile-name` | The certificate profile to use for issuance |
   </Step>
   <Step title="Start the Agent">
-    ```bash
+    ```bash inline
     infisical cert-manager agent --config /etc/infisical/agent-config.yaml
     ```
   </Step>

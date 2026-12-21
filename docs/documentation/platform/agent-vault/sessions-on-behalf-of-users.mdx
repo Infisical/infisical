@@ -67,7 +67,7 @@ sequenceDiagram
   <Tab title="API">
     Call the [Set delegation](/api-reference/endpoints/agent-vault-delegations/set) endpoint with the machine identity's ID and your [project's ID](/documentation/platform/agent-vault/projects#find-the-project-id):
 
-    ```bash
+    ```bash inline
     curl -X PUT "https://app.infisical.com/api/v1/agent-vault/delegations/<machine-identity-id>?projectId=<project-id>" \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -99,7 +99,7 @@ sequenceDiagram
   <Tab title="API">
     Call the [Remove users and groups](/api-reference/endpoints/agent-vault-delegations/remove-subjects) endpoint with the machine identity's ID and your [project's ID](/documentation/platform/agent-vault/projects#find-the-project-id), and list the users and groups to take out in `userIds`, `groupIds`, or both:
 
-    ```bash
+    ```bash inline
     curl -X DELETE "https://app.infisical.com/api/v1/agent-vault/delegations/<machine-identity-id>/subjects?projectId=<project-id>" \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \
@@ -114,7 +114,7 @@ If you remove the last user or group, or turn off **All Project Members**, the m
 
 [Log in as a machine identity](/documentation/platform/agent-vault/create-a-session#create-a-session-with-the-api), then call the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), and name the user in `onBehalfOf`:
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/sessions \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -137,7 +137,7 @@ curl -X POST https://app.infisical.com/api/v1/agent-vault/sessions \
 
 To choose an access bundle for the user, call the [List access bundles](/api-reference/endpoints/agent-vault-access-bundles/list) endpoint as the machine identity with the project's ID, and name the user in `onBehalfOfUserEmail` or `onBehalfOfUserId`:
 
-```bash
+```bash inline
 curl "https://app.infisical.com/api/v1/agent-vault/access-bundles?projectId=<project-id>&onBehalfOfUserEmail=<user-email>" \
   -H "Authorization: Bearer <access-token>"
 ```
@@ -148,7 +148,7 @@ The response lists only the access bundles that both the user and the machine id
 
 To choose services for the user, call the [List services](/api-reference/endpoints/agent-vault-services/list) endpoint as the machine identity with the project's ID, and name the user in `onBehalfOfUserEmail` or `onBehalfOfUserId`:
 
-```bash
+```bash inline
 curl "https://app.infisical.com/api/v1/agent-vault/services?projectId=<project-id>&onBehalfOfUserEmail=<user-email>" \
   -H "Authorization: Bearer <access-token>"
 ```
@@ -159,7 +159,7 @@ The response lists only the services a session on the user's behalf can use: the
 
 To choose skills for the user, call the [List skills](/api-reference/endpoints/agent-vault-skills/list) endpoint as the machine identity with the project's ID, and name the user in `onBehalfOfUserEmail` or `onBehalfOfUserId`:
 
-```bash
+```bash inline
 curl "https://app.infisical.com/api/v1/agent-vault/skills?projectId=<project-id>&onBehalfOfUserEmail=<user-email>" \
   -H "Authorization: Bearer <access-token>"
 ```

@@ -24,7 +24,7 @@ When an AI tool is connected to the Infisical MCP server, it can search the docu
 
 The Infisical Docs MCP server is publicly available at:
 
-```
+```text inline
 https://infisical.com/docs/mcp
 ```
 
@@ -58,13 +58,13 @@ No authentication is required — anyone can connect their AI tool to it.
   <Tab title="Claude Code">
     Run the following command to add the Infisical MCP server to Claude Code:
 
-    ```bash
+    ```bash inline
     claude mcp add --transport http Infisical https://infisical.com/docs/mcp
     ```
 
     Verify the connection:
 
-    ```bash
+    ```bash inline
     claude mcp list
     ```
 
@@ -81,7 +81,7 @@ No authentication is required — anyone can connect their AI tool to it.
       <Step title="Configure the Infisical MCP server">
         In `mcp.json`, add:
 
-        ```json
+        ```json inline
         {
           "mcpServers": {
             "Infisical": {
@@ -102,7 +102,7 @@ No authentication is required — anyone can connect their AI tool to it.
   <Tab title="VS Code">
     Create a `.vscode/mcp.json` file in your workspace and add:
 
-    ```json
+    ```json inline
     {
       "servers": {
         "Infisical": {

@@ -14,7 +14,7 @@ The Infisical PKI Issuer is a [cert-manager](https://cert-manager.io/) external 
   <Step>
     If cert-manager isn't installed in your cluster, install it:
 
-    ```bash
+    ```bash inline
     helm repo add jetstack https://charts.jetstack.io
     helm repo update
 
@@ -28,7 +28,7 @@ The Infisical PKI Issuer is a [cert-manager](https://cert-manager.io/) external 
   <Step>
     Install the Infisical PKI Issuer:
 
-    ```bash
+    ```bash inline
     helm install infisical-pki-issuer \
       oci://helm.oci.cloudsmith.io/infisical/helm-charts/infisical-pki-issuer \
       --namespace infisical-pki \
@@ -39,7 +39,7 @@ The Infisical PKI Issuer is a [cert-manager](https://cert-manager.io/) external 
   <Step>
     Check that the controller pod is running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical-pki
     ```
   </Step>
@@ -47,7 +47,7 @@ The Infisical PKI Issuer is a [cert-manager](https://cert-manager.io/) external 
 
 ## Uninstall
 
-```bash
+```bash inline
 helm uninstall infisical-pki-issuer --namespace infisical-pki
 ```
 

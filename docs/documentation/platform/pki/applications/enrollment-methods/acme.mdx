@@ -118,7 +118,7 @@ Configure your ACME client with the credentials from the previous step.
   <Tab title="Certbot">
     Request a certificate using Certbot's standalone mode:
     
-    ```bash
+    ```bash inline
     sudo certbot certonly \
       --standalone \
       --server "<ACME Directory URL>" \
@@ -144,7 +144,7 @@ Configure your ACME client with the credentials from the previous step.
   <Tab title="cert-manager (Kubernetes)">
     Create an ACME ClusterIssuer for cert-manager:
     
-    ```yaml
+    ```yaml inline
     apiVersion: cert-manager.io/v1
     kind: ClusterIssuer
     metadata:
@@ -169,7 +169,7 @@ Configure your ACME client with the credentials from the previous step.
     
     Create the EAB secret:
     
-    ```bash
+    ```bash inline
     kubectl create secret generic infisical-eab-secret \
       --from-literal=secret="<EAB Secret>"
     ```
@@ -191,7 +191,7 @@ Configure your ACME client with the credentials from the previous step.
 
 ACME clients handle renewal automatically. Most clients (like Certbot) install a cron job or systemd timer that checks for expiring certificates and renews them.
 
-```bash
+```bash inline
 # Test renewal (dry run)
 sudo certbot renew --dry-run
 

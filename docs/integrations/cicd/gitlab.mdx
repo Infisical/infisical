@@ -110,7 +110,7 @@ Neither ID is a secret, so you can write both in `.gitlab-ci.yml`.
 
 In `.gitlab-ci.yml`, add `id_tokens` to the job that needs secrets, then log in and start the job's command with [`infisical secrets-manager run`](/cli/reference#secrets-manager-run):
 
-```yaml
+```yaml inline
 deploy:
   image: node:22
   id_tokens:
@@ -142,7 +142,7 @@ If you self-host Infisical or use EU Cloud, set the `INFISICAL_DOMAIN` variable 
 
 To use secrets in several commands of the same job, load them into the job's shell with [`infisical secrets-manager secrets export`](/cli/reference#secrets-manager-secrets-export) instead of `run`:
 
-```yaml
+```yaml inline
   script:
     - export INFISICAL_TOKEN=$(infisical login --method=oidc-auth --machine-identity-id=<machine-identity-id> --jwt="$INFISICAL_ID_TOKEN" --silent --plain)
     - eval "$(infisical secrets-manager secrets export --projectId=<project-id> --env=prod --format=dotenv-eval)"
@@ -179,7 +179,7 @@ Use [Universal Auth](/documentation/platform/identities/universal-auth) only if 
   <Step>
     In `.gitlab-ci.yml`, remove `id_tokens` and replace the login line with the following line:
 
-    ```yaml
+    ```yaml inline
         - export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id="$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID" --client-secret="$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET" --silent --plain)
     ```
   </Step>

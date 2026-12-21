@@ -123,7 +123,7 @@ In the following steps, we explore how to create and use identities to access th
     <Step title="Accessing the Infisical API with the identity">
         As a prerequisite, you will need to set `id-token:write` permissions for the GitHub workflow. This setting allows the JWT to be requested from GitHub's OIDC provider.
 
-        ```yaml
+        ```yaml inline
         permissions:
             id-token: write # This is required for requesting the JWT
         ...
@@ -132,7 +132,7 @@ In the following steps, we explore how to create and use identities to access th
         To access the Infisical API as the identity, you need to fetch an identity token from GitHub's identity provider and make a request to the `/api/v1/auth/oidc-auth/login` endpoint in exchange for an access token.
         The identity token can be fetched using either of the following approaches:
         - Using environment variables on the runner (`ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`).
-        ```yaml
+        ```yaml inline
         steps:
             - name: Request OIDC Token
                 run: |
@@ -144,7 +144,7 @@ In the following steps, we explore how to create and use identities to access th
         - Using `getIDToken()` from the GitHub Actions toolkit.
 
         Below is an example of how a GitHub workflow can be configured to fetch secrets from Infisical using the [Infisical Secrets Action](https://github.com/Infisical/secrets-action) with OIDC Auth.
-        ```yaml
+        ```yaml inline
         name: Manual workflow
 
         on:

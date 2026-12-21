@@ -39,7 +39,7 @@ Certificate files are often readable only by root. Give the SSH user read access
   <Tab title="Group or ACL">
     Add the SSH user to a group that can read the folders, or grant read access with an ACL:
 
-    ```bash
+    ```bash inline
     setfacl -R -m u:<ssh-user>:rX /etc/ssl/private
     setfacl -R -d -m u:<ssh-user>:rX /etc/ssl/private
     ```
@@ -49,7 +49,7 @@ Certificate files are often readable only by root. Give the SSH user read access
   <Tab title="sudo">
     Allow the SSH user to run `find`, `readlink`, `head`, and `timeout` as root without a password. Add a file under `/etc/sudoers.d/`:
 
-    ```bash
+    ```bash inline
     <ssh-user> ALL=(root) NOPASSWD: /usr/bin/find, /usr/bin/readlink, /usr/bin/head, /usr/bin/timeout
     ```
 

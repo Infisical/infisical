@@ -530,7 +530,7 @@ These permission objects are used when creating or updating [custom project role
 
 Create a custom role that can only read secrets in the production environment:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \
@@ -554,7 +554,7 @@ curl --request POST \
 
 Create a role that can only manage secrets under `/app/config/`:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \
@@ -578,7 +578,7 @@ curl --request POST \
 
 Create a role that grants PAM access only to specific database resources:
 
-```bash
+```bash inline
 curl --request POST \
   --url https://app.infisical.com/api/v1/projects/{projectId}/roles \
   --header 'Authorization: Bearer <token>' \

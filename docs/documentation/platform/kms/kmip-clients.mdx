@@ -62,7 +62,7 @@ The settings differ between clients, but most clients need the following:
 
 For example, a [PyKMIP](https://pykmip.readthedocs.io/) client configuration looks like this:
 
-```ini
+```ini inline
 [client]
 host=kmip.example.com
 port=5696
@@ -84,7 +84,7 @@ To check the connection, run a simple operation from the client, such as creatin
 
     To see the details of the TLS connection, run the following command from the client's machine:
 
-    ```bash
+    ```bash inline
     openssl s_client -connect kmip.example.com:5696 \
       -cert client-cert.pem -key client-key.pem \
       -CAfile cert-chain.pem -tls1_2 -showcerts

@@ -134,7 +134,7 @@ Automatic renewal always places a new order. To reissue on the existing order, r
   <Tab title="API">
     Renew a certificate and change the properties you want in the same request. Everything you leave out is copied from the current certificate.
 
-    ```bash
+    ```bash inline
     curl -X POST "https://app.infisical.com/api/v1/cert-manager/certificates/<certificate-id>/renew" \
       -H "Authorization: Bearer <your-access-token>" \
       -H "Content-Type: application/json" \

@@ -16,7 +16,7 @@ This page covers installing and configuring the Agent Injector's Helm chart.
   <Step>
     Add the Infisical Helm repository:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     ```
@@ -25,7 +25,7 @@ This page covers installing and configuring the Agent Injector's Helm chart.
   <Step>
     Install the chart:
 
-    ```bash
+    ```bash inline
     helm install infisical-agent-injector infisical-helm-charts/infisical-agent-injector \
       --namespace infisical \
       --create-namespace
@@ -35,7 +35,7 @@ This page covers installing and configuring the Agent Injector's Helm chart.
   <Step>
     Check that the injector is running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical
     kubectl logs -n infisical deployment/infisical-agent-injector
     ```
@@ -44,7 +44,7 @@ This page covers installing and configuring the Agent Injector's Helm chart.
 
 ## Uninstall
 
-```bash
+```bash inline
 helm uninstall infisical-agent-injector --namespace infisical
 ```
 

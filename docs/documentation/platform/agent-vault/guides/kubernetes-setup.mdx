@@ -152,7 +152,7 @@ spec:
 
 Store the proxy token in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, replacing `<proxy-token>`:
 
-```bash
+```bash inline
 kubectl -n agent-vault create secret generic agent-vault-proxy \
   --from-literal=INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
 ```
@@ -217,7 +217,7 @@ Your orchestrator starts each agent run. It can be a script, a CI pipeline, a jo
 
 Set the client ID and client secret of the machine identity from [Step 1](#step-1-set-up-agent-vault) in the environment where your orchestrator runs:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
 ```
@@ -230,7 +230,7 @@ export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
 
 Save this manifest as `agent-orchestrator-role.yaml` and apply it to your cluster, then bind the role to the service account or user that your orchestrator runs as. The role only applies in the `agents` namespace:
 
-```yaml
+```yaml inline
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -252,7 +252,7 @@ rules:
 
 Build an image from this Dockerfile and push it to a registry your cluster can pull from:
 
-```dockerfile
+```dockerfile inline
 # Dockerfile
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -415,7 +415,7 @@ A short task can finish before you can check its pod, so start a test run whose 
 
 While the pod waits, run these checks as a cluster admin in another terminal. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
 
-```bash
+```bash inline
 # Through the proxy: returns the API's own status code, such as 200 or 401
 kubectl -n agents exec agent-<run-id> -- infisical agent-vault run -- \
   curl -s -o /dev/null -w '%{http_code}\n' https://<api-host>

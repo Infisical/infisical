@@ -18,7 +18,7 @@ This page covers the Terraform equivalent of the steps in [Gateway deployment](/
 
 ## Configure the provider
 
-```terraform
+```terraform inline
 terraform {
   required_providers {
     infisical = {
@@ -49,7 +49,7 @@ Every method takes an allowlist, and only a machine matching it can enroll as th
 <Tab title="AWS">
 The host authenticates by signing an STS request with whatever AWS credentials it can resolve, such as an instance role.
 
-```terraform
+```terraform inline
 resource "infisical_gateway" "prod" {
   name = "prod-us-east"
 
@@ -64,7 +64,7 @@ At least one of `allowed_account_ids` or `allowed_principal_arns` is required. A
 
 Pass the gateway's name and ID to the instance that runs it:
 
-```terraform
+```terraform inline
 resource "aws_instance" "gateway" {
   ami                  = data.aws_ami.ubuntu.id
   instance_type        = "t3.small"
@@ -92,7 +92,7 @@ The role behind `aws_iam_instance_profile.gateway` has to match the allowlist ab
 <Tab title="GCP">
 The host authenticates with an identity token from the GCP metadata server, which covers Compute Engine VMs and GKE workload identity. The token carries the gateway's ID as its audience, so a token minted for one gateway can't authenticate as another.
 
-```terraform
+```terraform inline
 resource "infisical_gateway" "prod" {
   name = "prod-gce"
 
@@ -114,7 +114,7 @@ At least one of `allowed_service_accounts` or `allowed_projects` is required. `a
 
 Pass the gateway's name and ID to the instance that runs it:
 
-```terraform
+```terraform inline
 resource "google_compute_instance" "gateway" {
   name         = "infisical-gateway"
   machine_type = "e2-small"
@@ -156,7 +156,7 @@ The email in `google_service_account.gateway` has to be in `allowed_service_acco
 <Tab title="Kubernetes">
 The pod authenticates with its own projected service account token, and Infisical verifies that token against your cluster's TokenReview API.
 
-```terraform
+```terraform inline
 resource "infisical_gateway" "cluster" {
   name = "gke-prod"
 
@@ -198,7 +198,7 @@ For a cluster whose API server Infisical can't reach, set `token_review_mode = "
 <Tab title="Token">
 A single-use enrollment token bootstraps the gateway. Write `token_auth` as an empty object, since it takes no arguments, and mint the token with a second resource.
 
-```terraform
+```terraform inline
 resource "infisical_gateway" "datacenter" {
   name = "datacenter-01"
 
@@ -263,7 +263,7 @@ In the example above, those inputs are the AMI, the instance type, and the subne
 
 You can import a gateway created in the UI. Copy its ID from the gateway's detail page:
 
-```bash
+```bash inline
 terraform import infisical_gateway.prod <gateway-id>
 ```
 

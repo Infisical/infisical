@@ -20,7 +20,7 @@ You can also use this dynamic secret with CockroachDB, as described in [Use with
 
 Infisical uses the user you enter in **User** to create a database user for each lease, grant that user access to your tables, and drop it when the lease ends. To give the admin user these privileges, connect to the database in **Database Name** as a superuser and run:
 
-```sql
+```sql inline
 ALTER USER <admin-user> WITH CREATEROLE;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO <admin-user> WITH GRANT OPTION;
 ALTER DEFAULT PRIVILEGES FOR ROLE <table-owner> IN SCHEMA public GRANT ALL ON TABLES TO <admin-user> WITH GRANT OPTION;
@@ -152,7 +152,7 @@ CockroachDB accepts PostgreSQL connections, so you can follow the [PostgreSQL se
 
 Infisical uses the user you enter in **User** to create a database user for each lease and grant it access to your tables. To give that user the privileges it needs, connect to the database in **Database Name** as a CockroachDB admin and run:
 
-```sql
+```sql inline
 ALTER USER <admin-user> WITH CREATEROLE CREATELOGIN;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO <admin-user> WITH GRANT OPTION;
 ALTER DEFAULT PRIVILEGES FOR ROLE <table-owner> IN SCHEMA public GRANT ALL ON TABLES TO <admin-user> WITH GRANT OPTION;
@@ -166,7 +166,7 @@ If your creation statement grants fewer privileges, such as only `SELECT`, repla
 
 Add `SET autocommit_before_ddl = false;` as the first line of **Creation Statement**:
 
-```sql
+```sql inline
 SET autocommit_before_ddl = false;
 CREATE USER "{{username}}" WITH ENCRYPTED PASSWORD '{{password}}' VALID UNTIL '{{expiration}}';
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "{{username}}";

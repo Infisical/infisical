@@ -19,7 +19,7 @@ The agent authenticates with Infisical as a [machine identity](/documentation/pl
 
 Start the agent with the `--config` flag pointing to your configuration file:
 
-```bash
+```bash inline
 infisical cert-manager agent --config /path/to/agent-config.yaml
 ```
 
@@ -140,7 +140,7 @@ Set `auth.type` to one of the supported methods and provide the matching fields 
 
 `service-account-token` (Kubernetes) and `service-account-key` (GCP IAM) are file paths handed to the authentication flow directly; their environment variables override the path, not the content.
 
-```yaml
+```yaml inline
 auth:
   type: "universal-auth"
   config:
@@ -194,7 +194,7 @@ The agent runs custom commands in response to certificate lifecycle events throu
   <Tab title="Issuance hook">
     Runs when a new certificate is successfully issued:
 
-    ```yaml
+    ```yaml inline
     post-hooks:
       on-issuance:
         command: |
@@ -208,7 +208,7 @@ The agent runs custom commands in response to certificate lifecycle events throu
   <Tab title="Renewal hook">
     Runs when a certificate is successfully renewed:
 
-    ```yaml
+    ```yaml inline
     post-hooks:
       on-renewal:
         command: |
@@ -223,7 +223,7 @@ The agent runs custom commands in response to certificate lifecycle events throu
   <Tab title="Failure hook">
     Runs when issuance or renewal fails, and when a tracked certificate is revoked or expires:
 
-    ```yaml
+    ```yaml inline
     post-hooks:
       on-failure:
         command: |
@@ -256,7 +256,7 @@ The agent waits `failure-retry-interval` between these attempts. After `max-fail
 
 Requests a certificate once without any subsequent auto-renewal (no `lifecycle` section):
 
-```yaml
+```yaml inline
 version: v2
 
 infisical:
@@ -297,7 +297,7 @@ Submits a pre-generated CSR to Infisical for signing. When `csr-path` is specifi
 - The `private-key` output is omitted because the key pair is generated and managed externally; only the CSR is submitted to Infisical for signing.
 - The agent can't auto-renew the certificate, since it doesn't hold the private key required to generate a new CSR.
 
-```yaml
+```yaml inline
 version: v2
 
 infisical:
@@ -327,7 +327,7 @@ certificates:
 
 Requests a certificate and continuously renews it 14 days before expiration, checking the certificate status every 6 hours:
 
-```yaml
+```yaml inline
 version: v2
 
 infisical:
@@ -424,7 +424,7 @@ This is also how several machines share one certificate. Ten web servers termina
   The machine identity the agent authenticates as needs permission to read the certificate you point it at. Without it, the agent reports the authorization failure and leaves any files it has already written untouched.
 </Note>
 
-```yaml
+```yaml inline
 version: v2
 
 infisical:
@@ -462,7 +462,7 @@ certificates:
 
 Set `lifecycle.replace-on-renewals` to `true` and the agent delivers the most recent renewal instead:
 
-```yaml
+```yaml inline
 certificates:
   - certificate-id: "d2f4c1a0-0000-0000-0000-000000000000"
     lifecycle:

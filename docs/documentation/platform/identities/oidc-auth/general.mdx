@@ -135,7 +135,7 @@ In the following steps, we explore how to create and use identities to access th
         We provide an example below of how authentication is done with Infisical using OIDC. It is a snippet from the [official GitHub secrets action](https://github.com/Infisical/secrets-action).
 
         #### Sample usage
-        ```javascript
+        ```javascript inline
         export const oidcLogin = async ({ identityId, domain, oidcAudience }) => {
             const idToken = await core.getIDToken(oidcAudience);
 

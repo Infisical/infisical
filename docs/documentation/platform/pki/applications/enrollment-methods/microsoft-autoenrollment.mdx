@@ -61,7 +61,7 @@ If another profile in this Application already has a keytab for your instance's 
   <Step>
     On a domain controller, turn on AES for the account from an elevated PowerShell prompt. The keytab only holds an AES key, so if the account doesn't support AES, the domain controller can encrypt tickets with RC4 and the keytab can't read them.
 
-    ```powershell
+    ```powershell inline
     Set-ADUser <service-account> -KerberosEncryptionType AES128,AES256
     ```
   </Step>
@@ -143,7 +143,7 @@ Add the profile's URL to a Group Policy Object (GPO) that applies to the compute
   <Tab title="PowerShell">
     Run the following script on a domain controller from an elevated PowerShell prompt. Replace the four placeholders with the OU that holds your computers, the **Enrollment policy URL** and **Policy ID** from the **Endpoint** section of the panel, and the profile's name. The script creates the GPO and links it to the OU if they don't exist yet.
 
-    ```powershell
+    ```powershell inline
     $gpoName = "Infisical autoenrollment"
     $ou = "<ou-distinguished-name>"        # such as OU=Workstations,DC=corp,DC=example,DC=com
     $url = "<enrollment-policy-url>"
@@ -189,7 +189,7 @@ Computers need to trust your CA's root certificate to use the certificates they 
 
 Computers enroll the next time they apply Group Policy. To enroll a computer right away, run the following commands on it from an elevated prompt:
 
-```powershell
+```powershell inline
 gpupdate /force
 certutil -pulse
 ```
@@ -232,7 +232,7 @@ To stop a profile from issuing certificates to computers, turn the method off an
 
 If you added the URL with the PowerShell script, remove it with the same GPO name and URL:
 
-```powershell
+```powershell inline
 $gpoName = "Infisical autoenrollment"
 $url = "<enrollment-policy-url>"
 
@@ -257,13 +257,13 @@ The panel shows whether the check works only after the first enrollment request.
 
 Hairpin NAT, cluster DNS that returns an internal address with a different certificate, and egress policies can all stop the backend from seeing the certificate computers see. To check, print the certificate's SHA-256 fingerprint from inside the backend's container or pod, with `<host>` and `<port>` from `SITE_URL` (`443` when it has no port):
 
-```bash
+```bash inline
 node -e 'const s=require("tls").connect({host:"<host>",port:<port>,servername:"<host>",rejectUnauthorized:false},()=>{console.log(s.getPeerCertificate().fingerprint256);s.end()})'
 ```
 
 Then print it on a computer, from PowerShell:
 
-```powershell
+```powershell inline
 $c = [Net.Sockets.TcpClient]::new("<host>", <port>); $s = [Net.Security.SslStream]::new($c.GetStream(), $false, { $true }); $s.AuthenticateAsClient("<host>", $null, [Security.Authentication.SslProtocols]::Tls12, $false); ([Security.Cryptography.SHA256]::Create().ComputeHash($s.RemoteCertificate.GetRawCertData()) | ForEach-Object { $_.ToString("X2") }) -join ":"
 ```
 

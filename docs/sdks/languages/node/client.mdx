@@ -45,7 +45,7 @@ The client logs in with one of the machine identity's [authentication methods](/
 
 ### Universal Auth
 
-```typescript
+```typescript inline
 await client.auth().universalAuth.login({
   clientId: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID!,
   clientSecret: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET!,
@@ -69,7 +69,7 @@ await client.auth().universalAuth.login({
 
 If your application runs on AWS, it can log in through [AWS Auth](/documentation/platform/identities/aws-auth) with the AWS credentials it already has:
 
-```typescript
+```typescript inline
 await client.auth().awsIamAuth.login({
   identityId: "<machine-identity-id>",
 });
@@ -94,7 +94,7 @@ The SDK gets the details it needs from the AWS environment:
 
 If your application gets an access token some other way, such as from the [Infisical Agent](/integrations/platforms/infisical-agent), give the token to the client:
 
-```typescript
+```typescript inline
 client.auth().accessToken("<access-token>");
 ```
 

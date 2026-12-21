@@ -111,7 +111,7 @@ An HTTP API or MCP server sent with a session can use OAuth in one of two ways. 
 
 To use a sign-in stored in Infisical, name an [OAuth variable](/documentation/platform/agent-vault/oauth-variables) of the project in `variable`:
 
-```json
+```json inline
 "credential": {"type": "oauth", "variable": "GDRIVE_TEAM"}
 ```
 
@@ -119,7 +119,7 @@ If someone deletes the variable while the session is live, the proxy refuses the
 
 To use tokens your code already has, send them with the provider's endpoints, your OAuth app's client ID, and the scopes the tokens were granted:
 
-```json
+```json inline
 "credential": {
   "type": "oauth",
   "accessToken": "<access-token>",

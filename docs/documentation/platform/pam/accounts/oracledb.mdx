@@ -55,13 +55,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 Start the local proxy. The CLI prints the port, the username, and the service name to connect with:
 
-```bash
+```bash inline
 infisical pam access finance/billing-db
 ```
 
 The proxy keeps running in that terminal. In a second terminal, connect your Oracle client, such as `sqlplus` or SQL Developer, to the port:
 
-```bash
+```bash inline
 sqlplus <username>/password@127.0.0.1:<port>/<service-name>
 ```
 

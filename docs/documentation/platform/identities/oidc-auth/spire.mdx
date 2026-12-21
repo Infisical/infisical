@@ -72,7 +72,7 @@ To enable JWT-SVID verification with Infisical, you need to deploy the OIDC Disc
 
 In Kubernetes deployments, this is typically done by adding an `oidc-discovery-provider` container to your SPIRE Server StatefulSet:
 
-```yaml
+```yaml inline
 - name: spire-oidc
   image: ghcr.io/spiffe/oidc-discovery-provider:1.12.2
   args:
@@ -147,7 +147,7 @@ In the following steps, we explore how to create and use identities to access th
     <Step title="Using JWT-SVID to authenticate with Infisical">
     Here's an example of how a workload can use its JWT-SVID to authenticate with Infisical and retrieve secrets:
 
-    ```bash
+    ```bash inline
     #!/bin/bash
 
     # Obtain JWT-SVID from SPIRE Agent

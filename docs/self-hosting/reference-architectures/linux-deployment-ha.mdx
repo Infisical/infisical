@@ -56,7 +56,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
   <Step>
     Install etcd on each node:
 
-    ```bash
+    ```bash inline
     sudo apt update
     sudo apt install -y etcd-server etcd-client
     ```
@@ -64,7 +64,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
   <Step>
     Give each node a unique name and the cluster membership in `/etc/etcd/etcd.conf`. For example, on node 1:
 
-    ```yaml
+    ```yaml inline
     name: etcd1
     data-dir: /var/lib/etcd
     initial-cluster-state: new
@@ -95,21 +95,21 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Install PostgreSQL and Patroni on each PostgreSQL node:
 
-        ```bash
+        ```bash inline
         sudo apt update
         sudo apt install -y postgresql patroni
         ```
 
         The PostgreSQL package starts its own cluster. Patroni manages PostgreSQL, so stop it:
 
-        ```bash
+        ```bash inline
         sudo systemctl disable --now postgresql
         ```
       </Step>
       <Step>
         Create the Patroni configuration directory:
 
-        ```bash
+        ```bash inline
         sudo mkdir /etc/patroni
         sudo chown postgres:postgres /etc/patroni
         ```
@@ -181,14 +181,14 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Install Redis on the Redis nodes:
 
-        ```bash
+        ```bash inline
         sudo apt update
         sudo apt install -y redis-server
         ```
 
         Install Sentinel on the Sentinel nodes:
 
-        ```bash
+        ```bash inline
         sudo apt update
         sudo apt install -y redis-sentinel
         ```
@@ -196,7 +196,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Configure the primary node (`10.0.0.9`) in `/etc/redis/redis.conf`:
 
-        ```conf
+        ```conf inline
         bind 10.0.0.9
         port 6379
         dir /var/lib/redis
@@ -209,7 +209,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Configure the replica nodes (`10.0.0.10` and `10.0.0.11`), with each node's own address in `bind`:
 
-        ```conf
+        ```conf inline
         bind 10.0.0.10
         port 6379
         dir /var/lib/redis
@@ -223,7 +223,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) in `/etc/redis/sentinel.conf`, with each node's own address in `bind`. `requirepass` sets the password Infisical uses to connect to Sentinel:
 
-        ```conf
+        ```conf inline
         bind 10.0.0.12
         port 26379
         requirepass "your_sentinel_password"
@@ -237,7 +237,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
       <Step>
         Restart Redis on the Redis nodes and Sentinel on the Sentinel nodes, so they load the new configuration:
 
-        ```bash
+        ```bash inline
         sudo systemctl restart redis-server
         sudo systemctl restart redis-sentinel
         ```
@@ -349,7 +349,7 @@ On each Infisical node:
   <Step>
     Start Infisical, and check its status:
 
-    ```bash
+    ```bash inline
     sudo infisical-ctl reconfigure
     sudo infisical-ctl status
     ```

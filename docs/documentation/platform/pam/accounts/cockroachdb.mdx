@@ -57,7 +57,7 @@ If the account you rotate has the `admin` role, the rotation account needs the `
 
 For example, to create a rotation user and a user for it to rotate:
 
-```sql
+```sql inline
 -- the user that Infisical signs in as to rotate passwords
 CREATE USER infisical_rotator WITH CREATEROLE CREATELOGIN PASSWORD '<temporary-password>';
 
@@ -78,13 +78,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access backend-team/orders-db
     ```
 
     The proxy keeps running in that terminal and prints its port. In a second terminal, connect your PostgreSQL client to that port:
 
-    ```bash
+    ```bash inline
     psql "postgresql://localhost:<port>/orders"
     ```
 
@@ -92,7 +92,7 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
     To use `cockroach sql`, add `sslmode=disable` to the URL, because the local proxy doesn't accept TLS:
 
-    ```bash
+    ```bash inline
     cockroach sql --url "postgresql://localhost:<port>/orders?sslmode=disable"
     ```
 

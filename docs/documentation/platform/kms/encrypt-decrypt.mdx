@@ -30,7 +30,7 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
   <Tab title="API">
     Base64 encode your data, then call [the encrypt endpoint](/api-reference/endpoints/kms/encryption/encrypt) with the key's ID:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/encrypt \
       --header 'Authorization: Bearer <access-token>' \
@@ -46,7 +46,7 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
 
     The response contains the ciphertext:
 
-    ```json
+    ```json inline
     {
       "ciphertext": "<base64-encoded-ciphertext>"
     }
@@ -73,7 +73,7 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
   <Tab title="API">
     Call [the decrypt endpoint](/api-reference/endpoints/kms/encryption/decrypt) with the ID of the key that encrypted the data:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/kms/keys/<key-id>/decrypt \
       --header 'Authorization: Bearer <access-token>' \
@@ -89,7 +89,7 @@ To encrypt data, send it to Infisical with an Encrypt/Decrypt key, and Infisical
 
     The response contains your data, Base64 encoded:
 
-    ```json
+    ```json inline
     {
       "plaintext": "SGVsbG8sIFdvcmxkIQ=="
     }

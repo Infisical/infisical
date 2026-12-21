@@ -44,7 +44,7 @@ A validity other than 7 days requires the Enterprise plan.
   <Tab title="API">
     Set `crlValidityDays` under `configuration` when you call the internal CA [Create](/api-reference/endpoints/certificate-authorities/internal/create) or [Update](/api-reference/endpoints/certificate-authorities/internal/update) endpoint. If you leave it out when creating a CA, the CA uses 7 days.
 
-    ```bash
+    ```bash inline
     curl --location --request PATCH 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -81,7 +81,7 @@ Regenerating a CRL requires the Enterprise plan. Only **Product Admins** can reg
   <Tab title="API">
     Call the [Regenerate CRL](/api-reference/endpoints/certificate-authorities/internal/regenerate-crl) endpoint.
 
-    ```bash
+    ```bash inline
     curl --location --request POST 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>/crls/regenerate' \
       --header 'Authorization: Bearer <access-token>'
     ```
@@ -127,7 +127,7 @@ Every certificate issued by an internal CA embeds a CRL Distribution Point (CDP)
 
     ### Create CA with CRL mirrors
 
-    ```bash
+    ```bash inline
     curl --location --request POST 'https://app.infisical.com/api/v1/cert-manager/ca/internal' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -148,7 +148,7 @@ Every certificate issued by an internal CA embeds a CRL Distribution Point (CDP)
 
     ### Update existing CA
 
-    ```bash
+    ```bash inline
     curl --location --request PATCH 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<ca-id>' \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
@@ -174,7 +174,7 @@ Each CA's CRL is regenerated whenever a certificate is revoked, and again before
 
 The current CRL is served in DER format at the **Distribution Point URL** on the **CA Certificate Revocation Lists (CRLs)** card. Download it and write it to your mirror destination using your preferred sync method:
 
-```bash
+```bash inline
 curl --location 'https://app.infisical.com/api/v1/cert-manager/crl/<crl-id>/der' --output internal-ca.crl
 ```
 
@@ -186,7 +186,7 @@ To look up `<crl-id>` with the API, call the [List CRLs](/api-reference/endpoint
 
 ### Example: Sync to S3
 
-```bash
+```bash inline
 #!/bin/bash
 # Fetch CRL and upload to S3
 

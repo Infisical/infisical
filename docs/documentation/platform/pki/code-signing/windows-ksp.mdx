@@ -37,7 +37,7 @@ You authenticate as a member of the Signer, using either a **Machine Identity** 
 
 Download the plug-in file from the [releases page](https://github.com/Infisical/infisical-ksp/releases) into the folder you're working in. Most people use the 64-bit `signtool`, so get `infisical-ksp.dll`:
 
-```powershell
+```powershell inline
 Invoke-WebRequest `
   -Uri "https://github.com/Infisical/infisical-ksp/releases/latest/download/infisical-ksp.dll" `
   -OutFile "infisical-ksp.dll"
@@ -51,7 +51,7 @@ Invoke-WebRequest `
 
 Registering means telling Windows the plug-in exists, so `signtool` can find it. This copies the file into a Windows system folder and adds a few entries to the Windows registry (the database of system settings). Open **PowerShell as Administrator**, go to the folder that holds `infisical-ksp.dll`, and run:
 
-```powershell
+```powershell inline
 $prov = "Infisical Key Storage Provider"
 $base = "HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography"
 Copy-Item .\infisical-ksp.dll "$env:windir\System32\infisical-ksp.dll" -Force
@@ -77,7 +77,7 @@ if ($cur -notcontains $prov) { Set-ItemProperty -Path $iface -Name Providers -Va
 
 The plug-in needs your Infisical address and the login it should use. The simplest setup is environment variables only, with no config file. This is the machine identity your admin added to the Signer:
 
-```powershell
+```powershell inline
 $env:INFISICAL_SERVER_URL = "https://app.infisical.com"
 $env:INFISICAL_UNIVERSAL_AUTH_CLIENT_ID = "<machine-identity-client-id>"
 $env:INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET = "<machine-identity-client-secret>"
@@ -85,7 +85,7 @@ $env:INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET = "<machine-identity-client-secret>"
 
 If you prefer a config file, create one at `%ProgramData%\Infisical\config.json` (or point `INFISICAL_CONFIG` at a different location) with at least your Infisical address, and keep credentials in environment variables:
 
-```json
+```json inline
 {
   "server_url": "https://app.infisical.com",
   "log_level": "info"
@@ -100,7 +100,7 @@ If you prefer a config file, create one at `%ProgramData%\Infisical\config.json`
 
 Instead of a machine identity, you can hand the plug-in an Infisical access token directly, either your own or a machine identity's. Set `INFISICAL_TOKEN` and the plug-in uses it as-is:
 
-```powershell
+```powershell inline
 $env:INFISICAL_SERVER_URL = "https://app.infisical.com"
 $env:INFISICAL_TOKEN = "<your-access-token>"
 ```
@@ -148,7 +148,7 @@ $env:INFISICAL_TOKEN = "<your-access-token>"
 
 First, put the Signer's certificate on the computer. A certificate is the public half of your signing identity, so it's safe to share. In Infisical, open the Signer and use **Export Certificate** to download it, or paste it in:
 
-```powershell
+```powershell inline
 $certPem = @"
 -----BEGIN CERTIFICATE-----
 ...paste the certificate here...
@@ -159,7 +159,7 @@ Set-Content -Path "$env:ProgramData\Infisical\demo-signer.cer" -Value $certPem -
 
 Then sign your file. `/kc` picks the Signer by name, and `/f` points to the certificate file you just saved:
 
-```powershell
+```powershell inline
 signtool sign /fd SHA256 `
   /f "$env:ProgramData\Infisical\demo-signer.cer" `
   /csp "Infisical Key Storage Provider" /kc "demo-signer" `
@@ -174,7 +174,7 @@ signtool sign /fd SHA256 `
 
 Check that the file is signed:
 
-```powershell
+```powershell inline
 signtool verify /pa /v MyApp.exe
 ```
 
@@ -186,7 +186,7 @@ signtool verify /pa /v MyApp.exe
 
 When a Signer has an approval policy, `signtool` fails until someone has active signing access. The provider can open that request for you on the first denied signing attempt. Add an `approval` block to `%ProgramData%\Infisical\config.json`:
 
-```json
+```json inline
 {
   "server_url": "https://app.infisical.com",
   "approval": {
@@ -217,7 +217,7 @@ The request is [scoped](/documentation/platform/pki/code-signing/approvals#scopi
 
 Every parameter on a request has to match at signing time, so a request that names the artifact hash covers exactly one artifact. To have one approval cover a series of builds, name the parameters that vary in `approval.exclude_scope_fields` and the provider leaves them off every request it opens:
 
-```json
+```json inline
 {
   "approval": {
     "signing_duration": "8h",
@@ -243,7 +243,7 @@ The address is the one parameter the provider can't observe, because what counts
 
 Two settings change that:
 
-```json
+```json inline
 {
   "approval": {
     "ip_address": "203.0.113.10",
@@ -296,7 +296,7 @@ The plug-in writes a log to `%ProgramData%\Infisical\ksp.log`. `signtool` itself
 
 To remove the provider, run this in an **Administrator** PowerShell, then **restart the computer** (Windows keeps the provider in its cached list until a reboot):
 
-```powershell
+```powershell inline
 $prov = "Infisical Key Storage Provider"
 $base = "HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography"
 Remove-Item "$base\Providers\$prov" -Recurse -Force -ErrorAction SilentlyContinue

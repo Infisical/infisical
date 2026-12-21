@@ -88,7 +88,7 @@ The proxy token and the machine identity's credentials stay out of the agent's c
 
 In the Modal dashboard, create a [custom secret](https://modal.com/docs/guide/secrets) named `agent-vault-proxy` with this key, set to the proxy token:
 
-```text
+```text inline
 INFISICAL_AGENT_VAULT_PROXY_TOKEN
 ```
 
@@ -99,7 +99,7 @@ Your code can also pass the token to the sidecar each time it creates a sandbox,
 <Info>
 If you use EU Cloud or self-host Infisical, add this key as well:
 
-```text
+```text inline
 INFISICAL_DOMAIN
 ```
 

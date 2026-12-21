@@ -157,7 +157,7 @@ To sign the service in:
 2. Call the [Start OAuth sign-in](/api-reference/endpoints/agent-vault-services/start-oauth-sign-in) endpoint for the service, and redirect the person's browser to `authorization.authorizeUrl` from the response (the link works for 10 minutes)
 3. In your callback, send the `code`, `state`, and `iss` from the query string to the [Complete OAuth sign-in](/api-reference/endpoints/agent-vault-services/complete-oauth-sign-in) endpoint for the service, with the same machine identity
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/services \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -189,7 +189,7 @@ If the provider lets apps register themselves as OAuth clients, you can send `se
 
 If you already have tokens from your own app's sign-in, send them in the service's `credential` instead of signing in, with the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
 
-```json
+```json inline
 "credential": {
   "type": "oauth",
   "authorizationEndpoint": "https://accounts.google.com/o/oauth2/v2/auth",
@@ -267,7 +267,7 @@ For security reasons, we recommend keeping host patterns as narrow as the API al
 
 A single pattern can cover multiple hosts by listing them, separated by commas:
 
-```text
+```text inline
 api.github.com, uploads.github.com
 ```
 
@@ -275,7 +275,7 @@ api.github.com, uploads.github.com
 
 A host without a port specified only matches requests to the standard HTTPS port `443`:
 
-```
+```text inline
 api.github.com
 ```
 
@@ -285,7 +285,7 @@ This pattern matches `api.github.com:443`, but not `api.github.com:80` or `api.g
 
 To match a port other than `443`, include it in the host:
 
-```text
+```text inline
 internal-api.example.com:8443
 ```
 
@@ -295,7 +295,7 @@ A service works the same way over plain HTTP as it does over HTTPS. The proxy at
 
 Leave the `http://` scheme off the host, and name the port instead:
 
-```text
+```text inline
 internal-api.example.com:8080
 ```
 
@@ -311,7 +311,7 @@ The proxy refuses to send an [OAuth](#oauth) token over plain HTTP, so an OAuth 
 
 Wildcards match exactly one label. The pattern below matches `api.atlassian.net`, but not `a.b.atlassian.net` or `atlassian.net`.
 
-```text
+```text inline
 *.atlassian.net
 ```
 
@@ -358,7 +358,7 @@ If a service has path prefixes, the proxy also refuses any path that different s
 
 If a request breaks either rule, the proxy refuses the request with a `403` response and the `policy_blocked` error code, in the same JSON format as its other [responses](/documentation/platform/agent-vault/proxies#responses-from-the-proxy). The response's message names the service and the method or path that the service doesn't allow. For example:
 
-```
+```text inline
 service "github" does not allow path "/admin": blocked by service policy
 ```
 
@@ -384,7 +384,7 @@ A custom header's value can include a [substitution](#substitutions) placeholder
 
 With a substitution, you give the agent a placeholder instead of the real credential, such as a fake API token. The agent sends the placeholder in its requests, and the proxy replaces it with the real value before forwarding each request. For example, if you set the agent's GitHub token to `__GITHUB_PAT__`, the agent sends:
 
-```text
+```text inline
 Authorization: Bearer __GITHUB_PAT__
 ```
 
@@ -461,7 +461,7 @@ If the API sends Server-Sent Events, the proxy masks each event and sends it on.
   <Tab title="Through the API">
     Send the rules in `responseMasking` when you call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
 
-    ```bash
+    ```bash inline
     curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
       -H "Authorization: Bearer <access-token>" \
       -H "Content-Type: application/json" \

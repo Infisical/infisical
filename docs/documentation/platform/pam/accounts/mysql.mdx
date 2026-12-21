@@ -49,13 +49,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access backend-team/orders-db
     ```
 
     The proxy keeps running in that terminal and prints its port. In a second terminal, connect your MySQL client to that port:
 
-    ```bash
+    ```bash inline
     mysql -h 127.0.0.1 -P <port> orders
     ```
 

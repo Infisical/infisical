@@ -69,14 +69,14 @@ The commands look like this:
 
 <Tabs>
   <Tab title="CLI">
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
     infisical agent-vault proxy \
       --domain <your-instance-url>
     ```
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker run -d --name agent-vault-proxy \
       -p 17323:17323 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -138,13 +138,13 @@ The commands look like this:
   <Tab title="systemd">
     Save the token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -201,7 +201,7 @@ Use **Service hosts only** if the proxy can reach systems that agents shouldn't 
 
 If the policy blocks a request, the proxy still accepts the connection and completes the TLS handshake, so the agent gets a 403 response instead of a connection error. The response body is JSON with an error code, the reason, and a hint for the agent:
 
-```text
+```text inline
 HTTP/1.1 403 Forbidden
 Content-Type: application/json
 X-Agent-Vault-Decision: blocked

@@ -14,7 +14,7 @@ Infisical supports the use of Username & Password authentication to connect with
     <Step title="Create a Redis user">
         Infisical recommends creating a designated user in your Redis database for your connection.
 
-        ```bash
+        ```bash inline
         ACL SETUSER user_manager on >[ENTER-YOUR-USER-PASSWORD]
         ```
     </Step>
@@ -30,7 +30,7 @@ Infisical supports the use of Username & Password authentication to connect with
             <Tab title="Secret Rotation">
                 For Secret Rotations, your Infisical user will require the ability to set and delete users:
 
-                ```bash
+                ```bash inline
                 ACL SETUSER user_manager +acl|setuser +acl|deluser ~*
                 ```
             </Tab>

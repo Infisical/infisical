@@ -128,7 +128,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     Let Infisical generate the private key:
     
-    ```bash
+    ```bash inline
     curl -X POST 'https://app.infisical.com/api/v1/cert-manager/certificates' \
       -H 'Authorization: Bearer <access-token>' \
       -H 'Content-Type: application/json' \
@@ -152,7 +152,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     **Response:**
     
-    ```json
+    ```json inline
     {
       "certificate": {
         "certificate": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
@@ -169,7 +169,7 @@ Once API enrollment is configured, you can issue certificates through the UI or 
     
     Bring your own private key:
     
-    ```bash
+    ```bash inline
     curl -X POST 'https://app.infisical.com/api/v1/cert-manager/certificates' \
       -H 'Authorization: Bearer <access-token>' \
       -H 'Content-Type: application/json' \

@@ -24,7 +24,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -37,7 +37,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -52,7 +52,7 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Create a configuration file for Java's SunPKCS11 provider. Save it as `infisical-pkcs11.cfg`:
 
-```
+```text inline
 name = Infisical
 library = /usr/local/lib/libinfisical-pkcs11.so
 ```
@@ -63,7 +63,7 @@ library = /usr/local/lib/libinfisical-pkcs11.so
 
 If you have multiple signers and want to target a specific one, add the `slot` parameter:
 
-```
+```text inline
 name = Infisical
 library = /usr/local/lib/libinfisical-pkcs11.so
 slot = 0
@@ -73,7 +73,7 @@ slot = 0
 
 Use `jarsigner` with the PKCS#11 provider to sign your JAR file:
 
-```bash
+```bash inline
 jarsigner \
   -keystore NONE \
   -storetype PKCS11 \
@@ -97,13 +97,13 @@ When prompted for a keystore password, you can either press Enter (the module au
 
 After signing, verify the JAR signature:
 
-```bash
+```bash inline
 jarsigner -verify -verbose myapp.jar
 ```
 
 The output indicates the JAR is signed and verified:
 
-```
+```text inline
 jar verified.
 ```
 
@@ -111,7 +111,7 @@ jar verified.
 
 For automated signing in CI/CD pipelines, use environment variables for credentials and suppress the password prompt:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"
@@ -136,7 +136,7 @@ jarsigner \
 
 For any issue, start by enabling debug logging in your config file to get detailed output:
 
-```json
+```json inline
 {
   "log_level": "debug",
   "log_file": "/tmp/infisical-pkcs11.log"

@@ -13,7 +13,7 @@ Choose your deployment method below and follow the recommendations for your spec
 
 Generate strong keys for your deployment:
 
-```bash
+```bash inline
 ENCRYPTION_KEY=$(openssl rand -base64 32)
 AUTH_SECRET=$(openssl rand -base64 32)
 ```
@@ -22,7 +22,7 @@ AUTH_SECRET=$(openssl rand -base64 32)
 
 Keep token lifetimes short, so a leaked token stops working sooner. Adjust them to your security requirements:
 
-```bash
+```bash inline
 JWT_AUTH_LIFETIME=15m        # Authentication tokens
 JWT_REFRESH_LIFETIME=24h     # Refresh tokens
 ```
@@ -33,13 +33,13 @@ JWT_REFRESH_LIFETIME=24h     # Refresh tokens
 
 Serve Infisical over HTTPS and set `HTTPS_ENABLED` so browsers send the session cookies only over HTTPS. Don't set it if users reach Infisical over plain HTTP, because they can't stay logged in.
 
-```bash
+```bash inline
 HTTPS_ENABLED=true
 ```
 
 Encrypt the connection to the database:
 
-```bash
+```bash inline
 DB_CONNECTION_URI="postgresql://user:pass@host:5432/db?sslmode=require"
 
 # Base64-encoded CA certificate of the database
@@ -55,7 +55,7 @@ Configure the load balancer or ingress that terminates TLS in front of Infisical
 
 To check a load balancer or ingress, run this command with OpenSSL 3.5 or later. If the server offers `X25519MLKEM768`, the output includes `Negotiated TLS1.3 group: X25519MLKEM768`. If it doesn't, the handshake fails and `openssl s_client` reports a handshake failure alert.
 
-```bash
+```bash inline
 openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 
@@ -63,7 +63,7 @@ openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKE
 
 Use authentication and TLS for Redis:
 
-```bash
+```bash inline
 # Redis with TLS, if your Redis deployment supports it
 REDIS_URL="rediss://user:password@redis:6380"
 
@@ -79,7 +79,7 @@ REDIS_SENTINEL_PASSWORD="sentinel_password"
 
 Limit CORS to your own domains, and keep Infisical from connecting to internal and private IP addresses, such as metadata endpoints, internal APIs, and databases:
 
-```bash
+```bash inline
 CORS_ALLOWED_ORIGINS='["https://your-app.example.com"]'
 ALLOW_INTERNAL_IP_CONNECTIONS=false
 ```
@@ -92,7 +92,7 @@ To reach services on a private network, deploy the [Gateway](/documentation/plat
 
 For features that connect directly, without a Gateway, private IP access is off by default. If you have to allow it, use the per-feature variables rather than the global one. Each of them also turns off DNS rebinding protection for its feature:
 
-```bash
+```bash inline
 # Global, for every feature that connects directly
 ALLOW_INTERNAL_IP_CONNECTIONS=false
 
@@ -103,7 +103,7 @@ AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP=false
 
 If your instance doesn't send outbound traffic through a forward proxy, set `SAFE_REQUEST_FORCE_DIRECT_EGRESS`. Requests then ignore `HTTP_PROXY` and `HTTPS_PROXY`, which would resolve the destination again and could reach a different IP address than the validated one. It's `false` by default (Infisical Cloud sets it in its own deployment configuration):
 
-```bash
+```bash inline
 # Only if you don't use an outbound proxy
 SAFE_REQUEST_FORCE_DIRECT_EGRESS=true
 ```
@@ -123,7 +123,7 @@ The [deployment-specific recommendations](#deployment-specific-hardening) have t
 
 Set the absolute URL of your instance, including the protocol:
 
-```bash
+```bash inline
 SITE_URL="https://app.infisical.com"
 ```
 
@@ -134,7 +134,7 @@ create that account and take control of the instance. To stop that, set a
 [setup token](/self-hosting/configuration/envars#param-instance-setup-token)
 before you start the instance:
 
-```bash
+```bash inline
 # Generate with: openssl rand -hex 16
 INSTANCE_SETUP_TOKEN="<your-setup-token>"
 ```
@@ -166,7 +166,7 @@ If you run a trusted internal instance and want open signups, go to **Server Con
 
 Use TLS for email:
 
-```bash
+```bash inline
 SMTP_HOST="smtp.example.com"
 SMTP_PORT="587"
 SMTP_USERNAME="your-smtp-user"
@@ -181,7 +181,7 @@ SMTP_FROM_NAME="Infisical"
 
 Telemetry is on by default. To turn it off:
 
-```bash
+```bash inline
 TELEMETRY_ENABLED=false
 ```
 
@@ -191,7 +191,7 @@ TELEMETRY_ENABLED=false
 
 For high availability, add PostgreSQL read replicas:
 
-```bash
+```bash inline
 DB_READ_REPLICAS='[{"DB_CONNECTION_URI":"postgresql://user:pass@replica:5432/db?sslmode=require"}]'
 ```
 
@@ -199,7 +199,7 @@ DB_READ_REPLICAS='[{"DB_CONNECTION_URI":"postgresql://user:pass@replica:5432/db?
 
 Encrypt your PostgreSQL backups:
 
-```bash
+```bash inline
 pg_dump $DB_CONNECTION_URI | gpg --cipher-algo AES256 --compress-algo 1 --symmetric --output backup.sql.gpg
 ```
 
@@ -241,7 +241,7 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
 
 An HSM encrypts Infisical's root encryption key with a key that never leaves a tamper-proof device. Infisical supports Thales Luna Cloud HSM, AWS CloudHSM, and Fortanix HSM:
 
-```bash
+```bash inline
 HSM_LIB_PATH="/path/to/hsm/library.so"
 HSM_PIN="your-hsm-pin"
 HSM_SLOT="0"

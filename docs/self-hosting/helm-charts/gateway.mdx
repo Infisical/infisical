@@ -14,7 +14,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
   <Step>
     Add the Infisical Helm repository:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     ```
@@ -25,7 +25,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
 
     <Tabs>
       <Tab title="Token Auth">
-        ```bash
+        ```bash inline
         helm install infisical-gateway infisical-helm-charts/infisical-gateway \
           --namespace infisical-gateway \
           --create-namespace \
@@ -41,7 +41,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
       </Tab>
 
       <Tab title="AWS Auth">
-        ```bash
+        ```bash inline
         helm install infisical-gateway infisical-helm-charts/infisical-gateway \
           --namespace infisical-gateway \
           --create-namespace \
@@ -54,7 +54,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
       </Tab>
 
       <Tab title="GCP Auth">
-        ```bash
+        ```bash inline
         helm install infisical-gateway infisical-helm-charts/infisical-gateway \
           --namespace infisical-gateway \
           --create-namespace \
@@ -73,7 +73,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
       </Tab>
 
       <Tab title="Kubernetes Auth">
-        ```bash
+        ```bash inline
         helm install infisical-gateway infisical-helm-charts/infisical-gateway \
           --namespace infisical-gateway \
           --create-namespace \
@@ -95,7 +95,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
   <Step>
     Check that the gateway pod is running:
 
-    ```bash
+    ```bash inline
     kubectl get pods -n infisical-gateway
     ```
   </Step>
@@ -103,7 +103,7 @@ The [Infisical Gateway](/documentation/platform/gateways/overview) lets Infisica
 
 ## Uninstall
 
-```bash
+```bash inline
 helm uninstall infisical-gateway --namespace infisical-gateway
 ```
 
@@ -111,7 +111,7 @@ helm uninstall infisical-gateway --namespace infisical-gateway
 
 If the gateway brokers [PAM](/documentation/platform/pam/overview) sessions, each session uses more CPU and memory, so raise the chart's resources:
 
-```yaml
+```yaml inline
 resources:
   requests:
     cpu: 4
@@ -129,7 +129,7 @@ Session recordings are stored on the same volume as the gateway's credentials. I
 
 By default, the gateway connects out to a relay. To have Infisical connect to the gateway instead, set `gateway.listenAddress` to the address Infisical connects to. Direct listen mode is only available if you self-host Infisical.
 
-```bash
+```bash inline
 helm install infisical-gateway infisical-helm-charts/infisical-gateway \
   --namespace infisical-gateway \
   --create-namespace \

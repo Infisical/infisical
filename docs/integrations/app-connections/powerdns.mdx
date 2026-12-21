@@ -21,7 +21,7 @@ Infisical connects to the PowerDNS Authoritative Server through its HTTP API and
 
 The API is off by default. Add the following to `pdns.conf` and restart `pdns_server`:
 
-```ini
+```ini inline
 api=yes
 api-key=<a-long-random-secret>
 webserver=yes
@@ -34,7 +34,7 @@ Keep `webserver-allow-from` as narrow as your network allows. PowerDNS rejects e
 
 Confirm the API answers before you create the connection:
 
-```bash
+```bash inline
 curl -H "X-API-Key: <your-api-key>" http://<your-server>:8081/api/v1/servers/localhost/zones
 ```
 

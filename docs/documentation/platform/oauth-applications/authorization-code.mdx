@@ -91,7 +91,7 @@ All endpoints are served under the `/api/v1/oauth` prefix.
 
 ### Authorization endpoint
 
-```
+```text inline
 GET /api/v1/oauth/authorize
 ```
 
@@ -108,7 +108,7 @@ Infisical validates the client and redirect URI, then presents the consent scree
 
 ### Token endpoint
 
-```
+```text inline
 POST /api/v1/oauth/token
 ```
 
@@ -128,7 +128,7 @@ To refresh:
 
 The response contains:
 
-```json
+```json inline
 {
   "access_token": "...",
   "token_type": "Bearer",
@@ -151,7 +151,7 @@ If a refresh request gets no response, for example because the connection droppe
 
 ### Validation endpoint
 
-```
+```text inline
 GET /api/v1/oauth/validate
 ```
 
@@ -163,7 +163,7 @@ Any other status means the token isn't usable. A `401` covers an expired, revoke
 
 Use the access token as a standard Bearer token on the supported read-only secret endpoints:
 
-```bash
+```bash inline
 curl https://app.infisical.com/api/v4/secrets \
   -H "Authorization: Bearer <access_token>" \
   --get \

@@ -290,7 +290,7 @@ Choose how your workflow should authenticate with Infisical. Use OIDC unless you
 
     ### Step 5: Add the action to your workflow
 
-    ```yaml
+    ```yaml inline
     name: Build and push image
 
     on:
@@ -337,7 +337,7 @@ Choose how your workflow should authenticate with Infisical. Use OIDC unless you
 
 Fetched secrets are available as environment variables to every later step in the same job. Reference them with standard environment variable syntax:
 
-```yaml
+```yaml inline
 - name: Run tests
   run: npm run test -- --database-url="$DATABASE_URL"
 ```
@@ -350,7 +350,7 @@ Fetched secrets are available as environment variables to every later step in th
 
 By default the action fetches secrets from the root of the environment. Set `secret-path` to read from a folder, and `recursive` to include its subfolders:
 
-```yaml
+```yaml inline
 - name: Fetch secrets from Infisical
   uses: Infisical/secrets-action@v1.0.16
   with:
@@ -366,7 +366,7 @@ By default the action fetches secrets from the root of the environment. Set `sec
 
 If your application reads a `.env` file instead of environment variables, set `export-type` to `file`. The path is relative to the workspace, so check out the repository first:
 
-```yaml
+```yaml inline
 - name: Checkout code
   uses: actions/checkout@v4
 
@@ -393,7 +393,7 @@ If your application reads a `.env` file instead of environment variables, set `e
 
 The action targets Infisical Cloud US by default. Set `domain` to point it elsewhere:
 
-```yaml
+```yaml inline
 - name: Fetch secrets from Infisical
   uses: Infisical/secrets-action@v1.0.16
   with:
@@ -406,7 +406,7 @@ The action targets Infisical Cloud US by default. Set `domain` to point it elsew
 
 If your instance uses a certificate from an internal certificate authority, commit the CA certificate to your repository and point the job at it:
 
-```yaml
+```yaml inline
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -458,13 +458,13 @@ jobs:
 
     For example, the subject changed from:
 
-    ```text
+    ```text inline
     repo:octocat/orders-service:ref:refs/heads/main
     ```
 
     To:
 
-    ```text
+    ```text inline
     repo:octocat@583231/orders-service@1296269:ref:refs/heads/main
     ```
 

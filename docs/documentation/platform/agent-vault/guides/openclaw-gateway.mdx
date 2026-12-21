@@ -144,13 +144,13 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="systemd">
     Save the proxy token in `/etc/infisical/agent-vault-proxy.env`:
 
-    ```bash
+    ```bash inline
     INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
     ```
 
     Run `sudo chmod 600 /etc/infisical/agent-vault-proxy.env` so that only root can read the file. Then save this unit as `/etc/systemd/system/agent-vault-proxy.service`, replacing `<your-instance-url>` with your Infisical instance URL:
 
-    ```ini
+    ```ini inline
     [Unit]
     Description=Infisical Agent Vault proxy
     After=network-online.target
@@ -167,7 +167,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
 
     Enable and start the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl enable --now agent-vault-proxy
     ```
@@ -177,7 +177,7 @@ The gateway runs all the time, so run the proxy as a service that starts again w
   <Tab title="Docker">
     Run the following command, replacing `<private-ip>` with the Agent Vault machine's private address, `<proxy-token>` with the proxy token, and `<your-instance-url>` with your Infisical instance URL:
 
-    ```bash
+    ```bash inline
     docker run -d --restart unless-stopped --name agent-vault-proxy \
       -p <private-ip>:17323:17323 \
       -v agent-vault-proxy:/etc/infisical/agent-vault \
@@ -224,14 +224,14 @@ Run the commands in this step on the OpenClaw machine. In each command, replace 
 
 To attach the real credentials, the proxy decrypts the HTTPS requests OpenClaw sends, so OpenClaw has to trust the proxy's certificate authority. Download the certificate from the proxy:
 
-```bash
+```bash inline
 mkdir -p ~/.openclaw/agent-vault
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ~/.openclaw/agent-vault/ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ~/.openclaw/agent-vault/ca.pem -noout -fingerprint -sha256
 ```
 
@@ -243,7 +243,7 @@ OpenClaw's gateway runs on Node.js, which only reads its trusted certificates wh
   <Tab title="macOS">
     On macOS, the gateway service uses the system's trusted certificates. Add the certificate to your login keychain:
 
-    ```bash
+    ```bash inline
     security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ~/.openclaw/agent-vault/ca.pem
     ```
 
@@ -252,13 +252,13 @@ OpenClaw's gateway runs on Node.js, which only reads its trusted certificates wh
   <Tab title="Linux">
     On Linux, point the gateway service at the certificate with a systemd drop-in:
 
-    ```bash
+    ```bash inline
     systemctl --user edit openclaw-gateway.service
     ```
 
     In the editor that opens, add these lines, replacing `<path-to-ca.pem>` with the absolute path of the certificate you downloaded, such as `/home/openclaw/.openclaw/agent-vault/ca.pem`:
 
-    ```ini
+    ```ini inline
     [Service]
     Environment=NODE_EXTRA_CA_CERTS=<path-to-ca.pem>
     ```
@@ -276,13 +276,13 @@ Replace each API key that has a service in your [access bundle](#add-the-keys-to
 
 For model provider keys saved during onboarding, run `openclaw models auth list` to find the saved profile, then remove it with `openclaw models auth logout <profile-id>`. Then create `~/.openclaw/.env`, or add to it if it already exists, with the provider's placeholder. If you added keys to that file yourself, replace their values there too. For example:
 
-```bash
+```bash inline
 OPENROUTER_API_KEY=agent-vault-openrouter
 ```
 
 For channel tokens in OpenClaw's config, set the placeholder with `openclaw config set`. For example:
 
-```bash
+```bash inline
 openclaw config set channels.telegram.botToken __TELEGRAM_BOT_TOKEN__
 ```
 
@@ -296,7 +296,7 @@ The real values are now stored in Infisical, so you don't need to keep them on t
 
 Set OpenClaw's proxy URL, replacing `<session-token>` with the token from [Step 2](#create-a-session):
 
-```bash
+```bash inline
 openclaw config set proxy.proxyUrl http://x-agent-vault:<session-token>@<proxy-host>:17323
 ```
 
@@ -308,7 +308,7 @@ The proxy doesn't carry [WebSocket connections](/documentation/platform/agent-va
 
 Then reinstall the gateway service so it picks up the new settings. This also restarts the gateway.
 
-```bash
+```bash inline
 openclaw gateway install --force
 ```
 
@@ -318,12 +318,12 @@ On the Agent Vault machine, follow the proxy's logs:
 
 <Tabs>
   <Tab title="systemd">
-    ```bash
+    ```bash inline
     sudo journalctl -u agent-vault-proxy -f
     ```
   </Tab>
   <Tab title="Docker">
-    ```bash
+    ```bash inline
     docker logs -f agent-vault-proxy
     ```
   </Tab>
@@ -367,7 +367,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     Run `which infisical` to find your CLI's path. In `/etc/systemd/system/agent-vault-proxy.service`, replace `/usr/local/bin/infisical` at the start of the `ExecStart=` line with that path, then reload and restart the proxy:
 
-    ```bash
+    ```bash inline
     sudo systemctl daemon-reload
     sudo systemctl restart agent-vault-proxy
     ```
@@ -382,7 +382,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     If the proxy still logs nothing from OpenClaw, the gateway isn't using the proxy. `openclaw config get proxy` hides the proxy URL because it contains your session token, so check the value in OpenClaw's config file instead. This command prints the URL with the session token removed:
 
-    ```bash
+    ```bash inline
     jq -r '.proxy.proxyUrl' ~/.openclaw/openclaw.json | sed -E 's#//[^@]*@#//#'
     ```
 
@@ -427,14 +427,14 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
     After a rejected token, OpenClaw stops the channel and doesn't start it again on its own. Once the placeholder matches, start the channel, replacing `<channel>` with its name, such as `telegram`:
 
-    ```bash
+    ```bash inline
     openclaw gateway call channels.start --params '{"channel":"<channel>"}'
     ```
   </Accordion>
   <Accordion title="Channels don't start after several gateway restarts">
     If the gateway restarts several times within five minutes, OpenClaw stops starting channels automatically, and its logs mention a crash-loop breaker. Start each channel yourself, replacing `<channel>` with its name:
 
-    ```bash
+    ```bash inline
     openclaw gateway call channels.start --params '{"channel":"<channel>"}'
     ```
   </Accordion>

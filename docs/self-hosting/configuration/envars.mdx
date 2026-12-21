@@ -225,7 +225,7 @@ Infisical reads all of its configuration from environment variables. For a minim
 <ParamField query="TRUSTED_PROXY_CIDRS" type="string" optional>
   Comma-separated list of the reverse proxies whose forwarded IP headers, such as `X-Forwarded-For`, Infisical trusts. Each entry is an IPv4 or IPv6 CIDR, or one of the named ranges `loopback`, `linklocal`, and `uniquelocal`:
 
-  ```bash
+  ```bash inline
   TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
   ```
 
@@ -278,7 +278,7 @@ Infisical stores all of its data in PostgreSQL, and uses Redis for caching and b
 
       Base64-encode the certificate with `cat /path/to/certificate.pem | base64`, and set it as `DB_ROOT_CERT`:
 
-      ```bash
+      ```bash inline
       DB_ROOT_CERT=LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1 # .... (base64-encoded certificate)
       DB_CONNECTION_URI=<rds-endpoint>?sslmode=verify-ca # or verify-full depending on your security policies
       ```
@@ -289,7 +289,7 @@ Infisical stores all of its data in PostgreSQL, and uses Redis for caching and b
 <ParamField query="DB_READ_REPLICAS" type="string" default="" optional>
   The connection strings of PostgreSQL read replicas, as a JSON string:
 
-  ```bash
+  ```bash inline
   DB_READ_REPLICAS=[{"DB_CONNECTION_URI":""}]
   ```
 
@@ -311,7 +311,7 @@ of instances.
 
 Work out your total like this:
 
-```text
+```text inline
 per instance = DB_POOL_MAX
              + (DB_REPLICA_POOL_MAX x number of read replicas)
              + AUDIT_LOGS_DB_POOL_MAX   (only if AUDIT_LOGS_DB_CONNECTION_URI is set)
@@ -525,7 +525,7 @@ To connect to Redis with SSL/TLS, use the `rediss://` protocol, with two `s` cha
 
 If your Redis server uses a self-signed certificate or one from a private CA, set `NODE_EXTRA_CA_CERTS` to the path of your CA certificate file:
 
-```bash
+```bash inline
 REDIS_URL=rediss://your-redis-host:6379
 NODE_EXTRA_CA_CERTS=/path/to/ca.crt
 ```
@@ -685,7 +685,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables, with the API key as the password:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.sendgrid.net
         SMTP_USERNAME=apikey
         SMTP_PASSWORD=SG.rqFsfjxYPiqE1lqZTgD_lz7x8IVLx # your SendGrid API key
@@ -709,7 +709,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.mailgun.org # from the credentials page
         SMTP_USERNAME=postmaster@example.mailgun.org # from the credentials page
         SMTP_PASSWORD=password # from the credentials page
@@ -739,7 +739,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=email-smtp.ap-northeast-1.amazonaws.com # the SMTP endpoint from SMTP settings
         SMTP_USERNAME=xxx # your SMTP username
         SMTP_PASSWORD=xxx # your SMTP password
@@ -765,7 +765,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables. `SMTP_FROM_ADDRESS` has to be an address on a domain authenticated under **Configuration** > **Domain Management** in SocketLabs. In sandbox mode, you can use an address such as `team@sandbox.socketlabs.dev`.
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.socketlabs.com
         SMTP_USERNAME=username # from your credentials
         SMTP_PASSWORD=password # from your credentials
@@ -801,7 +801,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables, with the API key as the password:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.resend.com
         SMTP_USERNAME=resend
         SMTP_PASSWORD=YOUR_API_KEY
@@ -825,7 +825,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.gmail.com
         SMTP_USERNAME=hey@gmail.com # your email
         SMTP_PASSWORD=abcdefghijklmnop # your app password, without spaces
@@ -851,7 +851,7 @@ After you set the SMTP variables for your provider, restart Infisical.
           <Step>
             In Exchange Online PowerShell, register the application's service principal and give it access to the mailbox that sends email. For `-ObjectId`, use the object ID from **Enterprise applications**, not the one from **App registrations**. For `-User`, use the identity that `Get-ServicePrincipal` shows for the service principal.
 
-            ```powershell
+            ```powershell inline
             New-ServicePrincipal -AppId <application-id> -ObjectId <enterprise-application-object-id>
             Add-MailboxPermission -Identity "<mailbox-address>" -User <service-principal-identity> -AccessRights FullAccess
             ```
@@ -861,7 +861,7 @@ After you set the SMTP variables for your provider, restart Infisical.
           <Step>
             Set the SMTP variables:
 
-            ```bash
+            ```bash inline
             SMTP_HOST=smtp.office365.com
             SMTP_PORT=587
             SMTP_USERNAME=<mailbox-address>
@@ -882,7 +882,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Tab title="Password">
         Set the SMTP variables with your login credentials:
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.office365.com
         SMTP_USERNAME=username@yourdomain.com # your username
         SMTP_PASSWORD=password # your password
@@ -901,7 +901,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables. `SMTP_FROM_ADDRESS` can be a personal Zoho address, such as `you@zohomail.com`, or an address on your own domain, such as `you@yourdomain.com`, once you've configured and verified the domain in Zoho Mail.
 
-        ```bash
+        ```bash inline
         SMTP_HOST=smtp.zoho.com
         SMTP_USERNAME=username # your email
         SMTP_PASSWORD=password # your password
@@ -923,7 +923,7 @@ After you set the SMTP variables for your provider, restart Infisical.
       <Step>
         Set the SMTP variables. For `SMTP_PORT`, use `2525`, `80`, `25`, `8025`, or `587`, which also support TLS, or `465`, `8465`, or `443` for SSL.
 
-        ```bash
+        ```bash inline
         SMTP_HOST=mail.smtp2go.com
         SMTP_PORT=587
         SMTP_USERNAME=username # your SMTP2GO account's SMTP username

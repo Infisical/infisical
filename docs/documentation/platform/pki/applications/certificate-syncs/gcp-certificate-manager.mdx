@@ -15,7 +15,7 @@ Upload certificates managed in Infisical to GCP Certificate Manager as self-mana
 - A [GCP Connection](/integrations/app-connections/gcp)
 - These APIs enabled on the GCP project that will hold your certificates:
 
-  ```bash
+  ```bash inline
   gcloud services enable \
       certificatemanager.googleapis.com \
       cloudresourcemanager.googleapis.com \
@@ -159,7 +159,7 @@ Only `{{commonName}}` and `{{applicationName}}` can push a name over the limit, 
 
 For example, with the schema `{{commonName}}-{{certificateId}}` and the common name `checkout-service-eu-west-1.payments.internal.example.com`:
 
-```
+```text inline
 compiled  checkout-service-eu-west-1-payments-internal-example-com-550e8400e29b41d4a716446655440000
 in GCP    checkout-service-eu-west-1-payments-internal-example-c-3e574b24
 ```

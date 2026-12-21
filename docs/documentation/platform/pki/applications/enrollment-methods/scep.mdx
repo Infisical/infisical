@@ -41,7 +41,7 @@ Infisical's SCEP service is based on [RFC 8894](https://datatracker.ietf.org/doc
 
 These SCEP endpoints are exposed under the `/scep` path and structured as:
 
-```
+```text inline
 https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe
 ```
 
@@ -100,7 +100,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
     When dynamic challenges are enabled, Infisical exposes a challenge endpoint at:
 
-    ```
+    ```text inline
     https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/challenge
     ```
 
@@ -165,7 +165,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         **1. Retrieve the CA/RA certificates:**
 
-        ```bash
+        ```bash inline
         sscep getca \
           -u https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe \
           -c ca.pem
@@ -177,7 +177,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         The challenge password must be embedded in the CSR as a PKCS#9 attribute. Create an OpenSSL config file to include it:
 
-        ```bash
+        ```bash inline
         cat > device-csr.cnf << 'EOF'
         [req]
         default_bits = 2048
@@ -201,14 +201,14 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         sscep requires a local signing certificate to sign the SCEP request envelope:
 
-        ```bash
+        ```bash inline
         openssl x509 -req -in device.csr -signkey device.key \
           -out device-selfsigned.pem -days 1
         ```
 
         **4. Enroll via SCEP:**
 
-        ```bash
+        ```bash inline
         sscep enroll \
           -u https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/pkiclient.exe \
           -c ca.pem-0 \
@@ -236,7 +236,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
         **1. Generate a dynamic challenge:**
 
-        ```bash
+        ```bash inline
         curl -s -X POST \
           https://app.infisical.com/scep/applications/{application_id}/profiles/{profile_id}/challenge \
           -H "Authorization: Bearer <machine-identity-access-token>"
@@ -266,7 +266,7 @@ Infisical supports three challenge authentication modes for SCEP enrollment:
 
     The device signs the SCEP request with its existing issued certificate instead of a self-signed one. Using sscep:
 
-    ```bash
+    ```bash inline
     # Generate a new CSR (no challenge password needed for renewal)
     openssl req -new -key device.key -out device-renew.csr \
       -subj "/CN=my-device.example.com"

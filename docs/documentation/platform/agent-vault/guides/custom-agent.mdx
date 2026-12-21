@@ -64,13 +64,13 @@ Finally, create a session. The session token is the only credential your agent h
 
 The proxy decrypts each HTTPS request to attach the credential, so the agent has to trust the proxy's certificate authority. On the agent's machine, download the certificate from the proxy:
 
-```bash
+```bash inline
 curl -fsS http://<proxy-host>:17323/_agent-vault/ca | jq -er .certificate > ca.pem
 ```
 
 The certificate travels over plain HTTP, so check that it came from your proxy before you trust it. Print its fingerprint:
 
-```bash
+```bash inline
 openssl x509 -in ca.pem -noout -fingerprint -sha256
 ```
 
@@ -89,7 +89,7 @@ Delete the real API keys from the agent's code and configuration. Most SDKs refu
 
 Set the proxy and the certificate in the agent's HTTP client. The proxy URL has the session token as its password:
 
-```text
+```text inline
 http://x-agent-vault:<session-token>@<proxy-host>:17323
 ```
 
@@ -97,7 +97,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Environment variables">
     Most HTTP clients read the proxy and the certificate from environment variables, so if you set these variables for the agent's process, you don't need to change its code:
 
-    ```bash
+    ```bash inline
     export HTTPS_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export HTTP_PROXY=http://x-agent-vault:<session-token>@<proxy-host>:17323
     export NO_PROXY=localhost,127.0.0.1
@@ -114,7 +114,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Python">
     With the Anthropic SDK, pass a `DefaultHttpxClient` with the proxy and the certificate. The OpenAI SDK takes the same client, as `openai.DefaultHttpxClient`:
 
-    ```python
+    ```python inline
     import ssl
 
     import anthropic
@@ -132,7 +132,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
 
     With [`requests`](https://requests.readthedocs.io/), set the proxy and the certificate on a session:
 
-    ```python
+    ```python inline
     import requests
 
     PROXY_URL = "http://x-agent-vault:<session-token>@<proxy-host>:17323"
@@ -147,7 +147,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Node.js">
     With [`undici`](https://undici.nodejs.org/), pass a `ProxyAgent` as the dispatcher:
 
-    ```javascript
+    ```javascript inline
     import { readFileSync } from "node:fs";
     import { rootCertificates } from "node:tls";
     import { ProxyAgent, fetch } from "undici";
@@ -167,7 +167,7 @@ http://x-agent-vault:<session-token>@<proxy-host>:17323
   <Tab title="Go">
     Set the proxy and the certificate on the `http.Transport`:
 
-    ```go
+    ```go inline
     caPEM, err := os.ReadFile("/path/to/ca.pem")
     if err != nil {
         log.Fatal(err)

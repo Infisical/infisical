@@ -168,7 +168,7 @@ If a [revocation policy](/documentation/platform/pki/applications/approvals#revo
 
 Revoked certificates are added to the issuing CA's [CRL](/documentation/platform/pki/ca/crl-distribution). Verify revocation status:
 
-```bash
+```bash inline
 openssl verify -crl_check -CAfile chain.pem -CRLfile crl.pem cert.pem
 ```
 

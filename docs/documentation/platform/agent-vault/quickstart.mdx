@@ -250,7 +250,7 @@ You become the project's admin.
     <Note>
     For a key that goes somewhere other than a header, set `credential` to `{"type": "passthrough"}` and send the key as a [substitution](/documentation/platform/agent-vault/http-apis#substitutions):
 
-    ```json
+    ```json inline
     "credential": { "type": "passthrough" },
     "substitutions": [
       { "placeholder": "__TELEGRAM_BOT_TOKEN__", "surfaces": ["path"], "value": "<telegram-bot-token>" }
