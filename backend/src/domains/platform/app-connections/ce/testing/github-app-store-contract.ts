@@ -115,6 +115,19 @@ export const describeGitHubAppStoreContract = (name: string, setup: () => Promis
       expect(await gitHubAppStore.listByScope({ orgId, projectId: null })).toHaveLength(1);
     });
 
+    test("lets only one of two concurrent inserts claim a name", async () => {
+      const { gitHubAppStore, newOrg } = await setup();
+      const orgId = await newOrg();
+
+      const results = await Promise.all([
+        gitHubAppStore.insertIfNameFree(gitHubAppIn({ orgId }, "raced")),
+        gitHubAppStore.insertIfNameFree(gitHubAppIn({ orgId }, "raced"))
+      ]);
+
+      expect(results.filter((app) => app !== null)).toHaveLength(1);
+      expect(await gitHubAppStore.listByScope({ orgId, projectId: null })).toHaveLength(1);
+    });
+
     test("locks an app inside its org only", async () => {
       const { gitHubAppStore, transaction, newOrg } = await setup();
       const orgId = await newOrg();

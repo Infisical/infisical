@@ -324,8 +324,12 @@ export class InMemoryGitHubAppStore implements TGitHubAppStore {
     return record && record.orgId === orgId ? GitHubApp.restore({ ...record }) : null;
   }
 
+  private recordNamed(query: { orgId: string; projectId: string | null; name: string }) {
+    return [...this.state.gitHubApps.values()].find((app) => sameScope(app, query) && app.name === query.name);
+  }
+
   async findByName(query: { orgId: string; projectId: string | null; name: string }) {
-    const record = [...this.state.gitHubApps.values()].find((app) => sameScope(app, query) && app.name === query.name);
+    const record = this.recordNamed(query);
     return record ? GitHubApp.restore({ ...record }) : null;
   }
 
@@ -343,7 +347,8 @@ export class InMemoryGitHubAppStore implements TGitHubAppStore {
 
   async insertIfNameFree(app: GitHubApp) {
     const record = app.toJSON();
-    if (await this.findByName(record)) return null;
+    // No await between the check and the write, so concurrent inserts can't both claim the name.
+    if (this.recordNamed(record)) return null;
     this.state.calls.push("insert-github-app");
     this.state.gitHubApps.set(record.id, record);
     return GitHubApp.restore({ ...record });
