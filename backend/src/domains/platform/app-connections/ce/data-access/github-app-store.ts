@@ -1,6 +1,5 @@
 import { TableName, TGithubApps } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -95,10 +94,7 @@ export class GitHubAppStore implements TGitHubAppStore {
     } catch (error) {
       // A connection linked to the app after the caller counted its links.
       if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) {
-        throw new RuleViolationError({
-          message: `Cannot delete GitHub App "${app.name}" while it is in use by a connection. Remove those connections first.`,
-          cause: error
-        });
+        throw GitHubApp.inUseError(app.name, undefined, error);
       }
       throw new DatabaseError({ error, name: "GitHubApp: delete" });
     }

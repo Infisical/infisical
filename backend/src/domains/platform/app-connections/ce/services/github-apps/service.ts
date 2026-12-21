@@ -1,4 +1,3 @@
-import { OrganizationActionScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
@@ -6,7 +5,7 @@ import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platfor
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { TUserPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto";
@@ -24,12 +23,11 @@ import {
   TAppConnectionsStores,
   TCipherPairSource,
   TConnectionProviderRegistry,
-  TGitHubAppCredentialsSource,
-  TGitHubManifestClaimCache,
-  TResolvedGitHubAppCredentials
+  TGitHubManifestClaimCache
 } from "../dependencies";
+import { TGitHubAppCredentialsService } from "../github-app-credentials/service";
 import { encryptTexts } from "../helpers/connection-cipher";
-import { orgConnectionCheck, projectConnectionCheck, TConnectionAction } from "../helpers/connection-permissions";
+import { ConnectionPermissions, orgConnectionCheck } from "../helpers/connection-permissions";
 import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "../helpers/gateway-attachment";
 
 export type TInitiateGitHubManifestDTO = {
@@ -70,8 +68,6 @@ type TManifestStatePayload = {
   actorId: string;
   actorType: string;
   authMethod: AuthMethod | null;
-  username: string | null;
-  email: string | null;
   name: string;
   instanceType: TGitHubAppInstanceType;
   githubOrg: string;
@@ -106,7 +102,8 @@ export class GitHubAppsService implements TGitHubAppsService {
     private readonly stores: Pick<TAppConnectionsStores, "gitHubAppStore" | "appConnectionStore">,
     private readonly transactionRunner: TTransactionRunner<TAppConnectionsStores>,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly projectPermissionService: TProjectPermissionService,
+    private readonly connectionPermissions: ConnectionPermissions,
+    private readonly userService: Pick<TUserService, "findUser">,
     private readonly kmsDataKeyService: TCipherPairSource,
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly gateway: {
@@ -120,26 +117,11 @@ export class GitHubAppsService implements TGitHubAppsService {
       TConnectionProviderRegistry,
       "assertGitHubHostAllowed" | "convertGitHubAppManifest" | "uninstallGitHubAppInstallations"
     >,
-    private readonly credentialsSource: TGitHubAppCredentialsSource,
+    private readonly credentialsService: Pick<TGitHubAppCredentialsService, "credentialsOf">,
     private readonly claimCache: TGitHubManifestClaimCache,
     private readonly instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv">,
     private readonly config: TGitHubAppsConfig
   ) {}
-
-  private async assertPermission(
-    action: TConnectionAction,
-    projectId: string | null | undefined,
-    actor: TActorContext
-  ) {
-    if (projectId) {
-      const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-      permission.assert(projectConnectionCheck(action));
-      return;
-    }
-
-    const permission = await this.orgPermissionService.getOrgPermission({ actor, scope: OrganizationActionScope.Any });
-    permission.assert(orgConnectionCheck(action));
-  }
 
   // Lets the manifest exchange route through a gateway when the GitHub host (e.g. a private GitHub Enterprise Server)
   // isn't directly reachable from the Infisical backend.
@@ -173,7 +155,11 @@ export class GitHubAppsService implements TGitHubAppsService {
   }
 
   async listGitHubApps(actor: TActorContext, projectId?: string) {
-    await this.assertPermission("Read", projectId, actor);
+    await this.connectionPermissions.assertInScope(
+      "Read",
+      ConnectionScope.of({ orgId: actor.org.id, projectId }),
+      actor
+    );
 
     let includeOrgApps = true;
     if (projectId) {
@@ -220,16 +206,7 @@ export class GitHubAppsService implements TGitHubAppsService {
     const app = await this.stores.gitHubAppStore.findById(id, orgId);
     if (!app) throw notFound(id);
 
-    await this.assertPermission("Delete", app.scope.projectId, actor);
-
-    // Resolved before the delete, since the private key is gone afterwards and the installations can't be removed
-    // without it. projectId is left out on purpose: this is not a use from a project.
-    let credentials: TResolvedGitHubAppCredentials | null = null;
-    try {
-      credentials = await this.credentialsSource.resolveCredentials({ gitHubAppId: id, orgId });
-    } catch {
-      // Unreadable credentials only skip the uninstall; the delete below still runs or refuses on its own.
-    }
+    await this.connectionPermissions.assertInScope("Delete", app.scope, actor);
 
     const deleted = await this.transactionRunner.run(async ({ stores }) => {
       const locked = await stores.gitHubAppStore.lockForUpdate(id, orgId);
@@ -240,21 +217,28 @@ export class GitHubAppsService implements TGitHubAppsService {
       locked.assertDeletable(connectionCounts.get(locked.id) ?? 0);
 
       await stores.gitHubAppStore.delete(locked);
-      return locked.summary(0);
+      return locked;
     });
 
+    // The deleted model still holds the encrypted key, and the scope's data key outlives the row. Unreadable
+    // credentials only skip the uninstall: the app is already gone.
+    const credentials = await this.credentialsService.credentialsOf(deleted).catch((err: unknown) => {
+      logger.warn({ err, gitHubAppId: id }, `Skipped uninstalling a deleted GitHub App [gitHubAppId=${id}]`);
+      return null;
+    });
     if (credentials) await this.providers.uninstallGitHubAppInstallations(credentials, id);
 
-    return deleted;
+    return deleted.summary(0);
   }
 
   async initiateManifestCreation(dto: TInitiateGitHubManifestDTO, actor: TActorContext) {
     const { name, instanceType, githubOrg, githubHost, installState, projectId, gatewayId, gatewayPoolId } = dto;
 
-    await this.assertPermission("Create", projectId, actor);
+    const scope = ConnectionScope.of({ orgId: actor.org.id, projectId });
+    await this.connectionPermissions.assertInScope("Create", scope, actor);
     this.providers.assertGitHubHostAllowed(githubHost);
     await this.assertGatewayConfigUsable({ gatewayId, gatewayPoolId }, actor);
-    await this.assertNameFree(name, ConnectionScope.of({ orgId: actor.org.id, projectId }));
+    await this.assertNameFree(name, scope);
 
     const { authSecret, siteUrl } = this.config;
     if (!siteUrl) {
@@ -272,8 +256,6 @@ export class GitHubAppsService implements TGitHubAppsService {
         actorId: principal.id,
         actorType: principal.type,
         authMethod: principal.type === ActorType.USER ? principal.authMethod : null,
-        username: principal.type === ActorType.USER ? principal.username : null,
-        email: principal.type === ActorType.USER ? principal.email : null,
         name,
         instanceType,
         githubOrg: githubOrg ?? "",
@@ -359,7 +341,6 @@ export class GitHubAppsService implements TGitHubAppsService {
       exp: payload.exp,
       projectId: payload.projectId ?? null,
       authMethod: payload.authMethod ?? null,
-      email: payload.email ?? null,
       gatewayId: payload.gatewayId ?? null,
       gatewayPoolId: payload.gatewayPoolId ?? null
     };
@@ -377,8 +358,6 @@ export class GitHubAppsService implements TGitHubAppsService {
       actorId,
       actorType,
       authMethod,
-      username,
-      email,
       name,
       instanceType,
       githubOrg,
@@ -388,17 +367,22 @@ export class GitHubAppsService implements TGitHubAppsService {
       installState
     } = payload;
 
-    if (actorType !== ActorType.USER || !username) {
-      throw new RuleViolationError({ message: "Invalid actor provided", name: "Get permission" });
-    }
+    const user = actorType === ActorType.USER ? await this.userService.findUser(actorId) : null;
+    if (!user) throw new RuleViolationError({ message: "Invalid actor provided", name: "Get permission" });
 
     const actor = await sessionActorFor(
-      { type: ActorType.USER, id: actorId, username, email, authMethod, isSuperAdmin: false },
+      {
+        type: ActorType.USER,
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        authMethod,
+        isSuperAdmin: user.isServerAdmin
+      },
       orgId
     );
-    await this.assertPermission("Create", projectId, actor);
-
     const scope = ConnectionScope.of({ orgId, projectId });
+    await this.connectionPermissions.assertInScope("Create", scope, actor);
     await this.assertNameFree(name, scope);
     this.providers.assertGitHubHostAllowed(githubHost);
 

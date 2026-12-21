@@ -178,15 +178,21 @@ export class GitHubApp {
     }
   }
 
+  /** Without a count, for a link the caller didn't see (a foreign key refusing the delete). */
+  static inUseError(name: string, linkedConnections?: number, cause?: unknown) {
+    const usage =
+      linkedConnections === undefined
+        ? "a connection"
+        : `${linkedConnections} connection${linkedConnections === 1 ? "" : "s"}`;
+    return new RuleViolationError({
+      message: `Cannot delete GitHub App "${name}" while it is in use by ${usage}. Remove those connections first.`,
+      cause
+    });
+  }
+
   /** `linkedConnections` counts across the whole org, since org apps are usable from every project. */
   assertDeletable(linkedConnections: number) {
-    if (linkedConnections > 0) {
-      throw new RuleViolationError({
-        message: `Cannot delete GitHub App "${this.name}" while it is in use by ${linkedConnections} connection${
-          linkedConnections === 1 ? "" : "s"
-        }. Remove those connections first.`
-      });
-    }
+    if (linkedConnections > 0) throw GitHubApp.inUseError(this.name, linkedConnections);
   }
 
   summary(connectionCount: number): TStoredGitHubAppSummary {

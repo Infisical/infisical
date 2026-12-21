@@ -65,14 +65,15 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
   - `app-connections/service.ts`: create, update, delete and list, for the API.
   - `connection-access/service.ts`: what other code uses.
   - `github-apps/service.ts`: list, delete and the manifest registration round trip (initiate, then GitHub's
-    callback, which carries no session: the state JWT holds the user, and the router passes `sessionActorFor` to
-    rebuild their actor). `github-app-credentials/service.ts` resolves an app's credentials for clients and syncs.
+    callback, which carries no session: the state JWT holds only the user's id and sign-in method, since it passes
+    through GitHub's redirect; the service reads the user from User Accounts' `findUser` and the router passes
+    `sessionActorFor` to rebuild their actor). `github-app-credentials/service.ts` resolves an app's credentials for clients and syncs.
     Uninstalling and the manifest exchange call GitHub outside any transaction, through the registry.
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks
-    through `helpers/connection-permissions.ts`: `ConnectionPermissions` picks org vs project from the connection, and
-    `GitHubAppsService` uses its `orgConnectionCheck` / `projectConnectionCheck` with the app's scope.
+    through `helpers/connection-permissions.ts`: `ConnectionPermissions` picks org vs project from the connection
+    (`assert`) or a scope (`assertInScope`, which `GitHubAppsService` uses with the app's scope).
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, `GitHubAppStore`,
   `ConnectionJobSlotCache` (Redis counters behind the job slots) and `GitHubManifestClaimCache` (one-use manifest
   states and the 60 s name lock; its key strings must match what pods of the previous release write).

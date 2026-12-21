@@ -7,6 +7,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import { TUserService, User } from "@app/domains/platform/user-accounts/ce/module";
 
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
@@ -16,12 +17,8 @@ import { TRotationTiming } from "../models/credential-rotation/rotation-schedule
 import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
-import {
-  TAppConnectionsStores,
-  TConnectionProviderRegistry,
-  TGatewayServices,
-  TGitHubAppCredentialsSource
-} from "../services/dependencies";
+import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
+import { TGitHubAppCredentialsService } from "../services/github-app-credentials/service";
 import { GitHubAppsService } from "../services/github-apps/service";
 import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "../services/helpers/connection-permissions";
@@ -48,7 +45,9 @@ type TBuildOptions = {
   keyStore?: Partial<TDomainKeyStore>;
   queueService?: TDomainQueue;
   rotationTiming?: TRotationTiming;
-  gitHubAppCredentials?: Partial<TGitHubAppCredentialsSource>;
+  gitHubAppCredentials?: Partial<TGitHubAppCredentialsService>;
+  // The accounts a manifest callback can find by id.
+  users?: User[];
   instanceConfig?: Partial<TInstanceConfigService>;
   gitHubAppsConfig?: { authSecret?: string; siteUrl?: string };
 };
@@ -75,7 +74,8 @@ export const buildAppConnections = ({
   rotationTiming = { isDevelopmentMode: false, isTestMode: false },
   gitHubAppCredentials,
   instanceConfig,
-  gitHubAppsConfig
+  gitHubAppsConfig,
+  users = []
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
@@ -138,7 +138,10 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     rotationTiming
   );
-  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsSource>("gitHubAppCredentials", gitHubAppCredentials);
+  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsService>("gitHubAppCredentials", gitHubAppCredentials);
+  const userService: Pick<TUserService, "findUser"> = {
+    findUser: async (userId) => users.find((user) => user.id === userId) ?? null
+  };
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
     gitHubAppCredentials: gitHubAppCredentialsSource,
@@ -195,7 +198,8 @@ export const buildAppConnections = ({
     stores,
     transactionRunner,
     orgPermissionService,
-    projectPermissionService,
+    connectionPermissions,
+    userService,
     kmsDataKeyService,
     licenseService,
     gatewayServices,

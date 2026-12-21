@@ -672,6 +672,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,

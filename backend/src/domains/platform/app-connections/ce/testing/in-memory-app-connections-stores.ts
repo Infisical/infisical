@@ -358,9 +358,7 @@ export class InMemoryGitHubAppStore implements TGitHubAppStore {
     const stored = this.state.gitHubApps.get(app.id);
     if (!stored || stored.orgId !== app.orgId) return;
     if ([...this.state.gitHubAppLinks.values()].includes(app.id)) {
-      throw new RuleViolationError({
-        message: `Cannot delete GitHub App "${app.name}" while it is in use by a connection. Remove those connections first.`
-      });
+      throw GitHubApp.inUseError(app.name);
     }
     this.state.calls.push("delete-github-app");
     this.state.gitHubApps.delete(app.id);

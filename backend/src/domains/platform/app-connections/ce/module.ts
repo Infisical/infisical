@@ -11,6 +11,7 @@ import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
@@ -628,6 +629,8 @@ export type TAppConnectionsDeps = {
   licenseService: TLicenseService;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   inAppNotificationService: TInAppNotificationService;
+  // Rebuilds the user behind a GitHub App manifest callback, which carries no session.
+  userService: Pick<TUserService, "findUser">;
   gateway: TGatewayServices;
   config: TAppConnectionsConfig;
 };
@@ -745,7 +748,8 @@ export class AppConnectionsModule {
       stores,
       transactionRunner,
       deps.orgPermissionService,
-      deps.projectPermissionService,
+      connectionPermissions,
+      deps.userService,
       deps.kmsDataKeyService,
       deps.licenseService,
       deps.gateway,

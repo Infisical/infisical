@@ -16,6 +16,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ProjectPermissionAppConnectionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { User } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
 
@@ -41,6 +42,17 @@ const AUTH_SECRET = "test-auth-secret";
 
 const principal = userPrincipal({ username: "ada", email: "ada@example.com", authMethod: AuthMethod.EMAIL });
 const actor = actorContext({ principal, org: actorOrg({ id: ORG_ID }) });
+
+const accountOf = (overrides: { email?: string | null; superAdmin?: boolean } = {}) =>
+  User.restore({
+    id: principal.id,
+    username: "ada",
+    email: "ada@example.com",
+    isGhost: false,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides
+  });
 
 type TOrgRule = OrgPermissionAppConnectionActions | OrgPermissionGatewayActions;
 const orgCan = (...actions: TOrgRule[]) =>
@@ -91,7 +103,12 @@ const build = (options: TBuildOptions = {}) => {
     uninstallGitHubAppInstallations: vi.fn(async () => undefined),
     ...options?.providers
   };
-  const built = buildAppConnections({ orgPermission: orgCan(Read, Create, Delete, Connect), ...options, providers });
+  const built = buildAppConnections({
+    orgPermission: orgCan(Read, Create, Delete, Connect),
+    users: [accountOf()],
+    ...options,
+    providers
+  });
   return { ...built, providers };
 };
 
@@ -126,8 +143,6 @@ const signState = (claims: Record<string, unknown>, secret = AUTH_SECRET, expire
       actorId: principal.id,
       actorType: ActorType.USER,
       authMethod: AuthMethod.EMAIL,
-      username: "ada",
-      email: "ada@example.com",
       name: "my-app",
       instanceType: "cloud",
       githubOrg: "",
@@ -257,14 +272,14 @@ describe("deleteGitHubApp", () => {
   });
 
   test("refuses without Delete, and does not uninstall", async () => {
-    const resolveCredentials = vi.fn(async () => credentials);
-    const built = build({ orgPermission: orgCan(Read), gitHubAppCredentials: { resolveCredentials } });
+    const credentialsOf = vi.fn(async () => credentials);
+    const built = build({ orgPermission: orgCan(Read), gitHubAppCredentials: { credentialsOf } });
     const app = await seedApp(built);
 
     await expect(built.gitHubAppsService.deleteGitHubApp(app.id, actor)).rejects.toBeInstanceOf(PermissionDeniedError);
 
     expect(built.state.gitHubApps.has(app.id)).toBe(true);
-    expect(resolveCredentials).not.toHaveBeenCalled();
+    expect(credentialsOf).not.toHaveBeenCalled();
     expect(built.providers.uninstallGitHubAppInstallations).not.toHaveBeenCalled();
   });
 
@@ -275,8 +290,9 @@ describe("deleteGitHubApp", () => {
     await expect(built.gitHubAppsService.deleteGitHubApp(app.id, actor)).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 
-  test("an app in use is refused with the pluralized count, and nothing is uninstalled", async () => {
-    const built = build({ gitHubAppCredentials: { resolveCredentials: async () => credentials } });
+  test("an app in use is refused with the pluralized count, and nothing is decrypted or uninstalled", async () => {
+    const credentialsOf = vi.fn(async () => credentials);
+    const built = build({ gitHubAppCredentials: { credentialsOf } });
     const app = await seedApp(built);
     [1, 2].forEach(() => {
       const connection = built.state.seed({ app: AppConnectionProvider.GitHub, orgId: ORG_ID });
@@ -290,11 +306,12 @@ describe("deleteGitHubApp", () => {
       'Cannot delete GitHub App "my-app" while it is in use by 2 connections. Remove those connections first.'
     );
     expect(built.state.gitHubApps.has(app.id)).toBe(true);
+    expect(credentialsOf).not.toHaveBeenCalled();
     expect(built.providers.uninstallGitHubAppInstallations).not.toHaveBeenCalled();
   });
 
   test("one connection reads in the singular", async () => {
-    const built = build({ gitHubAppCredentials: { resolveCredentials: async () => credentials } });
+    const built = build({ gitHubAppCredentials: { credentialsOf: async () => credentials } });
     const app = await seedApp(built);
     const connection = built.state.seed({ app: AppConnectionProvider.GitHub, orgId: ORG_ID });
     built.state.gitHubAppLinks.set(connection.id, app.id);
@@ -302,18 +319,18 @@ describe("deleteGitHubApp", () => {
     await expect(built.gitHubAppsService.deleteGitHubApp(app.id, actor)).rejects.toThrow("in use by 1 connection.");
   });
 
-  test("deletes the app, then uninstalls once with the credentials resolved beforehand", async () => {
+  test("deletes the app, then decrypts the deleted app's credentials and uninstalls once", async () => {
     const order: string[] = [];
     const stored = { count: () => 0 };
-    const resolveCredentials = vi.fn(async () => {
-      order.push(`resolve:${stored.count()}`);
+    const credentialsOf = vi.fn<(app: GitHubApp) => Promise<typeof credentials>>(async () => {
+      order.push(`decrypt:${stored.count()}`);
       return credentials;
     });
     const uninstallGitHubAppInstallations = vi.fn(async () => {
       order.push(`uninstall:${stored.count()}`);
     });
     const built = build({
-      gitHubAppCredentials: { resolveCredentials },
+      gitHubAppCredentials: { credentialsOf },
       providers: { uninstallGitHubAppInstallations },
       instanceConfig
     });
@@ -324,16 +341,17 @@ describe("deleteGitHubApp", () => {
 
     expect(deleted).toMatchObject({ id: app.id, name: "my-app", connectionCount: 0 });
     expect(built.state.gitHubApps.size).toBe(0);
-    expect(resolveCredentials).toHaveBeenCalledWith({ gitHubAppId: app.id, orgId: ORG_ID });
+    expect(credentialsOf).toHaveBeenCalledTimes(1);
+    expect(credentialsOf.mock.calls[0][0].id).toBe(app.id);
     expect(uninstallGitHubAppInstallations).toHaveBeenCalledTimes(1);
     expect(uninstallGitHubAppInstallations).toHaveBeenCalledWith(credentials, app.id);
-    expect(order).toEqual(["resolve:1", "uninstall:0"]);
+    expect(order).toEqual(["decrypt:0", "uninstall:0"]);
   });
 
   test("losing a race with another delete reads as missing, and only the winner uninstalls", async () => {
     const uninstallGitHubAppInstallations = vi.fn(async () => undefined);
     const built = build({
-      gitHubAppCredentials: { resolveCredentials: async () => credentials },
+      gitHubAppCredentials: { credentialsOf: async () => credentials },
       providers: { uninstallGitHubAppInstallations },
       instanceConfig
     });
@@ -350,7 +368,7 @@ describe("deleteGitHubApp", () => {
   test("unreadable credentials still delete the app and skip the uninstall", async () => {
     const built = build({
       gitHubAppCredentials: {
-        resolveCredentials: async () => {
+        credentialsOf: async () => {
           throw new Error("kms down");
         }
       }
@@ -535,14 +553,15 @@ describe("initiateManifestCreation", () => {
       actorId: principal.id,
       actorType: ActorType.USER,
       authMethod: AuthMethod.EMAIL,
-      username: "ada",
-      email: "ada@example.com",
       name: "my-app",
       instanceType: "cloud",
       githubOrg: "acme",
       githubHost: "ghe.example.com",
       installState: "install-state"
     });
+    // The state goes through GitHub's redirect, signed but readable.
+    expect(claims).not.toHaveProperty("username");
+    expect(claims).not.toHaveProperty("email");
     expect(claims.exp - (claims as { iat?: number }).iat!).toBe(600);
     expect(() => crypto.jwt().verify(state, AUTH_SECRET)).not.toThrow();
   });
@@ -589,7 +608,7 @@ describe("initiateManifestCreation", () => {
     expect(Object.keys(manifest.default_permissions)).not.toContain("organization_codespaces_secrets");
   });
 
-  test("an identity's state has no username or email", async () => {
+  test("an identity's state has no sign-in method", async () => {
     const built = build({ orgPermission: orgCreate });
     const identityActor = actorContext({
       principal: { type: ActorType.IDENTITY, id: "identity-1", name: "deployer", isInstanceAdmin: false },
@@ -598,12 +617,7 @@ describe("initiateManifestCreation", () => {
 
     const { state } = await initiate(built, {}, identityActor);
 
-    expect(decodeState(state)).toMatchObject({
-      actorType: ActorType.IDENTITY,
-      username: null,
-      email: null,
-      authMethod: null
-    });
+    expect(decodeState(state)).toMatchObject({ actorType: ActorType.IDENTITY, authMethod: null });
   });
 });
 
@@ -701,14 +715,14 @@ describe("handleManifestCallback", () => {
     const built = build({ orgPermission: orgCreate });
     const noExpiry = crypto
       .jwt()
-      .sign({ jti: "jti-1", orgId: ORG_ID, actorType: ActorType.USER, username: "ada" }, AUTH_SECRET);
+      .sign({ jti: "jti-1", orgId: ORG_ID, actorType: ActorType.USER, actorId: principal.id }, AUTH_SECRET);
 
     await expect(callback(built, noExpiry).result).rejects.toThrow("Invalid or expired GitHub manifest state.");
   });
 
   test("a non-user actor is refused as 'Get permission', and the state is released", async () => {
     const built = build({ orgPermission: orgCreate });
-    const state = signState({ actorType: ActorType.IDENTITY, username: null });
+    const state = signState({ actorType: ActorType.IDENTITY });
 
     const { result, sessionActorFor } = callback(built, state);
 
@@ -718,19 +732,33 @@ describe("handleManifestCallback", () => {
     expect(await claimWorks(built, decodeState(state).jti)).toBe(true);
   });
 
-  test("a user state without a username is refused as 'Get permission'", async () => {
-    const built = build({ orgPermission: orgCreate });
-    const state = signState({ username: undefined });
+  test("a user who no longer exists is refused as 'Get permission', and the state is released", async () => {
+    const built = build({ orgPermission: orgCreate, users: [] });
+    const state = signState({});
 
     const { result, sessionActorFor } = callback(built, state);
 
     await expect(result).rejects.toMatchObject({ message: "Invalid actor provided", name: "Get permission" });
     expect(sessionActorFor).not.toHaveBeenCalled();
+    expect(await claimWorks(built, decodeState(state).jti)).toBe(true);
+  });
+
+  test("a state from the previous release is read by its actorId, not the username and email it carries", async () => {
+    const built = build({ orgPermission: orgCreate, users: [accountOf({ superAdmin: true })] });
+    const state = signState({ username: "stale", email: "stale@example.com" });
+
+    const { result, sessionActorFor } = callback(built, state);
+    await result;
+
+    expect(sessionActorFor).toHaveBeenCalledWith(
+      expect.objectContaining({ id: principal.id, username: "ada", email: "ada@example.com", isSuperAdmin: true }),
+      ORG_ID
+    );
   });
 
   test("a user without an email or sign-in method reaches the session with null for both", async () => {
-    const built = build({ orgPermission: orgCreate });
-    const state = signState({ email: undefined, authMethod: undefined });
+    const built = build({ orgPermission: orgCreate, users: [accountOf({ email: null })] });
+    const state = signState({ authMethod: undefined });
 
     const { result, sessionActorFor } = callback(built, state);
     await result;

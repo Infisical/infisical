@@ -10,7 +10,10 @@ import {
 } from "../dependencies";
 import { decryptTexts } from "../helpers/connection-cipher";
 
-export type TGitHubAppCredentialsService = TGitHubAppCredentialsSource;
+export type TGitHubAppCredentialsService = TGitHubAppCredentialsSource & {
+  // Decrypts an app already loaded, so a deleted app's installations can still be removed.
+  credentialsOf(app: GitHubApp): Promise<TResolvedGitHubAppCredentials>;
+};
 
 export class GitHubAppCredentialsService implements TGitHubAppCredentialsService {
   constructor(
@@ -32,21 +35,7 @@ export class GitHubAppCredentialsService implements TGitHubAppCredentialsService
       const app = await this.gitHubAppStore.findById(gitHubAppId, orgId);
       if (!app) throw GitHubApp.notUsableError(gitHubAppId, projectId);
       app.assertUsableFrom(projectId);
-
-      const [clientSecret, privateKey] = await decryptTexts(this.cipherPairSource, app.scope, [
-        app.encryptedClientSecret,
-        app.encryptedPrivateKey
-      ]);
-
-      return {
-        appId: app.appId,
-        slug: app.slug,
-        clientId: app.clientId,
-        clientSecret,
-        privateKey,
-        host: app.host,
-        instanceType: app.instanceType
-      };
+      return this.credentialsOf(app);
     }
 
     const {
@@ -90,6 +79,23 @@ export class GitHubAppCredentialsService implements TGitHubAppCredentialsService
       privateKey: INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY,
       host: INF_APP_CONNECTION_GITHUB_APP_HOST ?? null,
       instanceType: null
+    };
+  }
+
+  async credentialsOf(app: GitHubApp): Promise<TResolvedGitHubAppCredentials> {
+    const [clientSecret, privateKey] = await decryptTexts(this.cipherPairSource, app.scope, [
+      app.encryptedClientSecret,
+      app.encryptedPrivateKey
+    ]);
+
+    return {
+      appId: app.appId,
+      slug: app.slug,
+      clientId: app.clientId,
+      clientSecret,
+      privateKey,
+      host: app.host,
+      instanceType: app.instanceType
     };
   }
 }
