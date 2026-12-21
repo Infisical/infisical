@@ -531,12 +531,14 @@ const createReadService = ({
   pinnedImports,
   versions = [],
   unpinnedImports = [],
-  folderIdByPath = { "/shared": "folder-shared" }
+  folderIdByPath = { "/shared": "folder-shared" },
+  policyPaths = []
 }: {
   pinnedImports: ReturnType<typeof pinnedImport>[];
   versions?: ReturnType<typeof pinnedVersion>[];
   unpinnedImports?: { id: string; folderId: string }[];
   folderIdByPath?: Record<string, string>;
+  policyPaths?: string[];
 }) => {
   const secretImportDAL = {
     findByFolderIds: vi.fn(async (folderIds: string[]) =>
@@ -554,9 +556,29 @@ const createReadService = ({
   const folderDAL = {
     findByManySecretPath: vi.fn(async (query: { envId: string; secretPath: string }[]) =>
       query.map(({ secretPath }) => (folderIdByPath[secretPath] ? { id: folderIdByPath[secretPath] } : undefined))
+    ),
+    findSecretPathByFolderIds: vi.fn(async (_projectId: string, folderIds: string[]) =>
+      Object.entries(folderIdByPath).flatMap(([path, id]) =>
+        folderIds.includes(id) ? [{ id, path, environmentSlug: "staging" }] : []
+      )
     )
   };
-  const service = secretImportVersionServiceFactory({ secretImportDAL, secretImportVersionDAL, folderDAL } as never);
+  const secretChangePolicyService = {
+    getSecretApprovalPolicyByPaths: vi.fn(
+      async (_projectId: string, _environment: string, paths: string[]) =>
+        new Map(
+          paths.flatMap((path) =>
+            policyPaths.includes(path) ? [[path, { id: "policy-1", bypassForMachineIdentities: false }] as const] : []
+          )
+        )
+    )
+  };
+  const service = secretImportVersionServiceFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    folderDAL,
+    secretChangePolicyService
+  } as never);
   return { service, secretImportDAL, secretImportVersionDAL, folderDAL };
 };
 
@@ -788,7 +810,7 @@ describe("imports that are not pinned in the chain of a pinned import", () => {
     });
 
     // Action
-    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"], PROJECT_ID);
 
     // Assert
     expect(result["folder-shared"].map(({ id }) => id)).toEqual([
@@ -797,6 +819,37 @@ describe("imports that are not pinned in the chain of a pinned import", () => {
       "direct-in-middle-b",
       "direct-in-middle-a"
     ]);
+  });
+
+  test("stops at a pinned import whose folder is under a change policy, which serves only its pins", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-held", "folder-shared", "/held-source", 1),
+        pinnedImport("import-free", "folder-middle", "/free-source", 1)
+      ],
+      unpinnedImports: [
+        { id: "direct-in-shared", folderId: "folder-shared" },
+        { id: "direct-in-held-source", folderId: "folder-held-source" },
+        { id: "direct-in-free-source", folderId: "folder-free-source" }
+      ],
+      folderIdByPath: {
+        "/shared": "folder-shared",
+        "/middle": "folder-middle",
+        "/held-source": "folder-held-source",
+        "/free-source": "folder-free-source"
+      },
+      policyPaths: ["/shared"]
+    });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared", "folder-middle"], PROJECT_ID);
+
+    // Assert
+    expect(result).toEqual({
+      "folder-shared": [{ id: "direct-in-shared", folderId: "folder-shared" }],
+      "folder-middle": [{ id: "direct-in-free-source", folderId: "folder-free-source" }]
+    });
   });
 
   test("stops when the pinned imports loop back to a folder it already read", async () => {
@@ -811,7 +864,7 @@ describe("imports that are not pinned in the chain of a pinned import", () => {
     });
 
     // Action
-    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"], PROJECT_ID);
 
     // Assert
     expect(result).toEqual({ "folder-shared": [{ id: "direct-in-shared", folderId: "folder-shared" }] });

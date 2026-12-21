@@ -490,9 +490,10 @@ describe("fnSecretsV2FromImports with pinned imports", () => {
       expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B", "D", "C", "X"]);
       expect(imports[0].secrets[3]).toMatchObject({ secretValue: "pinned-C", secretPath: "/app" });
       expect(imports[0].secrets[4]).toMatchObject({ secretPath: "/app" });
-      expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith([
-        "source-of-pinned-in-deep"
-      ]);
+      expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith(
+        ["source-of-pinned-in-deep"],
+        "project"
+      );
     });
 
     it("serves a key from the pins, then from the first listed import that has it, once", async () => {

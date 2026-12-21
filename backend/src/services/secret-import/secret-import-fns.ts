@@ -433,7 +433,8 @@ const addUnpinnedImportSecretsInPinnedChains = async ({
 }: TFnAddUnpinnedImportSecretsInPinnedChains) => {
   if (!pinnedSecretLists.length || !projectId) return;
   const unpinnedImportsBySourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
-    unique(pinnedSecretLists.flatMap(({ pinnedSourceFolderId }) => pinnedSourceFolderId ?? []))
+    unique(pinnedSecretLists.flatMap(({ pinnedSourceFolderId }) => pinnedSourceFolderId ?? [])),
+    projectId
   );
   if (!Object.keys(unpinnedImportsBySourceFolderId).length) return;
 

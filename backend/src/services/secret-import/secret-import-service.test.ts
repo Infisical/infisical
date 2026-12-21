@@ -565,7 +565,10 @@ describe("reads of a folder that holds a pinned import", () => {
 
     // Assert
     expect(imports[0]).toMatchObject({ id: "import-pinned", hasNestedImports: true, importedSecretCount: undefined });
-    expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith(["folder-shared"]);
+    expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith(
+      ["folder-shared"],
+      PROJECT_ID
+    );
     expect(secretImportVersionDAL.countPinnedKeysNotInDestination).toHaveBeenCalledWith([]);
   });
 

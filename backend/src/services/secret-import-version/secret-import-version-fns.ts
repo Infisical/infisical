@@ -420,9 +420,10 @@ export const pinnedImportReaderFactory = ({
   // in the pins, so reads find those imports here and resolve them live. The first import that has a key serves it, so
   // they come nearest folder first and, within a folder, last position first.
   // TODO: a pinned import whose folder is under a change policy is the exception: its readers skip these imports
-  // (`findImportsHeldByChangePolicy`), so it never serves their secrets and no change request ever lists them. Once
+  // (`findImportsHeldByChangePolicy`), so it never serves their secrets and no change request ever lists them. The
+  // chain stops at such an import too, or a folder that pins its folder would serve secrets that folder does not. Once
   // direct imports are pinned, those secrets chain into its pins and reach it through a change request.
-  const findUnpinnedImportsInPinnedChains = async (sourceFolderIds: string[]) => {
+  const findUnpinnedImportsInPinnedChains = async (sourceFolderIds: string[], projectId: string) => {
     const unpinnedImportsBySourceFolderId: Record<string, TUnpinnedImport[]> = {};
     const visitedChainFolders = new Set<string>();
     let chainFolders = sourceFolderIds.map((sourceFolderId) => ({ sourceFolderId, folderId: sourceFolderId }));
@@ -452,8 +453,11 @@ export const pinnedImportReaderFactory = ({
         ];
       });
 
+      // eslint-disable-next-line no-await-in-loop
+      const heldImports = await findImportsHeldByChangePolicy(pinnedImports, { projectId, actor: ActorType.USER });
       const chainedImports = chainFolders.flatMap(({ sourceFolderId, folderId }) =>
-        [...(pinnedImportsByFolderId[folderId] ?? [])]
+        (pinnedImportsByFolderId[folderId] ?? [])
+          .filter(({ id }) => !heldImports.has(id))
           .reverse()
           .map((pinnedImport) => ({ sourceFolderId, pinnedImport }))
       );

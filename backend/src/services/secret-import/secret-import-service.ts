@@ -1131,7 +1131,8 @@ export const secretImportServiceFactory = ({
     // TODO: remove once direct imports are converted to pinned imports. Until then a pinned import also returns the
     // secrets of imports in its chain that are not pinned, which its pins cannot count.
     const unpinnedImportsByPinnedSourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
-      unique(imports.flatMap((imp, idx) => (imp.isPinned ? (countableSourceFolderIds[idx] ?? []) : [])))
+      unique(imports.flatMap((imp, idx) => (imp.isPinned ? (countableSourceFolderIds[idx] ?? []) : []))),
+      projectId
     );
     // TODO: remove with the lookup above. A pinned import whose folder is under a change policy is not served those
     // secrets (see `addUnpinnedImportSecretsInPinnedChains`), so its pins count everything it returns.

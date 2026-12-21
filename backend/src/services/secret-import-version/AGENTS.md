@@ -99,7 +99,9 @@ folder.
   the imports come nearest folder first, then last position first, so the last import wins a shared key as it does in
   legacy replication. Those values are not pinned and change with their source, so a pinned import whose folder is
   under a change policy never gets them (`findImportsHeldByChangePolicy` with `ActorType.USER`, whom every policy
-  holds): it serves its pins alone, or a write at the far source would change it with no request.
+  holds): it serves its pins alone, or a write at the far source would change it with no request. The walk in
+  `findUnpinnedImportsInPinnedChains` stops at such an import as well, so a folder that pins its folder serves no more
+  than that folder does.
   `getImportsMultiEnv` reports a pinned import that does get them with `hasNestedImports: true` and no count. Remove
   all three together; each carries the same TODO.
 - **Pins hold what the source folder serves, one secret per key** (`resolveSourcePins`): its own shared secrets at
