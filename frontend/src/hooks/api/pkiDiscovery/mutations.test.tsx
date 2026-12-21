@@ -16,7 +16,9 @@ import {
 import { pkiDiscoveryKeys, useGetPkiDiscovery } from "./queries";
 import { PkiDiscoveryScanStatus, type TListPkiDiscoveriesResponse, TPkiDiscovery } from "./types";
 
-vi.mock("@app/config/request", () => ({ apiRequest: { patch: vi.fn(), post: vi.fn() } }));
+vi.mock("@app/config/request", () => ({
+  apiRequest: { get: vi.fn(), patch: vi.fn(), post: vi.fn(), delete: vi.fn() }
+}));
 vi.mock("@app/components/notifications", () => ({ createNotification: vi.fn() }));
 
 const PROJECT_SCAN_REFUSAL =

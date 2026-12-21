@@ -8,7 +8,12 @@ import { JobsTab } from "./jobs-tab";
 
 const state = vi.hoisted(() => ({
   subscription: { data: undefined as unknown, isPending: true, error: null as unknown },
-  openUpgradeGate: vi.fn()
+  openUpgradeGate: vi.fn(),
+  jobs: {
+    data: { discoveries: [] as unknown[], totalCount: 0 } as unknown,
+    error: null as unknown
+  },
+  offsets: [] as number[]
 }));
 
 vi.mock("../../data/adapters", () => ({
