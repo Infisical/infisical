@@ -132,7 +132,9 @@ describe("updating a CA's delete protection", () => {
 
       expect(updateInternalCa).toHaveBeenCalledTimes(1);
       expect(updateInternalCa.mock.calls[0][0]).toMatchObject({ name: "renamed" });
-      expect(updateInternalCa.mock.calls[0][0].hasDeleteProtection).toBeUndefined();
+      expect(
+        (updateInternalCa.mock.calls[0][0] as { hasDeleteProtection?: boolean }).hasDeleteProtection
+      ).toBeUndefined();
       expect(updated.hasDeleteProtection).toBe(stored);
     }
   );
@@ -149,7 +151,7 @@ describe("updating a CA's delete protection", () => {
 
       expect(updateCaById).toHaveBeenCalledTimes(1);
       expect(updateCaById.mock.calls[0][1]).toMatchObject({ name: "renamed" });
-      expect(updateCaById.mock.calls[0][1].hasDeleteProtection).toBeUndefined();
+      expect((updateCaById.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
       expect(updated.hasDeleteProtection).toBe(stored);
     }
   );
@@ -193,7 +195,7 @@ describe("updating a CA's delete protection", () => {
     await service.updateCertificateAuthority({ id: CA_ID, type: CaType.ACME, status: CaStatus.DISABLED }, actor);
 
     expect(updateCaById.mock.calls[0][1]).toMatchObject({ status: CaStatus.DISABLED });
-    expect(updateCaById.mock.calls[0][1].hasDeleteProtection).toBeUndefined();
+    expect((updateCaById.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
   });
 });
 

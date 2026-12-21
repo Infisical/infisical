@@ -307,7 +307,7 @@ describe("internal CA delete protection updates", () => {
 
       expect(updateCaRow).toHaveBeenCalledTimes(1);
       expect(updateCaRow.mock.calls[0][1]).toMatchObject({ status: CaStatus.DISABLED });
-      expect(updateCaRow.mock.calls[0][1].hasDeleteProtection).toBeUndefined();
+      expect((updateCaRow.mock.calls[0][1] as { hasDeleteProtection?: boolean }).hasDeleteProtection).toBeUndefined();
     }
   );
 });
