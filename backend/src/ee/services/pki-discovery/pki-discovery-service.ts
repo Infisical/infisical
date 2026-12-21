@@ -59,8 +59,10 @@ import {
   TWindowsServerTargetConfig
 } from "./pki-discovery-types";
 
+// The frontend resets its draft only on this refusal, so it is told apart from the race 409 by name.
+const STALE_EDIT_ERROR_NAME = "StaleDiscoveryJobEdit";
 const STALE_EDIT_MESSAGE =
-  "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again.";
+  "This discovery job changed after you opened it. Your changes weren't saved. Review the latest version and save again.";
 
 // CASL lists every rule for the action and subject type, so a refusal of one connection would list the grant on
 // another; keep only the rules that apply to the connection that was refused.
@@ -78,11 +80,6 @@ const rulesForRefusedObject = (denial: TPermissionDenial): TPermissionDenial => 
     )
   };
 };
-
-const withEditVersion = <T extends TDiscoveryEditableFields>(job: T) => ({
-  ...job,
-  editVersion: discoveryEditVersion(job)
-});
 
 const SCAN_RATE_LIMIT_HOURS = 24;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
@@ -139,6 +136,20 @@ export const pkiDiscoveryServiceFactory = ({
   connectionAccessService,
   queuePkiDiscoveryScan
 }: TPkiDiscoveryServiceFactoryDep) => {
+  // Read on the primary, where claimScanSlot decides, so Run scan isn't offered for a claim the server would refuse.
+  const $attachScanFlags = async <T extends TDiscoveryEditableFields & { id: string }>(
+    discoveries: T[],
+    projectId: string
+  ) => {
+    const inFlightIds = await pkiDiscoveryConfigDAL.findInFlightScanIds(projectId, pkiDiscoveryConfigDAL.primaryNode());
+    return discoveries.map((discovery) => ({
+      ...discovery,
+      editVersion: discoveryEditVersion(discovery),
+      scanInFlight: inFlightIds.includes(discovery.id),
+      projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
+    }));
+  };
+
   const $parseTargetConfig = <T>(schema: z.ZodTypeAny, targetConfig: TPkiDiscoveryTargetConfig): T => {
     const parsed = schema.safeParse(targetConfig);
     if (!parsed.success) {
@@ -359,7 +370,8 @@ export const pkiDiscoveryServiceFactory = ({
         isActive: true
       });
 
-      return discovery;
+      const [withFlags] = await $attachScanFlags([discovery], projectId);
+      return withFlags;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -488,7 +500,7 @@ export const pkiDiscoveryServiceFactory = ({
           throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
         }
         if (expectedEditVersion !== undefined && discoveryEditVersion(locked) !== expectedEditVersion) {
-          throw new ConflictError({ message: STALE_EDIT_MESSAGE });
+          throw new ConflictError({ name: STALE_EDIT_ERROR_NAME, message: STALE_EDIT_MESSAGE });
         }
         if (validatedTargetConfig && existingConnectionIds) {
           const skippedEarlier = new Set(existingConnectionIds);
@@ -518,7 +530,8 @@ export const pkiDiscoveryServiceFactory = ({
         );
       });
 
-      return withEditVersion(updatedDiscovery);
+      const [withFlags] = await $attachScanFlags([updatedDiscovery], updatedDiscovery.projectId);
+      return withFlags;
     } catch (error) {
       const dbError = error instanceof DatabaseError ? (error.error as { code?: string }) : null;
       if (dbError?.code === "23505") {
@@ -568,18 +581,6 @@ export const pkiDiscoveryServiceFactory = ({
         const connection = connectionsById.get(id);
         return connection ? [connection] : [];
       })
-    }));
-  };
-
-  // Read on the primary, where claimScanSlot decides, so Run scan isn't offered for a claim the server would refuse.
-  const $attachScanFlags = async <T extends TDiscoveryEditableFields & { id: string }>(
-    discoveries: T[],
-    projectId: string
-  ) => {
-    const inFlightIds = await pkiDiscoveryConfigDAL.findInFlightScanIds(projectId, pkiDiscoveryConfigDAL.primaryNode());
-    return discoveries.map((discovery) => ({
-      ...withEditVersion(discovery),
-      projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
     }));
   };
 

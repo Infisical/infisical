@@ -505,9 +505,10 @@ describe("connections to one account in one run", () => {
     fail(deps);
     const reader = readerBy(() => snapshot([cert("a")]));
 
-    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
     const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
+    expect(messageOf(first)).not.toMatch(/try (the scan )?again/i);
     expect(readsBy(reader)).toHaveLength(2);
     expect(deleteByIds).toHaveBeenCalled();
     expect(second.scannedTargets?.[0]).not.toHaveProperty("readBy");
@@ -544,7 +545,7 @@ describe("connections to one account in one run", () => {
       const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
       expect(messageOf(first)).toBe(
-        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical read 1 certificate, but it could not be saved. Try the scan again later."
+        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical read 1 certificate, but it could not be saved. The next scan reads it again."
       );
       expect(messageOf(second)).toBe("");
       expect(
@@ -832,7 +833,7 @@ describe("writing a region", () => {
 
     const message = messageOf(outcome);
     expect(message).toContain("Infisical read 1 certificate, but it could not be saved.;");
-    expect(message).toContain("Infisical read 1 certificate, but it could not be saved. Try the scan again later.");
+    expect(message).toContain("Infisical read 1 certificate, but it could not be saved. The next scan reads it again.");
     expect(message).not.toMatch(/project|organization|serial/i);
   });
 

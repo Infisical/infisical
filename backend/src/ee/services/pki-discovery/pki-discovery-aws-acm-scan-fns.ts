@@ -269,8 +269,8 @@ const IMPORT_FAILURE_REASONS: Record<TImportFailureKind, { one: string; many: st
     many: "Infisical read {count} certificates, but they could not be saved."
   },
   notSaved: {
-    one: "Infisical read 1 certificate, but it could not be saved. Try the scan again later.",
-    many: "Infisical read {count} certificates, but they could not be saved. Try the scan again later."
+    one: "Infisical read 1 certificate, but it could not be saved. The next scan reads it again.",
+    many: "Infisical read {count} certificates, but they could not be saved. The next scan reads them again."
   }
 };
 
@@ -397,7 +397,9 @@ export const writeAcmPair = async (
   if (installationFailures > 0) {
     retryable = true;
     issues.push(
-      `${installationFailures.toLocaleString("en-US")} installation${installationFailures === 1 ? "" : "s"} could not be saved. Try the scan again later.`
+      installationFailures === 1
+        ? "1 installation could not be saved. The next scan reads it again."
+        : `${installationFailures.toLocaleString("en-US")} installations could not be saved. The next scan reads them again.`
     );
   }
 

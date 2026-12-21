@@ -116,9 +116,12 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
       acm([AWSRegion.US_EAST_1])
     );
 
-    await expect(update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).rejects.toThrow(
+    const attempt = update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]));
+
+    await expect(attempt).rejects.toThrow(
       "The discovery job changed while your edit was being saved. Reload the job and try again."
     );
+    await expect(attempt).rejects.toMatchObject({ name: "Conflict" });
     expect(checkedConnections()).toEqual([]);
     expect(updateById).not.toHaveBeenCalled();
   });
@@ -406,7 +409,7 @@ describe("a job saved before connection IDs were lower-cased", () => {
 
 describe("a save from an edit sheet that loaded an older version of the job", () => {
   const STALE =
-    "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again.";
+    "This discovery job changed after you opened it. Your changes weren't saved. Review the latest version and save again.";
   const saved = {
     id: "job-1",
     projectId: "project-1",
@@ -425,7 +428,11 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
   };
   type TRow = typeof saved;
 
-  const jobs = ({ replica = saved, locked = replica }: { replica?: TRow; locked?: TRow } = {}) => {
+  const jobs = ({
+    replica = saved,
+    locked = replica,
+    inFlightIds = []
+  }: { replica?: TRow; locked?: TRow; inFlightIds?: string[] } = {}) => {
     const updateById = vi.fn(async (_id: string, update: Partial<TRow>) => ({
       ...locked,
       ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
@@ -436,7 +443,7 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
         findByIdWithInstallationCounts: vi.fn(async () => replica),
         findByProjectId: vi.fn(async () => [replica]),
         countByProjectId: vi.fn(async () => 1),
-        findInFlightScanIds: vi.fn(async () => []),
+        findInFlightScanIds: vi.fn(async () => inFlightIds),
         findByIdForUpdate: vi.fn(async () => locked),
         transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
         updateById,
@@ -481,7 +488,16 @@ describe("a save from an edit sheet that loaded an older version of the job", ()
 
     await expect(attempt).rejects.toThrow(ConflictError);
     await expect(attempt).rejects.toThrow(STALE);
+    await expect(attempt).rejects.toMatchObject({ name: "StaleDiscoveryJobEdit" });
     expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test("the saved job reports its own scan and the project's from the primary", async () => {
+    const { save } = jobs({ inFlightIds: ["job-1"] });
+
+    const updated = await save({ description: "mine" });
+
+    expect(updated).toMatchObject({ scanInFlight: true, projectScanInFlight: false });
   });
 
   test("saves when only a scan ran since the sheet loaded the job", async () => {
@@ -582,26 +598,34 @@ describe("projectScanInFlight on the job list and the job page", () => {
           await service.listDiscoveries({ projectId: "project-1", actor } as Parameters<
             typeof service.listDiscoveries
           >[0])
-        ).discoveries.map(({ id, projectScanInFlight }) => [id, projectScanInFlight])
+        ).discoveries.map(({ id, scanInFlight, projectScanInFlight }) => [id, { scanInFlight, projectScanInFlight }])
       );
-    const get = async (id: string) =>
-      (await service.getDiscovery({ discoveryId: id, actor } as TGetPkiDiscoveryDTO)).projectScanInFlight;
+    const get = async (id: string) => {
+      const { scanInFlight, projectScanInFlight } = await service.getDiscovery({
+        discoveryId: id,
+        actor
+      } as TGetPkiDiscoveryDTO);
+      return { scanInFlight, projectScanInFlight };
+    };
     return { list, get, findInFlightScanIds };
   };
 
   test("is false on every job when no scan in the project is pending or running", async () => {
     const { list, get } = withInFlight([]);
 
-    expect(await list()).toEqual({ "job-1": false, "job-2": false });
-    expect(await get("job-1")).toBe(false);
+    const idle = { scanInFlight: false, projectScanInFlight: false };
+    expect(await list()).toEqual({ "job-1": idle, "job-2": idle });
+    expect(await get("job-1")).toEqual(idle);
   });
 
-  test("is true on every other job while one job's scan is pending or running", async () => {
+  test("names the job whose own scan is in flight, and flags the project on every other job", async () => {
     const { list, get } = withInFlight(["job-2"]);
+    const other = { scanInFlight: false, projectScanInFlight: true };
+    const own = { scanInFlight: true, projectScanInFlight: false };
 
-    expect(await list()).toEqual({ "job-1": true, "job-2": false });
-    expect(await get("job-1")).toBe(true);
-    expect(await get("job-2")).toBe(false);
+    expect(await list()).toEqual({ "job-1": other, "job-2": own });
+    expect(await get("job-1")).toEqual(other);
+    expect(await get("job-2")).toEqual(own);
   });
 
   test("is read from the primary, where a claim is decided", async () => {
@@ -677,5 +701,58 @@ describe("the 403 details for a connection an editor can't use", () => {
 
     expect(error?.message).toBe(`You can't use the AWS connection with ID ${CONNECTION_B}.`);
     expect(error?.details).toEqual([]);
+  });
+});
+
+vi.mock("@app/services/cert-manager-instance/cert-manager-resource-limit-fns", () => ({
+  assertCertManagerOrgResourceLimit: vi.fn(async () => {})
+}));
+
+describe("a job just created", () => {
+  test("returns its version and scan flags, so an API caller can send a checked update without reading it first", async () => {
+    const created = {
+      id: "job-new",
+      projectId: "project-1",
+      name: "acm",
+      description: null,
+      discoveryType: PkiDiscoveryType.AwsAcm,
+      targetConfig: { connectionIds: [CONNECTION_A], regions: [AWSRegion.US_EAST_1] },
+      isAutoScanEnabled: false,
+      scanIntervalDays: null,
+      gatewayId: null,
+      gatewayPoolId: null,
+      isActive: true,
+      lastScanStatus: null
+    };
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        create: vi.fn(async () => created),
+        findByIdWithInstallationCounts: vi.fn(async () => created),
+        findInFlightScanIds: vi.fn(async () => ["job-other"]),
+        primaryNode: vi.fn(() => "primary")
+      },
+      projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+      licenseService: { getPlan: vi.fn(async () => ({ has: () => true })) },
+      connectionAccessService: {
+        connectForProject: vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
+          id: connectionId,
+          name: connectionId
+        })),
+        findByIds: vi.fn(async () => [])
+      }
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+
+    const job = await service.createDiscovery({
+      projectId: "project-1",
+      name: "acm",
+      discoveryType: PkiDiscoveryType.AwsAcm,
+      targetConfig: created.targetConfig as TPkiDiscoveryTargetConfig,
+      actor
+    } as Parameters<typeof service.createDiscovery>[0]);
+    const read = await service.getDiscovery({ discoveryId: "job-new", actor } as TGetPkiDiscoveryDTO);
+
+    expect(job.editVersion).toEqual(expect.any(String));
+    expect(job.editVersion).toEqual(read.editVersion);
+    expect(job).toMatchObject({ scanInFlight: false, projectScanInFlight: true });
   });
 });
