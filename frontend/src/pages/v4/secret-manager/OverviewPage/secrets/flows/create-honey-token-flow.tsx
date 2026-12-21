@@ -56,6 +56,7 @@ import { slugSchema } from "@app/lib/schemas/slugSchema";
 import { useOrgId, useOrgPermission, useProjectPermission } from "../../../../access/permissions";
 import type { TFieldErrors } from "../../../../cert-manager/SettingsPage/alert-model";
 import { useOrgConnectionCreateAction } from "../../../../components/connection-create-action";
+import { PickerBackTitle } from "../../../../components/picker-back-title";
 import { ProviderIcon } from "../../../../components/provider-icon";
 import { useV4Adapter } from "../../../../data/adapters";
 import { environmentOptions } from "../environment-picker";
@@ -769,6 +770,7 @@ export function CreateHoneyTokenFlow({
     name: "",
     description: ""
   });
+  const [choosingProvider, setChoosingProvider] = useState(true);
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -848,9 +850,15 @@ export function CreateHoneyTokenFlow({
         secretsMapping: defaultMapping(next)
       }));
     setType(next);
+    setChoosingProvider(false);
     setErrors({});
-    setStep(1);
+    setStep(0);
   };
+  const backToProviders = () => {
+    setChoosingProvider(true);
+    setErrors({});
+  };
+  const chosen = choosingProvider ? null : type;
 
   const validate = (formType: HoneyTokenType, index: number) => {
     const parsed = honeyTokenSchema(formType).safeParse(draft);
@@ -1006,33 +1014,45 @@ export function CreateHoneyTokenFlow({
           if (created.current) onOpenChange(false);
           else requestDiscard();
         }}
-        step={type ? step : 0}
+        step={chosen ? step : 0}
         onStepChange={(next) => {
           if (closing.current) return;
           setErrors({});
           setStep(next);
         }}
-        media={type ? <ProviderLogo image={HONEY_TOKEN_MAP[type].image} size={32} /> : undefined}
-        title={type ? `${HONEY_TOKEN_MAP[type].name} honey token` : "Choose a honey token provider"}
+        media={
+          chosen ? (
+            <PickerBackTitle label="Choose another provider" onBack={backToProviders}>
+              <ProviderLogo image={HONEY_TOKEN_MAP[chosen].image} size={32} />
+            </PickerBackTitle>
+          ) : undefined
+        }
+        title={
+          chosen ? `${HONEY_TOKEN_MAP[chosen].name} honey token` : "Choose a honey token provider"
+        }
         badges={<DocumentationLink href={HONEY_TOKEN_DOCS_URL} subject="honey tokens" />}
         description={
-          type
-            ? FLOW_DESCRIPTIONS[type]
+          chosen
+            ? FLOW_DESCRIPTIONS[chosen]
             : "Choose the provider whose decoy credential this honey token plants."
         }
         completeLabel="Create honey token"
         onComplete={() => {
-          if (type) submit(type);
+          if (chosen) submit(chosen);
         }}
-        steps={[
-          {
-            title: "Provider",
-            summary: type ? HONEY_TOKEN_MAP[type].name : undefined,
-            footer: false,
-            content: <ProviderSelect selected={type} onSelect={select} />
-          },
-          ...formSteps
-        ]}
+        // The provider picker is not a wizard step: it is the only step until a provider is chosen, and the
+        // header's back control returns to it.
+        steps={
+          chosen
+            ? formSteps
+            : [
+                {
+                  title: "Provider",
+                  footer: false,
+                  content: <ProviderSelect selected={type} onSelect={select} />
+                }
+              ]
+        }
       />
       {Object.entries(configurations).map(([key, configuration]) => (
         <Fragment key={key}>{configuration.overlays}</Fragment>
