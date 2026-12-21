@@ -5,7 +5,7 @@ import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
-  LoginMethod,
+  LoginPolicy,
   ReadFrom,
   TInstanceConfigPatch,
   TInstanceConfigService
@@ -140,48 +140,15 @@ export const superAdminServiceFactory = ({
     // login methods, so there is nothing to lock it out of and no user row to read.
     const superAdminUser = data.enabledLoginMethods ? await userDAL.findById(userId) : undefined;
     if (data.enabledLoginMethods && superAdminUser) {
-      const isSamlConfiguredForUser = Boolean(
-        await userAliasDAL.findOne({
-          userId,
-          aliasType: UserAliasType.SAML
-        })
-      );
-
-      // We do not store SAML and OIDC auth values in the user authMethods field
-      // and so we infer its usage from the user's aliases
-      const isUserSamlAccessEnabled = isSamlConfiguredForUser && data.enabledLoginMethods.includes(LoginMethod.SAML);
-      const isOidcConfiguredForUser = Boolean(
-        await userAliasDAL.findOne({
-          userId,
-          aliasType: UserAliasType.OIDC
-        })
-      );
-
-      const isUserOidcAccessEnabled = isOidcConfiguredForUser && data.enabledLoginMethods.includes(LoginMethod.OIDC);
-
-      const loginMethodToAuthMethod = {
-        [LoginMethod.EMAIL]: [AuthMethod.EMAIL],
-        [LoginMethod.GOOGLE]: [AuthMethod.GOOGLE],
-        [LoginMethod.GITLAB]: [AuthMethod.GITLAB],
-        [LoginMethod.GITHUB]: [AuthMethod.GITHUB],
-        [LoginMethod.LDAP]: [AuthMethod.LDAP],
-        [LoginMethod.SAML]: [],
-        [LoginMethod.OIDC]: []
-      };
-
-      const canServerAdminAccessAfterApply =
-        data.enabledLoginMethods.some((loginMethod) =>
-          loginMethodToAuthMethod[loginMethod].some((authMethod) => superAdminUser.authMethods?.includes(authMethod))
-        ) ||
-        isUserSamlAccessEnabled ||
-        isUserOidcAccessEnabled;
-
-      if (!canServerAdminAccessAfterApply) {
-        throw new BadRequestError({
-          name: SuperAdminErrorCode.AuthMethodLockout,
-          message: "You must configure at least one auth method to prevent account lockout"
-        });
-      }
+      const [samlAlias, oidcAlias] = await Promise.all([
+        userAliasDAL.findOne({ userId, aliasType: UserAliasType.SAML }),
+        userAliasDAL.findOne({ userId, aliasType: UserAliasType.OIDC })
+      ]);
+      LoginPolicy.assertKeepsAccess(data.enabledLoginMethods, {
+        authMethods: superAdminUser.authMethods ?? [],
+        hasSamlAlias: Boolean(samlAlias),
+        hasOidcAlias: Boolean(oidcAlias)
+      });
     }
 
     const config = await instanceConfigService.updateConfig(data);

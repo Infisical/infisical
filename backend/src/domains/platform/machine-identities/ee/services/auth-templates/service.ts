@@ -8,7 +8,7 @@ import {
   TGatewayAttachService,
   TGatewayReadService
 } from "@app/domains/platform/gateway/ce/module";
-import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { InstanceAdminAccess, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Plan, PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -35,7 +35,6 @@ import {
   TOidcTemplatePatch
 } from "../../../ce/services/dependencies";
 import { assertIdentityAuthAccessAllowed } from "../../../ce/services/helpers/identity-auth-permission";
-import { isInstanceAdminActor } from "../../../ce/services/helpers/instance-admin-guard";
 import { AuthTemplate, TAuthTemplateGatewayColumns, TAuthTemplateView } from "../../models/auth-template";
 import { TAuthTemplateStore, TAuthTemplateUsage, TMachineIdentitiesEeStores, TTemplateUrlGuard } from "../dependencies";
 
@@ -584,7 +583,7 @@ export class AuthTemplateService implements TAuthTemplateService {
     template: AuthTemplate;
     linkedIdentities: TAuthTemplateUsage[];
   }): Promise<void> {
-    if (linkedIdentities.length > 0 && !isInstanceAdminActor(actor)) {
+    if (linkedIdentities.length > 0 && !InstanceAdminAccess.of(actor.principal).isHeld) {
       const { adminIdentityIds } = await this.instanceConfigService.getSettings();
       const adminIdentity = linkedIdentities.find(({ identityId }) => adminIdentityIds?.includes(identityId));
       if (adminIdentity) {

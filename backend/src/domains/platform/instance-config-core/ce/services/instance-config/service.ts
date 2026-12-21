@@ -2,6 +2,7 @@ import { findOnReplicaThenPrimary, ReadFrom, TReadOptions } from "@app/domains/l
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TPrincipal } from "@app/lib/auth/principal";
 import { logger } from "@app/lib/logger";
 
 import {
@@ -12,6 +13,7 @@ import {
   TProcessEnv
 } from "../../models/env-overrides";
 import { GitHubAppCredentials } from "../../models/github-app-credentials";
+import { InstanceAdminAccess } from "../../models/instance-admin-access";
 import { InstanceConfig, TInstanceConfigSettings } from "../../models/instance-config";
 import { LoginMethod, LoginPolicy } from "../../models/login-policy";
 import { MicrosoftTeamsAppCredentials } from "../../models/microsoft-teams-app-credentials";
@@ -67,6 +69,9 @@ export type TInstanceConfigService = {
   getLoginPolicy(): Promise<LoginPolicy>;
   getSignUpPolicy(): Promise<SignUpPolicy>;
   isInstanceAdminIdentity(identityId: string): Promise<boolean>;
+  // Refuses a caller who is not an instance admin changing an instance admin identity, its auth methods or its
+  // credentials.
+  assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void>;
   getSlackCredentials(): Promise<SlackAppCredentials>;
   // Pass { readFrom: ReadFrom.Primary } to read the committed row instead of the shared copy, as after your own update.
   getMicrosoftTeamsCredentials(options?: TReadOptions): Promise<TMicrosoftTeamsCredentials>;
@@ -114,6 +119,12 @@ export class InstanceConfigService implements TInstanceConfigService {
   async isInstanceAdminIdentity(identityId: string): Promise<boolean> {
     const config = await this.readConfig();
     return config.isAdminIdentity(identityId);
+  }
+
+  async assertMayModifyIdentity(principal: TPrincipal, identityId: string): Promise<void> {
+    const access = InstanceAdminAccess.of(principal);
+    if (access.isHeld) return;
+    access.assertMayModifyIdentity(await this.isInstanceAdminIdentity(identityId));
   }
 
   async getSlackCredentials(): Promise<SlackAppCredentials> {

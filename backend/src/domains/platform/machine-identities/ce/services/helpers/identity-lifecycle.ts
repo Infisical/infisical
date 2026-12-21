@@ -20,7 +20,6 @@ import {
   TIdentityMetadataInput,
   TMachineIdentitiesStores
 } from "../dependencies";
-import { assertMayModifyInstanceAdminIdentity } from "./instance-admin-guard";
 
 export type TIdentityLifecycleDeps = {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
@@ -28,7 +27,7 @@ export type TIdentityLifecycleDeps = {
   accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit" | "emitAll">;
-  instanceConfigService: Pick<TInstanceConfigService, "isInstanceAdminIdentity">;
+  instanceConfigService: TInstanceConfigService;
 };
 
 export type TRoleAssignment = { roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };
@@ -40,7 +39,7 @@ export class IdentityLifecycle {
 
   // Only an instance admin may change or delete an instance admin identity.
   async assertMayModify(actor: TActorContext, identityId: string): Promise<void> {
-    await assertMayModifyInstanceAdminIdentity(this.deps.instanceConfigService, actor, identityId);
+    await this.deps.instanceConfigService.assertMayModifyIdentity(actor.principal, identityId);
   }
 
   // The identity, its org membership and, for a project-owned identity, its project membership. Runs the caller's

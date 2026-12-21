@@ -23,11 +23,6 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
-// Reads the instance config from the database; the routing under test does not depend on it.
-vi.mock("../super-admin/super-admin-fns", () => ({
-  validateIdentityUpdateForSuperAdminPrivileges: vi.fn().mockResolvedValue(undefined)
-}));
-
 const ROOT_ORG_ID = "root-org";
 const SUB_ORG_ID = "sub-org";
 const IDENTITY_ID = "identity-1";

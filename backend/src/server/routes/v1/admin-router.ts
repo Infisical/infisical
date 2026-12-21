@@ -9,7 +9,11 @@ import {
   OrgMembershipStatus
 } from "@app/db/schemas";
 import { StorageHostnameSchema } from "@app/domains/platform/app-connections/ce/module";
-import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
+import {
+  InstanceAdminAccess,
+  LoginMethod,
+  OVERRIDABLE_ENV_KEYS
+} from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
@@ -31,7 +35,6 @@ import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schema
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { CacheType, SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -123,7 +126,7 @@ export const registerAdminRouter = async (
 
       const hasOfflineLicense = server.services.licenseService.hasOfflineLicenseKey();
 
-      const isSuperAdminUser = req.auth && isSuperAdmin(req.auth);
+      const isSuperAdminUser = InstanceAdminAccess.of(req.actor?.principal).isHeld;
 
       const latestAvailableVersion = await server.services.updateCheck.getAvailableUpdateVersion();
 
