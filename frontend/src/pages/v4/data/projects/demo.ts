@@ -190,7 +190,10 @@ export const projectsDemo: ProjectsAdapter = {
           sortValue(a, orderBy).localeCompare(sortValue(b, orderBy)) *
           (orderDirection === OrderByDirection.ASC ? 1 : -1)
       );
-    return ok({ projects: matched.slice(offset, offset + limit), totalCount: matched.length });
+    return {
+      ...ok({ projects: matched.slice(offset, offset + limit), totalCount: matched.length }),
+      refetch: () => undefined
+    };
   },
   useMyPendingAccessRequests: () => ok(store.use().requests),
   useProjectFavorites: () => ok(store.use().favorites),

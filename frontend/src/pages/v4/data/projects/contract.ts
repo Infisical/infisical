@@ -17,7 +17,9 @@ export type ProjectsAdapter = {
   useUserProjects: () => V4QueryResult<Project[]>;
   useSearchProjects: (
     dto: TSearchProjectsDTO
-  ) => V4QueryResult<{ projects: TSearchedProject[]; totalCount: number }>;
+  ) => V4QueryResult<{ projects: TSearchedProject[]; totalCount: number }> & {
+    refetch: () => unknown;
+  };
   useMyPendingAccessRequests: (options?: { enabled?: boolean }) => V4QueryResult<Map<string, Date>>;
   useProjectFavorites: (orgId: string) => V4QueryResult<string[]>;
   useUpdateProjectFavorites: V4Mutation<{ orgId: string; projectFavorites: string[] }>;
