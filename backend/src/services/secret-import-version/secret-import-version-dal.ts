@@ -234,6 +234,49 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     }
   };
 
+  const $environmentVersionIds = (tx: Knex, envId: string) =>
+    tx(TableName.SecretVersionV2)
+      .join(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretVersionV2}.folderId`)
+      .where(`${TableName.SecretFolder}.envId`, envId)
+      .select(db.ref("id").withSchema(TableName.SecretVersionV2));
+
+  const findImportsPinningEnvironmentVersions = async (envId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db.primaryNode();
+      const pinningImports = (await conn(TableName.SecretImport)
+        .whereIn(
+          `${TableName.SecretImport}.id`,
+          conn(TableName.SecretImportVersion)
+            .whereIn("secretVersionId", $environmentVersionIds(conn, envId))
+            .select("secretImportId")
+        )
+        .select(
+          db.ref("id").withSchema(TableName.SecretImport),
+          db.ref("folderId").withSchema(TableName.SecretImport)
+        )) as { id: string; folderId: string }[];
+      return pinningImports;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find imports pinning environment versions" });
+    }
+  };
+
+  const deletePinsOfEnvironmentVersions = async (
+    { envId, secretImportIds }: { envId: string; secretImportIds: string[] },
+    tx: Knex
+  ) => {
+    if (!secretImportIds.length) return [];
+    try {
+      const deletedPins = await tx(TableName.SecretImportVersion)
+        .whereIn("secretImportId", secretImportIds)
+        .whereIn("secretVersionId", $environmentVersionIds(tx, envId))
+        .delete()
+        .returning("secretImportId");
+      return Array.from(new Set(deletedPins.map(({ secretImportId }) => secretImportId)));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete pins of environment versions" });
+    }
+  };
+
   const findTagsBySecretIds = async (secretIds: string[], tx?: Knex) => {
     try {
       const conn = tx || db.replicaNode();
@@ -323,6 +366,9 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           `${TableName.SecretVersionV2}.id`,
           `${TableName.SecretImportVersion}.secretVersionId`
         )
+        .leftJoin(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretVersionV2}.folderId`)
+        .leftJoin(TableName.Environment, `${TableName.Environment}.id`, `${TableName.SecretFolder}.envId`)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
         .select(selectAllTableCols(TableName.SecretVersionV2))
         .select(db.ref("secretImportId").withSchema(TableName.SecretImportVersion))
         .orderBy(`${TableName.SecretVersionV2}.key`, "asc");
@@ -378,6 +424,9 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
           `${TableName.SecretVersionV2}.id`,
           `${TableName.SecretImportVersion}.secretVersionId`
         )
+        .leftJoin(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretVersionV2}.folderId`)
+        .leftJoin(TableName.Environment, `${TableName.Environment}.id`, `${TableName.SecretFolder}.envId`)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
         .whereNotExists(
           conn(TableName.SecretV2)
             .select(`${TableName.SecretV2}.id`)
@@ -406,6 +455,8 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     findImportsPinningSecretIds,
     moveNewerPinsBySecretIds,
     deletePinsBySecretIds,
+    findImportsPinningEnvironmentVersions,
+    deletePinsOfEnvironmentVersions,
     findPinnedVersionsByImportIds,
     findTagsBySecretIds,
     countPinnedKeysNotInDestination

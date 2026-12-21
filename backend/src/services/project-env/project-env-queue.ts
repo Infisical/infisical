@@ -8,6 +8,8 @@ import { logger } from "@app/lib/logger";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
+import { TSecretImportVersionDALFactory } from "../secret-import-version/secret-import-version-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TProjectEnvDALFactory } from "./project-env-dal";
 
 export const { SOFT_DELETE_GRACE_DAYS, SOFT_DELETE_GRACE_MS } = Project;
@@ -25,6 +27,8 @@ const INTER_BATCH_SLEEP_MS = 10;
 const ENV_DELETE_LOCK_TTL_MS = 30 * 60 * 1000;
 const CRON_HANDLER_TIMEOUT_MS = 5 * 60 * 1000;
 
+class EnvironmentRestoredError extends Error {}
+
 type TProjectEnvQueueFactoryDep = {
   projectEnvDAL: Pick<
     TProjectEnvDALFactory,
@@ -38,6 +42,8 @@ type TProjectEnvQueueFactoryDep = {
     | "hardDeleteEnvironmentApprovalSecretLinksInBatches"
     | "hardDeleteEnvironmentSecretsInBatches"
   >;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findImportsPinningEnvironmentVersions">;
+  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "releasePinsOfDeletedEnvironment">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
@@ -48,6 +54,8 @@ export type TProjectEnvQueueFactory = ReturnType<typeof projectEnvQueueFactory>;
 
 export const projectEnvQueueFactory = ({
   projectEnvDAL,
+  secretImportVersionDAL,
+  secretImportVersionService,
   keyStore,
   auditLogService,
   queueService,
@@ -102,6 +110,8 @@ export const projectEnvQueueFactory = ({
         return;
       }
 
+      const chainedPinImports = await secretImportVersionDAL.findImportsPinningEnvironmentVersions(envId);
+
       // secret_versions_v2 has no FK back to the folder/env tree, so the cascade below would orphan it.
       // must be deleted first, while its folders still exist to identify the rows.
       await projectEnvDAL.hardDeleteEnvironmentSecretVersionsInBatches(
@@ -142,12 +152,29 @@ export const projectEnvQueueFactory = ({
         }
       );
 
-      const deleted = await projectEnvDAL.transaction(async (tx) => {
-        const doc = await projectEnvDAL.hardDeleteIfExpired(envId, projectId, tx);
-        if (!doc) return undefined;
-        await projectEnvDAL.closePositionGap(projectId, doc.position, tx);
-        return doc;
-      });
+      const deleted = await projectEnvDAL
+        .transaction(async (tx) => {
+          await secretImportVersionService.releasePinsOfDeletedEnvironment(
+            {
+              projectId,
+              orgId: fresh.orgId,
+              envId,
+              actor: ActorType.PLATFORM,
+              actorId: "",
+              closedByUserId: null,
+              pinnedImportIdsToSync: chainedPinImports.map(({ id }) => id)
+            },
+            tx
+          );
+          const doc = await projectEnvDAL.hardDeleteIfExpired(envId, projectId, tx);
+          if (!doc) throw new EnvironmentRestoredError();
+          await projectEnvDAL.closePositionGap(projectId, doc.position, tx);
+          return doc;
+        })
+        .catch((err: unknown) => {
+          if (err instanceof EnvironmentRestoredError) return undefined;
+          throw err;
+        });
 
       if (!deleted) {
         logger.info(

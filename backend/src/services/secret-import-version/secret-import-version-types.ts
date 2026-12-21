@@ -185,3 +185,13 @@ export type TSyncPinnedImportDestinationsDTO = {
   actorId: string;
   secretImportIds: string[];
 };
+
+export type TReleasePinsOfDeletedEnvironmentDTO = {
+  projectId: string;
+  orgId: string;
+  envId: string;
+  actor: ActorType;
+  actorId: string;
+  closedByUserId: string | null;
+  pinnedImportIdsToSync?: string[];
+};

@@ -2133,26 +2133,6 @@ export const registerRoutes = async (
     secretSyncDAL
   });
 
-  const projectEnvQueue = projectEnvQueueFactory({
-    cronJob,
-    queueService,
-    projectEnvDAL,
-    keyStore,
-    auditLogService
-  });
-
-  const projectEnvService = projectEnvServiceFactory({
-    secretsPermissionService,
-    projectEnvDAL,
-    webhookDAL,
-    secretRotationV2DAL,
-    secretImportDAL,
-    keyStore,
-    licenseService,
-    folderDAL,
-    approvalPolicySecretEnvironmentDAL
-  });
-
   const secretTagService = secretTagServiceFactory({
     secretTagDAL,
     secretsPermissionService,
@@ -2231,6 +2211,30 @@ export const registerRoutes = async (
     secretChangePolicyService,
     secretChangeRequestService
   });
+
+  const projectEnvQueue = projectEnvQueueFactory({
+    cronJob,
+    queueService,
+    projectEnvDAL,
+    secretImportVersionDAL,
+    secretImportVersionService,
+    keyStore,
+    auditLogService
+  });
+
+  const projectEnvService = projectEnvServiceFactory({
+    secretsPermissionService,
+    projectEnvDAL,
+    webhookDAL,
+    secretRotationV2DAL,
+    secretImportDAL,
+    keyStore,
+    licenseService,
+    folderDAL,
+    approvalPolicySecretEnvironmentDAL,
+    secretImportVersionService
+  });
+
   secretImportVersionQueueFactory({
     queueService,
     folderDAL,

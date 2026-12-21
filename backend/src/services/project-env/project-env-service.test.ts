@@ -62,6 +62,8 @@ const createService = ({
     findLastEnvPosition: vi.fn().mockResolvedValue(primaryEnvs),
     create: vi.fn((data: object) => Promise.resolve({ id: "new-env", ...data })),
     restoreById: vi.fn().mockResolvedValue({ id: DELETED_ENV_ID }),
+    delete: vi.fn().mockResolvedValue([{ id: DELETED_ENV_ID, position: 2 }]),
+    closePositionGap: vi.fn(),
     transaction: vi.fn((cb: (tx: unknown) => Promise<unknown>) => cb(TX))
   };
   const webhookDAL = {
@@ -75,6 +77,7 @@ const createService = ({
   const secretImportDAL = {
     findFolderPastLimitOnSourceRestore: vi.fn().mockResolvedValue(restore.importPastLimit)
   };
+  const secretImportVersionService = { releasePinsOfDeletedEnvironment: vi.fn() };
 
   const service = projectEnvServiceFactory({
     projectEnvDAL: projectEnvDAL as never,
@@ -94,14 +97,25 @@ const createService = ({
       waitTillReady: vi.fn(),
       deleteItem: vi.fn()
     } as never,
-    approvalPolicySecretEnvironmentDAL: { findPolicyByEnvId: vi.fn() } as never
+    approvalPolicySecretEnvironmentDAL: { findPolicyByEnvId: vi.fn() } as never,
+    secretImportVersionService
   });
 
   const createEnvironment = () =>
     service.createEnvironment({ projectId: PROJECT_ID, actor, name: "Staging", slug: "staging" });
   const restoreEnvironment = () => service.restoreEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID });
+  const hardDeleteEnvironment = () =>
+    service.deleteEnvironment({ projectId: PROJECT_ID, actor, id: DELETED_ENV_ID, hardDelete: true });
 
-  return { createEnvironment, restoreEnvironment, projectEnvDAL, webhookDAL, secretImportDAL };
+  return {
+    createEnvironment,
+    restoreEnvironment,
+    hardDeleteEnvironment,
+    projectEnvDAL,
+    webhookDAL,
+    secretImportDAL,
+    secretImportVersionService
+  };
 };
 
 describe("createEnvironment plan limit", () => {
@@ -195,5 +209,32 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
     // Assert
     expect(webhookDAL.countByEnvId).not.toHaveBeenCalled();
     expect(projectEnvDAL.restoreById).toHaveBeenCalledOnce();
+  });
+});
+
+describe("deleteEnvironment hard delete", () => {
+  test("releases the environment's pins in the delete transaction before the row goes", async () => {
+    // Setup
+    const { hardDeleteEnvironment, projectEnvDAL, secretImportVersionService } = createService();
+
+    // Action
+    await hardDeleteEnvironment();
+
+    // Assert
+    expect(secretImportVersionService.releasePinsOfDeletedEnvironment).toHaveBeenCalledExactlyOnceWith(
+      {
+        projectId: PROJECT_ID,
+        orgId: ORG_ID,
+        envId: DELETED_ENV_ID,
+        actor: ActorType.USER,
+        actorId: "actor-id",
+        closedByUserId: "actor-id"
+      },
+      TX
+    );
+    expect(secretImportVersionService.releasePinsOfDeletedEnvironment.mock.invocationCallOrder[0]).toBeLessThan(
+      projectEnvDAL.delete.mock.invocationCallOrder[0]
+    );
+    expect(projectEnvDAL.delete).toHaveBeenCalledWith({ id: DELETED_ENV_ID, projectId: PROJECT_ID }, TX);
   });
 });

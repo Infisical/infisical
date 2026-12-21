@@ -54,6 +54,7 @@ import {
   TPinPolicyScope,
   TPinWriteActor,
   TReconcilePinsOfSourcePathsDTO,
+  TReleasePinsOfDeletedEnvironmentDTO,
   TRemovePinsOfDeletedSecretsDTO,
   TSourcePin,
   TSyncPinnedImportDestinationsDTO
@@ -76,6 +77,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "findByFolderIds"
     | "findPinnedByFolderIds"
     | "findPinnedReadingPaths"
+    | "findPinnedByEnvId"
     | "updateById"
   >;
   secretImportVersionDAL: Pick<
@@ -90,6 +92,8 @@ type TSecretImportVersionServiceFactoryDep = {
     | "pinLatestVersionsToDirectImports"
     | "moveNewerPinsBySecretIds"
     | "deletePinsBySecretIds"
+    | "findImportsPinningEnvironmentVersions"
+    | "deletePinsOfEnvironmentVersions"
     | "upsertNewerPins"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
@@ -843,6 +847,47 @@ export const secretImportVersionServiceFactory = ({
     }
   };
 
+  const releasePinsOfDeletedEnvironment = async (
+    {
+      projectId,
+      orgId,
+      envId,
+      actor,
+      actorId,
+      closedByUserId,
+      pinnedImportIdsToSync = []
+    }: TReleasePinsOfDeletedEnvironmentDTO,
+    tx: Knex
+  ) => {
+    const goneImports = await secretImportDAL.findPinnedByEnvId(envId, tx);
+    const goneImportIds = new Set(goneImports.map(({ id }) => id));
+    const chainedImports = (await secretImportVersionDAL.findImportsPinningEnvironmentVersions(envId, tx)).filter(
+      ({ id }) => !goneImportIds.has(id)
+    );
+
+    await folderDAL.lockFoldersForUpdate(
+      unique([...goneImports, ...chainedImports].map(({ folderId }) => folderId)),
+      tx
+    );
+    for (const { id } of goneImports) {
+      // eslint-disable-next-line no-await-in-loop
+      await secretChangeRequestService.closeImportPinChangeRequests({ secretImportId: id, closedByUserId }, tx);
+    }
+    const changedImportIds = await secretImportVersionDAL.deletePinsOfEnvironmentVersions(
+      { envId, secretImportIds: chainedImports.map(({ id }) => id) },
+      tx
+    );
+
+    await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+
+    const importIdsToSync = unique([...changedImportIds, ...pinnedImportIdsToSync]).filter(
+      (id) => !goneImportIds.has(id)
+    );
+    await runAfterCommit(tx, () =>
+      syncPinnedImportDestinations({ projectId, orgId, actor, actorId, secretImportIds: importIdsToSync })
+    );
+  };
+
   return {
     createImport,
     updateImport,
@@ -855,6 +900,7 @@ export const secretImportVersionServiceFactory = ({
     movePinsOfUpdatedSecrets,
     removePinsOfDeletedSecrets,
     reconcilePinsOfSourcePaths,
-    syncPinnedImportDestinations
+    syncPinnedImportDestinations,
+    releasePinsOfDeletedEnvironment
   };
 };

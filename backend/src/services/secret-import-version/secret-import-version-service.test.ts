@@ -1827,3 +1827,137 @@ describe("syncing the destinations whose pins a secret write changed", () => {
     expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
   });
 });
+
+describe("releasing the pins of a hard-deleted environment", () => {
+  const ENV_ID = "env-deleted";
+  const releaseRequest = {
+    projectId: PROJECT_ID,
+    orgId: ORG_ID,
+    envId: ENV_ID,
+    actor: ActorType.USER,
+    actorId: "user-1",
+    closedByUserId: "user-1"
+  };
+
+  const createReleaseService = () => {
+    const secretImportDAL = {
+      findPinnedByEnvId: vi.fn(async () => [
+        { id: "import-reading-deleted", folderId: "folder-dev" },
+        { id: "import-inside-deleted", folderId: "folder-deleted" }
+      ]),
+      findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, folderId: `folder-of-${id}` })))
+    };
+    const secretImportVersionDAL = {
+      findImportsPinningEnvironmentVersions: vi.fn(async () => [
+        { id: "import-reading-deleted", folderId: "folder-dev" },
+        { id: "import-chained", folderId: "folder-staging" }
+      ]),
+      deletePinsOfEnvironmentVersions: vi.fn(async () => ["import-chained"])
+    };
+    const folderDAL = {
+      lockFoldersForUpdate: vi.fn(),
+      findSecretPathByFolderIds: vi.fn(async (_projectId: string, folderIds: string[]) =>
+        folderIds.map((id) => ({ id, path: "/", environmentSlug: "staging", environmentName: "Staging" }))
+      )
+    };
+    const secretChangeRequestService = { closeImportPinChangeRequests: vi.fn() };
+    const secretQueueService = { syncSecrets: vi.fn() };
+    const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn() };
+    const service = secretImportVersionServiceFactory({
+      secretImportDAL,
+      secretImportVersionDAL,
+      folderDAL,
+      secretChangeRequestService,
+      secretQueueService,
+      secretV2BridgeDAL
+    } as never);
+    return {
+      service,
+      secretImportDAL,
+      secretImportVersionDAL,
+      folderDAL,
+      secretChangeRequestService,
+      secretQueueService,
+      secretV2BridgeDAL
+    };
+  };
+
+  const transactionCommitting = () => {
+    let commit: () => void = () => {};
+    let rollback: (err: Error) => void = () => {};
+    const executionPromise = new Promise<void>((resolve, reject) => {
+      commit = resolve;
+      rollback = reject;
+    });
+    executionPromise.catch(() => {});
+    return { tx: { executionPromise }, commit, rollback };
+  };
+
+  test("closes the requests of the imports the delete removes and drops chained pins under the folder locks", async () => {
+    // Setup
+    const { service, folderDAL, secretChangeRequestService, secretImportVersionDAL, secretV2BridgeDAL } =
+      createReleaseService();
+    const { tx } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(releaseRequest, tx as never);
+
+    // Assert
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledExactlyOnceWith(
+      ["folder-dev", "folder-deleted", "folder-staging"],
+      tx
+    );
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledTimes(2);
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "import-reading-deleted", closedByUserId: "user-1" },
+      tx
+    );
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "import-inside-deleted", closedByUserId: "user-1" },
+      tx
+    );
+    expect(folderDAL.lockFoldersForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      secretChangeRequestService.closeImportPinChangeRequests.mock.invocationCallOrder[0]
+    );
+    expect(secretImportVersionDAL.deletePinsOfEnvironmentVersions).toHaveBeenCalledExactlyOnceWith(
+      { envId: ENV_ID, secretImportIds: ["import-chained"] },
+      tx
+    );
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledExactlyOnceWith(PROJECT_ID, tx);
+  });
+
+  test("syncs only the surviving imports that lost pins, and only once the delete commits", async () => {
+    // Setup
+    const { service, secretImportDAL, secretQueueService } = createReleaseService();
+    const { tx, commit } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(
+      { ...releaseRequest, pinnedImportIdsToSync: ["import-chained-earlier", "import-inside-deleted"] },
+      tx as never
+    );
+    const syncedBeforeCommit = secretQueueService.syncSecrets.mock.calls.length;
+    commit();
+    await vi.waitFor(() => expect(secretQueueService.syncSecrets).toHaveBeenCalled());
+
+    // Assert
+    expect(syncedBeforeCommit).toBe(0);
+    expect(secretImportDAL.findByIds).toHaveBeenCalledExactlyOnceWith(["import-chained", "import-chained-earlier"]);
+  });
+
+  test("syncs nothing when the delete rolls back", async () => {
+    // Setup
+    const { service, secretImportDAL } = createReleaseService();
+    const { tx, rollback } = transactionCommitting();
+
+    // Action
+    await service.releasePinsOfDeletedEnvironment(releaseRequest, tx as never);
+    rollback(new Error("environment restored"));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    // Assert
+    expect(secretImportDAL.findByIds).not.toHaveBeenCalled();
+  });
+});

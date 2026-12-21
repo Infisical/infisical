@@ -65,7 +65,9 @@ folder.
 - **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
   id and its tags from `findTagsBySecretIds`: the live secret's tags while it exists, and once it is deleted (a held
   import keeps its pin until the change request merges) the tags of its newest version that has any. Versions get
-  tag rows only when a write sets tags, so never read the pinned version's own tags. The read checks access against
+  tag rows only when a write sets tags, so never read the pinned version's own tags. A pin whose version sits in a
+  soft-deleted environment is hidden (`findPinnedVersionsByImportIds` and `countPinnedKeysNotInDestination` filter
+  `deleteAfter`), as a direct import of that environment is, and comes back on restore. The read checks access against
   the import's source environment and path with those tags, as a direct import does, so don't drop them.
 - **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
   imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
@@ -135,6 +137,12 @@ folder.
 - **Deleting or repointing an import closes its open requests** (`closeImportPinChangeRequests`) in the same
   transaction, before the row goes. `secret_change_requests.secretImportId` has no foreign key, so merged and closed
   requests stay listed after their import is deleted; code that reads one must handle the import being gone.
+- **Hard-deleting an environment releases its pins first** (`releasePinsOfDeletedEnvironment`, from both
+  `deleteEnvironment` with `hardDelete` and the `processEnvHardDelete` worker, in the delete transaction). The cascade
+  removes the pinned imports inside the environment or reading it, but not their open requests (no foreign key), and
+  not the pins that imports further up a chain hold on its versions (`secret_versions_v2` has no environment column).
+  It closes the former, deletes the latter under the destination folder locks, and syncs the imports that lost pins
+  after commit. Any new path that deletes an environment must call it before the row goes.
 - **`folderCommitService` cannot tell which imports are held**, because the services that know
   (`secretChangePolicyService`, and this one) are built after it. Its rollback and revert entry points take a
   `reconcilePinnedImports` callback instead, which `pitService` builds from `reconcilePinsOfSourcePaths`. That is the

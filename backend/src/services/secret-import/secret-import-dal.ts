@@ -350,6 +350,27 @@ export const secretImportDALFactory = (db: TDbClient) => {
   const findPinnedByFolderIds = (folderIds: string[], tx?: Knex) =>
     $findByFolderIdsWithEnv(folderIds, { isPinned: true }, "Find pinned secret imports", tx);
 
+  const findPinnedByEnvId = async (envId: string, tx: Knex) => {
+    try {
+      const docs = (await tx(TableName.SecretImport)
+        .join(TableName.SecretFolder, `${TableName.SecretFolder}.id`, `${TableName.SecretImport}.folderId`)
+        .where(`${TableName.SecretImport}.isPinned`, true)
+        .where(
+          (bd) =>
+            void bd
+              .where(`${TableName.SecretImport}.importEnv`, envId)
+              .orWhere(`${TableName.SecretFolder}.envId`, envId)
+        )
+        .select(
+          db.ref("id").withSchema(TableName.SecretImport),
+          db.ref("folderId").withSchema(TableName.SecretImport)
+        )) as { id: string; folderId: string }[];
+      return docs;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pinned secret imports by environment" });
+    }
+  };
+
   const findPinnedReadingPaths = async (sourcePaths: { envId: string; secretPath: string }[], tx?: Knex) => {
     try {
       if (!sourcePaths.length) return [];
@@ -828,6 +849,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
     findPinnedByFolderIds,
     findImportByFolderIds,
     findPinnedReadingPaths,
+    findPinnedByEnvId,
     findFolderIdsWithImports,
     findFolderIdsWithDirectSameProjectImports,
     findLastImportPosition,
