@@ -68,7 +68,7 @@ The installation details show the AWS account, region, service, and ARN. Infisic
 
 A scan removes an installation if the certificate or resource is gone from AWS, but only after it reads an account's region completely. If the scan couldn't read everything in a region, it keeps every installation in that region.
 
-If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region after 10 failed requests in a row, keeps every installation there, and notes that ACM kept failing. Scan again once AWS recovers.
+If ACM keeps failing in a region during a scan, for example during an AWS outage, the scan stops reading that region once ACM returns a temporary error, such as a server error or a timeout, 10 times in a row. It keeps every installation there and notes that ACM kept failing. Scan again once AWS recovers.
 
 AWS can keep a deleted resource in a certificate's in-use list for up to about 20 minutes, so a scan in that time keeps its installation and a later scan removes it.
 
