@@ -11896,6 +11896,7 @@ const (
 const (
 	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusComplete GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "complete"
 	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusFailed   GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "failed"
+	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusIgnored  GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "ignored"
 	GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatusPartial  GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus = "partial"
 )
 
@@ -124126,12 +124127,19 @@ type GetPkiDiscoveryLatestScanResponse struct {
 
 		// ScannedTargets Up to 50 of the account and region pairs an AWS Certificate Manager scan covered, failed and partial ones first. Null for other scan types.
 		ScannedTargets *[]struct {
-			AccountId      *string `json:"accountId"`
-			ConnectionName string  `json:"connectionName"`
+			// AccountId The AWS account the connection reached, or null when the connection failed before its account was known.
+			AccountId *string `json:"accountId"`
+
+			// ConnectionName The name of the connection that covered this target.
+			ConnectionName string `json:"connectionName"`
 
 			// ReadBy The connection that read this account and region in the same scan, when this connection reused its read instead of reading the region itself.
-			ReadBy *string                                                          `json:"readBy,omitempty"`
-			Region string                                                           `json:"region"`
+			ReadBy *string `json:"readBy,omitempty"`
+
+			// Region The AWS region of this target.
+			Region string `json:"region"`
+
+			// Status complete when the whole region was read and saved, partial when only part of it was read, failed when it could not be read, and ignored when it was read but the job changed during the scan, so its results were not saved.
 			Status GetPkiDiscoveryLatestScan200JSONResponseBodyScannedTargetsStatus `json:"status"`
 		} `json:"scannedTargets,omitempty"`
 

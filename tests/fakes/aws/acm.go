@@ -32,6 +32,10 @@ type CertificateManager struct {
 	// ServiceUnavailable, as ACM does while it is temporarily unavailable
 	// (https://docs.aws.amazon.com/acm/latest/APIReference/CommonErrors.html).
 	Outages map[string]ACMOutage `json:"outages,omitempty"`
+	// ListPageSize, when set, is the most certificates one ListCertificates page returns,
+	// even when MaxItems asks for more. ACM may return fewer than MaxItems and page with a
+	// NextToken, so a test can make a listing page without seeding a thousand certificates.
+	ListPageSize int `json:"listPageSize,omitempty"`
 	// Invocations counts each action's calls once however many times the caller retried
 	// them: the AWS SDKs number every attempt in the amz-sdk-request header, and only the
 	// first attempt (or a request without the header) counts.
@@ -192,8 +196,9 @@ func (m *CertificateManager) Snapshot() ([]byte, error) {
 		RateLimits   map[string]float64         `json:"rateLimits,omitempty"`
 		LatencyMs    map[string]int             `json:"latencyMs,omitempty"`
 		Outages      map[string]ACMOutage       `json:"outages,omitempty"`
+		ListPageSize int                        `json:"listPageSize,omitempty"`
 		Invocations  map[string]int             `json:"invocations,omitempty"`
-	}{m.Policy, m.Certificates, m.RateLimits, m.LatencyMs, m.Outages, m.Invocations})
+	}{m.Policy, m.Certificates, m.RateLimits, m.LatencyMs, m.Outages, m.ListPageSize, m.Invocations})
 }
 
 // admit counts the call, refuses it during an outage that covers it, throttles it over
@@ -238,8 +243,8 @@ func (m *CertificateManager) admit(c call, r *http.Request) (time.Duration, *api
 // gets a self-signed one for its domain and SANs, on its key algorithm, valid between its
 // notBefore and notAfter (an EXPIRED one defaults to having expired yesterday), and one
 // without an ARN gets one in this region and account. It also sets the validity of the
-// next requested certificate, holds or releases validation, and sets or clears (with 0)
-// per-action rate limits and latency.
+// next requested certificate, holds or releases validation, sets or clears (with 0)
+// per-action rate limits and latency, and sets or clears (with 0) the listing page cap.
 func (m *CertificateManager) Seed(raw []byte) error {
 	var in struct {
 		Policy
@@ -251,6 +256,7 @@ func (m *CertificateManager) Seed(raw []byte) error {
 		RateLimits        map[string]float64         `json:"rateLimits"`
 		LatencyMs         map[string]int             `json:"latencyMs"`
 		Outages           map[string]ACMOutage       `json:"outages"`
+		ListPageSize      *int                       `json:"listPageSize"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
@@ -288,6 +294,9 @@ func (m *CertificateManager) Seed(raw []byte) error {
 			m.Outages = map[string]ACMOutage{}
 		}
 		m.Outages[action] = outage
+	}
+	if in.ListPageSize != nil {
+		m.ListPageSize = max(*in.ListPageSize, 0)
 	}
 	if in.NextValidityDays > 0 {
 		m.NextValidityDays = in.NextValidityDays
@@ -737,6 +746,9 @@ func (m *CertificateManager) listCertificates(c call) (any, *apiError) {
 	limit := in.MaxItems
 	if limit == 0 {
 		limit = acmMaxList
+	}
+	if m.ListPageSize > 0 {
+		limit = min(limit, m.ListPageSize)
 	}
 	arns := make([]string, 0, len(m.Certificates))
 	for arn, cert := range m.Certificates {

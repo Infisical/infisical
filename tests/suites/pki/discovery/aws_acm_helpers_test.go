@@ -101,6 +101,31 @@ func createACMJob(t *testing.T, as *harness.Principal, proj *pki.Project, extra 
 	return res
 }
 
+// updateACMJob sends an update request with the body as given.
+func updateACMJob(t *testing.T, as *harness.Principal, discovery uuid.UUID, body map[string]any) *api.UpdatePkiDiscoveryResponse {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	res, err := as.API.UpdatePkiDiscoveryWithBodyWithResponse(t.Context(), discovery, "application/json", bytes.NewReader(raw))
+	require.NoError(t, err)
+	return res
+}
+
+// jobRegions is the regions the job holds as saved.
+func jobRegions(t *testing.T, tn *harness.Tenant, discovery uuid.UUID) []string {
+	t.Helper()
+	res, err := tn.Admin.API.GetPkiDiscoveryWithResponse(t.Context(), discovery)
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, res.StatusCode(), "reading the discovery: %s", apierr.Body(res.Body))
+	var got struct {
+		TargetConfig struct {
+			Regions []string `json:"regions"`
+		} `json:"targetConfig"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body, &got))
+	return got.TargetConfig.Regions
+}
+
 func acmTarget(regions []string, conns ...*acmAccount) map[string]any {
 	ids := make([]string, len(conns))
 	for i, c := range conns {
@@ -128,7 +153,7 @@ func discoveryCount(t *testing.T, tn *harness.Tenant, proj *pki.Project) int {
 }
 
 // targetStatus is how completely the scan read one region of one connection: complete,
-// partial or failed.
+// partial, failed, or ignored when the job changed before its results were saved.
 func targetStatus(t *testing.T, got *api.GetPkiDiscoveryLatestScanResponse, connectionName, region string) string {
 	t.Helper()
 	require.NotNil(t, got.JSON200.ScannedTargets)

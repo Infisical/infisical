@@ -318,6 +318,12 @@ func UnavailableACM(region string, outages map[string]ACMOutage) Fragment {
 	return Fragment{ACMIn(region), map[string]any{"outages": outages}}
 }
 
+// CapACMListPage makes ListCertificates in region return at most size certificates a
+// page, however many MaxItems asks for, as ACM may. A size of 0 lifts the cap.
+func CapACMListPage(region string, size int) Fragment {
+	return Fragment{ACMIn(region), map[string]any{"listPageSize": size}}
+}
+
 // SlowACM makes ACM in region wait before answering each call to an action, such as
 // 150ms for ListCertificates. A delay of 0 removes it.
 func SlowACM(region string, latency map[string]time.Duration) Fragment {

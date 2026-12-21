@@ -1,8 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID, webcrypto } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TableName } from "@app/db/schemas";
 import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
@@ -10,13 +11,14 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { pkiCertificateInstallationCertDALFactory } from "@app/ee/services/pki-discovery/pki-certificate-installation-cert-dal";
 import { pkiCertificateInstallationDALFactory } from "@app/ee/services/pki-discovery/pki-certificate-installation-dal";
 import {
+  ACM_READER,
   TAcmAccountSession,
   TAcmCertificate,
   TAcmPairCompleteness,
   TAcmPairSnapshot,
   TAcmReader
 } from "@app/ee/services/pki-discovery/pki-discovery-aws-acm-reader";
-import { AWS_ACM_SCAN, scanAwsAcmConnection } from "@app/ee/services/pki-discovery/pki-discovery-aws-acm-scan-fns";
+import { AWS_ACM_SCAN } from "@app/ee/services/pki-discovery/pki-discovery-aws-acm-scan-fns";
 import { pkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
 import {
   executeHostScan,
@@ -83,7 +85,6 @@ beforeAll(async () => {
 
 const acmCert = (arn: string, pem: string, inUseBy: string[] = []): TAcmCertificate => ({
   arn,
-  status: "ISSUED",
   inUseBy,
   pem,
   chainPem: null
@@ -122,9 +123,26 @@ const fakeReader = (
   }) as TAcmReader["readAcmPair"]
 });
 
+// A test can run one scan inside another's read with a different reader, so each scan carries its own reader in
+// async context and the shared ACM_READER stubs look it up per call.
+const scanReader = new AsyncLocalStorage<TAcmReader>();
+
+const currentReader = (): TAcmReader => {
+  const reader = scanReader.getStore();
+  if (!reader) throw new Error("ACM read outside a scan built with definitionWith");
+  return reader;
+};
+
+const stubAcmReader = () => {
+  vi.spyOn(ACM_READER, "openAcmAccountSession").mockImplementation((...args) =>
+    currentReader().openAcmAccountSession(...args)
+  );
+  vi.spyOn(ACM_READER, "readAcmPair").mockImplementation((...args) => currentReader().readAcmPair(...args));
+};
+
 const definitionWith = (reader: TAcmReader): THostScanDefinition<TAwsAcmTargetConfig> => ({
   ...AWS_ACM_SCAN,
-  scanConnection: (connection, label, run, deps) => scanAwsAcmConnection(connection, label, run, deps, reader)
+  scanConnection: (...args) => scanReader.run(reader, () => AWS_ACM_SCAN.scanConnection(...args))
 });
 
 const pkiCertificateInstallationDAL = pkiCertificateInstallationDALFactory(testDb);
@@ -246,9 +264,11 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     ctx = await createIsolatedOrgAndProject("acm-discovery");
     connectionA = randomUUID();
     connectionB = randomUUID();
+    stubAcmReader();
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await ctx.cleanup();
   });
 

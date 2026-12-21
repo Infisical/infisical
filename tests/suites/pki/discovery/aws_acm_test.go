@@ -221,6 +221,58 @@ func awsCallCount(t *testing.T, acct *acmAccount, regions []string) int {
 	return n
 }
 
+func TestPkiDiscoveryAwsAcm_Update(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	adminWithoutConnect := func(t *testing.T, tn *harness.Tenant, proj *pki.Project) *harness.Principal {
+		t.Helper()
+		admin := tn.NewUser(t, harness.OrgRole("no-access"))
+		fixture.ExistingProject(tn, proj.ID.String()).Grant(t, admin, "admin")
+		return admin
+	}
+
+	t.Run("should refuse a project admin who may not connect to the AWS connection when they add a region", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Adding a region reads certificates the job could not read before, so it needs
+			Connect on every connection already on the job, as creating the job does.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
+		admin := adminWithoutConnect(t, tn, proj)
+
+		// Action
+		res := updateACMJob(t, admin, discovery, acmTarget([]string{aws.Region, "eu-west-1"}, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusForbidden, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, "PermissionDenied", apierr.Public(t, res.Body)["error"])
+		require.Equal(t, []string{aws.Region}, jobRegions(t, tn, discovery))
+	})
+
+	t.Run("should let a project admin who may not connect to the AWS connection remove a region", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Removing a region reads nothing new, so it needs no Connect.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		acct := newACMAccount(t, tn)
+		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region, "eu-west-1"}, acct)
+		admin := adminWithoutConnect(t, tn, proj)
+
+		// Action
+		res := updateACMJob(t, admin, discovery, acmTarget([]string{aws.Region}, acct))
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, []string{aws.Region}, jobRegions(t, tn, discovery))
+	})
+}
+
 func TestPkiDiscoveryAwsAcm_Scan(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -338,7 +390,8 @@ connections' keys reach the same account, so a second read of the region would s
 
 	t.Run("should read every page when a region holds 150 certificates", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `Infisical asks ACM for 100 certificates a page, so 150 needs a second page.`)
+		spec.Why(t, `Infisical asks ACM for 1000 certificates a page, and ACM may return fewer. The fake
+			returns at most 100 a page here, so 150 needs a second page.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -349,6 +402,7 @@ connections' keys reach the same account, so a second read of the region would s
 			certs[i] = aws.ACMCertificate{DomainName: targetName()}
 		}
 		acct.seed(t, aws.Region, certs...)
+		acct.cp.Seed(t, aws.CapACMListPage(aws.Region, 100))
 		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
 
 		// Action
@@ -424,8 +478,11 @@ connections' keys reach the same account, so a second read of the region would s
 		require.Contains(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID), arns[0])
 	})
 
-	t.Run("should fail every region of a connection with one reason when STS will not name its account", func(t *testing.T) {
+	t.Run("should fail every region of a connection with one reason when STS rejects the session that looks up its account", func(t *testing.T) {
 		t.Parallel()
+		spec.Why(t, `GetCallerIdentity needs no permission and an explicit Deny does not block it, so
+			AWS refuses it only when the session itself is rejected. The fake's Deny stands in for
+			that, and the message points at the credentials or role rather than a permission.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -440,7 +497,7 @@ connections' keys reach the same account, so a second read of the region would s
 
 		// Assert
 		require.Equal(t, "failed", got.JSON200.Status)
-		require.Equal(t, acct.Name+": AWS STS could not confirm which account the AWS connection belongs to (AccessDenied). Check the connection's credentials and allow sts:GetCallerIdentity, then try again.", scanMessage(got))
+		require.Equal(t, acct.Name+": AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again.", scanMessage(got))
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")
 		require.Empty(t, pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID))
@@ -610,14 +667,16 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Infisical paces ACM at its documented quotas (8 lists, 10 describes and 10 downloads
 			a second). The fake allows 2 lists and 5 describes and downloads a second, so only the
-			SDK's adaptive retry gets every call through. 105 certificates need two listing pages
-			and at least 21 seconds at that rate, so the wait is 60 seconds.`)
+			SDK's adaptive retry gets every call through. The fake returns at most 100 certificates
+			a page, so 105 need two listing pages and at least 21 seconds at that rate, and the
+			wait is 60 seconds.`)
 
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		acct := newACMAccount(t, tn)
 		arns := acct.seedDomains(t, aws.Region, 105)
+		acct.cp.Seed(t, aws.CapACMListPage(aws.Region, 100))
 		acct.cp.Seed(t, aws.ThrottleACM(aws.Region, map[string]float64{"ListCertificates": 2, "DescribeCertificate": 5, "GetCertificate": 5}))
 		discovery := newACMDiscovery(t, tn, proj, []string{aws.Region}, acct)
 
@@ -666,14 +725,15 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 
 	t.Run("should keep the installations of a later listing page when ACM fails after the first page", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `Infisical lists 100 certificates a page and ACM lists them by ARN, so the 101st
-			ARN is the one only the second page names.`)
+		spec.Why(t, `The fake returns at most 100 certificates a page and lists them by ARN, so the
+			101st ARN is the one only the second page names.`)
 
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		acct := newACMAccount(t, tn)
 		arns := acct.seedDomains(t, aws.Region, 101)
+		acct.cp.Seed(t, aws.CapACMListPage(aws.Region, 100))
 		first := rescan(t, tn, proj, acct)
 		require.Equal(t, "complete", targetStatus(t, first, acct.Name, aws.Region), scanMessage(first))
 		before := pki.ACMInstallations(t, tn.Admin, proj, acct.AccountID)
@@ -743,7 +803,7 @@ func TestPkiDiscoveryAwsAcm_Faults(t *testing.T) {
 		require.Equal(t, "failed", got.JSON200.Status)
 		require.Contains(t, scanMessage(got), "AWS STS is temporarily unavailable")
 		require.NotContains(t, scanMessage(got), "trust policy")
-		require.NotContains(t, scanMessage(got), "allow sts:GetCallerIdentity")
+		require.NotContains(t, scanMessage(got), "rejected the AWS connection's session")
 		require.Equal(t, 2, count(got.JSON200.TargetsScannedCount))
 		require.Positive(t, countStatus(acct.cp.STSRegion(t, "us-east-2").Calls(t), http.StatusServiceUnavailable), "the lookup moved on to the next region")
 		require.Zero(t, acct.cp.ACM.Received(t, http.MethodPost, "/"), "no region is read without the account")

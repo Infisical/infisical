@@ -645,6 +645,30 @@ func TestAWSFake_CertificateDiscovery(t *testing.T) {
 		require.Empty(t, a.listAll(t, aws.Region, map[string]any{}), "another region holds its own certificates")
 	})
 
+	t.Run("should page at the cap when MaxItems asks for more, and at MaxItems again once it is lifted", func(t *testing.T) {
+		// Setup
+		a := r.account(t)
+		cp := a.cp(t)
+		cp.Seed(t, aws.SeedACMCertificatesIn(region,
+			aws.ACMCertificate{DomainName: "a.test"}, aws.ACMCertificate{DomainName: "b.test"}, aws.ACMCertificate{DomainName: "c.test"}))
+		cp.Seed(t, aws.CapACMListPage(region, 2))
+
+		// Action
+		cappedStatus, capped := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1000})
+		all := a.listAll(t, region, map[string]any{"MaxItems": 1000})
+		cp.Seed(t, aws.CapACMListPage(region, 0))
+		liftedStatus, lifted := a.acmIn(t, region, "ListCertificates", map[string]any{"MaxItems": 1000})
+
+		// Assert
+		require.Equal(t, http.StatusOK, cappedStatus)
+		require.Len(t, capped["CertificateSummaryList"], 2)
+		require.NotEmpty(t, capped["NextToken"])
+		require.Len(t, all, 3)
+		require.Equal(t, http.StatusOK, liftedStatus)
+		require.Len(t, lifted["CertificateSummaryList"], 3)
+		require.NotContains(t, lifted, "NextToken")
+	})
+
 	t.Run("should refuse a page size over 1000", func(t *testing.T) {
 		// Setup
 		a := r.account(t)
