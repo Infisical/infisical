@@ -21,7 +21,11 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import type { TGroupMembership } from "@app/hooks/api/groups/types";
 
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -43,9 +47,9 @@ export const ProjectGroupsTab = () => {
   const { permission } = useProjectPermission(projectId);
   const groups = useV4Adapter("access").useProjectGroups(projectId, scope.projectType);
   const gates = useProjectPlanGates();
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const lockReasonOf = (row: TGroupMembership) =>
-    managed.isMembership(row.id) ? managed.reason : undefined;
+    projectTemplate.isMembership(row.id) ? projectTemplate.reason : undefined;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TGroupMembership>();
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Groups);
@@ -71,9 +75,9 @@ export const ProjectGroupsTab = () => {
       render: (row) => (
         <RowLink link={go.link(accessLinks.projectGroup(scope, row.group.id))}>
           {row.group.name}
-          {managed.isMembership(row.id) && (
+          {projectTemplate.isMembership(row.id) && (
             <span className={accessStyles.linkBadges}>
-              <ManagedBadge />
+              <ManagedBadge resourceType={ManagedResourceType.Membership} />
             </span>
           )}
         </RowLink>

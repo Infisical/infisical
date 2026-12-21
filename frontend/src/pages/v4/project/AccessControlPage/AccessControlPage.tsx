@@ -33,7 +33,6 @@ import { ProjectRolesTab } from "../../access/project/roles";
 import { ORG_SCOPED_ACCESS_PRODUCTS, useProjectScope } from "../../access/project/scope";
 import { ServiceTokensTab } from "../../access/project/service-tokens";
 import { AccessRestricted, type MissingPermission, projectPermission } from "../../access/ui";
-import { TemplateManagedBanner, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { productOf } from "../../shell/navigation";
 import { PageLoader } from "../../shell/project-gate";
@@ -166,7 +165,7 @@ const AccessControlPageContent = () => {
   const { orgId, projectId, projectType } = scope;
   const { selectedTab } = useSearch({ strict: false });
   const { permission, isPending } = useProjectPermission(projectId);
-  const { link: templateLink } = useTemplateManaged(projectId);
+
   const readable: Record<ProjectAccessControlTabs, boolean> = {
     [ProjectAccessControlTabs.Member]: permission.can(
       ProjectPermissionMemberActions.Read,
@@ -223,7 +222,6 @@ const AccessControlPageContent = () => {
             />
           }
         />
-        <TemplateManagedBanner link={templateLink} projectType={projectType} />
         {restricted ? (
           <AccessRestricted
             missing={[

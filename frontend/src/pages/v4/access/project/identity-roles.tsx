@@ -33,7 +33,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 import { TemporaryPermissionMode } from "@app/hooks/api/shared/types";
 
-import { useTemplateManaged } from "../../components/template-managed";
+import { ManagedResourceType, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -158,10 +158,11 @@ export const IdentityRoleDetailsSection = ({
   const canEdit =
     targetAllowed &&
     permission.can(ProjectPermissionIdentityActions.Edit, identitySubject(membership.identity.id));
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const lockReason =
-    managed.isMembership(membership.id) || managed.isIdentity(membership.identity.id)
-      ? managed.reason
+    projectTemplate.isMembership(membership.id) ||
+    projectTemplate.isIdentity(membership.identity.id)
+      ? projectTemplate.reason
       : undefined;
   const addable = assignable.filter(
     (role) => !membership.roles.some((grant) => grantSlug(grant) === role.slug)

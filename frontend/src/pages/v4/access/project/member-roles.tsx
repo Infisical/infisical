@@ -30,7 +30,7 @@ import { RowLink } from "@infisical/cipher/ui/row-link";
 
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
-import { useTemplateManaged } from "../../components/template-managed";
+import { ManagedResourceType, useTemplateManaged } from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -104,8 +104,8 @@ export const MemberRolesSection = ({
   const scope = useProjectScope();
   const updateRoles = useV4Adapter("access").useUpdateProjectUserRoles();
   const { canEdit, assignable } = useMemberRoleAccess(projectId, member.user.email);
-  const managed = useTemplateManaged(projectId);
-  const lockReason = managed.isMembership(member.id) ? managed.reason : undefined;
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
+  const lockReason = projectTemplate.isMembership(member.id) ? projectTemplate.reason : undefined;
   const gates = useProjectPlanGates();
   const [adding, setAdding] = useState<number>();
   const [editing, setEditing] = useState<Grant>();

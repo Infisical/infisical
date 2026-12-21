@@ -47,8 +47,7 @@ import {
 import {
   type ProjectDeletedEnv,
   type ProjectDeletedEnvActor,
-  type ProjectEnv,
-  ProjectType
+  type ProjectEnv
 } from "@app/hooks/api/projects/types";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -57,7 +56,7 @@ import { failed, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import {
   ManagedBadge,
-  TemplateManagedBanner,
+  ManagedResourceType,
   managedActionsColumn,
   useTemplateManaged
 } from "../../components/template-managed";
@@ -512,14 +511,14 @@ export const EnvironmentsSettings = () => {
   });
   const [confirm, setConfirm] = useState<Confirm>();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Environment);
   const managedReason = (environment: ProjectEnv) =>
-    managed.isEnvironment(environment.id) ? managed.reason : undefined;
+    projectTemplate.isEnvironment(environment.id) ? projectTemplate.reason : undefined;
   const { active, busy, reorder } = useEnvironmentOrder(
     projectId,
     project?.environments,
     Boolean(projectError),
-    (environment) => managed.isEnvironment(environment.id)
+    (environment) => projectTemplate.isEnvironment(environment.id)
   );
 
   const can = (action: ProjectPermissionActions) =>
@@ -555,7 +554,9 @@ export const EnvironmentsSettings = () => {
         >
           <Inline gap={8} wrap={false}>
             {environment.name}
-            {managed.isEnvironment(environment.id) && <ManagedBadge />}
+            {projectTemplate.isEnvironment(environment.id) && (
+              <ManagedBadge resourceType={ManagedResourceType.Environment} />
+            )}
           </Inline>
         </RowButton>
       )
@@ -571,7 +572,7 @@ export const EnvironmentsSettings = () => {
 
   const activeActions: DataTableRowActions<ProjectEnv> = {
     renderMenu: (environment) =>
-      managed.isEnvironment(environment.id) ? undefined : (
+      projectTemplate.isEnvironment(environment.id) ? undefined : (
         <>
           <DropdownMenuItem disabledReason={editBlocked} onSelect={() => openEdit(environment)}>
             <Icon name="pencil" />
@@ -590,11 +591,11 @@ export const EnvironmentsSettings = () => {
       )
   };
 
-  const managedActions = managed.reason
+  const managedActions = projectTemplate.reason
     ? managedActionsColumn({
         actions: activeActions,
-        isLocked: (environment: ProjectEnv) => managed.isEnvironment(environment.id),
-        reason: managed.reason,
+        isLocked: (environment: ProjectEnv) => projectTemplate.isEnvironment(environment.id),
+        reason: projectTemplate.reason,
         label: (environment) => environment.name
       })
     : undefined;
@@ -604,7 +605,6 @@ export const EnvironmentsSettings = () => {
 
   return (
     <Stack gap={24}>
-      <TemplateManagedBanner link={managed.link} projectType={ProjectType.SecretManager} />
       <Card
         variant="framed"
         title="Environments"
@@ -650,7 +650,8 @@ export const EnvironmentsSettings = () => {
                 canEdit
                   ? {
                       onReorder: reorder,
-                      isRowDisabled: (environment) => busy || managed.isEnvironment(environment.id)
+                      isRowDisabled: (environment) =>
+                        busy || projectTemplate.isEnvironment(environment.id)
                     }
                   : undefined
               }

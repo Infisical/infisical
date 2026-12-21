@@ -104,7 +104,7 @@ export const ProjectTemplatesSection = ({
           <Inline gap={8} wrap={false}>
             {template.name}
             {template.isDefault && <Badge tone="soft">Built-in</Badge>}
-            {isLegacy(template) && <Badge tone="soft">Legacy</Badge>}
+            {isLegacy(template) && <Badge tone="warn">Legacy</Badge>}
           </Inline>
         </RowLink>
       ),

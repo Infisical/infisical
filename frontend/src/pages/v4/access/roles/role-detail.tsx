@@ -41,7 +41,11 @@ import { OrgAccessControlTabSections } from "@app/types/org";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { copyText } from "../../clipboard";
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
@@ -421,7 +425,9 @@ export const RoleEditor = ({
           }
         ]}
         title={role.name}
-        badges={managedReason ? <ManagedBadge /> : undefined}
+        badges={
+          managedReason ? <ManagedBadge resourceType={ManagedResourceType.Role} /> : undefined
+        }
         description={role.description || undefined}
         actions={
           <Inline gap={8}>
@@ -655,7 +661,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
   const createRole = access.useCreateProjectRole();
   const deleteRole = access.useDeleteProjectRole();
   const gates = useProjectPlanGates();
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Role);
   const isAgentVault = scope.projectType === ProjectType.AgentVault;
   const backHref = accessLinks.project(
     scope,
@@ -686,7 +692,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
         backHref={backHref}
         backLabel={isAgentVault ? "Project access control" : undefined}
         projectType={scope.projectType}
-        managedReason={managed.isRole(role.id) ? managed.reason : undefined}
+        managedReason={projectTemplate.isRole(role.id) ? projectTemplate.reason : undefined}
         readOnlyReason={
           ADMIN_OR_MEMBER_PRODUCTS.has(scope.projectType)
             ? "This product only applies the Admin and Member roles, so rules on other roles have no effect"

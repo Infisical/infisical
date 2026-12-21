@@ -27,6 +27,7 @@ import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
 import {
   ManagedBadge,
+  ManagedResourceType,
   managedActionsColumn,
   useTemplateManaged
 } from "../../components/template-managed";
@@ -74,7 +75,7 @@ export const ProjectMembersTab = () => {
     roleFilter.length ? roleFilter : undefined
   );
   const removeUsers = access.useRemoveProjectUsers();
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
 
   const canCreate = permission.can(
     ProjectPermissionMemberActions.Create,
@@ -131,10 +132,12 @@ export const ProjectMembersTab = () => {
           )}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
-          {(member.user.isOrgMembershipPending || managed.isMembership(member.id)) && (
+          {(member.user.isOrgMembershipPending || projectTemplate.isMembership(member.id)) && (
             <span className={accessStyles.linkBadges}>
               {member.user.isOrgMembershipPending && <Badge>Pending</Badge>}
-              {managed.isMembership(member.id) && <ManagedBadge />}
+              {projectTemplate.isMembership(member.id) && (
+                <ManagedBadge resourceType={ManagedResourceType.Membership} />
+              )}
             </span>
           )}
         </RowLink>
@@ -158,7 +161,7 @@ export const ProjectMembersTab = () => {
     menuDisabledReason: (member) => (isSelf(member) ? SELF_REASON : undefined),
     // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
     renderMenu: (member) =>
-      !assumable && managed.isMembership(member.id) ? undefined : (
+      !assumable && projectTemplate.isMembership(member.id) ? undefined : (
         <>
           {assumable && (
             <>
@@ -175,7 +178,7 @@ export const ProjectMembersTab = () => {
           <DropdownMenuItem
             variant="destructive"
             disabledReason={
-              (managed.isMembership(member.id) && managed.reason) ||
+              (projectTemplate.isMembership(member.id) && projectTemplate.reason) ||
               (canDelete ? undefined : RESTRICTED)
             }
             onSelect={() => setRemoving(member)}
@@ -189,11 +192,11 @@ export const ProjectMembersTab = () => {
 
   // Without assuming privileges the menu only removes the user, which a template-managed membership can't do.
   const managedActions =
-    managed.reason && !assumable
+    projectTemplate.reason && !assumable
       ? managedActionsColumn({
           actions: rowActions,
-          isLocked: (member: TWorkspaceUser) => managed.isMembership(member.id),
-          reason: managed.reason,
+          isLocked: (member: TWorkspaceUser) => projectTemplate.isMembership(member.id),
+          reason: projectTemplate.reason,
           label: (member) =>
             personName(member.user) ?? (member.user.email || member.inviteEmail || "User")
         })
