@@ -25,7 +25,7 @@ export const registerRemovedProductTombstoneRouter = (message: string) => async 
         hide: true
       },
       handler: async (req, res) => {
-        void res.status(410).send({
+        return res.status(410).send({
           reqId: req.id,
           statusCode: 410,
           error: "Gone",

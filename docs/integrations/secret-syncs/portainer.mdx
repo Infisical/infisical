@@ -7,6 +7,7 @@ description: "Learn how to configure a Portainer sync for Infisical."
 
 import ConnectionFormFields from "/snippets/app-connections/portainer/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -149,11 +150,11 @@ A Portainer Secret Sync pushes secrets from Infisical into the environment varia
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Portainer" icon="plug" href="/integrations/app-connections/portainer">
         Create an organization-level Portainer connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

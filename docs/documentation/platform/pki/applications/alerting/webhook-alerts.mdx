@@ -460,7 +460,7 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
 
 If you set a signing secret, each request carries an `x-infisical-signature` header:
 
-```
+```text inline
 x-infisical-signature: t=<timestamp>,v1=<signature>
 ```
 
@@ -476,7 +476,7 @@ x-infisical-signature: t=<timestamp>,v1=<signature>
 3. Compute the HMAC SHA256 of that string with your signing secret
 4. Compare the result with the signature from the header
 
-```javascript
+```javascript inline
 const crypto = require('crypto');
 
 function verifyWebhookSignature(header, body, secret) {

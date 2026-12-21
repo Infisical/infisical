@@ -12,12 +12,12 @@ Every project member can go to **My resources** > **Services** to see the servic
 For each service, the **All resources** > **Services** page (the **Services** page in the classic UI) shows:
 
 - **Connection**: **Connected** when a credential the organization manages works, **Each member's own** when each member connects their own credential, or **Pass-through** when the service adds no credential. When the organization's OAuth sign-in has to be renewed, select **Connect** or **Reconnect** to sign in again.
-- **Access**: how many users, groups, and machine identities can use the service, through an access bundle or a [direct grant](#direct-grants). Each one counts once, even when it has both.
+- **Access**: how many members can use the service, through an access bundle or a [direct grant](#direct-grants). Users, groups, and machine identities each count as one member, and a member with both kinds of access counts once. Hover over the number to see how many of each kind.
 
 In the new UI, select a service to see its details, such as its credential and scopes, and to edit it.
 
 <Frame>
-  <img src="/images/platform/agent-vault/services.png" alt="The All services page of the Engineering Agents project. The table lists each service with its connection and access, such as anthropic, which is connected and can be used by 3 users, 2 groups, and 2 machine identities, and github, whose credential each member connects." />
+  <img src="/images/platform/agent-vault/services.png" alt="The All services page of the Engineering Agents project. The table lists each service with its connection and access, such as anthropic, which is connected and can be used by 7 members, and github, whose credential each member connects." />
 </Frame>
 
 ## Prerequisites
@@ -28,7 +28,7 @@ In the new UI, select a service to see its details, such as its credential and s
 
 You choose a service's type when you pick its template:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="HTTP APIs" icon="globe" href="/documentation/platform/agent-vault/http-apis">
     External APIs that an AI agent can securely call during a session.
   </Card>
@@ -38,7 +38,7 @@ You choose a service's type when you pick its template:
   <Card title="Databases and SSH" icon="database" href="/documentation/platform/agent-vault/databases-and-ssh">
     Databases and SSH servers that an AI agent can reach during a session without holding their credentials.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Add a service
 

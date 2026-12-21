@@ -6,6 +6,7 @@ description: "Store secrets in Infisical and deliver them to a Dockerized applic
 ---
 
 import MachineIdentityRole from "/snippets/documentation/machine-identity-role.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through injecting secrets from Infisical into a Dockerized application as environment variables. You can [fetch secrets when the container starts](#fetch-at-startup-recommended) or [export them from the host](#docker-run-interactive) when you run the container.
 
@@ -134,7 +135,7 @@ Choose how Docker should receive your application secrets:
     <Accordion title="Run multiple startup commands">
       Use the [`--command` option](/cli/reference#secrets-manager-run--flag-command) when your application needs to run multiple shell commands in sequence:
 
-      ```dockerfile
+      ```dockerfile inline
       CMD ["infisical", "sm", "run", "--projectId=<project-id>", "--env=dev", "--command", "npm run migrate && npm start"]
       ```
     </Accordion>
@@ -143,7 +144,7 @@ Choose how Docker should receive your application secrets:
 
     Build your image:
 
-    ```bash
+    ```bash inline
     docker build -t orders-service .
     ```
 
@@ -200,7 +201,7 @@ Choose how Docker should receive your application secrets:
 
     Authenticate with Infisical by running [`infisical login`](/cli/reference#login):
 
-    ```bash
+    ```bash inline
     infisical login
     ```
 
@@ -210,7 +211,7 @@ Choose how Docker should receive your application secrets:
 
     In your application's directory, link it to the project you created by running [`infisical init`](/cli/reference#init):
 
-    ```bash
+    ```bash inline
     infisical init
     ```
 
@@ -220,7 +221,7 @@ Choose how Docker should receive your application secrets:
 
     Export the secrets from the **Development** environment and pass them to your container:
 
-    ```bash
+    ```bash inline
     docker run --rm \
       --env-file <(infisical secrets-manager secrets export --env=dev --format=dotenv) \
       orders-service
@@ -281,7 +282,7 @@ Choose how Docker should receive your application secrets:
 
     Identify the project explicitly when exporting secrets, then pass them to the container:
 
-    ```bash
+    ```bash inline
     docker run --rm \
       --env-file <(infisical secrets-manager secrets export --projectId=<project-id> --env=dev --format=dotenv) \
       orders-service
@@ -369,7 +370,7 @@ For a long-running container, pass it the machine identity's Client ID and Clien
   <Step>
     On the Docker host, save the credentials in a file outside the project directory that only root can read, so they can't end up in Git or in an image:
 
-    ```bash
+    ```bash inline
     sudo install -d -m 700 /etc/infisical
     sudo tee /etc/infisical/orders-service.env > /dev/null <<'EOF'
     INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
@@ -383,7 +384,7 @@ For a long-running container, pass it the machine identity's Client ID and Clien
   <Step>
     In your Compose file, load the file with `env_file` and replace the image's start command with one that logs in, then runs your application:
 
-    ```yaml
+    ```yaml inline
     services:
       orders-service:
         build: .
@@ -404,7 +405,7 @@ For a long-running container, pass it the machine identity's Client ID and Clien
   <Step>
     Start the services with `sudo`, because Compose reads the file as the user who runs it:
 
-    ```bash
+    ```bash inline
     sudo docker compose up --build --detach
     ```
   </Step>

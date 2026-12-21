@@ -12,8 +12,8 @@ import {
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
-// A member reads the skills on bundles they reach from those bundles. The library lists every skill in the project, so
-// it is for whoever can change it.
+// A member sees only the skills they reach, under My resources. Every skill in the project is for whoever can change
+// one.
 export const canManageAgentVaultSkills = (permission: MongoAbility<ProjectPermissionSet>) =>
   [
     ProjectPermissionAgentVaultSkillActions.Create,

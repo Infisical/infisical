@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
 
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 
+import { GatewayConfigNotFoundError } from "../../../ce/models/gateway-config-not-found-error";
 import { GatewayTransport } from "../../../ce/models/gateway-transport";
 import {
   GATEWAY_ACTOR_OID,
@@ -100,9 +101,8 @@ describe("GatewayConnectionService.getPlatformConnectionDetailsByGatewayId", () 
     });
 
     // Assert
-    await expect(result).rejects.toThrow(
-      new EntityNotFoundError({ message: `Gateway Config for org ${orgId} not found.` })
-    );
+    await expect(result).rejects.toThrow(new GatewayConfigNotFoundError(orgId));
+    await expect(result).rejects.toBeInstanceOf(GatewayConfigNotFoundError);
     expect(await orgGatewayCaStore.findByOrg(orgId)).toBeNull();
   });
 

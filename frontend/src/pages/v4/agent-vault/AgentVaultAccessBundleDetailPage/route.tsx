@@ -8,11 +8,8 @@ import { agentVaultSkillSheetSearchParams } from "@app/hooks/useAgentVaultSheetS
 import { AgentVaultAccessBundleDetailPage } from "./AgentVaultAccessBundleDetailPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
+  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 )({
-  staticData: {
-    readiness: "full"
-  },
   component: AgentVaultAccessBundleDetailPage,
   validateSearch: zodValidator(
     agentVaultCreateIntentSearchParams

@@ -17,10 +17,11 @@ export const AnalyticsEvent = {
   SecretsAddResourceMenuOpened: "Secrets Add Resource Menu Opened",
   SecretsAddResourceActionSelected: "Secrets Add Resource Action Selected",
   ThemePreferenceChanged: "Theme Preference Changed",
-  SignupFlowCompleted: "Signup Flow Completed",
   BillingCancellationReasonSubmitted: "Billing Cancellation Reason Submitted",
   OnboardingResourceClicked: "Onboarding Resource Clicked",
   OnboardingDocumentationClicked: "Onboarding Documentation Clicked",
+  SignupMfaPromptViewed: "Signup MFA Prompt Viewed",
+  SignupMfaPromptResolved: "Signup MFA Prompt Resolved",
   SecretScanningOpened: "Secret Scanning Opened",
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
   NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
@@ -267,6 +268,16 @@ export type V4ShoutProperties = {
   exposure: V4ExposureReason;
 };
 
+export type SignupMfaPromptEntry = "org-created" | "joined-org";
+
+export type SignupMfaPromptViewedProperties = { entry: SignupMfaPromptEntry };
+
+export type SignupMfaPromptResolvedProperties = {
+  entry: SignupMfaPromptEntry;
+  outcome: "enabled" | "skipped" | "failed";
+  method: "totp" | "webauthn" | "none";
+};
+
 export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsActivationModalViewed]: SecretsActivationProperties;
   [AnalyticsEvent.SecretsActivationModalMembersInvited]: SecretsActivationProperties & {
@@ -292,6 +303,8 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsAddResourceActionSelected]: SecretsAddResourceActionSelectedProperties;
   [AnalyticsEvent.BillingCancellationReasonSubmitted]: BillingCancellationReasonSubmittedProperties;
   [AnalyticsEvent.OnboardingResourceClicked]: OnboardingResourceClickedProperties;
+  [AnalyticsEvent.SignupMfaPromptViewed]: SignupMfaPromptViewedProperties;
+  [AnalyticsEvent.SignupMfaPromptResolved]: SignupMfaPromptResolvedProperties;
   [AnalyticsEvent.SecretScanningOpened]: SecretScanningOpenedProperties;
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
   [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
@@ -322,9 +335,4 @@ export type ThemePreferenceChangedProperties = {
   source: "command-menu" | "navbar-toggle" | "profile-menu";
   theme: "dark" | "light" | "system";
   resolvedTheme: "dark" | "light";
-};
-
-export type SignupFlowCompletedProperties = {
-  signupMethod: "email" | "sso";
-  signupFlowVariant: "control" | "test" | "unassigned";
 };

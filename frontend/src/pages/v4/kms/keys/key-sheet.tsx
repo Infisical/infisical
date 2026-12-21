@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
@@ -16,10 +17,12 @@ import {
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
-import { kmsKeyUsageOptions, keyUsageDefaultOption } from "@app/helpers/kms";
+import { KmsPqcUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { isPqcKmsAlgorithm, keyUsageDefaultOption, kmsKeyUsageOptions } from "@app/helpers/kms";
 import {
   AsymmetricKeyAlgorithm,
   HmacAlgorithm,
+  KemAlgorithm,
   KmsKeyUsage,
   SymmetricKeyAlgorithm,
   type TCmek
@@ -28,6 +31,7 @@ import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { useUpgradeGate } from "../../license";
 import { algorithmLabel, usageLabel } from "./shared";
 
 type Algorithm = TCmek["algorithm"];
@@ -35,7 +39,8 @@ type Algorithm = TCmek["algorithm"];
 const algorithmsByUsage: Record<KmsKeyUsage, Algorithm[]> = {
   [KmsKeyUsage.ENCRYPT_DECRYPT]: Object.values(SymmetricKeyAlgorithm),
   [KmsKeyUsage.SIGN_VERIFY]: Object.values(AsymmetricKeyAlgorithm),
-  [KmsKeyUsage.GENERATE_VERIFY_MAC]: Object.values(HmacAlgorithm)
+  [KmsKeyUsage.GENERATE_VERIFY_MAC]: Object.values(HmacAlgorithm),
+  [KmsKeyUsage.ENCAPSULATE_DECAPSULATE]: Object.values(KemAlgorithm)
 };
 const legacyHmac: string[] = [HmacAlgorithm.HMAC_SHA_1, HmacAlgorithm.HMAC_SHA_224];
 const usageOptions = Object.values(KmsKeyUsage).map((value) => ({
@@ -58,7 +63,13 @@ export const KeySheet = ({
   const kms = useV4Adapter("kms");
   const create = kms.useCreateKey();
   const update = kms.useUpdateKey();
-  const { data: subscription } = useV4Adapter("billing").useSubscription(orgId);
+  const {
+    data: subscription,
+    isPending: isSubscriptionPending,
+    isError: isSubscriptionError,
+    refetch: refetchSubscription
+  } = useV4Adapter("billing").useSubscription(orgId);
+  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const [name, setName] = useState(cmek?.name ?? "");
   const [description, setDescription] = useState(cmek?.description ?? "");
   const [keyUsage, setKeyUsage] = useState(cmek?.keyUsage ?? KmsKeyUsage.ENCRYPT_DECRYPT);
@@ -72,7 +83,26 @@ export const KeySheet = ({
   const [errors, setErrors] = useState<{ name?: string; description?: string }>({});
   const [pending, setPending] = useState(false);
 
+  const isPqcSelected = !cmek && isPqcKmsAlgorithm(algorithm);
+  const isSelectedAlgorithmLocked = isPqcSelected && Boolean(subscription) && !subscription?.kmsPqc;
+  const isPqcSubscriptionLoading = isPqcSelected && isSubscriptionPending;
+  const isPqcSubscriptionError = isPqcSelected && !isSubscriptionPending && isSubscriptionError;
+  let submitDisabledReason: string | undefined;
+  if (isPqcSubscriptionLoading) {
+    submitDisabledReason = "Checking organization plan...";
+  } else if (isPqcSubscriptionError) {
+    submitDisabledReason = "Retry the plan check before creating a post-quantum key";
+  }
+
   const submit = async () => {
+    if (isPqcSubscriptionLoading || isPqcSubscriptionError) return;
+    if (isSelectedAlgorithmLocked) {
+      openUpgradeGate({
+        paywallKey: "kms.pqc-key",
+        intent: KmsPqcUpgradeIntent
+      });
+      return;
+    }
     const parsedName = nameSchema.safeParse(name);
     const next = {
       name: parsedName.success ? undefined : parsedName.error.issues[0]?.message,
@@ -161,7 +191,10 @@ export const KeySheet = ({
                       value={algorithm}
                       onValueChange={(value) => setAlgorithm(value as Algorithm)}
                       options={algorithmsByUsage[keyUsage].map((value) => {
-                        const locked = value.startsWith("ML_DSA") && !subscription?.kmsPqc;
+                        const locked =
+                          isPqcKmsAlgorithm(value) &&
+                          Boolean(subscription) &&
+                          !subscription?.kmsPqc;
                         let badge: ReactNode;
                         if (locked) badge = <Badge tone="soft">Enterprise</Badge>;
                         else if (legacyHmac.includes(value))
@@ -169,14 +202,34 @@ export const KeySheet = ({
                         return {
                           value,
                           label: algorithmLabel(value),
-                          disabledReason: locked
-                            ? "Post-quantum algorithms need an Enterprise plan"
-                            : undefined,
                           badge
                         };
                       })}
                     />
                   </Field>
+                  {isSelectedAlgorithmLocked && (
+                    <Alert tone="info">
+                      <AlertDescription>
+                        Post-quantum algorithms require an Enterprise plan.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {isPqcSubscriptionError && (
+                    <Alert tone="bad">
+                      <AlertDescription>
+                        Couldn&apos;t verify your organization&apos;s plan for post-quantum keys.{" "}
+                        <Button
+                          variant="link"
+                          type="button"
+                          onClick={() => {
+                            refetchSubscription();
+                          }}
+                        >
+                          Retry
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </>
               )}
               <Field label="Description" optional error={errors.description} wide>
@@ -218,13 +271,19 @@ export const KeySheet = ({
               >
                 Cancel
               </Button>
-              <Button variant="accent" type="submit" loading={pending}>
+              <Button
+                variant="accent"
+                type="submit"
+                loading={pending}
+                disabledReason={submitDisabledReason}
+              >
                 {cmek ? "Save changes" : "Create key"}
               </Button>
             </Inline>
           </SheetFooter>
         </form>
       </SheetContent>
+      {upgradeGate}
     </Sheet>
   );
 };

@@ -1,4 +1,5 @@
 import type { TDomains } from "@app/domains/domains";
+import { registerOrgAiConfigRouter } from "@app/domains/platform/ai/ce/module";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
   registerAppConnectionRouter
@@ -103,7 +104,6 @@ import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
-import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
@@ -204,7 +204,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await orgRouter.register(registerIncidentContactRouter, {
         incidentContactsService: domains.orgManagement.incidentContactsService
       });
-      await orgRouter.register(registerOrgAiConfigRouter);
+      await orgRouter.register(registerOrgAiConfigRouter, {
+        orgAiConfigService: domains.ai.orgAiConfigService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
       await orgRouter.register(registerOrgIdentityRouter, machineIdentitiesRouterDeps);
       await orgRouter.register(registerIdentityOrgMembershipRouter, {
         identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,

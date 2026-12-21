@@ -16,6 +16,8 @@ export type TClientSecretStore = {
   findById(input: { id: string; universalAuthId: string }, options?: TReadOptions): Promise<ClientSecret | null>;
   // Not revoked, whether or not expired or used up, as legacy listed them. prefix narrows the login lookup.
   listActive(input: { universalAuthId: string; prefix?: string }, options?: TReadOptions): Promise<ClientSecret[]>;
+  // Not revoked, used up or expired (the cleanup cron's rules), for the plan cap.
+  countLive(input: { universalAuthId: string }, options?: TReadOptions): Promise<number>;
   // Writes the revoked flag. The row as stored, null when it is gone.
   update(clientSecret: ClientSecret): Promise<ClientSecret | null>;
   // Counts one use and stamps the last use.

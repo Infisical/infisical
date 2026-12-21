@@ -51,6 +51,7 @@ const arrange = async ({
   licenseService.setPlan(root.id, { groups });
   licenseService.setPlan(subOrg.id, { groups });
   const groupManagementService = new InMemoryGroupManagementService(accessControl.grantStore);
+  groupManagementService.rootOrgIds.set(subOrg.id, root.id);
   const service = new OrgGroupService(orgPermissionService, licenseService, groupManagementService);
   const userId = randomUUID();
   const actorRoles = async (orgId: string) => {
@@ -79,7 +80,17 @@ const arrange = async ({
       slug: `${name}-slug`,
       role: { slug: role, customRoleId: null }
     });
-  return { ...accessControl, service, root, subOrg, inRoot, inSubOrg, existingGroup };
+  return {
+    ...accessControl,
+    service,
+    root,
+    subOrg,
+    inRoot,
+    inSubOrg,
+    existingGroup,
+    licenseService,
+    groupManagementService
+  };
 };
 
 describe("OrgGroupService.createGroup", () => {
@@ -157,6 +168,60 @@ describe("OrgGroupService.createGroup", () => {
 
     // Assert
     await expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
+  });
+});
+
+describe("OrgGroupService.createGroup group cap", () => {
+  const capOf = async (max: number) => {
+    const arranged = await arrange();
+    arranged.licenseService.setPlan(arranged.root.id, { groups: true, platformGroupsPerOrgLimit: max });
+    return arranged;
+  };
+
+  test("should refuse a group past the cap, counting the root org and its sub-orgs together", async () => {
+    // Setup
+    const { service, inSubOrg, existingGroup, groupManagementService, subOrg } = await capOf(2);
+    await existingGroup(OrgMembershipRole.Member, "root-group");
+    await groupManagementService.createGroup({
+      orgId: subOrg.id,
+      name: "sub-group",
+      role: { slug: OrgMembershipRole.Member, customRoleId: null }
+    });
+
+    // Action
+    const result = service.createGroup({ actor: inSubOrg(), name: "Another", role: OrgMembershipRole.Member });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "Your organization and its sub-organizations already have the maximum of 2 groups. Delete groups you no longer use before creating another.",
+      details: { max: 2, used: 2 }
+    });
+  });
+
+  test("should allow a group up to the cap", async () => {
+    // Setup
+    const { service, inRoot, existingGroup } = await capOf(2);
+    await existingGroup(OrgMembershipRole.Member, "root-group");
+
+    // Action
+    const group = await service.createGroup({ actor: inRoot(), name: "Second", role: OrgMembershipRole.Member });
+
+    // Assert
+    expect(group.name).toBe("Second");
+  });
+
+  test("should pass no cap to count against when the plan has none", async () => {
+    // Setup
+    const { service, inRoot, groupManagementService } = await arrange();
+    const create = vi.spyOn(groupManagementService, "createGroup");
+
+    // Action
+    await service.createGroup({ actor: inRoot(), name: "Team", role: OrgMembershipRole.Member });
+
+    // Assert
+    expect(create.mock.calls[0][0].countCap).toBeUndefined();
   });
 });
 

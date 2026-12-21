@@ -36,7 +36,7 @@ To view all events in an organization across every product:
   <Tab title="API">
     Call the endpoint without a `projectId` to get events across the whole organization.
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "limit=100"
@@ -74,7 +74,7 @@ To view all events scoped to a single product:
   <Tab title="API">
     Pass a `projectId` to scope the response to one project's events.
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "projectId=<project-id>" \
@@ -275,7 +275,7 @@ You can turn authentication and authorization events on or off. Management and d
   <Tab title="API">
     Update the organization's classes with [the organization audit log settings endpoint](/api-reference/endpoints/audit-logs/update-organization-audit-log-settings), or one project's classes with [the project audit log settings endpoint](/api-reference/endpoints/audit-logs/update-project-audit-log-settings). The request replaces the current settings, so include both `authentication` and `authorization`.
 
-    ```bash
+    ```bash inline
     curl -X PUT "https://app.infisical.com/api/v1/organization/audit-log-settings" \
       -H "Authorization: Bearer <your-access-token>" \
       -H "Content-Type: application/json" \
@@ -328,7 +328,7 @@ Every filter is an exact match, so wildcards like `*` aren't supported.
   <Tab title="API">
     Pass `startDate` and `endDate` as ISO 8601 timestamps, up to 3 months apart. If you omit `startDate`, the endpoint defaults to the previous day at 00:00 UTC; if you omit `endDate`, it defaults to now.
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "startDate=2026-01-01T00:00:00Z" \
@@ -395,7 +395,7 @@ Apart from `certificate`, every filter compares the raw string value as-is, so f
 
 For example, to filter for a secret key named `$DB/PROD.URL`:
 
-```bash
+```bash inline
 curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
   -H "Authorization: Bearer <your-access-token>" \
   --data-urlencode "projectId=<project-id>" \
@@ -411,7 +411,7 @@ The API accepts an `eventMetadata` query parameter that matches key/value pairs 
 
 Use it for queries the built-in filters can't express, like every login for a specific identity, or every secret sync run for a specific destination:
 
-```bash
+```bash inline
 curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
   -H "Authorization: Bearer <your-access-token>" \
   --data-urlencode "eventType=login-identity-universal-auth" \
@@ -448,7 +448,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -478,7 +478,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -514,7 +514,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         Replace `<start-date>` with an ISO 8601 timestamp for 7 days ago (for example, `2026-09-15T00:00:00Z`).
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -547,7 +547,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         Read the actor column on each result to see who ran the delete. The `secret_key` filter only applies when a project is set.
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -592,7 +592,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         - Subscriber and profile events record the subscriber or profile ID and common name, with the serial number added once the certificate is issued
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -626,7 +626,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         This request returns failures from across your organization, so the access token needs permission to read the organization's audit logs.
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "eventType=certificate-issuance-failed"
@@ -667,7 +667,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         Select a result to see its `event.metadata`.
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -693,7 +693,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
 
     Through the API, add `eventMetadata` to return every event for one approval request:
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "projectId=<project-id>" \
@@ -721,7 +721,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         This request returns these events from across your organization, so the access token needs permission to read the organization's audit logs.
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "eventType=renew-certificate,automated-renew-certificate,approval-request-approve,approval-request-reject,certificate-issuance-failed"
@@ -745,7 +745,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
 
     Through the API, add `eventMetadata` to return the decisions and the outcome for one approval request:
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "eventType=approval-request-approve,approval-request-reject,renew-certificate,certificate-issuance-failed" \
@@ -770,7 +770,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         Select a result to see its `event.metadata`.
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -800,7 +800,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
 
     Through the API, add `eventMetadata` to return every event for one approval request:
 
-    ```bash
+    ```bash inline
     curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
       -H "Authorization: Bearer <your-access-token>" \
       --data-urlencode "projectId=<project-id>" \
@@ -833,7 +833,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         `cmek-*` events carry `keyId` in `event.metadata`, so match it with `eventMetadata` to scope to a specific key.
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -859,7 +859,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -894,7 +894,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         To also see the request rows for on-demand scans (which fire before the run completes), add `secret-scanning-data-source-trigger-scan` to the `event` filter. On-demand scans then appear twice: once as a trigger and once as a completed run.
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -922,7 +922,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -957,7 +957,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         The PAM project ID isn't exposed publicly, so call the organization endpoint and filter by exact event names.
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "eventType=pam-session-start,pam-session-end,pam-session-terminate" \
@@ -986,7 +986,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       <Tab title="API">
         `pam-account-access` events carry `accountId` in `event.metadata`, so match it with `eventMetadata`.
 
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "eventType=pam-account-access,pam-account-credentials-view" \
@@ -1019,7 +1019,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -1045,7 +1045,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -1070,7 +1070,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "projectId=<project-id>" \
@@ -1101,7 +1101,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         </Steps>
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "actor=<identity-id>" \
@@ -1132,7 +1132,7 @@ Here are a few common patterns for filtering audit logs, grouped by product.
         Extend the `event` list to include any other `*-failed` variants your organization uses (SPIFFE, LDAP, AliCloud, and so on).
       </Tab>
       <Tab title="API">
-        ```bash
+        ```bash inline
         curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
           -H "Authorization: Bearer <your-access-token>" \
           --data-urlencode "eventType=login-identity-universal-auth-failed,login-identity-kubernetes-auth-failed,login-identity-oidc-auth-failed,login-identity-gcp-auth-failed,login-identity-aws-auth-failed,login-identity-jwt-auth-failed" \
@@ -1217,11 +1217,11 @@ For the full event catalog and every field the API accepts, see the [audit log e
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Stream audit logs" icon="arrow-up-from-line" href="/documentation/platform/audit-log-streams/audit-log-streams">
     Forward audit logs to a SIEM, storage bucket, or observability stack.
   </Card>
   <Card title="ClickHouse storage backend" icon="database" href="/documentation/platform/audit-logs-clickhouse-setup">
     Keep queries fast when a self-hosted audit log table grows to hundreds of millions of rows.
   </Card>
-</CardGroup>
+</Columns>

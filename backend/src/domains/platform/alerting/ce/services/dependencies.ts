@@ -75,6 +75,8 @@ export type TAlertStore = {
     resourceType: string;
     resourceId: string;
   }): Promise<number>;
+  // Whole org when projectId is null, otherwise just that project.
+  countInScope(input: { orgId: string; projectId: string | null; excludeResourceTypes: string[] }): Promise<number>;
   listBySelector(selector: TAlertSelector, options?: TReadOptions): Promise<Alert[]>;
   // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listByResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;
@@ -416,7 +418,10 @@ export type TAlertRecipientScope = {
   projectId: string | null;
   allowEmailAddresses: boolean;
   allowProjectAdmins?: boolean;
+  allowApprovers?: boolean;
 };
+
+export type TAlertApprovers = { userIds: string[]; groupIds: string[] };
 
 export type TAlertContext = {
   id: string;
@@ -514,6 +519,10 @@ export type TResourceAlertProvider<TTarget = unknown> = {
 
   supportsScopeWideAlerts?: boolean;
 
+  // For alerts that are a setting on a resource (secret reminders) rather than alerts users manage on an alerts page:
+  // they don't count toward, and aren't refused by, the per-scope alert cap.
+  exemptFromScopeAlertLimit?: boolean;
+
   // Lets a resource have several alerts per event. Its resourceType must also be in the NOT IN list of the
   // alert_unique_single_per_event index.
   supportsMultipleAlertsPerEvent?: boolean;
@@ -536,6 +545,11 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   assertChannelTypesAllowed?(input: { orgId: string; channelTypes: string[] }): Promise<void>;
 
   recipientPolicy?: TAlertRecipientPolicy;
+
+  // The users and groups `approvers` recipients reach for these targets, read from the primary at send time; only a
+  // provider with it accepts `approvers`. Every target of a run reaches them all, so implement it only for events that
+  // name one target.
+  findApprovers?(input: { eventType: string; targets: TTarget[] }): Promise<TAlertApprovers>;
 
   includeLastRun?: boolean;
 

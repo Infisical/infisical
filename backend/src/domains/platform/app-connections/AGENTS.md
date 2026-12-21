@@ -78,7 +78,7 @@ and the code that talks to each provider.
     Syncs, rotations, PKI, DNS and dynamic secrets call it instead of hitting the API themselves. Also exports
     `<provider>ConnectionOption()` and pure helpers that need no connection.
   - `errors.ts` holds every error mapper, `is...Error` guard, error body type and error message constant for the
-    provider; none live at the top of `client.ts`, `lookups.ts` or `ai-tools.ts`. It never imports a value from
+    provider; none live at the top of `client.ts` or `lookups.ts`. It never imports a value from
     `client.ts`, so pass what it needs (a timeout, a host) as an argument. Its exports reach `ce/module.ts` through
     `export *`, so give them provider-prefixed names. Log a provider error with `toLoggableAxiosError`
     (`clients/shared-http/errors.ts`), never the raw error, whose body and headers can hold credentials.

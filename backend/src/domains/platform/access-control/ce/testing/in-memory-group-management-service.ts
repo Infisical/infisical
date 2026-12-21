@@ -24,11 +24,21 @@ const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
 export class InMemoryGroupManagementService implements TGroupManagementService {
   private readonly membershipStore: InMemoryMembershipStore;
 
+  // sub-org id -> root org id
+  readonly rootOrgIds = new Map<string, string>();
+
   constructor(private readonly grantStore: InMemoryGrantStore) {
     this.membershipStore = new InMemoryMembershipStore(grantStore);
   }
 
-  async createGroup({ orgId, name, slug, role }: TCreateGroupInput) {
+  async createGroup({ orgId, name, slug, role, countCap }: TCreateGroupInput) {
+    if (countCap) {
+      countCap.assertWithin(
+        [...this.grantStore.rows.groups.values()].filter(
+          (row) => (this.rootOrgIds.get(row.orgId) ?? row.orgId) === countCap.rootOrgId
+        ).length
+      );
+    }
     const group = Group.create({ orgId, name, slug });
     this.assertFree(group);
     const membership = Membership.create({

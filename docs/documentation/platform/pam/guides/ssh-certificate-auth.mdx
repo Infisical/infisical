@@ -45,7 +45,7 @@ This guide creates an SSH account that uses certificate authentication, then con
   <Step>
     Check that the server trusts the CA file:
 
-    ```bash
+    ```bash inline
     sudo sshd -T | grep -i trustedusercakeys
     ```
   </Step>
@@ -63,11 +63,11 @@ If a session fails to authenticate, check that the account's **Username** exists
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Access control" icon="shield-half" href="/documentation/platform/pam/concepts/access-control">
     Control who can manage PAM and who can connect to each account.
   </Card>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
-</CardGroup>
+</Columns>

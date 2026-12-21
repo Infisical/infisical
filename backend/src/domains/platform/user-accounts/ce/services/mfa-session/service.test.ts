@@ -133,6 +133,47 @@ describe("MfaSessionService.isMfaSessionActive binding guard", () => {
   });
 });
 
+describe("MfaSessionService.issueVerifiedMfaSession", () => {
+  const arrangeIssued = async () => {
+    const arranged = arrangeMfa();
+    const user = arranged.addUser();
+    const mfaSessionId = await arranged.mfaSessionService.issueVerifiedMfaSession({
+      userId: user.id,
+      resourceId: MfaStepUpResource.MfaActivation,
+      mfaMethod: MfaMethod.TOTP,
+      initiatingTokenVersionId: TOKEN_VERSION
+    });
+    const guard = {
+      mfaSessionId,
+      userId: user.id,
+      resourceId: MfaStepUpResource.MfaActivation,
+      tokenVersionId: TOKEN_VERSION,
+      acceptedMfaMethods: [MfaMethod.TOTP]
+    };
+    return { ...arranged, guard };
+  };
+
+  test("authorizes the resource, factor and login session it was issued for without a challenge", async () => {
+    const { mfaSessionService, guard } = await arrangeIssued();
+
+    await expect(mfaSessionService.isMfaSessionActive(guard)).resolves.toBe(true);
+  });
+
+  test("is refused by another resource, another factor or another login session", async () => {
+    const { mfaSessionService, guard } = await arrangeIssued();
+
+    await expect(
+      mfaSessionService.isMfaSessionActive({ ...guard, resourceId: MfaStepUpResource.MfaManagement })
+    ).resolves.toBe(false);
+    await expect(
+      mfaSessionService.isMfaSessionActive({ ...guard, acceptedMfaMethods: [MfaMethod.WEBAUTHN] })
+    ).resolves.toBe(false);
+    await expect(mfaSessionService.isMfaSessionActive({ ...guard, tokenVersionId: "login-session-b" })).resolves.toBe(
+      false
+    );
+  });
+});
+
 describe("MfaSessionService.verifyMfaSession", () => {
   test("rejects verification from a different login session", async () => {
     const arranged = await arrangePending();
