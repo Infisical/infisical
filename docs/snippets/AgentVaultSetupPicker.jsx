@@ -4,33 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 // answers with the pages to follow. Every answer leads to exactly one guide, so the planner never
 // asks a question that guide doesn't need.
 
-export const AgentVaultSetupPage = ({ eyebrow, title, description, children }) => {
-  const rootRef = useRef(null);
-
-  useEffect(() => {
-    const navbar = document.querySelector('[data-layout-item="header"]');
-    if (rootRef.current && navbar) {
-      rootRef.current.style.setProperty(
-        "--avsp-top",
-        `${Math.round(navbar.getBoundingClientRect().height)}px`,
-      );
-    }
-  }, []);
-
-  return (
-    <div className="ifx-avsp" ref={rootRef}>
-      {/* style.css hides Mintlify's page header on this page, so this rebuilds it to match the header on other pages. */}
-      <header className="ifx-avsp__hero">
-        {eyebrow ? <div className="ifx-avsp__eyebrow">{eyebrow}</div> : null}
-        <h1 className="ifx-avsp__title">{title}</h1>
-        {description ? <div className="ifx-avsp__description">{description}</div> : null}
-      </header>
-      {/* Frame mode drops Mintlify's typography, so the MDX content opts back into its prose classes. */}
-      <div className="ifx-avsp__body prose dark:prose-invert">{children}</div>
-    </div>
-  );
-};
-
 export const AgentVaultSetupQuestions = () => {
   const [docsBase, setDocsBase] = useState("");
   const GUIDES = "/documentation/platform/agent-vault/guides";
@@ -223,20 +196,19 @@ export const AgentVaultSetupQuestions = () => {
   const currentIndex = path.findIndex((stage) => stage.id === currentId);
   const done = currentIndex === -1;
 
-  // Follow the reader: bring the question that just opened into view, or the result once the last
-  // one is answered. Earlier questions stay on the page above it. A result with a diagram is taller
-  // than the screen, so it scrolls to its top; a shorter result scrolls only until its bottom shows.
+  // Follow the reader: keep the question that just opened in view, or the result once the last one
+  // is answered. A result with a diagram is taller than the screen, so the planner scrolls to its
+  // top; a shorter result scrolls only until its bottom shows.
   const hasDiagram = selection.connect === "infra";
   useEffect(() => {
     if (!interacted.current) return;
     interacted.current = false;
-    const target = currentId
-      ? document.querySelector(`[data-avsp-question="${currentId}"]`)
-      : document.getElementById("avsp-result");
+    const toTop = !currentId && hasDiagram;
+    const target = currentId || toTop ? document.getElementById("avsp-flow") : document.getElementById("avsp-result");
     if (!target) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.requestAnimationFrame(() =>
-      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: currentId || !hasDiagram ? "nearest" : "start" }),
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: toTop ? "start" : "nearest" }),
     );
   }, [currentId, selection]);
 
@@ -275,8 +247,8 @@ export const AgentVaultSetupQuestions = () => {
 
   // Example logos on each first-question card, so the choice reads at a glance.
   const CONNECT_EXAMPLES = {
-    agent: ["claude-code", "codex", "vs-code", "hermes"].map((id) => ({ id, render: () => renderAgentIcon(id) })),
-    infra: ["kubernetes", "container", "modal", "e2b"].map((id) => ({ id, render: () => renderRunLogo(id) })),
+    agent: ["claude-code", "codex", "hermes"].map((id) => ({ id, render: () => renderAgentIcon(id) })),
+    infra: ["kubernetes", "container", "modal"].map((id) => ({ id, render: () => renderRunLogo(id) })),
   };
 
   const tile = (dimension, option, children, extraClass = "") => (
@@ -301,6 +273,7 @@ export const AgentVaultSetupQuestions = () => {
   const STAGES = {
     connect: {
       title: "What are you connecting?",
+      short: "What you're connecting",
       grid: "two",
       body: () =>
         CONNECTS.map((option) =>
@@ -319,11 +292,13 @@ export const AgentVaultSetupQuestions = () => {
     },
     app: {
       title: "Which agent?",
+      short: "Agent",
       grid: "three",
       body: () => APPS.map((option) => logoTile("agent", option, renderAgentIcon(option.id))),
     },
     runs: {
       title: "Where do your agents run?",
+      short: "Platform",
       grid: "three",
       body: () => RUNS.map((option) => logoTile("runs", option, renderRunLogo(option.id))),
     },
@@ -492,65 +467,61 @@ export const AgentVaultSetupQuestions = () => {
   };
   const result = done ? buildResult() : null;
 
-  // Every question reached so far stays listed: answered ones as a summary row, the open one with
-  // its choices. While the first question is open, a muted row previews the second, with a title
-  // that fits either path. The result follows the questions once they're all answered.
-  const shown = done ? path : path.slice(0, currentIndex + 1).concat(path.slice(currentIndex + 1).filter((item) => item.answer));
-  const checkIcon = (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
+  // A progress bar across the page, as in the product's multi-step forms, so the questions don't
+  // read like the numbered steps of the result. The answers so far sit under it as a breadcrumb,
+  // and selecting one reopens its question.
+  const progress = [
+    { id: "connect" },
+    { id: path[1] ? path[1].id : "next" },
+  ];
+  const stateOf = (index) => (done || index < currentIndex ? "complete" : index === currentIndex ? "current" : "upcoming");
+  const stage = currentId ? STAGES[currentId] : null;
 
   return (
-    <div className="ifx-avsp__flow not-prose">
-      <ol className="ifx-avsp__qsteps" aria-label="Questions">
-        {shown.map((item, index) => {
-          const stage = STAGES[item.id];
-          const isCurrent = item.id === currentId;
-          return (
-            <li key={item.id} className="ifx-avsp__qstep" data-state={isCurrent ? "current" : "done"} data-avsp-question={item.id}>
-              {isCurrent ? (
-                <div className="ifx-avsp__qstep-head">
-                  <span className="ifx-avsp__qstep-marker" aria-hidden="true">{index + 1}</span>
-                  <span className="ifx-avsp__qstep-text">
-                    <h2 className="ifx-avsp__qstep-title">{stage.title}</h2>
-                  </span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="ifx-avsp__qstep-head ifx-avsp__qstep-head--button"
-                  onClick={() => reopen(item.id)}
-                  aria-label={`${stage.title} ${item.answer}. Change this answer.`}
-                >
-                  <span className="ifx-avsp__qstep-marker" aria-hidden="true">{checkIcon}</span>
-                  <span className="ifx-avsp__qstep-text">
-                    <span className="ifx-avsp__qstep-title">{stage.title}</span>
-                    <span className="ifx-avsp__qstep-summary">{item.answer}</span>
-                  </span>
-                  <span className="ifx-avsp__qstep-change" aria-hidden="true">Change</span>
-                </button>
-              )}
-              {isCurrent && (
-                <div key={`${item.id}-body`} className="ifx-avsp__qstep-body">
-                  <div className={`ifx-avsp__tiles ifx-avsp__tiles--${stage.grid}`}>{stage.body()}</div>
-                </div>
-              )}
-            </li>
-          );
-        })}
-        {currentId === "connect" && (
-          <li className="ifx-avsp__qstep" data-state="upcoming">
-            <div className="ifx-avsp__qstep-head">
-              <span className="ifx-avsp__qstep-marker" aria-hidden="true">2</span>
-              <span className="ifx-avsp__qstep-text">
-                <span className="ifx-avsp__qstep-title">Which agent or platform?</span>
-              </span>
-            </div>
-          </li>
+    <div id="avsp-flow" className="ifx-avsp__flow not-prose">
+      <div className="ifx-avsp__progress">
+        <div
+          className="ifx-avsp__progress-bars"
+          role="progressbar"
+          aria-label="Questions"
+          aria-valuemin={0}
+          aria-valuemax={progress.length}
+          aria-valuenow={done ? progress.length : currentIndex}
+        >
+          {progress.map((item, index) => (
+            <span key={item.id} className="ifx-avsp__progress-bar" data-state={stateOf(index)} />
+          ))}
+        </div>
+        {path[0].answer && (
+          <ol className="ifx-avsp__crumbs" aria-label="Your answers">
+            {path
+              .filter((item) => item.answer)
+              .map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="ifx-avsp__crumb"
+                    aria-label={`${STAGES[item.id].short}: ${item.answer}. Change this answer.`}
+                    onClick={() => reopen(item.id)}
+                  >
+                    {item.id === "app" || item.id === "runs" ? (
+                      <span className="ifx-avsp__crumb-icon" aria-hidden="true">
+                        {item.id === "app" ? renderAgentIcon(selection.agent) : renderRunLogo(selection.runs)}
+                      </span>
+                    ) : null}
+                    {item.answer}
+                  </button>
+                </li>
+              ))}
+          </ol>
         )}
-      </ol>
+      </div>
+      {stage && (
+        <div key={currentId} className="ifx-avsp__question" data-avsp-question={currentId}>
+          <h2 className="ifx-avsp__question-title">{stage.title}</h2>
+          <div className={`ifx-avsp__tiles ifx-avsp__tiles--${stage.grid}`}>{stage.body()}</div>
+        </div>
+      )}
       {result && (
         <section key={result.key} id="avsp-result" className="ifx-avsp__result">
           <div className="ifx-avsp__result-head">

@@ -107,23 +107,23 @@
   visibility: hidden !important;
 }
 
-/* The CLI reference and the Agent Vault setup page offset their anchors by the measured header
-   height themselves, so Mintlify's scroll padding would push every jump that much further down. */
-html:has(.cli-ref, .ifx-avsp) {
+/* The CLI reference offsets its anchors by the measured header height itself, so Mintlify's scroll
+   padding would push every jump that much further down. */
+html:has(.cli-ref) {
   scroll-padding-top: 0;
 }
 
 /* These pages draw their own header and navigation, so they drop Mintlify's page header, table of
    contents and pagination and take the full content width. */
-html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) [data-layout-item="layout"] {
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) [data-layout-item="layout"] {
   --rail-width: 0px;
 }
 
-html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) :is([data-rail="toc"], [data-layout-item="page-header"], [data-layout-item="pagination"]) {
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) :is([data-rail="toc"], [data-layout-item="page-header"], [data-layout-item="pagination"]) {
   display: none;
 }
 
-html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) [data-layout-item="article"] {
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"]) [data-layout-item="article"] {
   width: auto;
   margin-inline: 0;
   padding: 0 var(--spacing-gutter);
@@ -1762,73 +1762,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
    Agent Vault setup planner (snippets/AgentVaultSetupPicker.jsx)
    ========================================================================== */
 
-.ifx-avsp {
-  --avsp-top: 64px;
-  width: 100%;
-  max-width: 80rem;
-  margin: 0 auto;
-  /* No bottom padding: Mintlify's page footer below adds the same 3rem it leaves on other pages. */
-  padding: 0 2.5rem;
-}
-
-@media (max-width: 767px) {
-  .ifx-avsp {
-    padding: 0 1rem;
-  }
-}
-
-/* Matches the page header that Mintlify renders on regular pages, including this site's left
-   rule and background from the page header override above. */
-.ifx-avsp__hero {
-  margin: 4.5rem 0 2rem;
-  padding: 10px 16px;
-  border-left: 2px solid var(--ifx-accent);
-  background-color: var(--ifx-surface-soft);
-}
-
-.ifx-avsp__eyebrow {
-  margin-top: 2px;
-  color: var(--ifx-muted);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-.ifx-avsp__title {
-  margin: 0.625rem 0 0;
-  font-family: var(--font-family-headings-custom, inherit);
-  font-size: 2.25rem;
-  font-weight: 600;
-  line-height: 2.5rem;
-  letter-spacing: -0.025em;
-  color: var(--ifx-text-dim);
-}
-
-.ifx-avsp__description {
-  margin-top: 0.5rem;
-  color: var(--ifx-text-soft);
-  font-size: 1.125rem;
-  line-height: 1.75rem;
-}
-
-@media (max-width: 639px) {
-  .ifx-avsp__title {
-    font-size: 1.875rem;
-    line-height: 2.25rem;
-  }
-}
-
-/* The prose classes cap the width for reading, but the tiles need the page's full width. */
-.ifx-avsp__body.prose {
-  max-width: none;
-}
-
-/* MDX renders paragraphs as <span data-as="p">, which the prose classes don't style, so two in a
-   row would run together on one line. */
-.ifx-avsp__body [data-as="p"] {
-  display: block;
-  margin: 1.25em 0;
-}
-
 .ifx-avsp__card-logo {
   width: 1.5rem;
   height: 1.5rem;
@@ -1840,20 +1773,124 @@ a.ifx-card__title:hover .ifx-card__chevron {
 }
 
 /* --------------------------------------------------------------------------
-   Question flow: one open question at a time, with every earlier answer
-   kept above it on a rail of steps.
+   Question flow: a progress bar over one open question at a time.
    -------------------------------------------------------------------------- */
 
 .ifx-avsp__flow {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.75rem;
   max-width: 46rem;
   margin: 2.5rem 0 0;
+  scroll-margin-top: 1.5rem;
 }
 
-/* Answered questions collapse to a summary row and stay on the page; the open question shows its
-   choices. The markers and the line between them use the theme's <Steps> tokens. */
+/* A segment per question, as in the product's multi-step forms: faint until reached, a mid tone
+   while open, and solid once answered. The answers so far follow as a breadcrumb. */
+.ifx-avsp__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ifx-avsp__progress-bars {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.ifx-avsp__progress-bar {
+  flex: 1;
+  height: 3px;
+  background: var(--stroke-main-base);
+  transition: background-color 0.2s ease;
+}
+
+.ifx-avsp__progress-bar[data-state="current"] {
+  background: var(--stroke-main-strong);
+}
+
+.ifx-avsp__progress-bar[data-state="complete"] {
+  background: var(--text-main-strong);
+}
+
+.ifx-avsp__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.ifx-avsp__crumbs > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+}
+
+.ifx-avsp__crumbs > li + li::before {
+  content: "/";
+  color: var(--text-main-weak);
+}
+
+.ifx-avsp__crumb {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-main-base);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--stroke-main-strong);
+  text-underline-offset: 3px;
+}
+
+.ifx-avsp__crumb-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.375rem;
+  vertical-align: -0.1875rem;
+}
+
+.ifx-avsp__crumb-icon img {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  object-fit: contain;
+}
+
+.ifx-avsp__crumb:hover {
+  color: var(--text-main-strong);
+  text-decoration-color: currentColor;
+}
+
+.ifx-avsp__crumb:focus-visible {
+  outline: 2px solid var(--stroke-main-stronger);
+  outline-offset: 2px;
+}
+
+.ifx-avsp__question {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  animation: ifx-avsp-rise 0.3s ease both;
+}
+
+.ifx-avsp__question-title {
+  margin: 0;
+  color: var(--text-main-strong);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+}
+
+/* The result's numbered steps. The markers and the line between them use the theme's <Steps>
+   tokens. */
 .ifx-avsp__qsteps {
   margin: 0;
   padding: 0;
@@ -1864,7 +1901,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   position: relative;
   margin: 0;
   padding: 0 0 1.75rem;
-  scroll-margin-top: calc(var(--avsp-top) + 1.5rem);
+  scroll-margin-top: 1.5rem;
   animation: ifx-avsp-rise 0.3s ease both;
 }
 
@@ -1883,21 +1920,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   align-items: flex-start;
   gap: 1rem;
   width: 100%;
-}
-
-.ifx-avsp__qstep-head--button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ifx-avsp__qstep-head--button:focus-visible {
-  outline: 2px solid var(--stroke-main-stronger);
-  outline-offset: 4px;
 }
 
 .ifx-avsp__qstep-marker {
@@ -1940,24 +1962,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   line-height: 1.75rem;
 }
 
-.ifx-avsp__qstep[data-state="done"] .ifx-avsp__qstep-title {
-  color: var(--text-main-base);
-}
-
-/* The next question, as Cipher's Steps shows a step still to come: an outlined marker and a muted
-   title. */
-.ifx-avsp__qstep[data-state="upcoming"] .ifx-avsp__qstep-marker {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--stroke-main-base);
-  color: var(--text-main-weak);
-}
-
-.ifx-avsp__qstep[data-state="upcoming"] .ifx-avsp__qstep-title {
-  color: var(--text-main-weak);
-}
-
-.ifx-avsp__qstep[data-state="result"],
-.ifx-avsp__qstep[data-state="upcoming"] {
+.ifx-avsp__qstep[data-state="result"] {
   animation: none;
 }
 
@@ -1984,37 +1989,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-decoration-color: currentColor;
 }
 
-.ifx-avsp__qstep-summary,
 .ifx-avsp__qstep-desc {
   color: var(--text-main-weak);
   font-size: 0.9375rem;
   line-height: 1.6;
-}
-
-.ifx-avsp__qstep-change {
-  align-self: flex-start;
-  padding-top: 0.3rem;
-  color: var(--text-main-weak);
-  font-size: 0.875rem;
-  text-decoration: underline;
-  text-decoration-color: var(--stroke-main-strong);
-  text-underline-offset: 3px;
-}
-
-.ifx-avsp__qstep-head--button:hover .ifx-avsp__qstep-change {
-  color: var(--text-main-strong);
-}
-
-/* The choices sit under the question's text, clear of the line. */
-.ifx-avsp__qstep-body {
-  margin: 1rem 0 0 2.5rem;
-  animation: ifx-avsp-rise 0.3s ease both;
-}
-
-@media (max-width: 479px) {
-  .ifx-avsp__qstep-body {
-    margin-left: 0;
-  }
 }
 
 .ifx-avsp__link-button {
@@ -2147,8 +2125,8 @@ a.ifx-card__title:hover .ifx-card__chevron {
 
 .ifx-avsp__result {
   max-width: 46rem;
-  margin: 2.5rem 0 0;
-  scroll-margin-top: calc(var(--avsp-top) + 1.5rem);
+  margin: 0;
+  scroll-margin-top: 1.5rem;
   scroll-margin-bottom: 1.5rem;
   animation: ifx-avsp-rise 0.35s ease both;
 }
@@ -2498,7 +2476,8 @@ a.ifx-card__title:hover .ifx-card__chevron {
 /* DESIGN.md: respect reduced-motion settings. */
 @media (prefers-reduced-motion: reduce) {
   .ifx-avsp__qstep,
-  .ifx-avsp__qstep-body,
+  .ifx-avsp__question,
+  .ifx-avsp__progress-bar,
   .ifx-avsp__result,
   .ifx-avsp__lane,
   .ifx-avsp__arrow {
