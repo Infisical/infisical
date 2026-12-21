@@ -79,7 +79,7 @@ import {
 } from "@app/hooks/api/pkiResourceAccess/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { failed, saved } from "../../access/toast";
+import { errorMessage, failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useCertManagerProjectId } from "./certificate";
@@ -702,7 +702,7 @@ export const PkiResourceAccessSheetModal = (
                 size="sm"
                 icon="users"
                 title="Could not load access roles"
-                description={error instanceof Error ? error.message : "Try again in a moment."}
+                description={errorMessage(error) ?? "Try again in a moment."}
               />
             )}
           </SheetBody>
@@ -736,9 +736,13 @@ export const PkiResourceAccessCard = (props: ResourceAccessProps) => {
   const [open, setOpen] = useState(false);
 
   if (accessError && !summary) {
+    const loadError = errorMessage(accessError);
     return (
       <Card variant="framed" title="Access">
-        <SmallText muted>Could not load access roles.</SmallText>
+        <Stack gap={4}>
+          <SmallText muted>Could not load access roles.</SmallText>
+          {loadError && <SmallText muted>{loadError}</SmallText>}
+        </Stack>
       </Card>
     );
   }

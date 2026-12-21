@@ -22,7 +22,7 @@ import { canManagePkiAccess, resolvePkiRowGate } from "@app/hooks/api/pkiResourc
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { saved } from "../../access/toast";
+import { errorMessage, saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -143,7 +143,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
       size="sm"
       icon="alert-c"
       title="Couldn't load certificate profiles"
-      description={error instanceof Error ? error.message : undefined}
+      description={errorMessage(error)}
     />
   ) : (
     <EmptyState

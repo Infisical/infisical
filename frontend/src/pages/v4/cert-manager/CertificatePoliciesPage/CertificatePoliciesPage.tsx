@@ -23,7 +23,7 @@ import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
-import { saved } from "../../access/toast";
+import { errorMessage, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -108,7 +108,7 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       size="sm"
       icon="alert-c"
       title="Couldn't load certificate policies"
-      description={error instanceof Error ? error.message : undefined}
+      description={errorMessage(error)}
     />
   ) : (
     <EmptyState
