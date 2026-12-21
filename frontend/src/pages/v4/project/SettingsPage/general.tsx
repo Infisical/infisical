@@ -35,6 +35,11 @@ import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import {
+  ManagedResourceType,
+  TemplateManagedBanner,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
 
@@ -385,6 +390,7 @@ export const ProjectGeneralSettings = ({
   dangerNeedsDeletePermission?: boolean;
 }) => {
   const { projectId } = useProjectScope();
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Project);
   const { data: project, error } = useV4Adapter("projectSettings").useProject(projectId);
   const { permission, isPending } = useProjectPermission(projectId);
   const { data: facts } = useV4Adapter("projectSettings").useMembershipFacts(projectId);
@@ -408,6 +414,8 @@ export const ProjectGeneralSettings = ({
   const showDanger = !dangerNeedsDeletePermission || canDeleteProject;
   return (
     <Stack gap={24}>
+      <TemplateManagedBanner link={projectTemplate.link} />
+
       <ProjectDetails
         key={project.id}
         project={project}

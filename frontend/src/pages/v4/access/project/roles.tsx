@@ -37,7 +37,11 @@ import { findProjectDefaultRole, isCustomProjectRole } from "@app/helpers/roles"
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { useBillingSubscription } from "../../license/product-icon";
@@ -92,7 +96,7 @@ export const ProjectRolesTab = () => {
   const supportsDefaultRole = scope.projectType === ProjectType.SecretManager;
   const defaultRole = findProjectDefaultRole(roles, project);
   const isDefault = (role: ProjectRoleRow) => defaultRole?.id === role.id;
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Role);
 
   const openSheet = useCallback(
     (mode: RoleSheetMode) => {
@@ -165,7 +169,7 @@ export const ProjectRolesTab = () => {
       render: (role) => (
         <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>
           {role.name}
-          {(isDefault(role) || managed.isRole(role.id)) && (
+          {(isDefault(role) || projectTemplate.isManagedRole(role.id)) && (
             <span className={accessStyles.linkBadges}>
               {isDefault(role) && (
                 <Badge
@@ -175,7 +179,9 @@ export const ProjectRolesTab = () => {
                   Default
                 </Badge>
               )}
-              {managed.isRole(role.id) && <ManagedBadge />}
+              {projectTemplate.isManagedRole(role.id) && (
+                <ManagedBadge resourceType={ManagedResourceType.Role} />
+              )}
             </span>
           )}
         </RowLink>
@@ -221,7 +227,7 @@ export const ProjectRolesTab = () => {
     renderMenu: (role) => {
       const custom = isCustomProjectRole(role.slug);
       const roleIsDefault = isDefault(role);
-      const editable = custom && !managed.isRole(role.id);
+      const editable = custom && !projectTemplate.isManagedRole(role.id);
       return (
         <>
           <DropdownMenuItem
@@ -247,7 +253,7 @@ export const ProjectRolesTab = () => {
             variant="destructive"
             disabledReason={
               (!custom && "Built-in roles can't be deleted") ||
-              (managed.isRole(role.id) && managed.reason) ||
+              (projectTemplate.isManagedRole(role.id) && projectTemplate.reason) ||
               (!canDelete && RESTRICTED) ||
               (roleIsDefault ? DEFAULT_REASON : undefined)
             }

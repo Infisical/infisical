@@ -4,22 +4,29 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import type { DataTableColumn, DataTableRowActions } from "@infisical/cipher/ui/data-table";
 import { Link } from "@infisical/cipher/ui/link";
 import { RowActions } from "@infisical/cipher/ui/table";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { OrgPermissionProjectTemplateActions, OrgPermissionSubjects } from "@app/context";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplateLink } from "@app/hooks/api/projectTemplatesV2";
 import { timeAgo } from "@app/lib/fn/date";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
 import { useV4Adapter } from "../data/adapters";
 import { orgHref, useGo } from "../links";
-import { productOf } from "../shell/navigation";
 
-export const managedReasonFor = (templateName: string) =>
-  `Managed by ${templateName}. It's read-only here; ask a template admin to change it, or add your own.`;
+export enum ManagedResourceType {
+  Membership = "membership",
+  Role = "role",
+  Environment = "environment",
+  Project = "project" // note(daniel): generic/fits-all. should not be used except for on the project settings general page.
+}
+
+export const getManagedByText = (resourceType: ManagedResourceType) => {
+  return `This ${resourceType.replaceAll("-", " ")} is managed by a project template and cannot be edited from within the project. Modify the project template to modify this ${resourceType.replaceAll("-", " ")}`;
+};
 
 // What a linked project's template created is read-only in the project; the server refuses changes to it too.
-export const useTemplateManaged = (projectId: string) => {
+export const useTemplateManaged = (projectId: string, resourceType: ManagedResourceType) => {
   const { data } = useV4Adapter("productSettings").useProjectTemplateLink(projectId, {
     enabled: Boolean(projectId)
   });
@@ -29,21 +36,26 @@ export const useTemplateManaged = (projectId: string) => {
       Boolean(id && ids?.includes(id));
     return {
       link,
-      isEnvironment: isIn(link?.environmentIds),
-      isRole: isIn(link?.roleIds),
-      isMembership: isIn(link?.membershipIds),
-      isIdentity: isIn(link?.identityIds),
-      reason: link ? managedReasonFor(link.templateName) : undefined
+      isProjectManaged: Boolean(link),
+      isManagedEnvironment: isIn(link?.environmentIds),
+      isManagedRole: isIn(link?.roleIds),
+      isManagedMembership: isIn(link?.membershipIds),
+      isManagedIdentity: isIn(link?.identityIds),
+      reason: link ? getManagedByText(resourceType) : undefined
     };
   }, [data]);
 };
 
 export type TTemplateManaged = ReturnType<typeof useTemplateManaged>;
 
-export const ManagedBadge = () => (
-  <Badge tone="soft" icon="lock">
-    Managed
-  </Badge>
+export const ManagedBadge = ({ resourceType }: { resourceType: ManagedResourceType }) => (
+  <div className="relative z-50">
+    <Tooltip content={getManagedByText(resourceType)}>
+      <Badge tone="info" icon="lock">
+        Managed
+      </Badge>
+    </Tooltip>
+  </div>
 );
 
 // A table's row actions while its project is linked to a template: a row the template manages shows a lock where
@@ -89,20 +101,7 @@ export const managedActionsColumn = <Row,>({
     )
 });
 
-// Project templates are for Secrets Management only, so a linked project is always one.
-const templateHref = (orgId: string, type: ProjectType, templateId: string) =>
-  orgHref(
-    orgId,
-    `/projects/${productOf(type).slug}/product-settings/project-templates-v2/${templateId}`
-  );
-
-export const TemplateManagedBanner = ({
-  link,
-  projectType
-}: {
-  link: TProjectTemplateLink | null;
-  projectType: ProjectType;
-}) => {
+export const TemplateManagedBanner = ({ link }: { link: TProjectTemplateLink | null }) => {
   const orgId = useOrgId();
   const go = useGo();
   const { permission } = useOrgPermission();
@@ -115,20 +114,32 @@ export const TemplateManagedBanner = ({
     <Alert
       tone="info"
       title={
-        <>
-          Managed by{" "}
-          {canReadTemplates ? (
-            <Link link={go.link(templateHref(orgId, projectType, link.templateId))}>
-              {link.templateName}
-            </Link>
-          ) : (
-            link.templateName
-          )}
-          , applied {timeAgo(new Date(link.appliedAt), new Date())}
-        </>
+        <div className="flex flex-col">
+          <div>
+            Project is managed by template{" "}
+            {canReadTemplates ? (
+              <Link
+                link={go.link(
+                  orgHref(
+                    orgId,
+                    `/projects/secret-management/product-settings/project-templates-v2/${link.templateId}`
+                  )
+                )}
+              >
+                {link.templateName}
+              </Link>
+            ) : (
+              link.templateName
+            )}
+          </div>
+          <div className="text-xs opacity-70">
+            Last updated {timeAgo(new Date(link.appliedAt), new Date())}
+          </div>
+        </div>
       }
     >
-      Template items are read-only here. Anything you add is yours.
+      Template-managed project resources cannot be edited from within the project and must be
+      modified directly from the project template.
     </Alert>
   );
 };

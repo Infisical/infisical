@@ -46,7 +46,11 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { ResourceAlertAction } from "../../components/resource-alerts";
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
@@ -431,7 +435,7 @@ export const ProjectIdentityDetail = () => {
     scope.projectType
   );
   const [editing, setEditing] = useState(false);
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const [assuming, setAssuming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const listHref = accessLinks.project(scope, ProjectAccessControlTabs.Identities);
@@ -472,8 +476,9 @@ export const ProjectIdentityDetail = () => {
     supportsAssumePrivileges(scope.projectType) &&
     permission.can(ProjectPermissionIdentityActions.AssumePrivileges, target);
   const lockReason =
-    managed.isMembership(membership.id) || managed.isIdentity(identity.id)
-      ? managed.reason
+    projectTemplate.isManagedMembership(membership.id) ||
+    projectTemplate.isManagedIdentity(identity.id)
+      ? projectTemplate.reason
       : undefined;
 
   return (
@@ -481,7 +486,9 @@ export const ProjectIdentityDetail = () => {
       <PageHeader
         breadcrumb={breadcrumb}
         title={identity.name}
-        badges={lockReason ? <ManagedBadge /> : undefined}
+        badges={
+          lockReason ? <ManagedBadge resourceType={ManagedResourceType.Membership} /> : undefined
+        }
         actions={
           <Inline gap={8}>
             <IdentityHeaderInsights identity={identity} canEdit={canEdit} />
@@ -565,7 +572,9 @@ export const ProjectIdentityDetail = () => {
           identity={identity}
           open={editing}
           onOpenChange={setEditing}
-          lockReason={managed.isIdentity(identity.id) ? managed.reason : undefined}
+          lockReason={
+            projectTemplate.isManagedIdentity(identity.id) ? projectTemplate.reason : undefined
+          }
         />
       )}
       <AssumePrivilegesDialog

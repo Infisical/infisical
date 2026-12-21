@@ -29,7 +29,11 @@ import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
 
 import { ProviderLabel } from "../../components/provider-label";
-import { ManagedBadge, useTemplateManaged } from "../../components/template-managed";
+import {
+  ManagedBadge,
+  ManagedResourceType,
+  useTemplateManaged
+} from "../../components/template-managed";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
@@ -136,9 +140,10 @@ export const ProjectIdentitiesTab = () => {
   );
   const can = (action: ProjectPermissionIdentityActions, identityId: string) =>
     permission.can(action, identitySubject(identityId));
-  const managed = useTemplateManaged(projectId);
+  const projectTemplate = useTemplateManaged(projectId, ManagedResourceType.Membership);
   const isManaged = (row: ProjectIdentityMembership) =>
-    managed.isMembership(row.id) || managed.isIdentity(row.identity.id);
+    projectTemplate.isManagedMembership(row.id) ||
+    projectTemplate.isManagedIdentity(row.identity.id);
 
   const columns: DataTableColumn<IdentityRow>[] = [
     {
@@ -155,7 +160,7 @@ export const ProjectIdentitiesTab = () => {
             {(lockout || isManaged(row)) && (
               <span className={accessStyles.linkBadges}>
                 {lockout && <LockedBadge label={lockout} />}
-                {isManaged(row) && <ManagedBadge />}
+                {isManaged(row) && <ManagedBadge resourceType={ManagedResourceType.Membership} />}
               </span>
             )}
           </RowLink>
@@ -180,7 +185,7 @@ export const ProjectIdentitiesTab = () => {
       if (isRestricted(row)) return null;
       const { identity } = row;
       let removeReason: string | undefined;
-      if (isManaged(row)) removeReason = managed.reason;
+      if (isManaged(row)) removeReason = projectTemplate.reason;
       else if (!can(ProjectPermissionIdentityActions.Delete, identity.id))
         removeReason = RESTRICTED;
       else if (isProjectManaged(identity) && identity.hasDeleteProtection)

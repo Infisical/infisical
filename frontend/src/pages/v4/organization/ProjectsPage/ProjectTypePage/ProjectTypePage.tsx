@@ -60,7 +60,7 @@ import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group"
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNowStrict } from "date-fns";
-import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
+import { InfoIcon, LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -969,7 +969,17 @@ const TemplateField = ({
   const v2Options = (templates?.projectTemplates ?? []).map((template) => ({
     value: projectTemplateOptionValue(template),
     label: template.name,
-    badge: template.version === 1 ? <Badge tone="soft">Legacy</Badge> : undefined
+    badge:
+      template.version === 1 ? (
+        <Tooltip content="This is a V1 project template, which has been deprecated in favor of V2 templates. All templates created from today and onwards are created as V2 project templates.">
+          <Badge tone="warn">
+            <div className="flex items-center gap-2">
+              Legacy
+              <InfoIcon />
+            </div>
+          </Badge>
+        </Tooltip>
+      ) : undefined
   }));
   const listed = isSecretManager ? v2Options : legacyOptions;
   const options = listed.length
