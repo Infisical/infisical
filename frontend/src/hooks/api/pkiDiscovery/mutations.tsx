@@ -101,18 +101,22 @@ export const useTriggerPkiDiscoveryScan = () => {
       );
       return data;
     },
+    // Returning the job and list refetches keeps the mutation pending until they show the queued scan, so Run scan
+    // can't be clicked again in between and refused for the scan this click just queued.
     onSuccess: (_, { discoveryId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) });
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.latestScan(discoveryId) });
       queryClient.invalidateQueries({
         queryKey: pkiDiscoveryKeys.scanHistoryByDiscovery(discoveryId)
       });
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) });
       queryClient.invalidateQueries({ queryKey: pkiInstallationKeys.list(projectId) });
       createNotification({
         text: "Scan triggered successfully",
         type: "success"
       });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) }),
+        queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) })
+      ]);
     }
   });
 };

@@ -1,4 +1,7 @@
+import { AxiosError, AxiosHeaders } from "axios";
+
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import {
   PkiCertificateFileFormat,
   PkiDiscoveryScannedTargetStatus,
@@ -110,6 +113,8 @@ const discovery = (
   installationsFound: 0,
   createdAt: hoursAgo(24 * 40),
   updatedAt: hoursAgo(6),
+  editVersion: "1",
+  projectScanInFlight: false,
   connections: connectionsFor(targetConfig.connectionIds),
   ...extra
 });
@@ -617,6 +622,40 @@ const announce =
     isPending: false
   });
 
+const withProjectScan = (entry: TPkiDiscovery, rows: TPkiDiscovery[]): TPkiDiscovery => ({
+  ...entry,
+  projectScanInFlight: rows.some(
+    (other) => other.id !== entry.id && isPkiDiscoveryScanInFlight(other.lastScanStatus)
+  )
+});
+
+const findDiscovery = (rows: TPkiDiscovery[], discoveryId: string) => {
+  const found = rows.find((entry) => entry.id === discoveryId);
+  return found ? withProjectScan(found, rows) : undefined;
+};
+
+const listDiscoveries = (
+  rows: TPkiDiscovery[],
+  { offset, limit, search }: { offset?: number; limit?: number; search?: string }
+) => {
+  const matching = rows
+    .filter((entry) => matches(search, entry.name, entry.description))
+    .map((entry) => withProjectScan(entry, rows));
+  return { discoveries: page(matching, offset, limit), totalCount: matching.length };
+};
+
+const editConflict = () =>
+  new AxiosError("Request failed with status code 409", "ERR_BAD_REQUEST", undefined, undefined, {
+    data: {
+      message:
+        "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again."
+    },
+    status: 409,
+    statusText: "Conflict",
+    headers: {},
+    config: { headers: new AxiosHeaders() }
+  });
+
 const requireDiscovery = (discoveryId: string) => {
   const found = discoveries.get().find((entry) => entry.id === discoveryId);
   if (!found) throw new Error("Discovery job not found");
@@ -631,15 +670,18 @@ const requireInstallation = (installationId: string) => {
 
 export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
   useSubscription: () => ok({ pkiDiscovery: true } as SubscriptionPlan),
-  useDiscoveries: ({ offset, limit, search }) => {
-    const rows = discoveries
-      .use()
-      .filter((entry) => matches(search, entry.name, entry.description));
-    return ok({ discoveries: page(rows, offset, limit), totalCount: rows.length });
-  },
+  useDiscoveries: (dto) => ({
+    ...ok(listDiscoveries(discoveries.use(), dto)),
+    isFetching: false,
+    refetch: async () => ({ data: listDiscoveries(discoveries.get(), dto), error: null })
+  }),
   useDiscovery: (discoveryId) => {
-    const found = discoveries.use().find((entry) => entry.id === discoveryId);
-    return found ? ok(found) : missing();
+    const found = findDiscovery(discoveries.use(), discoveryId);
+    return {
+      ...(found ? ok(found) : missing()),
+      isFetching: false,
+      refetch: async () => ({ data: findDiscovery(discoveries.get(), discoveryId), error: null })
+    };
   },
   useScanHistory: ({ discoveryId, offset, limit }) => {
     const rows = scans.use().filter((entry) => entry.discoveryConfigId === discoveryId);
@@ -694,19 +736,27 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
     discoveries.update((current) => [created, ...current]);
     return created;
   }),
-  useUpdateDiscovery: announce("Successfully updated discovery job", ({ discoveryId, ...dto }) => {
-    const current = requireDiscovery(discoveryId);
-    const updated: TPkiDiscovery = {
-      ...current,
-      ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
-      connections: dto.targetConfig?.connectionIds
-        ? connectionsFor(dto.targetConfig.connectionIds)
-        : current.connections,
-      updatedAt: new Date().toISOString()
-    };
-    discoveries.update((rows) => rows.map((entry) => (entry.id === discoveryId ? updated : entry)));
-    return updated;
-  }),
+  useUpdateDiscovery: announce(
+    "Successfully updated discovery job",
+    ({ discoveryId, expectedEditVersion, ...dto }) => {
+      const current = requireDiscovery(discoveryId);
+      if (expectedEditVersion !== undefined && expectedEditVersion !== current.editVersion)
+        throw editConflict();
+      const updated: TPkiDiscovery = {
+        ...current,
+        ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
+        connections: dto.targetConfig?.connectionIds
+          ? connectionsFor(dto.targetConfig.connectionIds)
+          : current.connections,
+        updatedAt: new Date().toISOString(),
+        editVersion: crypto.randomUUID()
+      };
+      discoveries.update((rows) =>
+        rows.map((entry) => (entry.id === discoveryId ? updated : entry))
+      );
+      return updated;
+    }
+  ),
   useDeleteDiscovery: announce("Successfully deleted discovery job", ({ discoveryId }) => {
     const current = requireDiscovery(discoveryId);
     discoveries.update((rows) => rows.filter((entry) => entry.id !== discoveryId));

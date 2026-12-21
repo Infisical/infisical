@@ -27,6 +27,10 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  isPkiDiscoveryScanInFlight,
+  SCAN_IN_FLIGHT_POLL_MS
+} from "@app/hooks/api/pkiDiscovery/polling";
+import {
   PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryType,
   type TPkiDiscovery,
@@ -36,7 +40,7 @@ import {
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
 
-import { failed, saved } from "../../access/toast";
+import { errorMessage, failed, saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -49,15 +53,14 @@ import {
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
   installationName,
-  isScanInFlight,
   parsePorts,
-  SCAN_IN_FLIGHT_POLL_MS,
   ScanStatusBadge,
   timestamp,
   useDiscoveryAccess
 } from "../DiscoveryPage/discovery-shared";
+import { isDiscoveryMissing } from "../DiscoveryPage/discovery-state";
 import { DiscoveryJobSheet } from "../DiscoveryPage/job-sheet";
-import { useScanCooldownReason } from "../DiscoveryPage/scan-cooldown";
+import { useRunScanBlockedReason } from "../DiscoveryPage/scan-cooldown";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/discovery/$discoveryId");
 
@@ -229,12 +232,12 @@ const ScanRuns = ({
   const scans = data?.scans ?? [];
   const total = data?.totalCount ?? 0;
   const isAwsAcm = discovery.discoveryType === PkiDiscoveryType.AwsAcm;
-  const cooldownReason = useScanCooldownReason([discovery]);
-  let blocked: string | undefined;
-  if (!access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)) blocked = RESTRICTED;
-  else if (!discovery.isActive) blocked = "This job is paused";
-  else if (isScanRunning) blocked = "A scan is already running";
-  else blocked = cooldownReason(discovery);
+  const blocked = useRunScanBlockedReason([discovery], {
+    permissionReason: access.discovery(ProjectPermissionPkiDiscoveryActions.RunScan)
+      ? undefined
+      : RESTRICTED,
+    isStarting: triggerScan.isPending
+  })(discovery);
 
   const runScan = async () => {
     try {
@@ -468,7 +471,7 @@ const DiscoveryDetail = ({
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
-  const isScanRunning = isScanInFlight(discovery.lastScanStatus);
+  const isScanRunning = isPkiDiscoveryScanInFlight(discovery.lastScanStatus);
   useV4Adapter("pkiDiscovery").useRefreshAfterScan(discovery.id, projectId, isScanRunning);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -593,7 +596,13 @@ const Page = () => {
   const { orgId, discoveryId } = useParams({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useDiscoveryAccess(projectId ?? "");
-  const { data: discovery, isPending } = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
+  const {
+    data: discovery,
+    isPending,
+    error,
+    isFetching,
+    refetch
+  } = useV4Adapter("pkiDiscovery").useDiscovery(discoveryId);
   if (isResolving || access.isPending || isPending)
     return <Loader size="page" label="Loading discovery job" />;
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
@@ -605,6 +614,19 @@ const Page = () => {
             ProjectPermissionSub.PkiDiscovery
           )
         ]}
+      />
+    );
+  if (!discovery && error && !isDiscoveryMissing(error))
+    return (
+      <EmptyState
+        icon="alert-c"
+        title="Couldn't load this discovery job"
+        description={errorMessage(error)}
+        actions={
+          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
       />
     );
   if (!discovery || !projectId)

@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { AxiosError, AxiosHeaders, AxiosResponse } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiRequest } from "@app/config/request";
 
-import { useUpdatePkiDiscovery } from "./mutations";
+import { useTriggerPkiDiscoveryScan, useUpdatePkiDiscovery } from "./mutations";
 import { pkiDiscoveryKeys } from "./queries";
 
-vi.mock("@app/config/request", () => ({ apiRequest: { patch: vi.fn() } }));
+vi.mock("@app/config/request", () => ({ apiRequest: { patch: vi.fn(), post: vi.fn() } }));
 vi.mock("@app/components/notifications", () => ({ createNotification: vi.fn() }));
 
 const refusal = (status: number) =>
@@ -59,5 +59,65 @@ describe("useUpdatePkiDiscovery", () => {
 
   it("keeps cached data after any other refusal", async () => {
     expect(await updateRefusedWith(403)).toEqual({ list: false, detail: false });
+  });
+});
+
+describe("useTriggerPkiDiscoveryScan", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("stays pending until the jobs list shows the queued scan, so a second click can't reach the server", async () => {
+    const queryClient = new QueryClient();
+    let showQueuedScan: (status: string) => void = () => undefined;
+    const refetched = new Promise<string>((resolve) => {
+      showQueuedScan = resolve;
+    });
+    let listFetches = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: pkiDiscoveryKeys.list("project-1"),
+      queryFn: async () => {
+        listFetches += 1;
+        return listFetches === 1 ? "Completed" : refetched;
+      }
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe("Completed"));
+    vi.mocked(apiRequest.post).mockResolvedValueOnce({
+      data: { message: "Scan queued successfully" }
+    });
+
+    let trigger: ReturnType<typeof useTriggerPkiDiscoveryScan> | undefined;
+    const Probe = () => {
+      trigger = useTriggerPkiDiscoveryScan();
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <Probe />
+        </QueryClientProvider>
+      )
+    );
+    let settled = false;
+    let triggered: Promise<unknown> | undefined;
+    await act(async () => {
+      triggered = trigger
+        ?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" })
+        .then(() => {
+          settled = true;
+        });
+    });
+    await vi.waitFor(() => expect(listFetches).toBe(2));
+    await vi.waitFor(() => expect(trigger?.isPending).toBe(true));
+    expect(settled).toBe(false);
+
+    await act(async () => {
+      showQueuedScan("Pending");
+      await triggered;
+    });
+    expect(settled).toBe(true);
+    expect(queryClient.getQueryData(pkiDiscoveryKeys.list("project-1"))).toBe("Pending");
+    unsubscribe();
+    root.unmount();
   });
 });

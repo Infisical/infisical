@@ -120,6 +120,10 @@ export type TPkiDiscovery = {
   installationsFound: number;
   createdAt: string;
   updatedAt: string;
+  /** Changes only when an editable field changes, so a scan running never makes an open edit stale. */
+  editVersion: string;
+  /** Whether another job in the project holds the project's scan, which refuses a manual scan of this one. */
+  projectScanInFlight: boolean;
   linkedInstallationsCount?: number;
   connections?: { id: string; name: string }[];
 };
@@ -258,6 +262,8 @@ export type TUpdatePkiDiscoveryDTO = {
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
   isActive?: boolean;
+  /** The editVersion the edit started from; the server refuses the save with a 409 when the job changed since. */
+  expectedEditVersion?: string;
 };
 
 export type TDeletePkiDiscoveryDTO = {

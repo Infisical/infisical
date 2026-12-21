@@ -40,6 +40,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
 import { stepAside } from "../components/step-aside";
 import { BadgeList, DiscoveryTypeIcon, DiscoveryTypeLabel } from "./discovery-shared";
+import { useSaveEdit } from "./edit-conflict";
 import {
   CA_CERTIFICATE_STORES,
   createJobDto,
@@ -707,6 +708,24 @@ const JobSheet = ({
     isDirty: dirty,
     onDiscard: onClose
   });
+  const latest = adapter.useDiscovery(discovery?.id ?? "");
+  const saveEdit = useSaveEdit({
+    job: discovery,
+    reload: async () => {
+      const result = await latest.refetch();
+      return result.error ? undefined : result.data;
+    },
+    onReloaded: (job) => {
+      const saved = jobDraft(job.discoveryType, job);
+      setInitial(saved);
+      setDraft(saved);
+      setErrors({});
+    },
+    send: async (expectedEditVersion) => {
+      if (!draft || !discovery) return;
+      await update.mutateAsync({ ...updateJobDto(draft, discovery.id), expectedEditVersion });
+    }
+  });
 
   const set: StepProps["set"] = (key, value) => {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
@@ -964,9 +983,7 @@ const JobSheet = ({
         onComplete={async () => {
           if (!draft) return;
           if (discovery)
-            await update
-              .mutateAsync(updateJobDto(draft, discovery.id))
-              .catch(readableFailure("Couldn't update the discovery job."));
+            await saveEdit().catch(readableFailure("Couldn't update the discovery job."));
           else
             await create
               .mutateAsync(createJobDto(draft, projectId))

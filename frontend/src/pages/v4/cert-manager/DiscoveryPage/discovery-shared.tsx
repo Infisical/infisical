@@ -51,10 +51,10 @@ import { failed } from "../../access/toast";
 import { ProviderIcon } from "../../components/provider-icon";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+import { discoveryStatus } from "./discovery-state";
 
 export const RESCAN_POLL_INTERVAL_MS = 3000;
 export const RESCAN_POLL_TIMEOUT_MS = 2 * 60 * 1000;
-export const SCAN_IN_FLIGHT_POLL_MS = 5000;
 const MAX_PASSWORD_LENGTH = 1024;
 
 export const timestamp = (value: string) => format(new Date(value), "MMM d, yyyy HH:mm");
@@ -146,9 +146,6 @@ export const canSetKeystorePassword = (installation: TPkiInstallation) => {
   );
 };
 
-export const isScanInFlight = (status?: PkiDiscoveryScanStatus | null) =>
-  status === PkiDiscoveryScanStatus.Pending || status === PkiDiscoveryScanStatus.Running;
-
 export const useDiscoveryAccess = (projectId: string) => {
   const { permission, isPending } = useProjectPermission(projectId);
   const discovery = (action: ProjectPermissionPkiDiscoveryActions) =>
@@ -172,48 +169,12 @@ export const DiscoveryStatusBadge = ({
   discovery: Pick<TPkiDiscovery, "lastScanStatus" | "isActive" | "lastScanMessage">;
   showWarnings?: boolean;
 }) => {
-  if (!discovery.isActive)
-    return (
-      <Badge tone="outline" dot>
-        Paused
-      </Badge>
-    );
-  switch (discovery.lastScanStatus) {
-    case PkiDiscoveryScanStatus.Running:
-      return (
-        <Badge tone="info" dot>
-          Running
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Pending:
-      return (
-        <Badge tone="info" dot>
-          Pending
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Completed:
-      return showWarnings && discovery.lastScanMessage ? (
-        <Badge reason={discovery.lastScanMessage} tone="warn" dot>
-          Warning
-        </Badge>
-      ) : (
-        <Badge tone="ok" dot>
-          Active
-        </Badge>
-      );
-    case PkiDiscoveryScanStatus.Failed:
-      return (
-        <Badge tone="bad" dot>
-          Error
-        </Badge>
-      );
-    default:
-      return (
-        <Badge tone="outline" dot>
-          Not run
-        </Badge>
-      );
-  }
+  const { tone, label, reason } = discoveryStatus(discovery, showWarnings);
+  return (
+    <Badge reason={reason} tone={tone} dot>
+      {label}
+    </Badge>
+  );
 };
 
 export const ScanStatusBadge = ({ status }: { status: PkiDiscoveryScanStatus }) => {

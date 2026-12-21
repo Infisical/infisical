@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
-import { getPkiDiscoveryRefetchInterval } from "./polling";
+import { getPkiDiscoveryListRefetchInterval, getPkiDiscoveryRefetchInterval } from "./polling";
 import {
   TGetLatestScanDTO,
   TGetPkiDiscoveryDTO,
@@ -66,7 +66,8 @@ export const useListPkiDiscoveries = ({
       return data;
     },
     enabled: Boolean(projectId),
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    refetchInterval: (query) => getPkiDiscoveryListRefetchInterval(query.state.data)
   });
 };
 
@@ -80,7 +81,7 @@ export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
       return data;
     },
     enabled: Boolean(discoveryId),
-    refetchInterval: (query) => getPkiDiscoveryRefetchInterval(query.state.data?.lastScanStatus)
+    refetchInterval: (query) => getPkiDiscoveryRefetchInterval(query.state.data)
   });
 };
 

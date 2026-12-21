@@ -31,13 +31,12 @@ import {
   DeleteDiscoveryDialog,
   DiscoveryStatusBadge,
   DiscoveryTypeLabel,
-  isScanInFlight,
   parsePorts,
   timestamp,
   useDiscoveryAccess
 } from "./discovery-shared";
 import { DiscoveryJobSheet } from "./job-sheet";
-import { useScanCooldownReason } from "./scan-cooldown";
+import { useRunScanBlockedReason } from "./scan-cooldown";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
   if (discovery.discoveryType === PkiDiscoveryType.AwsAcm)
@@ -76,7 +75,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TPkiDiscovery>();
   const [deleting, setDeleting] = useState<TPkiDiscovery>();
-  const { data, isPending, error } = adapter.useDiscoveries({
+  const { data, isPending, error, isFetching, refetch } = adapter.useDiscoveries({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
@@ -84,9 +83,12 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
   });
   const rows = data?.discoveries ?? [];
   const total = data?.totalCount ?? 0;
-  const cooldownReason = useScanCooldownReason(rows);
   const can = (action: ProjectPermissionPkiDiscoveryActions) =>
     access.discovery(action) ? undefined : RESTRICTED;
+  const runScanBlockedReason = useRunScanBlockedReason(rows, {
+    permissionReason: can(ProjectPermissionPkiDiscoveryActions.RunScan),
+    isStarting: triggerScan.isPending
+  });
 
   const startCreate = () => {
     if (!subscription?.pkiDiscovery) {
@@ -180,6 +182,11 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
         icon="alert-c"
         title="Couldn't load discovery jobs"
         description={error instanceof Error ? error.message : undefined}
+        actions={
+          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
       />
     );
   else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;
@@ -221,13 +228,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
             {
               label: "Run scan",
               icon: "sync",
-              disabledReason: (discovery) => {
-                const blocked = can(ProjectPermissionPkiDiscoveryActions.RunScan);
-                if (blocked) return blocked;
-                if (!discovery.isActive) return "This job is paused";
-                if (isScanInFlight(discovery.lastScanStatus)) return "A scan is already running";
-                return cooldownReason(discovery);
-              },
+              disabledReason: runScanBlockedReason,
               onSelect: runScan
             }
           ],

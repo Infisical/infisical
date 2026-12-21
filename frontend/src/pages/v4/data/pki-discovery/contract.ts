@@ -25,11 +25,18 @@ export type TPollingOptions = { refetchInterval?: number | false };
 
 export type THostConnection = TAvailableAppConnection & { app: AppConnection };
 
+/** A query a page can retry after a failed load, or reload to get the latest saved version. */
+export type TRefetchableQuery<TData> = V4QueryResult<TData> & {
+  isFetching: boolean;
+  /** Resolves with the error, and the previous data, when the reload fails. */
+  refetch: () => Promise<{ data?: TData; error: unknown }>;
+};
+
 /** Every mutation here announces its own success, as main's hooks do. */
 export type PkiDiscoveryAdapter = {
   useSubscription: (orgId: string) => V4QueryResult<SubscriptionPlan>;
-  useDiscoveries: (dto: TListPkiDiscoveriesDTO) => V4QueryResult<TListPkiDiscoveriesResponse>;
-  useDiscovery: (discoveryId: string) => V4QueryResult<TPkiDiscovery>;
+  useDiscoveries: (dto: TListPkiDiscoveriesDTO) => TRefetchableQuery<TListPkiDiscoveriesResponse>;
+  useDiscovery: (discoveryId: string) => TRefetchableQuery<TPkiDiscovery>;
   useScanHistory: (
     dto: TGetScanHistoryDTO,
     options?: TPollingOptions

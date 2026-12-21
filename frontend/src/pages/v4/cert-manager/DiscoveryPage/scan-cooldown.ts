@@ -1,20 +1,36 @@
 import { useEffect, useReducer } from "react";
 
+import { isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import type { TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
 
 const MANUAL_SCAN_COOLDOWN_HOURS = 24;
 const MINUTE_MS = 60 * 1000;
 
+export const SCAN_PAUSED_REASON = "This job is paused";
+export const SCAN_RUNNING_REASON = "A scan is already running";
+export const SCAN_STARTING_REASON = "A scan is starting";
+export const PROJECT_SCAN_RUNNING_REASON =
+  "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
+
+export type RunScanSubject = Pick<
+  TPkiDiscovery,
+  "isActive" | "lastScanStatus" | "lastScannedAt" | "projectScanInFlight"
+>;
+
 // Mirrors triggerScan on the server: lastScannedAt is set only by a completed scan, so a failed one can be retried at once.
+const cooldownEndsAt = ({ lastScannedAt }: Pick<TPkiDiscovery, "lastScannedAt">, now: number) => {
+  if (!lastScannedAt) return undefined;
+  const endsAt = new Date(lastScannedAt).getTime() + MANUAL_SCAN_COOLDOWN_HOURS * 60 * MINUTE_MS;
+  return endsAt > now ? endsAt : undefined;
+};
+
+// Rounded up to the minute, as the server's refusal is, so the time shown is never before the server allows a scan.
 export const manualScanAvailableAt = (
-  { lastScannedAt }: Pick<TPkiDiscovery, "lastScannedAt">,
+  discovery: Pick<TPkiDiscovery, "lastScannedAt">,
   now = Date.now()
 ) => {
-  if (!lastScannedAt) return undefined;
-  const availableAt =
-    new Date(lastScannedAt).getTime() + MANUAL_SCAN_COOLDOWN_HOURS * 60 * MINUTE_MS;
-  if (availableAt <= now) return undefined;
-  return new Date(Math.ceil(availableAt / MINUTE_MS) * MINUTE_MS);
+  const endsAt = cooldownEndsAt(discovery, now);
+  return endsAt === undefined ? undefined : new Date(Math.ceil(endsAt / MINUTE_MS) * MINUTE_MS);
 };
 
 export const scanCooldownReason = (
@@ -34,24 +50,44 @@ export const scanCooldownReason = (
   return `This job completed a scan less than ${MANUAL_SCAN_COOLDOWN_HOURS} hours ago. You can run a manual scan again after ${when}.`;
 };
 
-// A cooldown can run out while the page shows unchanged data, so the hook re-renders at the earliest expiry and
+type RunScanContext = {
+  /** The role's reason, when the viewer can't run a scan. */
+  permissionReason?: string;
+  /** A Run scan request is in flight; the project allows one scan, so every job waits for it. */
+  isStarting: boolean;
+};
+
+// Checks in triggerScan's order on the server, so the button gives the reason a click would get.
+export const runScanBlockedReason = (
+  discovery: RunScanSubject,
+  { permissionReason, isStarting }: RunScanContext,
+  now = Date.now()
+) => {
+  if (permissionReason) return permissionReason;
+  if (isStarting) return SCAN_STARTING_REASON;
+  if (!discovery.isActive) return SCAN_PAUSED_REASON;
+  const cooldown = scanCooldownReason(discovery, now);
+  if (cooldown) return cooldown;
+  if (isPkiDiscoveryScanInFlight(discovery.lastScanStatus)) return SCAN_RUNNING_REASON;
+  if (discovery.projectScanInFlight) return PROJECT_SCAN_RUNNING_REASON;
+  return undefined;
+};
+
+// A cooldown can run out while the page shows unchanged data, so the hook re-renders at the earliest exact expiry and
 // when the tab becomes visible, since browser timers don't advance while the machine sleeps.
-export const useScanCooldownReason = (discoveries: Pick<TPkiDiscovery, "lastScannedAt">[]) => {
+export const useRunScanBlockedReason = (discoveries: RunScanSubject[], context: RunScanContext) => {
   const [tick, rerender] = useReducer((count: number) => count + 1, 0);
   const now = Date.now();
-  let nextAvailableAt: number | undefined;
+  let nextEndsAt: number | undefined;
   discoveries.forEach((discovery) => {
-    const availableAt = manualScanAvailableAt(discovery, now)?.getTime();
-    if (
-      availableAt !== undefined &&
-      (nextAvailableAt === undefined || availableAt < nextAvailableAt)
-    )
-      nextAvailableAt = availableAt;
+    const endsAt = cooldownEndsAt(discovery, now);
+    if (endsAt !== undefined && (nextEndsAt === undefined || endsAt < nextEndsAt))
+      nextEndsAt = endsAt;
   });
 
   useEffect(() => {
-    if (nextAvailableAt === undefined) return undefined;
-    const timer = window.setTimeout(rerender, nextAvailableAt - Date.now());
+    if (nextEndsAt === undefined) return undefined;
+    const timer = window.setTimeout(rerender, nextEndsAt - Date.now());
     const onVisible = () => {
       if (document.visibilityState === "visible") rerender();
     };
@@ -60,7 +96,7 @@ export const useScanCooldownReason = (discoveries: Pick<TPkiDiscovery, "lastScan
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [nextAvailableAt, tick]);
+  }, [nextEndsAt, tick]);
 
-  return (discovery: Pick<TPkiDiscovery, "lastScannedAt">) => scanCooldownReason(discovery);
+  return (discovery: RunScanSubject) => runScanBlockedReason(discovery, context);
 };

@@ -3,10 +3,33 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { manualScanAvailableAt, scanCooldownReason, useScanCooldownReason } from "./scan-cooldown";
+import { PkiDiscoveryScanStatus } from "@app/hooks/api/pkiDiscovery/types";
+
+import {
+  manualScanAvailableAt,
+  PROJECT_SCAN_RUNNING_REASON,
+  runScanBlockedReason,
+  type RunScanSubject,
+  SCAN_PAUSED_REASON,
+  SCAN_RUNNING_REASON,
+  SCAN_STARTING_REASON,
+  scanCooldownReason,
+  useRunScanBlockedReason
+} from "./scan-cooldown";
 
 const now = new Date("2026-12-21T12:00:00Z").getTime();
-const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60 * 1000).toISOString();
+const HOUR_MS = 60 * 60 * 1000;
+const hoursAgo = (hours: number) => new Date(now - hours * HOUR_MS).toISOString();
+const COOLDOWN = /^This job completed a scan less than 24 hours ago\./;
+
+const job = (extra: Partial<RunScanSubject> = {}): RunScanSubject => ({
+  isActive: true,
+  lastScanStatus: PkiDiscoveryScanStatus.Completed,
+  lastScannedAt: hoursAgo(25),
+  projectScanInFlight: false,
+  ...extra
+});
+const allowed = { isStarting: false };
 
 describe("manualScanAvailableAt", () => {
   it("refuses a manual scan within 24 hours of the last completed scan", () => {
@@ -16,7 +39,7 @@ describe("manualScanAvailableAt", () => {
   });
 
   it("rounds the time up to the minute, as the server's refusal does", () => {
-    const lastScannedAt = new Date(now - 60 * 60 * 1000 + 15_000).toISOString();
+    const lastScannedAt = new Date(now - HOUR_MS + 15_000).toISOString();
     expect(manualScanAvailableAt({ lastScannedAt }, now)?.toISOString()).toBe(
       "2026-12-22T11:01:00.000Z"
     );
@@ -58,9 +81,66 @@ describe("scanCooldownReason", () => {
   });
 });
 
-describe("useScanCooldownReason", () => {
-  const HOUR_MS = 60 * 60 * 1000;
-  const jobs = [{ lastScannedAt: hoursAgo(3) }, { lastScannedAt: hoursAgo(1) }];
+describe("runScanBlockedReason", () => {
+  it("offers Run scan on an idle active job whose cooldown has passed", () => {
+    expect(runScanBlockedReason(job(), allowed, now)).toBeUndefined();
+  });
+
+  it("gives the role's reason first", () => {
+    expect(
+      runScanBlockedReason(
+        job({ isActive: false }),
+        { permissionReason: "Your role doesn't allow this", isStarting: false },
+        now
+      )
+    ).toBe("Your role doesn't allow this");
+  });
+
+  it("refuses a paused job, even while its scan runs", () => {
+    expect(
+      runScanBlockedReason(
+        job({ isActive: false, lastScanStatus: PkiDiscoveryScanStatus.Running }),
+        allowed,
+        now
+      )
+    ).toBe(SCAN_PAUSED_REASON);
+  });
+
+  it("refuses a job whose own scan is pending or running", () => {
+    expect(
+      runScanBlockedReason(job({ lastScanStatus: PkiDiscoveryScanStatus.Pending }), allowed, now)
+    ).toBe(SCAN_RUNNING_REASON);
+    expect(
+      runScanBlockedReason(job({ lastScanStatus: PkiDiscoveryScanStatus.Running }), allowed, now)
+    ).toBe(SCAN_RUNNING_REASON);
+  });
+
+  it("refuses a job while another job in the project is scanning, with the server's text", () => {
+    expect(runScanBlockedReason(job({ projectScanInFlight: true }), allowed, now)).toBe(
+      "Another scan is already running in this project. Only one concurrent scan per project is allowed."
+    );
+    expect(PROJECT_SCAN_RUNNING_REASON).toBe(
+      "Another scan is already running in this project. Only one concurrent scan per project is allowed."
+    );
+  });
+
+  it("gives the cooldown before a running scan, in the server's order", () => {
+    expect(
+      runScanBlockedReason(
+        job({ lastScannedAt: hoursAgo(1), lastScanStatus: PkiDiscoveryScanStatus.Running }),
+        allowed,
+        now
+      )
+    ).toMatch(COOLDOWN);
+  });
+
+  it("refuses every job while a Run scan request is in flight", () => {
+    expect(runScanBlockedReason(job(), { isStarting: true }, now)).toBe(SCAN_STARTING_REASON);
+  });
+});
+
+describe("useRunScanBlockedReason", () => {
+  const jobs = [job({ lastScannedAt: hoursAgo(3) }), job({ lastScannedAt: hoursAgo(1) })];
 
   beforeEach(() => {
     vi.useFakeTimers({ now });
@@ -70,11 +150,11 @@ describe("useScanCooldownReason", () => {
     vi.useRealTimers();
   });
 
-  const renderReasons = () => {
+  const renderReasons = (rows: RunScanSubject[] = jobs) => {
     const seen: { reasons: (string | undefined)[] } = { reasons: [] };
     const Probe = () => {
-      const reason = useScanCooldownReason(jobs);
-      seen.reasons = jobs.map(reason);
+      const reason = useRunScanBlockedReason(rows, allowed);
+      seen.reasons = rows.map(reason);
       return null;
     };
     const root = createRoot(document.createElement("div"));
@@ -98,6 +178,19 @@ describe("useScanCooldownReason", () => {
 
     act(() => vi.advanceTimersByTime(2 * HOUR_MS));
     expect(seen.reasons).toEqual([undefined, undefined]);
+    unmount();
+  });
+
+  it("enables Run scan at the second the cooldown ends, not at the next full minute", () => {
+    const lastScannedAt = new Date(now - 23 * HOUR_MS + 31_000).toISOString();
+    const { seen, unmount } = renderReasons([job({ lastScannedAt })]);
+    expect(seen.reasons[0]).toMatch(COOLDOWN);
+
+    act(() => vi.advanceTimersByTime(HOUR_MS + 31_000 - 1));
+    expect(seen.reasons[0]).toMatch(COOLDOWN);
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(seen.reasons[0]).toBeUndefined();
     unmount();
   });
 
