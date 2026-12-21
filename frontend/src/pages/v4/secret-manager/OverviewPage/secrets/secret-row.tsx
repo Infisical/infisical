@@ -329,7 +329,6 @@ function InlineEditor({
       })
       .finally(() => setSaving(false));
   };
-  const follows = sources?.find((option) => option.reference === draft.trim());
   const pick = (value: string) => {
     setDraft(value);
     setError("");
@@ -387,7 +386,6 @@ function InlineEditor({
       </ReferenceEditor>
       {dirty ? (
         <span className={styles.quickActions}>
-          {follows && !compact && <span className={styles.follows}>Follows {follows.label}</span>}
           <Button
             variant="ghost"
             size="xs"
@@ -2464,7 +2462,7 @@ function SecretRowView({
                     label: `${name} in ${environment.label}`,
                     inline: [
                       {
-                        label: "Add value",
+                        label: "Add a value",
                         icon: EditIcon,
                         disabledReason: addBlock,
                         onSelect: () => open()
@@ -2474,7 +2472,7 @@ function SecretRowView({
                       <>
                         <DropdownMenuItem disabledReason={addBlock} onSelect={() => open()}>
                           <Icon name="plus" />
-                          Add a secret
+                          Add a value
                         </DropdownMenuItem>
                         {referenceBlock ? (
                           <DropdownMenuItem disabledReason={referenceBlock}>

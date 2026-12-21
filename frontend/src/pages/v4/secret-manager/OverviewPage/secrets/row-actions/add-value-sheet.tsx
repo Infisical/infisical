@@ -47,7 +47,6 @@ export function AddValueSheet({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const dirty = value !== "";
-  const follows = sources.find((option) => option.reference === value.trim());
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty: dirty,
     onDiscard: onClose
@@ -80,8 +79,8 @@ export function AddValueSheet({
       >
         <SheetContent side={mobile ? "bottom" : "right"} size="md" pending={saving}>
           <SheetHeader>
-            <SheetTitle>{`Add ${name}`}</SheetTitle>
-            <SheetDescription>{`Applies to ${environment.label} only.`}</SheetDescription>
+            <SheetTitle>Add a value</SheetTitle>
+            <SheetDescription>{`${name} in ${environment.label}`}</SheetDescription>
           </SheetHeader>
           <SheetBody>
             {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
@@ -103,7 +102,6 @@ export function AddValueSheet({
               <Field
                 label="Value"
                 error={error || undefined}
-                description={follows ? `Follows ${follows.label}` : undefined}
                 actions={
                   sources.length && !dirty ? (
                     <ReferenceSourcePicker
