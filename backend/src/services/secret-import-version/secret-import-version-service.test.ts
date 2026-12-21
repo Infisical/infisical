@@ -691,7 +691,7 @@ describe("reading secrets from pinned imports", () => {
       ]
     });
     const hasSecretAccess = vi.fn(
-      (_environment: string, _secretPath: string, secretName: string, _tags: string[]) => secretName !== "DB_URL"
+      (_environment: string, _secretPath: string, secretName: string) => secretName !== "DB_URL"
     );
 
     // Action
@@ -712,7 +712,7 @@ describe("reading secrets from pinned imports", () => {
       ]
     });
     const hasSecretValueAccess = vi.fn(
-      (_environment: string, _secretPath: string, secretName: string, _tags: string[]) => secretName !== "DB_URL"
+      (_environment: string, _secretPath: string, secretName: string) => secretName !== "DB_URL"
     );
 
     // Action

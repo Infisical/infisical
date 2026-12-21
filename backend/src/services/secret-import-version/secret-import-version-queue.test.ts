@@ -80,7 +80,9 @@ const createQueue = ({
   const secretImportDAL = {
     find: vi.fn(async () => imports),
     findOne: vi.fn(async ({ id }: { id?: string }) => current.find((imp) => imp.id === id)),
-    update: vi.fn(async (_filter: { id: string; replicationStatus: string | null }, _data: object) => []),
+    update: vi.fn<(filter: { id: string; replicationStatus: string | null }, data: object) => Promise<never[]>>(
+      async () => []
+    ),
     updateById: vi.fn(async () => undefined),
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX))
   };
