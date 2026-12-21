@@ -1010,6 +1010,34 @@ describe("imports that are not pinned in the chain of a pinned import", () => {
     expect(result).toEqual({ "folder-shared": [{ id: "direct-in-middle", folderId: "folder-middle" }] });
   });
 
+  test("lists the nearest folder's imports first and, within a folder, the last import first", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-to-middle-a", "folder-shared", "/middle-a", 1),
+        pinnedImport("import-to-middle-b", "folder-shared", "/middle-b", 2)
+      ],
+      unpinnedImports: [
+        { id: "shared-first", folderId: "folder-shared" },
+        { id: "shared-last", folderId: "folder-shared" },
+        { id: "direct-in-middle-a", folderId: "folder-middle-a" },
+        { id: "direct-in-middle-b", folderId: "folder-middle-b" }
+      ],
+      folderIdByPath: { "/shared": "folder-shared", "/middle-a": "folder-middle-a", "/middle-b": "folder-middle-b" }
+    });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+
+    // Assert
+    expect(result["folder-shared"].map(({ id }) => id)).toEqual([
+      "shared-last",
+      "shared-first",
+      "direct-in-middle-b",
+      "direct-in-middle-a"
+    ]);
+  });
+
   test("stops when the pinned imports loop back to a folder it already read", async () => {
     // Setup
     const { service, secretImportDAL } = createReadService({
@@ -2088,7 +2116,8 @@ describe("the pins of an environment that is deleted or restored", () => {
       )
     };
     const secretChangeRequestService = {
-      closeImportPinChangeRequests: vi.fn(),
+      closeImportPinChangeRequests:
+        vi.fn<(request: { secretImportId: string; closedByUserId: string | null }) => void>(),
       syncImportPinChangeRequest: vi.fn(async () => ({
         outcome: ImportPinChangeRequestOutcome.Opened,
         approvalRequestId: "request-1"

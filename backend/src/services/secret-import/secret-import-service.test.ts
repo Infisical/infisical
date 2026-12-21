@@ -30,7 +30,9 @@ type TStoredImport = {
 
 const createService = (stored: TStoredImport[], { secretApproval = true }: { secretApproval?: boolean } = {}) => {
   const secretImportDAL = {
-    find: vi.fn(async (filter: Record<string, unknown>) => stored.filter((imp) => Object.values(filter).includes(imp.id))),
+    find: vi.fn(async (filter: Record<string, unknown>) =>
+      stored.filter((imp) => Object.values(filter).includes(imp.id))
+    ),
     findIncludingExpired: vi.fn(async () => stored),
     findOne: vi.fn(async ({ id }: { id?: string }) => stored.find((imp) => imp.id === id)),
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX)),
@@ -441,7 +443,11 @@ const createReadService = ({
       findBySecretPath: vi.fn(async () => destination),
       findBySecretPathMultiEnv: vi.fn(async () => [destination]),
       findByManySecretPath: vi.fn(async (query: { secretPath: string }[]) =>
-        query.map(({ secretPath }) => ({ id: `folder${secretPath.replace("/", "-")}`, envId: sourceEnv.id }))
+        query.map(({ secretPath }) => ({
+          id: `folder${secretPath.replace("/", "-")}`,
+          envId: sourceEnv.id,
+          path: secretPath
+        }))
       )
     },
     secretsPermissionService: {

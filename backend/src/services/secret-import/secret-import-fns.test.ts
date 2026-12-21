@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 
+import { PersonalOverridesBehavior } from "../secret/secret-types";
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "./secret-import-fns";
 
 type Args = Parameters<typeof fnSecretsV2FromImports>[0];
@@ -531,6 +532,64 @@ describe("fnSecretsV2FromImports with pinned imports", () => {
       expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith([
         "source-of-pinned-in-deep"
       ]);
+    });
+
+    it("serves a key from the pins, then from the first listed import that has it, once", async () => {
+      const args = makeChainArgs({
+        "/second": { id: "second-folder", keys: ["PINNED", "SHARED"] },
+        "/first": { id: "first-folder", keys: ["SHARED", "FIRST_ONLY"] }
+      });
+      const secretImportVersionService = pinnedService(
+        { "root-folder": [pinnedImport("pinned", "root-folder", 1, ["PINNED"])] },
+        {
+          "source-of-pinned": [
+            directImport("source-of-pinned", "/second"),
+            directImport("source-of-pinned", "/first")
+          ] as UnpinnedImports[string]
+        }
+      );
+
+      const imports = await fnSecretsV2FromImports({
+        ...args,
+        secretImports: [],
+        secretImportVersionService,
+        folderIds: ["root-folder"]
+      });
+
+      expect(imports[0].secrets.map(({ key, folderId }) => [key, folderId])).toEqual([
+        ["PINNED", undefined],
+        ["SHARED", "second-folder"],
+        ["FIRST_ONLY", "first-folder"]
+      ]);
+    });
+
+    it("keeps a shared secret and its personal override from the same import", async () => {
+      const args = makeChainArgs({ "/extra": { id: "extra-folder", keys: [] } });
+      args.secretDAL.findByFolderIds = vi.fn(async () =>
+        ["shared", "personal"].map((type) => ({
+          id: `X-${type}`,
+          key: "X",
+          type,
+          folderId: "extra-folder",
+          tags: [],
+          secretMetadata: []
+        }))
+      ) as unknown as Args["secretDAL"]["findByFolderIds"];
+      const secretImportVersionService = pinnedService(
+        { "root-folder": [pinnedImport("pinned", "root-folder", 1, ["A"])] },
+        { "source-of-pinned": [directImport("source-of-pinned", "/extra")] as UnpinnedImports[string] }
+      );
+
+      const imports = await fnSecretsV2FromImports({
+        ...args,
+        secretImports: [],
+        secretImportVersionService,
+        folderIds: ["root-folder"],
+        userId: "user",
+        personalOverridesBehavior: PersonalOverridesBehavior.IncludeAll
+      });
+
+      expect(imports[0].secrets.map(({ id }) => id)).toEqual(["A", "X-shared", "X-personal"]);
     });
   });
 });

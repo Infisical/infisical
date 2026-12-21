@@ -91,9 +91,11 @@ folder.
 - **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
   imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
   folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
-  `findUnpinnedImportsInPinnedChains` and adds their secrets after the pinned ones. Those values are not pinned: they
-  change with their source, even under a change policy. `getImportsMultiEnv` reports such a pinned import with
-  `hasNestedImports: true` and no count. Remove all three together; each carries the same TODO.
+  `findUnpinnedImportsInPinnedChains` and adds their secrets after the pinned ones. A key already served is skipped, and
+  the imports come nearest folder first, then last position first, so the last import wins a shared key as it does in
+  legacy replication. Those values are not pinned: they change with their source, even under a change policy.
+  `getImportsMultiEnv` reports such a pinned import with `hasNestedImports: true` and no count. Remove all three
+  together; each carries the same TODO.
 - **Pins hold what the source folder serves, one secret per key** (`resolveSourcePins`): its own shared secrets at
   their latest version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct
   import in the source folder has no pins, so nothing chains through it. When two of those share a key,

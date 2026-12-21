@@ -441,7 +441,12 @@ const addUnpinnedImportSecretsInPinnedChains = async ({
   pinnedSecretLists.forEach(({ pinnedSourceFolderId, secrets, secretPath }) => {
     (unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []).forEach((unpinnedImport) => {
       const resolvedSecrets = resolvedSecretsByImportKey.get(getUnpinnedImportKey(unpinnedImport)) ?? [];
-      secrets.push(...resolvedSecrets.map((resolvedSecret) => ({ ...resolvedSecret, secretPath })));
+      const servedKeys = new Set(secrets.map(({ key }) => key));
+      const newSecrets = unique(
+        resolvedSecrets.filter(({ key }) => !servedKeys.has(key)),
+        ({ type, key }) => `${type}:${key}`
+      );
+      secrets.push(...newSecrets.map((newSecret) => ({ ...newSecret, secretPath })));
     });
   });
 };

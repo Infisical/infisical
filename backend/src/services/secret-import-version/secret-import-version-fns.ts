@@ -339,7 +339,8 @@ export const pinnedImportReaderFactory = ({
 
   // TODO: remove once direct imports are converted to pinned imports. Until then the source folder of a pinned import,
   // or a folder further down its chain of pinned imports, can hold imports that are not pinned. Their secrets are not
-  // in the pins, so reads find those imports here and resolve them live.
+  // in the pins, so reads find those imports here and resolve them live. The first import that has a key serves it, so
+  // they come nearest folder first and, within a folder, last position first.
   const findUnpinnedImportsInPinnedChains = async (sourceFolderIds: string[]) => {
     const unpinnedImportsBySourceFolderId: Record<string, TUnpinnedImport[]> = {};
     const visitedChainFolders = new Set<string>();
@@ -366,12 +367,14 @@ export const pinnedImportReaderFactory = ({
         if (!unpinnedImportsInFolder?.length) return;
         unpinnedImportsBySourceFolderId[sourceFolderId] = [
           ...(unpinnedImportsBySourceFolderId[sourceFolderId] ?? []),
-          ...unpinnedImportsInFolder
+          ...[...unpinnedImportsInFolder].reverse()
         ];
       });
 
       const chainedImports = chainFolders.flatMap(({ sourceFolderId, folderId }) =>
-        (pinnedImportsByFolderId[folderId] ?? []).map((pinnedImport) => ({ sourceFolderId, pinnedImport }))
+        [...(pinnedImportsByFolderId[folderId] ?? [])]
+          .reverse()
+          .map((pinnedImport) => ({ sourceFolderId, pinnedImport }))
       );
       if (!chainedImports.length) break;
       // eslint-disable-next-line no-await-in-loop

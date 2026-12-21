@@ -12,7 +12,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -204,9 +203,6 @@ func TestSecretReplication_Copy(t *testing.T) {
 
 	t.Run("should open a change request instead of writing when the replica path has a policy", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `Creating the source secret and creating the import each queue a replication
-			run, and each run that finds the replica unwritten opens its own request, so the
-			claim is that at least one is open, not exactly one.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -215,11 +211,11 @@ func TestSecretReplication_Copy(t *testing.T) {
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 
 		// Action
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
+		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
-		require.GreaterOrEqual(t, openRequests(t, proj), 1)
+		waitForOpenRequest(t, proj)
+		require.Equal(t, 1, openRequests(t, proj))
 		require.Empty(t, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})
 }
@@ -228,7 +224,7 @@ func TestSecretReplication_Delete(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should remove the reserved import and its folder when the replication import is deleted", func(t *testing.T) {
+	t.Run("should stop serving the source's secrets once the replication import is deleted", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -236,9 +232,7 @@ func TestSecretReplication_Delete(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
-		reserved := "/__reserve_replication_" + devImport
-		require.Equal(t, http.StatusOK, listAt(t, tn.Admin, proj, "dev", reserved).StatusCode())
+		require.Equal(t, map[string][]string{"KEY": {"value"}}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 
 		// Action
 		res, err := tn.Admin.API.DeleteSecretImportWithResponse(t.Context(), devImport,
@@ -248,7 +242,7 @@ func TestSecretReplication_Delete(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "deleting returned %s", apierr.Body(res.Body))
 		require.Empty(t, listImports(t, proj, "dev", "/"))
-		require.Equal(t, http.StatusNotFound, listAt(t, tn.Admin, proj, "dev", reserved).StatusCode())
+		require.Empty(t, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})
 }
 
@@ -298,15 +292,6 @@ func resync(t *testing.T, actor *harness.Principal, proj *fixture.Project, env, 
 	t.Helper()
 	res, err := actor.API.ResyncSecretImportReplicationWithResponse(t.Context(), importID,
 		api.ResyncSecretImportReplicationJSONRequestBody{ProjectId: proj.ID, Environment: env})
-	require.NoError(t, err)
-	return res
-}
-
-func listAt(t *testing.T, actor *harness.Principal, proj *fixture.Project, env, folderPath string) *api.ListSecretsV4Response {
-	t.Helper()
-	res, err := actor.API.ListSecretsV4WithResponse(t.Context(), &api.ListSecretsV4Params{
-		ProjectId: &proj.ID, Environment: &env, SecretPath: &folderPath,
-	})
 	require.NoError(t, err)
 	return res
 }

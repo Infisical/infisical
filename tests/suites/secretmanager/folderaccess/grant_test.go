@@ -2,7 +2,6 @@ package folderaccess_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,7 +14,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -380,28 +378,6 @@ func TestFolderAccess_GrantRules(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusNotFound, res.StatusCode(), "reading the grant as a privilege: %s", res.Body)
-	})
-
-	t.Run("should refuse a grant on a reserved replication folder", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		proj := newProject(t, h.NewTenant(t))
-		member := proj.NewMachineIdentity(t, fixture.WithRoles("no-access"))
-		importID := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "prod", Path: "/"}, secretmanager.Replicated())
-		reserved := at("/__reserve_replication_" + importID)
-
-		// Action
-		res, err := wait.For(t.Context(), func(context.Context) (reply, bool, error) {
-			got := grantAs(t, proj.Tenant().Admin, proj, member, reserved, secretmanager.FolderRead, nil)
-			return got, got.status != http.StatusNotFound, nil
-		})
-
-		// Assert
-		require.NoError(t, err, "waiting for the replication folder to exist")
-		require.Equalf(t, http.StatusBadRequest, res.status, "granting on the reserved folder: %s", res.body)
-		require.Equal(t, "Folder access cannot be granted on a reserved system folder.", res.message)
-		require.Empty(t, grantsOf(t, proj, member))
 	})
 
 	t.Run("should refuse a caller without project access before resolving the folder, so paths cannot be probed", func(t *testing.T) {
