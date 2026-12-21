@@ -38,6 +38,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
 import {
@@ -381,16 +382,18 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   );
   const [action, setAction] = useState<CertificateRowAction>();
 
-  const { data, isPending, error } = certificates.useCertificates({
+  const appliedQuery = useDebounced(query.trim());
+  const { data, isPending, error, isPlaceholderData } = certificates.useCertificates({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
-    search: query.trim() || undefined,
+    search: (query.trim() && appliedQuery) || undefined,
     ...filterParams(filters),
     includeDeleted: includeDeleted || undefined,
     sortBy: sortKeys[sort.columnId],
     sortOrder: sort.direction
   });
+  const searchPending = useSearchPending(appliedQuery, isPlaceholderData);
   const { data: stats } = certificates.useDashboardStats(projectId);
   const { canImport } = useInventoryAccess(projectId);
   const { data: authorities = [] } = certificates.useCertificateAuthorities();
@@ -466,6 +469,12 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
               placeholder="Search by SAN, CN, ID or serial number"
               slashShortcut
               value={query}
+              pending={searchPending.search}
+              onClear={() => {
+                setQuery("");
+                setPage(1);
+              }}
+              clearLabel="Clear search"
               onChange={(event) => {
                 setQuery(event.target.value);
                 setPage(1);
@@ -484,6 +493,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           label="Certificates"
           rows={rows}
           loading={isPending && !error}
+          refreshing={searchPending.results}
           columns={columns.filter((column) => !hiddenSet.has(column.id))}
           getRowId={(r) => r.id}
           rowLabel={(r) => certificateName(r)}

@@ -30,6 +30,7 @@ import { ProjectIdentityOrderBy } from "@app/hooks/api/projects/types";
 
 import { ProviderLabel } from "../../components/provider-label";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -84,6 +85,7 @@ export const ProjectIdentitiesTab = () => {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("projectIdentityTable", 20);
   const {
+    isPlaceholderData,
     data,
     isPending,
     error: identitiesError
@@ -97,6 +99,7 @@ export const ProjectIdentitiesTab = () => {
     search: debouncedSearch,
     roles: roleFilter
   });
+  const searchPending = useSearchPending(debouncedSearch, isPlaceholderData);
   const rows = data?.identityMemberships ?? [];
   const totalCount = data?.totalCount ?? 0;
   const restrictedCount = isPending
@@ -270,6 +273,12 @@ export const ProjectIdentitiesTab = () => {
             placeholder={`Search ${accessLabel(scope.projectType, "machine identities").toLowerCase()} by name...`}
             slashShortcut
             value={search}
+            pending={searchPending.search}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            clearLabel="Clear search"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -296,6 +305,7 @@ export const ProjectIdentitiesTab = () => {
         rowLabel={(row) => (isRestricted(row) ? "Restricted machine identity" : row.identity.name)}
         getRowRestricted={(row) => (isRestricted(row) ? "Restricted machine identity" : undefined)}
         loading={isPending}
+        refreshing={searchPending.results}
         loadingRows={10}
         sort={sort}
         onSortChange={(next) => {

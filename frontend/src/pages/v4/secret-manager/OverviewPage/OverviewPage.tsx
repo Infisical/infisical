@@ -106,6 +106,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { dismissToast, errorMessage, toast, warned } from "../../access/toast";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
+import { useSearchPending } from "../../components/use-search-pending";
 import { useV4Adapter } from "../../data/adapters";
 import type { ScopeState } from "../../data/secrets/contract";
 import { v4Path } from "../../links";
@@ -993,9 +994,14 @@ const OverviewPageContent = () => {
   else if (missingFolder) writeBlock = "This folder doesn't exist";
   else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
+    if (!query.trim()) {
+      setDebounced(query);
+      return undefined;
+    }
     const timer = window.setTimeout(() => setDebounced(query), 300);
     return () => window.clearTimeout(timer);
   }, [query]);
+  const pendingResults = useSearchPending(debounced, overview.isPlaceholderData);
 
   const updateSearch = (patch: Partial<typeof search>) =>
     routerNavigate({
@@ -2970,6 +2976,7 @@ const OverviewPageContent = () => {
                   <div className={styles.search}>
                     <ResourceSearchInput
                       value={query}
+                      pending={pendingResults.search && !unavailable}
                       disabled={unavailable}
                       onChange={(value) => {
                         if (Boolean(value.trim()) !== Boolean(query.trim()))
@@ -3178,6 +3185,7 @@ const OverviewPageContent = () => {
                     {unavailableState ?? (
                       <Table
                         raised
+                        refreshing={pendingResults.results}
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
