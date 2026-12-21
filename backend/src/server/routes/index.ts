@@ -501,7 +501,6 @@ import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth"
 import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
 import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
-import { invalidateCacheQueueFactory } from "@app/services/super-admin/invalidate-cache-queue";
 import { superAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { telemetryDALFactory } from "@app/services/telemetry/telemetry-dal";
 import { telemetryQueueServiceFactory } from "@app/services/telemetry/telemetry-queue";
@@ -1190,11 +1189,6 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  const invalidateCacheQueue = invalidateCacheQueueFactory({
-    keyStore,
-    queueService
-  });
-
   const projectBotService = projectBotServiceFactory({ projectPermissionService, projectBotDAL, projectDAL });
 
   const reminderService = reminderServiceFactory({
@@ -1289,19 +1283,14 @@ export const registerRoutes = async (
     eventBusService,
     userDAL,
     userAliasDAL,
-    emailDomainDAL,
-    emailDomainService: domains.organizationsEe.emailDomainService,
     identityService: domains.machineIdentities.identityService,
     sessionIssuanceService,
     instanceConfigService,
     orgService,
-    keyStore,
     orgDAL,
     licenseService,
     usageMeteringService,
     kmsRootKeyService,
-    microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
-    invalidateCacheQueue,
     smtpService,
     oneTimeTokenService,
     membershipRoleDAL,
@@ -4423,6 +4412,7 @@ export const registerRoutes = async (
   certificateRequestPartitionQueue.init();
   alerting.start();
   domains.machineIdentities.start();
+  domains.instanceManagement.start();
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();

@@ -166,6 +166,8 @@ export type TUserAliasStore = {
     input: { externalIds: string[]; orgIds: string[] },
     options?: TReadOptions
   ): Promise<UserAlias[]>;
+  // Each alias type the user holds at least one alias of, in any org, verified or not.
+  listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]>;
   // The verified aliases of this type the users hold, of any org or none.
   listVerifiedByUserIds(input: { userIds: string[]; aliasType: string }, options?: TReadOptions): Promise<UserAlias[]>;
   // A social alias another sign-in inserted first is a StateConflictError (the unique index on social aliases).

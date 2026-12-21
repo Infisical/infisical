@@ -16,31 +16,10 @@ export type TAdminBootstrapInstanceDTO = {
   setupToken?: string;
 };
 
-export type TAdminGetIdentitiesDTO = {
-  offset: number;
-  limit: number;
-  searchTerm: string;
-};
-
 export type TGetOrganizationsDTO = {
   offset: number;
   limit: number;
   searchTerm: string;
-};
-
-export type TAdminGetEmailDomainsDTO = {
-  offset: number;
-  limit: number;
-  searchTerm: string;
-};
-
-export type TAdminCreateEmailDomainDTO = {
-  orgId: string;
-  domain: string;
-};
-
-export type TAdminDeleteEmailDomainDTO = {
-  emailDomainId: string;
 };
 
 export type TCreateOrganizationDTO = {
@@ -52,9 +31,4 @@ export enum SuperAdminErrorCode {
   AuthMethodLockout = "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
   InvalidSetupToken = "SUPER_ADMIN_INVALID_SETUP_TOKEN",
   InstanceAlreadySetUp = "SUPER_ADMIN_INSTANCE_ALREADY_SET_UP"
-}
-
-export enum CacheType {
-  ALL = "all",
-  SECRETS = "secrets"
 }

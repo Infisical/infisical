@@ -414,6 +414,30 @@ describe("EmailDomainService.deleteEmailDomain", () => {
   });
 });
 
+describe("EmailDomainService.listEmailDomainsAsInstanceAdmin", () => {
+  test("should page every org's domains by name, matched on the domain or the org's name", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    const other = otherOrgDomain("zeta.com", EmailDomainStatus.Verified);
+    await service.assignEmailDomainAsInstanceAdmin({ orgId: org.id, domain: "alpha.com" });
+    store.orgNames.set(org.id, "Acme").set(other.orgId, "Globex");
+
+    // Action
+    const all = await service.listEmailDomainsAsInstanceAdmin({ offset: 0, limit: 10 });
+    const secondPage = await service.listEmailDomainsAsInstanceAdmin({ offset: 1, limit: 10 });
+    const byOrgName = await service.listEmailDomainsAsInstanceAdmin({ offset: 0, limit: 10, searchTerm: "globe" });
+
+    // Assert
+    expect(all.emailDomains.map(({ domain, orgName }) => [domain, orgName])).toEqual([
+      ["alpha.com", "Acme"],
+      ["zeta.com", "Globex"]
+    ]);
+    expect(all.total).toBe(2);
+    expect(secondPage).toMatchObject({ emailDomains: [{ domain: "zeta.com" }], total: 2 });
+    expect(byOrgName).toMatchObject({ emailDomains: [{ domain: "zeta.com" }], total: 1 });
+  });
+});
+
 describe("EmailDomainService.assignEmailDomainAsInstanceAdmin", () => {
   test("should store the domain verified at once, with no permission or plan behind it", async () => {
     // Setup

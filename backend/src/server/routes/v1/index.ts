@@ -6,6 +6,12 @@ import {
   registerGitHubAppRouter
 } from "@app/domains/platform/app-connections/ce/module";
 import {
+  registerInstanceCacheRouter,
+  registerInstanceEmailDomainRouter,
+  registerInstanceIdentityRouter,
+  registerInstanceSettingsRouter
+} from "@app/domains/platform/instance-management/ce/module";
+import {
   registerAliCloudAuthRouter,
   registerAwsAuthRouter,
   registerAzureAuthRouter,
@@ -236,6 +242,26 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/admin",
     invitationResendService: domains.orgManagement.invitationResendService
   });
+  await server.register(
+    async (adminRouter) => {
+      const { instanceManagement } = domains;
+      await adminRouter.register(registerInstanceSettingsRouter, {
+        instanceSettingsService: instanceManagement.instanceSettingsService,
+        instanceConfigService: domains.instanceConfigCore.instanceConfigService
+      });
+      await adminRouter.register(registerInstanceIdentityRouter, {
+        instanceIdentityService: instanceManagement.instanceIdentityService
+      });
+      await adminRouter.register(registerInstanceEmailDomainRouter, {
+        instanceEmailDomainService: instanceManagement.instanceEmailDomainService
+      });
+      await adminRouter.register(registerInstanceCacheRouter, {
+        cacheInvalidationService: instanceManagement.cacheInvalidationService,
+        telemetry: domainTelemetryRecorder(() => server.services.telemetry)
+      });
+    },
+    { prefix: "/admin" }
+  );
   await server.register(registerServerAdminUserRouter, {
     prefix: "/admin",
     serverAdminService: domains.userAccounts.serverAdminService

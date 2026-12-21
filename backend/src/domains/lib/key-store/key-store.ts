@@ -12,6 +12,7 @@ export type TDomainKeyStore = Pick<
   | "deleteItem"
   | "deleteItemIfValue"
   | "deleteItemsByKeyIn"
+  | "deleteItems"
   | "ttl"
   | "incrementBy"
   | "incrementByWithExpiry"

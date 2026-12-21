@@ -72,6 +72,15 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return this.entries.delete(key);
   };
 
+  // Only a trailing `*` is understood, which is every pattern the backend deletes by.
+  deleteItems = async ({ pattern }: { pattern: string }) => {
+    const prefix = pattern.endsWith("*") ? pattern.slice(0, -1) : null;
+    const matching = [...this.entries.keys()].filter((key) =>
+      prefix === null ? key === pattern : key.startsWith(prefix)
+    );
+    return this.deleteItemsByKeyIn(matching);
+  };
+
   deleteItemsByKeyIn = async (keys: string[]) => {
     let deleted = 0;
     keys.forEach((key) => {

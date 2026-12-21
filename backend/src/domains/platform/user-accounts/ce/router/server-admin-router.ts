@@ -2,8 +2,7 @@ import { z } from "zod";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
-import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
 import { TServerAdminService } from "../services/server-admins/service";
@@ -46,11 +45,7 @@ export const registerServerAdminUserRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const { users, total } = await serverAdminService.listUsers(req.query);
       return { users: users.map((user) => user.toJSON()), total };
@@ -69,11 +64,7 @@ export const registerServerAdminUserRouter = async (
         userId: z.string()
       })
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       await serverAdminService.grantServerAdmin(req.params.userId);
     }
@@ -96,11 +87,7 @@ export const registerServerAdminUserRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const user = await serverAdminService.revokeServerAdmin(req.params.userId);
       return { user: user.toJSON() };

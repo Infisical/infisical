@@ -87,6 +87,31 @@ const aliasedUser = (
   return { user, alias };
 };
 
+describe("FederatedAccountService.findSignInMethods", () => {
+  test("should return the user's auth methods and the SSO providers they hold an alias for", async () => {
+    // Setup
+    const accounts = arrange();
+    const { user } = aliasedUser(accounts, { user: { authMethods: ["email"] } });
+
+    // Action
+    const signIn = await accounts.federatedAccountService.findSignInMethods(user.id);
+
+    // Assert
+    expect(signIn).toEqual({ authMethods: ["email"], hasSamlAlias: false, hasOidcAlias: true });
+  });
+
+  test("should return null for a user that does not exist", async () => {
+    // Setup
+    const accounts = arrange();
+
+    // Action
+    const signIn = await accounts.federatedAccountService.findSignInMethods("missing-user");
+
+    // Assert
+    expect(signIn).toBeNull();
+  });
+});
+
 describe("FederatedAccountService.findExternalAccount", () => {
   test("should find the account an alias names, not stale when the alias is verified", async () => {
     // Setup

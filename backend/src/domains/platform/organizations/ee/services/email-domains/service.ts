@@ -3,7 +3,7 @@ import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionEmailDomainActions,
   OrgPermissionSubjects,
@@ -11,7 +11,13 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 
 import { EmailDomain, EmailDomainVerificationError, TEmailDomainRecord } from "../../models/email-domain";
-import { TDnsClient, TEmailDomainStore, TEmailDomainStores } from "../dependencies";
+import {
+  TDnsClient,
+  TEmailDomainPage,
+  TEmailDomainPageQuery,
+  TEmailDomainStore,
+  TEmailDomainStores
+} from "../dependencies";
 
 // Shows the DNS record to publish instead of the stored verification fields.
 export type TEmailDomainView = Omit<
@@ -29,6 +35,7 @@ export type TEmailDomainService = {
   deleteEmailDomain(input: TEmailDomainInput): Promise<TEmailDomainView>;
   // For the instance admin console, whose route checks the caller: no org permission or org plan applies, and the
   // domain is verified without DNS. Returns the stored record.
+  listEmailDomainsAsInstanceAdmin(query: TEmailDomainPageQuery): Promise<TEmailDomainPage>;
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomainRecord>;
   // Deletes any org's domain, enforced SSO or not. Returns the record as it was.
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord>;
@@ -62,10 +69,6 @@ const SSO_MANAGED_REASON =
   "Email changes are disabled because your address is on a domain belonging to an organization that enforces SSO. Your email address is managed by your identity provider.";
 
 const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
-
-// Needs a plan with an SSO method: SSO is all a verified domain is for.
-const hasSso = (plan: Awaited<ReturnType<TLicenseService["getPlan"]>>) =>
-  plan.has(PlanFeature.SamlSso) || plan.has(PlanFeature.Ldap) || plan.has(PlanFeature.OidcSso);
 
 export class EmailDomainService implements TEmailDomainService {
   constructor(
@@ -128,7 +131,7 @@ export class EmailDomainService implements TEmailDomainService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionEmailDomainActions.Create, subject: OrgPermissionSubjects.EmailDomains });
 
-    if (!hasSso(await this.licenseService.getPlan(actor.org.id))) {
+    if (!(await this.licenseService.getPlan(actor.org.id)).hasSso()) {
       throw new RuleViolationError({
         message: "Failed to add email domain due to plan restriction. Upgrade plan to use email domain verification."
       });
@@ -159,7 +162,7 @@ export class EmailDomainService implements TEmailDomainService {
       subject: OrgPermissionSubjects.EmailDomains
     });
 
-    if (!hasSso(await this.licenseService.getPlan(actor.org.id))) {
+    if (!(await this.licenseService.getPlan(actor.org.id)).hasSso()) {
       throw new RuleViolationError({
         name: EmailDomainVerificationError.PlanRestricted,
         message: "Failed to verify email domain due to plan restriction. Upgrade plan to use email domain verification."
@@ -230,6 +233,10 @@ export class EmailDomainService implements TEmailDomainService {
       await stores.emailDomainStore.deleteById(emailDomain.id);
     });
     return toEmailDomainView(emailDomain);
+  }
+
+  listEmailDomainsAsInstanceAdmin(query: TEmailDomainPageQuery): Promise<TEmailDomainPage> {
+    return this.emailDomainStore.pageWithOrgNames(query);
   }
 
   async assignEmailDomainAsInstanceAdmin({

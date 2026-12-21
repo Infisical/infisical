@@ -76,6 +76,10 @@ export class InMemoryUserAliasStore implements TUserAliasStore {
       .map((alias) => UserAlias.restore(alias));
   }
 
+  async listTypesByUserId(userId: string): Promise<string[]> {
+    return [...new Set(this.aliases.filter((alias) => alias.userId === userId).map((alias) => alias.aliasType))];
+  }
+
   async listVerifiedByUserIds({ userIds, aliasType }: { userIds: string[]; aliasType: string }) {
     return this.aliases
       .filter((alias) => userIds.includes(alias.userId) && alias.aliasType === aliasType && alias.isEmailVerified)

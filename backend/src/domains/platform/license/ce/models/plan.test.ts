@@ -244,3 +244,23 @@ describe("Plan immutability", () => {
     expect(plan.has(PlanFeature.Rbac)).toBe(true);
   });
 });
+
+describe("Plan.hasSso", () => {
+  const withoutSso = { samlSSO: false, ldap: false, oidcSSO: false };
+
+  test.each([["samlSSO"], ["ldap"], ["oidcSSO"]] as const)("should hold with %s alone", (feature) => {
+    // Setup
+    const plan = Plan.restore({ ...testFeatures(), ...withoutSso, [feature]: true });
+
+    // Assert
+    expect(plan.hasSso()).toBe(true);
+  });
+
+  test("should not hold without any SSO method", () => {
+    // Setup
+    const plan = Plan.restore({ ...testFeatures(), ...withoutSso });
+
+    // Assert
+    expect(plan.hasSso()).toBe(false);
+  });
+});

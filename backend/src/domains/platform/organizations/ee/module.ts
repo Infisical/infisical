@@ -12,6 +12,7 @@ import { TEmailDomainStores } from "./services/dependencies";
 import { EmailDomainService, TEmailDomainService } from "./services/email-domains/service";
 
 export { EmailDomainStatus, EmailDomainVerificationError } from "./models/email-domain";
+export type { TEmailDomainPage, TEmailDomainPageQuery } from "./services/dependencies";
 export type { TEmailDomainService, TEmailDomainView } from "./services/email-domains/service";
 export { registerEmailDomainRouter } from "./router/email-domain-router";
 

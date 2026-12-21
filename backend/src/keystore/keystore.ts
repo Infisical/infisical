@@ -278,8 +278,6 @@ export const KeyStorePrefixes = {
 
   UpdateCheckLatestVersion: "update-check-latest-version",
   UpdateCheckCliReleases: "update-check-cli-releases",
-  InvalidatingCache: "invalidating-cache",
-  SecretManagerCachePattern: `${SECRET_MANAGER_CACHE_PREFIX}:*` as const,
   AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
   AuditLogOrgSettings: (orgId: string) => `audit-log-settings-org-${orgId}` as const,
   AuditLogProjectSettings: (orgId: string, projectId: string) =>
@@ -365,7 +363,6 @@ export const KeyStoreTtls = {
   InsightsUnusedAccessCacheInSeconds: 86400, // 24 hours
   UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives missed daily checks)
   UpdateCheckCliReleasesInSeconds: 604800, // 7 days (survives several missed daily checks)
-  InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
   AuditLogMigrationAlertInSeconds: 604800, // 7 days
   AuditLogSettingsInSeconds: 600, // 10 minutes
   PamDefaultProjectInSeconds: 300, // 5 minutes

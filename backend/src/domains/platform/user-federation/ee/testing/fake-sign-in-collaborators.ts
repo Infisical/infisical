@@ -81,6 +81,10 @@ export class FakeFederatedAccountService implements TFederatedAccountService {
     throw new Error("findAlias is not faked");
   };
 
+  findSignInMethods: TFederatedAccountService["findSignInMethods"] = async () => {
+    throw new Error("findSignInMethods is not faked");
+  };
+
   queryOrgMemberAccounts: TFederatedAccountService["queryOrgMemberAccounts"] = async () => {
     throw new Error("queryOrgMemberAccounts is not faked");
   };

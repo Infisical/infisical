@@ -441,6 +441,11 @@ export class Plan {
     return Boolean(this.features[feature]);
   }
 
+  // Any SSO method: what verifying an email domain is for.
+  hasSso(): boolean {
+    return this.has(PlanFeature.SamlSso) || this.has(PlanFeature.Ldap) || this.has(PlanFeature.OidcSso);
+  }
+
   // The refusal names the feature unless the caller words its own.
   assert(feature: PlanFeature, message?: string): void {
     if (!this.has(feature)) {

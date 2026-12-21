@@ -1,0 +1,140 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import {
+  actorContext,
+  actorOrg,
+  identityPrincipal,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
+import { AuthMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
+
+import { FakeMicrosoftTeamsIntegrationService } from "../../testing/fake-microsoft-teams-integration-service";
+import { InstanceSettingsService } from "./service";
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
+
+beforeAll(async () => {
+  process.env.FIPS_ENABLED = "false";
+  await crypto.initialize(async () => null);
+});
+
+afterAll(() => {
+  delete process.env.FIPS_ENABLED;
+});
+
+const arrange = () => {
+  const accessControl = buildAccessControl();
+  const organizations = buildOrganizations(accessControl);
+  const accounts = buildUserAccounts({
+    ...accessControl,
+    orgPermissionService: organizations.orgPermissionService,
+    actorContextService: organizations.actorContextService,
+    ssoSessionService: organizations.ssoSessionService,
+    organizationsService: organizations.organizationsService!
+  });
+  const instanceConfigService = new FakeInstanceConfigService();
+  const teams = new FakeMicrosoftTeamsIntegrationService();
+  const service = new InstanceSettingsService(instanceConfigService, accounts.federatedAccountService, teams);
+  const org = actorOrg();
+  const admin = accounts.userStore.add({
+    username: "ada@corp.com",
+    email: "ada@corp.com",
+    authMethods: [AuthMethod.EMAIL]
+  });
+  const asAdmin = () => actorContext({ principal: userPrincipal({ id: admin.id }), org });
+  return { ...accounts, service, instanceConfigService, teams, org, admin, asAdmin };
+};
+
+describe("InstanceSettingsService.updateConfig", () => {
+  test("should save the settings", async () => {
+    // Setup
+    const { service, instanceConfigService, asAdmin } = arrange();
+
+    // Action
+    const settings = await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false } });
+
+    // Assert
+    expect(settings.allowSignUp).toBe(false);
+    expect((await instanceConfigService.getSettings()).allowSignUp).toBe(false);
+  });
+
+  test("should refuse login methods that leave the admin none of their own, and save nothing", async () => {
+    // Setup
+    const { service, instanceConfigService, asAdmin } = arrange();
+
+    // Action
+    const result = service.updateConfig({ actor: asAdmin(), patch: { enabledLoginMethods: [LoginMethod.SAML] } });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        name: "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
+        message: "You must configure at least one auth method to prevent account lockout"
+      })
+    );
+    expect((await instanceConfigService.getSettings()).enabledLoginMethods ?? null).toBeNull();
+  });
+
+  test("should accept login methods the admin can still sign in with through an SSO alias", async () => {
+    // Setup
+    const { service, userAliasStore, admin, org, asAdmin } = arrange();
+    userAliasStore.add(admin.id, { aliasType: UserAliasType.SAML, externalId: "ada", orgId: org.id });
+
+    // Action
+    const settings = await service.updateConfig({
+      actor: asAdmin(),
+      patch: { enabledLoginMethods: [LoginMethod.SAML] }
+    });
+
+    // Assert
+    expect(settings.enabledLoginMethods).toEqual([LoginMethod.SAML]);
+  });
+
+  test("should not hold a machine identity admin to the lockout rule", async () => {
+    // Setup
+    const { service, org } = arrange();
+    const actor = actorContext({ principal: identityPrincipal(), org });
+
+    // Action
+    const settings = await service.updateConfig({ actor, patch: { enabledLoginMethods: [LoginMethod.SAML] } });
+
+    // Assert
+    expect(settings.enabledLoginMethods).toEqual([LoginMethod.SAML]);
+  });
+
+  test("should rebuild the Teams bot once its credentials are complete", async () => {
+    // Setup
+    const { service, teams, asAdmin } = arrange();
+
+    // Action
+    await service.updateConfig({ actor: asAdmin(), patch: { microsoftTeamsAppId: "app" } });
+    const rebuildsWhileIncomplete = teams.rebuilds.length;
+    await service.updateConfig({
+      actor: asAdmin(),
+      patch: { microsoftTeamsClientSecret: "secret", microsoftTeamsBotId: "bot" }
+    });
+
+    // Assert
+    expect(rebuildsWhileIncomplete).toBe(0);
+    expect(teams.rebuilds).toMatchObject([{ appId: "app", clientSecret: "secret" }]);
+  });
+
+  test("should leave the Teams bot alone when no Teams credential changed", async () => {
+    // Setup
+    const { service, teams, asAdmin } = arrange();
+
+    // Action
+    await service.updateConfig({ actor: asAdmin(), patch: { allowSignUp: false } });
+
+    // Assert
+    expect(teams.rebuilds).toEqual([]);
+  });
+});

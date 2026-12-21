@@ -1,19 +1,8 @@
-import DOMPurify from "isomorphic-dompurify";
 import { z } from "zod";
 
-import {
-  EmailDomainsSchema,
-  IdentitiesSchema,
-  OrganizationsSchema,
-  OrgMembershipsSchema,
-  OrgMembershipStatus
-} from "@app/db/schemas";
-import { StorageHostnameSchema } from "@app/domains/platform/app-connections/ce/module";
-import {
-  InstanceAdminAccess,
-  LoginMethod,
-  OVERRIDABLE_ENV_KEYS
-} from "@app/domains/platform/instance-config-core/ce/module";
+import { IdentitiesSchema, OrganizationsSchema, OrgMembershipsSchema, OrgMembershipStatus } from "@app/db/schemas";
+import { InstanceAdminAccess } from "@app/domains/platform/instance-config-core/ce/module";
+import { SanitizedInstanceConfigSchema } from "@app/domains/platform/instance-management/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
@@ -22,63 +11,19 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName } from "@app/lib/cron/cron-job";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { AllowedEmailDomainsSchema } from "@app/lib/validator";
-import {
-  PASSWORD_POLICY,
-  PasswordPolicyConfigSchema,
-  PasswordPolicySchema,
-  PKCS12_PASSWORD_POLICY
-} from "@app/lib/validator/password-policy";
-import { invalidateCacheLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { PASSWORD_POLICY, PasswordPolicySchema, PKCS12_PASSWORD_POLICY } from "@app/lib/validator/password-policy";
+import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
-import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
-import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { CacheType, SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
+import { verifyInstanceAdmin } from "@app/server/plugins/auth/superAdmin";
+import { SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
 
 const SuperAdminSchema = SanitizedUserSchema.extend({
   superAdmin: z.boolean().optional().nullable()
-});
-
-const SanitizedSuperAdminSchema = z.object({
-  id: z.string().uuid(),
-  initialized: z.boolean().default(false).nullable().optional(),
-  allowSignUp: z.boolean().default(true).nullable().optional(),
-  allowedSignUpDomain: z.string().nullable().optional(),
-  defaultAuthOrgId: z.string().uuid().nullable().optional(),
-  enabledLoginMethods: z.string().array().nullable().optional(),
-  authConsentContent: z.string().nullable().optional(),
-  pageFrameContent: z.string().nullable().optional(),
-  allowedStorageHostnames: z.string().array().nullable().optional(),
-  // Populated on self-hosted instances when a newer release than the running version exists
-  latestAvailableVersion: z.string().nullable().optional(),
-  fipsEnabled: z.boolean().optional(),
-  // Super admin-only fields (omitted for non-super-admin callers)
-  instanceId: z.string().uuid().optional(),
-  createdAt: z.date().optional(),
-  trustLdapEmails: z.boolean().nullish(),
-  onboardingCompleted: z.boolean().optional(),
-  adminIdentityIds: z.string().array().nullable().optional(),
-  isMigrationModeOn: z.boolean().optional(),
-  isSecretScanningDisabled: z.boolean().optional(),
-  isPublicSecretSharingDisabled: z.boolean().optional(),
-  v4RolloutPercentage: z.number().int().min(0).max(100).optional(),
-  kubernetesAutoFetchServiceAccountToken: z.boolean().optional(),
-  paramsFolderSecretDetectionEnabled: z.boolean().optional(),
-  isOfflineUsageReportsEnabled: z.boolean().optional(),
-  isClickhouseAuditLogEnabled: z.boolean().optional(),
-  isInfraManagementEnabled: z.boolean().optional(),
-  isInstanceSetupTokenRequired: z.boolean().optional(),
-  maxSecretsPerBatchRequest: z.number().int().positive().nullable().optional(),
-  defaultAuthOrgSlug: z.string().nullable(),
-  defaultAuthOrgAuthEnforced: z.boolean().nullish(),
-  defaultAuthOrgAuthMethod: z.string().nullish(),
-  passwordPolicy: PasswordPolicyConfigSchema,
-  pkcs12PasswordPolicy: PasswordPolicyConfigSchema
 });
 
 export const registerAdminRouter = async (
@@ -96,7 +41,7 @@ export const registerAdminRouter = async (
       operationId: "getAdminConfig",
       response: {
         200: z.object({
-          config: SanitizedSuperAdminSchema
+          config: SanitizedInstanceConfigSchema
         })
       }
     },
@@ -210,80 +155,6 @@ export const registerAdminRouter = async (
   });
 
   server.route({
-    method: "PATCH",
-    url: "/config",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "updateAdminConfig",
-      body: z.object({
-        allowSignUp: z.boolean().optional(),
-        allowedSignUpDomain: AllowedEmailDomainsSchema.optional().nullable(),
-        trustLdapEmails: z.boolean().optional(),
-        onboardingCompleted: z.boolean().optional(),
-        defaultAuthOrgId: z.string().optional().nullable(),
-        enabledLoginMethods: z
-          .nativeEnum(LoginMethod)
-          .array()
-          .optional()
-          .refine((methods) => !methods || methods.length > 0, {
-            message: "At least one login method should be enabled."
-          }),
-        slackClientId: z.string().optional(),
-        slackClientSecret: z.string().optional(),
-        slackSigningSecret: z.string().trim().max(256).optional(),
-        microsoftTeamsAppId: z.string().optional(),
-        microsoftTeamsClientSecret: z.string().optional(),
-        microsoftTeamsBotId: z.string().optional(),
-        gitHubAppConnectionClientId: z.string().optional(),
-        gitHubAppConnectionClientSecret: z.string().optional(),
-        gitHubAppConnectionSlug: z.string().optional(),
-        gitHubAppConnectionId: z.string().optional(),
-        gitHubAppConnectionPrivateKey: z.string().optional(),
-        authConsentContent: z
-          .string()
-          .trim()
-          .refine((content) => DOMPurify.sanitize(content) === content, {
-            message: "Auth consent content contains unsafe HTML."
-          })
-          .optional(),
-        pageFrameContent: z
-          .string()
-          .trim()
-          .refine((content) => DOMPurify.sanitize(content) === content, {
-            message: "Page frame content contains unsafe HTML."
-          })
-          .optional(),
-        allowedStorageHostnames: StorageHostnameSchema.array().max(50).optional(),
-        envOverrides: z.record(z.enum(OVERRIDABLE_ENV_KEYS as [string, ...string[]]), z.string()).optional()
-      }),
-      response: {
-        200: z.object({
-          config: SanitizedSuperAdminSchema.extend({
-            defaultAuthOrgSlug: z.string().nullable()
-          })
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const config = await server.services.superAdmin.updateServerCfg(req.body, req.actor.id);
-      return {
-        config: {
-          ...config,
-          passwordPolicy: PASSWORD_POLICY,
-          pkcs12PasswordPolicy: PKCS12_PASSWORD_POLICY
-        }
-      };
-    }
-  });
-
-  server.route({
     method: "GET",
     url: "/organization-management/organizations",
     config: {
@@ -327,11 +198,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const result = await server.services.superAdmin.getOrganizations({
         ...req.query
@@ -359,11 +226,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const organizationMembership = await server.services.superAdmin.deleteOrganizationMembership(
         req.params.organizationId,
@@ -398,136 +261,13 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const organization = await server.services.orgDeletion.deleteOrganization(req.params.organizationId);
 
       return {
         organization
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/identity-management/identities",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listAdminIdentities",
-      querystring: z.object({
-        searchTerm: z.string().default(""),
-        offset: z.coerce.number().default(0),
-        limit: z.coerce.number().max(100).default(20)
-      }),
-      response: {
-        200: z.object({
-          identities: IdentitiesSchema.pick({
-            name: true,
-            id: true
-          })
-            .extend({
-              isInstanceAdmin: z.boolean()
-            })
-            .array(),
-          total: z.number()
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const result = await server.services.superAdmin.getIdentities({
-        ...req.query
-      });
-
-      return result;
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/integrations",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getAdminIntegrations",
-      response: {
-        200: z.object({
-          slack: z.object({
-            clientId: z.string(),
-            clientSecret: z.string(),
-            signingSecret: z.string()
-          }),
-          microsoftTeams: z.object({
-            appId: z.string(),
-            clientSecret: z.string(),
-            botId: z.string()
-          }),
-          gitHubAppConnection: z.object({
-            clientId: z.string(),
-            clientSecret: z.string(),
-            appSlug: z.string(),
-            appId: z.string(),
-            privateKey: z.string()
-          })
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async () => {
-      const adminIntegrationsConfig = await server.services.instanceConfigService.getIntegrationCredentials();
-
-      return adminIntegrationsConfig;
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/env-overrides",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getAdminEnvOverrides",
-      response: {
-        200: z.record(
-          z.string(),
-          z.object({
-            name: z.string(),
-            fields: z
-              .object({
-                key: z.string(),
-                value: z.string(),
-                hasEnvEntry: z.boolean(),
-                description: z.string().optional()
-              })
-              .array()
-          })
-        )
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async () => {
-      const envOverrides = await server.services.instanceConfigService.getEnvOverridesOrganized();
-      return envOverrides;
     }
   });
 
@@ -548,11 +288,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const users = await server.services.superAdmin.deleteUser(req.params.userId);
 
@@ -579,11 +315,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const users = await server.services.superAdmin.deleteUsers(req.body.userIds);
 
@@ -612,11 +344,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
 
     handler: async () => {
       const encryptionDetails = await server.services.kmsRootKeyService.listEncryptionStrategies();
@@ -636,11 +364,7 @@ export const registerAdminRouter = async (
         strategy: z.nativeEnum(RootKeyEncryptionStrategy)
       })
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       await server.services.superAdmin.updateRootEncryptionStrategy(req.body.strategy);
     }
@@ -686,11 +410,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async () => {
       const rootKey = await server.services.kmsRootKeyService.getRootKey();
 
@@ -726,11 +446,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       return server.services.kmsRootKeyService.listRotations({
         offset: req.query.offset,
@@ -773,11 +489,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       const rotation = await server.services.kmsRootKeyService.createRotation({
         replaceStaged: req.body.replaceStaged,
@@ -815,11 +527,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const rotation = await server.services.kmsRootKeyService.updateKeyName({
         label: req.params.label,
@@ -843,11 +551,7 @@ export const registerAdminRouter = async (
         label: z.string().trim().min(1).max(64).describe(ENCRYPTION_KEY_ROTATION.DELETE_STAGED.label)
       })
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       await server.services.kmsRootKeyService.deleteStagedKey({
         label: req.body.label
@@ -871,11 +575,7 @@ export const registerAdminRouter = async (
         force: z.boolean().default(false).describe(ENCRYPTION_KEY_ROTATION.DELETE_EXPIRING.force)
       })
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       await server.services.kmsRootKeyService.deleteExpiringKey({
         label: req.body.label,
@@ -988,40 +688,6 @@ export const registerAdminRouter = async (
   });
 
   server.route({
-    method: "DELETE",
-    url: "/identity-management/identities/:identityId/super-admin-access",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "revokeIdentitySuperAdminAccess",
-      params: z.object({
-        identityId: z.string()
-      }),
-      response: {
-        200: z.object({
-          identity: IdentitiesSchema.pick({
-            name: true,
-            id: true
-          })
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const identity = await server.services.superAdmin.deleteIdentitySuperAdminAccess(req.params.identityId);
-
-      return {
-        identity
-      };
-    }
-  });
-
-  server.route({
     method: "POST",
     url: "/bootstrap",
     config: {
@@ -1127,74 +793,6 @@ export const registerAdminRouter = async (
 
   server.route({
     method: "POST",
-    url: "/invalidate-cache",
-    config: {
-      rateLimit: invalidateCacheLimit
-    },
-    schema: {
-      operationId: "invalidateAdminCache",
-      body: z.object({
-        type: z.nativeEnum(CacheType)
-      }),
-      response: {
-        200: z.object({
-          message: z.string()
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      await server.services.superAdmin.invalidateCache(req.body.type);
-
-      await server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.InvalidateCache,
-        organizationId: req.actor.orgId,
-        distinctId: getTelemetryDistinctId(req),
-        properties: {
-          ...req.auditLogInfo
-        }
-      });
-
-      return {
-        message: "Cache invalidation job started"
-      };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/invalidating-cache-status",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getAdminCacheInvalidationStatus",
-      response: {
-        200: z.object({
-          invalidating: z.boolean()
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async () => {
-      const invalidating = await server.services.superAdmin.checkIfInvalidatingCache();
-
-      return {
-        invalidating
-      };
-    }
-  });
-
-  server.route({
-    method: "POST",
     url: "/organization-management/organizations",
     config: {
       rateLimit: writeLimit
@@ -1211,11 +809,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const organization = await server.services.superAdmin.createOrganization(req.body, req.actor);
 
@@ -1250,11 +844,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const organizationMembership = await invitationResendService.resendInvitationAsServerAdmin({
         orgId: req.params.organizationId,
@@ -1288,11 +878,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT]),
     handler: async (req) => {
       const organizationMembership = await server.services.superAdmin.joinOrganization(
         req.params.organizationId,
@@ -1322,11 +908,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async () => {
       const result = await server.services.offlineUsageReport.generateUsageReportCSV();
 
@@ -1335,96 +917,6 @@ export const registerAdminRouter = async (
         signature: result.signature,
         filename: result.filename
       };
-    }
-  });
-
-  // Email domain management
-  server.route({
-    method: "GET",
-    url: "/email-domain-management/domains",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listAdminEmailDomains",
-      querystring: z.object({
-        searchTerm: z.string().default(""),
-        offset: z.coerce.number().default(0),
-        limit: z.coerce.number().max(100).default(20)
-      }),
-      response: {
-        200: z.object({
-          emailDomains: EmailDomainsSchema.extend({
-            orgName: z.string().nullable()
-          }).array(),
-          total: z.number()
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      return server.services.superAdmin.getEmailDomains(req.query);
-    }
-  });
-
-  server.route({
-    method: "POST",
-    url: "/email-domain-management/domains",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "createAdminEmailDomain",
-      body: z.object({
-        orgId: z.string().uuid(),
-        domain: z.string().trim().toLowerCase().min(1)
-      }),
-      response: {
-        200: z.object({
-          emailDomain: EmailDomainsSchema
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const emailDomain = await server.services.superAdmin.createEmailDomain(req.body);
-      return { emailDomain };
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/email-domain-management/domains/:emailDomainId",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "deleteAdminEmailDomain",
-      params: z.object({
-        emailDomainId: z.string().uuid()
-      }),
-      response: {
-        200: z.object({
-          emailDomain: EmailDomainsSchema
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const emailDomain = await server.services.superAdmin.deleteEmailDomain(req.params);
-      return { emailDomain };
     }
   });
 
@@ -1448,11 +940,7 @@ export const registerAdminRouter = async (
         })
       }
     },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
+    onRequest: verifyInstanceAdmin([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       if (!getConfig().ALLOW_CRON_JOB_TRIGGER) {
         throw new ForbiddenRequestError({

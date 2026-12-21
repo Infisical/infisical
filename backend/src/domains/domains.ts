@@ -30,6 +30,7 @@ import { EventsModule } from "./platform/events/ce/module";
 import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
+import { InstanceManagementModule } from "./platform/instance-management/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
@@ -782,6 +783,20 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
+  // The instance admin plane, built after everything it orchestrates. Nothing depends on it.
+  const instanceManagement = new InstanceManagementModule({
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
+    identityService: machineIdentities.identityService,
+    organizationsService,
+    licenseService: license.licenseService,
+    instanceEmailDomains: organizationsEe.emailDomainService,
+    config: { isCloud: deps.envConfig.isCloud }
+  });
+
   // Infisical as an OAuth provider. Nothing depends on it.
   const oauthServer = new OauthServerModule({
     db: deps.db,
@@ -857,6 +872,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsEe,
     orgManagement,
     orgManagementEe,
+    instanceManagement,
     userAccounts,
     userAccountsEe,
     userFederation,

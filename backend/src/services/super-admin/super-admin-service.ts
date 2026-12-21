@@ -1,15 +1,9 @@
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
-import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
-import {
-  LoginPolicy,
-  ReadFrom,
-  TInstanceConfigPatch,
-  TInstanceConfigService
-} from "@app/domains/platform/instance-config-core/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
@@ -21,18 +15,10 @@ import {
 import { AccessTokenPolicy, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import type { TAccountDeletionService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
-import {
-  TInviteeAccountService,
-  TOneTimeTokenService,
-  TokenType,
-  UserAliasType
-} from "@app/domains/platform/user-accounts/ce/module";
-import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
+import { TInviteeAccountService, TOneTimeTokenService, TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -54,23 +40,17 @@ import { TOrgServiceFactory } from "../org/org-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { deleteUsersInTransaction, emitUserDeletionMeters } from "../user/user-deletion-fns";
-import { TInvalidateCacheQueueFactory } from "./invalidate-cache-queue";
 import { assertInstanceSetupToken } from "./super-admin-fns";
 import {
-  CacheType,
   SuperAdminErrorCode,
   TAdminBootstrapInstanceDTO,
-  TAdminCreateEmailDomainDTO,
-  TAdminDeleteEmailDomainDTO,
-  TAdminGetEmailDomainsDTO,
-  TAdminGetIdentitiesDTO,
   TAdminSignUpDTO,
   TCreateOrganizationDTO,
   TGetOrganizationsDTO
 } from "./super-admin-types";
 
 type TSuperAdminServiceFactoryDep = {
-  identityService: Pick<TIdentityService, "within" | "findById" | "searchByName">;
+  identityService: Pick<TIdentityService, "within">;
   orgDAL: TOrgDALFactory;
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
@@ -80,23 +60,15 @@ type TSuperAdminServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
+  userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   orgUserMembershipService: Pick<TOrgUserMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  emailDomainDAL: Pick<TEmailDomainDALFactory, "findByFilter">;
-  emailDomainService: Pick<
-    TEmailDomainService,
-    "assignEmailDomainAsInstanceAdmin" | "deleteEmailDomainAsInstanceAdmin"
-  >;
   sessionIssuanceService: Pick<TSessionIssuanceService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
-  keyStore: Pick<TKeyStoreFactory, "getItem">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
-  invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
   inviteeAccountService: Pick<TInviteeAccountService, "within">;
@@ -110,17 +82,12 @@ export const superAdminServiceFactory = ({
   userDAL,
   orgDAL,
   userAliasDAL,
-  emailDomainDAL,
-  emailDomainService,
   sessionIssuanceService,
   orgService,
-  keyStore,
   kmsRootKeyService,
   licenseService,
   usageMeteringService,
   identityService,
-  microsoftTeamsIntegrationService,
-  invalidateCacheQueue,
   smtpService,
   oneTimeTokenService,
   membershipUserDAL,
@@ -135,40 +102,6 @@ export const superAdminServiceFactory = ({
   inviteeAccountService,
   accountDeletionService
 }: TSuperAdminServiceFactoryDep) => {
-  const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
-    // The lockout guard protects a user admin. A machine identity admin signs in with none of these
-    // login methods, so there is nothing to lock it out of and no user row to read.
-    const superAdminUser = data.enabledLoginMethods ? await userDAL.findById(userId) : undefined;
-    if (data.enabledLoginMethods && superAdminUser) {
-      const [samlAlias, oidcAlias] = await Promise.all([
-        userAliasDAL.findOne({ userId, aliasType: UserAliasType.SAML }),
-        userAliasDAL.findOne({ userId, aliasType: UserAliasType.OIDC })
-      ]);
-      LoginPolicy.assertKeepsAccess(data.enabledLoginMethods, {
-        authMethods: superAdminUser.authMethods ?? [],
-        hasSamlAlias: Boolean(samlAlias),
-        hasOidcAlias: Boolean(oidcAlias)
-      });
-    }
-
-    const config = await instanceConfigService.updateConfig(data);
-
-    if (data.microsoftTeamsAppId || data.microsoftTeamsClientSecret || data.microsoftTeamsBotId) {
-      const { credentials, configUpdatedAt } = await instanceConfigService.getMicrosoftTeamsCredentials({
-        readFrom: ReadFrom.Primary
-      });
-      if (credentials.isComplete()) {
-        microsoftTeamsIntegrationService.reinitializeBot({
-          appId: credentials.appId,
-          clientSecret: credentials.clientSecret,
-          configUpdatedAt
-        });
-      }
-    }
-
-    return config;
-  };
-
   const adminSignUp = async ({
     lastName,
     firstName,
@@ -408,19 +341,6 @@ export const superAdminServiceFactory = ({
     return users;
   };
 
-  const deleteIdentitySuperAdminAccess = async (identityId: string) => {
-    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), async () =>
-      (await identityService.findById(identityId))?.toJSON()
-    );
-    if (!identity) {
-      throw new NotFoundError({ name: "Identity", message: "Identity not found" });
-    }
-
-    await instanceConfigService.revokeAdminIdentity(identityId);
-
-    return identity;
-  };
-
   const getOrganizations = async ({ offset, limit, searchTerm }: TGetOrganizationsDTO) => {
     return orgDAL.findOrganizationsByFilter({
       offset,
@@ -628,19 +548,6 @@ export const superAdminServiceFactory = ({
     return orgMembership;
   };
 
-  const getIdentities = async ({ offset, limit, searchTerm }: TAdminGetIdentitiesDTO) => {
-    const result = await identityService.searchByName({ limit, offset, searchTerm });
-    const { adminIdentityIds } = await instanceConfigService.getSettings();
-
-    return {
-      identities: result.identities.map((identity) => ({
-        ...identity.toJSON(),
-        isInstanceAdmin: Boolean(adminIdentityIds?.includes(identity.id))
-      })),
-      total: result.total
-    };
-  };
-
   const updateRootEncryptionStrategy = async (strategy: RootKeyEncryptionStrategy) => {
     if (!licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm)) {
       throw new BadRequestError({
@@ -663,59 +570,15 @@ export const superAdminServiceFactory = ({
     await kmsRootKeyService.updateEncryptionStrategy(strategy);
   };
 
-  const invalidateCache = async (type: CacheType) => {
-    await invalidateCacheQueue.startInvalidate({
-      data: { type }
-    });
-  };
-
-  const checkIfInvalidatingCache = async () => {
-    return (await keyStore.getItem(KeyStorePrefixes.InvalidatingCache)) !== null;
-  };
-
-  const getEmailDomains = async ({ offset, limit, searchTerm }: TAdminGetEmailDomainsDTO) => {
-    return emailDomainDAL.findByFilter({ offset, limit, searchTerm });
-  };
-
-  const createEmailDomain = async ({ orgId, domain }: TAdminCreateEmailDomainDTO) => {
-    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!org) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
-
-    const config = getConfig();
-    if (!config.isCloud) {
-      const plan = licenseService.getInstanceEntitlements().plan();
-      const canEmailDomainVerification =
-        plan.has(PlanFeature.SamlSso) || plan.has(PlanFeature.Ldap) || plan.has(PlanFeature.OidcSso);
-      if (!canEmailDomainVerification) {
-        throw new BadRequestError({
-          message: "Failed to add email domain due to plan restriction. Upgrade plan to use email domain verification."
-        });
-      }
-    }
-
-    return emailDomainService.assignEmailDomainAsInstanceAdmin({ orgId, domain });
-  };
-
-  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) =>
-    emailDomainService.deleteEmailDomainAsInstanceAdmin(emailDomainId);
-
   return {
-    updateServerCfg,
     adminSignUp,
     bootstrapInstance,
     deleteUser,
-    getIdentities,
     updateRootEncryptionStrategy,
-    deleteIdentitySuperAdminAccess,
-    invalidateCache,
-    checkIfInvalidatingCache,
     getOrganizations,
     deleteOrganizationMembership,
     deleteUsers,
     createOrganization,
-    joinOrganization,
-    getEmailDomains,
-    createEmailDomain,
-    deleteEmailDomain
+    joinOrganization
   };
 };

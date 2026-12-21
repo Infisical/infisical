@@ -644,6 +644,33 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(await aliasCount(userId)).toBe(0);
       expect(await aliasCount(otherUserId)).toBe(1);
     });
+    test("should list each alias type a user holds once, and none for another user", async () => {
+      // Setup
+      const { userAliasStore, newUser, newOrg } = await setup();
+      const [userId, otherUserId] = [await newUser(), await newUser()];
+      const alias = async (aliasType: UserAliasType, orgId: string) =>
+        userAliasStore.insert(
+          UserAlias.create({
+            userId,
+            aliasType,
+            externalId: `subject-${randomUUID()}`,
+            emails: [],
+            orgId,
+            isEmailVerified: false
+          })
+        );
+      await alias(UserAliasType.SAML, await newOrg());
+      await alias(UserAliasType.SAML, await newOrg());
+      await alias(UserAliasType.OIDC, await newOrg());
+
+      // Action
+      const types = await userAliasStore.listTypesByUserId(userId);
+      const none = await userAliasStore.listTypesByUserId(otherUserId);
+
+      // Assert
+      expect([...types].sort()).toEqual([UserAliasType.OIDC, UserAliasType.SAML].sort());
+      expect(none).toEqual([]);
+    });
     test("should find an alias by its external id, in one org or any, by its user, and by id for its user", async () => {
       // Setup
       const { userAliasStore, newUser, newOrg } = await setup();

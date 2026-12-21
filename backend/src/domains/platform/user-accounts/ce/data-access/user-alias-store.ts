@@ -76,6 +76,18 @@ export class UserAliasStore implements TUserAliasStore {
     }
   }
 
+  async listTypesByUserId(userId: string, options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.UserAliases)
+        .where({ userId })
+        .distinct("aliasType")) as Pick<TUserAliases, "aliasType">[];
+      return rows.map((row) => row.aliasType);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user alias types" });
+    }
+  }
+
   async listVerifiedByUserIds(
     { userIds, aliasType }: { userIds: string[]; aliasType: string },
     options?: TReadOptions

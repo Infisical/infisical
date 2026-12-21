@@ -1,10 +1,11 @@
 import { TableName, TEmailDomains } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
-import { orgTreeIds } from "@app/lib/knex";
+import { sanitizeSqlLikeString } from "@app/lib/fn/string";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
-import { TEmailDomainStore } from "../services/dependencies";
+import { TEmailDomainPage, TEmailDomainPageQuery, TEmailDomainStore } from "../services/dependencies";
 
 export class EmailDomainStore implements TEmailDomainStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -45,6 +46,46 @@ export class EmailDomainStore implements TEmailDomainStore {
       return rows.map((row) => EmailDomain.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListEmailDomainsByDomain" });
+    }
+  }
+
+  async pageWithOrgNames(
+    { offset, limit, searchTerm }: TEmailDomainPageQuery,
+    options?: TReadOptions
+  ): Promise<TEmailDomainPage> {
+    try {
+      const reader = this.connection.reader(options);
+      const query = reader(TableName.EmailDomains).leftJoin(
+        TableName.Organization,
+        `${TableName.EmailDomains}.orgId`,
+        `${TableName.Organization}.id`
+      );
+      if (searchTerm) {
+        const pattern = `%${sanitizeSqlLikeString(searchTerm)}%`;
+        void query.where((qb) => {
+          void qb
+            .where(`${TableName.EmailDomains}.domain`, "ilike", pattern)
+            .orWhere(`${TableName.Organization}.name`, "ilike", pattern);
+        });
+      }
+      const [emailDomains, count] = await Promise.all([
+        query
+          .clone()
+          .select(
+            selectAllTableCols(TableName.EmailDomains),
+            reader.ref("name").withSchema(TableName.Organization).as("orgName")
+          )
+          .orderBy(`${TableName.EmailDomains}.domain`, "asc")
+          .limit(limit)
+          .offset(offset) as Promise<TEmailDomainPage["emailDomains"]>,
+        query
+          .clone()
+          .count({ count: `${TableName.EmailDomains}.id` })
+          .first() as Promise<{ count?: string | number } | undefined>
+      ]);
+      return { emailDomains, total: toCount(count?.count) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "PageEmailDomainsWithOrgNames" });
     }
   }
 
