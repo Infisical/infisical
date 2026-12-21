@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { AxiosError, AxiosHeaders, AxiosResponse } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
 
 import { useTriggerPkiDiscoveryScan, useUpdatePkiDiscovery } from "./mutations";
@@ -119,28 +120,49 @@ describe("useUpdatePkiDiscovery", () => {
 describe("useTriggerPkiDiscoveryScan", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("sends one request when Run scan is clicked twice before the first click settles", async () => {
-    const queryClient = new QueryClient();
-    let queue: (value: { data: { message: string } }) => void = () => undefined;
-    vi.mocked(apiRequest.post).mockReturnValue(
-      new Promise((resolve) => {
-        queue = resolve;
+  // Clicks Run scan twice in the same tick through a handler shaped like the pages' runScan, then settles the request.
+  const doubleClick = async (settle: "queue" | "refuse") => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let answer: { resolve: (value: unknown) => void; reject: (error: unknown) => void } = {
+      resolve: () => undefined,
+      reject: () => undefined
+    };
+    vi.mocked(apiRequest.post).mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        answer = { resolve, reject };
       })
     );
+    const failureToasts = vi.fn();
 
     const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
-    let clicks: (Promise<unknown> | undefined)[] = [];
+    const runScan = async () => {
+      try {
+        await hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
+      } catch {
+        failureToasts();
+      }
+    };
+    let clicks: Promise<void>[] = [];
     await act(async () => {
-      const click = () =>
-        hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
-      clicks = [click(), click()];
+      clicks = [runScan(), runScan()];
     });
     await act(async () => {
-      queue({ data: { message: "Scan queued successfully" } });
+      if (settle === "queue") answer.resolve({ data: { message: "Scan queued successfully" } });
+      else answer.reject(refusal(400, PROJECT_SCAN_REFUSAL));
       await Promise.all(clicks);
     });
+    const successToasts = vi
+      .mocked(createNotification)
+      .mock.calls.filter(([notification]) => notification.type === "success").length;
+    return { hook, unmount, failureToasts: failureToasts.mock.calls.length, successToasts };
+  };
+
+  it("sends one request and toasts success once when Run scan is clicked twice before the first click settles", async () => {
+    const { hook, unmount, failureToasts, successToasts } = await doubleClick("queue");
 
     expect(apiRequest.post).toHaveBeenCalledTimes(1);
+    expect(successToasts).toBe(1);
+    expect(failureToasts).toBe(0);
 
     vi.mocked(apiRequest.post).mockResolvedValueOnce({
       data: { message: "Scan queued successfully" }
@@ -149,6 +171,14 @@ describe("useTriggerPkiDiscoveryScan", () => {
       await hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
     });
     expect(apiRequest.post).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("toasts the failure once when a double click's scan is refused", async () => {
+    const { unmount, failureToasts } = await doubleClick("refuse");
+
+    expect(apiRequest.post).toHaveBeenCalledTimes(1);
+    expect(failureToasts).toBe(1);
     unmount();
   });
 

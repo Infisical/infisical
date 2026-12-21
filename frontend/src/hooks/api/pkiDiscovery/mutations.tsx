@@ -124,7 +124,7 @@ export const useDeletePkiDiscovery = () => {
 
 export const useTriggerPkiDiscoveryScan = () => {
   const queryClient = useQueryClient();
-  const inFlight = useRef<Promise<TTriggerPkiDiscoveryScanResponse> | null>(null);
+  const inFlight = useRef(false);
   const {
     mutate: _unguarded,
     mutateAsync,
@@ -166,16 +166,19 @@ export const useTriggerPkiDiscoveryScan = () => {
   });
 
   // isPending only disables Run scan after a rerender, so a second click landing first would send a second POST that
-  // the server refuses for the scan the first click just queued. The ref is set in the click itself, and the second
-  // click joins the first one's request instead.
+  // the server refuses for the scan the first click just queued. The ref is set in the click itself, and a second
+  // click resolves with nothing at once, so only the first click's handler reports the outcome.
   const guardedMutateAsync = useCallback(
-    (variables: TTriggerPkiDiscoveryScanDTO & { projectId: string }) => {
-      if (!inFlight.current) {
-        inFlight.current = mutateAsync(variables).finally(() => {
-          inFlight.current = null;
-        });
+    async (
+      variables: TTriggerPkiDiscoveryScanDTO & { projectId: string }
+    ): Promise<TTriggerPkiDiscoveryScanResponse | undefined> => {
+      if (inFlight.current) return undefined;
+      inFlight.current = true;
+      try {
+        return await mutateAsync(variables);
+      } finally {
+        inFlight.current = false;
       }
-      return inFlight.current;
     },
     [mutateAsync]
   );

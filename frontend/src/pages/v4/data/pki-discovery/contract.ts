@@ -58,9 +58,10 @@ export type PkiDiscoveryAdapter = {
   useCreateDiscovery: V4Mutation<TCreatePkiDiscoveryDTO, TPkiDiscovery>;
   useUpdateDiscovery: V4Mutation<TUpdatePkiDiscoveryDTO, TPkiDiscovery>;
   useDeleteDiscovery: V4Mutation<TDeletePkiDiscoveryDTO, TPkiDiscovery>;
+  // Resolves undefined for a click made while an earlier one is still starting its scan.
   useTriggerScan: V4Mutation<
     TTriggerPkiDiscoveryScanDTO & { projectId: string },
-    TTriggerPkiDiscoveryScanResponse
+    TTriggerPkiDiscoveryScanResponse | undefined
   >;
   useUpdateInstallation: V4Mutation<
     TUpdatePkiInstallationDTO & { projectId: string },
