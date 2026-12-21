@@ -1551,7 +1551,7 @@
                   "cli/reference/cert-manager",
                   "cli/reference/gateway",
                   "cli/reference/init",
-                  "cli/reference/kmip",
+                  "cli/reference/kms",
                   "cli/reference/login",
                   "cli/reference/logout",
                   "cli/reference/migrate-config",
@@ -6289,7 +6289,11 @@
     },
     {
       "source": "/cli/commands/kmip",
-      "destination": "/cli/reference#kmip"
+      "destination": "/cli/reference#kms-kmip"
+    },
+    {
+      "source": "/cli/reference/kmip",
+      "destination": "/cli/reference#kms-kmip"
     },
     {
       "source": "/cli/commands/login",

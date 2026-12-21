@@ -9,7 +9,7 @@ To sign data, send it to Infisical with a Sign/Verify key, and Infisical signs i
 ## Prerequisites
 
 - A [Sign/Verify key](/documentation/platform/kms/keys#create-a-key)
-- The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API steps (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key))
+- The **Member** role to follow the UI steps, or the **Cryptographic Operator** role to follow the API or CLI steps, naming the key by its ID in the CLI (see [Who can use a key](/documentation/platform/kms/keys#who-can-use-a-key))
 
 ## Signing algorithms
 
@@ -70,6 +70,15 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
     }
     ```
   </Tab>
+  <Tab title="CLI">
+    Sign a file, or data piped on standard input:
+
+    ```bash inline
+    infisical kms keys sign <key-id> --signing-algorithm ECDSA_SHA_256 --file release.tar.gz --output-file release.sig
+    ```
+
+    The data can be up to 1 MB. For a bigger file, sign its hash with `--digest` (see [Sign a digest](#sign-a-digest)). See [infisical kms keys sign](/cli/reference#kms-keys-sign) for every flag.
+  </Tab>
 </Tabs>
 
 ## Verify a signature
@@ -119,6 +128,15 @@ To list the signing algorithms for a key, call [the signing algorithms endpoint]
 
     To verify signatures without calling Infisical, get the key's public key from the [Retrieve public key](/api-reference/endpoints/kms/keys/public-key) endpoint, or [publish it at a public URL](#publish-a-public-key).
   </Tab>
+  <Tab title="CLI">
+    Check a signature against the data it was made over:
+
+    ```bash inline
+    infisical kms keys verify <key-id> --signing-algorithm ECDSA_SHA_256 --signature "$(cat release.sig)" --file release.tar.gz
+    ```
+
+    The command exits `0` when the signature is valid, and `1` with the `signature_invalid` error when it isn't. See [infisical kms keys verify](/cli/reference#kms-keys-verify) for every flag.
+  </Tab>
 </Tabs>
 
 ## Sign a digest
@@ -151,6 +169,12 @@ If your data is large, or you don't want to send it to Infisical, you can hash t
 </Steps>
 
 To verify a signature over a digest, send the digest and `"isDigest": true` to [the verify endpoint](/api-reference/endpoints/kms/signing/verify) in the same way.
+
+With the CLI, pass the hash with `--digest`:
+
+```bash inline
+openssl dgst -sha512 -binary release.tar.gz | infisical kms keys sign <key-id> --signing-algorithm RSASSA_PKCS1_V1_5_SHA_512 --digest
+```
 
 ## Publish a public key
 

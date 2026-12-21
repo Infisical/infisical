@@ -39,6 +39,7 @@ The moved anchors:
 - `#secrets-set` is now `#secrets-manager-secrets-create`
 - `#pam-agentic` is now `#pam-access`
 - `#pam-agentic-access` is now `#pam-access`
+- `#kmip` is now `#kms-kmip`
 
 ## Global flags
 
@@ -1607,18 +1608,553 @@ Link a project using another profile
 infisical init --profile=<profile>
 ```
 
-## `kmip`
+## `kms`
 
 ```text
-infisical kmip
+infisical kms
 ```
 
-Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [infisical kmip start](#kmip-start), or as a systemd service with [infisical kmip systemd install](#kmip-systemd-install).
+Work with the [Key Management Service](/documentation/platform/kms/overview) from your terminal. The commands come in three groups:
 
-## `kmip start`
+- [infisical kms projects](#kms-projects) lists and creates KMS projects
+- [infisical kms keys](#kms-keys) creates and manages keys, and uses them to encrypt, decrypt, sign, verify, and compute MACs
+- [infisical kms kmip](#kms-kmip) runs a KMIP server for clients that speak KMIP
+
+The sections below apply to the `projects` and `keys` commands.
+
+### Authentication
+
+The commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. They act only in the KMS projects the user or machine identity can access, and its role in each project decides which commands it can run there. The commands don't accept service tokens.
+
+A machine identity with the Cryptographic Operator role can use keys but can't read them. Name its keys by ID: a key named by its name is looked up first, which that role isn't allowed to do.
+
+When standard output isn't a terminal, such as `infisical kms keys decrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --file card.json.enc | jq .`, the commands don't start a login. Log in first, or pass a token.
+
+### Naming a key
+
+A command takes a key by its ID, or by its name together with the project's ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID`. The commands never read `INFISICAL_PROJECT_ID` or `.infisical.yaml`, which name Secrets Management projects. [kms keys delete](#kms-keys-delete) by name needs `--project-id` and never reads the variable. Find a project's ID with [infisical kms projects get](#kms-projects-get).
+
+### Which Infisical the commands use
+
+Encrypt and sign send your data, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` still reads the file.
+
+### Output for scripts
+
+Without `-o`, `encrypt`, `sign`, and `generate-mac` print the bare base64 value, and `decrypt` writes the plaintext as it was, so they work in pipes. Pass `--output-file` to write the value to a file instead; a new file gets mode `0600`, and an existing file needs `--force`. With `-o json` or `-o yaml`, the commands print an array when they list, and an object otherwise:
+
+| Command | Fields |
+| --- | --- |
+| [`projects get`](#kms-projects-get) and [`projects create`](#kms-projects-create) | `id`, `name`, `slug`, `description`, `type`, `orgId`, `environments` |
+| [`keys get`](#kms-keys-get), `create`, `update`, `delete` and `rotate` | `id`, `name`, `description`, `keyUsage`, `algorithm`, `version`, `isDisabled`, `projectId`, `orgId`, `createdAt`, `updatedAt` |
+| [`keys encrypt`](#kms-keys-encrypt) | `ciphertext` |
+| [`keys decrypt`](#kms-keys-decrypt) | `plaintext`, as base64 |
+| [`keys sign`](#kms-keys-sign) | `signature`, `keyId`, `signingAlgorithm` |
+| [`keys verify`](#kms-keys-verify) | `signatureValid`, `keyId`, `signingAlgorithm` |
+| [`keys generate-mac`](#kms-keys-generate-mac) | `mac`, `keyId`, `macAlgorithm` |
+| [`keys verify-mac`](#kms-keys-verify-mac) | `macValid`, `keyId`, `macAlgorithm` |
+
+### Errors in scripts
+
+Every failure exits with status `1`. With `-o json` or `-o yaml`, these errors print to standard error in that format, with the commands to run next, if any, in `next`. Other failures, such as an unreachable Infisical, print plain text. A signature or MAC that doesn't match exits `1` with `signature_invalid`, and with `-o` its result still prints on standard output first.
+
+| Code | Meaning |
+| --- | --- |
+| `auth_required` | You aren't logged in, or the token is invalid or expired |
+| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key named by its name also needs permission to read it: pass its ID instead |
+| `key_not_found` | The key doesn't exist, or you can't access it |
+| `project_not_found` | The project doesn't exist, or you can't access it |
+| `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
+| `invalid_project_id` | The project ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID` isn't a project ID. Nothing was sent |
+| `project_type_not_supported` | `kms projects get` named a project of another product |
+| `signature_invalid` | `keys verify` or `verify-mac` checked a signature or MAC that doesn't match the data |
+| `invalid_argument` | An argument the command can't use, such as a key that isn't a key ID or a key name, or a key that can't do this operation. Your data wasn't sent |
+| `invalid_flag_value` | A flag is missing or has a value the command can't use, such as data over 1 MB, `--digest` with an algorithm that doesn't take a hash, or an `--output-file` that already exists |
+| `service_token_not_supported` | A service token was passed with `--token`, or `INFISICAL_TOKEN` holds one and you aren't logged in |
+| `confirmation_required` | `keys delete` ran without a terminal and without `--yes` |
+| `nothing_to_update` | `keys update` ran without `--name`, `--description` or `--enabled` |
+| `confirmation_declined` | What you typed at the delete question didn't match, or you cancelled it |
+
+## `kms projects`
 
 ```text
-infisical kmip start <server-name> [flags]
+infisical kms projects
+```
+
+List and create KMS projects. Keys live in a project: pass its ID to the `keys` commands with `--project-id`, or set `INFISICAL_KMS_PROJECT_ID`.
+
+## `kms projects get`
+
+```text
+infisical kms projects get [slug-or-id] [flags]
+```
+
+List the KMS projects you can access, or show one by its slug or ID. A project of another product is refused with `project_type_not_supported`.
+
+### Arguments
+
+- `slug-or-id` (optional): The project's slug or ID. Without it, the command lists your KMS projects.
+
+### Flags
+
+- `--output <string>` (`-o`): Print the projects as `json` or `yaml`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Examples
+
+List your KMS projects
+
+```bash
+infisical kms projects get
+```
+
+Show one project
+
+```bash
+infisical kms projects get payments -o json
+```
+
+## `kms projects create`
+
+```text
+infisical kms projects create <name> [flags]
+```
+
+Create a KMS project. The output shows its ID, which the `keys` commands take with `--project-id`.
+
+### Arguments
+
+- `name` (required): The project's name.
+
+### Flags
+
+- `--description <string>`: A description of the project.
+- `--output <string>` (`-o`): Print the created project as `json` or `yaml`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Examples
+
+Create a project
+
+```bash
+infisical kms projects create payments
+```
+
+## `kms keys`
+
+```text
+infisical kms keys
+```
+
+Create, update, rotate and delete KMS keys, and use them on data. What a key can do depends on its algorithm: `aes-256-gcm` and `aes-128-gcm` keys encrypt and decrypt, `RSA_*`, `ECC_NIST_*`, `ED25519` and `ML_DSA_*` keys sign and verify, and `HMAC_SHA_*` keys compute and check MACs.
+
+## `kms keys get`
+
+```text
+infisical kms keys get [key] [flags]
+```
+
+List the keys of a KMS project, or show one key. With a sign-verify key, `--output-public-key-file` writes its public key to a file as PEM, for tools that verify signatures without Infisical, such as `openssl`.
+
+### Arguments
+
+- `key` (optional): The key's ID, or its name with `--project-id`. Without it, the command lists the project's keys.
+
+### Flags
+
+- `--force`: Replace the output file if it already exists.
+- `--output <string>` (`-o`): Print the keys as `json` or `yaml`.
+- `--output-public-key-file <string>`: Write the key's public key to this file as PEM. Only for a sign-verify key. A new file gets mode `0600`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+List a project's keys
+
+```bash
+infisical kms keys get --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Show one key by name
+
+```bash
+infisical kms keys get payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e -o json
+```
+
+Save the public key of a signing key
+
+```bash
+infisical kms keys get 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --output-public-key-file signing.pub.pem
+```
+
+## `kms keys create`
+
+```text
+infisical kms keys create <name> [flags]
+```
+
+Create a key in a KMS project. The algorithm sets what the key is for, and can't be changed later. The `ML_DSA_*` algorithms need an Enterprise license.
+
+### Arguments
+
+- `name` (required): The key's name: lowercase letters, numbers, and hyphens, up to 32 characters.
+
+### Flags
+
+- `--algorithm <string>` (required): The key's algorithm: `aes-256-gcm`, `aes-128-gcm`, `RSA_2048`, `RSA_4096`, `ECC_NIST_P256`, `ECC_NIST_P384`, `ECC_NIST_P521`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87`, `HMAC_SHA_1`, `HMAC_SHA_224`, `HMAC_SHA_256`, `HMAC_SHA_384`, or `HMAC_SHA_512`. Not case sensitive.
+- `--description <string>`: A description of the key.
+- `--output <string>` (`-o`): Print the created key as `json` or `yaml`.
+- `--project-id <string>`: The ID of the KMS project to create the key in. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Create an encryption key
+
+```bash
+infisical kms keys create payments --algorithm aes-256-gcm --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Create a signing key
+
+```bash
+infisical kms keys create release-signing --algorithm ECC_NIST_P256 --description "Signs release artifacts" --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms keys update`
+
+```text
+infisical kms keys update <key> [flags]
+```
+
+Rename a key, change its description, or turn it on or off. A disabled key can't be used on data. Only the flags you pass change.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--description <string>`: The key's new description. Pass an empty value to clear it.
+- `--enabled`: Turn the key on (`--enabled`) or off (`--enabled=false`).
+- `--name <string>`: The key's new name.
+- `--output <string>` (`-o`): Print the updated key as `json` or `yaml`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Change a key's description
+
+```bash
+infisical kms keys update payments --description "Payment card data" --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Turn a key off
+
+```bash
+infisical kms keys update 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --enabled=false
+```
+
+## `kms keys delete`
+
+```text
+infisical kms keys delete <key> [flags]
+```
+
+Delete a key permanently. Data it encrypted can't be decrypted any more, and signatures it made can't be verified with it. The command asks you to type the key's name first; pass `--yes` in scripts. A key named by its name needs `--project-id`: a delete never reads `INFISICAL_KMS_PROJECT_ID`.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id`.
+
+### Flags
+
+- `--output <string>` (`-o`): Print the deleted key as `json` or `yaml`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+- `--yes` (`-y`): Delete without asking for confirmation, for scripts and agents.
+
+### Examples
+
+Delete a key by name
+
+```bash
+infisical kms keys delete payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Delete a key by ID in a script
+
+```bash
+infisical kms keys delete 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --yes
+```
+
+## `kms keys rotate`
+
+```text
+infisical kms keys rotate <key> [flags]
+```
+
+Give an encrypt-decrypt key new key material. New data is encrypted with the new version, and data from earlier versions still decrypts. Only encrypt-decrypt keys can be rotated.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--output <string>` (`-o`): Print the rotated key as `json` or `yaml`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Rotate a key
+
+```bash
+infisical kms keys rotate payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms keys encrypt`
+
+```text
+infisical kms keys encrypt <key> [flags]
+```
+
+Encrypt up to 1 MB of data with an encrypt-decrypt key, and print the ciphertext as base64. The data comes from `--file`, or from standard input. The ciphertext records the key version, so it still decrypts after the key is rotated.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--force`: Replace the output file if it already exists.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--output-file <string>`: Write the ciphertext to this file instead of standard output. A new file gets mode `0600`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Encrypt a file
+
+```bash
+infisical kms keys encrypt payments --file card.json --output-file card.json.enc --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Encrypt from a pipe
+
+```bash
+echo -n "4111 1111 1111 1111" | infisical kms keys encrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e
+```
+
+## `kms keys decrypt`
+
+```text
+infisical kms keys decrypt <key> [flags]
+```
+
+Decrypt the base64 ciphertext that [kms keys encrypt](#kms-keys-encrypt) printed, with the key that encrypted it, and write the plaintext as it was. The ciphertext comes from `--file`, or from standard input, and is at most 2 MB.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--force`: Replace the output file if it already exists.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--output-file <string>`: Write the plaintext to this file instead of standard output. A new file gets mode `0600`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Decrypt a file
+
+```bash
+infisical kms keys decrypt payments --file card.json.enc --output-file card.decrypted.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms keys sign`
+
+```text
+infisical kms keys sign <key> [flags]
+```
+
+Sign up to 1 MB of data with a sign-verify key, and print the signature as base64. The data comes from `--file`, or from standard input. To sign a bigger file, hash it and sign the hash with `--digest`, which works with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms. Use the hash that the algorithm names, such as `openssl dgst -sha256 -binary` for `ECDSA_SHA_256`.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--digest`: The data is a hash of the message, not the message. Only with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms.
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--force`: Replace the output file if it already exists.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--output-file <string>`: Write the signature to this file instead of standard output. A new file gets mode `0600`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--signing-algorithm <string>` (required): The signing algorithm: `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, or `ML_DSA_87`, matching the key's algorithm.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Sign a file
+
+```bash
+infisical kms keys sign release-signing --signing-algorithm ECDSA_SHA_256 --file release.tar.gz --output-file release.sig --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+Sign the hash of a big file
+
+```bash
+openssl dgst -sha256 -binary release.tar.gz | infisical kms keys sign release-signing --signing-algorithm ECDSA_SHA_256 --digest --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms keys verify`
+
+```text
+infisical kms keys verify <key> [flags]
+```
+
+Check that a signature matches the data. When it doesn't, the command exits `1` with `signature_invalid`, and with `-o` it prints the result first. The data comes from `--file`, or from standard input. Pass `--digest` when the signature was made over a hash.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--digest`: The data is a hash of the message, not the message. Only with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms.
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--signature <string>` (required): The signature to check, as base64.
+- `--signing-algorithm <string>` (required): The signing algorithm the signature was made with: `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, or `ML_DSA_87`, matching the key's algorithm.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Verify a file's signature
+
+```bash
+infisical kms keys verify release-signing --signing-algorithm ECDSA_SHA_256 --signature "$(cat release.sig)" --file release.tar.gz --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms keys generate-mac`
+
+```text
+infisical kms keys generate-mac <key> [flags]
+```
+
+Compute a MAC of up to 1 MB of data with an HMAC key, and print it as base64. The data comes from `--file`, or from standard input.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--force`: Replace the output file if it already exists.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--output-file <string>`: Write the MAC to this file instead of standard output. A new file gets mode `0600`.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Compute a MAC
+
+```bash
+MAC=$(infisical kms keys generate-mac webhooks --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e)
+```
+
+## `kms keys verify-mac`
+
+```text
+infisical kms keys verify-mac <key> [flags]
+```
+
+Check that a MAC matches the data. When it doesn't, the command exits `1` with `signature_invalid`, and with `-o` it prints the result first. The data comes from `--file`, or from standard input.
+
+### Arguments
+
+- `key` (required): The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`.
+
+### Flags
+
+- `--file <string>`: Read the data from this file instead of standard input.
+- `--mac <string>` (required): The MAC to check, as base64.
+- `--output <string>` (`-o`): Print the result as an object in `json` or `yaml` instead of the bare value.
+- `--project-id <string>`: The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`.
+- `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+
+### Environment variables
+
+- `INFISICAL_KMS_PROJECT_ID`: The KMS project's ID, used when `--project-id` isn't passed.
+
+### Examples
+
+Check a MAC
+
+```bash
+infisical kms keys verify-mac webhooks --mac "$MAC" --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e
+```
+
+## `kms kmip`
+
+```text
+infisical kms kmip
+```
+
+Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [infisical kms kmip start](#kms-kmip-start), or as a systemd service with [infisical kms kmip systemd install](#kms-kmip-systemd-install). The commands also run as `infisical kmip`, without `kms`, so systemd services installed by earlier versions keep working.
+
+## `kms kmip start`
+
+```text
+infisical kms kmip start <server-name> [flags]
 ```
 
 Start a KMIP server in the foreground. It authenticates to Infisical either by enrolling with `--enroll-method`, or as a machine identity with `--identity-client-id` and `--identity-client-secret`.
@@ -1646,27 +2182,27 @@ Start a KMIP server in the foreground. It authenticates to Infisical either by e
 Enroll and start a KMIP server
 
 ```bash
-infisical kmip start kmip-prod --enroll-method=token --token=<enrollment-token>
+infisical kms kmip start kmip-prod --enroll-method=token --token=<enrollment-token>
 ```
 
 Start as a machine identity
 
 ```bash
-infisical kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com
+infisical kms kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com
 ```
 
-## `kmip systemd`
+## `kms kmip systemd`
 
 ```text
-infisical kmip systemd
+infisical kms kmip systemd
 ```
 
 Install or remove a systemd service that runs a KMIP server. Both commands run only on Linux, as root.
 
-## `kmip systemd install`
+## `kms kmip systemd install`
 
 ```text
-infisical kmip systemd install <server-name> [flags]
+infisical kms kmip systemd install <server-name> [flags]
 ```
 
 Install and enable a systemd service that runs the KMIP server. Run the command as root on Linux.
@@ -1693,13 +2229,13 @@ Install and enable a systemd service that runs the KMIP server. Run the command 
 Install a KMIP server service
 
 ```bash
-sudo infisical kmip systemd install kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
+sudo infisical kms kmip systemd install kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
 ```
 
-## `kmip systemd uninstall`
+## `kms kmip systemd uninstall`
 
 ```text
-infisical kmip systemd uninstall
+infisical kms kmip systemd uninstall
 ```
 
 Stop and remove the KMIP server's systemd service. Run the command as root on Linux.
@@ -1709,7 +2245,7 @@ Stop and remove the KMIP server's systemd service. Run the command as root on Li
 Remove the KMIP server service
 
 ```bash
-sudo infisical kmip systemd uninstall
+sudo infisical kms kmip systemd uninstall
 ```
 
 ## `login`
@@ -4158,7 +4694,7 @@ infisical vault set auto
 <CLIPage
   title="CLI reference"
   description="Every Infisical CLI command, with its arguments, flags, and examples. Select a command or flag in a heading to jump to its details."
-  movedAnchors={{ sm: "secrets-manager", "sm-projects-list": "secrets-manager-projects-get", "sm-secrets-folders": "secrets-manager-folders", "sm-secrets-set": "secrets-manager-secrets-create", "sm-secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "sm-secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "sm-secrets-generate-example-env": "secrets-manager-secrets", "dynamic-secrets": "secrets-manager-dynamic-secrets", export: "secrets-manager-secrets-export", run: "secrets-manager-run", secrets: "secrets-manager-secrets", "secrets-folders": "secrets-manager-folders", "secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "secrets-generate-example-env": "secrets-manager-secrets", "secrets-set": "secrets-manager-secrets-create", "pam-agentic": "pam-access", "pam-agentic-access": "pam-access" }}
+  movedAnchors={{ sm: "secrets-manager", "sm-projects-list": "secrets-manager-projects-get", "sm-secrets-folders": "secrets-manager-folders", "sm-secrets-set": "secrets-manager-secrets-create", "sm-secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "sm-secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "sm-secrets-generate-example-env": "secrets-manager-secrets", "dynamic-secrets": "secrets-manager-dynamic-secrets", export: "secrets-manager-secrets-export", run: "secrets-manager-run", secrets: "secrets-manager-secrets", "secrets-folders": "secrets-manager-folders", "secrets-folders-create--flag-name": "secrets-manager-folders-create--arg-name", "secrets-folders-delete--flag-name": "secrets-manager-folders-delete--arg-name", "secrets-generate-example-env": "secrets-manager-secrets", "secrets-set": "secrets-manager-secrets-create", "pam-agentic": "pam-access", "pam-agentic-access": "pam-access", kmip: "kms-kmip" }}
 >
 
 <CLICommand
@@ -5381,17 +5917,445 @@ If the current directory already has an `.infisical.yaml` or a legacy `.infisica
 </CLICommand>
 
 <CLICommand
-  id="kmip"
-  command="kmip"
+  id="kms"
+  command="kms"
 >
 
-Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [infisical kmip start](/cli/reference#kmip-start), or as a systemd service with [infisical kmip systemd install](/cli/reference#kmip-systemd-install).
+Work with the [Key Management Service](/documentation/platform/kms/overview) from your terminal. The commands come in three groups:
+
+- [infisical kms projects](/cli/reference#kms-projects) lists and creates KMS projects
+- [infisical kms keys](/cli/reference#kms-keys) creates and manages keys, and uses them to encrypt, decrypt, sign, verify, and compute MACs
+- [infisical kms kmip](/cli/reference#kms-kmip) runs a KMIP server for clients that speak KMIP
+
+The sections below apply to the `projects` and `keys` commands.
+
+<br />
+<h3 id="kms-authentication">Authentication</h3>
+
+The commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. They act only in the KMS projects the user or machine identity can access, and its role in each project decides which commands it can run there. The commands don't accept service tokens.
+
+A machine identity with the Cryptographic Operator role can use keys but can't read them. Name its keys by ID: a key named by its name is looked up first, which that role isn't allowed to do.
+
+When standard output isn't a terminal, such as `infisical kms keys decrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --file card.json.enc | jq .`, the commands don't start a login. Log in first, or pass a token.
+
+<br />
+<h3 id="kms-naming-a-key">Naming a key</h3>
+
+A command takes a key by its ID, or by its name together with the project's ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID`. The commands never read `INFISICAL_PROJECT_ID` or `.infisical.yaml`, which name Secrets Management projects. [kms keys delete](/cli/reference#kms-keys-delete) by name needs `--project-id` and never reads the variable. Find a project's ID with [infisical kms projects get](/cli/reference#kms-projects-get).
+
+<br />
+<h3 id="kms-domain">Which Infisical the commands use</h3>
+
+Encrypt and sign send your data, and every command sends your token, so the commands don't take the domain from `.infisical.yaml`. Pass `--domain`, or set `INFISICAL_DOMAIN` or `INFISICAL_API_URL`. Without either, a command stops when `.infisical.yaml` names an Infisical other than the one your CLI profile uses, or US Cloud when the profile names none. `kms kmip` still reads the file.
+
+<br />
+<h3 id="kms-output">Output for scripts</h3>
+
+Without `-o`, `encrypt`, `sign`, and `generate-mac` print the bare base64 value, and `decrypt` writes the plaintext as it was, so they work in pipes. Pass `--output-file` to write the value to a file instead; a new file gets mode `0600`, and an existing file needs `--force`. With `-o json` or `-o yaml`, the commands print an array when they list, and an object otherwise:
+
+| Command | Fields |
+| --- | --- |
+| [`projects get`](/cli/reference#kms-projects-get) and [`projects create`](/cli/reference#kms-projects-create) | `id`, `name`, `slug`, `description`, `type`, `orgId`, `environments` |
+| [`keys get`](/cli/reference#kms-keys-get), `create`, `update`, `delete` and `rotate` | `id`, `name`, `description`, `keyUsage`, `algorithm`, `version`, `isDisabled`, `projectId`, `orgId`, `createdAt`, `updatedAt` |
+| [`keys encrypt`](/cli/reference#kms-keys-encrypt) | `ciphertext` |
+| [`keys decrypt`](/cli/reference#kms-keys-decrypt) | `plaintext`, as base64 |
+| [`keys sign`](/cli/reference#kms-keys-sign) | `signature`, `keyId`, `signingAlgorithm` |
+| [`keys verify`](/cli/reference#kms-keys-verify) | `signatureValid`, `keyId`, `signingAlgorithm` |
+| [`keys generate-mac`](/cli/reference#kms-keys-generate-mac) | `mac`, `keyId`, `macAlgorithm` |
+| [`keys verify-mac`](/cli/reference#kms-keys-verify-mac) | `macValid`, `keyId`, `macAlgorithm` |
+
+<br />
+<h3 id="kms-errors">Errors in scripts</h3>
+
+Every failure exits with status `1`. With `-o json` or `-o yaml`, these errors print to standard error in that format, with the commands to run next, if any, in `next`. Other failures, such as an unreachable Infisical, print plain text. A signature or MAC that doesn't match exits `1` with `signature_invalid`, and with `-o` its result still prints on standard output first.
+
+| Code | Meaning |
+| --- | --- |
+| `auth_required` | You aren't logged in, or the token is invalid or expired |
+| `permission_denied` | Your role in the project, or in the organization for `projects create`, doesn't allow the action. A key named by its name also needs permission to read it: pass its ID instead |
+| `key_not_found` | The key doesn't exist, or you can't access it |
+| `project_not_found` | The project doesn't exist, or you can't access it |
+| `project_required` | Listing or creating keys, or naming a key by its name, without `--project-id` or `INFISICAL_KMS_PROJECT_ID`, or `keys delete` by name without `--project-id` |
+| `invalid_project_id` | The project ID in `--project-id` or `INFISICAL_KMS_PROJECT_ID` isn't a project ID. Nothing was sent |
+| `project_type_not_supported` | `kms projects get` named a project of another product |
+| `signature_invalid` | `keys verify` or `verify-mac` checked a signature or MAC that doesn't match the data |
+| `invalid_argument` | An argument the command can't use, such as a key that isn't a key ID or a key name, or a key that can't do this operation. Your data wasn't sent |
+| `invalid_flag_value` | A flag is missing or has a value the command can't use, such as data over 1 MB, `--digest` with an algorithm that doesn't take a hash, or an `--output-file` that already exists |
+| `service_token_not_supported` | A service token was passed with `--token`, or `INFISICAL_TOKEN` holds one and you aren't logged in |
+| `confirmation_required` | `keys delete` ran without a terminal and without `--yes` |
+| `nothing_to_update` | `keys update` ran without `--name`, `--description` or `--enabled` |
+| `confirmation_declined` | What you typed at the delete question didn't match, or you cancelled it |
 
 </CLICommand>
 
 <CLICommand
-  id="kmip-start"
-  command="kmip start"
+  id="kms-projects"
+  command="kms projects"
+>
+
+List and create KMS projects. Keys live in a project: pass its ID to the `keys` commands with `--project-id`, or set `INFISICAL_KMS_PROJECT_ID`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-projects-get"
+  command="kms projects get"
+  usage="[slug-or-id] [flags]"
+  args={[
+    { name: "slug-or-id", usage: "[slug-or-id]", description: "The project's slug or ID. Without it, the command lists your KMS projects." },
+  ]}
+  flags={[
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the projects as `json` or `yaml`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  examples={[
+    { title: "List your KMS projects", code: "infisical kms projects get" },
+    { title: "Show one project", code: "infisical kms projects get payments -o json" },
+  ]}
+>
+
+List the KMS projects you can access, or show one by its slug or ID. A project of another product is refused with `project_type_not_supported`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-projects-create"
+  command="kms projects create"
+  usage={"<name> [flags]"}
+  args={[
+    { name: "name", usage: "<name>", required: true, description: "The project's name." },
+  ]}
+  flags={[
+    { name: "--description", value: "<string>", type: "string", description: "A description of the project." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the created project as `json` or `yaml`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  examples={[
+    { title: "Create a project", code: "infisical kms projects create payments" },
+  ]}
+>
+
+Create a KMS project. The output shows its ID, which the `keys` commands take with `--project-id`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys"
+  command="kms keys"
+>
+
+Create, update, rotate and delete KMS keys, and use them on data. What a key can do depends on its algorithm: `aes-256-gcm` and `aes-128-gcm` keys encrypt and decrypt, `RSA_*`, `ECC_NIST_*`, `ED25519` and `ML_DSA_*` keys sign and verify, and `HMAC_SHA_*` keys compute and check MACs.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-get"
+  command="kms keys get"
+  usage="[key] [flags]"
+  args={[
+    { name: "key", usage: "[key]", description: "The key's ID, or its name with `--project-id`. Without it, the command lists the project's keys." },
+  ]}
+  flags={[
+    { name: "--force", type: "bool", description: "Replace the output file if it already exists." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the keys as `json` or `yaml`." },
+    { name: "--output-public-key-file", value: "<string>", type: "string", description: "Write the key's public key to this file as PEM. Only for a sign-verify key. A new file gets mode `0600`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "List a project's keys", code: "infisical kms keys get --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Show one key by name", code: "infisical kms keys get payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e -o json" },
+    { title: "Save the public key of a signing key", code: "infisical kms keys get 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --output-public-key-file signing.pub.pem" },
+  ]}
+>
+
+List the keys of a KMS project, or show one key. With a sign-verify key, `--output-public-key-file` writes its public key to a file as PEM, for tools that verify signatures without Infisical, such as `openssl`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-create"
+  command="kms keys create"
+  usage={"<name> [flags]"}
+  args={[
+    { name: "name", usage: "<name>", required: true, description: "The key's name: lowercase letters, numbers, and hyphens, up to 32 characters." },
+  ]}
+  flags={[
+    { name: "--algorithm", value: "<string>", type: "string", required: true, description: "The key's algorithm: `aes-256-gcm`, `aes-128-gcm`, `RSA_2048`, `RSA_4096`, `ECC_NIST_P256`, `ECC_NIST_P384`, `ECC_NIST_P521`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87`, `HMAC_SHA_1`, `HMAC_SHA_224`, `HMAC_SHA_256`, `HMAC_SHA_384`, or `HMAC_SHA_512`. Not case sensitive." },
+    { name: "--description", value: "<string>", type: "string", description: "A description of the key." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the created key as `json` or `yaml`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project to create the key in. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Create an encryption key", code: "infisical kms keys create payments --algorithm aes-256-gcm --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Create a signing key", code: "infisical kms keys create release-signing --algorithm ECC_NIST_P256 --description \"Signs release artifacts\" --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Create a key in a KMS project. The algorithm sets what the key is for, and can't be changed later. The `ML_DSA_*` algorithms need an Enterprise license.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-update"
+  command="kms keys update"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--description", value: "<string>", type: "string", description: "The key's new description. Pass an empty value to clear it." },
+    { name: "--enabled", type: "bool", description: "Turn the key on (`--enabled`) or off (`--enabled=false`)." },
+    { name: "--name", value: "<string>", type: "string", description: "The key's new name." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the updated key as `json` or `yaml`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Change a key's description", code: "infisical kms keys update payments --description \"Payment card data\" --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Turn a key off", code: "infisical kms keys update 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --enabled=false" },
+  ]}
+>
+
+Rename a key, change its description, or turn it on or off. A disabled key can't be used on data. Only the flags you pass change.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-delete"
+  command="kms keys delete"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id`." },
+  ]}
+  flags={[
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the deleted key as `json` or `yaml`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+    { name: "--yes", short: "-y", type: "bool", description: "Delete without asking for confirmation, for scripts and agents." },
+  ]}
+  examples={[
+    { title: "Delete a key by name", code: "infisical kms keys delete payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Delete a key by ID in a script", code: "infisical kms keys delete 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e --yes" },
+  ]}
+>
+
+Delete a key permanently. Data it encrypted can't be decrypted any more, and signatures it made can't be verified with it. The command asks you to type the key's name first; pass `--yes` in scripts. A key named by its name needs `--project-id`: a delete never reads `INFISICAL_KMS_PROJECT_ID`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-rotate"
+  command="kms keys rotate"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the rotated key as `json` or `yaml`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Rotate a key", code: "infisical kms keys rotate payments --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Give an encrypt-decrypt key new key material. New data is encrypted with the new version, and data from earlier versions still decrypts. Only encrypt-decrypt keys can be rotated.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-encrypt"
+  command="kms keys encrypt"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--force", type: "bool", description: "Replace the output file if it already exists." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--output-file", value: "<string>", type: "string", description: "Write the ciphertext to this file instead of standard output. A new file gets mode `0600`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Encrypt a file", code: "infisical kms keys encrypt payments --file card.json --output-file card.json.enc --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Encrypt from a pipe", code: "echo -n \"4111 1111 1111 1111\" | infisical kms keys encrypt 9b1d2c3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e" },
+  ]}
+>
+
+Encrypt up to 1 MB of data with an encrypt-decrypt key, and print the ciphertext as base64. The data comes from `--file`, or from standard input. The ciphertext records the key version, so it still decrypts after the key is rotated.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-decrypt"
+  command="kms keys decrypt"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--force", type: "bool", description: "Replace the output file if it already exists." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--output-file", value: "<string>", type: "string", description: "Write the plaintext to this file instead of standard output. A new file gets mode `0600`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Decrypt a file", code: "infisical kms keys decrypt payments --file card.json.enc --output-file card.decrypted.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Decrypt the base64 ciphertext that [kms keys encrypt](/cli/reference#kms-keys-encrypt) printed, with the key that encrypted it, and write the plaintext as it was. The ciphertext comes from `--file`, or from standard input, and is at most 2 MB.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-sign"
+  command="kms keys sign"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--digest", type: "bool", description: "The data is a hash of the message, not the message. Only with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms." },
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--force", type: "bool", description: "Replace the output file if it already exists." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--output-file", value: "<string>", type: "string", description: "Write the signature to this file instead of standard output. A new file gets mode `0600`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--signing-algorithm", value: "<string>", type: "string", required: true, description: "The signing algorithm: `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, or `ML_DSA_87`, matching the key's algorithm." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Sign a file", code: "infisical kms keys sign release-signing --signing-algorithm ECDSA_SHA_256 --file release.tar.gz --output-file release.sig --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+    { title: "Sign the hash of a big file", code: "openssl dgst -sha256 -binary release.tar.gz | infisical kms keys sign release-signing --signing-algorithm ECDSA_SHA_256 --digest --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Sign up to 1 MB of data with a sign-verify key, and print the signature as base64. The data comes from `--file`, or from standard input. To sign a bigger file, hash it and sign the hash with `--digest`, which works with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms. Use the hash that the algorithm names, such as `openssl dgst -sha256 -binary` for `ECDSA_SHA_256`.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-verify"
+  command="kms keys verify"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--digest", type: "bool", description: "The data is a hash of the message, not the message. Only with the `ECDSA_*` and `RSASSA_PKCS1_V1_5_*` algorithms." },
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--signature", value: "<string>", type: "string", required: true, description: "The signature to check, as base64." },
+    { name: "--signing-algorithm", value: "<string>", type: "string", required: true, description: "The signing algorithm the signature was made with: `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `RSASSA_PKCS1_V1_5_SHA_256`, `RSASSA_PKCS1_V1_5_SHA_384`, `RSASSA_PKCS1_V1_5_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`, `ED25519`, `ML_DSA_44`, `ML_DSA_65`, or `ML_DSA_87`, matching the key's algorithm." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Verify a file's signature", code: "infisical kms keys verify release-signing --signing-algorithm ECDSA_SHA_256 --signature \"$(cat release.sig)\" --file release.tar.gz --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Check that a signature matches the data. When it doesn't, the command exits `1` with `signature_invalid`, and with `-o` it prints the result first. The data comes from `--file`, or from standard input. Pass `--digest` when the signature was made over a hash.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-generate-mac"
+  command="kms keys generate-mac"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--force", type: "bool", description: "Replace the output file if it already exists." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--output-file", value: "<string>", type: "string", description: "Write the MAC to this file instead of standard output. A new file gets mode `0600`." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Compute a MAC", code: "MAC=$(infisical kms keys generate-mac webhooks --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e)" },
+  ]}
+>
+
+Compute a MAC of up to 1 MB of data with an HMAC key, and print it as base64. The data comes from `--file`, or from standard input.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-keys-verify-mac"
+  command="kms keys verify-mac"
+  usage={"<key> [flags]"}
+  args={[
+    { name: "key", usage: "<key>", required: true, description: "The key's ID, or its name with `--project-id` or `INFISICAL_KMS_PROJECT_ID`." },
+  ]}
+  flags={[
+    { name: "--file", value: "<string>", type: "string", description: "Read the data from this file instead of standard input." },
+    { name: "--mac", value: "<string>", type: "string", required: true, description: "The MAC to check, as base64." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the result as an object in `json` or `yaml` instead of the bare value." },
+    { name: "--project-id", value: "<string>", type: "string", description: "The ID of the KMS project, needed when the key is named by its name. Defaults to `INFISICAL_KMS_PROJECT_ID`." },
+    { name: "--token", value: "<string>", type: "string", description: "A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`." },
+  ]}
+  env={[
+    { name: "INFISICAL_KMS_PROJECT_ID", description: "The KMS project's ID, used when `--project-id` isn't passed." },
+  ]}
+  examples={[
+    { title: "Check a MAC", code: "infisical kms keys verify-mac webhooks --mac \"$MAC\" --file payload.json --project-id 6f1c2a3e-8d4b-4f7a-9c2e-1b3d5f7a9c2e" },
+  ]}
+>
+
+Check that a MAC matches the data. When it doesn't, the command exits `1` with `signature_invalid`, and with `-o` it prints the result first. The data comes from `--file`, or from standard input.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-kmip"
+  command="kms kmip"
+>
+
+Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that use the Key Management Interoperability Protocol (KMIP) use Infisical as their key manager. Run it in the foreground with [infisical kms kmip start](/cli/reference#kms-kmip-start), or as a systemd service with [infisical kms kmip systemd install](/cli/reference#kms-kmip-systemd-install). The commands also run as `infisical kmip`, without `kms`, so systemd services installed by earlier versions keep working.
+
+</CLICommand>
+
+<CLICommand
+  id="kms-kmip-start"
+  command="kms kmip start"
   usage={"<server-name> [flags]"}
   args={[
     { name: "server-name", usage: "<server-name>", required: true, description: "The KMIP server's name. Can also be passed with `--server-name` or `INFISICAL_KMIP_SERVER_NAME`." },
@@ -5410,8 +6374,8 @@ Run a [KMIP](/documentation/platform/kms/kmip) server, which lets clients that u
     { name: "--token", value: "<string>", type: "string", description: "The one-time enrollment token, for `--enroll-method=token`." },
   ]}
   examples={[
-    { title: "Enroll and start a KMIP server", code: "infisical kmip start kmip-prod --enroll-method=token --token=<enrollment-token>" },
-    { title: "Start as a machine identity", code: "infisical kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com" },
+    { title: "Enroll and start a KMIP server", code: "infisical kms kmip start kmip-prod --enroll-method=token --token=<enrollment-token>" },
+    { title: "Start as a machine identity", code: "infisical kms kmip start kmip-prod --identity-client-id=<client-id> --identity-client-secret=<client-secret> --hostnames-or-ips=kmip.example.com" },
   ]}
 >
 
@@ -5420,8 +6384,8 @@ Start a KMIP server in the foreground. It authenticates to Infisical either by e
 </CLICommand>
 
 <CLICommand
-  id="kmip-systemd"
-  command="kmip systemd"
+  id="kms-kmip-systemd"
+  command="kms kmip systemd"
 >
 
 Install or remove a systemd service that runs a KMIP server. Both commands run only on Linux, as root.
@@ -5429,8 +6393,8 @@ Install or remove a systemd service that runs a KMIP server. Both commands run o
 </CLICommand>
 
 <CLICommand
-  id="kmip-systemd-install"
-  command="kmip systemd install"
+  id="kms-kmip-systemd-install"
+  command="kms kmip systemd install"
   usage={"<server-name> [flags]"}
   args={[
     { name: "server-name", usage: "<server-name>", required: true, description: "The KMIP server's name. Can also be passed with `--server-name`." },
@@ -5448,7 +6412,7 @@ Install or remove a systemd service that runs a KMIP server. Both commands run o
     { name: "--token", value: "<string>", type: "string", description: "The one-time enrollment token, for `--enroll-method=token`." },
   ]}
   examples={[
-    { title: "Install a KMIP server service", code: "sudo infisical kmip systemd install kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com" },
+    { title: "Install a KMIP server service", code: "sudo infisical kms kmip systemd install kmip-prod --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com" },
   ]}
 >
 
@@ -5457,10 +6421,10 @@ Install and enable a systemd service that runs the KMIP server. Run the command 
 </CLICommand>
 
 <CLICommand
-  id="kmip-systemd-uninstall"
-  command="kmip systemd uninstall"
+  id="kms-kmip-systemd-uninstall"
+  command="kms kmip systemd uninstall"
   examples={[
-    { title: "Remove the KMIP server service", code: "sudo infisical kmip systemd uninstall" },
+    { title: "Remove the KMIP server service", code: "sudo infisical kms kmip systemd uninstall" },
   ]}
 >
 

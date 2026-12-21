@@ -8,7 +8,7 @@ groups:
   - cert-manager
   - gateway
   - init
-  - kmip
+  - kms
   - login
   - logout
   - migrate-config
@@ -44,3 +44,4 @@ movedAnchors:
   secrets-set: secrets-manager-secrets-create
   pam-agentic: pam-access
   pam-agentic-access: pam-access
+  kmip: kms-kmip
