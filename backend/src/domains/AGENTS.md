@@ -35,7 +35,8 @@ src/domains/
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
 │   ├── project-management/     # admin plane above products; no domain imports it
-│   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
+│   ├── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
+│   └── instance-management/    # instance admin plane (the admin console), built last; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
 ├── pam/pam/
 ├── agent-vault/agent-vault/
@@ -45,7 +46,7 @@ src/domains/
 ```
 
 Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENTS.md), [billing](platform/billing/AGENTS.md),
-[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
+[access-control](platform/access-control/AGENTS.md), [organizations](platform/organizations/AGENTS.md), [org-management](platform/org-management/AGENTS.md), [instance-management](platform/instance-management/AGENTS.md), [user-accounts](platform/user-accounts/AGENTS.md), [user-federation](platform/user-federation/AGENTS.md), [oauth-server](platform/oauth-server/AGENTS.md), [projects](platform/projects/AGENTS.md), [project-management](platform/project-management/AGENTS.md), [secrets](secrets-manager/secrets/AGENTS.md),
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
@@ -358,7 +359,7 @@ log in, and a token consumed without the owner's `tokenVersion` bump could be re
 ### Machine Identities joins legacy transactions
 
 Revoking an identity's tokens has to commit with the membership or identity write that causes it, or a removed
-identity's token keeps working after the commit. Legacy callers (membership, group and super-admin services, the
+identity's token keeps working after the commit. Legacy callers (membership and group services, the
 project service) join through `sealKnexTransaction`.
 
 - `accessTokenService.within(tx)` returns `TAccessTokenTransaction`: the identity-wide, org-membership and auth-method
@@ -484,7 +485,8 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   Foundations are built first, at the top of `createDomains`.
 - A use case no product calls (an admin route, a worker) that needs products goes in a domain built after them rather
   than through a register call: Project Management (`platform/project-management`) is that layer for projects, and
-  Org Management (`platform/org-management`) for orgs. No domain imports either, and lint enforces that.
+  Org Management (`platform/org-management`) for orgs, and Instance Management (`platform/instance-management`) for
+  the admin console. No domain imports any of them, and lint enforces that.
 - User Federation (`platform/user-federation`) and OAuth Server (`platform/oauth-server`) sit above User Accounts the
   same way, and lint bans importing them from any domain. A domain that needs something from either declares it as a
   type and takes it through a register call or from `domains.ts`, never an import.

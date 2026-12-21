@@ -25,7 +25,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `membershipService.getProjectFavorites` / `setProjectFavorites` directly; don't read `memberships` here.
 - **Account deletion:** `accountDeletionService` decides who may delete an account and deletes the rows; the legacy orchestrator
   (`services/user/user-deletion-service.ts`: `DELETE /api/v2/users/me` and `POST /api/v1/user/remove-duplicate-accounts`)
-  and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
+  and the admin console's `services/instance-management/instance-user-service.ts` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
   last-member orgs to delete; refuses the only server admin, the only admin of an org that keeps other members, an
   unconfirmed or changed org list, and an org the current login can't open) or `authorizeAdminDeletion` (keeps one
   server admin) before the transaction, and `accountDeletionService.within(sealKnexTransaction(tx)).deleteUsers` (through
@@ -206,8 +206,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`,
   Organizations' `billable-actor-store`, the OAuth Server's `oauth-authorization-store` and User Federation's
   `scim-directory-store`.
-- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
-  and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
+- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service`, and
   `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
   through `orgService.createOrganization` in the same transaction. Each `user-dal.ts` method goes with its last

@@ -606,6 +606,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -655,6 +661,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -709,6 +719,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -758,6 +774,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -833,6 +853,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -882,6 +908,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -955,6 +985,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1004,6 +1040,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1078,6 +1118,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1120,6 +1166,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1195,6 +1245,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1244,6 +1300,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1315,6 +1375,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1364,6 +1430,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1431,6 +1501,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1468,6 +1544,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               },
               {
                 "name": "@app/lib/errors",
@@ -1548,6 +1628,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1597,6 +1683,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1660,6 +1750,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1709,6 +1805,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1778,6 +1878,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1827,6 +1933,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -1877,6 +1987,12 @@
                   "@app/domains/platform/org-management/**"
                 ],
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1948,6 +2064,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1997,6 +2119,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -2150,6 +2276,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2199,6 +2331,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -2279,6 +2415,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2328,6 +2470,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -2406,6 +2552,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2455,6 +2607,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -2534,6 +2690,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2576,6 +2738,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }
@@ -2637,6 +2803,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/instance-management/**"
+                ],
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2686,6 +2858,10 @@
               {
                 "name": "@app/domains/platform/org-management/ce/module",
                 "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/instance-management/ce/module",
+                "message": "Instance Management is the instance admin plane above every platform domain, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/platform/instance-management/AGENTS.md."
               }
             ]
           }

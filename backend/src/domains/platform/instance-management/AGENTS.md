@@ -1,0 +1,50 @@
+# Instance Management domain
+
+The instance admin plane: what the admin console (`/api/v1/admin/*`) does to the instance, never something a product
+or another domain calls. It stores nothing of its own. Each rule lives with the domain that owns the data (Instance
+Config Core, User Accounts, Machine Identities, Organizations, KMS Core, License), and Instance Management composes
+them into the console's use cases. It is built last in `createDomains`, so it may depend on any of them. Something
+another domain needs goes to the owner, not here.
+
+- **No domain imports it.** Lint (`.oxlintrc.json`) refuses `@app/domains/platform/instance-management/**` anywhere
+  under `src/domains` except `domains.ts`. It never imports another domain's `ee/`: what it needs from one is a port in
+  `services/dependencies.ts` that `domains.ts` fills (`TInstanceEmailDomains`, over Organizations EE's
+  `emailDomainService`).
+- **No `server.services` entries.** Its routers get its services as register arguments from
+  `server/routes/v1/index.ts`, mounted under `/admin` beside the legacy `admin-router.ts`.
+- **Every service assumes an instance admin.** No service checks the actor: each route's `onRequest` is
+  `verifyInstanceAdmin(authModes)` (`server/plugins/auth/superAdmin.ts`), which authenticates and then asks Instance
+  Config Core's `InstanceAdminAccess`. Add a route without it and the route is open to every signed-in user.
+- **The contract is frozen.** URLs, status codes, messages and error names (`SUPER_ADMIN_AUTH_METHOD_LOCKOUT`,
+  `SUPER_ADMIN_INVALID_SETUP_TOKEN`, `InviteUser`, the `InstanceSetupErrorName` values) are matched by the frontend,
+  the CLI's `bootstrap` command and the blackbox suite. The `invalidate-cache` queue and job names and the
+  `invalidating-cache` Redis key are shared with pods of the previous release; never rename them.
+- **Settings (`instanceSettingsService`):** `PATCH /admin/config` through `instanceConfigService.updateConfig`. Before
+  disabling login methods it reads the acting admin's sign-in methods (User Accounts'
+  `federatedAccountService.findSignInMethods`) so `LoginPolicy.assertKeepsAccess` can refuse a change that would lock
+  them out, and after saving Teams credentials it asks Workflow Integrations to rebuild the Teams bot. The response
+  schema (`router/instance-config-schema.ts`) is the allowlist of what the console may see.
+- **Identities (`instanceIdentityService`), email domains (`instanceEmailDomainService`), cache
+  (`cacheInvalidationService`):** thin use cases over Machine Identities, Organizations EE and the keystore. Email
+  domain writes check the instance's plan (`Plan.hasSso()`), not an org's. `InstanceManagementModule.start()` registers
+  the cache worker; call it once, from `server/routes/index.ts`.
+- **Setup (`instanceSetupService`):** the setup page (`POST /admin/signup`) and `POST /admin/bootstrap` are one flow
+  described by an `InstanceSetupPlan` (`forConsole` / `forBootstrap`): the plan says what differs (setup token, breach
+  check, admin identity, session). The service exposes the steps (`prepare`, `within(tx).createFirstAdmin`,
+  `within(tx).complete`, `finish`); the transaction belongs to the legacy orchestrator because creating the first
+  organization is still legacy code. Never branch on which route called: add the difference to the plan.
+- **Organizations (`instanceOrganizationService`):** `joinOrganization` runs here end to end. Creating an organization
+  is split like setup: `authorizeCreate` (cloud refusal, `AdminOrganizationInvite`, the instance's seat cap),
+  `within(tx).inviteAdmins`, and `finishCreate` after the commit (seat sync, mails).
+- **Encryption strategy (`instanceEncryptionService`):** the plan check and the "configured and not already in use"
+  rule in front of KMS Core's `kmsRootKeyService.updateEncryptionStrategy`.
+- **Legacy orchestrators (`src/services/instance-management/`):** `instance-setup-service.ts`,
+  `instance-organization-service.ts` (list, create, remove member) and `instance-user-service.ts` (delete users). Each
+  exists only to hold a transaction around legacy code (`orgService.createOrganization`, `deleteOrgMembershipsFn`,
+  `deleteUsersInTransaction`) and holds no rule of its own beyond the member-removal checks, which move here with
+  `deleteOrgMembershipsFn`. The organization list is a declared legacy read (`orgDAL.findOrganizationsByFilter`): one
+  query across orgs, memberships and users that no single owner can answer yet. Move a flow into the domain when the
+  legacy code it wraps gets an owner; do not add new flows there.
+- **Tests:** services run on the owners' in-memory builders (`buildUserAccounts`, `buildOrganizations`, ...). The
+  contract is pinned by the Go blackbox suite: from `tests/`, run
+  `go test ./suitesisolated/admin/... ./suitesisolated/licensing/offline/... -count=1 -p 1`.

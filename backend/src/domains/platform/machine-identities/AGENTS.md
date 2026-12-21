@@ -136,7 +136,7 @@ transactions").
   The caller calls `accessTokenService.bumpRevocationVersion` after its commit (a legacy transaction has no
   `afterCommit`).
 - `identityService.within(tx)`: `createIdentity` (the project service's template identities) and `attachTokenAuth`
-  (the super-admin bootstrap, which attaches Token Auth and persists its first token in the claim's transaction).
+  (instance bootstrap, which attaches Token Auth and persists its first token in the claim's transaction).
 
 The identity writes bring other domains into this domain's transaction (see `../../AGENTS.md`), all in
 `IdentityLifecycle`: Access Control's `membershipService.within(tx)` for the org and project memberships, role

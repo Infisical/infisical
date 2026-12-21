@@ -511,6 +511,9 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
 - Org Management (`domains/platform/org-management`): org roles, incident contacts, groups and sub-orgs, the admin
   plane above Organizations. Read `src/domains/platform/org-management/AGENTS.md` before changing any of them.
+- Instance Management (`domains/platform/instance-management`): the admin console (`/api/v1/admin/*`), whose routes
+  all start with `verifyInstanceAdmin`. Read `src/domains/platform/instance-management/AGENTS.md` before changing
+  one or the legacy orchestrators in `src/services/instance-management/`.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
   `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read

@@ -10,7 +10,7 @@ export type TInviteeAccountService = {
   within(tx: TTransaction): TInviteeAccountTransaction;
 };
 
-// For a legacy caller that creates an org's invitees in its own transaction (super-admin org create).
+// For a legacy caller that creates an org's invitees in its own transaction (the admin console's org create).
 export type TInviteeAccountTransaction = {
   // Each address's account, created as an invited placeholder when nobody holds it.
   findOrCreateInvitees(emails: string[]): Promise<User[]>;
