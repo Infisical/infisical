@@ -1,3 +1,4 @@
+import { TSecretsPermission } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -14,6 +15,11 @@ import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
 export type TCreatePinnedSecretImportDTO = Omit<TCreateSecretImportDTO, "isReplication">;
 
 export type TUpdatePinnedSecretImportDTO = TUpdateSecretImportDTO;
+
+export type TResyncPinnedSecretImportDTO = Pick<TCreateSecretImportDTO, "actor" | "projectId"> & {
+  permission: TSecretsPermission["permission"];
+  secretImport: { id: string; importPath: string; importEnv: { slug: string; name: string } };
+};
 
 export type TDeletePinnedSecretImportDTO = TDeleteSecretImportDTO;
 

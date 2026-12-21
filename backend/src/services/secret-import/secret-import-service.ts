@@ -83,6 +83,7 @@ type TSecretImportServiceFactoryDep = {
     | "createImport"
     | "updateImport"
     | "deleteImport"
+    | "resyncImport"
     | "getSecretsFromPinnedImports"
     | "findUnpinnedImportsInPinnedChains"
   >;
@@ -669,13 +670,6 @@ export const secretImportServiceFactory = ({
       fields: { environment, secretPath }
     });
 
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.SecretApproval)) {
-      throw new BadRequestError({
-        message: "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
-      });
-    }
-
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder) {
       throw new NotFoundError({
@@ -692,7 +686,19 @@ export const secretImportServiceFactory = ({
 
     if (!secretImportDoc.isReplication) throw new BadRequestError({ message: "Import is not in replication mode" });
     if (secretImportDoc.isPinned) {
-      throw new BadRequestError({ message: "This import pins secret versions and cannot be resynced yet." });
+      return secretImportVersionService.resyncImport({
+        actor,
+        projectId,
+        permission,
+        secretImport: secretImportDoc
+      });
+    }
+
+    const plan = await licenseService.getPlan(actor.org.id);
+    if (!plan.has(PlanFeature.SecretApproval)) {
+      throw new BadRequestError({
+        message: "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
+      });
     }
 
     // check if user has permission to import from target path

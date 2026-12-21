@@ -13,7 +13,9 @@ folder.
   two must be treated differently.
 - **The replication worker skips pinned imports** (`secret-replication-service.ts` drops `isPinned` destinations).
   Without that, the first write at the source builds a reserved folder and copies secrets for a pinned import.
-  `resyncSecretImportReplication` refuses them for the same reason.
+  `resyncSecretImportReplication` hands them to `resyncImport` instead, which queues the reconcile worker for the
+  source with `pickOnlyImportIds`: the worker reconciles only those imports, syncs their destinations even when no pin
+  changed, and owns their `SecretImportReplicationRunning` marker, as the replication worker does for legacy ones.
 - **The destination folder row is the lock for the pins of every import in that folder.** Every pin writer takes it:
 
   | Writer | Lock on the destination folder (`folderDAL`) |

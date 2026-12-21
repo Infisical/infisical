@@ -27,8 +27,9 @@ type TStoredImport = {
   isPinned?: boolean;
 };
 
-const createService = (stored: TStoredImport[]) => {
+const createService = (stored: TStoredImport[], { secretApproval = true }: { secretApproval?: boolean } = {}) => {
   const secretImportDAL = {
+    find: vi.fn(async (filter: Record<string, unknown>) => stored.filter((imp) => Object.values(filter).includes(imp.id))),
     findIncludingExpired: vi.fn(async () => stored),
     findOne: vi.fn(async ({ id }: { id?: string }) => stored.find((imp) => imp.id === id)),
     transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX)),
@@ -42,7 +43,8 @@ const createService = (stored: TStoredImport[]) => {
   const secretImportVersionService = {
     createImport: vi.fn(async () => ({ id: "pinned-import" })),
     updateImport: vi.fn(async () => ({ id: "pinned-import" })),
-    deleteImport: vi.fn(async () => ({ id: "pinned-import" }))
+    deleteImport: vi.fn(async () => ({ id: "pinned-import" })),
+    resyncImport: vi.fn(async () => ({ message: "replication started" }))
   };
   const folderDAL = {
     findBySecretPath: vi.fn(async (_projectId: string, env: string, secretPath: string) =>
@@ -73,7 +75,7 @@ const createService = (stored: TStoredImport[]) => {
     eventEmitter: { emit: vi.fn() },
     secretQueueService: { syncSecrets: vi.fn(), replicateSecrets: vi.fn() },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
-    licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval: true }),
+    licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval }),
     secretImportVersionService,
     projectBotService
   } as never);
@@ -460,6 +462,63 @@ const createReadService = ({
 };
 
 const readRequest = { actor: actor as never, projectId: PROJECT_ID, path: "/app" };
+
+describe("resyncing a replicated import", () => {
+  const resync = (service: ReturnType<typeof createService>["service"]) =>
+    service.resyncSecretImportReplication({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-1"
+    });
+  const replicated = { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true };
+
+  test("hands a pinned import to the pinned import service, without the plan check legacy replication has", async () => {
+    // Setup
+    const { service, secretImportVersionService } = createService([{ ...replicated, isPinned: true }], {
+      secretApproval: false
+    });
+
+    // Action
+    const result = await resync(service);
+
+    // Assert
+    expect(result).toEqual({ message: "replication started" });
+    expect(secretImportVersionService.resyncImport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        projectId: PROJECT_ID,
+        secretImport: expect.objectContaining({ id: "import-1", isPinned: true }) as never
+      })
+    );
+  });
+
+  test("still refuses a legacy replicated import on a plan without replication", async () => {
+    // Setup
+    const { service, secretImportVersionService } = createService([{ ...replicated, isPinned: false }], {
+      secretApproval: false
+    });
+
+    // Action
+    const result = resync(service);
+
+    // Assert
+    await expect(result).rejects.toThrow("Upgrade plan to create replication");
+    expect(secretImportVersionService.resyncImport).not.toHaveBeenCalled();
+  });
+
+  test("refuses an import that is not replicated", async () => {
+    // Setup
+    const { service, secretImportVersionService } = createService([{ ...replicated, isReplication: false }]);
+
+    // Action
+    const result = resync(service);
+
+    // Assert
+    await expect(result).rejects.toThrow("Import is not in replication mode");
+    expect(secretImportVersionService.resyncImport).not.toHaveBeenCalled();
+  });
+});
 
 describe("deleting an import", () => {
   const remove = (service: ReturnType<typeof createService>["service"]) =>

@@ -13,7 +13,11 @@ import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
-import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
+import {
+  MAX_REPLICATION_DEPTH,
+  SECRET_IMPORT_REPLICATION_QUEUED
+} from "@app/ee/services/secret-replication/secret-replication-constants";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
@@ -56,6 +60,7 @@ import {
   TReconcilePinsOfSourcePathsDTO,
   TReleasePinsOfDeletedEnvironmentDTO,
   TRemovePinsOfDeletedSecretsDTO,
+  TResyncPinnedSecretImportDTO,
   TRestorePinsOfEnvironmentDTO,
   TSoftDeletePinsOfEnvironmentDTO,
   TSourcePin,
@@ -123,6 +128,7 @@ type TSecretImportVersionServiceFactoryDep = {
     TSecretChangeRequestServiceFactory,
     "syncImportPinChangeRequest" | "closeImportPinChangeRequests"
   >;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry">;
 };
 
 type TPolicyCheckedImport = { id: string; folderId: string; ignoreChangePolicy: boolean };
@@ -142,7 +148,8 @@ export const secretImportVersionServiceFactory = ({
   secretQueueService,
   secretV2BridgeDAL,
   secretChangePolicyService,
-  secretChangeRequestService
+  secretChangeRequestService,
+  keyStore
 }: TSecretImportVersionServiceFactoryDep) => {
   const pinnedImportReader = pinnedImportReaderFactory({ secretImportDAL, secretImportVersionDAL, folderDAL });
 
@@ -150,10 +157,12 @@ export const secretImportVersionServiceFactory = ({
     actor,
     projectId,
     sourceEnv,
-    sourcePath
+    sourcePath,
+    pickOnlyImportIds
   }: Pick<TCreatePinnedSecretImportDTO, "actor" | "projectId"> & {
     sourceEnv: { slug: string; name: string };
     sourcePath: string;
+    pickOnlyImportIds?: string[];
   }) =>
     secretQueueService.reconcileSecretImportPins({
       secretPath: sourcePath,
@@ -162,7 +171,8 @@ export const secretImportVersionServiceFactory = ({
       environmentSlug: sourceEnv.slug,
       environmentName: sourceEnv.name,
       actorId: actor.principal.id,
-      actor: actor.principal.type
+      actor: actor.principal.type,
+      pickOnlyImportIds
     });
 
   const $syncImportDestination = ({
@@ -942,10 +952,35 @@ export const secretImportVersionServiceFactory = ({
     await runAfterCommit(tx, () => $syncDestinationFolders({ projectId, orgId, actor, actorId, folderIds }));
   };
 
+  const resyncImport = async ({ actor, projectId, permission, secretImport }: TResyncPinnedSecretImportDTO) => {
+    SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret, {
+      environment: secretImport.importEnv.slug,
+      secretPath: secretImport.importPath
+    });
+
+    await projectDAL.checkProjectUpgradeStatus(projectId);
+
+    await keyStore.setItemWithExpiry(
+      KeyStorePrefixes.SecretImportReplicationRunning(secretImport.id),
+      KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+      SECRET_IMPORT_REPLICATION_QUEUED
+    );
+    await $queueReconcileOfSource({
+      actor,
+      projectId,
+      sourceEnv: secretImport.importEnv,
+      sourcePath: secretImport.importPath,
+      pickOnlyImportIds: [secretImport.id]
+    });
+
+    return { message: "replication started" };
+  };
+
   return {
     createImport,
     updateImport,
     deleteImport,
+    resyncImport,
     getSecretsFromPinnedImports: pinnedImportReader.getSecretsFromPinnedImports,
     findUnpinnedImportsInPinnedChains: pinnedImportReader.findUnpinnedImportsInPinnedChains,
     holdImportPinsForApproval,

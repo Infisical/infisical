@@ -1,5 +1,11 @@
+import { Job } from "bullmq";
+
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
+import {
+  MAX_REPLICATION_DEPTH,
+  SECRET_IMPORT_REPLICATION_QUEUED
+} from "@app/ee/services/secret-replication/secret-replication-constants";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
 import { QueueName, TQueueServiceFactory } from "@app/queue";
 
@@ -9,6 +15,7 @@ import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { TSecretQueueFactory } from "../secret/secret-queue";
+import { TSyncSecretsDTO } from "../secret/secret-types";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
 import { reconcileImportPins, resolveSourcePins } from "./secret-import-version-fns";
 import { TSecretImportVersionServiceFactory } from "./secret-import-version-service";
@@ -32,9 +39,12 @@ type TSecretImportVersionQueueFactoryDep = {
   >;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "deleteItemIfValue">;
 };
 
 export type TSecretImportVersionQueueFactory = ReturnType<typeof secretImportVersionQueueFactory>;
+
+type TPinReconcileJob = Pick<Job<TSyncSecretsDTO>, "id" | "data" | "attemptsStarted">;
 
 export const PIN_RECONCILE_FAILED_STATUS =
   "Failed to update the secret versions this import pins. It is retried automatically and on the next change to the source.";
@@ -54,9 +64,25 @@ export const secretImportVersionQueueFactory = ({
   secretVersionV2BridgeDAL,
   secretImportVersionService,
   secretQueueService,
-  secretV2BridgeDAL
+  secretV2BridgeDAL,
+  keyStore
 }: TSecretImportVersionQueueFactoryDep) => {
-  queueService.start(QueueName.SecretImportPinReconcile, async (job) => {
+  const markResyncRunning = (importIds: string[], value: string) =>
+    Promise.all(
+      importIds.map((id) =>
+        keyStore.setItemWithExpiry(
+          KeyStorePrefixes.SecretImportReplicationRunning(id),
+          KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+          value
+        )
+      )
+    ).catch((error) => logger.warn(error, `Failed to set resync running markers [value=${value}]`));
+  const clearResyncRunning = (importIds: string[], value: string) =>
+    Promise.all(
+      importIds.map((id) => keyStore.deleteItemIfValue(KeyStorePrefixes.SecretImportReplicationRunning(id), value))
+    ).catch((error) => logger.warn(error, `Failed to clear resync running markers [value=${value}]`));
+
+  const reconcileSourcePath = async (job: TPinReconcileJob) => {
     const {
       secretPath,
       environmentSlug,
@@ -66,7 +92,8 @@ export const secretImportVersionQueueFactory = ({
       actor,
       _deDupeReplicationQueue: deDupeReplicationQueue,
       _deDupeQueue: deDupeQueue,
-      _depth: depth = 0
+      _depth: depth = 0,
+      pickOnlyImportIds
     } = job.data;
     if (depth > MAX_REPLICATION_DEPTH) return;
 
@@ -75,14 +102,21 @@ export const secretImportVersionQueueFactory = ({
     if (!sourceEnvId) return;
 
     const sourcePath = sourceFolder?.path ?? secretPath;
-    const pinnedImports = await secretImportDAL.find({
+    const readingImports = await secretImportDAL.find({
       importPath: sourcePath,
       importEnv: sourceEnvId,
       isPinned: true
     });
+    const pinnedImports = pickOnlyImportIds
+      ? readingImports.filter(({ id }) => pickOnlyImportIds.includes(id))
+      : readingImports;
     if (!pinnedImports.length) return;
 
+    // a resync syncs its destination even when the pins were already right, since rerunning the destination's
+    // syncs is what the user asked for
+    const isResync = Boolean(pickOnlyImportIds);
     const isRerun = job.attemptsStarted > 1;
+    const shouldSyncUnchanged = isRerun || isResync;
 
     const skipped = { outcome: PinReconcileOutcome.Skipped, upsertedCount: 0, deletedCount: 0 };
     const reconcileDestination = async (secretImport: (typeof pinnedImports)[number]) => {
@@ -127,7 +161,7 @@ export const secretImportVersionQueueFactory = ({
       if (pinChanges === null) return skipped;
 
       const hasChanged = pinChanges.upsertedCount + pinChanges.deletedCount > 0;
-      if (hasChanged || isRerun) {
+      if (hasChanged || shouldSyncUnchanged) {
         await secretQueueService.syncSecrets({
           projectId,
           orgId,
@@ -149,7 +183,7 @@ export const secretImportVersionQueueFactory = ({
           ]
         });
       }
-      if (hasChanged || secretImport.isReplicationSuccess === false) {
+      if (hasChanged || isResync || secretImport.isReplicationSuccess === false) {
         await secretImportDAL.updateById(secretImport.id, {
           lastReplicated: new Date(),
           replicationStatus: null,
@@ -191,16 +225,31 @@ export const secretImportVersionQueueFactory = ({
     }
     /* eslint-enable no-await-in-loop */
 
-    if (hasChanges || isRerun) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+    if (hasChanges || shouldSyncUnchanged) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
 
     if (failedImportIds.length) {
       throw new Error(
         `Failed to reconcile the pins of ${failedImportIds.length} secret import(s) reading [projectId=${projectId}] [environment=${environmentSlug}] [secretPath=${secretPath}]`
       );
     }
+  };
+
+  queueService.start(QueueName.SecretImportPinReconcile, async (job) => {
+    const resyncImportIds = job.data.pickOnlyImportIds ?? [];
+    if (!resyncImportIds.length) return reconcileSourcePath(job);
+
+    const jobToken = String(job.id);
+    await markResyncRunning(resyncImportIds, jobToken);
+    try {
+      return await reconcileSourcePath(job);
+    } finally {
+      await clearResyncRunning(resyncImportIds, jobToken);
+    }
   });
 
   queueService.listen(QueueName.SecretImportPinReconcile, "failed", (job, err) => {
     logger.error(err, "Failed to reconcile secret import pins %s", job?.id);
+    if (!job || job.attemptsMade < (job.opts.attempts || 1)) return;
+    void clearResyncRunning(job.data.pickOnlyImportIds ?? [], SECRET_IMPORT_REPLICATION_QUEUED);
   });
 };

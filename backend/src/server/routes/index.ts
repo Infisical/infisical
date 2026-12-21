@@ -2249,7 +2249,8 @@ export const registerRoutes = async (
     secretQueueService,
     secretV2BridgeDAL,
     secretChangePolicyService,
-    secretChangeRequestService
+    secretChangeRequestService,
+    keyStore
   });
 
   const projectEnvQueue = projectEnvQueueFactory({
@@ -2283,7 +2284,8 @@ export const registerRoutes = async (
     secretVersionV2BridgeDAL,
     secretImportVersionService,
     secretQueueService,
-    secretV2BridgeDAL
+    secretV2BridgeDAL,
+    keyStore
   });
   const secretImportService = secretImportServiceFactory({
     secretsPermissionService,

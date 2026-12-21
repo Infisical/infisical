@@ -1,6 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
+import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { QueueName } from "@app/queue";
 
@@ -108,6 +110,7 @@ const createQueue = ({
   };
   const secretQueueService = { syncSecrets: vi.fn() };
   const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn() };
+  const keyStore = { setItemWithExpiry: vi.fn(), deleteItemIfValue: vi.fn() };
 
   secretImportVersionQueueFactory({
     queueService,
@@ -118,7 +121,8 @@ const createQueue = ({
     secretVersionV2BridgeDAL,
     secretImportVersionService,
     secretQueueService,
-    secretV2BridgeDAL
+    secretV2BridgeDAL,
+    keyStore
   } as never);
 
   const handler = queueService.start.mock.calls[0][1] as (job: TJob) => Promise<void>;
@@ -138,8 +142,15 @@ const createQueue = ({
       }
     });
 
+  const onFailed = queueService.listen.mock.calls[0][2] as (
+    job: { id: string; attemptsMade: number; opts: { attempts?: number }; data: Record<string, unknown> } | undefined,
+    error: Error
+  ) => void;
+
   return {
     run,
+    onFailed,
+    keyStore,
     queueService,
     folderDAL,
     secretImportDAL,
@@ -537,5 +548,122 @@ describe("a destination that fails to reconcile", () => {
       replicationStatus: null,
       isReplicationSuccess: true
     });
+  });
+});
+
+describe("a resync of one pinned import", () => {
+  const runningKey = (importId: string) => KeyStorePrefixes.SecretImportReplicationRunning(importId);
+
+  test("reconciles only the picked import and syncs its destination even when no pin changed", async () => {
+    // Setup
+    const { run, secretImportDAL, secretQueueService, secretV2BridgeDAL } = createQueue({
+      imports: [stagingImport, prodImport],
+      latestVersions: [{ id: "version-a-1", secretId: "secret-a", version: 1 }],
+      pins: [{ id: "pin-a", secretImportId: "import-prod", secretId: "secret-a", secretVersionId: "version-a-1" }]
+    });
+
+    // Action
+    await run({ pickOnlyImportIds: ["import-prod"] });
+
+    // Assert
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(
+      expect.objectContaining({ environmentSlug: "prod", _depth: 1 })
+    );
+    expect(secretImportDAL.updateById).toHaveBeenCalledTimes(1);
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-prod", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: null,
+      isReplicationSuccess: true
+    });
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  test("marks the picked import running for the job and clears only its own marker when done", async () => {
+    // Setup
+    const { run, keyStore } = createQueue();
+
+    // Action
+    await run({ pickOnlyImportIds: ["import-staging"] });
+
+    // Assert
+    expect(keyStore.setItemWithExpiry).toHaveBeenCalledWith(
+      runningKey("import-staging"),
+      KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+      "job-1"
+    );
+    expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
+  });
+
+  test("clears the marker when the import is no longer found", async () => {
+    // Setup
+    const { run, keyStore, secretQueueService } = createQueue({ imports: [] });
+
+    // Action
+    await run({ pickOnlyImportIds: ["import-staging"] });
+
+    // Assert
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
+  });
+
+  test("clears the marker when the reconcile fails, and still fails the job so it retries", async () => {
+    // Setup
+    const { run, keyStore, secretImportVersionDAL } = createQueue({
+      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }]
+    });
+    secretImportVersionDAL.upsertNewerPins.mockRejectedValueOnce(new Error("connection terminated"));
+
+    // Action
+    const result = run({ pickOnlyImportIds: ["import-staging"] });
+
+    // Assert
+    await expect(result).rejects.toThrow("Failed to reconcile the pins of 1 secret import(s)");
+    expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(runningKey("import-staging"), "job-1");
+  });
+
+  test("leaves a held import to its change request", async () => {
+    // Setup
+    const { run, secretImportDAL, secretImportVersionService, secretQueueService } = createQueue({
+      heldImportIds: ["import-staging"]
+    });
+
+    // Action
+    await run({ pickOnlyImportIds: ["import-staging"] });
+
+    // Assert
+    expect(secretImportVersionService.holdImportPinsForApproval).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("sets no marker for a job that is not a resync", async () => {
+    // Setup
+    const { run, keyStore } = createQueue();
+
+    // Action
+    await run();
+
+    // Assert
+    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
+    expect(keyStore.deleteItemIfValue).not.toHaveBeenCalled();
+  });
+
+  test("clears the queued marker once the last attempt fails, and not before", () => {
+    // Setup
+    const { onFailed, keyStore } = createQueue();
+    const job = { id: "job-1", opts: { attempts: 5 }, data: { pickOnlyImportIds: ["import-staging"] } };
+
+    // Action
+    onFailed({ ...job, attemptsMade: 4 }, new Error("boom"));
+    const callsBeforeLastAttempt = keyStore.deleteItemIfValue.mock.calls.length;
+    onFailed({ ...job, attemptsMade: 5 }, new Error("boom"));
+
+    // Assert
+    expect(callsBeforeLastAttempt).toBe(0);
+    expect(keyStore.deleteItemIfValue).toHaveBeenCalledWith(
+      runningKey("import-staging"),
+      SECRET_IMPORT_REPLICATION_QUEUED
+    );
   });
 });

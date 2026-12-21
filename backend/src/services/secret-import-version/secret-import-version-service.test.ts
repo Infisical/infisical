@@ -5,6 +5,8 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { secretImportVersionServiceFactory } from "./secret-import-version-service";
@@ -96,6 +98,8 @@ const createService = (
     )
   };
   const envOf = (slug: string) => ({ id: `env-${slug}`, slug, name: slug, projectId: PROJECT_ID });
+  const keyStore = { setItemWithExpiry: vi.fn() };
+  const projectDAL = { checkProjectUpgradeStatus: vi.fn() };
   const service = secretImportVersionServiceFactory({
     secretImportDAL,
     secretImportVersionDAL,
@@ -107,7 +111,7 @@ const createService = (
         folderGrants: FolderGrants.none()
       }))
     },
-    projectDAL: { checkProjectUpgradeStatus: vi.fn() },
+    projectDAL,
     projectEnvDAL: {
       findBySlugs: vi.fn(async (_projectId: string, slugs: string[]) => slugs.map(envOf)),
       findById: vi.fn(async (id: string) => envOf(id.replace("env-", "")))
@@ -117,10 +121,13 @@ const createService = (
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
     licenseService: new FakeLicenseService(),
     secretChangePolicyService,
-    secretChangeRequestService
+    secretChangeRequestService,
+    keyStore
   } as never);
   return {
     service,
+    keyStore,
+    projectDAL,
     secretImportDAL,
     secretImportVersionDAL,
     secretVersionV2BridgeDAL,
@@ -307,6 +314,60 @@ describe("creating a pinned import", () => {
     expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith([destination.id], TX);
     expect(secretImportDAL.create).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("resyncing a pinned import", () => {
+  const pinnedImport = { id: "import-1", importPath: "/shared", importEnv: { slug: "staging", name: "Staging" } };
+
+  test("marks the import queued and reconciles only it from its source", async () => {
+    // Setup
+    const { service, keyStore, projectDAL, secretQueueService } = createService([]);
+
+    // Action
+    const result = await service.resyncImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }) as never,
+      secretImport: pinnedImport
+    });
+
+    // Assert
+    expect(result).toEqual({ message: "replication started" });
+    expect(projectDAL.checkProjectUpgradeStatus).toHaveBeenCalledWith(PROJECT_ID);
+    expect(keyStore.setItemWithExpiry).toHaveBeenCalledExactlyOnceWith(
+      KeyStorePrefixes.SecretImportReplicationRunning("import-1"),
+      KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+      SECRET_IMPORT_REPLICATION_QUEUED
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledExactlyOnceWith({
+      secretPath: "/shared",
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      environmentSlug: "staging",
+      environmentName: "Staging",
+      actorId: "user-1",
+      actor: ActorType.USER,
+      pickOnlyImportIds: ["import-1"]
+    });
+  });
+
+  test("refuses an actor who cannot see the source, queueing nothing", async () => {
+    // Setup
+    const { service, keyStore, secretQueueService } = createService([]);
+
+    // Action
+    const result = service.resyncImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      permission: Permission.fromRules({ rules: [] }) as never,
+      secretImport: pinnedImport
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow();
+    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
   });
 });
 
