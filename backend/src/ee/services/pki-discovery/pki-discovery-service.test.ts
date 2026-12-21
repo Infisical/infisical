@@ -28,12 +28,14 @@ const setup = (
         denial: { action: "connect", subject: "app-connections", matchedRules: [] }
       }),
     lastScannedAt = null,
-    deletedBeforeSave = false
+    deletedBeforeSave = false,
+    canEdit = true
   }: {
     refusedConnectionId?: string;
     refusal?: () => Error;
     lastScannedAt?: Date | null;
     deletedBeforeSave?: boolean;
+    canEdit?: boolean;
   } = {}
 ) => {
   const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => {
@@ -71,8 +73,13 @@ const setup = (
       findInFlightScanIds: vi.fn(async () => [])
     },
     projectPermissionService: {
-      getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
+      getProjectPermission: vi.fn(async () => ({
+        assert: ({ action }: { action: string }) => {
+          if (action === "edit" && !canEdit) throw new PermissionDeniedError({ message: "You can't edit this job." });
+        }
+      }))
     },
+    gatewayReadService: { findGatewayById: vi.fn(async () => null) },
     connectionAccessService: {
       connectForProject,
       // Postgres returns uuids lower case whatever case the query used.
@@ -282,6 +289,73 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
       message: `You can't use the AWS connection with ID ${CONNECTION_B}.`
     });
     await expect(attempt).rejects.toThrow(PermissionDeniedError);
+  });
+});
+
+describe("a stale draft that would also fail a check that runs before the save", () => {
+  const acm = (...regions: AWSRegion[]) => ({ connectionIds: [CONNECTION_B], regions }) as TPkiDiscoveryTargetConfig;
+  const narrow = acm(AWSRegion.US_EAST_1);
+  const wide = acm(AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1);
+  const STALE = { name: "StaleDiscoveryJobEdit" };
+  const versionOf = async (target: TPkiDiscoveryTargetConfig, type = PkiDiscoveryType.AwsAcm) =>
+    (await setup(type, target).service.getDiscovery({ discoveryId: "job-1", actor } as TGetPkiDiscoveryDTO))
+      .editVersion;
+  const save = (job: ReturnType<typeof setup>, edit: Partial<TUpdatePkiDiscoveryDTO>) =>
+    job.service.updateDiscovery({ discoveryId: "job-1", actor, ...edit } as TUpdatePkiDiscoveryDTO);
+  const withoutConnect = { refusedConnectionId: CONNECTION_B };
+
+  test("is refused as stale when it restores a region someone removed and the editor has no Connect", async () => {
+    const job = setup(PkiDiscoveryType.AwsAcm, narrow, narrow, withoutConnect);
+
+    await expect(save(job, { targetConfig: wide, expectedEditVersion: await versionOf(wide) })).rejects.toMatchObject(
+      STALE
+    );
+    expect(job.checkedConnections()).toEqual([]);
+    expect(job.updateById).not.toHaveBeenCalled();
+  });
+
+  test("is refused as stale when its gateway is gone", async () => {
+    const network = { domains: ["example.com"], ports: "443" } as TPkiDiscoveryTargetConfig;
+    const job = setup(PkiDiscoveryType.Network, network);
+    const edit = { targetConfig: network, gatewayId: "gateway-gone" };
+    const old = { ...network, ports: "8443" } as TPkiDiscoveryTargetConfig;
+
+    await expect(
+      save(job, { ...edit, expectedEditVersion: await versionOf(old, PkiDiscoveryType.Network) })
+    ).rejects.toMatchObject(STALE);
+    await expect(save(job, edit)).rejects.toThrow("Gateway not found");
+  });
+
+  test.each([
+    ["a current version", true],
+    ["no version", false]
+  ])("a region added without Connect is still refused for the connection with %s", async (_case, sendsVersion) => {
+    const job = setup(PkiDiscoveryType.AwsAcm, narrow, narrow, withoutConnect);
+
+    const attempt = save(job, {
+      targetConfig: wide,
+      expectedEditVersion: sendsVersion ? await versionOf(narrow) : undefined
+    });
+
+    await expect(attempt).rejects.toThrow(PermissionDeniedError);
+    await expect(attempt).rejects.toThrow("You can't use the AWS connection 'prod-readonly'.");
+  });
+
+  test("a caller who can't edit the job isn't told that their version is stale", async () => {
+    const job = setup(PkiDiscoveryType.AwsAcm, narrow, narrow, { canEdit: false });
+
+    await expect(save(job, { targetConfig: wide, expectedEditVersion: "stale" })).rejects.toThrow(
+      "You can't edit this job."
+    );
+  });
+
+  test("is still refused under the lock when another save lands during the checks", async () => {
+    const job = setup(PkiDiscoveryType.AwsAcm, wide, narrow);
+
+    await expect(save(job, { targetConfig: wide, expectedEditVersion: await versionOf(wide) })).rejects.toMatchObject(
+      STALE
+    );
+    expect(job.updateById).not.toHaveBeenCalled();
   });
 });
 

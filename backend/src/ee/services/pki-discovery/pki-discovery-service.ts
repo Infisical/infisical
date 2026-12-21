@@ -433,6 +433,15 @@ export const pkiDiscoveryServiceFactory = ({
       subject: ProjectPermissionSub.PkiDiscovery
     });
 
+    // Before the checks below, which judge the draft against the saved job: a draft of an older version would fail them
+    // with an error that doesn't say the job changed. Checked again under the lock for a save that races this one.
+    const assertDraftIsCurrent = (saved: TDiscoveryEditableFields) => {
+      if (expectedEditVersion !== undefined && discoveryEditVersion(saved) !== expectedEditVersion) {
+        throw new ConflictError({ name: STALE_EDIT_ERROR_NAME, message: STALE_EDIT_MESSAGE });
+      }
+    };
+    assertDraftIsCurrent(discovery);
+
     const discoveryType = (discovery.discoveryType as PkiDiscoveryType) || PkiDiscoveryType.Network;
     const gatewayIdValue = gatewayPoolId ? null : gatewayId;
     const gatewayPoolIdValue = gatewayId ? null : gatewayPoolId;
@@ -516,9 +525,7 @@ export const pkiDiscoveryServiceFactory = ({
         if (!locked) {
           throw new NotFoundError({ message: DISCOVERY_JOB_NOT_FOUND });
         }
-        if (expectedEditVersion !== undefined && discoveryEditVersion(locked) !== expectedEditVersion) {
-          throw new ConflictError({ name: STALE_EDIT_ERROR_NAME, message: STALE_EDIT_MESSAGE });
-        }
+        assertDraftIsCurrent(locked);
         if (validatedTargetConfig && existingConnectionIds) {
           const skippedEarlier = new Set(existingConnectionIds);
           const skippable = new Set(connectionsSkippingConnectCheck(locked.targetConfig));
