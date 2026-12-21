@@ -4018,6 +4018,7 @@ const OverviewPageContent = () => {
                       ) {
                         await navigate(childPath(folder.path, folder.name));
                       }
+                      return saved;
                     }}
                     onUploadSecrets={() => setImportRequest({ step: "upload" })}
                     onError={(feedback) => toast({ tone: "bad", ...feedback })}

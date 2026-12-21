@@ -79,7 +79,7 @@ export type DynamicSecretFlowProps = {
   environments: readonly { value: string; label: string }[];
   environment?: string;
   secretPath: string;
-  onCreate: (resources: DynamicSecretResource[]) => boolean;
+  onCreate: (resources: DynamicSecretResource[]) => Promise<boolean>;
 };
 
 const FORM_ID = "dynamic-secret-flow-form";
@@ -328,14 +328,19 @@ export function DynamicSecretFlow({
     onOpenChange(false);
   };
   const requestBack = () => (isDirty ? setDiscardAction("back") : back());
-  const requestClose = () => (isDirty ? setDiscardAction("close") : close());
+  const isPending = form.formState.isSubmitting || submitState.isPending;
+  const requestClose = () => {
+    if (isPending) return;
+    if (isDirty) setDiscardAction("close");
+    else close();
+  };
 
-  const submit = form.handleSubmit((values) => {
+  const submit = form.handleSubmit(async (values) => {
     if (!definition) return;
     const payload = definition.toPayload(values, context);
     const payloads = Array.isArray(payload) ? payload : [payload];
     const now = new Date().toISOString();
-    const created = onCreate(
+    const created = await onCreate(
       payloads.map((item) => ({
         kind: "dynamic",
         id: `${project}:${item.environmentSlug}:${item.path}:dynamic:${item.name}`,
@@ -364,8 +369,6 @@ export function DynamicSecretFlow({
     }
     close();
   });
-
-  const isPending = form.formState.isSubmitting || submitState.isPending;
 
   return (
     <>
