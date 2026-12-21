@@ -24,7 +24,9 @@ const BUDGET = 3;
 const config = vi.hoisted(() => ({
   SECRET_READ_ORG_BUDGET_MODE: "enforce",
   SECRET_READ_ORG_BUDGET: 3,
-  SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: 100
+  SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: 100,
+  isProductionMode: true,
+  isCloud: true
 }));
 
 vi.mock("@app/lib/config/env", () => ({
@@ -81,7 +83,8 @@ const createKeyStore = () => {
   };
 };
 
-const buildServer = async ({ withRateLimiter = true }: { withRateLimiter?: boolean } = {}) => {
+const buildServer = async ({ isCloud = true }: { isCloud?: boolean } = {}) => {
+  config.isCloud = isCloud;
   const app = Fastify({ logger: false });
   const keyStore = createKeyStore();
 
@@ -90,9 +93,7 @@ const buildServer = async ({ withRateLimiter = true }: { withRateLimiter?: boole
     return reply.status(500).send({ message: String(error) });
   });
 
-  if (withRateLimiter) {
-    await app.register(ratelimiter, { timeWindow: 60 * 1000, max: 600, keyGenerator: (req) => req.realIp });
-  }
+  await app.register(ratelimiter, { timeWindow: 60 * 1000, max: 600, keyGenerator: (req) => req.realIp });
 
   app.addHook("onRequest", async (req) => {
     const rootOrgId = req.headers["x-org-id"] as string | undefined;
@@ -490,10 +491,10 @@ describe("secrets org budget", () => {
 
   test.each([
     ["SECRET_READ_ORG_BUDGET_MODE is off", "off", true],
-    ["the rate limit plugin is not registered", "enforce", false]
-  ])("does nothing when %s", async (_name, mode, withRateLimiter) => {
+    ["the instance is not Infisical Cloud", "enforce", false]
+  ])("does nothing when %s", async (_name, mode, isCloud) => {
     config.SECRET_READ_ORG_BUDGET_MODE = mode;
-    const built = await buildServer({ withRateLimiter });
+    const built = await buildServer({ isCloud });
     app = built.app;
     const server = built.app;
 
