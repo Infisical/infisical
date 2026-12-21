@@ -226,7 +226,7 @@ const CsrDialog = ({
         {isPending && !error && <Loader label="Generating CSR" />}
         {Boolean(error) && (
           <Alert tone="bad" title="Couldn't generate a CSR">
-            {errorMessage(error) ?? "Try again."}
+            {serverErrorMessage(error) ?? "Try again."}
           </Alert>
         )}
         {csr && (
