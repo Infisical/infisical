@@ -109,7 +109,7 @@ import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
-import { addProjectManagedIdentity } from "./project-fns";
+import { toProjectMembershipRoles } from "./project-fns";
 import { TProjectQueueFactory } from "./project-queue";
 import {
   TCreateProjectDTO,
@@ -558,17 +558,12 @@ export const projectServiceFactory = ({
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
           for await (const templateIdentity of projectManagedIdentities) {
-            const { identity } = await addProjectManagedIdentity(
-              { machineIdentityService, membershipService },
-              {
-                orgId: project.orgId,
-                projectId: project.id,
-                name: templateIdentity.name,
-                roles: templateIdentity.roles,
-                roleIdsBySlug: roleSlugToId
-              },
-              tx
-            );
+            const identity = await machineIdentityService.within(sealKnexTransaction(tx)).createProjectIdentity({
+              orgId: project.orgId,
+              projectId: project.id,
+              name: templateIdentity.name,
+              ...toProjectMembershipRoles(templateIdentity.roles, roleSlugToId)
+            });
             if (templateIdentity.id) createdIdentityIdsByItemId.set(templateIdentity.id, identity.id);
           }
         }

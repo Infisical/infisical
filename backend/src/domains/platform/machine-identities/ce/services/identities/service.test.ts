@@ -563,4 +563,52 @@ describe("IdentityService.within", () => {
 
     expect(await services.identityStore.findById(createdId)).toBeNull();
   });
+
+  test("createProjectIdentity adds the identity to the org with no access and to the project with its roles", async () => {
+    const services = buildIdentityServices();
+
+    const created = await services.transactionRunner.run(async ({ tx }) =>
+      services.identityService.within(tx).createProjectIdentity({
+        orgId: ORG_ID,
+        projectId: "p-1",
+        name: "template-bot",
+        roles: [{ role: "viewer", isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
+
+    expect((await services.identityStore.findById(created.id))?.toJSON()).toMatchObject({ projectId: "p-1" });
+    const orgMembership = await services.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: ORG_ID },
+      Actor.identity(created.id)
+    );
+    expect(orgMembership?.activeRoles().map((role) => role.role)).toEqual([OrgMembershipRole.NoAccess]);
+    const projectMembership = await services.membershipService.getMember(
+      { scope: AccessScope.Project, orgId: ORG_ID, projectId: "p-1" },
+      Actor.identity(created.id)
+    );
+    expect(projectMembership?.boundedRoleSlugs()).toEqual(["viewer"]);
+  });
+
+  test("createProjectIdentity rolls back with the caller's transaction", async () => {
+    const services = buildIdentityServices();
+    let createdId = "";
+
+    await expect(
+      services.transactionRunner.run(async ({ tx }) => {
+        createdId = (
+          await services.identityService.within(tx).createProjectIdentity({
+            orgId: ORG_ID,
+            projectId: "p-1",
+            name: "template-bot",
+            roles: [{ role: "viewer", isTemporary: false }],
+            customRoleIds: new Map()
+          })
+        ).id;
+        throw new Error("project create failed");
+      })
+    ).rejects.toThrow("project create failed");
+
+    expect(await services.identityStore.findById(createdId)).toBeNull();
+  });
 });

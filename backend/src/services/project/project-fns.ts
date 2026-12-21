@@ -1,9 +1,4 @@
-import { Knex } from "knex";
-
-import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
-import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import { ProjectMembershipRole } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AddUserToWsDTO } from "./project-types";
@@ -69,44 +64,4 @@ export const toProjectMembershipRoles = (slugs: string[], roleIdsBySlug: Map<str
       assignable.filter((slug) => !isBuiltIn(slug)).map((slug) => [slug, roleIdsBySlug.get(slug) as string])
     )
   };
-};
-
-// A machine identity owned by the project, as a template creates it: in the org with no access, in the project with
-// the template's roles.
-export const addProjectManagedIdentity = async (
-  {
-    machineIdentityService,
-    membershipService
-  }: {
-    machineIdentityService: Pick<TIdentityService, "within">;
-    membershipService: Pick<TMembershipService, "within">;
-  },
-  {
-    orgId,
-    projectId,
-    name,
-    roles,
-    roleIdsBySlug
-  }: { orgId: string; projectId: string; name: string; roles: string[]; roleIdsBySlug: Map<string, string> },
-  tx: Knex
-) => {
-  const identity = await machineIdentityService
-    .within(sealKnexTransaction(tx))
-    .createIdentity({ name, orgId, projectId });
-  const memberships = membershipService.within(sealKnexTransaction(tx));
-  const actor = Actor.identity(identity.id);
-  await memberships.addMembers({
-    scope: { scope: AccessScope.Organization, orgId },
-    actors: [actor],
-    roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
-    customRoleIds: new Map()
-  });
-  const {
-    added: [membership]
-  } = await memberships.addMembers({
-    scope: { scope: AccessScope.Project, orgId, projectId },
-    actors: [actor],
-    ...toProjectMembershipRoles(roles, roleIdsBySlug)
-  });
-  return { identity, membership };
 };

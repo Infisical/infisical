@@ -44,21 +44,26 @@ export class IdentityLifecycle {
   }
 
   // The identity, its org membership and, for a project-owned identity, its project membership. Runs the caller's
-  // check first under the same transaction, so a limit it counts cannot be passed by a concurrent create.
-  async create({
-    identity,
-    orgRoles,
-    project,
-    metadata,
-    beforeCreate
-  }: {
-    identity: Identity;
-    orgRoles: TRoleAssignment;
-    project?: { projectId: string } & TRoleAssignment;
-    metadata?: TIdentityMetadataInput;
-    beforeCreate?: (tx: TTransaction) => Promise<void>;
-  }): Promise<TIdentityMetadata[]> {
-    return this.deps.transactionRunner.run(async ({ stores, tx }) => {
+  // check first under the same transaction, so a limit it counts cannot be passed by a concurrent create. Joins
+  // callerTx when given.
+  async create(
+    {
+      identity,
+      orgRoles,
+      project,
+      metadata,
+      beforeCreate
+    }: {
+      identity: Identity;
+      orgRoles: TRoleAssignment;
+      project?: { projectId: string } & TRoleAssignment;
+      metadata?: TIdentityMetadataInput;
+      beforeCreate?: (tx: TTransaction) => Promise<void>;
+    },
+    callerTx?: TTransaction
+  ): Promise<TIdentityMetadata[]> {
+    const runner = callerTx ? this.deps.transactionRunner.within(callerTx) : this.deps.transactionRunner;
+    return runner.run(async ({ stores, tx }) => {
       if (beforeCreate) await beforeCreate(tx);
       await stores.identityStore.insert(identity);
       const memberships = this.deps.membershipService.within(tx);

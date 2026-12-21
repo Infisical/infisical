@@ -91,7 +91,7 @@ export class IdentityService implements TIdentityService {
     return this.deps.identityStore.searchByName(input);
   }
 
-  // Joins the caller's transaction. Only the identity row: the caller writes its memberships.
+  // Joins the caller's transaction. createIdentity writes only the identity row: the caller writes its memberships.
   within(tx: TTransaction): TIdentityTransaction {
     const runner = this.deps.transactionRunner.within(tx);
     return {
@@ -110,6 +110,18 @@ export class IdentityService implements TIdentityService {
           await stores.identityStore.update(identity);
           return identity;
         }),
+      createProjectIdentity: async ({ orgId, projectId, name, roles, customRoleIds }) => {
+        const identity = Identity.create({ name, orgId, projectId });
+        await this.deps.lifecycle.create(
+          {
+            identity,
+            orgRoles: IdentityLifecycle.noAccessOrgRole(),
+            project: { projectId, roles, customRoleIds }
+          },
+          tx
+        );
+        return identity;
+      },
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) =>
         runner.run(async ({ stores }) => {
           await stores.tokenAuthStore.insert(TokenAuth.create({ identityId: identity.id, policy }));

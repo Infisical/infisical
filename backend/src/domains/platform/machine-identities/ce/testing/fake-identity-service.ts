@@ -72,6 +72,11 @@ export class FakeIdentityService implements TIdentityService {
         await this.identityStore.insert(identity);
         return identity;
       },
+      createProjectIdentity: async ({ orgId, projectId, name }) => {
+        const identity = Identity.create({ name, orgId, projectId });
+        await this.identityStore.insert(identity);
+        return identity;
+      },
       renameIdentity: async ({ identityId, name }) => {
         const identity = await this.identityStore.findById(identityId);
         if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });

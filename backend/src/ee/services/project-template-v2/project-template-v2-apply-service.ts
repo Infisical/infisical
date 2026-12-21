@@ -19,7 +19,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
-import { addProjectManagedIdentity, toProjectMembershipRoles } from "@app/services/project/project-fns";
+import { toProjectMembershipRoles } from "@app/services/project/project-fns";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 
 import {
@@ -323,11 +323,9 @@ export const projectTemplateV2ApplyServiceFactory = ({
     [ProjectTemplateV2ResourceType.Identity]: {
       create: async (op, { template, orgId, projectId, roleIdsBySlug, tx }) => {
         const { name, roles } = itemOf(template.createdIdentities, op);
-        const { identity } = await addProjectManagedIdentity(
-          { machineIdentityService, membershipService },
-          { orgId, projectId, name, roles, roleIdsBySlug },
-          tx
-        );
+        const identity = await machineIdentityService
+          .within(sealKnexTransaction(tx))
+          .createProjectIdentity({ orgId, projectId, name, ...toProjectMembershipRoles(roles, roleIdsBySlug) });
         return identity.id;
       },
       update: async (op, ctx) => {
