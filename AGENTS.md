@@ -85,7 +85,7 @@ file and the `ARG` defaults together.
 
 Both `backend/` and `frontend/` enforce a minimum release age of 7 days for npm packages (configured via `.npmrc` in each directory). This means `npm install` will only resolve package versions published at least 7 days ago, as a supply-chain security measure.
 
-GitHub Actions follow the same 7-day minimum age. Pin every `uses:` in `.github/workflows/` and `.github/actions/` to a full commit SHA whose release or tag is at least 7 days old, followed by a comment naming that exact tag (`# v4.3.1`, not `# v4`, a branch, or a date), and never to a branch. 
+GitHub Actions also enforce a minimum age requirement. Pin every `uses:` in `.github/workflows/` and `.github/actions/` to a full commit SHA whose release or tag is at least 14 days old, followed by a comment naming that exact tag (`# v4.3.1`, not `# v4`, a branch, or a date), and never to a branch. 
 
 The backend installs with the npm bundled in Node 26 (11.x), which skips dependency install scripts unless `allowScripts` in `backend/package.json` approves them. The install still succeeds when a script is skipped, so a native addon that was not approved fails only when it is first `require`d. When adding or bumping a dependency with an install script, run `npm install-scripts ls` and approve or deny what it lists (`npm install-scripts approve <pkg>`).
 
