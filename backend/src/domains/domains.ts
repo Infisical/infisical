@@ -19,6 +19,7 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
@@ -684,6 +685,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
+  const ai = new AiModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    connectionAccessService: appConnections.connectionAccessService
+  });
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -828,6 +835,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   return {
     accessControl,
     appConnections,
+    ai,
     auditLog,
     auditLogEe,
     accessControlEe,

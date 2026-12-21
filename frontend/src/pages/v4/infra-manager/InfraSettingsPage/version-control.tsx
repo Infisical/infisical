@@ -53,7 +53,7 @@ const VersionControlSettingsForm = () => {
   const { settings } = useInfraProject(projectId, null);
   const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
   const created = useSearch({
-    from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+    from: "/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
   // Returning from the GitHub authorization flow selects the connection it just created.
   const [draft, setDraft] = useState(
@@ -208,7 +208,7 @@ export const RunBehaviorSettingsForm = () => {
       <Switch
         layout="row"
         label="Auto-apply"
-        description="Apply a successful plan without waiting for someone to confirm it. Pull request plans are never applied, and destroy runs always wait."
+        description="Apply a successful plan without waiting for someone to confirm it, including the run a merged pull request starts. A plan on an open pull request is never applied, and destroy runs always wait."
         checked={autoApply}
         onCheckedChange={setAutoApply}
       />

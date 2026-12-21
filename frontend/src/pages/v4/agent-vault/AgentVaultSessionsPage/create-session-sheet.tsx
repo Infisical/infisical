@@ -6,13 +6,14 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { DurationInput } from "@infisical/cipher/ui/duration-input";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { List, ListFooter, ListRow } from "@infisical/cipher/ui/list";
+import { List, ListRow } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Select } from "@infisical/cipher/ui/select";
@@ -41,7 +42,6 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { useDebounce, useTimedReset } from "@app/hooks";
 import { AgentVaultMemberType, AgentVaultSessionErrorCode } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -64,7 +64,7 @@ import { isNoUniversalAuthError } from "../../data/agent-vault/contract";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
-import { ServiceIcon } from "../resources/shared";
+import { NameList, ServiceIcon } from "../resources/shared";
 import { useIdentityCreation } from "./create-identity-dialog";
 import {
   codeLanguageForFile,
@@ -90,9 +90,7 @@ import {
   sessionMetadataRowsSchema
 } from "./sessions";
 
-// A page that opens the sheet on a bundle may hold only the bundle's detail, which has no setup list, so the sheet
-// reads that list from the bundle itself when it's missing.
-export type TSessionAccessBundle = Pick<TAgentVaultAccessBundleListItem, "id" | "name"> &
+type TSessionAccessBundle = Pick<TAgentVaultAccessBundleListItem, "id" | "name"> &
   Partial<Pick<TAgentVaultAccessBundleListItem, "servicesRequiringSetup">>;
 
 const START_SESSION_DISABLED_REASON =
@@ -546,30 +544,23 @@ const useServicesNeedingSetup = (
     (service) => pickedIds.has(service.id) && !bundleIds.has(service.id)
   );
   const needsSetup = [...bundleNeedsSetup, ...pickedNeedsSetup];
-  return { details, detailedNeedsSetup, isDetailsFailed, needsSetup, pickedNeedsSetup };
+  return { details, detailedNeedsSetup, isDetailsFailed, needsSetup };
 };
 
 const NeedsSetupNotice = ({
-  orgId,
   projectId,
   accessBundle,
   selectedServices
 }: {
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   selectedServices: TAgentVaultProjectService[];
 }) => {
-  const { details, detailedNeedsSetup, isDetailsFailed, needsSetup, pickedNeedsSetup } =
-    useServicesNeedingSetup(projectId, accessBundle, selectedServices);
-  const { permission } = useProjectPermission(projectId);
-  const linksToBundle = Boolean(accessBundle && !pickedNeedsSetup.length);
-  // An admin can pick services they reach through their role alone. Their own Services page doesn't list those, and
-  // the All view can't narrow to what needs their setup, so the list here is the only one that shows them all.
-  const listsEverything = !linksToBundle && canManageAgentVaultServices(permission);
-  const shownNeedsSetup =
-    needsSetup.length > 4 && !listsEverything ? needsSetup.slice(0, 3) : needsSetup;
-  const hiddenNeedsSetupCount = needsSetup.length - shownNeedsSetup.length;
+  const { details, detailedNeedsSetup, isDetailsFailed, needsSetup } = useServicesNeedingSetup(
+    projectId,
+    accessBundle,
+    selectedServices
+  );
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const setUpBlockedReason = (type?: TAgentVaultService["type"]) => {
     if (type) return undefined;
@@ -610,7 +601,7 @@ const NeedsSetupNotice = ({
           </Alert>
         )}
         <List label="Services that require your personal values" variant="framed" size="sm">
-          {shownNeedsSetup.map((service) => (
+          {needsSetup.map((service) => (
             <ListRow
               key={service.id}
               value={service.id}
@@ -638,30 +629,6 @@ const NeedsSetupNotice = ({
               }
             />
           ))}
-          {hiddenNeedsSetupCount > 0 && (
-            <ListFooter>
-              <Button variant="link" underline="hover" asChild>
-                {accessBundle && linksToBundle ? (
-                  <Link
-                    to={v4Path(
-                      "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-                    )}
-                    params={{ orgId, projectId, accessBundleId: accessBundle.id }}
-                  >
-                    {`${hiddenNeedsSetupCount} more in ${accessBundle.name}`}
-                  </Link>
-                ) : (
-                  <Link
-                    to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
-                    params={{ orgId, projectId }}
-                    search={{ requiresSetup: true }}
-                  >
-                    {`${hiddenNeedsSetupCount} more on the Services page`}
-                  </Link>
-                )}
-              </Button>
-            </ListFooter>
-          )}
         </List>
       </Stack>
       <PersonalValuesDialog
@@ -677,13 +644,11 @@ const NeedsSetupNotice = ({
 
 const CreateNowForm = ({
   form,
-  orgId,
   projectId,
   accessBundle,
   onCreate
 }: {
   form: UseFormReturn<TCreateNowForm>;
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
@@ -833,7 +798,6 @@ const CreateNowForm = ({
         </Stack>
       </form>
       <NeedsSetupNotice
-        orgId={orgId}
         projectId={projectId}
         accessBundle={accessBundle}
         selectedServices={selectedServices}
@@ -1005,6 +969,74 @@ const MachineIdentityFields = ({
   );
 };
 
+const BUNDLE_ITEMS_SHOWN = 6;
+
+const AccessBundleContents = ({
+  projectId,
+  accessBundle
+}: {
+  projectId: string;
+  accessBundle: TSessionAccessBundle;
+}) => {
+  const resources = useV4Adapter("agentVaultResources");
+  const details = resources.useAccessBundle(projectId, accessBundle.id);
+  const bundleSkills = resources.useAccessBundleSkills(projectId, accessBundle.id);
+  const services = details.data?.id === accessBundle.id ? details.data.services : undefined;
+  const skills = bundleSkills.data;
+
+  if (details.error || bundleSkills.error)
+    return <SmallText muted>Couldn&apos;t load what this access bundle includes.</SmallText>;
+  if (!services || !skills) return <Skeleton width="60%" height={16} />;
+  if (!services.length && !skills.length)
+    return <SmallText muted>This access bundle has no services or skills yet.</SmallText>;
+  return (
+    <Stack gap={8}>
+      {services.length > 0 && (
+        <Detail>
+          <DetailLabel>Services</DetailLabel>
+          <DetailValue>
+            <NameList
+              label="Services"
+              caption={`The services in ${accessBundle.name}`}
+              shown={BUNDLE_ITEMS_SHOWN}
+              wrap={false}
+              items={services.map((service) => ({
+                id: service.id,
+                name: service.name,
+                media: (
+                  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+                ),
+                detail: service.description,
+                tooltip: service.name
+              }))}
+            />
+          </DetailValue>
+        </Detail>
+      )}
+      {skills.length > 0 && (
+        <Detail>
+          <DetailLabel>Skills</DetailLabel>
+          <DetailValue>
+            <NameList
+              label="Skills"
+              caption={`The skills in ${accessBundle.name}`}
+              shown={BUNDLE_ITEMS_SHOWN}
+              wrap={false}
+              items={skills.map((skill) => ({
+                id: skill.id,
+                name: skill.name,
+                media: <Icon name="book" />,
+                detail: skill.description,
+                tooltip: skill.name
+              }))}
+            />
+          </DetailValue>
+        </Detail>
+      )}
+    </Stack>
+  );
+};
+
 const AccessBundleField = ({
   orgId,
   projectId,
@@ -1041,29 +1073,32 @@ const AccessBundleField = ({
     bundleOptions.unshift({ value: accessBundle.id, label: accessBundle.name });
 
   return (
-    <Field
-      label="Access bundle"
-      description={
-        isCreateNow
-          ? "Optional when you pick services or skills below."
-          : "The services an agent can reach with this session."
-      }
-    >
-      <Combobox
+    <Stack gap={8}>
+      <Field
         label="Access bundle"
-        placeholder="Pick an access bundle"
-        noMatchText="No access bundle matches."
-        options={bundleOptions}
-        value={accessBundle?.id ?? ""}
-        loading={isSearchingBundles}
-        onSearch={setBundleSearch}
-        clearable
-        disabled={disabled}
-        onChange={(id) =>
-          onChange(bundles?.accessBundles.find((bundle) => bundle.id === id) ?? null)
+        description={
+          isCreateNow
+            ? "Optional when you pick services or skills below."
+            : "The services an agent can reach with this session."
         }
-      />
-    </Field>
+      >
+        <Combobox
+          label="Access bundle"
+          placeholder="Pick an access bundle"
+          noMatchText="No access bundle matches."
+          options={bundleOptions}
+          value={accessBundle?.id ?? ""}
+          loading={isSearchingBundles}
+          onSearch={setBundleSearch}
+          clearable
+          disabled={disabled}
+          onChange={(id) =>
+            onChange(bundles?.accessBundles.find((bundle) => bundle.id === id) ?? null)
+          }
+        />
+      </Field>
+      {accessBundle && <AccessBundleContents projectId={projectId} accessBundle={accessBundle} />}
+    </Stack>
   );
 };
 
@@ -1350,7 +1385,6 @@ const OwnSandboxBody = ({
   language,
   snippet,
   siteUrl,
-  orgId,
   projectId,
   accessBundle,
   onCreate
@@ -1364,7 +1398,6 @@ const OwnSandboxBody = ({
   language: SnippetLanguage;
   snippet: string;
   siteUrl: string;
-  orgId: string;
   projectId: string;
   accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
@@ -1388,7 +1421,6 @@ const OwnSandboxBody = ({
     {!created && isCreateNow && (
       <CreateNowForm
         form={form}
-        orgId={orgId}
         projectId={projectId}
         accessBundle={accessBundle}
         onCreate={onCreate}
@@ -1422,14 +1454,11 @@ export const CreateSessionSheet = ({
   orgId,
   projectId,
   open,
-  accessBundle: startingBundle = null,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
   open: boolean;
-  /** The bundle the sheet opens with, when it's opened from one. */
-  accessBundle?: TSessionAccessBundle | null;
   onOpenChange: (open: boolean) => void;
 }) => {
   const agentVault = useV4Adapter("agentVault");
@@ -1442,7 +1471,7 @@ export const CreateSessionSheet = ({
   const [platform, setPlatform] = useState<TPlatform | null>(null);
   const [tab, setTab] = useState<TCreateTab>(readStoredTab);
   const [created, setCreated] = useState<TAgentVaultMintedSession | null>(null);
-  const [accessBundle, setAccessBundle] = useState<TSessionAccessBundle | null>(startingBundle);
+  const [accessBundle, setAccessBundle] = useState<TSessionAccessBundle | null>(null);
   const [identity, setIdentity] = useState<TIdentity | null>(null);
 
   const createNowForm = useForm<TCreateNowForm>({
@@ -1457,7 +1486,7 @@ export const CreateSessionSheet = ({
       createNowForm.reset(CREATE_NOW_DEFAULTS);
       setPlatform(null);
       setCreated(null);
-      setAccessBundle(startingBundle);
+      setAccessBundle(null);
       setIdentity(null);
     }
   }
@@ -1558,7 +1587,6 @@ export const CreateSessionSheet = ({
       language={language}
       snippet={createSnippet}
       siteUrl={siteUrl}
-      orgId={orgId}
       projectId={projectId}
       accessBundle={accessBundle}
       onCreate={onCreate}

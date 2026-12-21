@@ -29,7 +29,7 @@ export const DonutCard = ({
   emptyTitle?: string;
   children?: ReactNode;
 }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   return (
     <Card variant="framed" title={title}>
       <Stack gap={24}>

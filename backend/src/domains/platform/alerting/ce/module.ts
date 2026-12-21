@@ -64,6 +64,7 @@ import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provid
 export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type {
+  TAlertApprovers,
   TAlertContext,
   TAlertDeliveryFailure,
   TAlertItem,

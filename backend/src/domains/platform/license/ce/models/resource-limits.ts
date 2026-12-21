@@ -48,7 +48,17 @@ export enum ResourceLimit {
   GatewayPoolsPerOrg = "gatewayPoolsPerOrg",
   RelaysPerOrg = "relaysPerOrg",
   TrustedIpsPerProject = "trustedIpsPerProject",
-  AlertsPerScope = "alertsPerScope"
+  AlertsPerScope = "alertsPerScope",
+  PkiApplicationsPerOrg = "pkiApplicationsPerOrg",
+  PkiCertificateProfilesPerOrg = "pkiCertificateProfilesPerOrg",
+  PkiCertificatePoliciesPerOrg = "pkiCertificatePoliciesPerOrg",
+  PkiSyncsPerOrg = "pkiSyncsPerOrg",
+  PkiSignersPerOrg = "pkiSignersPerOrg",
+  PkiDiscoveryJobsPerOrg = "pkiDiscoveryJobsPerOrg",
+  PkiApprovalPoliciesPerOrg = "pkiApprovalPoliciesPerOrg",
+  PkiMembersPerApplication = "pkiMembersPerApplication",
+  PkiPendingCertificateRequestsPerOrg = "pkiPendingCertificateRequestsPerOrg",
+  PkiCertificatesPerApplication = "pkiCertificatesPerApplication"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -97,7 +107,17 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.GatewayPoolsPerOrg]: PlanLimit.PlatformGatewayPoolsPerOrg,
   [ResourceLimit.RelaysPerOrg]: PlanLimit.PlatformRelaysPerOrg,
   [ResourceLimit.TrustedIpsPerProject]: PlanLimit.PlatformTrustedIpsPerProject,
-  [ResourceLimit.AlertsPerScope]: PlanLimit.PlatformAlertsPerScope
+  [ResourceLimit.AlertsPerScope]: PlanLimit.PlatformAlertsPerScope,
+  [ResourceLimit.PkiApplicationsPerOrg]: PlanLimit.PkiApplicationsPerOrg,
+  [ResourceLimit.PkiCertificateProfilesPerOrg]: PlanLimit.PkiCertificateProfilesPerOrg,
+  [ResourceLimit.PkiCertificatePoliciesPerOrg]: PlanLimit.PkiCertificatePoliciesPerOrg,
+  [ResourceLimit.PkiSyncsPerOrg]: PlanLimit.PkiSyncsPerOrg,
+  [ResourceLimit.PkiSignersPerOrg]: PlanLimit.PkiSignersPerOrg,
+  [ResourceLimit.PkiDiscoveryJobsPerOrg]: PlanLimit.PkiDiscoveryJobsPerOrg,
+  [ResourceLimit.PkiApprovalPoliciesPerOrg]: PlanLimit.PkiApprovalPoliciesPerOrg,
+  [ResourceLimit.PkiMembersPerApplication]: PlanLimit.PkiMembersPerApplication,
+  [ResourceLimit.PkiPendingCertificateRequestsPerOrg]: PlanLimit.PkiPendingCertificateRequestsPerOrg,
+  [ResourceLimit.PkiCertificatesPerApplication]: PlanLimit.PkiCertificatesPerApplication
 };
 
 // Caps so one tenant can't fill the DB. Plan-driven on Cloud only, self-hosted gets none().

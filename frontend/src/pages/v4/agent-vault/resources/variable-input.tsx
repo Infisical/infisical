@@ -52,5 +52,11 @@ export const StoredSecretInput = ({
     invalid={invalid}
     trailing={trailing}
     onChange={(next) => onChange(next === "" && hasStored ? UNCHANGED_SECRET : next)}
+    // The field unmasks on focus, which drops the select-all a browser gives a field reached with Tab, so
+    // typing would append to a prefilled value instead of replacing it.
+    onFocus={(event) => {
+      const field = event.currentTarget;
+      requestAnimationFrame(() => field.select());
+    }}
   />
 );

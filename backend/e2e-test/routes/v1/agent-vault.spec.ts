@@ -1758,14 +1758,25 @@ describe("Agent Vault V1 Router", async () => {
       expect(read.accessBundle.services.map((service) => service.id).sort()).toEqual(
         [mcp.id, (http.json().service as { id: string }).id].sort()
       );
+      // The response schema strips fields it doesn't list, so these check the route as well as the service.
+      for (const service of read.accessBundle.services) {
+        expect(service.accessBundles).toEqual([{ id: bundle.id, name: "read-back" }]);
+        expect(service.accessCounts).toEqual({
+          users: expect.any(Number),
+          groups: expect.any(Number),
+          machineIdentities: expect.any(Number)
+        });
+        expect(service.directGrantCounts).toEqual({ users: 0, groups: 0, machineIdentities: 0 });
+      }
 
       await Promise.all(
         read.accessBundle.services.map(async ({ id, accessBundleId, credential, createdAt, updatedAt, ...fields }) => {
           const res = await inject("PATCH", `/api/v1/agent-vault/services/${id}`, fields);
           expect(res.statusCode).toBe(200);
           const { service } = res.json() as { service: TReadService };
-          // Only the bundle read carries the caller's own personal values, so the update doesn't echo them.
-          const { personalValues, ...written } = fields;
+          // Only the bundle read carries the caller's own personal values and who can reach the service, so the
+          // update doesn't echo them.
+          const { personalValues, accessCounts, directGrantCounts, ...written } = fields;
           expect(service).toMatchObject(written);
         })
       );

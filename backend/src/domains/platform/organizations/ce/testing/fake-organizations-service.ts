@@ -5,6 +5,7 @@ import { Organization, TOrganizationRecord } from "../models/organization";
 import {
   TOrganizationSettings,
   TOrganizationWithSubOrgs,
+  TOrgAiSettings,
   TOrgMfaSettings,
   TSubOrganization
 } from "../services/dependencies";
@@ -105,6 +106,18 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   findOrganizationSettings: TOrganizationsService["findOrganizationSettings"] = async (orgId) =>
     this.settings.get(orgId) ?? null;
+
+  // orgId -> the org's AI settings; an org not in it has AI off.
+  aiSettings = new Map<string, TOrgAiSettings>();
+
+  findAiSettings: TOrganizationsService["findAiSettings"] = async (orgId) =>
+    this.missing.has(orgId) ? null : (this.aiSettings.get(orgId) ?? { connectionId: null, model: null });
+
+  updateAiSettings: TOrganizationsService["updateAiSettings"] = async (orgId, settings) => {
+    if (this.missing.has(orgId)) return false;
+    this.aiSettings.set(orgId, { ...settings });
+    return true;
+  };
 
   listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
     this.mfaEnforcingOrgs.get(userId) ?? [];

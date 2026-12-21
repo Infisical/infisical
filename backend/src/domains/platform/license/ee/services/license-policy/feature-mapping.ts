@@ -367,7 +367,8 @@ const secretManagerMappings: TFeatureMapping[] = [
   }
 ];
 
-// Cert Manager / PKI: the product entitlement, enrollment protocols, cert syncs, and CA caps and meters.
+// Cert Manager / PKI: the product entitlement, enrollment protocols, cert syncs, CA caps and meters, and the Cloud
+// resource caps.
 const certManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "cert_manager",
@@ -478,6 +479,46 @@ const certManagerMappings: TFeatureMapping[] = [
     // enterprise caps internal CAs only. Both enforced, whichever binds first.
     v2Key: "max_cas",
     v1Field: "maxCas"
+  },
+  {
+    v2Key: "pki_applications_per_org_limit",
+    v1Field: "pkiApplicationsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificate_profiles_per_org_limit",
+    v1Field: "pkiCertificateProfilesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificate_policies_per_org_limit",
+    v1Field: "pkiCertificatePoliciesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_syncs_per_org_limit",
+    v1Field: "pkiSyncsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_signers_per_org_limit",
+    v1Field: "pkiSignersPerOrgLimit"
+  },
+  {
+    v2Key: "pki_discovery_jobs_per_org_limit",
+    v1Field: "pkiDiscoveryJobsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_approval_policies_per_org_limit",
+    v1Field: "pkiApprovalPoliciesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_members_per_application_limit",
+    v1Field: "pkiMembersPerApplicationLimit"
+  },
+  {
+    v2Key: "pki_pending_certificate_requests_per_org_limit",
+    v1Field: "pkiPendingCertificateRequestsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificates_per_application_limit",
+    v1Field: "pkiCertificatesPerApplicationLimit"
   }
 ];
 
