@@ -4,6 +4,8 @@ sidebarTitle: "Connect to an account"
 description: "Open a session on an account from your browser or the Infisical CLI."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 You can connect to an [account](/documentation/platform/pam/accounts/overview) in your browser or with the Infisical CLI. Either way, Infisical opens a [session](/documentation/platform/pam/sessions/overview), and a [gateway](/documentation/platform/gateways/overview) supplies the account's credential so that you never see it. Infisical records everything you do in the session.
 
 <Tip>
@@ -49,7 +51,7 @@ You can connect to an [account](/documentation/platform/pam/accounts/overview) i
       <Tab title="CLI">
         Select **CLI**, then copy the command and run it in your terminal. The command has this form:
 
-        ```bash
+        ```bash inline
         infisical pam access <folder>/<account>
         ```
 
@@ -79,11 +81,11 @@ A session ends when:
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
   <Card title="View credentials" icon="eye" href="/documentation/platform/pam/accounts/view-credentials">
     Reveal the password or key stored for an account.
   </Card>
-</CardGroup>
+</Columns>

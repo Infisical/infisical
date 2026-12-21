@@ -4,6 +4,8 @@ sidebarTitle: "{Product}"
 description: "Learn how to configure a {Product} connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 {/*
 NOTE: Template for docs/integrations/app-connections/{product-slug}.mdx. Read templates/README.md
 first for what each kind of markup means.
@@ -44,58 +46,60 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the [Create {Product} Connection](/api-reference/endpoints/app-connections/{product-slug}/create) endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            {/* NOTE: The app picker labels each card with the product's name alone, from APP_CONNECTION_MAP in frontend/src/helpers/appConnections.ts. */}
-            Select **Add Connection** and choose **{Product}**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                {/* NOTE: The app picker labels each card with the product's name alone, from APP_CONNECTION_MAP in frontend/src/helpers/appConnections.ts. */}
+                Select **Add Connection** and choose **{Product}**.
 
-            ![Select {Product} Connection](/images/app-connections/{product-slug}/{image-file}.png)
-        </Step>
-        <Step>
-            {/* IF: the connection form has more than one method */}
-            Select the **{Method name}** method, then fill out the form's fields:
-            {/* END IF */}
-            {/* IF: the connection form has one method */}
-            Fill out the form's fields:
-            {/* END IF */}
+                ![Select {Product} Connection](/images/app-connections/{product-slug}/{image-file}.png)
+            </Step>
+            <Step>
+                {/* IF: the connection form has more than one method */}
+                Select the **{Method name}** method, then fill out the form's fields:
+                {/* END IF */}
+                {/* IF: the connection form has one method */}
+                Fill out the form's fields:
+                {/* END IF */}
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to {Product}**.
+                Then, select **Connect to {Product}**.
 
-            ![{Product} Connection Form](/images/app-connections/{product-slug}/{image-file}.png)
-        </Step>
-    </Steps>
-</View>
+                ![{Product} Connection Form](/images/app-connections/{product-slug}/{image-file}.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Manager project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **{Product}**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Manager project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **{Product}**.
 
-            ![Select {Product} Connection](/images/app-connections/{product-slug}/{image-file}-project.png)
-        </Step>
-        <Step>
-            {/* NOTE: Use the same first sentence as the organization-level step. */}
-            {The same first sentence as the organization-level step}
+                ![Select {Product} Connection](/images/app-connections/{product-slug}/{image-file}-project.png)
+            </Step>
+            <Step>
+                {/* NOTE: Use the same first sentence as the organization-level step. */}
+                {The same first sentence as the organization-level step}
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to {Product}**.
+                Then, select **Connect to {Product}**.
 
-            ![{Product} Connection Form](/images/app-connections/{product-slug}/{image-file}-project.png)
-        </Step>
-    </Steps>
-</View>
+                ![{Product} Connection Form](/images/app-connections/{product-slug}/{image-file}-project.png)
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 {/* IF: the connection's validate function in backend/src/domains/platform/app-connections/ce/clients/{product-slug}/ checks something the reader should know about, such as a permission on the credential */}
 {One sentence stating what Infisical checks when the reader submits the form}
@@ -109,7 +113,7 @@ Next, create the app connection in Infisical.
 
 Now that your {Product} app connection is configured, you can use it to set up the following integrations:
 
-{/* NOTE: One card per integration that uses this connection. Wrap two or more cards in <CardGroup cols={2}>. */}
+{/* NOTE: One card per integration that uses this connection. Wrap two or more cards in <Columns cols={2}>. */}
 
 <Card title="{Title of the integration page}" icon="{Lucide icon name}" href="{Path of the integration page}">
     {What the integration does, in one short sentence}

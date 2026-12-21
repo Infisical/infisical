@@ -33,13 +33,13 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Generate the key:
 
-        ```bash
+        ```bash inline
         tsig-keygen -a hmac-sha256 infisical-acme > /etc/bind/infisical-acme.key
         ```
 
         The file holds the key's name, algorithm, and secret:
 
-        ```
+        ```text inline
         key "infisical-acme" {
             algorithm hmac-sha256;
             secret "<base64-secret>";
@@ -49,7 +49,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         In `named.conf`, include the key file, and add an `update-policy` to the zone that lets the key change the TXT record at the challenge name:
 
-        ```
+        ```text inline
         include "/etc/bind/infisical-acme.key";
 
         zone "example.com" {
@@ -72,7 +72,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Reload the configuration:
 
-        ```bash
+        ```bash inline
         rndc reload
         ```
       </Step>
@@ -85,13 +85,13 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Generate the key:
 
-        ```bash
+        ```bash inline
         keymgr -t infisical-acme hmac-sha256
         ```
 
         The command prints the key as a configuration block:
 
-        ```yaml
+        ```yaml inline
         # hmac-sha256:infisical-acme:<base64-secret>
         key:
           - id: infisical-acme
@@ -102,7 +102,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Add the `key` block to `knot.conf`, then add an ACL that lets the key change the TXT record at the challenge name, and attach the ACL to the zone:
 
-        ```yaml
+        ```yaml inline
         acl:
           - id: infisical-acme-update
             key: infisical-acme
@@ -122,7 +122,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Reload the configuration:
 
-        ```bash
+        ```bash inline
         knotc reload
         ```
       </Step>
@@ -137,13 +137,13 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Turn on dynamic updates in `pdns.conf`, then restart `pdns_server`:
 
-        ```ini
+        ```ini inline
         dnsupdate=yes
         ```
 
         Allow updates to the zone from the address that Infisical or your Gateway connects from:
 
-        ```bash
+        ```bash inline
         pdnsutil metadata add example.com ALLOW-DNSUPDATE-FROM <infisical-or-gateway-address>
         ```
 
@@ -152,7 +152,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Generate the key:
 
-        ```bash
+        ```bash inline
         pdnsutil tsigkey generate infisical-acme hmac-sha256
         ```
 
@@ -161,7 +161,7 @@ Use HMAC-SHA256 for the key if your server supports it. Infisical also accepts H
       <Step>
         Allow the key to update the zone:
 
-        ```bash
+        ```bash inline
         pdnsutil metadata add example.com TSIG-ALLOW-DNSUPDATE infisical-acme
         ```
 

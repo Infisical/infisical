@@ -8,6 +8,7 @@ description: "Learn how to configure a Snowflake sync for Infisical."
 import CreateUserAndToken from "/snippets/app-connections/snowflake/create-user-and-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/snowflake/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -138,11 +139,11 @@ Infisical needs a Snowflake user with a programmatic access token, a network pol
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Secret syncs overview" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how syncs run, how key schemas work, and how to sync subfolders.
     </Card>
     <Card title="Snowflake user key pair rotation" icon="key" href="/documentation/platform/secret-rotation/snowflake-user-key-pair">
         Rotate the RSA key pair of a Snowflake user with the same app connection.
     </Card>
-</CardGroup>
+</Columns>

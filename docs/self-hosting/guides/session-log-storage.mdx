@@ -33,7 +33,7 @@ Browsers download session logs directly from the bucket, so the bucket has to ac
   <Step>
     Paste this rule with your instance's URL in `AllowedOrigins`, then select **Save changes**:
 
-    ```json
+    ```json inline
     [
       {
         "AllowedHeaders": ["*"],
@@ -76,7 +76,7 @@ Add one rule for `retention=30d`, and one more rule for each other retention per
 
 Infisical stores session logs under `<prefix>/` in the bucket, where `<prefix>` is the optional `OBJECT_STORAGE_S3_PREFIX` you set in [Step 5](#step-5-configure-infisical). Create this IAM policy, with your bucket and prefix in place of the placeholders:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -108,7 +108,7 @@ Attach the policy to the identity Infisical uses for default storage:
 
 Set these [environment variables](/self-hosting/configuration/envars#object-storage-optional) on every Infisical instance, then restart the instances:
 
-```bash
+```bash inline
 OBJECT_STORAGE_S3_BUCKET=<bucket>
 OBJECT_STORAGE_S3_REGION=<region>
 # Optional: the folder in the bucket to store session logs under

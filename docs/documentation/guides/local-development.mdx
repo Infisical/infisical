@@ -8,6 +8,7 @@ import InstallCli from "/snippets/cli/install-cli.mdx";
 import LogIn from "/snippets/cli/local-development/log-in.mdx";
 import LinkProject from "/snippets/cli/local-development/link-project.mdx";
 import StartApplication from "/snippets/cli/local-development/start-application.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide shows you how to inject secrets from Infisical into your local application without using a `.env` file. You'll install the [Infisical CLI](/cli/install), link your codebase to your Infisical project, and start your application through `infisical secrets-manager run`.
 
@@ -37,7 +38,7 @@ Install the CLI with the package manager for your operating system.
 
 Check that the installation worked:
 
-```bash
+```bash inline
 infisical --version
 ```
 
@@ -96,7 +97,7 @@ The output of `projects create` includes the project's `id` and `orgId`, and its
 
 If your project already has `.env` files, upload each one to an environment instead of adding the secrets one by one:
 
-```bash
+```bash inline
 infisical secrets-manager secrets create --file=.env --env=dev
 ```
 
@@ -154,7 +155,7 @@ infisical secrets-manager run --env=dev -- cmd /c echo %<YOUR_SECRET_KEY>%
 
 To see every key available in an environment, list the secrets directly:
 
-```bash
+```bash inline
 infisical secrets-manager secrets --env=dev --path=/
 ```
 
@@ -166,7 +167,7 @@ infisical secrets-manager secrets --env=dev --path=/
 
 Everyone working in a project shares the same values for a given environment, which is what keeps a team in sync. When you need a different value on your machine alone, such as pointing a database URL at a database running on your laptop, create a [personal override](/documentation/platform/secrets-mgmt/project#personal-overrides) instead of editing the shared secret:
 
-```bash
+```bash inline
 infisical secrets-manager secrets create <YOUR_SECRET_KEY>=<your-local-value> --type=personal
 ```
 
@@ -176,7 +177,7 @@ Your next `infisical secrets-manager run` uses the override, and your teammates 
 
 Some tools read secrets from a file and offer no way to accept them from the environment. For those cases, write the secrets to a file with [`infisical secrets-manager secrets export`](/cli/reference#secrets-manager-secrets-export):
 
-```bash
+```bash inline
 infisical secrets-manager secrets export --env=dev --format=dotenv --output-file=./.env
 ```
 
@@ -188,7 +189,7 @@ infisical secrets-manager secrets export --env=dev --format=dotenv --output-file
 
 Fetching secrets from Infisical keeps them out of your repository, but a credential can still reach a commit by being pasted into a source file. Install the pre-commit hook to scan your staged changes each time you commit:
 
-```bash
+```bash inline
 infisical scan install --pre-commit-hook
 ```
 
@@ -235,7 +236,7 @@ If you don't have the [Infisical skill](https://infisical.com/docs/skill.md), th
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="CLI reference" icon="terminal" href="/cli/reference#secrets-manager-run">
     All available flags for `run`, `export`, `secrets`, and the rest of the CLI.
   </Card>
@@ -248,4 +249,4 @@ If you don't have the [Infisical skill](https://infisical.com/docs/skill.md), th
   <Card title="Language SDKs" icon="code" href="/sdks/overview">
     Fetch secrets from inside your application code instead of the environment.
   </Card>
-</CardGroup>
+</Columns>

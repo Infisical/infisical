@@ -4,6 +4,8 @@ sidebarTitle: "High availability"
 description: "Plan a highly available Infisical deployment across on-premises Kubernetes clusters."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This reference architecture runs Infisical with high availability on Kubernetes clusters in two on-premises data centers. Use it as a starting point, and adapt it to your existing infrastructure. Running it takes experience with networking, Kubernetes, and database operations.
 
 ## Architecture overview
@@ -148,7 +150,7 @@ We recommend periodically restoring from a backup to verify the backup and resto
 
 Unlike PostgreSQL, Redis has no built-in backup in this setup, so you set up your own. For example, run a Kubernetes CronJob that takes a snapshot of each Redis instance over the network and uploads it to object storage:
 
-```bash
+```bash inline
 redis-cli -h <redis-service> -a "$REDIS_PASSWORD" --rdb /backup/dump.rdb
 ```
 
