@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { ProjectVersion } from "@app/db/schemas";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -57,6 +58,10 @@ const createService = (stored: TStoredImport[], { secretApproval = true }: { sec
   const projectBotService = {
     getBotKey: vi.fn(async () => ({ botKey: "bot-key", shouldUseSecretV2Bridge: true }))
   };
+  const projectDAL = {
+    checkProjectUpgradeStatus: vi.fn(),
+    findById: vi.fn(async () => ({ id: PROJECT_ID, version: ProjectVersion.V3, orgId: ORG_ID }))
+  };
   const service = secretImportServiceFactory({
     secretImportDAL,
     folderDAL,
@@ -66,7 +71,7 @@ const createService = (stored: TStoredImport[], { secretApproval = true }: { sec
         folderGrants: FolderGrants.none()
       }))
     },
-    projectDAL: { checkProjectUpgradeStatus: vi.fn() },
+    projectDAL,
     projectEnvDAL: {
       findBySlugs: vi.fn(async (_projectId: string, slugs: string[]) => slugs.map(envOf)),
       findById: vi.fn(async (id: string) => envOf(id.replace("env-", "")))
@@ -79,7 +84,7 @@ const createService = (stored: TStoredImport[], { secretApproval = true }: { sec
     secretImportVersionService,
     projectBotService
   } as never);
-  return { service, secretImportDAL, folderDAL, secretImportVersionService, projectBotService };
+  return { service, secretImportDAL, folderDAL, secretImportVersionService, projectBotService, projectDAL };
 };
 
 const create = (
@@ -298,10 +303,10 @@ describe("pinned and direct imports", () => {
     expect(secretImportDAL.create).not.toHaveBeenCalled();
   });
 
-  test("refuses a replicated import with 400 in a project that does not use the secret v2 bridge", async () => {
+  test("refuses a replicated import with 400 when the project is not v3", async () => {
     // Setup
-    const { service, secretImportDAL, secretImportVersionService, projectBotService } = createService([]);
-    projectBotService.getBotKey.mockResolvedValueOnce({ botKey: "bot-key", shouldUseSecretV2Bridge: false });
+    const { service, secretImportDAL, secretImportVersionService, projectDAL } = createService([]);
+    projectDAL.findById.mockResolvedValueOnce({ id: PROJECT_ID, version: ProjectVersion.V1, orgId: ORG_ID });
 
     // Action
     const result = create(service, "staging", "/shared", true);

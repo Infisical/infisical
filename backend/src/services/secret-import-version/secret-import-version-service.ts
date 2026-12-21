@@ -673,9 +673,8 @@ export const secretImportVersionServiceFactory = ({
 
     const heldImports = await findImportsHeldByChangePolicy(directImports, policyScope, tx);
     const freeImports = directImports.filter(({ id }) => !heldImports.has(id));
-    if (!freeImports.length) return [];
-
     const lockedImports = await $tryLockImportsForSecretWrite(freeImports, tx);
+    if (!freeImports.length) return [];
     if (!lockedImports.length) return [];
     return secretImportVersionDAL.pinLatestVersionsToDirectImports(
       {
@@ -823,7 +822,13 @@ export const secretImportVersionServiceFactory = ({
     return changedImportIds;
   };
 
-  const $syncDestinationFolders = async ({ projectId, orgId, actor, actorId, folderIds }: TSyncDestinationFoldersDTO) => {
+  const $syncDestinationFolders = async ({
+    projectId,
+    orgId,
+    actor,
+    actorId,
+    folderIds
+  }: TSyncDestinationFoldersDTO) => {
     if (!folderIds.length) return [];
     try {
       const destinationFolders = (await folderDAL.findSecretPathByFolderIds(projectId, unique(folderIds))).flatMap(
@@ -872,7 +877,9 @@ export const secretImportVersionServiceFactory = ({
     const unsyncedFolderIds = new Set(
       await $syncDestinationFolders({ ...syncScope, folderIds: secretImports.map(({ folderId }) => folderId) })
     );
-    const unsyncedImportIds = secretImports.flatMap(({ id, folderId }) => (unsyncedFolderIds.has(folderId) ? [id] : []));
+    const unsyncedImportIds = secretImports.flatMap(({ id, folderId }) =>
+      unsyncedFolderIds.has(folderId) ? [id] : []
+    );
     if (!unsyncedImportIds.length) return;
     try {
       await secretImportDAL.update(

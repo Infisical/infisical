@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Knex } from "knex";
 
-import { TableName } from "@app/db/schemas";
+import { ProjectVersion, TableName } from "@app/db/schemas";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -193,8 +193,13 @@ export const secretImportServiceFactory = ({
     path: secretPath
   }: TCreateSecretImportDTO) => {
     if (isReplication && (data.sourceProjectId ?? projectId) === projectId) {
-      const { shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
-      if (!shouldUseSecretV2Bridge) {
+      const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
+        projectDAL.findById(projectId)
+      );
+      if (!project) {
+        throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+      }
+      if (project.version !== ProjectVersion.V3) {
         throw new BadRequestError({
           message:
             "Replicated secret imports need an upgraded project. Upgrade the project from its overview page, or create the import without replication."
