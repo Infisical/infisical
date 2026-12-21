@@ -470,7 +470,7 @@ const TemplateV2Editor = ({
                     {
                       label: "Save and apply…",
                       icon: "sync" as const,
-                      disabledReason: canEdit ? undefined : RESTRICTED,
+                      disabledReason: canEdit && canApply ? undefined : RESTRICTED,
                       onClick: async () => {
                         if (await save()) go(applyLink(links.template));
                       }

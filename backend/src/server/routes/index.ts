@@ -194,7 +194,10 @@ import { pkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servic
 import { scepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { projectEventsServiceFactory } from "@app/ee/services/project-events/project-events-service";
 import { projectEventsSSEServiceFactory } from "@app/ee/services/project-events/project-events-sse-service";
-import { projectTemplateApplyConsumerFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-consumer";
+import {
+  projectTemplateApplyBatchConsumerFactory,
+  projectTemplateApplyConsumerFactory
+} from "@app/ee/services/project-template-v2/project-template-v2-apply-consumer";
 import { projectTemplateV2ApplyServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-service";
 import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
 import { projectTemplateV2ManagedResourcesFactory } from "@app/ee/services/project-template-v2/project-template-v2-managed-resources";
@@ -2157,6 +2160,7 @@ export const registerRoutes = async (
     eventEmitter
   });
   domains.events.registerConsumer(projectTemplateApplyConsumerFactory({ projectTemplateV2ApplyService }));
+  domains.events.registerConsumer(projectTemplateApplyBatchConsumerFactory({ projectTemplateV2ApplyService }));
 
   const projectService = projectServiceFactory({
     orgPermissionService,

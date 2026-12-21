@@ -1,4 +1,5 @@
 import { Knex } from "knex";
+import { z } from "zod";
 
 import { AccessScope } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
@@ -32,7 +33,12 @@ import {
   TProjectTemplateV2ApplyTemplate
 } from "./project-template-v2-apply-fns";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
-import { ProjectTemplateApplyRequestedEventV1 } from "./project-template-v2-events";
+import {
+  applyBatchEventId,
+  applyProjectEventId,
+  ProjectTemplateApplyBatchRequestedEventV1,
+  ProjectTemplateApplyRequestedEventV1
+} from "./project-template-v2-events";
 import { TProjectTemplateV2ServiceFactory } from "./project-template-v2-service";
 import {
   ProjectTemplateV2LinkStatus,
@@ -40,8 +46,8 @@ import {
   TProjectTemplateV2Definition
 } from "./project-template-v2-types";
 
-// Linked projects are queued in batches, each in its own short transaction, so a template linked to many projects
-// never holds one connection for the whole run.
+// Linked projects are queued in batches, each in its own short transaction driven by an outbox event, so a template
+// linked to many projects never holds one connection for the whole run, and a run that stops halfway resumes.
 const PROJECTS_QUEUED_PER_BATCH = 500;
 const QUEUE_BATCH_STATEMENT_TIMEOUT_MS = 30_000;
 
@@ -205,66 +211,103 @@ export const projectTemplateV2ApplyServiceFactory = ({
     const { view } = await $getTemplateToApply({ ...dto, isApplying: true });
     const { actor } = dto;
 
-    const [started] = await projectTemplateV2DAL.update(
-      { id: view.id, revision: view.revision },
+    // The run's stamp and its first batch commit together, so a run that starts always gets queued.
+    return projectTemplateV2DAL.transaction(async (tx) => {
+      const [started] = await projectTemplateV2DAL.update(
+        { id: view.id, revision: view.revision },
+        {
+          lastAppliedRevision: view.revision,
+          lastAppliedAt: new Date(),
+          lastAppliedByActorType: actor.principal.type,
+          lastAppliedByActorId: actor.principal.id
+        },
+        tx
+      );
+      if (!started)
+        throw new ConflictError({
+          message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
+        });
+      const startedAt = started.lastAppliedAt as Date;
+      const run = {
+        orgId: view.orgId,
+        templateId: view.id,
+        revision: view.revision,
+        startedAt: startedAt.toISOString(),
+        auditLogInfo
+      };
+      await eventEmitter.emit(
+        [
+          {
+            ...ProjectTemplateApplyBatchRequestedEventV1.build({ ...run, afterProjectId: null }),
+            id: applyBatchEventId(run, null)
+          }
+        ],
+        tx
+      );
+      const projectCount = await projectTemplateV2DAL.countLinkedProjects(view.id, tx);
+      return { templateId: view.id, revision: view.revision, projectCount, startedAt };
+    });
+  };
+
+  // Queues one page of a run's linked projects and the next page's event, in one short transaction. Locks only the
+  // links it queues, never the template, so it can't deadlock with a project's apply, which locks its link and then the
+  // template. Stops once the template is saved or applied again: the newer run covers what this one hasn't reached.
+  const queueApplyBatch = async ({
+    afterProjectId,
+    ...run
+  }: z.infer<typeof ProjectTemplateApplyBatchRequestedEventV1.data>) =>
+    projectTemplateV2DAL.transaction(async (tx) => {
+      await tx.raw(`SET LOCAL statement_timeout = ${QUEUE_BATCH_STATEMENT_TIMEOUT_MS}`);
+      const current = await projectTemplateV2DAL.findById(run.templateId, tx);
+      if (current?.revision !== run.revision || current.lastAppliedAt?.toISOString() !== run.startedAt) return;
+
+      const projectIds = await projectTemplateV2DAL.findLinkedProjectIdsAfter(
+        { templateId: run.templateId, afterProjectId, limit: PROJECTS_QUEUED_PER_BATCH },
+        tx
+      );
+      await projectTemplateV2DAL.updateProjectLinks(
+        { templateId: run.templateId, projectIds },
+        {
+          status: ProjectTemplateV2LinkStatus.Pending,
+          lastError: null,
+          queuedRunStartedAt: new Date(run.startedAt)
+        },
+        tx
+      );
+      const events = projectIds.map((projectId) => ({
+        ...ProjectTemplateApplyRequestedEventV1.build({ ...run, projectId }),
+        id: applyProjectEventId(run, projectId)
+      }));
+      if (projectIds.length === PROJECTS_QUEUED_PER_BATCH) {
+        const nextAfter = projectIds[projectIds.length - 1];
+        events.push({
+          ...ProjectTemplateApplyBatchRequestedEventV1.build({ ...run, afterProjectId: nextAfter }),
+          id: applyBatchEventId(run, nextAfter)
+        });
+      }
+      if (events.length) await eventEmitter.emit(events, tx);
+    });
+
+  // A batch out of retries: the projects it would have queued are marked failed, so none stays without a result.
+  const recordQueueFailure = async ({
+    templateId,
+    startedAt,
+    afterProjectId,
+    error
+  }: {
+    templateId: string;
+    startedAt: string;
+    afterProjectId: string | null;
+    error: unknown;
+  }) => {
+    logger.error(error, `Failed to queue project template apply [templateId=${templateId}]`);
+    await projectTemplateV2DAL.updateUnqueuedLinksForRun(
+      { templateId, startedAt: new Date(startedAt), afterProjectId },
       {
-        lastAppliedRevision: view.revision,
-        lastAppliedAt: new Date(),
-        lastAppliedByActorType: actor.principal.type,
-        lastAppliedByActorId: actor.principal.id
+        status: ProjectTemplateV2LinkStatus.Failed,
+        lastError: "Infisical couldn't apply the template to this project. Apply the template again to retry."
       }
     );
-    if (!started)
-      throw new ConflictError({
-        message: `Project template "${view.name}" was changed after you loaded it. Reload it and review the changes, then apply it again.`
-      });
-    const startedAt = started.lastAppliedAt as Date;
-
-    // Each batch locks only the links it queues, never the template, so it can't deadlock with a project's apply,
-    // which locks its link and then the template. A batch stops the run once the template is saved or applied again:
-    // the newer run covers the projects this one hasn't reached.
-    const queueBatch = (afterProjectId: string | null) =>
-      projectTemplateV2DAL.transaction(async (tx) => {
-        await tx.raw(`SET LOCAL statement_timeout = ${QUEUE_BATCH_STATEMENT_TIMEOUT_MS}`);
-        const current = await projectTemplateV2DAL.findById(view.id, tx);
-        if (current?.revision !== view.revision || current.lastAppliedAt?.getTime() !== startedAt.getTime()) return [];
-
-        const projectIds = await projectTemplateV2DAL.findLinkedProjectIdsAfter(
-          { templateId: view.id, afterProjectId, limit: PROJECTS_QUEUED_PER_BATCH },
-          tx
-        );
-        await projectTemplateV2DAL.updateProjectLinks(
-          { templateId: view.id, projectIds },
-          { status: ProjectTemplateV2LinkStatus.Pending, lastError: null },
-          tx
-        );
-        if (projectIds.length)
-          await eventEmitter.emit(
-            projectIds.map((projectId) =>
-              ProjectTemplateApplyRequestedEventV1.build({
-                orgId: view.orgId,
-                templateId: view.id,
-                projectId,
-                revision: view.revision,
-                startedAt: startedAt.toISOString(),
-                auditLogInfo
-              })
-            ),
-            tx
-          );
-        return projectIds;
-      });
-
-    let projectCount = 0;
-    let batch = await queueBatch(null);
-    while (batch.length) {
-      projectCount += batch.length;
-      if (batch.length < PROJECTS_QUEUED_PER_BATCH) break;
-      // eslint-disable-next-line no-await-in-loop
-      batch = await queueBatch(batch[batch.length - 1]);
-    }
-
-    return { templateId: view.id, revision: view.revision, projectCount, startedAt };
   };
 
   // Manage runs the update: it changes a resource the project already has, then links it.
@@ -597,5 +640,14 @@ export const projectTemplateV2ApplyServiceFactory = ({
     );
   };
 
-  return { listLinkedProjects, previewApply, startApply, applyToProject, isApplyRefusal, recordApplyFailure };
+  return {
+    listLinkedProjects,
+    previewApply,
+    startApply,
+    queueApplyBatch,
+    recordQueueFailure,
+    applyToProject,
+    isApplyRefusal,
+    recordApplyFailure
+  };
 };

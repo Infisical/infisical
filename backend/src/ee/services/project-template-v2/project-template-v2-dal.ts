@@ -441,7 +441,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
         .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
         .whereNull(`${TableName.Project}.softDeletedAt`)
         .modify((qb) => {
-          if (afterProjectId) qb.where(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, ">", afterProjectId);
+          if (afterProjectId) void qb.where(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, ">", afterProjectId);
         })
         .orderBy(`${TableName.ProjectTemplateV2ProjectLink}.projectId`, "asc")
         .limit(limit)
@@ -525,7 +525,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // Writes the project's outcome only while the run that started at startedAt is still the template's latest, so an
+  // Writes the project's outcome only while the run that started at startedAt is the one that last queued it, so an
   // older run's event can't replace a newer run's result.
   const updateProjectLinkForRun = async (
     { templateId, projectId, startedAt }: { templateId: string; projectId: string; startedAt: Date },
@@ -533,11 +533,42 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
   ) => {
     try {
       await db(TableName.ProjectTemplateV2ProjectLink)
-        .where({ templateId, projectId })
-        .whereExists(db(TableName.ProjectTemplateV2).select("id").where({ id: templateId, lastAppliedAt: startedAt }))
+        .where({ templateId, projectId, queuedRunStartedAt: startedAt })
         .update(data);
     } catch (error) {
       throw new DatabaseError({ error, name: "Update project template v2 project link for apply run" });
+    }
+  };
+
+  const countLinkedProjects = async (templateId: string, tx: Knex) => {
+    try {
+      const row = (await tx(TableName.ProjectTemplateV2ProjectLink)
+        .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
+        .where(`${TableName.ProjectTemplateV2ProjectLink}.templateId`, templateId)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .count("*", { as: "count" })
+        .first()) as { count: string | number } | undefined;
+      return Number(row?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count projects linked to project template v2" });
+    }
+  };
+
+  // The links a run hasn't queued yet, after afterProjectId by id, while that run is still the template's latest.
+  const updateUnqueuedLinksForRun = async (
+    { templateId, startedAt, afterProjectId }: { templateId: string; startedAt: Date; afterProjectId: string | null },
+    data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">
+  ) => {
+    try {
+      await db(TableName.ProjectTemplateV2ProjectLink)
+        .where({ templateId })
+        .modify((qb) => {
+          if (afterProjectId) void qb.where("projectId", ">", afterProjectId);
+        })
+        .whereExists(db(TableName.ProjectTemplateV2).select("id").where({ id: templateId, lastAppliedAt: startedAt }))
+        .update(data);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update unqueued project template v2 project links" });
     }
   };
 
@@ -701,6 +732,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     lockProjectLink,
     updateProjectLinks,
     updateProjectLinkForRun,
+    updateUnqueuedLinksForRun,
+    countLinkedProjects,
     insertResourceLinks,
     deleteResourceLinks,
     findApplyStates,

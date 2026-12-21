@@ -15,7 +15,8 @@ export const ProjectTemplateV2ProjectLinksSchema = z.object({
   lastError: z.string().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  appliedAt: z.date().nullable().optional()
+  appliedAt: z.date().nullable().optional(),
+  queuedRunStartedAt: z.date().nullable().optional()
 });
 
 export type TProjectTemplateV2ProjectLinks = z.infer<typeof ProjectTemplateV2ProjectLinksSchema>;
