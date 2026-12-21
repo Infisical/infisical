@@ -281,7 +281,14 @@ export type TSecretChangeRequestMergeResult = {
   approval: TSecretChangeRequest;
   projectId: string;
   secretMutationEvents: Event[];
-  mergedImport?: { secretImportId: string; environment: string; secretPath: string; secretKeys: string[] };
+  mergedImport?: {
+    secretImportId: string;
+    environment: string;
+    secretPath: string;
+    secretKeys: string[];
+    importFromEnvironment?: string;
+    importFromSecretPath?: string;
+  };
   isMergedViaBypass: boolean;
   requestedByActor?: Actor;
 };
@@ -471,7 +478,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate" | "lockFoldersForNoKeyUpdate"
   >;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectWithOrg">;
-  projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
+  projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne" | "findByIdIncludingExpired">;
   kmsDataKeyService: TKmsDataKeyService;
   secretV2BridgeDAL: Pick<
     TSecretV2BridgeDALFactory,

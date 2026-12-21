@@ -131,6 +131,13 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     }
   };
 
+  const findImportSource = async (secretImport: { importEnv: string; importPath: string }, tx?: Knex) => {
+    const sourceEnv = await projectEnvDAL.findByIdIncludingExpired(secretImport.importEnv, tx);
+    return sourceEnv
+      ? { importFromEnvironment: sourceEnv.slug, importFromSecretPath: secretImport.importPath }
+      : undefined;
+  };
+
   const closeOpenRequests = async (openRequests: TOpenImportPinRequest[], closedByUserId: string | null, tx: Knex) => {
     const closed: { approvalRequest: TApprovalRequests; secretChangeRequest: TSecretChangeRequests }[] = [];
     for (const { secretChangeId, approvalRequestId } of openRequests) {
@@ -191,6 +198,9 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
         actorOrgId
       });
 
+      const secretImport = await secretImportDAL.findOne({ id: secretImportId });
+      const importSource = secretImport ? await findImportSource(secretImport) : undefined;
+
       const auditActor = buildRequestedByActor({
         committerUserId: approvalRequest.requesterId,
         committerUser: { email: approvalRequest.requesterEmail, username: approvalRequest.requesterEmail },
@@ -207,10 +217,12 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
             type: EventType.SECRET_APPROVAL_REQUEST,
             metadata: {
               committedBy: approvalRequest.requesterId,
+              committedByEmail: approvalRequest.requesterId ? approvalRequest.requesterEmail : undefined,
               secretApprovalRequestId: approvalRequest.id,
               secretApprovalRequestSlug: secretChangeRequest.slug,
               eventType: SecretApprovalEvent.ImportUpdate,
               secretImportId,
+              ...importSource,
               secrets: secretKeys.map((secretKey) => ({ secretKey })),
               environment,
               secretPath
@@ -317,7 +329,11 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   const applyImportPinRequestLines = async (
     { secretImportId, secretChangeId, folderId }: { secretImportId: string; secretChangeId: string; folderId: string },
     tx: Knex
-  ): Promise<{ conflicts: TSecretApprovalCommitConflict[]; secretKeys: string[] }> => {
+  ): Promise<{
+    conflicts: TSecretApprovalCommitConflict[];
+    secretKeys: string[];
+    importSource?: { importFromEnvironment: string; importFromSecretPath: string };
+  }> => {
     const secretImport = await secretImportDAL.findOne({ id: secretImportId, folderId }, tx);
     if (!secretImport?.isPinned) {
       throw new BadRequestError({
@@ -351,7 +367,8 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     );
     return {
       conflicts: unappliedLines.map(({ id, op }) => ({ secretId: id, op: toCommitOperation(op) })),
-      secretKeys: toSecretKeys(lines)
+      secretKeys: toSecretKeys(lines),
+      importSource: await findImportSource(secretImport, tx)
     };
   };
 

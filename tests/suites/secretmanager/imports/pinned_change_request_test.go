@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"sort"
 	"testing"
-	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture"
@@ -372,8 +371,8 @@ func TestPinnedImport_ChangeRequestSupersede(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
-		require.Equal(t, "This change request cannot be reopened because a newer change request is already open for the same "+
-			"secret import. Review that one instead.", apierr.Message(res.Body))
+		require.Equal(t, "Change requests that update a secret import cannot be reopened. A new request opens the next "+
+			"time the import's source changes.", apierr.Message(res.Body))
 		require.Equal(t, []uuid.UUID{second}, openImportRequests(t, p.proj, p.importID))
 	})
 }
@@ -450,7 +449,7 @@ func TestPinnedImport_ChangeRequestLifecycle(t *testing.T) {
 		require.Empty(t, open.JSON200.Approvals)
 	})
 
-	t.Run("should close the import's open request and serve the new source at once when the import is repointed", func(t *testing.T) {
+	t.Run("should close the import's open request and serve the new source once its own request is merged when the import is repointed", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -466,6 +465,12 @@ func TestPinnedImport_ChangeRequestLifecycle(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "repointing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		closed := getImportRequest(t, p.proj, id)
 		require.Equal(t, []any{"close", false}, []any{closed.Status, closed.HasMerged})
+		replacement := waitImportRequest(t, p.proj, p.importID, id)
+		require.Equal(t, openRequestOn(p.importID, "dev", replacement, pinChange{Op: "create", Key: "OTHER", Value: "prod-value"}),
+			getImportRequest(t, p.proj, replacement))
+		require.Empty(t, served(t, p.proj, "dev"))
+		secretmanager.ApproveRequest(t, p.tn.Admin, replacement)
+		secretmanager.MergeRequest(t, p.tn.Admin, replacement)
 		require.Equal(t, map[string][]string{"OTHER": {"prod-value"}}, served(t, p.proj, "dev"))
 	})
 

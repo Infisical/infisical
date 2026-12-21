@@ -650,7 +650,8 @@ export const secretChangeRequestServiceFactory = ({
         approvalRequest: mergedApprovalRequest,
         secretChangeRequest: mergedChangeRequest,
         bypass,
-        importSecretKeys: mergedImportPins?.secretKeys
+        importSecretKeys: mergedImportPins?.secretKeys,
+        importSource: mergedImportPins?.importSource
       };
     });
 
@@ -722,7 +723,8 @@ export const secretChangeRequestServiceFactory = ({
             secretImportId,
             environment: folder.environmentSlug,
             secretPath: folder.path,
-            secretKeys: merged.importSecretKeys ?? []
+            secretKeys: merged.importSecretKeys ?? [],
+            ...merged.importSource
           }
         : undefined,
       isMergedViaBypass: merged.bypass.isMergedViaBypass,

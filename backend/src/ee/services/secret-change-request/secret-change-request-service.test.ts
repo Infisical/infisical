@@ -364,7 +364,10 @@ const buildService = ({
     },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     secretQueueService: { syncSecrets: vi.fn().mockResolvedValue(undefined) },
-    projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-prod", slug: "prod", name: "Production" }) },
+    projectEnvDAL: {
+      findOne: vi.fn().mockResolvedValue({ id: "env-prod", slug: "prod", name: "Production" }),
+      findByIdIncludingExpired: vi.fn().mockResolvedValue({ id: "env-prod", slug: "prod", name: "Production" })
+    },
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
       hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
@@ -2758,6 +2761,8 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
             secretApprovalRequestId: "request-1",
             eventType: SecretApprovalEvent.ImportUpdate,
             secretImportId: "import-1",
+            importFromEnvironment: "prod",
+            importFromSecretPath: "/shared",
             secrets: [{ secretKey: "API_KEY" }],
             environment: "dev",
             secretPath: "/app"
@@ -3010,7 +3015,9 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
       secretImportId: "import-1",
       environment: "dev",
       secretPath: "/app",
-      secretKeys: ["API_KEY"]
+      secretKeys: ["API_KEY"],
+      importFromEnvironment: "prod",
+      importFromSecretPath: "/shared"
     });
     expect(result.secretMutationEvents).toEqual([]);
   });
