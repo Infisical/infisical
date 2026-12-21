@@ -65,7 +65,7 @@ The account's [template](/documentation/platform/pam/templates/overview) also ch
 
 Session activity events have the same top-level fields as [audit log events](/documentation/platform/audit-log-streams/audit-log-streams#audit-logs-structure), except `expiresAt`, `updatedAt`, and `userAgentType`, so the rules your logging system uses to parse audit logs can parse session activity too. Infisical delivers them in the same [batches](/documentation/platform/audit-log-streams/audit-log-streams#delivery-format), with the same [retries and failure alerts](/documentation/platform/audit-log-streams/audit-log-streams#delivery-reliability-and-failure-handling).
 
-```json
+```json inline
 {
   "id": "0d6b3a6e-4e7c-5a2f-9b1d-2f4c8e7a1b3c",
   "createdAt": "2026-11-20T01:05:07.336Z",

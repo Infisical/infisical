@@ -3,6 +3,8 @@ title: "Infisical Proxy"
 description: "Learn how to use the Infisical Proxy to proxy requests to Infisical with built-in caching for high availability."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 ## Overview
 
 Infisical Proxy is a client-side daemon that acts as an API proxy for Infisical, providing caching capabilities for high availability. Applications connect to the proxy instead of directly to Infisical, and the proxy handles request forwarding, response caching, and automatic cache refresh.
@@ -23,7 +25,6 @@ The Infisical Proxy is ideal for scenarios where you need to reduce load on your
 ## How it works
 
 ```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'edgeLabelBackground':'#ffffff', 'lineColor': '#333'}}}%%
 flowchart LR
     A[Application] -->|Request| B[Infisical Proxy]
     B -->|Cache Hit| A
@@ -51,7 +52,7 @@ The Infisical Proxy is available through the Infisical CLI. Please refer to the 
 ## Quick start
 Start the proxy with minimal configuration:
 
-```bash
+```bash inline
 infisical proxy start \
   --domain=https://app.infisical.com \
   --listen-address=localhost:8081 \
@@ -74,7 +75,7 @@ Then configure your application to use `http://localhost:8081` as the Infisical 
   You can create a machine identity in the [Infisical Dashboard](https://app.infisical.com/settings/machine-identities).
   Once you have the client ID and client secret, you can start the proxy with the following command:
 
-  ```bash
+  ```bash inline
   infisical proxy start \
     --domain=https://app.infisical.com \
     --listen-address=localhost:8081 \
@@ -163,7 +164,7 @@ This ensures that different query combinations and users are cached separately.
 
 The cache key is constructed as follows:
 
-```
+```text inline
 sha256(method + path + query + access_token)
 ```
 
@@ -245,7 +246,7 @@ The eviction strategy is used to determine when to evict cached entries from the
 ## TLS configuration
 By default, TLS is enabled. For production deployments, provide your TLS certificate and key:
 
-```bash
+```bash inline
 infisical proxy start \
   --domain=https://app.infisical.com \
   --listen-address=0.0.0.0:8081 \
@@ -254,7 +255,7 @@ infisical proxy start \
 ```
 
 To disable TLS (**not recommended for production**):
-```bash
+```bash inline
 infisical proxy start \
   --domain=https://app.infisical.com \
   --listen-address=localhost:8081 \
@@ -269,7 +270,7 @@ Configure your Infisical SDK to point to the proxy instead of Infisical directly
 
 
 #### Node.js
-```javascript
+```javascript inline
 import { InfisicalSDK } from '@infisical/sdk'
 
 const client = new InfisicalSDK({
@@ -280,14 +281,14 @@ const client = new InfisicalSDK({
 
 #### Python SDK
 
-```python
+```python inline
 from infisical_sdk import InfisicalSDKClient
 client = InfisicalSDKClient(host="http://localhost:8081") # Proxy address instead of Infisical
 ```
 
 ### Direct API calls
 
-```bash
+```bash inline
 # Instead of calling Infisical directly:
 # curl https://app.infisical.com/api/v3/secrets/raw?...
 

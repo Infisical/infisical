@@ -18,7 +18,7 @@ The [Infisical Linux package](/self-hosting/deployment-options/native/linux-pack
 
 The package ships a systemd unit, `infisical-runsvdir.service`, that starts `runsvdir`. Harden it with a drop-in override, which leaves the original unit file unchanged:
 
-```bash
+```bash inline
 sudo systemctl edit infisical-runsvdir.service
 ```
 
@@ -53,7 +53,7 @@ MemorySwapMax=0
 
 Reload systemd and restart the service:
 
-```bash
+```bash inline
 sudo systemctl daemon-reload
 sudo systemctl restart infisical-runsvdir.service
 ```
@@ -70,7 +70,7 @@ sudo systemctl restart infisical-runsvdir.service
 
 Restrict access to `infisical.rb`, which holds credentials:
 
-```bash
+```bash inline
 sudo chmod 600 /etc/infisical/infisical.rb
 sudo chown root:root /etc/infisical/infisical.rb
 ```
@@ -92,7 +92,7 @@ infisical_core['REDIS_URL'] = 'rediss://user:password@redis:6380'
 
 Apply the configuration changes:
 
-```bash
+```bash inline
 infisical-ctl reconfigure
 ```
 
@@ -100,7 +100,7 @@ infisical-ctl reconfigure
 
 Set the ownership and permissions of the Infisical directories:
 
-```bash
+```bash inline
 sudo chown -R root:root /opt/infisical-core
 sudo chmod 755 /opt/infisical-core
 
@@ -115,7 +115,7 @@ sudo chmod 750 /var/log/infisical-core
 
 Turn off swap, so sensitive data isn't written to disk:
 
-```bash
+```bash inline
 sudo swapoff -a
 
 # Keep swap off after a reboot
@@ -124,14 +124,14 @@ sudo sed -i '/swap/d' /etc/fstab
 
 Turn off core dumps, which can expose encryption keys:
 
-```bash
+```bash inline
 echo "* hard core 0" | sudo tee -a /etc/security/limits.conf
 ulimit -c 0
 ```
 
 Synchronize the system clock, which JWT validation and audit log timestamps depend on. Most distributions turn on `systemd-timesyncd` by default, but you can use `chrony` or `ntpd` instead:
 
-```bash
+```bash inline
 timedatectl status
 sudo systemctl enable --now systemd-timesyncd
 ```
@@ -140,7 +140,7 @@ sudo systemctl enable --now systemd-timesyncd
 
 Configure the host firewall:
 
-```bash
+```bash inline
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 
@@ -156,7 +156,7 @@ sudo ufw --force enable
 
 Check the service's health and logs with `infisical-ctl`:
 
-```bash
+```bash inline
 infisical-ctl status
 infisical-ctl tail
 ```
@@ -165,7 +165,7 @@ infisical-ctl tail
 
 Watch the [Infisical releases](https://github.com/Infisical/infisical/releases) for new package versions, and update with your package manager:
 
-```bash
+```bash inline
 # Debian and Ubuntu
 sudo apt-get update && sudo apt-get install --only-upgrade infisical-core
 
@@ -175,6 +175,6 @@ sudo yum update infisical-core
 
 Then apply the new version:
 
-```bash
+```bash inline
 infisical-ctl reconfigure
 ```

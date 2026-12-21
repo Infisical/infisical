@@ -208,6 +208,7 @@ export const useAddDemoProjectIdentity = () => {
           id: identity.id,
           name: identity.name,
           hasDeleteProtection: false,
+          isDisabled: false,
           authMethods: [IdentityAuthMethod.UNIVERSAL_AUTH],
           activeLockoutAuthMethods: [],
           createdAt: stamp(),
@@ -548,6 +549,7 @@ const identitySearchRows = (state: AccessState): IdentityMembershipSearchResult[
         id: identity.id,
         name: identity.name,
         hasDeleteProtection: identity.hasDeleteProtection,
+        isDisabled: identity.isDisabled,
         orgId: identity.orgId,
         authMethods: identity.authMethods,
         activeLockoutAuthMethods: identity.activeLockoutAuthMethods
@@ -1255,6 +1257,7 @@ export const accessDemo: AccessAdapter = {
       id: newId(),
       name: dto.name,
       hasDeleteProtection: dto.hasDeleteProtection,
+      isDisabled: dto.isDisabled ?? false,
       authMethods: [],
       activeLockoutAuthMethods: [],
       createdAt: stamp(),
@@ -1307,6 +1310,20 @@ export const accessDemo: AccessAdapter = {
       next
     );
   }),
+  useSetOrgIdentityDisabled: demoMutation((dto, state) => {
+    const next = {
+      ...identityOf(state, dto.identityId)!,
+      isDisabled: dto.isDisabled,
+      updatedAt: stamp()
+    };
+    return done(
+      {
+        ...state,
+        identities: state.identities.map((entry) => (entry.id === next.id ? next : entry))
+      },
+      next
+    );
+  }),
   useAvailableOrgIdentities: demoQuery("available-org-identities", (state) =>
     DEMO_ROOT_ORG_IDENTITIES.filter(
       (candidate) => !state.identities.some((entry) => entry.id === candidate.id)
@@ -1331,6 +1348,7 @@ export const accessDemo: AccessAdapter = {
             id: linked.id,
             name: linked.name,
             hasDeleteProtection: false,
+            isDisabled: false,
             authMethods: [IdentityAuthMethod.UNIVERSAL_AUTH],
             activeLockoutAuthMethods: [],
             createdAt: stamp(),
@@ -2329,6 +2347,7 @@ export const accessDemo: AccessAdapter = {
       id: newId(),
       name: dto.name,
       hasDeleteProtection: dto.hasDeleteProtection ?? false,
+      isDisabled: dto.isDisabled ?? false,
       authMethods: [],
       activeLockoutAuthMethods: [],
       createdAt: stamp(),
@@ -2386,6 +2405,20 @@ export const accessDemo: AccessAdapter = {
       updatedAt: stamp()
     };
     notifyProjectIdentityChange({ identityId: next.id, name: next.name });
+    return done(
+      {
+        ...state,
+        identities: state.identities.map((entry) => (entry.id === next.id ? next : entry))
+      },
+      toTIdentity(next)
+    );
+  }),
+  useSetProjectManagedIdentityDisabled: demoMutation((dto, state) => {
+    const next = {
+      ...identityOf(state, dto.identityId)!,
+      isDisabled: dto.isDisabled,
+      updatedAt: stamp()
+    };
     return done(
       {
         ...state,

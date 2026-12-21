@@ -4,6 +4,8 @@ sidebarTitle: "Azure Entra ID"
 description: "Learn how to configure an Azure Entra ID Connection for Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical's Azure Entra ID Connection lets you authenticate with Microsoft Entra ID (formerly Azure Active Directory). Infisical supports two methods for connecting to Azure Entra ID: Client Secret and Managed Identity.
 
 **Prerequisites:**
@@ -45,7 +47,7 @@ Infisical's Azure Entra ID Connection lets you authenticate with Microsoft Entra
     <Step>
       Grant the managed identity the Microsoft Graph `Application.ReadWrite.All` and `Synchronization.ReadWrite.All` permissions from [Azure Cloud Shell](https://shell.azure.com), because the Azure portal can't add API permissions to a managed identity. Sign in as an admin who can grant Microsoft Graph permissions, and replace `<object-principal-id>` with the **Object (principal) ID** from the identity's **Overview** page:
 
-      ```bash
+      ```bash inline
       IDENTITY_ID=<object-principal-id>
       PERMISSION=Application.ReadWrite.All
       GRAPH_ID=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --query id -o tsv)

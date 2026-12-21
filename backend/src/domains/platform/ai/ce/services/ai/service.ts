@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
   TAnthropicConnection,
@@ -15,11 +15,20 @@ import { TAiModelClient } from "../dependencies";
 import { findOrgAiModel } from "../helpers/find-org-ai-model";
 import { failedAiJudgeResult, runAiJudge } from "./ai-judge";
 import { TAiModelCall } from "./model-call";
-import { runAiStructuredOutput } from "./structured-output";
+import { runAiStructuredOutput, TAiLookupTool } from "./structured-output";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
 const AI_MESSAGE_TIMEOUT_MS = 30_000;
 const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
+const NO_AI_MODEL_MESSAGE =
+  "Your organization has no AI model set up. An admin can choose one under Organization Settings > General.";
+const AI_MODEL_CHANGED_MESSAGE = "Your organization's AI model changed. Start a new session to use AI.";
+
+export enum OrgAiAccess {
+  Allowed = "allowed",
+  NoModel = "no-model",
+  NoAccess = "no-access"
+}
 
 export type TAiToolResult = { result: unknown; summary: string };
 
@@ -85,6 +94,17 @@ export type TGenerateStructuredOutputInput<T extends z.AnyZodObject> = {
   tool: TAiStructuredOutputTool<T>;
 };
 
+export type TGenerateStructuredOutputForOrgInput<T extends z.AnyZodObject> = {
+  orgId: string;
+  // The connection getOrgAiAccess checked for the caller
+  connectionId: string;
+  system: string;
+  prompt: string;
+  tool: TAiStructuredOutputTool<T>;
+  lookups?: TAiLookupTool[];
+  signal?: AbortSignal;
+};
+
 export type TAiService = {
   // No permission check. Null when AI is off or its connection stopped working.
   getOrgAiModel(orgId: string): Promise<TOrgAiConfigRecord | null>;
@@ -92,6 +112,13 @@ export type TAiService = {
   runJudge(input: TRunAiJudgeInput): Promise<TAiJudgeResult>;
   // Throws a user-readable error when the org has no model or the model can't answer.
   generateStructuredOutput<T extends z.AnyZodObject>(input: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>>;
+  // Whether the actor may spend the org model's connection, for a feature that checks once and calls
+  // generateStructuredOutputForOrg after
+  getOrgAiAccess(actor: TActorContext): Promise<{ access: OrgAiAccess; connectionId?: string }>;
+  // Like generateStructuredOutput, with no permission check. Refuses if the org's connection isn't connectionId.
+  generateStructuredOutputForOrg<T extends z.AnyZodObject>(
+    input: TGenerateStructuredOutputForOrgInput<T>
+  ): Promise<z.infer<T>>;
 };
 
 export class AiService implements TAiService {
@@ -143,12 +170,7 @@ export class AiService implements TAiService {
   }: TGenerateStructuredOutputInput<T>): Promise<z.infer<T>> {
     const orgId = actor.org.id;
     const configured = await this.getOrgAiModel(orgId);
-    if (!configured) {
-      throw new RuleViolationError({
-        message:
-          "Your organization has no AI model set up. An admin can choose one under Organization Settings > General."
-      });
-    }
+    if (!configured) throw new RuleViolationError({ message: NO_AI_MODEL_MESSAGE });
 
     // The request spends the connection's key for this actor, so they need the Connect permission on it
     const connection = await this.connectionAccessService.connect<TAnthropicConnection>(
@@ -172,6 +194,57 @@ export class AiService implements TAiService {
     return data;
   }
 
+  async getOrgAiAccess(actor: TActorContext): Promise<{ access: OrgAiAccess; connectionId?: string }> {
+    const configured = await this.getOrgAiModel(actor.org.id);
+    if (!configured) return { access: OrgAiAccess.NoModel };
+    try {
+      await this.connectionAccessService.connect<TAnthropicConnection>(
+        AppConnectionProvider.Anthropic,
+        configured.connectionId,
+        actor
+      );
+      return { access: OrgAiAccess.Allowed, connectionId: configured.connectionId };
+    } catch (error) {
+      if (error instanceof PermissionDeniedError) {
+        return { access: OrgAiAccess.NoAccess, connectionId: configured.connectionId };
+      }
+      throw error;
+    }
+  }
+
+  async generateStructuredOutputForOrg<T extends z.AnyZodObject>({
+    orgId,
+    connectionId,
+    system,
+    prompt,
+    tool,
+    lookups,
+    signal: callerSignal
+  }: TGenerateStructuredOutputForOrgInput<T>): Promise<z.infer<T>> {
+    const configured = await this.getOrgAiModel(orgId);
+    if (!configured) throw new RuleViolationError({ message: NO_AI_MODEL_MESSAGE });
+    if (configured.connectionId !== connectionId) throw new RuleViolationError({ message: AI_MODEL_CHANGED_MESSAGE });
+
+    const raw = await this.connectionAccessService.reveal(configured.connectionId);
+    if (!raw) throw new RuleViolationError({ message: NO_AI_MODEL_MESSAGE });
+    const connection = raw as TAnthropicConnection;
+    const { model } = configured;
+    const { data, error } = await this.withModelCall(
+      {
+        connection,
+        timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS,
+        messageTimeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS,
+        timeoutMessage: `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`,
+        logMessage: `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`,
+        toUserMessage: (message) => `The AI model request failed: ${message}`,
+        callerSignal
+      },
+      (call, signal) => runAiStructuredOutput({ ...call, model, system, prompt, tool, lookups, signal })
+    );
+    if (error !== null) throw new RuleViolationError({ message: error });
+    return data;
+  }
+
   // Aborts after timeoutMs. Failed calls get logged; the user sees timeoutMessage if we aborted, else the client's error.
   private async withModelCall<T>(
     {
@@ -180,7 +253,8 @@ export class AiService implements TAiService {
       messageTimeoutMs,
       timeoutMessage,
       logMessage,
-      toUserMessage
+      toUserMessage,
+      callerSignal
     }: {
       connection: TAnthropicConnection;
       timeoutMs: number;
@@ -188,18 +262,23 @@ export class AiService implements TAiService {
       timeoutMessage: string;
       logMessage: string;
       toUserMessage: (message: string) => string;
+      callerSignal?: AbortSignal;
     },
     run: (call: TAiModelCall, signal: AbortSignal) => Promise<T>
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 0));
     const { signal } = controller;
+    const onCallerAbort = () => controller.abort();
+    if (callerSignal?.aborted) controller.abort();
+    callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
     try {
       return await run(
         {
           sendMessage: (body) =>
             this.aiModelClient.createMessage(connection, body, { signal, timeoutMs: messageTimeoutMs }),
           describeError: (error) => {
+            if (callerSignal?.aborted) return "The request to the AI model was stopped.";
             if (signal.aborted) return timeoutMessage;
             const { message, code, status } = this.aiModelClient.describeError(error);
             logger.warn({ message, code, status }, logMessage);
@@ -210,6 +289,7 @@ export class AiService implements TAiService {
       );
     } finally {
       clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
     }
   }
 }

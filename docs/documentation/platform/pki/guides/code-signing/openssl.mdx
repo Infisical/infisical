@@ -25,7 +25,7 @@ Configure the Infisical PKCS#11 module with your machine identity credentials. W
 
 Create `/etc/infisical/pkcs11.conf` (or set `INFISICAL_CONFIG` to point elsewhere):
 
-```yaml
+```yaml inline
 auth:
   method: universal-auth
   universal_auth:
@@ -38,7 +38,7 @@ signer:
 
 You can also pass the credentials via environment variables:
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
 ```
@@ -53,18 +53,18 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 <Tabs>
   <Tab title="Ubuntu / Debian">
-    ```bash
+    ```bash inline
     sudo apt-get update
     sudo apt-get install -y opensc libengine-pkcs11-openssl
     ```
   </Tab>
   <Tab title="macOS (Homebrew)">
-    ```bash
+    ```bash inline
     brew install opensc libp11
     ```
   </Tab>
   <Tab title="RHEL / Fedora">
-    ```bash
+    ```bash inline
     sudo dnf install opensc p11-kit engine-pkcs11
     ```
   </Tab>
@@ -72,13 +72,13 @@ For the full set of options, see the [PKCS#11 module configuration reference](/d
 
 Verify the engine is available:
 
-```bash
+```bash inline
 openssl engine pkcs11 -t
 ```
 
 The output confirms the engine is loaded:
 
-```
+```text inline
 (pkcs11) pkcs11 engine
      [ available ]
 ```
@@ -87,7 +87,7 @@ The output confirms the engine is loaded:
 
 Create an OpenSSL config file `infisical-openssl.cnf` to set up the PKCS#11 engine:
 
-```ini
+```ini inline
 openssl_conf = openssl_init
 
 [openssl_init]
@@ -104,7 +104,7 @@ init = 0
 
 Set this as the active OpenSSL config:
 
-```bash
+```bash inline
 export OPENSSL_CONF=/path/to/infisical-openssl.cnf
 ```
 
@@ -112,7 +112,7 @@ export OPENSSL_CONF=/path/to/infisical-openssl.cnf
 
 Sign a file using the PKCS#11 key. The same command works for both RSA and ECDSA keys. OpenSSL automatically selects the correct algorithm based on the key type:
 
-```bash
+```bash inline
 openssl dgst -sha256 \
   -engine pkcs11 \
   -keyform engine \
@@ -130,7 +130,7 @@ openssl dgst -sha256 \
 
 For RSA keys, you can use PSS padding instead of the default PKCS#1 v1.5:
 
-```bash
+```bash inline
 openssl dgst -sha256 \
   -engine pkcs11 \
   -keyform engine \
@@ -149,7 +149,7 @@ openssl dgst -sha256 \
 
 Extract the public key or certificate from PKCS#11, then verify:
 
-```bash
+```bash inline
 # Extract the certificate and public key
 pkcs11-tool --module /usr/local/lib/libinfisical-pkcs11.so \
   --slot 0 --read-object --type cert --label release-signer \
@@ -165,7 +165,7 @@ openssl dgst -sha256 \
 
 The output confirms the signature is valid:
 
-```
+```text inline
 Verified OK
 ```
 
@@ -173,7 +173,7 @@ Verified OK
 
 ### Sign a checksum manifest
 
-```bash
+```bash inline
 # Generate checksums
 sha256sum *.tar.gz > SHA256SUMS
 
@@ -188,7 +188,7 @@ openssl dgst -sha256 \
 
 ### Create a detached S/MIME signature
 
-```bash
+```bash inline
 openssl cms -sign \
   -engine pkcs11 \
   -keyform engine \
@@ -202,7 +202,7 @@ openssl cms -sign \
 
 ## CI/CD integration
 
-```bash
+```bash inline
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${INFISICAL_CLIENT_ID}"
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${INFISICAL_CLIENT_SECRET}"
 export INFISICAL_CONFIG="/path/to/pkcs11.conf"
@@ -234,11 +234,11 @@ For any issue, enable debug logging in your config file (`"log_level": "debug"`,
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sign Windows Binaries" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/code-signing/osslsigncode">
     Sign Windows executables with osslsigncode
   </Card>
   <Card title="Sign Containers" icon="docker" iconType="brands" href="/documentation/platform/pki/guides/code-signing/cosign">
     Sign container images with Cosign
   </Card>
-</CardGroup>
+</Columns>

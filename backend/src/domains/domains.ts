@@ -672,6 +672,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     universalAuthService: machineIdentities.universalAuthService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
+    userService: userAccounts.userService,
     gateway: {
       gatewayConnectionService: gatewayEe.gatewayConnectionService,
       gatewayReadService: gatewayEe.gatewayReadService,
@@ -681,7 +682,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
       isTestMode: deps.envConfig.isTestMode,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 

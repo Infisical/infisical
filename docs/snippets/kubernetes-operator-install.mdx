@@ -2,7 +2,7 @@
   <Step>
     Add the Infisical Helm repository:
 
-    ```bash
+    ```bash inline
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     ```
@@ -22,7 +22,7 @@
       <Tab title="Cluster-wide (default)">
         The operator watches and manages CRDs across all namespaces in the cluster:
 
-        ```bash
+        ```bash inline
         helm install --generate-name infisical-helm-charts/secrets-operator
         ```
       </Tab>
@@ -107,7 +107,7 @@
   <Step>
     Check the pods in the namespace you installed the operator into:
 
-    ```bash
+    ```bash inline
     kubectl get pods --namespace <namespace>
     ```
 

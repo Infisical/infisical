@@ -1,6 +1,11 @@
-import { requestContext } from "@fastify/request-context";
+import { createReadStream } from "node:fs";
+import path from "node:path";
+import { Readable } from "node:stream";
 
-import { TUsers } from "@app/db/schemas";
+import { requestContext } from "@fastify/request-context";
+import fs from "node:fs/promises";
+
+import { TAuditLogs, TUsers } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -19,7 +24,8 @@ import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, GatewayTimeoutError } from "@app/lib/errors";
+import { cleanTemporaryDirectory, createTemporaryDirectory } from "@app/lib/files";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -40,6 +46,14 @@ import {
 import { TClickHouseAuditLogDALFactory } from "./audit-log-clickhouse-dal";
 import { TAuditLogDALFactory, TPamAuditLogScope } from "./audit-log-dal";
 import { getAuditLogEventClass, resolveEventClassFilter } from "./audit-log-event-classes";
+import {
+  AUDIT_LOG_EXPORT_BATCH_SIZE,
+  AUDIT_LOG_EXPORT_DEADLINE_MS,
+  AUDIT_LOG_EXPORT_FORMATTERS,
+  AUDIT_LOG_EXPORT_MAX_ROWS,
+  AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE,
+  buildAuditLogExportFilename
+} from "./audit-log-export-fns";
 import { TAuditLogQueueServiceFactory } from "./audit-log-queue";
 import { hasAuditLogRetention } from "./audit-log-retention-fns";
 import { isAuditLogEventEnabled, TAuditLogSettingsServiceFactory } from "./audit-log-settings-service";
@@ -47,9 +61,11 @@ import {
   ACTOR_TYPE_TO_METADATA_ID_KEY,
   Event,
   EventType,
+  TAuditLogBatchCursor,
   TAuditLogCollapsedFlushJobData,
   TAuditLogCollapseSummary,
   TAuditLogReadFilter,
+  TAuditLogRow,
   TAuditLogServiceFactory,
   TCreateAuditLogDTO
 } from "./audit-log-types";
@@ -232,6 +248,20 @@ export const auditLogServiceFactory = ({
     };
   };
 
+  const $mapAuditLogRow = ({
+    eventType: logEventType,
+    actor: eActor,
+    actorMetadata,
+    eventMetadata,
+    ...el
+  }: Awaited<ReturnType<TAuditLogDALFactory["find"]>>[number]): TAuditLogRow => ({
+    ...el,
+    updatedAt: el.createdAt,
+    expiresAt: el.expiresAt,
+    event: { type: logEventType, class: getAuditLogEventClass(logEventType), metadata: eventMetadata },
+    actor: { type: eActor, metadata: actorMetadata }
+  });
+
   const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
     const prepared = await $prepareAuditLogRead({
       actor,
@@ -251,13 +281,7 @@ export const auditLogServiceFactory = ({
       auditLogs = await auditLogDAL.find(findArgs);
     }
 
-    return auditLogs.map(({ eventType: logEventType, actor: eActor, actorMetadata, eventMetadata, ...el }) => ({
-      ...el,
-      updatedAt: el.createdAt,
-      expiresAt: el.expiresAt,
-      event: { type: logEventType, class: getAuditLogEventClass(logEventType), metadata: eventMetadata },
-      actor: { type: eActor, metadata: actorMetadata }
-    }));
+    return auditLogs.map($mapAuditLogRow);
   };
 
   const countAuditLogs: TAuditLogServiceFactory["countAuditLogs"] = async ({ actor, filter }) => {
@@ -272,6 +296,225 @@ export const auditLogServiceFactory = ({
       return clickhouseAuditLogDAL.countMatches(prepared.findArgs);
     }
     return auditLogDAL.countMatches(prepared.findArgs);
+  };
+
+  const exportAuditLogs: TAuditLogServiceFactory["exportAuditLogs"] = async ({ actor, filter, format, signal }) => {
+    const deadline = Date.now() + AUDIT_LOG_EXPORT_DEADLINE_MS;
+    const assertWithinDeadline = () => {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        throw new GatewayTimeoutError({ message: AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE });
+      }
+      return remainingMs;
+    };
+    const withDeadline = async <T>(promise: Promise<T>): Promise<T> => {
+      const remainingMs = assertWithinDeadline();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new GatewayTimeoutError({ message: AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE })),
+              remainingMs
+            );
+          })
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    };
+
+    const formatter = AUDIT_LOG_EXPORT_FORMATTERS[format];
+    const filename = buildAuditLogExportFilename(format);
+    const buildStreamResult = (stream: Readable, exportedCount = 0, truncated = false) => ({
+      stream,
+      contentType: formatter.contentType,
+      filename,
+      exportedCount,
+      truncated
+    });
+    const emptyResult = () => buildStreamResult(Readable.from([formatter.header() + formatter.footer(0)]));
+    const abortedResult = () => buildStreamResult(Readable.from([]));
+
+    if (signal?.aborted) {
+      return abortedResult();
+    }
+
+    const prepared = await withDeadline(
+      $prepareAuditLogRead({
+        actor,
+        filter,
+        planRefusal: "Failed to export audit logs due to plan restriction. Upgrade your plan to export audit logs."
+      })
+    );
+    if (signal?.aborted) {
+      return abortedResult();
+    }
+    assertWithinDeadline();
+
+    if (!prepared) {
+      return emptyResult();
+    }
+
+    let fetchPage: (
+      limit: number,
+      cursor: TAuditLogBatchCursor | undefined,
+      timeoutMs: number
+    ) => ReturnType<TAuditLogDALFactory["findBatch"]>;
+
+    if (prepared.useClickHouse && clickhouseAuditLogDAL) {
+      const chDAL = clickhouseAuditLogDAL;
+      const projectNameCache = new Map<string, string | null>();
+      fetchPage = (limit, cursor, timeoutMs) =>
+        chDAL.findBatch({
+          ...prepared.findArgs,
+          limit,
+          cursor,
+          timeoutMs,
+          projectNameCache
+        });
+    } else {
+      const pgReader = auditLogDAL.getExportReader();
+      fetchPage = (limit, cursor, timeoutMs) =>
+        auditLogDAL.findBatch(
+          {
+            ...prepared.findArgs,
+            limit,
+            cursor,
+            timeoutMs
+          },
+          pgReader
+        );
+    }
+
+    const firstRemaining = AUDIT_LOG_EXPORT_MAX_ROWS;
+    const firstIsFinal = firstRemaining <= AUDIT_LOG_EXPORT_BATCH_SIZE;
+    const firstLimit = firstIsFinal ? firstRemaining + 1 : AUDIT_LOG_EXPORT_BATCH_SIZE;
+    const firstBatch = await withDeadline(fetchPage(firstLimit, undefined, assertWithinDeadline()));
+    if (signal?.aborted) {
+      return abortedResult();
+    }
+    assertWithinDeadline();
+
+    if (firstBatch.rows.length === 0) {
+      return emptyResult();
+    }
+
+    const tempDir = await createTemporaryDirectory("audit-log-export");
+    const tmpPath = path.join(tempDir, `export.${formatter.fileExtension}`);
+    let handle: fs.FileHandle | undefined;
+    let exportedCount = 0;
+    let truncated = false;
+    let closed = false;
+
+    const closeAndClean = async () => {
+      if (handle && !closed) {
+        closed = true;
+        await handle.close().catch(() => {});
+      }
+      await cleanTemporaryDirectory(tempDir);
+    };
+
+    try {
+      handle = await fs.open(tmpPath, "wx", 0o600);
+      const activeHandle = handle;
+
+      const writeAll = async (text: string) => {
+        const buf = Buffer.from(text, "utf8");
+        let offset = 0;
+        while (offset < buf.length) {
+          // eslint-disable-next-line no-await-in-loop
+          const { bytesWritten } = await activeHandle.write(buf, offset, buf.length - offset);
+          if (bytesWritten === 0) {
+            throw new Error("Failed to write audit log export");
+          }
+          offset += bytesWritten;
+        }
+      };
+
+      const header = formatter.header();
+      if (header) {
+        await writeAll(header);
+      }
+
+      const writeRows = async (rows: TAuditLogs[]) => {
+        let chunk = "";
+        for (const rawRow of rows) {
+          chunk += formatter.formatRow($mapAuditLogRow(rawRow), exportedCount);
+          exportedCount += 1;
+        }
+        if (chunk) {
+          await writeAll(chunk);
+        }
+      };
+
+      let firstRows = firstBatch.rows;
+      if (firstIsFinal && firstRows.length > firstRemaining) {
+        truncated = true;
+        firstRows = firstRows.slice(0, firstRemaining);
+      }
+      await writeRows(firstRows);
+
+      let cursor = !truncated && firstBatch.rows.length >= firstLimit ? firstBatch.nextCursor : null;
+      while (cursor && exportedCount < AUDIT_LOG_EXPORT_MAX_ROWS) {
+        if (signal?.aborted) {
+          // eslint-disable-next-line no-await-in-loop
+          await closeAndClean();
+          return abortedResult();
+        }
+        const remainingMs = assertWithinDeadline();
+        const remaining = AUDIT_LOG_EXPORT_MAX_ROWS - exportedCount;
+        const isFinalBatch = remaining <= AUDIT_LOG_EXPORT_BATCH_SIZE;
+        const fetchLimit = isFinalBatch ? remaining + 1 : AUDIT_LOG_EXPORT_BATCH_SIZE;
+
+        // eslint-disable-next-line no-await-in-loop
+        const batch = await withDeadline(fetchPage(fetchLimit, cursor, remainingMs));
+        if (signal?.aborted) {
+          // eslint-disable-next-line no-await-in-loop
+          await closeAndClean();
+          return abortedResult();
+        }
+        assertWithinDeadline();
+
+        if (batch.rows.length === 0) break;
+
+        let { rows } = batch;
+        if (isFinalBatch && rows.length > remaining) {
+          truncated = true;
+          rows = rows.slice(0, remaining);
+        }
+
+        // eslint-disable-next-line no-await-in-loop
+        await writeRows(rows);
+
+        if (truncated || batch.rows.length < fetchLimit || !batch.nextCursor) break;
+        cursor = batch.nextCursor;
+      }
+
+      const footer = formatter.footer(exportedCount);
+      if (footer) {
+        await writeAll(footer);
+      }
+      await activeHandle.close();
+      closed = true;
+      assertWithinDeadline();
+    } catch (err) {
+      await closeAndClean();
+      throw err;
+    }
+
+    const stream = createReadStream(tmpPath);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      void cleanTemporaryDirectory(tempDir);
+    };
+    stream.once("close", cleanup);
+    stream.once("error", cleanup);
+
+    return buildStreamResult(stream, exportedCount, truncated);
   };
 
   const createAuditLog: TAuditLogServiceFactory["createAuditLog"] = async (data) => {
@@ -534,6 +777,7 @@ export const auditLogServiceFactory = ({
     recordPermissionDenied,
     listAuditLogs,
     countAuditLogs,
+    exportAuditLogs,
     getAuditLogPostgresStorageStatus,
     checkPostgresAuditLogVolumeMigrationAlert
   };

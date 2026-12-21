@@ -74,7 +74,7 @@ Additional privileges can be configured through the Infisical Dashboard or the A
 
     To create an additional privilege for a machine identity, make a `POST` request to the [Create Identity Privilege](/api-reference/endpoints/identity-specific-privilege/v2/create) endpoint:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://us.infisical.com/api/v2/identity-project-additional-privilege \
       --header 'Authorization: Bearer <access-token>' \
@@ -99,7 +99,7 @@ Additional privileges can be configured through the Infisical Dashboard or the A
 
     ### Sample response
 
-    ```json
+    ```json inline
     {
       "privilege": {
         "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",

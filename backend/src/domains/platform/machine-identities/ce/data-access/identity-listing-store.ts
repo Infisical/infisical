@@ -133,7 +133,7 @@ export class IdentityListingStore implements TIdentityListingStore {
       const knex = this.connection.reader(options);
       return (await knex(TableName.Identity)
         .where(inList(knex, `${TableName.Identity}.id`, identityIds, "uuid"))
-        .select("id", "name", "orgId", "projectId", "hasDeleteProtection")) as TIdentityListingFact[];
+        .select("id", "name", "orgId", "projectId", "hasDeleteProtection", "isDisabled")) as TIdentityListingFact[];
     } catch (error) {
       throw new DatabaseError({ error, name: "ListIdentityFacts" });
     }
@@ -174,6 +174,7 @@ export class IdentityListingStore implements TIdentityListingStore {
       orgId: row.orgId,
       projectId: row.projectId ?? null,
       hasDeleteProtection: row.hasDeleteProtection,
+      isDisabled: row.isDisabled,
       authMethod: row.authMethod ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

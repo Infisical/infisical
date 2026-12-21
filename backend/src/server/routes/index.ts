@@ -364,8 +364,6 @@ import { folderPermissionDALFactory } from "@app/services/folder-permission/fold
 import { folderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
 import { folderTreeCheckpointResourcesDALFactory } from "@app/services/folder-tree-checkpoint-resources/folder-tree-checkpoint-resources-dal";
 import { folderTreeCheckpointDALFactory } from "@app/services/folder-tree-checkpoint/folder-tree-checkpoint-dal";
-import { gitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import { gitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { groupProjectDALFactory } from "@app/services/group-project/group-project-dal";
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
@@ -712,7 +710,6 @@ export const registerRoutes = async (
   const kmipOrgServerCertificateDAL = kmipOrgServerCertificateDALFactory(db);
 
   const secretReminderRecipientsDAL = secretReminderRecipientsDALFactory(db);
-  const gitHubAppDAL = gitHubAppDALFactory(db);
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
   const honeyTokenEventDAL = honeyTokenEventDALFactory(db);
@@ -1848,7 +1845,6 @@ export const registerRoutes = async (
   }).forEach((provider) => domains.gatewayEe.registerUsageProvider(provider));
 
   domains.appConnections.registerLegacyPorts({
-    gitHubAppDAL,
     oidcIssuerService,
     findRotationFailureRecipients: async ({ orgId, projectId }) => {
       if (projectId) {
@@ -1987,23 +1983,6 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  const gitHubAppService = gitHubAppServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    actorContextService,
-    gitHubAppDAL,
-    kmsDataKeyService,
-    keyStore,
-    licenseService,
-    auditLogService,
-    userDAL,
-    instanceConfigService,
-    gatewayConnectionService,
-    gatewayReadService,
-    gatewayRoutingService,
-    gatewayAttachService
-  });
-
   const pinnedImportReader = pinnedImportReaderFactory({ secretImportDAL, secretImportVersionDAL, folderDAL });
 
   const secretSyncQueue = secretSyncQueueFactory({
@@ -2033,7 +2012,7 @@ export const registerRoutes = async (
     secretVersionTagV2BridgeDAL,
     resourceMetadataDAL,
     connectionAccessService,
-    gitHubAppDAL,
+    gitHubAppCredentials: domains.appConnections.gitHubAppCredentialsService,
     instanceConfigService,
     licenseService,
     inAppNotificationService,
@@ -3913,7 +3892,8 @@ export const registerRoutes = async (
     licenseService,
     pamSessionEventChunkDAL,
     keyStore,
-    eventBusService
+    eventBusService,
+    aiService: domains.ai.aiService
   });
 
   const certificateV3Service = certificateV3ServiceFactory({
@@ -4673,7 +4653,6 @@ export const registerRoutes = async (
     insights: insightsService,
     secretReadActivity: secretReadActivityService,
     auditReport: auditReportService,
-    gitHubApp: gitHubAppService,
     honeyTokenConfig: honeyTokenConfigService,
     honeyToken: honeyTokenService,
     proxiedService: proxiedServiceService,

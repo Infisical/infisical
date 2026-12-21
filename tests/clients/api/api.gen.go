@@ -15517,6 +15517,9 @@ const (
 	CreateKmsKeyJSONBodyAlgorithmMLDSA44     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_44"
 	CreateKmsKeyJSONBodyAlgorithmMLDSA65     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_65"
 	CreateKmsKeyJSONBodyAlgorithmMLDSA87     CreateKmsKeyJSONBodyAlgorithm = "ML_DSA_87"
+	CreateKmsKeyJSONBodyAlgorithmMLKEM1024   CreateKmsKeyJSONBodyAlgorithm = "ML_KEM_1024"
+	CreateKmsKeyJSONBodyAlgorithmMLKEM512    CreateKmsKeyJSONBodyAlgorithm = "ML_KEM_512"
+	CreateKmsKeyJSONBodyAlgorithmMLKEM768    CreateKmsKeyJSONBodyAlgorithm = "ML_KEM_768"
 	CreateKmsKeyJSONBodyAlgorithmRSA2048     CreateKmsKeyJSONBodyAlgorithm = "RSA_2048"
 	CreateKmsKeyJSONBodyAlgorithmRSA4096     CreateKmsKeyJSONBodyAlgorithm = "RSA_4096"
 )
@@ -15537,15 +15540,19 @@ const (
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA44     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_44"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA65     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_65"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmMLDSA87     CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_DSA_87"
+	CreateKmsKeyJSONBodyEncryptionAlgorithmMLKEM1024   CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_KEM_1024"
+	CreateKmsKeyJSONBodyEncryptionAlgorithmMLKEM512    CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_KEM_512"
+	CreateKmsKeyJSONBodyEncryptionAlgorithmMLKEM768    CreateKmsKeyJSONBodyEncryptionAlgorithm = "ML_KEM_768"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmRSA2048     CreateKmsKeyJSONBodyEncryptionAlgorithm = "RSA_2048"
 	CreateKmsKeyJSONBodyEncryptionAlgorithmRSA4096     CreateKmsKeyJSONBodyEncryptionAlgorithm = "RSA_4096"
 )
 
 // Defines values for CreateKmsKeyJSONBodyKeyUsage.
 const (
-	CreateKmsKeyJSONBodyKeyUsageEncryptDecrypt    CreateKmsKeyJSONBodyKeyUsage = "encrypt-decrypt"
-	CreateKmsKeyJSONBodyKeyUsageGenerateVerifyMac CreateKmsKeyJSONBodyKeyUsage = "generate-verify-mac"
-	CreateKmsKeyJSONBodyKeyUsageSignVerify        CreateKmsKeyJSONBodyKeyUsage = "sign-verify"
+	CreateKmsKeyJSONBodyKeyUsageEncapsulateDecapsulate CreateKmsKeyJSONBodyKeyUsage = "encapsulate-decapsulate"
+	CreateKmsKeyJSONBodyKeyUsageEncryptDecrypt         CreateKmsKeyJSONBodyKeyUsage = "encrypt-decrypt"
+	CreateKmsKeyJSONBodyKeyUsageGenerateVerifyMac      CreateKmsKeyJSONBodyKeyUsage = "generate-verify-mac"
+	CreateKmsKeyJSONBodyKeyUsageSignVerify             CreateKmsKeyJSONBodyKeyUsage = "sign-verify"
 )
 
 // Defines values for BulkImportKmsKeysJSONBodyKeysAlgorithm.
@@ -15564,6 +15571,9 @@ const (
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA44     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_44"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA65     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_65"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmMLDSA87     BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_DSA_87"
+	BulkImportKmsKeysJSONBodyKeysAlgorithmMLKEM1024   BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_KEM_1024"
+	BulkImportKmsKeysJSONBodyKeysAlgorithmMLKEM512    BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_KEM_512"
+	BulkImportKmsKeysJSONBodyKeysAlgorithmMLKEM768    BulkImportKmsKeysJSONBodyKeysAlgorithm = "ML_KEM_768"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmRSA2048     BulkImportKmsKeysJSONBodyKeysAlgorithm = "RSA_2048"
 	BulkImportKmsKeysJSONBodyKeysAlgorithmRSA4096     BulkImportKmsKeysJSONBodyKeysAlgorithm = "RSA_4096"
 )
@@ -15584,15 +15594,19 @@ const (
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA44     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_44"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA65     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_65"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLDSA87     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_DSA_87"
+	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLKEM1024   BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_KEM_1024"
+	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLKEM512    BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_KEM_512"
+	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmMLKEM768    BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "ML_KEM_768"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmRSA2048     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "RSA_2048"
 	BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithmRSA4096     BulkImportKmsKeysJSONBodyKeysEncryptionAlgorithm = "RSA_4096"
 )
 
 // Defines values for BulkImportKmsKeysJSONBodyKeysKeyUsage.
 const (
-	BulkImportKmsKeysJSONBodyKeysKeyUsageEncryptDecrypt    BulkImportKmsKeysJSONBodyKeysKeyUsage = "encrypt-decrypt"
-	BulkImportKmsKeysJSONBodyKeysKeyUsageGenerateVerifyMac BulkImportKmsKeysJSONBodyKeysKeyUsage = "generate-verify-mac"
-	BulkImportKmsKeysJSONBodyKeysKeyUsageSignVerify        BulkImportKmsKeysJSONBodyKeysKeyUsage = "sign-verify"
+	BulkImportKmsKeysJSONBodyKeysKeyUsageEncapsulateDecapsulate BulkImportKmsKeysJSONBodyKeysKeyUsage = "encapsulate-decapsulate"
+	BulkImportKmsKeysJSONBodyKeysKeyUsageEncryptDecrypt         BulkImportKmsKeysJSONBodyKeysKeyUsage = "encrypt-decrypt"
+	BulkImportKmsKeysJSONBodyKeysKeyUsageGenerateVerifyMac      BulkImportKmsKeysJSONBodyKeysKeyUsage = "generate-verify-mac"
+	BulkImportKmsKeysJSONBodyKeysKeyUsageSignVerify             BulkImportKmsKeysJSONBodyKeysKeyUsage = "sign-verify"
 )
 
 // Defines values for GenerateMacWithKmsKey200JSONResponseBodyMacAlgorithm.
@@ -53140,7 +53154,10 @@ type ReceiveIacGitHubWebhookJSONBody = interface{}
 type CreateMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
-	Metadata            *[]struct {
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
+	Metadata   *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"metadata,omitempty"`
@@ -54092,7 +54109,7 @@ type ListKmsKeysParamsOrderDirection string
 
 // CreateKmsKeyJSONBody defines parameters for CreateKmsKey.
 type CreateKmsKeyJSONBody struct {
-	// Algorithm The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256).
+	// Algorithm The cryptographic algorithm of the key (e.g. aes-256-gcm, RSA_4096, HMAC_SHA_256, ML_KEM_768). Preferred over encryptionAlgorithm; specify an ML-KEM algorithm in algorithm or encryptionAlgorithm when keyUsage is encapsulate-decapsulate.
 	Algorithm *CreateKmsKeyJSONBodyAlgorithm `json:"algorithm,omitempty"`
 
 	// Description An optional description of the key.
@@ -54108,7 +54125,7 @@ type CreateKmsKeyJSONBody struct {
 	// IsPublicKeyPublished Publish the key's public key as a JWKS at an unauthenticated URL, so third parties can verify its signatures. Only sign-verify keys using RSA, ECC or ED25519 can be published. Requires the publish-public-key permission.
 	IsPublicKeyPublished *bool `json:"isPublicKeyPublished,omitempty"`
 
-	// KeyUsage The type of key to be created, either encrypt-decrypt or sign-verify, based on your intended use for the key.
+	// KeyUsage The intended usage of the key: encrypt-decrypt, sign-verify, generate-verify-mac, or encapsulate-decapsulate.
 	KeyUsage *CreateKmsKeyJSONBodyKeyUsage `json:"keyUsage,omitempty"`
 
 	// Name The name of the key to be created. Must be slug-friendly.
@@ -61105,6 +61122,9 @@ type AddGroupToProjectJSONBody_Roles_Item struct {
 type CreateProjectMachineIdentityJSONBody struct {
 	// HasDeleteProtection Prevents deletion of the identity when enabled.
 	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// IsDisabled Whether to create the machine identity disabled. A disabled identity cannot log in with any auth method.
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 
 	// Metadata An optional array of key-value pairs to attach to the identity.
 	Metadata *[]struct {
@@ -118202,10 +118222,11 @@ type ListCertManagerIdentitiesResponse struct {
 			CreatedAt time.Time `json:"createdAt"`
 			Id        string    `json:"id"`
 			Identity  struct {
-				Id        openapi_types.UUID `json:"id"`
-				Name      string             `json:"name"`
-				OrgId     openapi_types.UUID `json:"orgId"`
-				ProjectId *string            `json:"projectId,omitempty"`
+				Id         openapi_types.UUID `json:"id"`
+				IsDisabled *bool              `json:"isDisabled,omitempty"`
+				Name       string             `json:"name"`
+				OrgId      openapi_types.UUID `json:"orgId"`
+				ProjectId  *string            `json:"projectId,omitempty"`
 			} `json:"identity"`
 			IdentityId string `json:"identityId"`
 			Roles      []struct {
@@ -118271,6 +118292,7 @@ type GetCertManagerIdentityResponse struct {
 				AuthMethods         []string           `json:"authMethods"`
 				HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                  openapi_types.UUID `json:"id"`
+				IsDisabled          *bool              `json:"isDisabled,omitempty"`
 				Metadata            *[]struct {
 					Id    string `json:"id"`
 					Key   string `json:"key"`
@@ -132265,6 +132287,7 @@ type CreateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -132321,6 +132344,7 @@ type DeleteMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Name                string             `json:"name"`
 			OrgId               openapi_types.UUID `json:"orgId"`
 			ProjectId           *string            `json:"projectId,omitempty"`
@@ -132356,6 +132380,7 @@ type GetMachineIdentityByIdResponse struct {
 				AuthMethods              []string           `json:"authMethods"`
 				HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 			} `json:"identity"`
@@ -132392,6 +132417,7 @@ type UpdateMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            []struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -134417,6 +134443,7 @@ type DeleteOrganizationMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            *[]struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
@@ -136447,6 +136474,9 @@ type PamAccountAccessResponse struct {
 
 		// RelayServerCertificateChain Server certificate chain for the relay connection
 		RelayServerCertificateChain *string `json:"relayServerCertificateChain,omitempty"`
+
+		// SessionDurationMs How long the session lasts, in milliseconds. It can be shorter than the requested duration: the account's max session duration and the time left on an access grant cap it.
+		SessionDurationMs float32 `json:"sessionDurationMs"`
 
 		// SessionId The ID of the created session
 		SessionId string `json:"sessionId"`
@@ -142608,6 +142638,7 @@ type CreateProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142645,6 +142676,7 @@ type DeleteProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142677,6 +142709,7 @@ type GetProjectMachineIdentityByIdResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -142945,6 +142978,7 @@ type ListProjectIdentityMembershipsResponse struct {
 				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
 				AuthMethods              []string           `json:"authMethods"`
 				Id                       openapi_types.UUID `json:"id"`
+				IsDisabled               *bool              `json:"isDisabled,omitempty"`
 				Name                     string             `json:"name"`
 				OrgId                    openapi_types.UUID `json:"orgId"`
 				ProjectId                *string            `json:"projectId,omitempty"`

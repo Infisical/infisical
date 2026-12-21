@@ -8,6 +8,7 @@ description: "Learn how to configure a Buildkite sync for Infisical."
 import CreateApiAccessToken from "/snippets/app-connections/buildkite/create-api-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/buildkite/form-fields.mdx";
 import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <SyncDeletionAgentNote />
 
@@ -178,11 +179,11 @@ Infisical needs a Buildkite API access token that can read organizations, cluste
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Buildkite" icon="plug" href="/integrations/app-connections/buildkite">
         Create an organization-level Buildkite connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>
