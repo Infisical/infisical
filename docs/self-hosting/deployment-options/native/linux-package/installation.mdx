@@ -48,23 +48,27 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   </Step>
 
   <Step>
-    Generate an encryption key and an auth secret, and run the command once for each:
+    Create the configuration file `/etc/infisical/infisical.rb` with a new encryption key and auth secret. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads. Only root can read the file:
 
     ```bash
-    openssl rand -base64 32
-    ```
-
-    Create the configuration file `/etc/infisical/infisical.rb` with the two values and your connection strings. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
-
-    ```ruby infisical.rb
-    infisical_core['ENCRYPTION_KEY'] = '<encryption-key>'
-    infisical_core['AUTH_SECRET'] = '<auth-secret>'
+    sudo mkdir -p /etc/infisical
+    sudo install -m 600 /dev/null /etc/infisical/infisical.rb
+    sudo tee /etc/infisical/infisical.rb > /dev/null <<EOF
+    infisical_core['ENCRYPTION_KEY'] = '$(openssl rand -base64 32)'
+    infisical_core['AUTH_SECRET'] = '$(openssl rand -base64 32)'
 
     infisical_core['DB_CONNECTION_URI'] = 'postgres://<db-username>:<db-password>@<db-host>:<db-port>/<db-name>'
     infisical_core['REDIS_URL'] = 'redis://<redis-host>:<redis-port>'
+    EOF
     ```
 
-    The base64 `ENCRYPTION_KEY` format in this example requires Infisical v0.167.18 or later.
+    Replace the `DB_CONNECTION_URI` and `REDIS_URL` placeholders in the file with your connection strings. The base64 `ENCRYPTION_KEY` format requires Infisical v0.167.18 or later.
+
+    <Warning>
+      `ENCRYPTION_KEY` protects every secret in Infisical. Back up `infisical.rb` somewhere outside the server, because without the key you can't decrypt your data, even from a database backup.
+
+      Don't run the command again after you first start Infisical. It replaces the encryption key, and you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key).
+    </Warning>
   </Step>
 
   <Step>
