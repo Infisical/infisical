@@ -1,3 +1,4 @@
+import * as x509 from "@peculiar/x509";
 import { z } from "zod";
 
 import { TCertificates, TPkiApplications } from "@app/db/schemas";
@@ -7,6 +8,7 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { getConfig } from "@app/lib/config/env";
 import { daysToMillisecond } from "@app/lib/dates";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { pick } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
@@ -38,6 +40,7 @@ import {
   pkiDescriptionSchema
 } from "@app/services/certificate-common/certificate-constants";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
+import { certificatePolicyResponseSchema } from "@app/services/certificate-policy/certificate-policy-schemas";
 import { TCertificatePolicy } from "@app/services/certificate-policy/certificate-policy-types";
 import { ExternalConfigUnionSchema } from "@app/services/certificate-profile/certificate-profile-external-config-schemas";
 import { EnrollmentType, IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
@@ -264,37 +267,11 @@ const $describeFollowUpFailure = (error: unknown, logContext: string) => {
   return "Something went wrong.";
 };
 
-const $toCertificatePolicyOutput = ({
-  id,
-  name,
-  description,
-  subject,
-  sans,
-  keyUsages,
-  extendedKeyUsages,
-  algorithms,
-  validity,
-  basicConstraints,
-  allowWildcardCertificates,
-  customExtensions,
-  createdAt,
-  updatedAt
-}: TCertificatePolicy) => ({
-  id,
-  name,
-  description,
-  subject,
-  sans,
-  keyUsages,
-  extendedKeyUsages,
-  algorithms,
-  validity,
-  basicConstraints,
-  allowWildcardCertificates,
-  customExtensions,
-  createdAt,
-  updatedAt
-});
+const certificatePolicyOutputFields = Object.keys(
+  certificatePolicyResponseSchema.omit({ projectId: true }).shape
+) as (keyof TCertificatePolicy)[];
+
+const $toCertificatePolicyOutput = (policy: TCertificatePolicy) => pick(policy, certificatePolicyOutputFields);
 
 const $describeApprovalNextStep = (orgId: string, approvalRequestId: string, type: ApprovalPolicyType) => {
   const nextStep = "The request waits for approval in Certificate Manager";
@@ -355,6 +332,19 @@ const $withCertificateSearchHint = async <T>(certificateId: string, call: () => 
     if (error instanceof NotFoundError && error.message === certificateNotFoundError({ id: certificateId }).message) {
       throw new NotFoundError({
         message: `Certificate with ID '${certificateId}' not found. Find the right one with certificate-manager.search-certificates.`
+      });
+    }
+    throw error;
+  }
+};
+
+const $withApplicationListHint = async <T>(applicationId: string, call: () => Promise<T>) => {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof NotFoundError && error.message === `Application with id '${applicationId}' not found.`) {
+      throw new NotFoundError({
+        message: `Application with ID '${applicationId}' not found. Find the right application with certificate-manager.list-applications.`
       });
     }
     throw error;
@@ -427,11 +417,13 @@ export const registerCertManagerTools = ({
     },
     async ({ applicationId }) => {
       const projectId = await $resolveProjectId();
-      const application = await server.services.pkiApplication.getApplicationById({
-        ...actor,
-        projectId,
-        applicationId
-      });
+      const application = await $withApplicationListHint(applicationId, () =>
+        server.services.pkiApplication.getApplicationById({
+          ...actor,
+          projectId,
+          applicationId
+        })
+      );
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
@@ -566,13 +558,15 @@ export const registerCertManagerTools = ({
     },
     async ({ applicationId, name, description }) => {
       const projectId = await $resolveProjectId();
-      const application = await server.services.pkiApplication.updateApplication({
-        ...actor,
-        projectId,
-        applicationId,
-        name,
-        description
-      });
+      const application = await $withApplicationListHint(applicationId, () =>
+        server.services.pkiApplication.updateApplication({
+          ...actor,
+          projectId,
+          applicationId,
+          name,
+          description
+        })
+      );
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
@@ -598,17 +592,19 @@ export const registerCertManagerTools = ({
     "certificate-manager.delete-application",
     {
       description:
-        "Delete a Certificate Manager application. Its syncs, approval policies and Certificate Manager alerts that target only it are deleted with it. Its certificates stay and are no longer part of an application.",
+        "Delete a Certificate Manager application. Its syncs, approval policies and their requests, and Certificate Manager alerts that target only it are deleted with it. Its certificates stay and are no longer part of an application.",
       inputSchema: z.object({ applicationId: ApplicationIdSchema }),
       annotations: { readOnlyHint: false, destructiveHint: true }
     },
     async ({ applicationId }) => {
       const projectId = await $resolveProjectId();
-      const application = await server.services.pkiApplication.deleteApplication({
-        ...actor,
-        projectId,
-        applicationId
-      });
+      const application = await $withApplicationListHint(applicationId, () =>
+        server.services.pkiApplication.deleteApplication({
+          ...actor,
+          projectId,
+          applicationId
+        })
+      );
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
@@ -931,11 +927,13 @@ export const registerCertManagerTools = ({
     },
     async ({ applicationId }) => {
       const projectId = await $resolveProjectId();
-      const applicationProfiles = await server.services.pkiApplication.listApplicationProfiles({
-        ...actor,
-        projectId,
-        applicationId
-      });
+      const applicationProfiles = await $withApplicationListHint(applicationId, () =>
+        server.services.pkiApplication.listApplicationProfiles({
+          ...actor,
+          projectId,
+          applicationId
+        })
+      );
 
       return {
         profiles: applicationProfiles.map(
@@ -1060,9 +1058,11 @@ export const registerCertManagerTools = ({
       description:
         "Request a certificate from a Certificate Manager certificate profile. Certificate Manager generates the key pair, or signs your CSR where the profile's certificate authority accepts one. Returns the issued certificate's PEM and chain, or a certificateRequestId while it waits for approval or for an external certificate authority; check it with certificate-manager.get-request. The private key isn't returned: get it with certificate-manager.get-private-key, or send a CSR to keep it with you.",
       inputSchema: z.object({
-        profileId: IdSchema.describe("The certificate profile to issue from, from certificate-manager.list-profiles."),
+        profileId: IdSchema.describe(
+          "The certificate profile to issue from, from certificate-manager.list-application-profiles: one whose enrollmentMethods include api."
+        ),
         applicationId: IdSchema.optional().describe(
-          "The application the certificate belongs to, from certificate-manager.list-applications. The profile must be attached to it with API enrollment turned on."
+          "The application the certificate belongs to: the same application you passed to certificate-manager.list-application-profiles."
         ),
         csr: csrSchema
           .optional()
@@ -1109,7 +1109,7 @@ export const registerCertManagerTools = ({
     "certificate-manager.renew-certificate",
     {
       description:
-        "Renew a Certificate Manager certificate. The new certificate keeps the names of the one being renewed, unless you send a CSR where the certificate authority accepts one, which sets its subject, alternative names and key. Returns the new certificate's PEM and chain, or a certificateRequestId while the renewal waits for approval or for an external certificate authority; check it with certificate-manager.get-request. The private key isn't returned: get it with certificate-manager.get-private-key, or keep the key behind your CSR.",
+        "Renew a Certificate Manager certificate. The new certificate keeps the names of the one being renewed, unless you send a CSR where the certificate authority accepts one, which sets its subject, alternative names and key. Returns the new certificate's PEM and chain, or a certificateRequestId while the renewal waits for approval or for an external certificate authority; check it with certificate-manager.get-request. The private key isn't returned: get it with certificate-manager.get-private-key. After a CSR renewal, keep the CSR's private key: certificate-manager.get-private-key can't return it for the renewed certificate.",
       inputSchema: z.object({
         certificateId: CertificateIdSchema,
         renewalKeySource: z
@@ -1476,8 +1476,12 @@ export const registerCertManagerTools = ({
         }
       };
 
-      const intermediateCertificate =
+      const signedIntermediate =
         parentCaId && intermediateNotAfter ? await signIntermediate(parentCaId, intermediateNotAfter) : undefined;
+      const intermediateCertificate = signedIntermediate && {
+        ...signedIntermediate,
+        notAfter: new x509.X509Certificate(signedIntermediate.certificate).notAfter.toISOString()
+      };
 
       if (intermediateCertificate) {
         await server.services.auditLog.createAuditLog({
@@ -1505,7 +1509,10 @@ export const registerCertManagerTools = ({
             : CaStatus.PENDING_CERTIFICATE,
         configuration: {
           ...createdConfiguration,
-          ...(intermediateCertificate && { parentCaId, notAfter: intermediateNotAfter })
+          ...(intermediateCertificate && {
+            parentCaId,
+            notAfter: intermediateCertificate.notAfter
+          })
         }
       });
     }

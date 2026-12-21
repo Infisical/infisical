@@ -1,4 +1,5 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import * as x509 from "@peculiar/x509";
 
 import { ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
@@ -1310,7 +1311,10 @@ describe("certificate tools", () => {
         {
           certificate: {
             getCert,
-            getCertBody: vi.fn().mockResolvedValue({ certificate: "-----BEGIN CERTIFICATE-----", certificateChain: "" })
+            getCertBody: vi.fn().mockResolvedValue({
+              certificate: "-----BEGIN CERTIFICATE-----",
+              certificateChain: "-----BEGIN CHAIN-----"
+            })
           },
           auditLog
         },
@@ -1359,6 +1363,7 @@ describe("certificate tools", () => {
       const result = await getCertificate(getCert);
 
       expect(output(result).certificate).toBe("-----BEGIN CERTIFICATE-----");
+      expect(output(result).certificateChain).toBe("-----BEGIN CHAIN-----");
       expect(output(result)).not.toHaveProperty("privateKey");
       expect(result.content[0].text).not.toContain("PRIVATE KEY");
     });
@@ -1612,6 +1617,55 @@ describe("certificate tools", () => {
         { id: "profile-2", slug: "windows", description: null, enrollmentMethods: ["microsoft-autoenrollment"] }
       ]
     });
+  });
+
+  test.each([
+    ["certificate-manager.get-application", "getApplicationById", {}],
+    ["certificate-manager.update-application", "updateApplication", { name: "web" }],
+    ["certificate-manager.delete-application", "deleteApplication", {}],
+    ["certificate-manager.list-application-profiles", "listApplicationProfiles", {}]
+  ])("%s points an unknown application at certificate-manager.list-applications", async (tool, method, args) => {
+    const applicationId = "fb4276a8-07e9-4221-91bc-322faf5c4b7d";
+    const serviceCall = vi
+      .fn()
+      .mockRejectedValue(new NotFoundError({ message: `Application with id '${applicationId}' not found.` }));
+
+    const result = await callTool(
+      tool,
+      { applicationId, ...args },
+      { pkiApplication: { [method]: serviceCall }, auditLog, telemetry }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe(
+      `Application with ID '${applicationId}' not found. Find the right application with certificate-manager.list-applications.`
+    );
+  });
+
+  test("certificate-manager.create-policy returns the saved rules as stored, without projectId", async () => {
+    const savedPolicy = {
+      id: "policy-id",
+      projectId,
+      name: "web",
+      description: null,
+      sans: [{ type: "dns_name", allowed: [" a.example.com "] }],
+      validity: { max: "" },
+      allowWildcardCertificates: false,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z")
+    };
+    const createPolicy = vi.fn().mockResolvedValue(savedPolicy);
+
+    const result = await callTool(
+      "certificate-manager.create-policy",
+      { name: "web", validity: { max: "" } },
+      { certificatePolicy: { createPolicy }, auditLog, telemetry }
+    );
+
+    expect(result.isError).toBeFalsy();
+    const { projectId: omittedProjectId, ...expectedPolicy } = savedPolicy;
+    expect(omittedProjectId).toBe(projectId);
+    expect(output(result)).toEqual(JSON.parse(JSON.stringify(expectedPolicy)));
   });
 
   test("certificate-manager.create-application turns on API enrollment for each profile it attaches", async () => {
@@ -1874,10 +1928,12 @@ describe("certificate tools", () => {
 
   describe("certificate-manager.create-authority", () => {
     const parentCaId = "0b0f2f9e-6c1a-4a53-a2f5-3a5a3f3f1c11";
+    const yearFromNow = (years: number) =>
+      new Date(Math.floor(Date.now() / 1000) * 1000 + years * 365 * 86_400_000).toISOString();
     const internalConfiguration = {
       commonName: "Issuing CA",
       keyAlgorithm: CertKeyAlgorithm.RSA_2048,
-      notAfter: "2030-01-01T00:00:00Z"
+      notAfter: yearFromNow(1)
     };
     const createdCa = {
       id: "ca-id",
@@ -1886,9 +1942,28 @@ describe("certificate tools", () => {
       hasDeleteProtection: false,
       configuration: { dn: "CN=Issuing CA", activeCaCertId: null }
     };
+    const signCertificate = async (notAfter: Date) => {
+      x509.cryptoProvider.set(globalThis.crypto);
+      const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+      const keys = await globalThis.crypto.subtle.generateKey(alg, true, ["sign", "verify"]);
+      const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+        name: "CN=Issuing CA",
+        notBefore: new Date(),
+        notAfter,
+        keys,
+        signingAlgorithm: alg
+      });
+      return certificate.toString("pem");
+    };
+    let signedCertificate = "";
+    beforeAll(async () => {
+      signedCertificate = await signCertificate(new Date(internalConfiguration.notAfter));
+    });
     const createCa = (
       configuration: Record<string, unknown>,
-      generateIntermediateCaCertificate = vi.fn().mockResolvedValue({ serialNumber: "02" })
+      generateIntermediateCaCertificate = vi
+        .fn()
+        .mockImplementation(async () => ({ serialNumber: "02", certificate: signedCertificate }))
     ) => {
       const services = {
         certificateAuthority: {
@@ -1918,6 +1993,19 @@ describe("certificate tools", () => {
       );
       expect(loggedEventTypes()).toContain(EventType.GENERATE_CA_CERTIFICATE);
       expect(output(response)).toMatchObject({ id: "ca-id", status: CaStatus.ACTIVE, parentCaId });
+    });
+
+    test("returns the notAfter of the signed intermediate certificate, not the requested one", async () => {
+      const signedNotAfter = new Date(Date.parse(internalConfiguration.notAfter) - 60 * 60 * 1000);
+      const certificate = await signCertificate(signedNotAfter);
+      const { result } = createCa(
+        { ...internalConfiguration, type: "intermediate", parentCaId },
+        vi.fn().mockResolvedValue({ serialNumber: "02", certificate })
+      );
+
+      const response = await result;
+
+      expect(output(response)).toMatchObject({ notAfter: signedNotAfter.toISOString() });
     });
 
     test("names the created certificate authority when its parent refuses to sign it", async () => {
@@ -2116,7 +2204,7 @@ describe("certificate tools", () => {
         ...internalConfiguration,
         type: "intermediate",
         parentCaId,
-        notBefore: "2031-01-01T00:00:00Z"
+        notBefore: yearFromNow(2)
       });
 
       const response = await result;

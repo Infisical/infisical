@@ -152,7 +152,7 @@ The access level only limits what your role already allows. For example, if your
 
 ### Certificate Manager
 
-The agent can do what your [Certificate Manager access](/documentation/platform/pki/concepts/access-control) allows. Certificate authorities, certificate policies, and certificate profiles follow your Certificate Manager role, except that `certificate-manager.list-profiles` given an Application, and `certificate-manager.list-application-profiles`, list the profiles attached to that Application to anyone who can see it. Certificates and certificate syncs follow your Certificate Manager role or your role in their [Application](/documentation/platform/pki/applications/overview). With only a role in an Application, the agent passes its ID to `certificate-manager.search-certificates` and `certificate-manager.list-syncs`.
+The agent can do what your [Certificate Manager access](/documentation/platform/pki/concepts/access-control) allows. Certificate authorities, certificate policies, and certificate profiles follow your Certificate Manager role. `certificate-manager.list-profiles` given an Application, and `certificate-manager.list-application-profiles`, list that Application's profiles to anyone who can see it. Certificates and certificate syncs follow your Certificate Manager role or your role in their [Application](/documentation/platform/pki/applications/overview). With only a role in an Application, the agent passes its ID to `certificate-manager.search-certificates` and `certificate-manager.list-syncs`.
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |

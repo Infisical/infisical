@@ -5,7 +5,11 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Grant, Permission } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
-import { ProjectResourcePermission } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionCertificateProfileActions,
+  ProjectPermissionSub,
+  ProjectResourcePermission
+} from "@app/domains/platform/projects/ce/module";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
 import { ApplicationRoles } from "./application-resource-roles";
@@ -158,6 +162,12 @@ describe("ApplicationRoles OAuth scope rules", () => {
     expect(permission.can({ action: ApplicationCertificatePermissionActions.Delete, subject: certificates })).toBe(
       true
     );
+    expect(
+      permission.can({
+        action: ProjectPermissionCertificateProfileActions.IssueCert,
+        subject: ProjectPermissionSub.CertificateProfiles
+      })
+    ).toBe(true);
     expect(
       permission.can({ action: ApplicationPkiSyncPermissionActions.Create, subject: ApplicationPermissionSub.PkiSyncs })
     ).toBe(true);

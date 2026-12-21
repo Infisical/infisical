@@ -1058,7 +1058,7 @@ describe("signing a new intermediate CA right after it is created", () => {
     expect(findById).toHaveBeenCalledWith("ca-cert-1", PRIMARY);
   });
 
-  const buildParentPreflight = async (parentPathLength?: number) => {
+  const buildParentPreflight = async (parentPathLength?: number, crossSignedMaxPathLength?: number) => {
     x509.cryptoProvider.set(webcrypto as unknown as Crypto);
     const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
       "sign",
@@ -1083,7 +1083,15 @@ describe("signing a new intermediate CA right after it is created", () => {
       },
       extraDeps: {
         certificateAuthorityCertDAL: {
-          findById: vi.fn(async () => ({ id: "ca-cert-1", encryptedCertificate: Buffer.from(parentCert.rawData) }))
+          findById: vi.fn(async () => ({ id: "ca-cert-1", encryptedCertificate: Buffer.from(parentCert.rawData) })),
+          transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({}))
+        },
+        certificateAuthorityCrossSignedCertDAL: {
+          lockCaHierarchyAndFindUnexpired: vi.fn(async () =>
+            crossSignedMaxPathLength === undefined
+              ? []
+              : [{ maxPathLength: crossSignedMaxPathLength, depth: 0, caName: "parent-ca" }]
+          )
         },
         kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
         kmsKeyService: {
@@ -1130,6 +1138,17 @@ describe("signing a new intermediate CA right after it is created", () => {
     await expect(
       pathLengthZeroService.assertParentCanSignIntermediate({ ...pathLengthZeroPreflight, maxPathLength: 0 })
     ).rejects.toThrow("has a path length of 0");
+  });
+
+  test("refuses before creating it a child under a parent whose cross-signed certificate allows no CA below it", async () => {
+    const { service, preflight } = await buildParentPreflight(undefined, 0);
+
+    await expect(service.assertParentCanSignIntermediate(preflight)).rejects.toThrow(
+      "The cross-signed certificate of CA 'parent-ca' doesn't allow another CA level below it"
+    );
+
+    const { service: allowingService, preflight: allowingPreflight } = await buildParentPreflight(undefined, 1);
+    await expect(allowingService.assertParentCanSignIntermediate(allowingPreflight)).resolves.toBeUndefined();
   });
 
   test("refuses before creating it a child whose parent is outside the child's Certificate Manager", async () => {

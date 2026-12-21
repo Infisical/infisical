@@ -1610,6 +1610,15 @@ export const internalCertificateAuthorityServiceFactory = ({
       readDb: primaryDb
     });
     assertCaCanIssueKeyAlgorithm({ caName: parentCa.name, caKeyAlgorithm: internalCa.keyAlgorithm, keyAlgorithm });
+
+    await certificateAuthorityCertDAL.transaction((tx) =>
+      assertCrossSignedCertsAllowSubCa({
+        parentCaId,
+        certificateAuthorityDAL,
+        certificateAuthorityCrossSignedCertDAL,
+        tx
+      })
+    );
   };
 
   const signIntermediate = async (params: TSignIntermediateDTO) => {
