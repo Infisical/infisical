@@ -15,6 +15,7 @@ import {
   AUDIT_LOG_EXPORT_COUNT_HEADER,
   AUDIT_LOG_EXPORT_MAX_ROWS,
   AUDIT_LOG_EXPORT_TRUNCATED_HEADER,
+  AUDIT_LOG_SAFE_METADATA_KEY_RE,
   AuditLogExportFormat
 } from "@app/ee/services/audit-log/audit-log-export-fns";
 import {
@@ -143,6 +144,8 @@ const withinAuditLogDateRange = (el: { startDate?: string; endDate?: string }, c
 
 const auditLogFilterQuerySchema = z.object(auditLogFilterFields).superRefine(withinAuditLogDateRange);
 
+const OMITTED_EXPORT_AUDIT_FIELDS = new Set(["projectId", "format", "startDate", "endDate"]);
+
 const auditLogExportQuerySchema = z
   .object({
     ...auditLogFilterFields,
@@ -164,7 +167,7 @@ const auditLogExportQuerySchema = z
     eventMetadata: auditSafeText(z.string().max(2048))
       .optional()
       .transform(parseEventMetadataFilter)
-      .describe(AUDIT_LOGS.EXPORT.eventMetadata),
+      .describe(AUDIT_LOGS.FILE_EXPORT.eventMetadata),
     format: z
       .nativeEnum(AuditLogExportFormat)
       .default(AuditLogExportFormat.Json)
@@ -202,7 +205,37 @@ const auditLogExportQuerySchema = z
         });
       }
     }
+
+    if (el.eventMetadata) {
+      for (const key of Object.keys(el.eventMetadata)) {
+        if (!AUDIT_LOG_SAFE_METADATA_KEY_RE.test(key)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["eventMetadata"],
+            message: "Event metadata keys may only contain letters, numbers, and underscores"
+          });
+          break;
+        }
+      }
+    }
   });
+
+const buildExportAuditFilterMetadata = (query: z.infer<typeof auditLogExportQuerySchema>) => {
+  const metadata: Partial<
+    Omit<z.infer<typeof auditLogExportQuerySchema>, "projectId" | "format" | "startDate" | "endDate">
+  > = {};
+  for (const [field, val] of Object.entries(query)) {
+    if (
+      !OMITTED_EXPORT_AUDIT_FIELDS.has(field) &&
+      val !== undefined &&
+      (!Array.isArray(val) || val.length > 0) &&
+      (typeof val !== "object" || Array.isArray(val) || Object.keys(val).length > 0)
+    ) {
+      Object.assign(metadata, { [field]: val });
+    }
+  }
+  return metadata;
+};
 
 const toAuditLogReadFilter = (
   query: z.infer<typeof auditLogFilterQuerySchema>,
@@ -503,16 +536,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
                 completed,
                 startDate,
                 endDate,
-                ...(req.query.projectId ? { projectId: req.query.projectId } : {}),
-                ...(req.query.eventType?.length ? { eventType: req.query.eventType } : {}),
-                ...(req.query.eventClass?.length ? { eventClass: req.query.eventClass } : {}),
-                ...(req.query.actorType ? { actorType: req.query.actorType } : {}),
-                ...(req.query.actor ? { actor: req.query.actor } : {}),
-                ...(req.query.userAgentType ? { userAgentType: req.query.userAgentType } : {}),
-                ...(req.query.environment ? { environment: req.query.environment } : {}),
-                ...(req.query.secretPath ? { secretPath: req.query.secretPath } : {}),
-                ...(req.query.secretKey ? { secretKey: req.query.secretKey } : {}),
-                ...(req.query.certificate ? { certificate: req.query.certificate } : {})
+                ...buildExportAuditFilterMetadata(req.query)
               }
             }
           })

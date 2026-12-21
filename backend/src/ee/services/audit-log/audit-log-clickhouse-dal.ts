@@ -10,7 +10,7 @@ import { logger } from "@app/lib/logger";
 import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount } from "./audit-log-count-fns";
 import { TPamAuditLogScope } from "./audit-log-dal";
-import { AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE } from "./audit-log-export-fns";
+import { AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE, AUDIT_LOG_SAFE_METADATA_KEY_RE } from "./audit-log-export-fns";
 import {
   ACTOR_TYPE_TO_METADATA_ID_KEY,
   EventType,
@@ -113,10 +113,8 @@ type TClickHouseAuditLogRow = {
   expiresAt?: string;
 };
 
-// Validate JSON path keys to prevent injection
-const SAFE_KEY_RE = new RE2(/^[a-zA-Z0-9_]+$/);
 const CLICKHOUSE_TZ_SUFFIX_RE = new RE2("(?:Z|[+-]\\d{2}:?\\d{2})$");
-const isSafeKey = (key: string): boolean => SAFE_KEY_RE.test(key);
+const isSafeKey = (key: string): boolean => AUDIT_LOG_SAFE_METADATA_KEY_RE.test(key);
 
 export type TClickHouseAuditLogDALFactory = ReturnType<typeof clickhouseAuditLogDALFactory>;
 

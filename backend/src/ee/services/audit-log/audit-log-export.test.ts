@@ -7,6 +7,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, GatewayTimeoutError } from "@app/lib/errors";
 
+import { clickhouseAuditLogDALFactory } from "./audit-log-clickhouse-dal";
 import { AuditLogEventClass } from "./audit-log-event-classes";
 import {
   AUDIT_LOG_EXPORT_BATCH_SIZE,
@@ -158,7 +159,10 @@ describe("audit log export formatters", () => {
     const kmipRow: TAuditLogRow = {
       ...baseRow,
       id: "log-2",
-      actor: { type: ActorType.KMIP_SERVER, metadata: { kmipServerId: "kmip-9" } }
+      projectName: "\uFF1D1+1",
+      ipAddress: "\uFF0Bcmd",
+      userAgentType: "\uFF0Dcli",
+      actor: { type: ActorType.KMIP_SERVER, metadata: { kmipServerId: "\uFF20kmip-9" } }
     };
 
     const csvFmt = AUDIT_LOG_EXPORT_FORMATTERS[AuditLogExportFormat.Csv];
@@ -175,7 +179,10 @@ describe("audit log export formatters", () => {
     expect(acmeCsv).toContain(",acmeAccount,account-2,account-2,");
 
     const kmipCsv = csvFmt.formatRow(kmipRow, 2);
-    expect(kmipCsv).toContain(",kmipServer,kmip-9,kmip-9,");
+    expect(kmipCsv).toContain(",'\uFF1D1+1,");
+    expect(kmipCsv).toContain(",'\uFF0Bcmd,");
+    expect(kmipCsv).toContain(",'\uFF0Dcli,");
+    expect(kmipCsv).toContain(",kmipServer,'\uFF20kmip-9,'\uFF20kmip-9,");
     expect(buildAuditLogExportFilename(AuditLogExportFormat.Csv, new Date("2026-12-18T00:00:00.000Z"))).toBe(
       "audit-logs-2026-12-18.csv"
     );
@@ -262,6 +269,93 @@ describe("exportAuditLogs", () => {
     );
     expect(res.exportedCount).toBe(1001);
     expect(parsed).toHaveLength(1001);
+  });
+
+  test("clickhouseAuditLogDAL.findBatch uses UTC DateTime64(6), FINAL, microsecond cursor, and primary project cache", async () => {
+    const prevTz = process.env.TZ;
+    process.env.TZ = "America/Argentina/Cordoba";
+    try {
+      const chRowsPage1 = [
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          actor: ActorType.USER,
+          actorMetadata: JSON.stringify({ userId: "u-1", email: "john.smith@example.com" }),
+          ipAddress: "198.51.100.1",
+          eventType: EventType.CREATE_SECRET,
+          eventMetadata: JSON.stringify({ secretKey: "K1" }),
+          userAgent: "cli",
+          userAgentType: "cli",
+          createdAt: "2026-12-01 12:00:00.123456",
+          orgId: "org-1",
+          projectId: "proj-1",
+          expiresAt: ""
+        }
+      ];
+      const chRowsPage2 = [
+        {
+          ...chRowsPage1[0],
+          id: "00000000-0000-4000-8000-000000000001"
+        }
+      ];
+
+      const chQuery = vi
+        .fn()
+        .mockResolvedValueOnce({ json: async () => chRowsPage1 })
+        .mockResolvedValueOnce({ json: async () => chRowsPage2 });
+      const projectSelect = vi.fn(async () => [{ id: "proj-1", name: "Core" }]);
+      const projectWhereIn = vi.fn(() => ({ select: () => ({ timeout: projectSelect }) }));
+      const fakeDb = vi.fn(() => ({ whereIn: projectWhereIn })) as never;
+
+      const chDal = clickhouseAuditLogDALFactory({ query: chQuery } as never, fakeDb, "audit_logs");
+      const cache = new Map<string, string | null>();
+
+      const p1 = await chDal.findBatch({
+        orgId: "org-1",
+        startDate: "2026-12-01T00:00:00.000Z",
+        endDate: "2026-12-02T00:00:00.000Z",
+        limit: 1,
+        timeoutMs: 10_000,
+        projectNameCache: cache
+      });
+      expect(p1.rows[0].createdAt.toISOString()).toBe("2026-12-01T12:00:00.123Z");
+      expect(p1.rows[0].projectName).toBe("Core");
+      expect(p1.nextCursor).toEqual({
+        createdAt: "2026-12-01 12:00:00.123456",
+        id: "00000000-0000-4000-8000-000000000002"
+      });
+
+      const p2 = await chDal.findBatch({
+        orgId: "org-1",
+        startDate: "2026-12-01T00:00:00.000Z",
+        endDate: "2026-12-02T00:00:00.000Z",
+        limit: 1,
+        cursor: p1.nextCursor ?? undefined,
+        timeoutMs: 10_000,
+        projectNameCache: cache
+      });
+      expect(p2.rows[0].id).toBe("00000000-0000-4000-8000-000000000001");
+      expect(p2.rows[0].projectName).toBe("Core");
+      expect(projectWhereIn).toHaveBeenCalledTimes(1);
+
+      const secondCall = chQuery.mock.calls[1][0] as {
+        query: string;
+        query_params: Record<string, unknown>;
+        clickhouse_settings: Record<string, unknown>;
+      };
+      expect(secondCall.query).toContain("FROM audit_logs FINAL");
+      expect(secondCall.query).toContain("createdAt >= {startDate:DateTime64(6, 'UTC')}");
+      expect(secondCall.query).toContain("createdAt < {endDate:DateTime64(6, 'UTC')}");
+      expect(secondCall.query).toContain(
+        "(createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR (createdAt = {cursorCreatedAt:DateTime64(6, 'UTC')} AND id < {cursorId:UUID}))"
+      );
+      expect(secondCall.query).toContain("ORDER BY createdAt DESC, id DESC");
+      expect(secondCall.query_params.cursorCreatedAt).toBe("2026-12-01 12:00:00.123456");
+      expect(secondCall.query_params.cursorId).toBe("00000000-0000-4000-8000-000000000002");
+      expect(secondCall.clickhouse_settings.session_timezone).toBe("UTC");
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
   });
 
   test("stops fetching and cleans up when client disconnects during batch reads", async () => {

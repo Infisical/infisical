@@ -1,16 +1,23 @@
+import { Knex } from "knex";
+
+import { TableName } from "@app/db/schemas";
 import {
   AUDIT_LOG_EXPORT_COUNT_HEADER,
   AUDIT_LOG_EXPORT_TRUNCATED_HEADER,
   AuditLogExportFormat
 } from "@app/ee/services/audit-log/audit-log-export-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { spyOnAuditLogs, waitForAuditLog } from "e2e-test/testUtils/audit-logs";
 import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
 import { createSecretV2 } from "e2e-test/testUtils/secrets";
 
+const getTestDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
+
 describe("GET /api/v1/organization/audit-logs/export", () => {
+  let orgId: string;
   let projectId: string;
   let authToken: string;
   let cleanup: () => Promise<void>;
@@ -21,7 +28,7 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
       auditLogs: true,
       auditLogsRetentionDays: 30
     });
-    ({ projectId, authToken, cleanup } = await createIsolatedOrgAndProject("audit-log-export-route"));
+    ({ orgId, projectId, authToken, cleanup } = await createIsolatedOrgAndProject("audit-log-export-route"));
   });
 
   afterAll(async () => {
@@ -112,13 +119,15 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
 
       const exportEvents = spy.events(EventType.EXPORT_AUDIT_LOGS);
       expect(exportEvents).toHaveLength(2);
+      expect(exportEvents[0]).toMatchObject({ projectId });
       expect(exportEvents[0].event.metadata).toMatchObject({
         format: AuditLogExportFormat.Json,
         exportedCount: 1,
         truncated: false,
         completed: true,
-        projectId
+        secretKey: "EXPORT_TEST_KEY"
       });
+      expect(exportEvents[0].event.metadata).not.toHaveProperty("projectId");
     } finally {
       spy.restore();
     }
@@ -180,6 +189,14 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
     });
     expect(longSecretKey.statusCode).toBe(200);
 
+    const invalidMetadataKey = await testServer.inject({
+      method: "GET",
+      url: "/api/v1/organization/audit-logs/export",
+      headers: { authorization: `Bearer ${authToken}` },
+      query: { eventMetadata: "bad-key=1" }
+    });
+    expect(invalidMetadataKey.statusCode).toBe(422);
+
     const unknownProject = await testServer.inject({
       method: "GET",
       url: "/api/v1/organization/audit-logs/export",
@@ -199,6 +216,72 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
       expect(foreignProject.statusCode).toBe(403);
     } finally {
       await otherOrg.cleanup();
+    }
+  });
+
+  test("paginates across the 1,000-row boundary in Postgres with equal microsecond timestamps", async () => {
+    const db = getTestDb();
+    const tag = "pg_cursor_tiebreak";
+    const tieTimestamp = "2026-12-10T10:03:22.123456Z";
+    const rows = Array.from({ length: 1005 }, (_, i) => {
+      const id = `00000000-0000-4000-8000-${String(2000 - i).padStart(12, "0")}`;
+      const isTied = i >= 998 && i <= 1002;
+      const createdAt = isTied ? tieTimestamp : new Date(Date.UTC(2026, 11, 10, 10, 20, 0) - i * 1000).toISOString();
+      return {
+        id,
+        actor: ActorType.USER,
+        actorMetadata: JSON.stringify({ userId: "u-tie", email: "john.smith@example.com" }),
+        ipAddress: "198.51.100.10",
+        eventType: EventType.GET_SECRET,
+        eventMetadata: JSON.stringify({ tag, seq: i }),
+        userAgent: "e2e",
+        userAgentType: "cli",
+        createdAt,
+        updatedAt: createdAt,
+        orgId,
+        projectId,
+        projectName: "CursorTest"
+      };
+    });
+
+    await db.batchInsert(TableName.AuditLog, rows, 250);
+    const spy = spyOnAuditLogs();
+    try {
+      const res = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${authToken}` },
+        query: {
+          projectId,
+          eventMetadata: `tag=${tag}`,
+          startDate: "2026-12-10T00:00:00.000Z",
+          endDate: "2026-12-10T23:59:59.000Z",
+          format: AuditLogExportFormat.Json
+        }
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.headers[AUDIT_LOG_EXPORT_COUNT_HEADER.toLowerCase()]).toBe("1005");
+      expect(res.headers[AUDIT_LOG_EXPORT_TRUNCATED_HEADER.toLowerCase()]).toBe("false");
+
+      const exported = JSON.parse(res.payload) as Array<{ id: string }>;
+      expect(exported).toHaveLength(1005);
+      expect(new Set(exported.map((r) => r.id)).size).toBe(1005);
+      const tiedIds = exported
+        .map((r) => r.id)
+        .filter((id) => rows.slice(998, 1003).some((row) => row.id === id));
+      expect(tiedIds).toEqual(rows.slice(998, 1003).map((r) => r.id));
+
+      const exportEvents = spy.events(EventType.EXPORT_AUDIT_LOGS);
+      expect(exportEvents).toHaveLength(1);
+      expect(exportEvents[0].event.metadata).toMatchObject({
+        exportedCount: 1005,
+        truncated: false,
+        completed: true,
+        eventMetadata: { tag }
+      });
+    } finally {
+      spy.restore();
+      await db(TableName.AuditLog).where({ orgId, projectId }).whereRaw(`"eventMetadata"->>'tag' = ?`, [tag]).del();
     }
   });
 });

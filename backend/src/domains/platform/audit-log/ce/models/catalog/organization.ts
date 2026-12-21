@@ -603,7 +603,6 @@ export interface ExportAuditLogsEvent {
     completed: boolean;
     startDate: string;
     endDate: string;
-    projectId?: string;
     eventType?: string[];
     eventClass?: string[];
     actorType?: string;
@@ -613,6 +612,7 @@ export interface ExportAuditLogsEvent {
     secretPath?: string;
     secretKey?: string;
     certificate?: string;
+    eventMetadata?: Record<string, string>;
   };
 }
 

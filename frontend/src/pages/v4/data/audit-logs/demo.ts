@@ -178,7 +178,7 @@ export const auditLogsDemo: AuditLogsAdapter = {
     const escapeCsv = (value: unknown) => {
       if (value === null || value === undefined) return "";
       const raw = typeof value === "object" ? JSON.stringify(value) : String(value);
-      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      const safe = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(raw) ? `'${raw}` : raw;
       return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
     };
     const firstString = (values: unknown[]) =>

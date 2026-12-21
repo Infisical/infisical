@@ -1802,6 +1802,8 @@ export const AUDIT_LOGS = {
   },
   FILE_EXPORT: {
     format: "The file format for downloaded audit logs.",
+    eventMetadata:
+      "Filter by event metadata key=value pairs (comma-separated). Keys may only contain letters, numbers, and underscores.",
     jsonFile: `JSON array of matching audit log entries, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`,
     csvFile: `CSV file of matching audit log entries with headers, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`
   },

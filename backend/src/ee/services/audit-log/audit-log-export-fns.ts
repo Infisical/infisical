@@ -16,6 +16,7 @@ export const AUDIT_LOG_EXPORT_DEADLINE_MS = 60_000;
 export const AUDIT_LOG_EXPORT_COUNT_HEADER = "X-Audit-Log-Export-Count";
 export const AUDIT_LOG_EXPORT_TRUNCATED_HEADER = "X-Audit-Log-Export-Truncated";
 export const AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE = "Failed to export audit logs due to timeout. Add more search filters.";
+export const AUDIT_LOG_SAFE_METADATA_KEY_RE = new RE2("^[a-zA-Z0-9_]+$");
 
 type TAuditLogExportFormatter = {
   contentType: string;
@@ -25,7 +26,7 @@ type TAuditLogExportFormatter = {
   footer: (count: number) => string;
 };
 
-const CSV_FORMULA_PREFIX_RE = new RE2("^[=+\\-@\\t\\r]");
+const CSV_FORMULA_PREFIX_RE = new RE2("^[=+\\-@\\t\\r\\n\\uFF1D\\uFF0B\\uFF0D\\uFF20]", "u");
 const CSV_QUOTED_CHARS_RE = new RE2('[",\\r\\n]');
 
 const CSV_HEADERS = [
