@@ -481,6 +481,8 @@ const identities: Identity[] = [
 
 const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
+export const identityOrgMembershipId = (identityId: string) => `iom-${identityId}`;
+
 const identityOrgMembership = (
   identityId: string,
   roleSlug: string,
@@ -489,7 +491,7 @@ const identityOrgMembership = (
 ): DemoIdentityOrgMembership => {
   const ref = orgRoleRef(roleSlug);
   return {
-    id: `iom-${identityId}`,
+    id: identityOrgMembershipId(identityId),
     identityId,
     role: ref.role,
     roleId: ref.role === "custom" ? ref.roleId : undefined,
@@ -2027,7 +2029,7 @@ export const seedStressedAccessState = (): AccessState => {
     identityOrgMemberships: [
       ...seed.identityOrgMemberships,
       ...extraIdentities.map((entry) => ({
-        id: `iom-${entry.id.slice(-8)}`,
+        id: identityOrgMembershipId(entry.id),
         identityId: entry.id,
         role: "member",
         createdAt: entry.createdAt

@@ -9,6 +9,7 @@ import { ForbiddenError } from "@casl/ability";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -167,6 +168,12 @@ describe("CertificatePolicyService", () => {
     findById: vi.fn()
   };
 
+  const mockPkiResourcePermissionService = {
+    getResourcePermission: vi.fn(),
+    getEditableResourceIds: vi.fn(),
+    getMyResourceRoles: vi.fn()
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -182,15 +189,18 @@ describe("CertificatePolicyService", () => {
     mockCertificatePolicyDAL.findByNameAndProjectId.mockResolvedValue(null);
     mockCertificatePolicyDAL.findBySlugAndProjectId.mockResolvedValue(null);
 
+    mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(mockPermission);
+    mockPkiResourcePermissionService.getEditableResourceIds.mockResolvedValue(new Set());
+    mockPkiResourcePermissionService.getMyResourceRoles.mockResolvedValue({
+      isProjectAdmin: true,
+      rolesByResourceId: {}
+    });
+
     service = certificatePolicyServiceFactory({
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
-      pkiResourcePermissionService: {
-        getResourcePermission: vi.fn().mockResolvedValue(mockPermission),
-        getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
-        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} })
-      },
+      pkiResourcePermissionService: mockPkiResourcePermissionService,
       pkiResourceAccessService: {
         grantCreatorFullAccess: vi.fn(),
         deleteAllResourceGrants: vi.fn()
@@ -1413,6 +1423,32 @@ describe("CertificatePolicyService", () => {
         },
         { allowRules: [], forbidRules: [] }
       );
+    });
+  });
+
+  describe("a caller without the item role", () => {
+    beforeEach(() => {
+      mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
+      mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue({
+        can: () => false,
+        assert: ({ action, subject }: { action: string; subject: string }) => {
+          throw new PermissionDeniedError({ denial: { action, subject, matchedRules: [] } });
+        }
+      });
+    });
+
+    it("names the policy when refusing an edit", async () => {
+      await expect(
+        service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { description: "changed" } })
+      ).rejects.toThrow(`on certificate policy '${sampleTemplate.name}' to change it`);
+      expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("names the policy when refusing a delete", async () => {
+      await expect(service.deletePolicy({ ...mockActor, policyId: "policy-123" })).rejects.toThrow(
+        `on certificate policy '${sampleTemplate.name}' to delete it`
+      );
+      expect(mockCertificatePolicyDAL.deleteById).not.toHaveBeenCalled();
     });
   });
 

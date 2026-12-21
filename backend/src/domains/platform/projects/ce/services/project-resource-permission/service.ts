@@ -21,6 +21,8 @@ export type TGetResourcePermissionInput<TSet extends AbilityTuple> = {
   // named in the "not a member" error.
   resources: TResourceRef[];
   roles: TResourceRoles<TSet>;
+  // Replaces the default "not a member of this <resourceType>" refusal, for products whose users never see the type.
+  notMemberMessage?: string;
 };
 
 export type TProjectResourcePermissionService = {
@@ -43,7 +45,7 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
   ) {}
 
   async getResourcePermission<TSet extends AbilityTuple>(
-    { actor, projectId, type, resources, roles }: TGetResourcePermissionInput<TSet>,
+    { actor, projectId, type, resources, roles, notMemberMessage }: TGetResourcePermissionInput<TSet>,
     options?: TReadOptions
   ): Promise<ProjectResourcePermission<TSet>> {
     const { principal } = actor;
@@ -81,6 +83,8 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     if (isProjectAdmin && project) return ProjectResourcePermission.implicitAdmin<TSet>({ roles, project });
     if (project && roles.projectMemberRules) return ProjectResourcePermission.implicitMember<TSet>({ roles, project });
     const last = resources[resources.length - 1];
-    throw new PermissionDeniedError({ message: `You are not a member of this ${last?.resourceType ?? "resource"}.` });
+    throw new PermissionDeniedError({
+      message: notMemberMessage ?? `You are not a member of this ${last?.resourceType ?? "resource"}.`
+    });
   }
 }

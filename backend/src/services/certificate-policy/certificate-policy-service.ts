@@ -133,7 +133,7 @@ export const certificatePolicyServiceFactory = ({
     action
   }: {
     actor: TActorContext;
-    policy: { id: string; projectId: string };
+    policy: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions;
   }) =>
     assertPkiResourceAccess({
@@ -142,6 +142,7 @@ export const certificatePolicyServiceFactory = ({
       projectId: policy.projectId,
       resourceType: ResourceType.CertificatePolicy,
       resourceId: policy.id,
+      resourceName: policy.name,
       action
     });
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {

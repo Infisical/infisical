@@ -70,7 +70,8 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
         projectId,
         type: ProjectType.CertificateManager,
         resources: [{ resourceType, resourceId: resourceId.toLowerCase() }],
-        roles: this.rolesByType[resourceType]
+        roles: this.rolesByType[resourceType],
+        notMemberMessage: NOT_A_PRODUCT_MEMBER
       },
       options
     );

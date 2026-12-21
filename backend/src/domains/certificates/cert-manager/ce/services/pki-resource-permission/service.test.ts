@@ -266,18 +266,40 @@ describe("PkiResourcePermissionService", () => {
     expect(caps.canManageAccess).toBe(true);
   });
 
-  test("refuses an org member who is not in the Certificate Manager project and has no resource grant", async () => {
-    const { service, userActor, userId, projectId, addOrgRole } = arrange();
-    await addOrgRole({ userId });
+  describe.each([
+    ResourceType.CertificateAuthority,
+    ResourceType.CertificatePolicy,
+    ResourceType.CertificateProfile
+  ] as const)("a caller with no live Certificate Manager membership and no grant on a %s", (resourceType) => {
+    test.each([
+      { label: "an org member who is not in Certificate Manager", role: null, expired: false },
+      { label: "a user whose temporary Product role has expired", role: ProjectMembershipRole.Member, expired: true },
+      { label: "a user whose only Product role is No Access", role: ProjectMembershipRole.NoAccess, expired: false }
+    ])("refuses $label in product words, never the internal resource type", async ({ role, expired }) => {
+      const { projects, service, userActor, userId, orgId, projectId, addOrgRole } = arrange();
+      await addOrgRole({ userId });
+      if (role) {
+        await projects.seed.membership({
+          scope: AccessScope.Project,
+          orgId,
+          projectId,
+          actor: { userId },
+          roles: [{ role, temporaryAccessEndTime: expired ? new Date(Date.now() - 60_000) : undefined }]
+        });
+      }
 
-    await expect(
-      service.getResourcePermission({
+      const refusal = service.getResourcePermission({
         actor: userActor(),
         projectId,
-        resourceType: ResourceType.CertificatePolicy,
+        resourceType,
         resourceId: randomUUID()
-      })
-    ).rejects.toBeInstanceOf(PermissionDeniedError);
+      });
+
+      await expect(refusal).rejects.toBeInstanceOf(PermissionDeniedError);
+      const message = await refusal.catch((err: Error) => err.message);
+      expect(message).toMatch(/not a member of Certificate Manager/);
+      expect(message).not.toMatch(/certificate-(authority|policy|profile)/);
+    });
   });
 
   test("forwards readFrom: Primary option to resource grant lookup", async () => {
@@ -337,21 +359,6 @@ describe("PkiResourcePermissionService", () => {
         resourceId
       })
     ).rejects.toBeInstanceOf(RuleViolationError);
-  });
-
-  test("refuses a project member whose only project role is NoAccess", async () => {
-    const { service, userActor, userId, projectId, addProjectRole } = arrange();
-    await addProjectRole({ userId }, ProjectMembershipRole.NoAccess);
-    const resourceId = randomUUID();
-
-    await expect(
-      service.getResourcePermission({
-        actor: userActor(),
-        projectId,
-        resourceType: ResourceType.CertificateAuthority,
-        resourceId
-      })
-    ).rejects.toThrow(/not a member/);
   });
 
   test("refuses a user with a stale resource Admin grant after they are removed from Certificate Manager", async () => {

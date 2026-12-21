@@ -494,7 +494,7 @@ export const certificateProfileServiceFactory = ({
     action
   }: {
     actor: TActorContext;
-    profile: { id: string; projectId: string };
+    profile: { id: string; projectId: string; slug: string };
     action: PkiResourcePermissionActions;
   }) =>
     assertPkiResourceAccess({
@@ -503,6 +503,7 @@ export const certificateProfileServiceFactory = ({
       projectId: profile.projectId,
       resourceType: ResourceType.CertificateProfile,
       resourceId: profile.id,
+      resourceName: profile.slug,
       action
     });
 

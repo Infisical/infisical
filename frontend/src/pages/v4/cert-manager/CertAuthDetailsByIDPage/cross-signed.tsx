@@ -50,7 +50,7 @@ import type {
   TInternalCertificateAuthority
 } from "@app/hooks/api/ca/types";
 
-import { errorMessage, failed, saved } from "../../access/toast";
+import { errorMessage, failed, saved, serverErrorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
@@ -756,7 +756,7 @@ const CrossSignedBody = ({
   if (error)
     return (
       <Alert tone="bad" title="Couldn't load the cross-signed certificate">
-        {errorMessage(error) ?? "Try again."}
+        {serverErrorMessage(error) ?? "Try again."}
       </Alert>
     );
   if (!crossSigned || !summary) return <CrossSignedEmpty blocks={blocks} onOpen={onOpen} />;

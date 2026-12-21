@@ -275,7 +275,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     deniedMessage
   }: {
     actor: TActorContext;
-    ca: { id: string; projectId: string };
+    ca: { id: string; projectId: string; name: string };
     action: PkiResourcePermissionActions;
     deniedMessage?: string;
   }) =>
@@ -285,6 +285,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
+      resourceName: ca.name,
       action,
       deniedMessage
     });

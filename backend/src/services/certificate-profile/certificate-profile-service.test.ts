@@ -277,7 +277,20 @@ describe("CertificateProfileService", () => {
     validateRequestAgainstPolicy: vi.fn().mockReturnValue({ isValid: true, errors: [], warnings: [] })
   };
 
+  const mockPkiResourcePermissionService = {
+    getResourcePermission: vi.fn(),
+    getEditableResourceIds: vi.fn(),
+    getMyResourceRoles: vi.fn()
+  };
+
   beforeEach(() => {
+    mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(allowAll);
+    mockPkiResourcePermissionService.getEditableResourceIds.mockResolvedValue(new Set());
+    mockPkiResourcePermissionService.getMyResourceRoles.mockResolvedValue({
+      isProjectAdmin: true,
+      rolesByResourceId: {}
+    });
+
     // Mock the transaction method to execute the callback and return the result
     (mockCertificateProfileDAL.transaction as any).mockImplementation(async (fn: any) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/return-await
@@ -309,11 +322,7 @@ describe("CertificateProfileService", () => {
       externalCertificateAuthorityDAL: mockExternalCertificateAuthorityDAL,
       projectPermissionService: mockProjectPermissionService,
       applicationPermissionService: mockApplicationPermissionService,
-      pkiResourcePermissionService: {
-        getResourcePermission: vi.fn().mockResolvedValue(allowAll),
-        getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
-        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} })
-      },
+      pkiResourcePermissionService: mockPkiResourcePermissionService,
       pkiResourceAccessService: {
         grantCreatorFullAccess: vi.fn(),
         deleteAllResourceGrants: vi.fn()
@@ -1369,6 +1378,27 @@ describe("CertificateProfileService", () => {
           profileId: "profile-123"
         })
       ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe("a caller without the item role", () => {
+    beforeEach(() => {
+      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(inActorOrg(sampleProfile));
+      mockPkiResourcePermissionService.getResourcePermission.mockResolvedValue(Permission.fromRules({ rules: [] }));
+    });
+
+    it("names the profile when refusing an edit", async () => {
+      await expect(
+        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { description: "changed" } })
+      ).rejects.toThrow(`on certificate profile '${sampleProfile.slug}' to change it`);
+      expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("names the profile when refusing a delete", async () => {
+      await expect(service.deleteProfile({ ...mockActor, profileId: "profile-123" })).rejects.toThrow(
+        `on certificate profile '${sampleProfile.slug}' to delete it`
+      );
+      expect(mockCertificateProfileDAL.deleteById).not.toHaveBeenCalled();
     });
   });
 

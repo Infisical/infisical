@@ -422,6 +422,151 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(editablePolicies).toHaveLength(0);
   });
 
+  test("lets a Product Admin with Operator on a policy and no CA role create a self-signed profile, and names the item they lack a role on otherwise", async () => {
+    const ca = await createInternalCa("pki618-ss-ca", InternalCaType.ROOT, creatorToken);
+    const policy = await createPolicy("pki618-ss-policy", creatorToken);
+    const unownedPolicy = await createPolicy("pki618-ss-unowned-policy", creatorToken);
+    const admin = await createProjectAdminUser("ss-admin");
+
+    const grantRes = await testServer.inject({
+      method: "POST",
+      url: `/api/v1/cert-manager/resource-access/certificate-policy/${policy.id}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: { actorType: PkiResourceMemberKind.User, actorId: admin.userId, role: ResourceMembershipRole.Operator }
+    });
+    expect(grantRes.statusCode, grantRes.payload).toBe(201);
+
+    const editableCasRes = await testServer.inject({
+      method: "GET",
+      url: `/api/v1/cert-manager/ca?projectId=${projectId}&editableOnly=true`,
+      headers: { authorization: `Bearer ${admin.token}` }
+    });
+    expect(editableCasRes.statusCode, editableCasRes.payload).toBe(200);
+    expect(editableCasRes.json<{ certificateAuthorities: unknown[] }>().certificateAuthorities).toHaveLength(0);
+
+    const createProfile = (slug: string, body: Record<string, unknown>) =>
+      testServer.inject({
+        method: "POST",
+        url: "/api/v1/cert-manager/certificate-profiles",
+        headers: { authorization: `Bearer ${admin.token}` },
+        body: { projectId, slug, enrollmentType: EnrollmentType.API, apiConfig: { autoRenew: false }, ...body }
+      });
+
+    const selfSigned = await createProfile("pki618-ss-profile", {
+      certificatePolicyId: policy.id,
+      issuerType: IssuerType.SELF_SIGNED
+    });
+    expect(selfSigned.statusCode, selfSigned.payload).toBe(200);
+    const created = selfSigned.json<{ certificateProfile: { caId: string | null; certificatePolicyId: string } }>()
+      .certificateProfile;
+    expect(created.caId).toBeNull();
+    expect(created.certificatePolicyId).toBe(policy.id);
+
+    const caBacked = await createProfile("pki618-ss-ca-profile", {
+      caId: ca.id,
+      certificatePolicyId: policy.id,
+      issuerType: IssuerType.CA
+    });
+    expect(caBacked.statusCode, caBacked.payload).toBe(403);
+    expect(caBacked.json<{ message: string }>().message).toContain(`certificate authority '${ca.name}'`);
+
+    const selfSignedUnownedPolicy = await createProfile("pki618-ss-unowned-profile", {
+      certificatePolicyId: unownedPolicy.id,
+      issuerType: IssuerType.SELF_SIGNED
+    });
+    expect(selfSignedUnownedPolicy.statusCode, selfSignedUnownedPolicy.payload).toBe(403);
+    expect(selfSignedUnownedPolicy.json<{ message: string }>().message).toContain(
+      `certificate policy '${unownedPolicy.name}'`
+    );
+  });
+
+  test("lets a Product Member with no item role list and read a CA, a policy and a profile but not change or delete them", async () => {
+    const member = await createProjectMemberUser({ label: "read-only-member", orgId, projectId, createdUserIds });
+    const ca = await createInternalCa("pki618-ro-ca", InternalCaType.ROOT, creatorToken);
+    const policy = await createPolicy("pki618-ro-policy", creatorToken);
+    const profileRes = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/cert-manager/certificate-profiles",
+      headers: { authorization: `Bearer ${creatorToken}` },
+      body: {
+        projectId,
+        caId: ca.id,
+        certificatePolicyId: policy.id,
+        slug: "pki618-ro-profile",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        apiConfig: { autoRenew: false }
+      }
+    });
+    expect(profileRes.statusCode, profileRes.payload).toBe(200);
+    const profileId = profileRes.json<{ certificateProfile: { id: string } }>().certificateProfile.id;
+
+    const asMember = (method: "GET" | "PATCH" | "DELETE", url: string, body?: Record<string, unknown>) =>
+      testServer.inject({ method, url, headers: { authorization: `Bearer ${member.token}` }, body });
+
+    const items = [
+      {
+        label: "certificate authority",
+        id: ca.id,
+        list: `/api/v1/cert-manager/ca?projectId=${projectId}`,
+        listKey: "certificateAuthorities",
+        get: `/api/v1/cert-manager/ca/internal/${ca.id}?projectId=${projectId}`,
+        edit: { url: `/api/v1/cert-manager/ca/internal/${ca.id}`, body: { projectId, status: "disabled" } },
+        del: `/api/v1/cert-manager/ca/internal/${ca.id}?projectId=${projectId}`
+      },
+      {
+        label: "certificate policy",
+        id: policy.id,
+        list: `/api/v1/cert-manager/certificate-policies?projectId=${projectId}`,
+        listKey: "certificatePolicies",
+        get: `/api/v1/cert-manager/certificate-policies/${policy.id}?projectId=${projectId}`,
+        edit: { url: `/api/v1/cert-manager/certificate-policies/${policy.id}`, body: { description: "member edit" } },
+        del: `/api/v1/cert-manager/certificate-policies/${policy.id}`
+      },
+      {
+        label: "certificate profile",
+        id: profileId,
+        list: `/api/v1/cert-manager/certificate-profiles?projectId=${projectId}`,
+        listKey: "certificateProfiles",
+        get: `/api/v1/cert-manager/certificate-profiles/${profileId}?projectId=${projectId}`,
+        edit: { url: `/api/v1/cert-manager/certificate-profiles/${profileId}`, body: { description: "member edit" } },
+        del: `/api/v1/cert-manager/certificate-profiles/${profileId}`
+      }
+    ];
+
+    for (const item of items) {
+      // eslint-disable-next-line no-await-in-loop
+      const listRes = await asMember("GET", item.list);
+      expect(listRes.statusCode, `${item.label} list: ${listRes.payload}`).toBe(200);
+      expect(
+        listRes.json<Record<string, { id: string }[]>>()[item.listKey].map((row) => row.id),
+        `${item.label} list`
+      ).toContain(item.id);
+
+      // eslint-disable-next-line no-await-in-loop
+      const getRes = await asMember("GET", item.get);
+      expect(getRes.statusCode, `${item.label} get: ${getRes.payload}`).toBe(200);
+
+      // eslint-disable-next-line no-await-in-loop
+      const editRes = await asMember("PATCH", item.edit.url, item.edit.body);
+      expect(editRes.statusCode, `${item.label} edit: ${editRes.payload}`).toBe(403);
+
+      // eslint-disable-next-line no-await-in-loop
+      const deleteRes = await asMember("DELETE", item.del);
+      expect(deleteRes.statusCode, `${item.label} delete: ${deleteRes.payload}`).toBe(403);
+
+      // eslint-disable-next-line no-await-in-loop
+      const afterRes = await testServer.inject({
+        method: "GET",
+        url: item.get,
+        headers: { authorization: `Bearer ${creatorToken}` }
+      });
+      expect(afterRes.statusCode, `${item.label} still exists: ${afterRes.payload}`).toBe(200);
+      expect(afterRes.payload, `${item.label} unchanged`).not.toContain("member edit");
+      expect(afterRes.payload, `${item.label} unchanged`).not.toContain('"status":"disabled"');
+    }
+  });
+
   const resourceMembershipRows = (resourceId: string) =>
     testDb(TableName.Membership).whereRaw(`lower("scopeResourceId") = ?`, [resourceId.toLowerCase()]);
 
