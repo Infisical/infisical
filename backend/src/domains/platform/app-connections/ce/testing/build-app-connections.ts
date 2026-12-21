@@ -22,7 +22,8 @@ import {
   InMemoryAppConnectionsState,
   InMemoryAppConnectionStore,
   InMemoryConnectionUsageStore,
-  InMemoryCredentialRotationStore
+  InMemoryCredentialRotationStore,
+  InMemoryGitHubAppStore
 } from "./in-memory-app-connections-stores";
 
 /** Thrown by the fake permission services when a test grants nothing, so you know the call reached the check. */
@@ -65,6 +66,7 @@ export const buildAppConnections = ({
   const state = new InMemoryAppConnectionsState();
   const stores = {
     appConnectionStore: new InMemoryAppConnectionStore(state),
+    gitHubAppStore: new InMemoryGitHubAppStore(state),
     connectionUsageStore: new InMemoryConnectionUsageStore(state),
     credentialRotationStore: new InMemoryCredentialRotationStore(state)
   };
@@ -138,6 +140,10 @@ export const buildAppConnections = ({
     gatewayPoolFilter: (provider, method) => registry.gatewayPoolFilter(provider, method),
     transitionCredentialsToPlatform: (config, save) => registry.transitionCredentialsToPlatform(config, save),
     withFederatedCredential: (connection) => registry.withFederatedCredential(connection),
+    assertGitHubHostAllowed: (host) => registry.assertGitHubHostAllowed(host),
+    convertGitHubAppManifest: (input) => registry.convertGitHubAppManifest(input),
+    uninstallGitHubAppInstallations: (credentials, gitHubAppId) =>
+      registry.uninstallGitHubAppInstallations(credentials, gitHubAppId),
     ...providers
   };
   const connectionPermissions = new ConnectionPermissions(orgPermissionService, projectPermissionService);

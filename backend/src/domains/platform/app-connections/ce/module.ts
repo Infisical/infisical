@@ -21,6 +21,7 @@ import { AppConnectionStore } from "./data-access/app-connection-store";
 import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache";
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
+import { GitHubAppStore } from "./data-access/github-app-store";
 import { AppConnectionsService, TAppConnectionsService } from "./services/app-connections/service";
 import { ConnectionAccessService, TConnectionAccessService } from "./services/connection-access/service";
 import { CredentialRotationQueues, CredentialRotationService } from "./services/credential-rotation/service";
@@ -654,11 +655,13 @@ export class AppConnectionsModule {
     const rotationTiming = { isDevelopmentMode: config.isRotationDevelopmentMode, isTestMode: config.isTestMode };
     const stores = {
       appConnectionStore: new AppConnectionStore(poolStoreConnection(db)),
+      gitHubAppStore: new GitHubAppStore(poolStoreConnection(db)),
       connectionUsageStore: new ConnectionUsageStore(poolStoreConnection(db)),
       credentialRotationStore: new CredentialRotationStore(poolStoreConnection(db))
     };
     const transactionRunner = new TransactionRunner<TAppConnectionsStores>(db, (trx, locks) => ({
       appConnectionStore: new AppConnectionStore(singleStoreConnection(trx)),
+      gitHubAppStore: new GitHubAppStore(singleStoreConnection(trx)),
       connectionUsageStore: new ConnectionUsageStore(singleStoreConnection(trx)),
       credentialRotationStore: new CredentialRotationStore(singleStoreConnection(trx)),
       locks

@@ -20,6 +20,7 @@ import { AppConnectionProvider } from "../models/app-connection-enums";
 import { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
 import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
 import { TAppConnection, TAppConnectionConfig, TAppConnectionRaw } from "../models/app-connection-types";
+import { TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../models/github-app";
 import { ProductConnectionCatalog } from "../models/product-connection-catalog";
 import { TOnePassConnectionConfig } from "../models/providers/1password/1password-connection-types";
 import { ADCSConnectionMethod } from "../models/providers/adcs/adcs-connection-enums";
@@ -135,7 +136,8 @@ import {
   TAppConnectionsDependents,
   TAppConnectionsLegacyPorts,
   TConnectionProviderRegistry,
-  TGatewayServices
+  TGatewayServices,
+  TResolvedGitHubAppCredentials
 } from "../services/dependencies";
 import { OnePassClient, onePassConnectionOption } from "./1password/client";
 import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, AdcsClient, adcsConnectionOption } from "./adcs/client";
@@ -176,7 +178,7 @@ import { FlyioClient, flyioConnectionOption } from "./flyio/client";
 import { GcpClient, gcpConnectionFederatedCredential, gcpConnectionOption } from "./gcp/client";
 import { GitHubIacClient, gitHubIacConnectionOption } from "./github-iac/client";
 import { GitHubRadarClient, gitHubRadarConnectionOption } from "./github-radar/client";
-import { GitHubClient, gitHubConnectionOption } from "./github/client";
+import { assertPlatformGitHubHostAllowed, GitHubClient, gitHubConnectionOption } from "./github/client";
 import { GitLabClient, gitLabConnectionOption } from "./gitlab/client";
 import { GoDaddyClient, goDaddyConnectionOption } from "./godaddy/client";
 import { HasuraCloudClient, hasuraCloudConnectionOption } from "./hasura-cloud/client";
@@ -843,5 +845,26 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
   // eslint-disable-next-line class-methods-use-this
   withFederatedCredential(connection: TAppConnection) {
     return addAppConnectionFederatedCredential(connection);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  assertGitHubHostAllowed(host?: string | null) {
+    assertPlatformGitHubHostAllowed(host);
+  }
+
+  // eslint-disable-next-line class-methods-use-this, @typescript-eslint/no-unused-vars
+  async convertGitHubAppManifest(_input: {
+    code: string;
+    host: string | null;
+    instanceType: TGitHubAppInstanceType;
+    gatewayId: string | null;
+    gatewayPoolId: string | null;
+  }): Promise<TConvertedGitHubAppManifest> {
+    throw new Error("convertGitHubAppManifest is not implemented yet");
+  }
+
+  // eslint-disable-next-line class-methods-use-this, @typescript-eslint/no-unused-vars
+  async uninstallGitHubAppInstallations(_credentials: TResolvedGitHubAppCredentials, _gitHubAppId: string) {
+    throw new Error("uninstallGitHubAppInstallations is not implemented yet");
   }
 }
