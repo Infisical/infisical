@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 
 import { createNotification } from "@app/components/notifications";
@@ -10,6 +10,7 @@ import {
   TCreatePkiDiscoveryDTO,
   TDeletePkiDiscoveryDTO,
   TDeletePkiInstallationDTO,
+  TListPkiDiscoveriesResponse,
   TPkiDiscovery,
   TPkiInstallation,
   TTriggerPkiDiscoveryScanDTO,
@@ -17,6 +18,32 @@ import {
   TUpdatePkiDiscoveryDTO,
   TUpdatePkiInstallationDTO
 } from "./types";
+
+const updateCachedDiscoveries = (
+  queryClient: QueryClient,
+  { discoveryId, projectId }: { discoveryId: string; projectId: string },
+  update: (discovery: TPkiDiscovery) => TPkiDiscovery
+) => {
+  queryClient.setQueryData<TPkiDiscovery>(pkiDiscoveryKeys.discovery(discoveryId), (old) =>
+    old ? update(old) : old
+  );
+  queryClient.setQueriesData<TListPkiDiscoveriesResponse>(
+    { queryKey: pkiDiscoveryKeys.list(projectId) },
+    (old) =>
+      old?.discoveries
+        ? { ...old, discoveries: old.discoveries.map((discovery) => update(discovery)) }
+        : old
+  );
+};
+
+const refetchDiscovery = (
+  queryClient: QueryClient,
+  { discoveryId, projectId }: { discoveryId: string; projectId: string }
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) }),
+    queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) })
+  ]);
 
 export const useCreatePkiDiscovery = () => {
   const queryClient = useQueryClient();
@@ -49,9 +76,15 @@ export const useUpdatePkiDiscovery = () => {
       );
       return data;
     },
-    onSuccess: (discovery) => {
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(discovery.projectId) });
-      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discovery.id) });
+    // The response carries the new editVersion, so an Edit reopened before the refetch lands doesn't send the old one.
+    onSuccess: (saved) => {
+      updateCachedDiscoveries(
+        queryClient,
+        { discoveryId: saved.id, projectId: saved.projectId },
+        (discovery) => (discovery.id === saved.id ? { ...discovery, ...saved } : discovery)
+      );
+      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(saved.projectId) });
+      queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(saved.id) });
       queryClient.invalidateQueries({ queryKey: gatewayPoolsQueryKeys.allKey() });
       createNotification({
         text: "Successfully updated discovery job",
@@ -101,9 +134,15 @@ export const useTriggerPkiDiscoveryScan = () => {
       );
       return data;
     },
-    // Returning the job and list refetches keeps the mutation pending until they show the queued scan, so Run scan
+    // The queued scan is written into the cache first, so a refetch that fails or reads a lagging replica still
+    // shows it and keeps polling. Returning the refetches keeps the mutation pending until they land, so Run scan
     // can't be clicked again in between and refused for the scan this click just queued.
     onSuccess: (_, { discoveryId, projectId }) => {
+      updateCachedDiscoveries(queryClient, { discoveryId, projectId }, (discovery) =>
+        discovery.id === discoveryId
+          ? { ...discovery, scanInFlight: true }
+          : { ...discovery, projectScanInFlight: true }
+      );
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.latestScan(discoveryId) });
       queryClient.invalidateQueries({
         queryKey: pkiDiscoveryKeys.scanHistoryByDiscovery(discoveryId)
@@ -113,11 +152,11 @@ export const useTriggerPkiDiscoveryScan = () => {
         text: "Scan triggered successfully",
         type: "success"
       });
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.discovery(discoveryId) }),
-        queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) })
-      ]);
-    }
+      return refetchDiscovery(queryClient, { discoveryId, projectId });
+    },
+    // A refusal means the cached state was wrong (another scan started, or the server's cooldown clock is ahead), so
+    // refetch before the error reaches the button, which then shows the server's reason.
+    onError: (_, variables) => refetchDiscovery(queryClient, variables)
   });
 };
 

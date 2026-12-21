@@ -624,6 +624,7 @@ const announce =
 
 const withProjectScan = (entry: TPkiDiscovery, rows: TPkiDiscovery[]): TPkiDiscovery => ({
   ...entry,
+  scanInFlight: isPkiDiscoveryScanInFlight(entry.lastScanStatus),
   projectScanInFlight: rows.some(
     (other) => other.id !== entry.id && isPkiDiscoveryScanInFlight(other.lastScanStatus)
   )
@@ -647,8 +648,10 @@ const listDiscoveries = (
 const editConflict = () =>
   new AxiosError("Request failed with status code 409", "ERR_BAD_REQUEST", undefined, undefined, {
     data: {
+      statusCode: 409,
+      error: "StaleDiscoveryJobEdit",
       message:
-        "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again."
+        "This discovery job changed after you opened it. Your changes weren't saved. Review the latest version and save again."
     },
     status: 409,
     statusText: "Conflict",

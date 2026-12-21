@@ -9,27 +9,41 @@ import { apiRequest } from "@app/config/request";
 
 import { useTriggerPkiDiscoveryScan, useUpdatePkiDiscovery } from "./mutations";
 import { pkiDiscoveryKeys } from "./queries";
+import { PkiDiscoveryScanStatus, type TListPkiDiscoveriesResponse, TPkiDiscovery } from "./types";
 
 vi.mock("@app/config/request", () => ({ apiRequest: { patch: vi.fn(), post: vi.fn() } }));
 vi.mock("@app/components/notifications", () => ({ createNotification: vi.fn() }));
 
-const refusal = (status: number) =>
+const PROJECT_SCAN_REFUSAL =
+  "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
+
+const refusal = (status: number, message = "refused") =>
   new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
-    data: { message: "refused" },
+    data: { message },
     status,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() }
   } as AxiosResponse);
 
-const updateRefusedWith = async (status: number) => {
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(pkiDiscoveryKeys.list("project-1"), []);
-  queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), {});
-  vi.mocked(apiRequest.patch).mockRejectedValueOnce(refusal(status));
-  let update: ReturnType<typeof useUpdatePkiDiscovery> | undefined;
+const job = (id: string, extra: Partial<TPkiDiscovery> = {}) =>
+  ({
+    id,
+    projectId: "project-1",
+    name: id,
+    editVersion: "v1",
+    lastScanStatus: PkiDiscoveryScanStatus.Completed,
+    scanInFlight: false,
+    projectScanInFlight: false,
+    ...extra
+  }) as TPkiDiscovery;
+
+const listKey = pkiDiscoveryKeys.listWithOpts({ projectId: "project-1", offset: 0, limit: 25 });
+
+const mountHook = async <T,>(queryClient: QueryClient, useHook: () => T) => {
+  const hook: { current?: T } = {};
   const Probe = () => {
-    update = useUpdatePkiDiscovery();
+    hook.current = useHook();
     return null;
   };
   const root = createRoot(document.createElement("div"));
@@ -40,10 +54,21 @@ const updateRefusedWith = async (status: number) => {
       </QueryClientProvider>
     )
   );
+  return { hook, unmount: () => root.unmount() };
+};
+
+const updateRefusedWith = async (status: number) => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(pkiDiscoveryKeys.list("project-1"), []);
+  queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), {});
+  vi.mocked(apiRequest.patch).mockRejectedValueOnce(refusal(status));
+  const { hook, unmount } = await mountHook(queryClient, useUpdatePkiDiscovery);
   await act(async () => {
-    await update?.mutateAsync({ discoveryId: "job-1", name: "renamed" }).catch(() => undefined);
+    await hook.current
+      ?.mutateAsync({ discoveryId: "job-1", name: "renamed" })
+      .catch(() => undefined);
   });
-  root.unmount();
+  unmount();
   return {
     list: queryClient.getQueryState(pkiDiscoveryKeys.list("project-1"))?.isInvalidated,
     detail: queryClient.getQueryState(pkiDiscoveryKeys.discovery("job-1"))?.isInvalidated
@@ -59,6 +84,35 @@ describe("useUpdatePkiDiscovery", () => {
 
   it("keeps cached data after any other refusal", async () => {
     expect(await updateRefusedWith(403)).toEqual({ list: false, detail: false });
+  });
+
+  it("writes the saved job into the job and list caches, so reopening Edit at once sends the new editVersion", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), job("job-1"));
+    queryClient.setQueryData<TListPkiDiscoveriesResponse>(listKey, {
+      discoveries: [job("job-1"), job("job-2")],
+      totalCount: 2
+    });
+    vi.mocked(apiRequest.patch).mockResolvedValueOnce({
+      data: job("job-1", { name: "renamed", editVersion: "v2" })
+    });
+    const { hook, unmount } = await mountHook(queryClient, useUpdatePkiDiscovery);
+    await act(async () => {
+      await hook.current?.mutateAsync({ discoveryId: "job-1", name: "renamed" });
+    });
+    unmount();
+
+    expect(
+      queryClient.getQueryData<TPkiDiscovery>(pkiDiscoveryKeys.discovery("job-1"))?.editVersion
+    ).toBe("v2");
+    expect(
+      queryClient
+        .getQueryData<TListPkiDiscoveriesResponse>(listKey)
+        ?.discoveries.map(({ id, editVersion }) => [id, editVersion])
+    ).toEqual([
+      ["job-1", "v2"],
+      ["job-2", "v1"]
+    ]);
   });
 });
 
@@ -85,30 +139,18 @@ describe("useTriggerPkiDiscoveryScan", () => {
       data: { message: "Scan queued successfully" }
     });
 
-    let trigger: ReturnType<typeof useTriggerPkiDiscoveryScan> | undefined;
-    const Probe = () => {
-      trigger = useTriggerPkiDiscoveryScan();
-      return null;
-    };
-    const root = createRoot(document.createElement("div"));
-    await act(async () =>
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <Probe />
-        </QueryClientProvider>
-      )
-    );
+    const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
     let settled = false;
     let triggered: Promise<unknown> | undefined;
     await act(async () => {
-      triggered = trigger
+      triggered = hook.current
         ?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" })
         .then(() => {
           settled = true;
         });
     });
     await vi.waitFor(() => expect(listFetches).toBe(2));
-    await vi.waitFor(() => expect(trigger?.isPending).toBe(true));
+    await vi.waitFor(() => expect(hook.current?.isPending).toBe(true));
     expect(settled).toBe(false);
 
     await act(async () => {
@@ -118,6 +160,79 @@ describe("useTriggerPkiDiscoveryScan", () => {
     expect(settled).toBe(true);
     expect(queryClient.getQueryData(pkiDiscoveryKeys.list("project-1"))).toBe("Pending");
     unsubscribe();
-    root.unmount();
+    unmount();
+  });
+
+  it("refetches the jobs list and the job when the server refuses, so Run scan shows the server's state", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let listFetches = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: listKey,
+      queryFn: async () => {
+        listFetches += 1;
+        return { discoveries: [job("job-1")], totalCount: 1 };
+      }
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(listFetches).toBe(1));
+    queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), job("job-1"));
+    vi.mocked(apiRequest.post).mockRejectedValueOnce(refusal(400, PROJECT_SCAN_REFUSAL));
+
+    const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
+    await act(async () => {
+      await hook.current
+        ?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" })
+        .catch(() => undefined);
+    });
+
+    expect(listFetches).toBe(2);
+    expect(queryClient.getQueryState(pkiDiscoveryKeys.discovery("job-1"))?.isInvalidated).toBe(
+      true
+    );
+    unsubscribe();
+    unmount();
+  });
+
+  it("shows the queued scan, and keeps polling for it, when the refetch after a queued scan fails", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let listFetches = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: listKey,
+      queryFn: async () => {
+        listFetches += 1;
+        if (listFetches > 1) throw new Error("Network Error");
+        return { discoveries: [job("job-1"), job("job-2")], totalCount: 2 };
+      }
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(listFetches).toBe(1));
+    queryClient.setQueryData(pkiDiscoveryKeys.discovery("job-1"), job("job-1"));
+    vi.mocked(apiRequest.post).mockResolvedValueOnce({
+      data: { message: "Scan queued successfully" }
+    });
+
+    const { hook, unmount } = await mountHook(queryClient, useTriggerPkiDiscoveryScan);
+    await act(async () => {
+      await hook.current?.mutateAsync({ discoveryId: "job-1", projectId: "project-1" });
+    });
+
+    expect(listFetches).toBe(2);
+    expect(
+      queryClient
+        .getQueryData<TListPkiDiscoveriesResponse>(listKey)
+        ?.discoveries.map(({ id, scanInFlight, projectScanInFlight }) => [
+          id,
+          scanInFlight,
+          projectScanInFlight
+        ])
+    ).toEqual([
+      ["job-1", true, false],
+      ["job-2", false, true]
+    ]);
+    expect(
+      queryClient.getQueryData<TPkiDiscovery>(pkiDiscoveryKeys.discovery("job-1"))?.scanInFlight
+    ).toBe(true);
+    unsubscribe();
+    unmount();
   });
 });

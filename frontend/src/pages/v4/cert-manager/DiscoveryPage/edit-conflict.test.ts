@@ -8,12 +8,14 @@ import { useSaveEdit } from "./edit-conflict";
 
 type Job = { editVersion: string; description: string };
 
-const CONFLICT =
-  "Someone else saved this discovery job after you opened it. Your changes weren't saved. Review the latest version and save again.";
+const STALE =
+  "This discovery job changed after you opened it. Your changes weren't saved. Review the latest version and save again.";
+const RACE =
+  "The discovery job changed while your edit was being saved. Reload the job and try again.";
 
-const refusal = (status: number, message: string) =>
+const refusal = (status: number, message: string, error?: string) =>
   new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
-    data: { message },
+    data: { statusCode: status, error, message },
     status,
     statusText: "",
     headers: {},
@@ -74,10 +76,10 @@ describe("useSaveEdit", () => {
     const reload = vi.fn(async () => ({ editVersion: "v2", description: "theirs" }));
     const sheet = mountSheet({ editVersion: "v1", description: "mine" }, reload);
     sheet.state.draft = "my stale edit";
-    sheet.responses.push(refusal(409, CONFLICT));
+    sheet.responses.push(refusal(409, STALE, "StaleDiscoveryJobEdit"));
 
     const error = await sheet.save();
-    expect(isAxiosError(error) && error.response?.data?.message).toBe(CONFLICT);
+    expect(isAxiosError(error) && error.response?.data?.message).toBe(STALE);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(sheet.state.draft).toBe("theirs");
 
@@ -95,7 +97,7 @@ describe("useSaveEdit", () => {
       .mockRejectedValueOnce(new Error("Network Error"))
       .mockResolvedValueOnce({ editVersion: "v2", description: "theirs" });
     const sheet = mountSheet({ editVersion: "v1", description: "mine" }, reload);
-    sheet.responses.push(refusal(409, CONFLICT));
+    sheet.responses.push(refusal(409, STALE, "StaleDiscoveryJobEdit"));
 
     await sheet.save();
     expect(sheet.state.draft).toBe("mine");
@@ -111,6 +113,22 @@ describe("useSaveEdit", () => {
 
     await sheet.save();
     expect(sheet.sent.at(-1)).toEqual({ expectedEditVersion: "v2", description: "theirs" });
+    sheet.unmount();
+  });
+
+  it("keeps the draft after the 409 for a save that raced another one, so the user can save again", async () => {
+    const reload = vi.fn(async () => ({ editVersion: "v2", description: "theirs" }));
+    const sheet = mountSheet({ editVersion: "v1", description: "mine" }, reload);
+    sheet.state.draft = "my edit";
+    sheet.responses.push(refusal(409, RACE, "Conflict"));
+
+    const error = await sheet.save();
+    expect(isAxiosError(error) && error.response?.data?.message).toBe(RACE);
+    expect(reload).not.toHaveBeenCalled();
+    expect(sheet.state.draft).toBe("my edit");
+
+    await sheet.save();
+    expect(sheet.sent.at(-1)).toEqual({ expectedEditVersion: "v1", description: "my edit" });
     sheet.unmount();
   });
 

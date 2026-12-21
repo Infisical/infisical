@@ -26,10 +26,7 @@ import {
   ProjectPermissionPkiDiscoveryActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import {
-  isPkiDiscoveryScanInFlight,
-  SCAN_IN_FLIGHT_POLL_MS
-} from "@app/hooks/api/pkiDiscovery/polling";
+import { isOwnScanInFlight, useScanPollInterval } from "@app/hooks/api/pkiDiscovery/polling";
 import {
   PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryType,
@@ -214,11 +211,11 @@ const formatDuration = (startedAt: string, completedAt: string) => {
 const ScanRuns = ({
   discovery,
   projectId,
-  isScanRunning
+  scanPollMs
 }: {
   discovery: TPkiDiscovery;
   projectId: string;
-  isScanRunning: boolean;
+  scanPollMs: number | false;
 }) => {
   const adapter = useV4Adapter("pkiDiscovery");
   const access = useDiscoveryAccess(projectId);
@@ -227,7 +224,7 @@ const ScanRuns = ({
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiDiscoveryScansTable", 10);
   const { data, isPending } = adapter.useScanHistory(
     { discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: isScanRunning ? SCAN_IN_FLIGHT_POLL_MS : false }
+    { refetchInterval: scanPollMs }
   );
   const scans = data?.scans ?? [];
   const total = data?.totalCount ?? 0;
@@ -372,12 +369,12 @@ const FoundInstallations = ({
   orgId,
   discoveryId,
   projectId,
-  isScanRunning
+  scanPollMs
 }: {
   orgId: string;
   discoveryId: string;
   projectId: string;
-  isScanRunning: boolean;
+  scanPollMs: number | false;
 }) => {
   const go = useGo();
   const [page, setPage] = useState(1);
@@ -387,7 +384,7 @@ const FoundInstallations = ({
   );
   const { data, isPending } = useV4Adapter("pkiDiscovery").useInstallations(
     { projectId, discoveryId, offset: (page - 1) * pageSize, limit: pageSize },
-    { refetchInterval: isScanRunning ? SCAN_IN_FLIGHT_POLL_MS : false }
+    { refetchInterval: scanPollMs }
   );
   const rows = data?.installations ?? [];
   const total = data?.totalCount ?? 0;
@@ -471,7 +468,8 @@ const DiscoveryDetail = ({
 }) => {
   const go = useGo();
   const access = useDiscoveryAccess(projectId);
-  const isScanRunning = isPkiDiscoveryScanInFlight(discovery.lastScanStatus);
+  const isScanRunning = isOwnScanInFlight(discovery);
+  const scanPollMs = useScanPollInterval(isScanRunning);
   useV4Adapter("pkiDiscovery").useRefreshAfterScan(discovery.id, projectId, isScanRunning);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -569,12 +567,12 @@ const DiscoveryDetail = ({
           </Card>
         }
       >
-        <ScanRuns discovery={discovery} projectId={projectId} isScanRunning={isScanRunning} />
+        <ScanRuns discovery={discovery} projectId={projectId} scanPollMs={scanPollMs} />
         <FoundInstallations
           orgId={orgId}
           discoveryId={discovery.id}
           projectId={projectId}
-          isScanRunning={isScanRunning}
+          scanPollMs={scanPollMs}
         />
       </DetailLayout>
       <DiscoveryJobSheet

@@ -115,6 +115,29 @@ describe("runScanBlockedReason", () => {
     ).toBe(SCAN_RUNNING_REASON);
   });
 
+  it("takes the job's own scan from the primary's scanInFlight over the replica's status", () => {
+    expect(
+      runScanBlockedReason(
+        job({ lastScanStatus: PkiDiscoveryScanStatus.Completed, scanInFlight: true }),
+        allowed,
+        now
+      )
+    ).toBe(SCAN_RUNNING_REASON);
+    expect(
+      runScanBlockedReason(
+        job({ lastScanStatus: PkiDiscoveryScanStatus.Running, scanInFlight: false }),
+        allowed,
+        now
+      )
+    ).toBeUndefined();
+  });
+
+  it("waits a few seconds past the cooldown's end, so a browser clock ahead of the server's isn't refused", () => {
+    const lastScannedAt = new Date(now - 24 * HOUR_MS).toISOString();
+    expect(runScanBlockedReason(job({ lastScannedAt }), allowed, now)).toMatch(COOLDOWN);
+    expect(runScanBlockedReason(job({ lastScannedAt }), allowed, now + 5_000)).toBeUndefined();
+  });
+
   it("refuses a job while another job in the project is scanning, with the server's text", () => {
     expect(runScanBlockedReason(job({ projectScanInFlight: true }), allowed, now)).toBe(
       "Another scan is already running in this project. Only one concurrent scan per project is allowed."
@@ -170,7 +193,7 @@ describe("useRunScanBlockedReason", () => {
     const { seen, unmount } = renderReasons();
     expect(seen.reasons.map(Boolean)).toEqual([true, true]);
 
-    act(() => vi.advanceTimersByTime(21 * HOUR_MS - 1));
+    act(() => vi.advanceTimersByTime(21 * HOUR_MS + 5_000 - 1));
     expect(seen.reasons.map(Boolean)).toEqual([true, true]);
 
     act(() => vi.advanceTimersByTime(1));
@@ -181,12 +204,12 @@ describe("useRunScanBlockedReason", () => {
     unmount();
   });
 
-  it("enables Run scan at the second the cooldown ends, not at the next full minute", () => {
+  it("enables Run scan a few seconds after the cooldown ends, not at the next full minute", () => {
     const lastScannedAt = new Date(now - 23 * HOUR_MS + 31_000).toISOString();
     const { seen, unmount } = renderReasons([job({ lastScannedAt })]);
     expect(seen.reasons[0]).toMatch(COOLDOWN);
 
-    act(() => vi.advanceTimersByTime(HOUR_MS + 31_000 - 1));
+    act(() => vi.advanceTimersByTime(HOUR_MS + 31_000 + 5_000 - 1));
     expect(seen.reasons[0]).toMatch(COOLDOWN);
 
     act(() => vi.advanceTimersByTime(1));

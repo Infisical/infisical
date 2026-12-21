@@ -67,7 +67,7 @@ export const useListPkiDiscoveries = ({
     },
     enabled: Boolean(projectId),
     placeholderData: (previousData) => previousData,
-    refetchInterval: (query) => getPkiDiscoveryListRefetchInterval(query.state.data)
+    refetchInterval: (query) => getPkiDiscoveryListRefetchInterval(query.state.data, query)
   });
 };
 
@@ -81,7 +81,7 @@ export const useGetPkiDiscovery = ({ discoveryId }: TGetPkiDiscoveryDTO) => {
       return data;
     },
     enabled: Boolean(discoveryId),
-    refetchInterval: (query) => getPkiDiscoveryRefetchInterval(query.state.data)
+    refetchInterval: (query) => getPkiDiscoveryRefetchInterval(query.state.data, query)
   });
 };
 

@@ -1,10 +1,13 @@
 import { useEffect, useReducer } from "react";
 
-import { isPkiDiscoveryScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
+import { isOwnScanInFlight } from "@app/hooks/api/pkiDiscovery/polling";
 import type { TPkiDiscovery } from "@app/hooks/api/pkiDiscovery/types";
 
 const MANUAL_SCAN_COOLDOWN_HOURS = 24;
 const MINUTE_MS = 60 * 1000;
+// The server times the cooldown by its own clock, so Run scan waits this long past the end in case the browser's runs
+// ahead. A click the server still refuses refetches the job, which shows its reason again.
+const CLOCK_SKEW_GRACE_MS = 5000;
 
 export const SCAN_PAUSED_REASON = "This job is paused";
 export const SCAN_RUNNING_REASON = "A scan is already running";
@@ -14,7 +17,7 @@ export const PROJECT_SCAN_RUNNING_REASON =
 
 export type RunScanSubject = Pick<
   TPkiDiscovery,
-  "isActive" | "lastScanStatus" | "lastScannedAt" | "projectScanInFlight"
+  "isActive" | "lastScanStatus" | "lastScannedAt" | "projectScanInFlight" | "scanInFlight"
 >;
 
 // Mirrors triggerScan on the server: lastScannedAt is set only by a completed scan, so a failed one can be retried at once.
@@ -37,7 +40,7 @@ export const scanCooldownReason = (
   discovery: Pick<TPkiDiscovery, "lastScannedAt">,
   now = Date.now()
 ) => {
-  const availableAt = manualScanAvailableAt(discovery, now);
+  const availableAt = manualScanAvailableAt(discovery, now - CLOCK_SKEW_GRACE_MS);
   if (!availableAt) return undefined;
   const when = availableAt.toLocaleString("en-US", {
     month: "short",
@@ -68,7 +71,7 @@ export const runScanBlockedReason = (
   if (!discovery.isActive) return SCAN_PAUSED_REASON;
   const cooldown = scanCooldownReason(discovery, now);
   if (cooldown) return cooldown;
-  if (isPkiDiscoveryScanInFlight(discovery.lastScanStatus)) return SCAN_RUNNING_REASON;
+  if (isOwnScanInFlight(discovery)) return SCAN_RUNNING_REASON;
   if (discovery.projectScanInFlight) return PROJECT_SCAN_RUNNING_REASON;
   return undefined;
 };
@@ -80,14 +83,14 @@ export const useRunScanBlockedReason = (discoveries: RunScanSubject[], context: 
   const now = Date.now();
   let nextEndsAt: number | undefined;
   discoveries.forEach((discovery) => {
-    const endsAt = cooldownEndsAt(discovery, now);
+    const endsAt = cooldownEndsAt(discovery, now - CLOCK_SKEW_GRACE_MS);
     if (endsAt !== undefined && (nextEndsAt === undefined || endsAt < nextEndsAt))
       nextEndsAt = endsAt;
   });
 
   useEffect(() => {
     if (nextEndsAt === undefined) return undefined;
-    const timer = window.setTimeout(rerender, nextEndsAt - Date.now());
+    const timer = window.setTimeout(rerender, nextEndsAt + CLOCK_SKEW_GRACE_MS - Date.now());
     const onVisible = () => {
       if (document.visibilityState === "visible") rerender();
     };

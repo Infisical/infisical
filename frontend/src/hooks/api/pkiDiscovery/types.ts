@@ -124,6 +124,8 @@ export type TPkiDiscovery = {
   editVersion: string;
   /** Whether another job in the project holds the project's scan, which refuses a manual scan of this one. */
   projectScanInFlight: boolean;
+  /** This job's own scan is Pending or Running, read from the primary. Pods of the previous release don't send it. */
+  scanInFlight?: boolean;
   linkedInstallationsCount?: number;
   connections?: { id: string; name: string }[];
 };
