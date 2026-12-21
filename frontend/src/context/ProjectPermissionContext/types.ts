@@ -46,6 +46,8 @@ export enum ProjectPermissionCmekActions {
   Verify = "verify",
   GenerateMac = "generate-mac",
   VerifyMac = "verify-mac",
+  Encapsulate = "encapsulate",
+  Decapsulate = "decapsulate",
   Rotate = "rotate",
   ExportPrivateKey = "export-private-key",
   PublishPublicKey = "publish-public-key"

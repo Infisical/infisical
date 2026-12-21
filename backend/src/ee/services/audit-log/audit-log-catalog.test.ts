@@ -47,6 +47,7 @@ import type {
   TUpdateSecretScanningDataSourceDTO,
   TUpdateSecretScanningFindingDTO
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
+import type { KemAlgorithm } from "@app/lib/crypto/kem";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
 import type {
   CaCrlRegenerationTrigger,
@@ -115,6 +116,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${CertExtendedKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertExtendedKeyUsage>();
     expectTypeOf<`${CertificateRevocationSource}`>().toEqualTypeOf<Catalog.TAuditLogCertificateRevocationSource>();
     expectTypeOf<`${CertKeyAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyAlgorithm>();
+    expectTypeOf<`${KemAlgorithm}`>().toEqualTypeOf<Catalog.TAuditLogKemAlgorithm>();
     expectTypeOf<`${CertKeyUsage}`>().toEqualTypeOf<Catalog.TAuditLogCertKeyUsage>();
     expectTypeOf<`${CertStatus}`>().toEqualTypeOf<Catalog.TAuditLogCertStatus>();
     expectTypeOf<`${CrlReason}`>().toEqualTypeOf<Catalog.TAuditLogCrlReason>();

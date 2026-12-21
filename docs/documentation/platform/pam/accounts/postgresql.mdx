@@ -77,7 +77,7 @@ Set up the database and the IAM role before you create the account:
   <Step>
     Create the database user and grant it the `rds_iam` role:
 
-    ```sql
+    ```sql inline
     CREATE USER app_user WITH LOGIN;
     GRANT rds_iam TO app_user;
     ```
@@ -85,7 +85,7 @@ Set up the database and the IAM role before you create the account:
   <Step>
     Create an IAM role with the following trust policy:
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [{
@@ -109,7 +109,7 @@ Set up the database and the IAM role before you create the account:
   <Step>
     Attach a policy to the role that lets it connect as the database user:
 
-    ```json
+    ```json inline
     {
       "Version": "2012-10-17",
       "Statement": [{
@@ -145,13 +145,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
   <Tab title="CLI">
     Start the local proxy:
 
-    ```bash
+    ```bash inline
     infisical pam access backend-team/orders-db
     ```
 
     The proxy keeps running in that terminal and prints its port. In a second terminal, connect your PostgreSQL client to that port:
 
-    ```bash
+    ```bash inline
     psql "postgresql://localhost:<port>/orders"
     ```
 
@@ -161,11 +161,11 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="PostgreSQL credential rotation" icon="refresh-cw" href="/documentation/platform/pam/credential-rotation/postgresql">
     Rotate the passwords of PostgreSQL accounts.
   </Card>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
-</CardGroup>
+</Columns>

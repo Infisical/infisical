@@ -5,11 +5,13 @@ sidebarTitle: "SDKs"
 icon: "boxes"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical's SDKs let your application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch secrets while it runs.
 
 ## Choose an SDK
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Python" href="/sdks/languages/python" icon="/images/sdks/languages/python.svg" />
   <Card title="Node.js" href="/sdks/languages/node" icon="/images/sdks/languages/node.svg" />
   <Card title="Go" href="/sdks/languages/go" icon="/images/sdks/languages/go.svg" />
@@ -20,7 +22,7 @@ Infisical's SDKs let your application log in to Infisical as a [machine identity
   <Card title="PHP" href="/sdks/languages/php" icon="/images/sdks/languages/php.svg" />
   <Card title="Ruby" href="/sdks/languages/ruby" icon="/images/sdks/languages/ruby.svg" />
   <Card title="Perl" href="/sdks/languages/perl" icon="/images/sdks/languages/perl.svg" />
-</CardGroup>
+</Columns>
 
 <Tip>
   If your language doesn't have an SDK, your application can call the [Infisical API](/api-reference/overview/introduction) directly. To ask for a new SDK, [open an issue on GitHub](https://github.com/Infisical/infisical/issues).
