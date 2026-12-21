@@ -40,7 +40,10 @@ const summary = (overrides: Partial<TGitHubAppSummary> = {}): TGitHubAppSummary 
   ...overrides
 });
 
-const buildServer = async (service: Record<string, (...args: never[]) => Promise<unknown>>) => {
+const buildServer = async (
+  service: Record<string, (...args: never[]) => Promise<unknown>>,
+  { authMode = AuthMode.JWT }: { authMode?: AuthMode | null } = {}
+) => {
   const record = vi.fn().mockResolvedValue(undefined);
   const forSession = vi.fn().mockResolvedValue({ orgId: ORG_ID, principal: { type: "user", id: "user-1" } });
 
@@ -48,7 +51,10 @@ const buildServer = async (service: Record<string, (...args: never[]) => Promise
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.addHook("onRequest", async (req) => {
-    Object.assign(req, { auth: { authMode: AuthMode.JWT }, actor: REQUEST_ACTOR, auditLogInfo: AUDIT_INFO });
+    Object.assign(
+      req,
+      authMode ? { auth: { authMode }, actor: REQUEST_ACTOR, auditLogInfo: AUDIT_INFO } : { auditLogInfo: AUDIT_INFO }
+    );
   });
   await app.register(fastifyErrHandler);
 
@@ -109,6 +115,54 @@ describe("GitHub App routes", () => {
         ]
       });
       expect(server.gitHubAppsService.listGitHubApps).toHaveBeenCalledWith(REQUEST_ACTOR, "project-1");
+    });
+
+    test("lists the org's apps when no project is given", async () => {
+      const server = await buildServer({ listGitHubApps: async () => [] });
+      app = server.app;
+
+      const res = await app.inject({ method: "GET", url: "/api/v1/github-apps" });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gitHubApps: [] });
+      expect(server.gitHubAppsService.listGitHubApps).toHaveBeenCalledWith(REQUEST_ACTOR, undefined);
+    });
+  });
+
+  describe("auth modes", () => {
+    test.each([
+      { method: "GET" as const, url: "/api/v1/github-apps", allowed: true },
+      { method: "DELETE" as const, url: `/api/v1/github-apps/${APP_ID}`, allowed: false },
+      {
+        method: "POST" as const,
+        url: "/api/v1/github-apps/manifest/initiate",
+        allowed: false,
+        body: { name: "deploy-bot", installState: "install-state" }
+      }
+    ])("a machine identity on $method $url is allowed: $allowed", async ({ method, url, allowed, body }) => {
+      const server = await buildServer(
+        {
+          listGitHubApps: async () => [],
+          deleteGitHubApp: async () => summary(),
+          initiateManifestCreation: async () => ({ state: "s", manifest: {}, githubActionUrl: "https://github.com" })
+        },
+        { authMode: AuthMode.IDENTITY_ACCESS_TOKEN }
+      );
+      app = server.app;
+
+      const res = await app.inject({ method, url, ...(body ? { body } : {}) });
+
+      expect(res.statusCode).toBe(allowed ? 200 : 403);
+    });
+
+    test("routes other than the callback need a session", async () => {
+      const server = await buildServer({ listGitHubApps: async () => [] }, { authMode: null });
+      app = server.app;
+
+      const res = await app.inject({ method: "GET", url: "/api/v1/github-apps" });
+
+      expect(res.statusCode).toBe(401);
+      expect(server.gitHubAppsService.listGitHubApps).not.toHaveBeenCalled();
     });
   });
 
@@ -244,14 +298,17 @@ describe("GitHub App routes", () => {
   describe("GET /manifest/callback", () => {
     const CALLBACK_ACTOR = { orgId: ORG_ID, principal: { type: "user", id: "user-2" } };
 
-    test("redirects and audits the creation on the actor the service rebuilt from the state", async () => {
-      const server = await buildServer({
-        handleManifestCallback: async () => ({
-          redirectUrl: "https://app.example.com/organizations/org/app-connections?gitHubAppId=x",
-          gitHubApp: summary({ host: "github.acme.internal", instanceType: "server" }),
-          actor: CALLBACK_ACTOR
-        })
-      });
+    test("needs no session: redirects and audits the creation on the actor the service rebuilt from the state", async () => {
+      const server = await buildServer(
+        {
+          handleManifestCallback: async () => ({
+            redirectUrl: "https://app.example.com/organizations/org/app-connections?gitHubAppId=x",
+            gitHubApp: summary({ host: "github.acme.internal", instanceType: "server" }),
+            actor: CALLBACK_ACTOR
+          })
+        },
+        { authMode: null }
+      );
       app = server.app;
 
       const res = await app.inject({ method: "GET", url: "/api/v1/github-apps/manifest/callback?code=abc&state=xyz" });

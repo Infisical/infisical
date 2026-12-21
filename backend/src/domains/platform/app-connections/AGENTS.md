@@ -71,8 +71,8 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks
-    through `ConnectionPermissions` (`helpers/connection-permissions.ts`), which picks org vs project from the
-    connection.
+    through `helpers/connection-permissions.ts`: `ConnectionPermissions` picks org vs project from the connection, and
+    `GitHubAppsService` uses its `orgConnectionCheck` / `projectConnectionCheck` with the app's scope.
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, `GitHubAppStore`,
   `ConnectionJobSlotCache` (Redis counters behind the job slots) and `GitHubManifestClaimCache` (one-use manifest
   states and the 60 s name lock; its key strings must match what pods of the previous release write).

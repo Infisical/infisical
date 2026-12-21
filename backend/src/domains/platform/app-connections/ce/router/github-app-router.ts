@@ -10,7 +10,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import type { TGitHubAppsService } from "../services/github-apps/service";
 import { GitHubAppSummarySchema, InitiateGitHubManifestSchema } from "./schemas/github-app-schemas";
 
-export type TGitHubAppRouterDeps = {
+export type TGitHubAppRouterServices = {
   gitHubAppsService: TGitHubAppsService;
   auditLogRecorderService: TAuditLogRecorderService;
   // Exists only once the server's services do. The manifest callback has no session, so it rebuilds the user's
@@ -20,7 +20,7 @@ export type TGitHubAppRouterDeps = {
 
 export const registerGitHubAppRouter = async (
   server: FastifyZodProvider,
-  { gitHubAppsService, auditLogRecorderService, actorContextService }: TGitHubAppRouterDeps
+  { gitHubAppsService, auditLogRecorderService, actorContextService }: TGitHubAppRouterServices
 ) => {
   server.route({
     method: "POST",
