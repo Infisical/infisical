@@ -23,13 +23,13 @@ You'll need the following information to establish an SMB connection:
 <Accordion title="Open firewall on Windows Defender for SMB connection">
     Run the following PowerShell command as Administrator on the Windows server to allow inbound SMB connections:
 
-    ```powershell
+    ```powershell inline
     New-NetFirewallRule -DisplayName "Allow SMB Inbound" -Direction Inbound -Protocol TCP -LocalPort 445 -Action Allow
     ```
 
     To verify the rule was created:
 
-    ```powershell
+    ```powershell inline
     Get-NetFirewallRule -DisplayName "Allow SMB Inbound"
     ```
 </Accordion>

@@ -2389,6 +2389,16 @@ export const KMS_KEY_SUBJECTS: PermissionSubject[] = [
       { value: "verify", label: "Verify", description: "Verify signatures using KMS keys" },
       { value: "generate-mac", label: "Generate MAC", description: "Generate MACs using KMS keys" },
       { value: "verify-mac", label: "Verify MAC", description: "Verify MACs using KMS keys" },
+      {
+        value: "encapsulate",
+        label: "Encapsulate",
+        description: "Encapsulate shared secrets and wrap data keys using ML-KEM keys"
+      },
+      {
+        value: "decapsulate",
+        label: "Decapsulate",
+        description: "Decapsulate shared secrets and unwrap data keys using ML-KEM keys"
+      },
       { value: "rotate", label: "Rotate", description: "Rotate KMS key material" },
       {
         value: "export-private-key",

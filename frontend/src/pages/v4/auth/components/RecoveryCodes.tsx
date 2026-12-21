@@ -62,9 +62,10 @@ type Props = {
   recoveryCodes: string[];
   isPending?: boolean;
   onContinue: () => void;
+  progress?: React.ReactNode;
 };
 
-export const RecoveryCodes = ({ recoveryCodes, isPending, onContinue }: Props) => {
+export const RecoveryCodes = ({ recoveryCodes, isPending, onContinue, progress }: Props) => {
   const [isAcknowledged, setIsAcknowledged] = useState(false);
 
   return (
@@ -73,6 +74,7 @@ export const RecoveryCodes = ({ recoveryCodes, isPending, onContinue }: Props) =
       pageTitle="Two-Factor Authentication"
       title="Save your recovery codes"
       description="Each code works once and lets you sign in if you lose access to your other methods."
+      progress={progress}
     >
       <RecoveryCodesPanel recoveryCodes={recoveryCodes} />
       <Checkbox

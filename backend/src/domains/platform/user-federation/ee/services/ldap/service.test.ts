@@ -872,6 +872,65 @@ describe("LdapService.createGroupMap", () => {
       "Failed to create LDAP group map due to plan restriction. Upgrade plan to create LDAP group map."
     );
   });
+
+  describe("group mappings per config cap", () => {
+    const seedExistingMap = (federation: ReturnType<typeof setup>, ldapConfigId: string) =>
+      federation.ldapGroupMapStore.insert(
+        LdapGroupMap.create({ ldapConfigId, ldapGroupCN: "Admins", groupId: "other-group-id" })
+      );
+    const request = (ldapConfigId: string) => ({
+      actor,
+      ldapConfigId,
+      ldapGroupCN: "Engineers",
+      groupSlug: "engineers"
+    });
+
+    test("refuses a mapping past the plan's cap", async () => {
+      // Setup
+      const federation = setup();
+      federation.licenseService.setPlan(ORG_ID, { ldap: true, platformLdapGroupMapsPerConfigLimit: 1 });
+      const config = await seedGroupMapping(federation);
+      await seedExistingMap(federation, config.id);
+
+      // Action
+      const result = federation.ldapService.createGroupMap(request(config.id));
+
+      // Assert
+      await expect(result).rejects.toMatchObject({
+        name: "ResourceLimitExceeded",
+        message:
+          "This LDAP configuration already has the maximum of 1 group mappings. Delete group mappings you no longer use before creating another."
+      });
+      expect(await federation.ldapGroupMapStore.listByConfigId(config.id)).toHaveLength(1);
+    });
+
+    test("allows a mapping up to the plan's cap", async () => {
+      // Setup
+      const federation = setup();
+      federation.licenseService.setPlan(ORG_ID, { ldap: true, platformLdapGroupMapsPerConfigLimit: 2 });
+      const config = await seedGroupMapping(federation);
+      await seedExistingMap(federation, config.id);
+
+      // Action
+      await federation.ldapService.createGroupMap(request(config.id));
+
+      // Assert
+      expect(await federation.ldapGroupMapStore.listByConfigId(config.id)).toHaveLength(2);
+    });
+
+    test("skips the count when the plan has no cap", async () => {
+      // Setup
+      const federation = setup();
+      const config = await seedGroupMapping(federation);
+      const count = vi.spyOn(federation.ldapGroupMapStore, "countByConfigId");
+
+      // Action
+      await federation.ldapService.createGroupMap(request(config.id));
+
+      // Assert
+      expect(count).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("LdapService.deleteGroupMap", () => {

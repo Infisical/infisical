@@ -1,9 +1,10 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { getMissingGatewayMessage } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermission,
   OrgPermissionGatewayActions,
@@ -128,6 +129,14 @@ export type TAppConnectionsService = {
     actor: TActorContext,
     scope?: TAppConnectionScope
   ): Promise<void>;
+  // Joins the caller's tx, so a resource limit check reads the primary and is atomic with the write it guards.
+  within(tx: TTransaction): TAppConnectionsTransaction;
+};
+
+export type TAppConnectionsTransaction = {
+  // Skips connections in projects being deleted.
+  countInOrgTree(rootOrgId: string): Promise<number>;
+  countByProject(projectId: string): Promise<number>;
 };
 
 export class AppConnectionsService implements TAppConnectionsService {
@@ -286,6 +295,17 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (usesGitHubApp && projectId) {
       const gitHubAppId = connectionMethod.gitHubAppIdIn(credentials);
       if (gitHubAppId) await this.assertMayUseGitHubApp(gitHubAppId, actor.org.id, orgPermission);
+    }
+
+    // Before validation: platform-managed creds create something at the provider, and a refusal later would orphan it.
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.AppConnectionsPerOrg,
+        used: await this.stores.appConnectionStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} app connections. Delete app connections you no longer use before creating another.`
+      });
     }
 
     const scope = ConnectionScope.of({ orgId: actor.org.id, projectId });
@@ -652,6 +672,14 @@ export class AppConnectionsService implements TAppConnectionsService {
     await this.connectionPermissions.assert("RotateCredentials", connection, actor);
 
     return this.credentialRotationService.triggerRotation({ connectionId });
+  }
+
+  within(tx: TTransaction): TAppConnectionsTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      countInOrgTree: (rootOrgId) => runner.run(({ stores }) => stores.appConnectionStore.countInOrgTree(rootOrgId)),
+      countByProject: (projectId) => runner.run(({ stores }) => stores.appConnectionStore.countByProject(projectId))
+    };
   }
 
   // Runs before any permission or provider check so a connection outside the org/project looks just like a missing one.

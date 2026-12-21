@@ -5,10 +5,8 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { failedAiJudgeResult, TAiService } from "@app/domains/platform/ai/ce/module";
 import {
-  AI_CONTEXT_APPS,
-  buildAppConnectionAiTools,
-  listAppConnectionAiTools,
   TConnectionAccessService,
   AppConnectionProvider,
   APP_CONNECTION_NAME_MAP,
@@ -20,12 +18,11 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { BadRequestError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TAiJudgeResult } from "@app/services/ai/ai-types";
 import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { AI_CONTEXT_APPS, buildAppConnectionAiTools, listAppConnectionAiTools } from "./auto-approval-ai-tools";
 import { TApprovalPolicyAutoApprovalDALFactory } from "./auto-approval-dal";
 import {
   evaluateAutoApprovalRules,
@@ -147,7 +144,7 @@ type TAutoApprovalServiceFactoryDep = {
     TConnectionAccessService,
     "findById" | "findByIds" | "connectForProject" | "listAvailable" | "within" | "reveal"
   >;
-  aiService: Pick<TAiServiceFactory, "getOrgAiModel" | "runJudge">;
+  aiService: TAiService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
   membershipDAL: Pick<TMembershipDALFactory, "find">;
@@ -968,8 +965,7 @@ export const autoApprovalServiceFactory = ({
     const runAiCondition = async (condition: TStoredAutoApproval["rules"][number]["conditions"][number]) => {
       const contextConnections = await Promise.all(condition.contextConnectionIds.map(loadConnection));
       if (contextConnections.some((connection) => !connection)) {
-        const error = "A connection this AI check reads from is no longer available";
-        return { approve: false, reason: error, model: "", toolCalls: [], error } satisfies TAiJudgeResult;
+        return failedAiJudgeResult("A connection this AI check reads from is no longer available");
       }
 
       // The connections the request form fields read from are context too, so the AI can open a linked record

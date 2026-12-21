@@ -34,20 +34,20 @@ For this demonstration, we use a minimal Flask application. However, the same pr
 
 First, create a virtual environment and activate it.
 
-```console
+```console inline
 python3 -m venv env
 source env/bin/activate
 ```
 
 Install Flask and [infisicalsdk](https://pypi.org/project/infisicalsdk/), the client Python SDK for Infisical.
 
-```console
+```console inline
 pip install flask infisicalsdk
 ```
 
 Finally, create an `app.py` file containing the application code.
 
-```py
+```py inline
 from flask import Flask
 from infisical_sdk import InfisicalSDKClient
 
@@ -79,7 +79,7 @@ project in Infisical that we created earlier.
 
 Finally, start the app and head to `http://localhost:5000` to see the message **Hello, Your Name**.
 
-```console
+```console inline
 flask run
 ```
 

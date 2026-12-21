@@ -36,7 +36,7 @@ This guide will walk you through setting up Terraform Cloud to inject a [workloa
       <Tab title="(Optional) Generate Multiple Tokens">
         If you need multiple tokens (each with a different audience), create additional variables:
 
-        ```
+        ```text inline
         TFC_WORKLOAD_IDENTITY_AUDIENCE_[YOUR_TAG_HERE]
         ```
 
@@ -62,7 +62,7 @@ This guide will walk you through setting up Terraform Cloud to inject a [workloa
   <Step title="Configure the Infisical Provider">
     In your Terraform configuration, reference the injected token by name. For example:
 
-    ```hcl
+    ```hcl inline
     provider "infisical" {
       host = "https://app.infisical.com"
 

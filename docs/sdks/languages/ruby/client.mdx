@@ -43,7 +43,7 @@ client = Infisical::Client.new(site_url: "<your-instance-url>")
 
 Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
 
-```ruby
+```ruby inline
 credential = client.auth.universal_auth_login(
   client_id: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
   client_secret: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")
@@ -85,7 +85,7 @@ The client doesn't renew its access token. If your application runs longer than 
 
 If you already have an access token for a machine identity, give it to the client instead of logging in:
 
-```ruby
+```ruby inline
 client.auth.access_token("<access-token>")
 ```
 

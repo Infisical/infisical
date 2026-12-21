@@ -163,7 +163,7 @@ You need:
 
 Call the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint with the provider's settings and `signIn`:
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -201,7 +201,7 @@ After the person approves access, the provider redirects them to your `redirectU
 2. Take the variable ID from your own records for that person, never from the request
 3. Send the query string's values to the [Complete OAuth sign-in](/api-reference/endpoints/agent-vault-variables/complete-oauth-sign-in) endpoint, with the same machine identity that started the sign-in
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id>/authorizations/complete \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -216,7 +216,7 @@ The response has the variable with `oauth.status` set to `connected`. If the end
 
 Call the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint, and add an [inline service](/documentation/platform/agent-vault/inline-services#use-oauth-in-an-inline-service) to `services` whose credential names the variable:
 
-```json
+```json inline
 {
   "type": "http",
   "name": "gdrive",
@@ -233,7 +233,7 @@ To check a variable's status, call the [List variables](/api-reference/endpoints
 2. Redirect the person to `authorization.authorizeUrl` from the response
 3. [Complete the sign-in from your callback](#complete-the-sign-in-from-your-callback)
 
-```bash
+```bash inline
 curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id>/authorizations \
   -H "Authorization: Bearer <access-token>" \
   -H "Content-Type: application/json" \
@@ -244,7 +244,7 @@ curl -X POST https://app.infisical.com/api/v1/agent-vault/variables/<variable-id
 
 If your app already holds tokens for an account, store them instead of sending the person through the sign-in. Send `tokens` instead of `signIn` to the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint, or send `tokens` to the [Update variable](/api-reference/endpoints/agent-vault-variables/update) endpoint to replace an existing variable's tokens:
 
-```json
+```json inline
 "tokens": {
   "accessToken": "<access-token>",
   "refreshToken": "<refresh-token>",
@@ -264,11 +264,11 @@ The variable needs `authorizationEndpoint`, `tokenEndpoint`, and `clientId` set,
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="code" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Inline services" icon="plug" href="/documentation/platform/agent-vault/inline-services">
     Send a service that uses an OAuth variable with a session.
   </Card>
-</CardGroup>
+</Columns>

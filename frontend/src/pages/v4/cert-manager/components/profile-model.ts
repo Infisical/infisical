@@ -23,6 +23,7 @@ import { itemAccess, type MyRolesSource } from "@app/hooks/api/pkiResourceAccess
 import {
   type Criticality,
   keyToApi,
+  presetCriticality,
   ruleKey,
   SAN_TYPES,
   type SanType,
@@ -143,7 +144,9 @@ const defaultsDraftOf = (defaults?: TCertificateProfileDefaults | null): Profile
       key: ruleKey(),
       oid: extension.oid,
       label: extension.label,
-      critical: Boolean(extension.critical),
+      critical: presetCriticality(extension.oid)
+        ? presetCriticality(extension.oid) === "critical"
+        : Boolean(extension.critical),
       value: extension.value ?? ""
     }))
   };

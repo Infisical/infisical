@@ -608,10 +608,22 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
+  const importsOffPage =
+    include("secret") &&
+    (!include("import") ||
+      (overview.data?.totalImportCount ?? 0) >
+        new Set(
+          (overview.data?.imports ?? []).map((entry) => `${entry.importPath}:${entry.importEnv.id}`)
+        ).size);
   const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
+    environments: [
+      ...new Set([
+        ...visibleImports.map((entry) => entry.environment ?? ""),
+        ...(importsOffPage ? visibleEnvironments.map((environment) => environment.value) : [])
+      ])
+    ]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -1701,18 +1713,42 @@ const OverviewPageContent = () => {
   };
   const sourceState = (entry: Of<"import">): ScopeState =>
     importGroups[entry.environment]?.status ?? "loading";
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
+  const importedSources = Object.fromEntries(
+    Object.entries(importGroups).map(([environment, imported]) => {
+      const entries = resources.filter(
         (resource): resource is Of<"import"> =>
           resource.kind === "import" &&
-          !resource.revoked &&
           resource.project === project &&
           resource.path === path &&
           resource.environment === environment
+      );
+      const sources: Record<string, string> = Object.create(null);
+      imported.groups.forEach((group) => {
+        const entry = entries.find((candidate) => importGroupOf(candidate) === group);
+        if (entry?.revoked) return;
+        let label = "Imported into environment";
+        if (entry)
+          label =
+            entry.source.project === projectId
+              ? `Imported from ${environmentLabel(entry.source.environment)} ${entry.source.path}`
+              : `Imported from ${entry.sourceProjectName ?? "another project"} ${entry.source.environment} ${entry.source.path}`;
+        group.secrets.forEach((secret) => {
+          const known = sources[secret.key];
+          sources[secret.key] =
+            known === undefined || known === label ? label : "Imported from multiple sources";
+        });
+      });
+      return [environment, sources];
+    })
+  );
+  const importedFrom = (environment: string, key: string): string | undefined =>
+    importedSources[environment]?.[key];
+  const importedIn = (key: string) =>
+    Object.fromEntries(
+      Object.entries(importedSources).flatMap(([environment, sources]) =>
+        sources[key] ? [[environment, sources[key]]] : []
       )
-      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
-      .environment;
+    );
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -2342,8 +2378,7 @@ const OverviewPageContent = () => {
         });
         return ok;
       });
-    },
-    importedFrom
+    }
   });
   const onCreateFolderIn = useCallback(
     (folder: Of<"folder">, environment: string) => setCreatingIn({ folder, environment }),
@@ -3408,6 +3443,7 @@ const OverviewPageContent = () => {
                                     ctx={ctx}
                                     revealAll={single ? revealAll : showValues}
                                     handlers={handlers}
+                                    importedIn={importedIn(first.name)}
                                   />
                                 );
                               return (

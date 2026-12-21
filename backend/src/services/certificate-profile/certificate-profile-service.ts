@@ -63,6 +63,7 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   describeReservedExtensionOid,
+  findPresetCriticalityError,
   isReservedExtensionOid,
   resolveCustomExtensions,
   TCustomExtensionRule
@@ -543,11 +544,14 @@ export const certificateProfileServiceFactory = ({
   const validateProfileCustomExtensions = async ({
     certificatePolicyId,
     caId,
-    defaults
+    defaults,
+    defaultsSubmitted
   }: {
     certificatePolicyId?: string | null;
     caId?: string | null;
     defaults?: TCertificateProfileDefaults | null;
+    // Stored profiles can predate a preset and carry its opposite criticality; they stay editable.
+    defaultsSubmitted: boolean;
   }) => {
     const declarations = defaults?.customExtensions;
     if (!declarations?.length) return;
@@ -569,6 +573,11 @@ export const certificateProfileServiceFactory = ({
 
       if (isReservedExtensionOid(declaration.oid)) {
         throw new BadRequestError({ message: describeReservedExtensionOid(declaration.oid) });
+      }
+
+      const criticalityError = defaultsSubmitted ? findPresetCriticalityError(declaration) : null;
+      if (criticalityError) {
+        throw new BadRequestError({ message: criticalityError });
       }
     }
 
@@ -741,7 +750,8 @@ export const certificateProfileServiceFactory = ({
     await validateProfileCustomExtensions({
       certificatePolicyId: data.certificatePolicyId,
       caId: data.caId,
-      defaults: data.defaults
+      defaults: data.defaults,
+      defaultsSubmitted: true
     });
 
     await validateDefaultsAgainstCa(
@@ -1111,7 +1121,8 @@ export const certificateProfileServiceFactory = ({
     await validateProfileCustomExtensions({
       certificatePolicyId: finalCertificatePolicyId,
       caId: finalCaId,
-      defaults: finalDefaults
+      defaults: finalDefaults,
+      defaultsSubmitted: data.defaults !== undefined
     });
 
     if (data.defaults !== undefined || finalEnrollmentType !== existingProfile.enrollmentType) {

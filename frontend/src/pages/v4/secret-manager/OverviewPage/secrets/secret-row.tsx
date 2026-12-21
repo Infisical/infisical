@@ -144,7 +144,6 @@ export type SecretRowHandlers = {
   copySecretBlock?: string;
   onNavigate: (environment: string, path: string, key: string) => void;
   onRefresh: () => void;
-  importedFrom: (environment: string, key: string) => string | undefined;
   tagOptions: string[];
   tagFiltered: boolean;
   autoCapitalize: boolean;
@@ -1968,12 +1967,14 @@ function KeyAnnotate({
   entries,
   ctx,
   handlers,
+  importedIn,
   onClose
 }: {
   kind: KeyAnnotation;
   entries: Secret[];
   ctx: RowContext;
   handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
   onClose: () => void;
 }) {
   const first = entries[0];
@@ -1997,7 +1998,7 @@ function KeyAnnotate({
         environments: ctx.columns,
         action: kind,
         ctx,
-        importedFrom: (environment) => handlers.importedFrom(environment, first.name)
+        importedFrom: (environment) => importedIn[environment]
       })}
       tagOptions={handlers.tagOptions}
       canCreateTags={
@@ -2020,13 +2021,15 @@ function SecretRowView({
   entries,
   ctx,
   revealAll,
-  handlers
+  handlers,
+  importedIn
 }: {
   rowKey: string;
   entries: Secret[];
   ctx: RowContext;
   revealAll: boolean;
   handlers: SecretRowHandlers;
+  importedIn: Record<string, string>;
 }) {
   const expanded = ctx.expanded.includes(rowKey);
   const setExpanded = (open: boolean) => ctx.onExpand(rowKey, open);
@@ -2064,7 +2067,7 @@ function SecretRowView({
     const secret = entries.find((entry) => entry.environment === environment);
     if (secret && readableValue(secret) === "") return "empty";
     if (secret) return "present";
-    if (handlers.importedFrom(environment, name)) return "imported";
+    if (importedIn[environment]) return "imported";
     return "missing";
   };
   const editDeniedIn = entries
@@ -2093,7 +2096,7 @@ function SecretRowView({
     environments: ctx.columns,
     action: "delete",
     ctx,
-    importedFrom: (environment) => handlers.importedFrom(environment, name)
+    importedFrom: (environment) => importedIn[environment]
   });
   const deleteKeyBlock =
     handlers.tagFiltered || eligibleTargets(visibleDeleteTargets).length
@@ -2200,6 +2203,7 @@ function SecretRowView({
               <StatusCell
                 key={environment.value}
                 status={status(environment.value)}
+                label={secret ? undefined : importedIn[environment.value]}
                 hasOverride={secret?.override !== undefined}
                 pending={pendingIn(environment.value, Boolean(secret))}
                 annotations={
@@ -2246,7 +2250,7 @@ function SecretRowView({
               <TableBody>
                 {ctx.environments.flatMap((environment) => {
                   const secret = entries.find((entry) => entry.environment === environment.value);
-                  const imported = handlers.importedFrom(environment.value, name);
+                  const imported = importedIn[environment.value];
                   const addBlock =
                     ctx.writeBlock ??
                     (ctx.blockFor?.(
@@ -2279,12 +2283,9 @@ function SecretRowView({
                             <Annotations secret={secret} onOpen={overlayFor(environment.value)} />
                           )}
                           {!secret && imported && (
-                            <Tooltip content={`Imported from ${imported}`}>
+                            <Tooltip content={imported}>
                               <span className={styles.hint}>
-                                <ResourceKindIcon
-                                  kind="import"
-                                  label={`Imported from ${imported}`}
-                                />
+                                <ResourceKindIcon kind="import" label={imported} />
                               </span>
                             </Tooltip>
                           )}
@@ -2414,6 +2415,7 @@ function SecretRowView({
           entries={entries}
           ctx={ctx}
           handlers={handlers}
+          importedIn={importedIn}
           onClose={() => setAnnotating(undefined)}
         />
       )}

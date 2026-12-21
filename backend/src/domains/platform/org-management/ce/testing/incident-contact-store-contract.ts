@@ -5,6 +5,7 @@ import { TIncidentContactStore } from "../services/dependencies";
 export type TIncidentContactStoreFixture = {
   incidentContactStore: TIncidentContactStore;
   newOrg: () => Promise<string>;
+  newSubOrg: (rootOrgId: string) => Promise<string>;
 };
 
 export const describeIncidentContactStoreContract = (
@@ -33,6 +34,23 @@ export const describeIncidentContactStoreContract = (
       expect(deleted?.email).toBe("sec@acme.com");
       expect(await incidentContactStore.listByOrg(orgId)).toEqual([]);
       expect(await incidentContactStore.listByOrg(otherOrgId)).toHaveLength(1);
+    });
+
+    test("should count the contacts of a root org and its sub-orgs only", async () => {
+      // Setup
+      const { incidentContactStore, newOrg, newSubOrg } = await setup();
+      const rootOrgId = await newOrg();
+      const subOrgId = await newSubOrg(rootOrgId);
+      const otherOrgId = await newOrg();
+      await incidentContactStore.insert(IncidentContact.create({ orgId: rootOrgId, email: "a@acme.com" }));
+      await incidentContactStore.insert(IncidentContact.create({ orgId: subOrgId, email: "b@acme.com" }));
+      await incidentContactStore.insert(IncidentContact.create({ orgId: otherOrgId, email: "c@acme.com" }));
+
+      // Action
+      const count = await incidentContactStore.countInOrgTree(rootOrgId);
+
+      // Assert
+      expect(count).toBe(2);
     });
   });
 };

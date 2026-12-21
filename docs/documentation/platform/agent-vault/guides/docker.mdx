@@ -6,6 +6,7 @@ description: "Run an Agent Vault proxy beside each agent container so the agent 
 ---
 
 import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 You can run an agent in a Docker container to keep it away from the rest of your machine. The agent still runs commands that a prompt can influence, so any API key you give the container can leak through a [prompt injection](/documentation/platform/agent-vault/why-agent-vault).
 
@@ -60,7 +61,7 @@ Every proxy starts from the same proxy token, so you create the proxy in Infisic
 
 Set the following environment variables in the shell that runs your script:
 
-```bash
+```bash inline
 export INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
 export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
@@ -72,7 +73,7 @@ Docker Compose passes the proxy token only to the proxy's container, and the mac
 
 Create a directory for the Compose project. In that directory, create a `Dockerfile` for the agent's image, which has the [Infisical CLI](/cli/overview) and your agent. This example installs Claude Code:
 
-```dockerfile
+```dockerfile inline
 # Dockerfile
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -140,7 +141,7 @@ Replace `<cli-version>` with the same version as in the `Dockerfile`. The file s
 
 Then build the agent's image:
 
-```bash
+```bash inline
 docker compose build
 ```
 
@@ -201,7 +202,7 @@ For an agent you built yourself, run it the same way, or [set the proxy in its H
 
 Make the script executable, then run it with a prompt that needs an API in the access bundle:
 
-```bash
+```bash inline
 chmod +x run-agent.sh
 ./run-agent.sh "Reply with the word OK."
 ```
@@ -266,11 +267,11 @@ If you think someone took control of the machine that runs Docker, [rotate the p
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session for each agent run from your own code.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>
