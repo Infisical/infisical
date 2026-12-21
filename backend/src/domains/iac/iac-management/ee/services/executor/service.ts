@@ -5,9 +5,9 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { IAC_PLAN_MAX_BYTES, IacPlanDocument } from "../../models/iac-plan-document";
 import { IacPlanReview } from "../../models/iac-plan-review";
-import { IacEngine, TIacEngineLock } from "../../models/iac-project-settings";
 import { IacPlanOutcome, IacRun, IacRunKind } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
+import { IacEngine, TIacEngineLock } from "../../models/iac-stack";
 import { IacStateDocument } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
 import { IacVariableCategory } from "../../models/iac-variable";
@@ -16,14 +16,15 @@ import {
   TIacExecutorScope,
   TIacRunJobStore,
   TIacRunStore,
+  TIacStackRef,
+  TIacStackStore,
   TIacStateVersionStore,
   TIacStores,
-  TIacVariableStore,
-  TIacProjectSettingsStore
+  TIacVariableStore
 } from "../dependencies";
 import { decryptManyWithProjectKey, decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
-import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
-import { collectSensitiveVariableValues } from "../helpers/sensitive-values";
+import { endRun, findRunOrThrow, lockStack, lockStackIfExists } from "../helpers/run-lifecycle";
+import { collectSensitiveVariableValues, effectiveVariables } from "../helpers/sensitive-values";
 
 const CLAIM_CANDIDATES = 10;
 const EXPIRED_LEASES_PER_SWEEP = 100;
@@ -37,6 +38,7 @@ export type TIacJobSpec = {
   jobId: string;
   runId: string;
   projectId: string;
+  stackId: string;
   type: IacRunJobType;
   isSpeculative: boolean;
   isDestroy: boolean;
@@ -75,7 +77,7 @@ export type TIacExecutorService = {
   uploadPlan(token: string, plan: { planFile: Buffer; planJson: Buffer }): Promise<void>;
   getPlanFile(token: string): Promise<Buffer>;
   reportResult(token: string, result: TIacJobResult): Promise<IacRun>;
-  // Null when the project has no state yet.
+  // Null when the stack has no state yet.
   getState(token: string): Promise<Buffer | null>;
   writeState(token: string, input: { state: Buffer; engineLockId: string | null }): Promise<void>;
   // Returns the engine lock already held by someone else, or null when the lock was taken.
@@ -88,11 +90,13 @@ export type TIacExecutorService = {
 // A job is read moments after it was claimed and state moments after it was written, before a replica has them.
 const FRESH = { readFrom: ReadFrom.Primary };
 
+const refOf = (job: IacRunJob): TIacStackRef => ({ projectId: job.projectId, stackId: job.stackId });
+
 const truncate = (message: string) => message.slice(0, MAX_ERROR_MESSAGE_LENGTH);
 
 export class IacExecutorService implements TIacExecutorService {
   constructor(
-    private readonly projectSettingsStore: TIacProjectSettingsStore,
+    private readonly stackStore: TIacStackStore,
     private readonly runStore: TIacRunStore,
     private readonly runJobStore: TIacRunJobStore,
     private readonly variableStore: TIacVariableStore,
@@ -112,25 +116,28 @@ export class IacExecutorService implements TIacExecutorService {
     return null;
   }
 
-  // The candidate list is a plain read, so everything it implied is checked again here under the project lock:
+  // The candidate list is a plain read, so everything it implied is checked again here under the stack's lock:
   // another executor may have claimed the job, or another run may have taken the lock, since.
   private async tryClaim(candidate: IacRunJob, scope: TIacExecutorScope) {
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, candidate.projectId);
+      // The stack may have been deleted since the candidates were read, which is no reason to fail the claim.
+      const stack = await lockStackIfExists(stores, refOf(candidate));
+      if (!stack) return null;
       const job = await stores.runJobStore.findById(candidate.id);
       if (!job?.isQueued) return null;
-      const { gatewayId, gatewayPoolId } = projectSettings.executor;
-      const mayRun = gatewayId === scope.gatewayId || (gatewayPoolId && scope.gatewayPoolIds.includes(gatewayPoolId));
-      if (!mayRun) return null;
+      // Read inside the transaction, so an executor changed before it began is seen. One changed during it is the
+      // same as one changed just after the claim: the job this gateway was given finishes on it.
+      const projectSettings = await stores.projectSettingsStore.findByProjectId(job.projectId);
+      if (!projectSettings?.mayBeRunBy(scope)) return null;
 
-      const run = await findRunOrThrow(stores, job.projectId, job.runId);
+      const run = await findRunOrThrow(stores, refOf(job), job.runId);
       const now = this.clock.now();
       if (!job.isSpeculative) {
-        if (!projectSettings.canBeLockedByRun(run.id)) return null;
+        if (!stack.canBeLockedByRun(run.id)) return null;
         // An apply only ever runs while its run still holds the lock from its plan.
-        if (job.type === IacRunJobType.Apply && !projectSettings.isHeldByRun(run.id)) return null;
-        projectSettings.lockForRun(run.id, now);
-        await stores.projectSettingsStore.save(projectSettings);
+        if (job.type === IacRunJobType.Apply && !stack.isHeldByRun(run.id)) return null;
+        stack.lockForRun(run.id, now);
+        await stores.stackStore.save(stack);
       }
       if (job.type === IacRunJobType.Plan) {
         run.startPlanning(now);
@@ -144,6 +151,7 @@ export class IacExecutorService implements TIacExecutorService {
         jobId: job.id,
         runId: run.id,
         projectId: job.projectId,
+        stackId: job.stackId,
         type: job.type,
         isSpeculative: job.isSpeculative,
         isDestroy: run.kind === IacRunKind.Destroy,
@@ -160,7 +168,7 @@ export class IacExecutorService implements TIacExecutorService {
   }
 
   async heartbeat(token: string): Promise<{ cancelRequested: boolean }> {
-    // No project lock: every running job calls this about once a second with its logs, and waiting for a lock held
+    // No stack lock: every running job calls this about once a second with its logs, and waiting for a lock held
     // by a slow state write would tie up a database connection per call. The conditional update is what keeps this
     // from racing the sweep that expires leases.
     const job = await this.authenticate(token);
@@ -192,7 +200,7 @@ export class IacExecutorService implements TIacExecutorService {
 
   async getSource(token: string): Promise<TIacJobSource> {
     const job = await this.authenticate(token);
-    const run = await this.runStore.findById(job.projectId, job.runId, FRESH);
+    const run = await this.runStore.findById(refOf(job), job.runId, FRESH);
     if (!run) throw new AuthenticationRefusedError({ message: "This job's run no longer exists" });
     const { repository, branch, commitSha } = run.toJSON();
     return { projectId: job.projectId, repository, branch, commitSha };
@@ -204,7 +212,7 @@ export class IacExecutorService implements TIacExecutorService {
 
   async getVariables(token: string): Promise<TIacJobVariable[]> {
     const job = await this.authenticate(token);
-    const variables = await this.variableStore.listByProjectId(job.projectId, FRESH);
+    const variables = effectiveVariables(await this.variableStore.listForStack(refOf(job), FRESH));
     const values = await decryptManyWithProjectKey(
       this.kmsDataKeyService,
       job.projectId,
@@ -234,7 +242,7 @@ export class IacExecutorService implements TIacExecutorService {
     const sensitiveValues = await collectSensitiveVariableValues(
       this.variableStore,
       this.kmsDataKeyService,
-      job.projectId,
+      refOf(job),
       FRESH
     );
     const plan = IacPlanDocument.parse(planJson);
@@ -246,7 +254,7 @@ export class IacExecutorService implements TIacExecutorService {
     ]);
     const { jobId, secret } = IacExecutorService.parse(token);
     await this.transactionRunner.run(async ({ stores }) => {
-      await lockProjectSettings(stores, job.projectId);
+      await lockStack(stores, refOf(job));
       await this.authenticateWith(stores.runJobStore, jobId, secret);
       // A run is planned once; a second upload would only replace what a reviewer may already be reading.
       if (await stores.runStore.hasPlan(job.runId)) {
@@ -276,25 +284,25 @@ export class IacExecutorService implements TIacExecutorService {
       : null;
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, peek.projectId);
+      const stack = await lockStack(stores, refOf(peek));
       const job = await this.authenticateWith(stores.runJobStore, jobId, secret);
-      const run = await findRunOrThrow(stores, job.projectId, job.runId);
+      const run = await findRunOrThrow(stores, refOf(job), job.runId);
       const now = this.clock.now();
       const wasCancelRequested = job.isCancelRequested;
-      projectSettings.releaseEngineLock(run.id);
+      stack.releaseEngineLock(run.id);
 
       // An apply that completed despite the request did change the infrastructure, so it is recorded as applied.
       const completedApply = job.type === IacRunJobType.Apply && result.exitCode === 0;
       if (wasCancelRequested && !completedApply && job.wasStoppedAtDeadline) {
         run.fail(job.timeoutMessage, now);
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run, now, jobOutcome: "fail" });
         return run;
       }
       if (wasCancelRequested && !completedApply) {
         job.cancel(now);
         await stores.runJobStore.save(job);
         run.cancel(now);
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "cancel" });
+        await endRun(stores, { stack, run, now, jobOutcome: "cancel" });
         return run;
       }
 
@@ -303,38 +311,39 @@ export class IacExecutorService implements TIacExecutorService {
 
       if (result.exitCode !== 0) {
         run.fail(truncate(result.errorMessage || `The ${job.type} exited with code ${result.exitCode}`), now);
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run, now, jobOutcome: "fail" });
         return run;
       }
 
       if (job.type === IacRunJobType.Apply) {
         run.finishApply(now);
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run, now, jobOutcome: "fail" });
         return run;
       }
 
       if (!planReview) {
         run.fail("The plan finished without uploading its result", now);
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run, now, jobOutcome: "fail" });
         return run;
       }
       const outcome = run.finishPlan({
         changes: planReview.changes,
         needsApply: planReview.needsApply,
-        baseStateVersionId: projectSettings.currentStateVersionId,
+        baseStateVersionId: stack.currentStateVersionId,
         now
       });
       if (outcome === IacPlanOutcome.Finished) {
-        await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run, now, jobOutcome: "fail" });
         return run;
       }
       await stores.runStore.save(run);
-      await stores.projectSettingsStore.save(projectSettings);
+      await stores.stackStore.save(stack);
       if (outcome === IacPlanOutcome.Apply) {
         await stores.runJobStore.insert(
           IacRunJob.create({
             runId: run.id,
             projectId: run.projectId,
+            stackId: run.stackId,
             type: IacRunJobType.Apply,
             isSpeculative: false,
             now
@@ -347,9 +356,9 @@ export class IacExecutorService implements TIacExecutorService {
 
   async getState(token: string): Promise<Buffer | null> {
     const job = await this.authenticate(token);
-    const projectSettings = await this.projectSettingsStore.findByProjectId(job.projectId, FRESH);
-    if (!projectSettings?.currentStateVersionId) return null;
-    const encrypted = await this.stateVersionStore.findEncryptedState(projectSettings.currentStateVersionId, FRESH);
+    const stack = await this.stackStore.findById(refOf(job), FRESH);
+    if (!stack?.currentStateVersionId) return null;
+    const encrypted = await this.stateVersionStore.findEncryptedState(stack.currentStateVersionId, FRESH);
     return encrypted ? decryptWithProjectKey(this.kmsDataKeyService, job.projectId, encrypted) : null;
   }
 
@@ -360,7 +369,7 @@ export class IacExecutorService implements TIacExecutorService {
     const secrets = await collectSensitiveVariableValues(
       this.variableStore,
       this.kmsDataKeyService,
-      peek.projectId,
+      refOf(peek),
       FRESH
     );
     const document = IacStateDocument.readForStorage(state, { importing: false, secrets });
@@ -370,21 +379,22 @@ export class IacExecutorService implements TIacExecutorService {
     ]);
 
     await this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, peek.projectId);
+      const stack = await lockStack(stores, refOf(peek));
       // Re-read under the lock: this is the check that keeps an expired or force-unlocked run from writing.
       const job = await this.authenticateWith(stores.runJobStore, jobId, secret);
       IacExecutorService.assertMayWriteState(job);
 
-      const currentId = projectSettings.currentStateVersionId;
-      const current = currentId ? await stores.stateVersionStore.findById(job.projectId, currentId) : null;
+      const currentId = stack.currentStateVersionId;
+      const current = currentId ? await stores.stateVersionStore.findById(refOf(job), currentId) : null;
       // The engine writes the same state more than once during an apply.
       if (current?.checksum === document.checksum) {
-        projectSettings.assertHeldByRun(job.runId);
+        stack.assertHeldByRun(job.runId);
         return;
       }
       const version = IacStateVersion.create({
         projectId: job.projectId,
-        previousVersion: await stores.stateVersionStore.findLatestVersionNumber(job.projectId),
+        stackId: job.stackId,
+        previousVersion: await stores.stateVersionStore.findLatestVersionNumber(job.stackId),
         runId: job.runId,
         createdByUserId: null,
         checksum: document.checksum,
@@ -393,9 +403,9 @@ export class IacExecutorService implements TIacExecutorService {
         sizeBytes: document.sizeBytes,
         now: this.clock.now()
       });
-      projectSettings.recordStateFromRun({ runId: job.runId, stateVersionId: version.id, engineLockId });
+      stack.recordStateFromRun({ runId: job.runId, stateVersionId: version.id, engineLockId });
       await stores.stateVersionStore.insert(version, { state: encryptedState, summary: encryptedSummary });
-      await stores.projectSettingsStore.save(projectSettings);
+      await stores.stackStore.save(stack);
     });
   }
 
@@ -403,12 +413,12 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     return this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, peek.projectId);
+      const stack = await lockStack(stores, refOf(peek));
       const job = await this.authenticateWith(stores.runJobStore, jobId, secret);
-      // A speculative plan holds no project lock, so it has nothing to lock: it reads state and writes none.
+      // A speculative plan holds no stack lock, so it has nothing to lock: it reads state and writes none.
       if (job.isSpeculative) return null;
-      const conflict = projectSettings.acquireEngineLock(job.runId, lock.id, lock.info);
-      if (!conflict) await stores.projectSettingsStore.save(projectSettings);
+      const conflict = stack.acquireEngineLock(job.runId, lock.id, lock.info);
+      if (!conflict) await stores.stackStore.save(stack);
       return conflict;
     });
   }
@@ -417,10 +427,10 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     await this.transactionRunner.run(async ({ stores }) => {
-      const projectSettings = await lockProjectSettings(stores, peek.projectId);
+      const stack = await lockStack(stores, refOf(peek));
       const job = await this.authenticateWith(stores.runJobStore, jobId, secret);
-      projectSettings.releaseEngineLock(job.runId);
-      await stores.projectSettingsStore.save(projectSettings);
+      stack.releaseEngineLock(job.runId);
+      await stores.stackStore.save(stack);
     });
   }
 
@@ -428,16 +438,18 @@ export class IacExecutorService implements TIacExecutorService {
     const expired = await this.runJobStore.findWithExpiredLease(this.clock.now(), EXPIRED_LEASES_PER_SWEEP);
     const ended: IacRun[] = [];
     for (const candidate of expired) {
-      // eslint-disable-next-line no-await-in-loop -- each project is its own short transaction
+      // eslint-disable-next-line no-await-in-loop -- each stack is its own short transaction
       const run = await this.transactionRunner.run(async ({ stores }) => {
-        const projectSettings = await lockProjectSettings(stores, candidate.projectId);
+        // A stack deleted since the scan took its jobs with it, which is no reason to stop the sweep.
+        const stack = await lockStackIfExists(stores, refOf(candidate));
+        if (!stack) return null;
         // The row lock orders this against a heartbeat's conditional renewal: one that lands first is seen here, and one
         // that waits finds the job no longer running.
         const job = await stores.runJobStore.findByIdForUpdate(candidate.id);
         const now = this.clock.now();
         // Renewed or finished between the scan and the lock.
         if (!job?.isLeaseExpired(now)) return null;
-        const found = await findRunOrThrow(stores, job.projectId, job.runId);
+        const found = await findRunOrThrow(stores, refOf(job), job.runId);
         const advice =
           job.type === IacRunJobType.Apply
             ? "Some resources may have been changed: review the state before starting another run."
@@ -448,7 +460,7 @@ export class IacExecutorService implements TIacExecutorService {
             : `The executor stopped reporting during the ${job.type}. ${advice}`,
           now
         );
-        await endRun(stores, { projectSettings, run: found, now, jobOutcome: "fail" });
+        await endRun(stores, { stack, run: found, now, jobOutcome: "fail" });
         return found;
       });
       if (run) ended.push(run);
@@ -458,7 +470,7 @@ export class IacExecutorService implements TIacExecutorService {
 
   private static assertMayWriteState(job: IacRunJob): void {
     if (job.isSpeculative || job.type !== IacRunJobType.Apply) {
-      throw new RuleViolationError({ message: "Only an apply can write the project's state" });
+      throw new RuleViolationError({ message: "Only an apply can write the stack's state" });
     }
   }
 

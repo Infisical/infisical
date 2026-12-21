@@ -342,6 +342,22 @@ describe("MfaFactorService authenticator app", () => {
     expect((error as PermissionDeniedError).message).toBe("Invalid TOTP");
   });
 
+  // Sign-in enrollment submits the code that confirmed the authenticator straight to the org's MFA challenge, so the
+  // user types one code instead of waiting for the next one.
+  test("the code that confirmed enrollment still answers one challenge", async () => {
+    const { mfaFactorService, addUser } = arrangeMfa();
+    const user = addUser();
+    const { otpUrl } = await mfaFactorService.registerTotp(user.id);
+    const code = totpCodeFromUrl(otpUrl);
+
+    await mfaFactorService.verifyTotpConfig({ userId: user.id, totp: code });
+
+    await expect(mfaFactorService.verifyTotp({ userId: user.id, totp: code })).resolves.toBeUndefined();
+    await expect(mfaFactorService.verifyTotp({ userId: user.id, totp: code })).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    );
+  });
+
   test("refuses a wrong code", async () => {
     const { mfaFactorService, user, otpUrl } = await arrangeEnrolledTotp();
     const secret = new URL(otpUrl).searchParams.get("secret") as string;

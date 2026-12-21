@@ -3,6 +3,8 @@ title: GCP auth
 description: "Learn how to authenticate with Infisical for services on Google Cloud Platform"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 **GCP Auth** is a GCP-native authentication method for GCP resources to access Infisical. It consists of two sub-methods/approaches:
 
 - GCP ID Token Auth: For GCP services including [Compute Engine](https://cloud.google.com/compute/docs/instances/verifying-instance-identity#request_signature), [App Engine standard environment](https://cloud.google.com/appengine/docs/standard/python3/runtime#metadata_server), [App Engine flexible environment](https://cloud.google.com/appengine/docs/flexible/python/runtime#metadata_server), [Cloud Functions](https://cloud.google.com/functions/docs/securing/function-identity#using_the_metadata_server_to_acquire_tokens), [Cloud Run](https://cloud.google.com/run/docs/container-contract#metadata-server), [Google Kubernetes Engine](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity#instance_metadata), and [Cloud Build](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity#instance_metadata) to authenticate with Infisical.
@@ -303,7 +305,7 @@ access the Infisical API using the GCP IAM authentication method.
                 The shown example uses Node.js and the official [google-auth-library](https://github.com/googleapis/google-auth-library-nodejs#readme) package but you can use any language you wish.
 
 
-                ```javascript
+                ```javascript inline
                 const { GoogleAuth } = require("google-auth-library");
 
                 const auth = new GoogleAuth({

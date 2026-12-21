@@ -207,7 +207,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
 };
 
 const Dashboard = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/overview" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/cert-manager/overview" });
   const adapter = useV4Adapter("certificates");
   const { projectId, isPending: isProjectPending } = useCertManagerProjectId(orgId);
   const id = projectId ?? "";

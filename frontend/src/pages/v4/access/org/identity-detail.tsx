@@ -50,6 +50,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { UniversalAuthClientId } from "../identity-auth/credentials";
 import { DisabledIdentityBadge, SetIdentityDisabledDialog } from "../identity-disable";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -227,11 +228,11 @@ const IdentityHeaderActions = ({
         <DropdownMenuItem
           onSelect={async () => {
             if (await copyText(identity.id))
-              toast({ tone: "neutral", title: "Machine identity ID copied to clipboard" });
+              toast({ tone: "neutral", title: "Machine ID copied to clipboard" });
           }}
         >
           <Icon name="copy" />
-          Copy machine identity ID
+          Copy machine ID
         </DropdownMenuItem>
         {onSetDisabled && (
           <DropdownMenuItem
@@ -261,7 +262,7 @@ const IdentityHeaderActions = ({
 
 export const OrgIdentityDetail = () => {
   const scope = useOrgPageScope();
-  const { identityId } = useParams({ from: "/v4/organizations/$orgId/identities/$identityId" });
+  const { identityId } = useParams({ from: "/organizations/$orgId/identities/$identityId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();
@@ -332,7 +333,6 @@ export const OrgIdentityDetail = () => {
     {
       id: "method",
       header: "Auth method",
-      grow: true,
       render: (method) => (
         <Inline gap={8} wrap={false}>
           <RowButton onClick={() => setAuthView(method)}>
@@ -341,6 +341,17 @@ export const OrgIdentityDetail = () => {
           {locked.includes(method) && <LockBadge label="Auth method has active lockouts" />}
         </Inline>
       )
+    },
+    {
+      id: "clientId",
+      header: "Client ID",
+      grow: true,
+      render: (method) =>
+        method === IdentityAuthMethod.UNIVERSAL_AUTH ? (
+          <UniversalAuthClientId identityId={identity.id} />
+        ) : (
+          <Dash />
+        )
     },
     {
       id: "lastUsed",
@@ -425,12 +436,23 @@ export const OrgIdentityDetail = () => {
                 items={[
                   ["Name", identity.name],
                   [
-                    "ID",
+                    "Machine ID",
                     <TruncatedValue
                       key="id"
                       value={identity.id}
-                      copyLabel="Copy machine identity ID to clipboard"
+                      copyLabel="Copy machine ID to clipboard"
                     />
+                  ],
+                  [
+                    "Status",
+                    identity.isDisabled ? (
+                      <DisabledIdentityBadge key="status" />
+                    ) : (
+                      <Badge key="status" tone="ok">
+                        <Icon name="check" />
+                        Active
+                      </Badge>
+                    )
                   ],
                   [
                     "Status",

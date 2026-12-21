@@ -1,4 +1,5 @@
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -9,9 +10,6 @@ import {
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, InternalServerError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { isDefaultStorageConfigured } from "@app/services/object-storage/object-storage-default-fns";
 import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import { isS3DirectoryBucket } from "@app/services/object-storage/object-storage-path-fns";
@@ -91,8 +89,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "transaction" | "claimChunk" | "addChunkCounts">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
@@ -129,8 +126,7 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultSessionStatsDAL,
   agentVaultLlmUsageDAL,
   agentVaultProxyDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   accessBundlePermissionService,
   kmsDataKeyService,
   licenseService,
@@ -160,7 +156,7 @@ export const agentVaultSessionLogServiceFactory = ({
     return {
       storageType: storage.type,
       appConnectionId: storage.appConnectionId,
-      appConnectionName: (await appConnectionDAL.findById(storage.appConnectionId))?.name ?? null,
+      appConnectionName: (await connectionAccessService.findById(storage.appConnectionId))?.name ?? null,
       bucket: storage.bucket,
       region: storage.region,
       keyPrefix: storage.keyPrefix
@@ -629,8 +625,8 @@ export const agentVaultSessionLogServiceFactory = ({
       // could point it at their own bucket.
       const usesConnectionAnew = isStorageChange || !current?.enabled;
       if (usesConnectionAnew) {
-        validatedConnection = await appConnectionService.validateAppConnectionUsageById(
-          AppConnection.AWS,
+        validatedConnection = await connectionAccessService.connectForProject(
+          AppConnectionProvider.AWS,
           { connectionId: nextStorage.appConnectionId, projectId },
           ctx
         );
@@ -660,7 +656,7 @@ export const agentVaultSessionLogServiceFactory = ({
     if (validatedConnection) {
       appConnectionName = validatedConnection.name;
     } else if (saved.appConnectionId) {
-      appConnectionName = (await appConnectionDAL.findById(saved.appConnectionId))?.name ?? null;
+      appConnectionName = (await connectionAccessService.findById(saved.appConnectionId))?.name ?? null;
     }
 
     return {

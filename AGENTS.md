@@ -2,15 +2,6 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Temporary: v3 and v4 frontends run side by side
-
-Until v3 is removed, make every user-facing frontend change in both v3 and v4: pages, components, copy, forms, validation, permission gating, routes and links, and fields a page shows, including ones a backend change adds. v4 is `frontend/src/pages/v4/`, built on Cipher with its own rules (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)); v3 is every other page under `frontend/src/`.
-
-- A change to a hook or API type under `frontend/src/hooks/api/` does not reach v4 by itself. v4 pages read data only through `useV4Adapter(domain)`, so also update that domain under `frontend/src/pages/v4/data/<domain>/`: the adapter contract (`contract*.ts`), the live wiring (`live*.ts`) and a demo fixture (`demo*.ts`).
-- When the v4 route for a page is still a `readiness: "none"` stub rendering `NotPortedPage`, make the change in v3 only and don't port the page.
-- When a change has no counterpart (an unported v4 stub, a v4-only switch or Cipher pin, a v3 page v4 has no equivalent of), add a line to the PR description that starts with `No counterpart:` and says why, naming the stub route when there is one.
-- Reviewers block PRs that cover only one side without that line.
-
 ## Essential Commands
 
 - `make reviewable-api` / `make reviewable-ui` — lint:fix + type:check (run before PRs). Neither checks [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md); review backend changes against it yourself.
@@ -375,15 +366,16 @@ the provider reads that field alone and ignores `state`.
 
 ### AI Features
 
-One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
-Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
-as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
-model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
-forced tool), and a reply without it does not approve.
-A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
-`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
-static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
+One model per organization (an Anthropic connection plus a model ID, set under Organization Settings > General)
+serves every AI feature, through `backend/src/domains/platform/ai/` (read its `AGENTS.md` first). To let an app
+connection feed the judge, add read-only tools to `APP_CONNECTION_AI_TOOLS` in
+`backend/src/services/approval-policy/auto-approval/auto-approval-ai-tools.ts` (Jira and Linear have them); the caller
+builds tools from connections it already authorized and passes them to `aiService.runJudge`. Requester text and tool
+results are untrusted: they go through `UntrustedData`, never the system prompt. The judge answers through
+`submit_decision` (`tool_choice` stays `auto`, since thinking models reject a forced tool), and no call means no
+approval. For one structured answer (like the audit log search in `audit-log-ai-filter-service.ts`), call
+`aiService.generateStructuredOutput` with a zod schema instead of hitting Anthropic yourself, and keep its system
+prompt static, since it's cached.
 
 ### Object Storage
 

@@ -193,6 +193,59 @@ describe("MicrosoftTeamsIntegrationService.complete", () => {
   });
 });
 
+describe("MicrosoftTeamsIntegrationService.complete workflow integrations per org cap", () => {
+  test("should refuse past the cap counted across the org tree and both providers, before asking Microsoft", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const subOrgId = randomUUID();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    h.memory.workflowIntegrationStore.placeOrg(subOrgId, actor.org.id);
+    await h.seed(microsoftTeamsIntegration({ orgId: actor.org.id, slug: "existing" }));
+    await h.seed(slackIntegration({ orgId: subOrgId, slug: "slack" }));
+    const verify = vi.spyOn(h.microsoftTeamsClient, "verifyTenantConsent");
+
+    // Action
+    const result = h.module.microsoftTeamsIntegrationService.complete({ actor, ...completeInput() });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "Your organization and its sub-organizations already have the maximum of 2 Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another."
+    });
+    expect(verify).not.toHaveBeenCalled();
+    expect(await h.memory.workflowIntegrationStore.listByOrg(actor.org.id)).toHaveLength(1);
+  });
+
+  test("should create an integration up to the cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    h.licenseService.setPlan(actor.org.id, { platformWorkflowIntegrationsPerOrgLimit: 2 });
+    await h.seed(microsoftTeamsIntegration({ orgId: actor.org.id, slug: "existing" }));
+
+    // Action
+    await h.module.microsoftTeamsIntegrationService.complete({ actor, ...completeInput() });
+
+    // Assert
+    expect(await h.memory.workflowIntegrationStore.listByOrg(actor.org.id)).toHaveLength(2);
+  });
+
+  test("should skip the count when the plan has no cap", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const count = vi.spyOn(h.memory.workflowIntegrationStore, "countInOrgTreeOf");
+
+    // Action
+    await h.module.microsoftTeamsIntegrationService.complete({ actor, ...completeInput() });
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
+  });
+});
+
 describe("MicrosoftTeamsIntegrationService.list", () => {
   test("should return the org's installed Teams integrations only", async () => {
     // Setup

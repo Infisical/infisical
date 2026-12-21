@@ -9,7 +9,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { identityMetadataInputSchema } from "./helpers/identity-metadata-schema";
+import { identityMetadataListInputSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const sanitizedIdentitySchema = IdentitiesSchema.pick({
@@ -59,23 +59,27 @@ export const registerProjectIdentityRouter = async (
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
         isDisabled: z.boolean().optional().describe(IDENTITIES.CREATE.isDisabled),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.CREATE.metadata),
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.CREATE.metadata),
         roles: z
           .array(
             z.union([
               z.object({
-                role: z.string().min(1),
+                role: z.string().max(255).min(1),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string().min(1),
+                role: z.string().max(255).min(1),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .optional()
       }),
       response: {
@@ -144,7 +148,7 @@ export const registerProjectIdentityRouter = async (
       body: z.object({
         name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.UPDATE.metadata)
+        metadata: identityMetadataListInputSchema.optional().describe(IDENTITIES.UPDATE.metadata)
       }),
       response: {
         200: z.object({

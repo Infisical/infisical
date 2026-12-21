@@ -5,6 +5,7 @@ import {
   KmsCiphertextUndecryptableError,
   KmsKeyOrderBy,
   KmsKeyUsage,
+  KmsWrappedKeyInvalidError,
   ReadFrom,
   TKmsKeyDetails,
   TKmsKeyService
@@ -16,6 +17,7 @@ import {
   ProjectPermission
 } from "@app/domains/platform/projects/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { isKemAlgorithm, KemAlgorithm, kemService } from "@app/lib/crypto/kem";
 import {
   AsymmetricKeyAlgorithm,
   getSigningAlgorithmsForKeyAlgorithm,
@@ -32,15 +34,19 @@ import {
   TCmekBulkGetPrivateKeysDTO,
   TCmekBulkImportKeysDTO,
   TCmekBulkImportKeysResult,
+  TCmekDecapsulateDTO,
   TCmekDecryptDTO,
+  TCmekEncapsulateDTO,
   TCmekEncryptDTO,
   TCmekGenerateMacDTO,
   TCmekGetPrivateKeyDTO,
   TCmekGetPublicKeyDTO,
   TCmekListSigningAlgorithmsDTO,
   TCmekSignDTO,
+  TCmekUnwrapKeyDTO,
   TCmekVerifyDTO,
   TCmekVerifyMacDTO,
+  TCmekWrapKeyDTO,
   TCreateCmekDTO,
   TListCmeksByProjectIdDTO,
   TUpdabteCmekByIdDTO
@@ -65,14 +71,16 @@ const toCmek = ({ isExternal, ...key }: TKmsKeyDetails) => ({
 const isCmek = (key: TKmsKeyDetails | undefined): key is TKmsKeyDetails =>
   Boolean(key && !key.isReserved && !key.isExternal);
 
+const isPqcKmsAlgorithm = (algorithm: string) => isPqcKeyAlgorithm(algorithm) || isKemAlgorithm(algorithm);
+
 export const cmekServiceFactory = ({
   kmsKeyService,
   kmsPermissionService,
   licenseService,
   keyStore
 }: TCmekServiceFactoryDep) => {
-  const $findCmekById = async (keyId: string) => {
-    const key = await kmsKeyService.findKeyById(keyId);
+  const $findCmekById = async (keyId: string, options?: { readFrom?: ReadFrom }) => {
+    const key = await kmsKeyService.findKeyById(keyId, options);
     return isCmek(key) ? toCmek(key) : undefined;
   };
 
@@ -97,12 +105,19 @@ export const cmekServiceFactory = ({
 
   // A public key is not secret, and verifying outside Infisical needs it, so anyone who may sign or verify with the
   // key can read it and its signing algorithms without being able to list or look up the project's keys.
-  const $throwUnlessCanReadPublicKeyInfo = (permission: ProjectPermission) => {
-    const canReadPublicKeyInfo = [
-      ProjectPermissionCmekActions.Read,
-      ProjectPermissionCmekActions.Sign,
-      ProjectPermissionCmekActions.Verify
-    ].some((action) => permission.can({ action, subject: ProjectPermissionSub.Cmek }));
+  const $throwUnlessCanReadPublicKeyInfo = (permission: ProjectPermission, keyUsage: KmsKeyUsage) => {
+    const allowedActions =
+      keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+        ? [
+            ProjectPermissionCmekActions.Read,
+            ProjectPermissionCmekActions.Encapsulate,
+            ProjectPermissionCmekActions.Decapsulate
+          ]
+        : [ProjectPermissionCmekActions.Read, ProjectPermissionCmekActions.Sign, ProjectPermissionCmekActions.Verify];
+
+    const canReadPublicKeyInfo = allowedActions.some((action) =>
+      permission.can({ action, subject: ProjectPermissionSub.Cmek })
+    );
 
     if (!canReadPublicKeyInfo) {
       permission.assert({ action: ProjectPermissionCmekActions.Read, subject: ProjectPermissionSub.Cmek });
@@ -121,7 +136,7 @@ export const cmekServiceFactory = ({
       $assertCanPublishPublicKey({ ...dto, encryptionAlgorithm: dto.encryptionAlgorithm as string });
     }
 
-    if (isPqcKeyAlgorithm(dto.encryptionAlgorithm as string)) {
+    if (isPqcKmsAlgorithm(dto.encryptionAlgorithm as string)) {
       const plan = await licenseService.getPlan(dto.orgId);
       if (!plan.has(PlanFeature.KmsPqc)) {
         throw new BadRequestError({
@@ -345,7 +360,7 @@ export const cmekServiceFactory = ({
 
     const permission = await kmsPermissionService.getKmsPermission({ actor, projectId: key.projectId });
 
-    $throwUnlessCanReadPublicKeyInfo(permission);
+    $throwUnlessCanReadPublicKeyInfo(permission, KmsKeyUsage.SIGN_VERIFY);
 
     if (key.keyUsage !== KmsKeyUsage.SIGN_VERIFY) {
       throw new BadRequestError({ message: `Key with ID '${keyId}' is not intended for signing` });
@@ -360,22 +375,23 @@ export const cmekServiceFactory = ({
   };
 
   const getPublicKey = async ({ keyId }: TCmekGetPublicKeyDTO, actor: TActorContext) => {
-    const key = await $findCmekById(keyId);
+    const key = await $findCmekById(keyId, { readFrom: ReadFrom.Primary });
 
     if (!key || key.orgId !== actor.org.id) throw new NotFoundError({ message: `Key with ID "${keyId}" not found` });
     if (!key.projectId || key.isReserved) throw new BadRequestError({ message: "Key is not customer managed" });
-    if (key.isDisabled) throw new BadRequestError({ message: "Key is disabled" });
 
     const permission = await kmsPermissionService.getKmsPermission({ actor, projectId: key.projectId });
 
-    $throwUnlessCanReadPublicKeyInfo(permission);
+    $throwUnlessCanReadPublicKeyInfo(permission, key.keyUsage as KmsKeyUsage);
 
-    const publicKey = await kmsKeyService.getPublicKey({ kmsId: keyId });
+    if (key.isDisabled) throw new BadRequestError({ message: "Key is disabled" });
+
+    const publicKey = await kmsKeyService.getPublicKey({ kmsId: keyId }, { readFrom: ReadFrom.Primary });
     return { publicKey: publicKey.toString("base64"), projectId: key.projectId, keyName: key.name };
   };
 
   const getPrivateKey = async ({ keyId }: TCmekGetPrivateKeyDTO, actor: TActorContext) => {
-    const key = await $findCmekById(keyId);
+    const key = await $findCmekById(keyId, { readFrom: ReadFrom.Primary });
 
     if (!key || key.orgId !== actor.org.id) throw new NotFoundError({ message: `Key with ID "${keyId}" not found` });
     if (!key.projectId || key.isReserved) throw new BadRequestError({ message: "Key is not customer managed" });
@@ -387,7 +403,7 @@ export const cmekServiceFactory = ({
 
     if (!key.isExportable) throw new BadRequestError({ message: "You are not allowed to export this key" });
 
-    const keyMaterial = await kmsKeyService.getKeyMaterial({ kmsId: keyId });
+    const keyMaterial = await kmsKeyService.getKeyMaterial({ kmsId: keyId }, { readFrom: ReadFrom.Primary });
 
     return {
       privateKey: keyMaterial.toString("base64"),
@@ -400,7 +416,9 @@ export const cmekServiceFactory = ({
     if (keyIds.length === 0) throw new BadRequestError({ message: "At least one key ID is required" });
 
     const uniqueKeyIds = [...new Set(keyIds)];
-    const keys = (await kmsKeyService.findKeys({ ids: uniqueKeyIds, isReserved: false }))
+    const keys = (
+      await kmsKeyService.findKeys({ ids: uniqueKeyIds, isReserved: false }, { readFrom: ReadFrom.Primary })
+    )
       .filter(isCmek)
       .map(toCmek)
       .filter((key) => key.orgId === actor.org.id);
@@ -433,7 +451,10 @@ export const cmekServiceFactory = ({
       if (!key.isExportable) throw new BadRequestError({ message: "You are not allowed to export this key" });
     }
 
-    const bulkMaterials = await kmsKeyService.getBulkKeyMaterial({ kmsIds: keys.map((k) => k.id) });
+    const bulkMaterials = await kmsKeyService.getBulkKeyMaterial(
+      { kmsIds: keys.map((k) => k.id) },
+      { readFrom: ReadFrom.Primary }
+    );
 
     const materialByKmsId = new Map(bulkMaterials.map((m) => [m.kmsId, m]));
     const asymmetricAlgorithms = new Set<string>(Object.values(AsymmetricKeyAlgorithm));
@@ -451,6 +472,11 @@ export const cmekServiceFactory = ({
           const pubKeyBuffer = await signingService(
             key.encryptionAlgorithm as AsymmetricKeyAlgorithm
           ).getPublicKeyFromPrivateKey(materialEntry.keyMaterial);
+          publicKey = pubKeyBuffer.toString("base64");
+        } else if (isKemAlgorithm(key.encryptionAlgorithm)) {
+          const pubKeyBuffer = await kemService(key.encryptionAlgorithm).getPublicKeyFromPrivateKey(
+            materialEntry.keyMaterial
+          );
           publicKey = pubKeyBuffer.toString("base64");
         }
 
@@ -586,6 +612,97 @@ export const cmekServiceFactory = ({
     };
   };
 
+  const $requireKemKeyForAction = async (
+    keyId: string,
+    actor: TActorContext,
+    action: ProjectPermissionCmekActions.Encapsulate | ProjectPermissionCmekActions.Decapsulate
+  ) => {
+    const key = await $findCmekById(keyId, { readFrom: ReadFrom.Primary });
+
+    if (!key || key.orgId !== actor.org.id) throw new NotFoundError({ message: `Key with ID "${keyId}" not found` });
+    if (!key.projectId) throw new BadRequestError({ message: "Key is not customer managed" });
+
+    const permission = await kmsPermissionService.getKmsPermission({ actor, projectId: key.projectId });
+    permission.assert({ action, subject: ProjectPermissionSub.Cmek });
+
+    if (key.isDisabled) throw new BadRequestError({ message: "Key is disabled" });
+    if (key.keyUsage !== KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      throw new BadRequestError({ message: `Key with ID '${keyId}' is not intended for key encapsulation` });
+    }
+
+    return { ...key, projectId: key.projectId };
+  };
+
+  const cmekEncapsulate = async ({ keyId }: TCmekEncapsulateDTO, actor: TActorContext) => {
+    const key = await $requireKemKeyForAction(keyId, actor, ProjectPermissionCmekActions.Encapsulate);
+
+    const encapsulate = await kmsKeyService.encapsulateWithKmsKey({ kmsId: keyId });
+    const { ciphertext, sharedSecret, algorithm } = await encapsulate();
+
+    return {
+      ciphertext: ciphertext.toString("base64"),
+      sharedSecret: sharedSecret.toString("base64"),
+      keyId: key.id,
+      keyName: key.name,
+      projectId: key.projectId,
+      kemAlgorithm: algorithm
+    };
+  };
+
+  const cmekDecapsulate = async ({ keyId, ciphertext }: TCmekDecapsulateDTO, actor: TActorContext) => {
+    const key = await $requireKemKeyForAction(keyId, actor, ProjectPermissionCmekActions.Decapsulate);
+
+    const decapsulate = await kmsKeyService.decapsulateWithKmsKey({ kmsId: keyId });
+    const { sharedSecret, algorithm } = await decapsulate({ ciphertext: Buffer.from(ciphertext, "base64") });
+
+    return {
+      sharedSecret: sharedSecret.toString("base64"),
+      keyId: key.id,
+      keyName: key.name,
+      projectId: key.projectId,
+      kemAlgorithm: algorithm
+    };
+  };
+
+  const cmekWrapKey = async ({ keyId, plaintext }: TCmekWrapKeyDTO, actor: TActorContext) => {
+    const key = await $requireKemKeyForAction(keyId, actor, ProjectPermissionCmekActions.Encapsulate);
+
+    const wrapKey = await kmsKeyService.wrapKeyWithKmsKey({ kmsId: keyId });
+    const { wrappedKey, algorithm } = await wrapKey({ plaintext: Buffer.from(plaintext, "base64") });
+
+    return {
+      wrappedKey: wrappedKey.toString("base64"),
+      keyId: key.id,
+      keyName: key.name,
+      projectId: key.projectId,
+      kemAlgorithm: algorithm
+    };
+  };
+
+  const cmekUnwrapKey = async ({ keyId, wrappedKey }: TCmekUnwrapKeyDTO, actor: TActorContext) => {
+    const key = await $requireKemKeyForAction(keyId, actor, ProjectPermissionCmekActions.Decapsulate);
+
+    const unwrapKey = await kmsKeyService.unwrapKeyWithKmsKey({ kmsId: keyId });
+    let result: { plaintext: Buffer<ArrayBuffer>; algorithm: KemAlgorithm };
+    try {
+      result = await unwrapKey({ wrappedKey: Buffer.from(wrappedKey, "base64") });
+    } catch (err) {
+      if (!(err instanceof KmsWrappedKeyInvalidError)) throw err;
+      throw new BadRequestError({
+        message:
+          "The wrapped key could not be unwrapped with this key. Check that it was wrapped with this key and has not been modified."
+      });
+    }
+
+    return {
+      plaintext: result.plaintext.toString("base64"),
+      keyId: key.id,
+      keyName: key.name,
+      projectId: key.projectId,
+      kemAlgorithm: result.algorithm
+    };
+  };
+
   const cmekDecrypt = async ({ keyId, ciphertext }: TCmekDecryptDTO, actor: TActorContext) => {
     const key = await kmsKeyService.findKeyById(keyId);
 
@@ -627,7 +744,7 @@ export const cmekServiceFactory = ({
 
     permission.assert({ action: ProjectPermissionCmekActions.Create, subject: ProjectPermissionSub.Cmek });
 
-    const hasPqcKeys = keys.some((entry) => isPqcKeyAlgorithm(entry.algorithm as string));
+    const hasPqcKeys = keys.some((entry) => isPqcKmsAlgorithm(entry.algorithm as string));
     let pqcLicensed = true;
     if (hasPqcKeys) {
       const plan = await licenseService.getPlan(actor.org.id);
@@ -636,7 +753,7 @@ export const cmekServiceFactory = ({
 
     const results = await Promise.allSettled(
       keys.map(async (entry): Promise<{ id: string; name: string }> => {
-        if (isPqcKeyAlgorithm(entry.algorithm as string) && !pqcLicensed) {
+        if (isPqcKmsAlgorithm(entry.algorithm as string) && !pqcLicensed) {
           throw new BadRequestError({
             message:
               "Your license does not include PQC algorithms. Please upgrade to the Enterprise plan to use a PQC algorithm."
@@ -675,6 +792,11 @@ export const cmekServiceFactory = ({
           message = `A key with the name "${entry.name}" already exists in this project`;
         } else if (reason instanceof BadRequestError || reason instanceof DomainError) {
           message = reason.message;
+        } else {
+          logger.error(
+            { err: reason, projectId, keyName: entry.name },
+            `bulkImportKeys: unexpected error importing KMS key [projectId=${projectId}] [keyName=${entry.name}]`
+          );
         }
         errors.push({ name: entry.name, message });
       }
@@ -697,6 +819,10 @@ export const cmekServiceFactory = ({
     cmekVerify,
     cmekGenerateMac,
     cmekVerifyMac,
+    cmekEncapsulate,
+    cmekDecapsulate,
+    cmekWrapKey,
+    cmekUnwrapKey,
     listSigningAlgorithms,
     getPublicKey,
     getPublicJwks,

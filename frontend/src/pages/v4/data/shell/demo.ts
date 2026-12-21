@@ -140,7 +140,9 @@ const STRESSED_NOTIFICATIONS: TUserNotification[] = [
     syncFailed(
       `n-sync-${index}`,
       "AWS Secrets Manager",
-      "platform-core-with-a-very-long-project-name-production-us-east-1",
+      index === 0
+        ? "platform-core-with-a-very-long-project-name-production-us-east-1"
+        : `platform-core-${index + 1}`,
       "AccessDeniedException: User is not authorized to perform secretsmanager:PutSecretValue",
       15 + index * 90,
       index > 12
@@ -166,6 +168,19 @@ const STRESSED_NOTIFICATIONS: TUserNotification[] = [
         body: `**Alexandria Montgomery-Whitfield** (alexandria.montgomery-whitfield@acme-international.dev) has requested permanent access to **/platform/services/billing/stripe/webhooks/${index + 1}** in the **production-eu-central** environment for project **customer-billing-reconciliation-service**.`,
         link: org("/projects/secret-management/payments-api/approval"),
         isRead: index > 2
+      }
+    )
+  ),
+  ...repeated(51, (index) =>
+    notification(
+      `n-rotation-${index}`,
+      NotificationType.SECRET_ROTATION_FAILED,
+      "Secret Rotation Failed",
+      120 + index * 45,
+      {
+        body: `Your **PostgreSQL Credentials** rotation **orders-db-rotation-${index + 1}** failed to rotate secrets.`,
+        link: org("/projects/secret-management/payments-api/overview"),
+        isRead: index > 20
       }
     )
   ),
@@ -375,7 +390,10 @@ export const shellDemo: ShellAdapter = {
       viewingProjectId: scenario === "optimal" ? "internal-pki" : "legacy-pki"
     });
   },
-  useNotifications: () => ok(notifications.use()[useShellScenario()]),
+  useNotifications: () => ({
+    ...ok(notifications.use()[useShellScenario()]),
+    refetch: async () => undefined
+  }),
   useMarkAllNotificationsRead: () => {
     const scenario = useShellScenario();
     return {

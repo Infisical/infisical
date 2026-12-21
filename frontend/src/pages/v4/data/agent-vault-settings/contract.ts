@@ -1,8 +1,10 @@
 import type {
   TAgentVaultAccess,
+  TAgentVaultAllowedApps,
   TAgentVaultSessionLogHealth,
   TAgentVaultSessionLogReadCheck,
   TAgentVaultSessionLogSettingsState,
+  TUpdateAgentVaultAllowedAppsDTO,
   TUpdateAgentVaultSessionLogSettingsDTO
 } from "@app/hooks/api/agentVault/types";
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -52,6 +54,16 @@ export type AgentVaultSettingsAdapter = {
   ) => ReturnType<
     V4Mutation<TUpdateAgentVaultSessionLogSettingsDTO, TAgentVaultSessionLogSettingsState>
   >;
+  useAllowedApps: (
+    orgId: string,
+    projectId: string,
+    enabled?: boolean
+  ) => V4QueryResult<TAgentVaultAllowedApps>;
+  /** Refreshes the project's sessions too, since turning an app off revokes its connections. */
+  useUpdateAllowedApps: (
+    orgId: string,
+    projectId: string
+  ) => ReturnType<V4Mutation<TUpdateAgentVaultAllowedAppsDTO, TAgentVaultAllowedApps>>;
   useProjectConnections: (
     projectId: string,
     options?: { enabled?: boolean }

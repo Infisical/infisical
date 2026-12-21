@@ -7,8 +7,7 @@ import { IntegrationsListPageTabs } from "@app/types/integrations";
 
 import { IntegrationsPage } from "./IntegrationsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/integrations")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/integrations")({
   component: IntegrationsPage,
   validateSearch: zodValidator(
     z.object({

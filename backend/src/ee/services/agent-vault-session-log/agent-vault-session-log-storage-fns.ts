@@ -1,7 +1,7 @@
 import { ProjectType, TAgentVaultSessionLogConfigs } from "@app/db/schemas";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { isDefaultStorageConfigured } from "@app/services/object-storage/object-storage-default-fns";
 import { ObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import {

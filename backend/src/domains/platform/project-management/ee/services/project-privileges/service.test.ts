@@ -5,6 +5,7 @@ import { type TActorContext, Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -145,6 +146,7 @@ const setup = ({
       ({ principal, org: { id: ORG_ID } }) as unknown as TActorContext
   } as unknown as TActorContextService;
 
+  const licenseService = new FakeLicenseService();
   const service = new ProjectPrivilegeService(
     projectPermissionService,
     projectsService,
@@ -153,7 +155,8 @@ const setup = ({
     accessControl.privilegeService,
     lookupStore,
     identityService,
-    secretsPermissionService
+    secretsPermissionService,
+    licenseService
   );
   const seedMembers = async () => {
     if (!targetIsMember) return;
@@ -170,7 +173,7 @@ const setup = ({
       actor: { identityId: IDENTITY_ID }
     });
   };
-  return { service, accessControl, seedMembers };
+  return { service, accessControl, seedMembers, licenseService };
 };
 
 const user = Actor.user(TARGET_ID);
@@ -680,5 +683,43 @@ describe("ProjectPrivilegeService user privileges by id", () => {
     await expect(result).rejects.toThrow(
       new EntityNotFoundError({ message: `Privilege with id ${created.id} not found` })
     );
+  });
+});
+
+describe("ProjectPrivilegeService.createPrivilege privilege cap", () => {
+  test("should refuse a privilege past the cap, counting only that actor's privileges in the project", async () => {
+    // Setup
+    const { service, seedMembers, licenseService } = setup();
+    await seedMembers();
+    licenseService.setPlan(ORG_ID, { platformPrivilegesPerMembershipLimit: 2 });
+    await create(service, readSecrets, { name: "first" });
+    await create(service, readSecrets, { name: "second" });
+    await create(service, readSecrets, { name: "identity-one", target: identity });
+
+    // Action
+    const refused = create(service, readSecrets, { name: "third" });
+    const allowed = await create(service, readSecrets, { name: "identity-two", target: identity });
+
+    // Assert
+    await expect(refused).rejects.toMatchObject({
+      name: "ResourceLimitExceeded",
+      message:
+        "This user already has the maximum of 2 additional privileges in this project. Delete privileges they no longer need before creating another.",
+      details: { max: 2, used: 2 }
+    });
+    expect(allowed.name).toBe("identity-two");
+  });
+
+  test("should not count privileges when the plan has no cap", async () => {
+    // Setup
+    const { service, seedMembers, accessControl } = setup();
+    await seedMembers();
+    const count = vi.spyOn(accessControl.privilegeStore, "countForActor");
+
+    // Action
+    await create(service, readSecrets);
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
   });
 });

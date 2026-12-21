@@ -12,7 +12,13 @@ import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { CertSubjectAlternativeNameType, CertSubjectAttributeType, TAltNameType } from "./certificate-constants";
+import {
+  CertExtendedKeyUsageType,
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType,
+  CUSTOM_EXTENSION_PRESET_OIDS,
+  TAltNameType
+} from "./certificate-constants";
 import {
   assertCsrKeyIssuable,
   assertCsrMatchesCertificate,
@@ -184,6 +190,39 @@ describe("extractCertificateRequestFromCSR custom extensions", () => {
     ]);
 
     expect(extractCertificateRequestFromCSR(csr).customExtensions?.map((entry) => entry.oid)).toEqual([CUSTOM_OID]);
+  });
+
+  it("reads the KDC authentication EKU and application policies from a domain controller CSR", async () => {
+    const applicationPoliciesOid = CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES;
+    const csr = await buildCsr([
+      new x509.ExtendedKeyUsageExtension(["1.3.6.1.5.2.3.5", "1.3.6.1.4.1.311.20.2.2", "1.3.6.1.5.5.7.3.1"]),
+      new x509.Extension(applicationPoliciesOid, false, Buffer.from("300c300a06082b06010505070301", "hex"))
+    ]);
+
+    const request = extractCertificateRequestFromCSR(csr);
+
+    expect(request.extendedKeyUsages).toEqual([
+      CertExtendedKeyUsageType.KDC_AUTH,
+      CertExtendedKeyUsageType.SMART_CARD_LOGON,
+      CertExtendedKeyUsageType.SERVER_AUTH
+    ]);
+    expect(request.customExtensions).toEqual([
+      { oid: applicationPoliciesOid, value: "1.3.6.1.5.5.7.3.1", critical: false }
+    ]);
+  });
+
+  it.each([
+    ["an empty list", "3000"],
+    [
+      "a policy qualifier",
+      "3033303106082b060105050703013025302306082b06010505070201161768747470733a2f2f6578616d706c652e636f6d2f637073"
+    ]
+  ])("refuses a CSR whose application policies hold %s", async (_case, derHex) => {
+    const csr = await buildCsr([
+      new x509.Extension(CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES, false, Buffer.from(derHex, "hex"))
+    ]);
+
+    expect(() => extractCertificateRequestFromCSR(csr)).toThrow(BadRequestError);
   });
 });
 

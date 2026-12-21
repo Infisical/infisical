@@ -4,7 +4,7 @@ import * as x509 from "@peculiar/x509";
 import forge from "node-forge";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
+import { WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 import { generatePkcs12FromCertificate } from "@app/services/certificate/certificate-fns";
 
 import { TCertificateMap, TPkiSyncWithCredentials } from "../pki-sync-types";
@@ -12,7 +12,11 @@ import { windowsCertificateStorePkiSyncFactory } from "./windows-certificate-sto
 import { STORE_SYNC_RESULT_MARKER } from "./windows-certificate-store-pki-sync-script";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/winrm", () => ({ executeWinRMGatewayOperation: vi.fn() }));
+const executeWinRM = vi.fn<(operation: unknown) => Promise<unknown>>();
+
+beforeEach(() => {
+  vi.spyOn(WinRMClient.prototype, "execute").mockImplementation((operation) => executeWinRM(operation) as never);
+});
 vi.mock("../pki-sync-winrm-target-fns", () => ({
   buildWinRMTarget: vi.fn(async () => ({ credentials: { host: "web-01" }, gatewayId: "gateway" }))
 }));
@@ -94,7 +98,7 @@ const harness = (server: TServer) => {
   const commands: string[] = [];
   const syncRow: Record<string, unknown> = { id: "sync", destinationState: { imported: [] } };
 
-  vi.mocked(executeWinRMGatewayOperation).mockImplementation(async (operation) => {
+  vi.mocked(executeWinRM).mockImplementation(async (operation) => {
     const { command } = (operation as unknown as { params: { command: string } }).params;
     commands.push(command);
     const input = inputOf(command);
@@ -207,7 +211,7 @@ describe("Windows Server Certificate Store sync: what reaches the server", () =>
   });
 
   beforeEach(() => {
-    vi.mocked(executeWinRMGatewayOperation).mockReset();
+    vi.mocked(executeWinRM).mockReset();
     vi.mocked(generatePkcs12FromCertificate).mockClear();
   });
 

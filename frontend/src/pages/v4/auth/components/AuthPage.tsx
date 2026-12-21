@@ -21,6 +21,7 @@ type Props = {
   variant?: "split" | "focused";
   wide?: boolean;
   decal?: ReactNode;
+  onDocumentationClick?: () => void;
   children: ReactNode;
 };
 
@@ -35,6 +36,7 @@ export const AuthPage = ({
   variant = "split",
   wide,
   decal,
+  onDocumentationClick,
   children
 }: Props) => {
   const copyRef = useRef<HTMLDivElement>(null);
@@ -51,14 +53,14 @@ export const AuthPage = ({
         <main className={styles.main}>
           <div className={styles.column} data-width={wide ? "wide" : undefined}>
             {progress}
-            <div className={styles.introRow}>
-              <div className={styles.intro}>
+            <div className={styles.intro}>
+              <div className={styles.introRow}>
                 <Heading level={1} size="page">
                   {title}
                 </Heading>
-                {description && <Text muted>{description}</Text>}
+                {titleAction}
               </div>
-              {titleAction}
+              {description && <Text muted>{description}</Text>}
             </div>
             {children}
             {footer && <div className={styles.footer}>{footer}</div>}
@@ -70,7 +72,7 @@ export const AuthPage = ({
         <aside className={styles.aside}>
           <AuthCellField copyRef={copyRef} />
           <div className={styles.asideBar}>
-            <Button asChild variant="outline" size="sm" icon="file">
+            <Button asChild variant="outline" size="sm" icon="file" onClick={onDocumentationClick}>
               {/* v4-check-ignore hand-built-docs-link -- the auth aside links the docs home as site navigation */}
               <a href="https://infisical.com/docs" target="_blank" rel="noopener noreferrer">
                 Documentation

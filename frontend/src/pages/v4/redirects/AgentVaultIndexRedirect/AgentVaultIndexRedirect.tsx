@@ -8,7 +8,6 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import {
-  AgentVaultSetupStep,
   agentVaultSetupStepLink,
   useAgentVaultSetupProgress
 } from "../../agent-vault/setup-checklist/setup-progress";
@@ -18,7 +17,7 @@ import { v4Path } from "../../links";
 // see Sessions, on their own services.
 export const AgentVaultIndexRedirect = () => {
   const { orgId, projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/"
+    from: "/organizations/$orgId/projects/agent-vault/$projectId/"
   });
   const { permission } = useProjectPermission(projectId);
   const progress = useAgentVaultSetupProgress(orgId, projectId);
@@ -38,7 +37,8 @@ export const AgentVaultIndexRedirect = () => {
     return (
       <Navigate
         replace
-        {...agentVaultSetupStepLink(AgentVaultSetupStep.Session, orgId, projectId)}
+        to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions")}
+        params={{ orgId, projectId }}
       />
     );
   return (

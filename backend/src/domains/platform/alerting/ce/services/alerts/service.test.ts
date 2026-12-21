@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   actorContext,
   actorOrg,
@@ -40,6 +41,7 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
 
   const pendingDeletion = new Set<string>();
   const slackIntegrationService = new FakeSlackIntegrationService();
+  const licenseService = new FakeLicenseService();
   const service = new AlertService(
     fixture.stores.transactionRunner,
     fixture.stores.alertStore,
@@ -49,7 +51,8 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
     fixture.ciphers,
     fixture.alertChannelService,
     projectsAwaitingDeletion(pendingDeletion),
-    slackIntegrationService
+    slackIntegrationService,
+    licenseService
   );
 
   const userId = fixture.addMember();
@@ -82,6 +85,7 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
     calls,
     pendingDeletion,
     slackIntegrationService,
+    licenseService,
     actor,
     userId,
     emailChannel,
@@ -183,6 +187,60 @@ describe("alert service", () => {
       "'Payments' can have at most 20 alerts. Delete one before adding another."
     );
     expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(20);
+  });
+
+  test("refuses an alert once the project has the plan's maximum, counting every resource in it", async () => {
+    const ctx = setup({ supportsMultipleAlertsPerEvent: true }, MULTIPLE_ALERTS_RESOURCE_TYPE);
+    ctx.licenseService.setPlan(ORG_ID, { platformAlertsPerScopeLimit: 2 });
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-1" }));
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-2" }));
+
+    await expect(ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-3" }))).rejects.toThrow(
+      "This project already has the maximum of 2 alerts. Delete alerts you no longer use before creating another."
+    );
+    expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
+  });
+
+  test("counts the org's own alerts apart from its projects' alerts", async () => {
+    const ctx = setup({ supportsMultipleAlertsPerEvent: true }, MULTIPLE_ALERTS_RESOURCE_TYPE);
+    ctx.licenseService.setPlan(ORG_ID, { platformAlertsPerScopeLimit: 1 });
+    await ctx.service.createAlert(ctx.validCreate());
+    await ctx.service.createAlert(ctx.validCreate({ projectId: null }));
+
+    await expect(ctx.service.createAlert(ctx.validCreate({ projectId: null }))).rejects.toThrow(
+      "This organization already has the maximum of 1 alerts. Delete alerts you no longer use before creating another."
+    );
+    expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
+  });
+
+  test("allows alerts up to the plan's maximum per scope", async () => {
+    const ctx = setup({ supportsMultipleAlertsPerEvent: true }, MULTIPLE_ALERTS_RESOURCE_TYPE);
+    ctx.licenseService.setPlan(ORG_ID, { platformAlertsPerScopeLimit: 2 });
+    await ctx.service.createAlert(ctx.validCreate());
+    await ctx.service.createAlert(ctx.validCreate());
+
+    expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
+  });
+
+  test("lets a provider exempt from the scope cap create past it", async () => {
+    const ctx = setup(
+      { supportsMultipleAlertsPerEvent: true, exemptFromScopeAlertLimit: true },
+      MULTIPLE_ALERTS_RESOURCE_TYPE
+    );
+    ctx.licenseService.setPlan(ORG_ID, { platformAlertsPerScopeLimit: 1 });
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-1" }));
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-2" }));
+
+    expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
+  });
+
+  test("does not count the scope's alerts when the plan has no cap", async () => {
+    const ctx = setup();
+    const countSpy = vi.spyOn(ctx.stores.alertStore, "countInScope");
+
+    await ctx.service.createAlert(ctx.validCreate());
+
+    expect(countSpy).not.toHaveBeenCalled();
   });
 
   test("runs the provider resource-scope check when resourceId is set", async () => {
@@ -419,6 +477,27 @@ describe("alert service", () => {
     });
 
     expect(ctx.calls.gatedChannelTypes.at(-1)).toEqual([]);
+  });
+
+  test("refuses one email to all recipients for an alert type that does not allow it", async () => {
+    const ctx = setup();
+    const groupedEmail = { ...ctx.emailChannel, config: { sendOneEmailToAllRecipients: true } };
+
+    await expect(ctx.service.createAlert(ctx.validCreate({ channels: [groupedEmail] }))).rejects.toThrow(
+      /sends a separate email to each recipient/
+    );
+    expect(await storedAlerts(ctx)).toHaveLength(0);
+  });
+
+  test("refuses an update that lists the same channel twice", async () => {
+    const ctx = setup();
+    const created = await ctx.service.createAlert(ctx.validCreate());
+    const [first] = created.channels;
+    const again = { id: first.id, name: first.name, channelType: first.channelType as AlertChannelType };
+
+    await expect(
+      ctx.service.updateAlert({ actor: ctx.actor, alertId: created.id, channels: [again, again] })
+    ).rejects.toThrow("A channel can only be attached to an alert once");
   });
 
   test("update gates a disabled channel being enabled again", async () => {

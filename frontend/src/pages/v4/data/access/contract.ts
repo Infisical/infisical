@@ -9,7 +9,12 @@ import type {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import type { useGetGroupById, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import type {
+  useGetGroupById,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import type { TGroupProject } from "@app/hooks/api/groups/types";
 import type {
   useAddIdentityAliCloudAuth,
@@ -103,6 +108,8 @@ import type {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import type {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -218,6 +225,10 @@ type MutationHook = () => { mutateAsync: (variables: never) => Promise<unknown> 
 export type QueryOf<H extends QueryHook> = (
   ...args: Parameters<H>
 ) => V4QueryResult<NonNullable<ReturnType<H>["data"]>>;
+
+type SearchQueryOf<H extends QueryHook> = (
+  ...args: Parameters<H>
+) => ReturnType<QueryOf<H>> & { isFetching: boolean };
 
 export type MutationOf<H extends MutationHook> = V4Mutation<
   Parameters<ReturnType<H>["mutateAsync"]>[0],
@@ -343,6 +354,8 @@ export type AccessAdapter = {
   ) => ReturnType<QueryOf<typeof useSearchOrganizationGroups>> & { isFetching?: boolean };
   useGroup: QueryOf<typeof useGetGroupById>;
   useGroupMembers: QueryOf<typeof useListGroupMembers>;
+  useGroupUsers: SearchQueryOf<typeof useListGroupUsers>;
+  useGroupMachineIdentities: SearchQueryOf<typeof useListGroupMachineIdentities>;
   useGroupProjects: (groupId: string) => V4QueryResult<TGroupProject[]>;
   useCreateGroup: MutationOf<typeof useCreateGroup>;
   useUpdateGroup: MutationOf<typeof useUpdateGroup>;
@@ -417,4 +430,6 @@ export type AccessAdapter = {
   useVaultNamespaces: QueryOf<typeof useGetVaultNamespaces>;
   useVaultPolicies: QueryOf<typeof useGetVaultPolicies>;
   useVaultMounts: QueryOf<typeof useGetVaultMounts>;
+  useVaultAuthMounts: QueryOf<typeof useGetVaultAuthMounts>;
+  useVaultKubernetesAuthRoles: QueryOf<typeof useGetVaultKubernetesAuthRoles>;
 };

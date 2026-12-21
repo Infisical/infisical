@@ -5,7 +5,12 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  OrgPermissionGroupActions,
+  OrgPermissionMemberActions,
+  OrgPermissionSubjects,
+  type TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
@@ -87,6 +92,12 @@ export type TAlertChannelService = {
     config: Record<string, unknown>;
     existingConfig?: Record<string, unknown>;
   }): Promise<void>;
+  assertActorMayGroupRecipients(input: {
+    actor: TActorContext;
+    channelType: string;
+    config: Record<string, unknown>;
+    recipients: { principalType: string }[];
+  }): Promise<void>;
   // Rejects users or groups outside the scope ("Some users are not members of the project: ...") and email
   // addresses off the org's verified domains.
   validateRecipients(
@@ -97,6 +108,9 @@ export type TAlertChannelService = {
   // Config with secret fields replaced by has<Field> flags.
   toViews(channels: AlertChannel[], cipher: TAlertChannelCipher): TAlertChannelView[];
 };
+
+const isGroupedEmail = (channelType: string, config: Record<string, unknown>) =>
+  channelType === AlertChannelType.Email && config.sendOneEmailToAllRecipients === true;
 
 const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 
@@ -121,6 +135,12 @@ export class AlertChannelService implements TAlertChannelService {
     await this.assertActorMayUseConfig({ actor: scope.actor, channelType: input.channelType, config });
     const workflowIntegrationId = await this.assertConfigInScope(sender, scope.orgId, config);
     const validated = await this.validateRecipients(scope.orgId, scope.recipientScope, recipients);
+    await this.assertActorMayGroupRecipients({
+      actor: scope.actor,
+      channelType: input.channelType,
+      config,
+      recipients
+    });
 
     return AlertChannel.create({
       orgId: scope.orgId,
@@ -151,9 +171,10 @@ export class AlertChannelService implements TAlertChannelService {
     const existingConfig = scope.cipher.decrypt(channel.encryptedConfig);
 
     let config: TPreparedChannelChange["config"];
+    let finalConfig = existingConfig;
     if (input.config !== undefined) {
       const merged = mergeChannelConfigWithStored(sender, input.config, existingConfig);
-      const finalConfig = parseChannelConfig(sender, channel.channelType, merged);
+      finalConfig = parseChannelConfig(sender, channel.channelType, merged);
       await this.assertActorMayUseConfig({
         actor: scope.actor,
         channelType: channel.channelType,
@@ -173,6 +194,24 @@ export class AlertChannelService implements TAlertChannelService {
     if (input.recipients !== undefined) {
       AlertChannel.assertRecipientsFit(channel.channelType, ChannelRecipients.restore(input.recipients));
       recipients = await this.validateRecipients(channel.orgId, scope.recipientScope, input.recipients);
+    }
+
+    if (isGroupedEmail(channel.channelType, finalConfig)) {
+      const stored = channel.recipients.toJSON();
+      const storedKeys = new Set(stored.map((recipient) => ChannelRecipients.keyOf(recipient)));
+      const finalRecipients = input.recipients ?? stored;
+      const groupingTurnedOn = !isGroupedEmail(channel.channelType, existingConfig);
+      if (
+        groupingTurnedOn ||
+        finalRecipients.some((recipient) => !storedKeys.has(ChannelRecipients.keyOf(recipient)))
+      ) {
+        await this.assertActorMayGroupRecipients({
+          actor: scope.actor,
+          channelType: channel.channelType,
+          config: finalConfig,
+          recipients: finalRecipients
+        });
+      }
     }
 
     return {
@@ -201,6 +240,27 @@ export class AlertChannelService implements TAlertChannelService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     if (permission.cannot(required.permission)) {
       throw new PermissionDeniedError({ message: required.message });
+    }
+  }
+
+  async assertActorMayGroupRecipients({
+    actor,
+    channelType,
+    config,
+    recipients
+  }: {
+    actor: TActorContext;
+    channelType: string;
+    config: Record<string, unknown>;
+    recipients: { principalType: string }[];
+  }): Promise<void> {
+    if (!isGroupedEmail(channelType, config)) return;
+    const principals = recipients.filter((recipient) => recipient.principalType !== AlertPrincipalType.Email);
+    if (principals.length === 0) return;
+    const permission = await this.orgPermissionService.getOrgPermission({ actor });
+    permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
+    if (principals.some((recipient) => recipient.principalType === AlertPrincipalType.Group)) {
+      permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
     }
   }
 

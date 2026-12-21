@@ -10,10 +10,19 @@ export class FakeMailer implements TDomainMailer {
 
   isConnected = true;
 
+  rejectedAddresses: string[] = [];
+
   verify = async () => this.isConnected;
 
   sendMail = async (mail: TSmtpSendMail) => {
     if (this.failWith) throw this.failWith;
+    const rejected = this.rejectedAddresses.filter((address) =>
+      mail.recipients.some((recipient) => recipient.toLowerCase() === address.toLowerCase())
+    );
+    if (rejected.length > 0 && rejected.length === mail.recipients.length) {
+      throw Object.assign(new Error("Can't send mail - all recipients were rejected"), { code: "EENVELOPE" });
+    }
     this.sent.push(mail);
+    return { rejected };
   };
 }

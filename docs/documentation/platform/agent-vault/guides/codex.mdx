@@ -29,13 +29,13 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
   <Tab title="Shell">
     Log in to Codex with a placeholder API key, which the proxy replaces with the key from your access bundle's OpenAI service:
 
-    ```bash
+    ```bash inline
     echo agent-vault | codex login --with-api-key
     ```
 
     Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `codex`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- codex
     ```
 
@@ -60,14 +60,14 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         Log in to Codex with a placeholder API key, which the proxy replaces with the key from your access bundle's OpenAI service:
 
-        ```bash
+        ```bash inline
         echo agent-vault | docker run -i --rm \
           -v codex-home:/home/node \
           --entrypoint codex \
@@ -76,7 +76,7 @@ Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-ru
 
         Then start Codex in a container with the same volume. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v codex-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

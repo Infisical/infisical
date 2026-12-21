@@ -72,7 +72,15 @@ commands:
     body: |-
       Run the Infisical Agent in [certificate management mode](/documentation/platform/pki/reference/infisical-agent). The agent authenticates as a machine identity, requests the certificates in its configuration, writes them to disk, and renews them before they expire. It runs until it gets `SIGINT`, `SIGTERM`, or `SIGQUIT`.
 
-      On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. The agent issues a new certificate if that file is missing, the certificate files changed on disk, or the certificate's configuration changed. Certificates configured with `certificate-id`, `csr`, or `csr-path` aren't reused.
+      On restart, the agent reuses each certificate it already issued instead of requesting a new one. It tracks each certificate in a hidden state file next to it, named `.<certificate-file>.infisical-agent-state.json`. Certificates configured with `certificate-id` aren't reused. The agent issues a new certificate in any of the following cases:
+
+      - The state file is missing, can't be read, or isn't valid
+      - The certificate files changed on disk
+      - You changed a setting that decides what the agent requests or where it writes, such as the profile, the attributes, the CSR, an output path, or the switch between Infisical and local keys (a change to a file's `permission` alone doesn't count)
+      - Infisical reports the certificate as no longer active or already renewed
+      - The agent can't check the certificate with Infisical
+
+      If a reused certificate is already within its `renew-before-expiry` window, the agent sends a renewal request at once. If the agent can't send that request or Infisical refuses it, the agent issues a new certificate instead. A renewal that Infisical accepts and that fails later, such as one an approver rejects, follows the usual retry rules.
 
       The configuration can't include secret templates. To render secrets as well, use [infisical agent](/cli/reference#agent). To pass the configuration without a file, set `INFISICAL_AGENT_CONFIG_BASE64` to the base64-encoded YAML.
     flags:
@@ -289,7 +297,7 @@ commands:
       - name: --csr
         value: <string>
         type: string
-        description: The path to a PEM certificate signing request. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key.
+        description: The path to a PEM certificate signing request, in a file that holds only that one CSR. Infisical issues the certificate for the key in the CSR and returns no private key. Can't be combined with the subject, subject alternative name, key, usage, and extension flags, `--output-private-key-file`, or `--include-private-key`, because the CSR already holds the subject, names, and key.
       - name: --custom-extension
         value: <stringArray>
         type: stringArray
@@ -442,7 +450,7 @@ commands:
       - name: --csr
         value: <string>
         type: string
-        description: The path to a PEM certificate signing request. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits)).
+        description: The path to a PEM certificate signing request, in a file that holds only that one CSR. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits)).
       - name: --custom-extension
         value: <stringArray>
         type: stringArray

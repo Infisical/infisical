@@ -36,6 +36,11 @@ enum CertAttributeRule {
   REQUIRE = "require"
 }
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 describe("CertificatePolicyService", () => {
   let service: TCertificatePolicyServiceFactory;
 
@@ -181,7 +186,8 @@ describe("CertificatePolicyService", () => {
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
-      projectDAL: mockProjectDAL
+      projectDAL: mockProjectDAL,
+      licenseService: { getPlan: vi.fn() }
     });
   });
 
@@ -378,6 +384,18 @@ describe("CertificatePolicyService", () => {
       await expect(createWith([{ oid: SID_OID, allowed: ["*"], critical: "critical" }])).rejects.toThrow(
         "always emitted as non-critical"
       );
+    });
+
+    it("rejects an application policies rule entry that holds more than one OID", async () => {
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2"] }])
+      ).rejects.toThrow("each entry in an Application policies rule is a single OID");
+      await expect(createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["serverAuth"] }])).rejects.toThrow(
+        "'serverAuth', which is not an OID. Each entry in an Application policies rule is a single OID with no spaces, for example 1.3.6.1.5.5.7.3.1."
+      );
+      await expect(
+        createWith([{ oid: "1.3.6.1.4.1.311.21.10", allowed: ["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"] }])
+      ).resolves.toBeDefined();
     });
 
     const extensionOnlyPolicy = (value: string) =>

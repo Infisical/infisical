@@ -3,6 +3,9 @@ title: Universal auth
 description: "Learn how to authenticate to Infisical from any platform or environment."
 ---
 
+import MachineIdentityRole from "/snippets/documentation/machine-identity-role.mdx";
+import { Tip } from "/snippets/Tip.jsx";
+
 **Universal Auth** is a platform-agnostic authentication method that can be configured for a [machine identity](/documentation/platform/identities/machine-identities) to authenticate from any platform/environment using a Client ID and Client Secret.
 This authentication method supports setting token periods, which can help [overcome secret zero](#solving-secret-zero-with-periodic-tokens).
 
@@ -62,7 +65,7 @@ using the Universal Auth authentication method.
 
     Once you've created an identity, you'll be prompted to configure the **Universal Auth** authentication method for it.
 
-    By default, the identity has been configured with Universal Auth. If you wish, you can edit the Universal Auth configuration
+    An identity you create in Infisical starts with Universal Auth. An identity you create through the API has no auth method until you [attach Universal Auth](/api-reference/endpoints/universal-auth/attach), so attach it before you create a client secret. If you wish, you can edit the Universal Auth configuration
     details by pressing to edit the **Authentication** section.
 
     Here's some guidance on each field:
@@ -177,6 +180,70 @@ using the Universal Auth authentication method.
   </Step>
 </Steps>
 
+## Use the identity with the CLI
+
+To run a script or a scheduled job, such as a cron job, with secrets from Infisical, log in to the [Infisical CLI](/cli/overview) as the identity instead of with a person's account. The job then has its own access, which you can limit with the identity's project role and revoke without affecting anyone else.
+
+<MachineIdentityRole />
+
+If you authenticate as a machine identity, commands such as [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) don't read the project from the [project config file](/cli/project-config) (`.infisical.yaml`). Pass these flags to every command:
+
+- `--projectId` with the ID of the project, or set `INFISICAL_PROJECT_ID` instead
+- `--env` with the slug of the environment, such as `prod` (without it, the command can read the `dev` environment)
+
+The following example runs a nightly job on a Linux server as the identity:
+
+<Steps>
+  <Step>
+    Save the identity's **Client ID** and **Client Secret** in a file, such as `/etc/nightly-report/infisical.env`:
+
+    ```bash /etc/nightly-report/infisical.env
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
+    ```
+
+    If you don't use Infisical Cloud (US), add `INFISICAL_DOMAIN=<your-instance-url>` to the file as well.
+  </Step>
+  <Step>
+    Make the file readable only by the user that runs the job:
+
+    ```bash inline
+    sudo chown <job-user> /etc/nightly-report/infisical.env
+    sudo chmod 600 /etc/nightly-report/infisical.env
+    ```
+  </Step>
+  <Step>
+    Create a script, such as `/opt/nightly-report/run.sh`, that logs in and starts the job:
+
+    ```bash /opt/nightly-report/run.sh
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # Load the client ID and client secret for infisical login
+    set -a
+    source /etc/nightly-report/infisical.env
+    set +a
+
+    INFISICAL_TOKEN="$(infisical login --method=universal-auth --silent --plain)"
+    export INFISICAL_TOKEN
+    unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+
+    infisical secrets-manager run --projectId=<project-id> --env=prod -- /opt/nightly-report/report.sh
+    ```
+
+    [`infisical login`](/cli/reference#login) reads the client ID and client secret from the `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET` environment variables, so they don't appear in the server's process list. With `--plain` and `--silent`, the command prints only the access token. `infisical secrets-manager run` reads the token from `INFISICAL_TOKEN`.
+  </Step>
+  <Step>
+    Make the script executable with `chmod +x`. Then, as the job's user, run `crontab -e` and add a line that runs the script, such as every night at 2:00:
+
+    ```text inline
+    0 2 * * * /opt/nightly-report/run.sh
+    ```
+  </Step>
+</Steps>
+
+The script logs in each time it runs, so the job never uses an expired access token.
+
 ## Solving secret zero with periodic tokens
 
 In many automated, cloud-native, or ephemeral environments (such as VMs, containers, or serverless functions), it is often unsafe or impractical to hard-code long-lived credentials for bootstrapping access to secrets management systems. The "secret zero" problem refers to the challenge of securely providing a workload with its initial credential, without manual intervention or static secrets that could be leaked or reused. Periodic tokens in Universal Auth are designed to solve this problem by enabling secure, automated bootstrapping and ongoing access renewal, even in dynamic or short-lived environments.
@@ -196,7 +263,7 @@ In many automated, cloud-native, or ephemeral environments (such as VMs, contain
 4. The workload authenticates with Infisical using the Client Secret and Client ID to obtain the initial access token (JWT).
 5. The workload uses the access token to authenticate and continuously renews it before expiration:
 
-```bash
+```bash inline
 curl --location --request POST 'https://app.infisical.com/api/v1/auth/universal-auth/renew' \
   --header 'Authorization: Bearer <accessToken>'
 ```

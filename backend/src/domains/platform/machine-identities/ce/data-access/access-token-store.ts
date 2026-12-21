@@ -110,6 +110,31 @@ export class AccessTokenStore implements TAccessTokenStore {
     }
   }
 
+  async countLiveForAuthMethod(
+    { identityId, authMethod }: { identityId: string; authMethod: IdentityAuthMethod },
+    options?: TReadOptions
+  ): Promise<number> {
+    if (!isUuidV4(identityId)) return 0;
+    try {
+      const T = TableName.IdentityAccessToken;
+      const row = (await this.connection
+        .reader(options)(T)
+        .where({ identityId, authMethod, isAccessTokenRevoked: false })
+        .whereNot((qb) => {
+          void qb
+            .where("accessTokenMaxTTL", ">", 0)
+            .andWhereRaw(`"${T}"."createdAt" + make_interval(secs => LEAST("${T}"."accessTokenMaxTTL", ?)) < NOW()`, [
+              MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS
+            ]);
+        })
+        .count("id as count")
+        .first()) as { count?: string | number } | undefined;
+      return Number(row?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountLiveIdentityAccessTokens" });
+    }
+  }
+
   async update(token: AccessToken): Promise<AccessToken> {
     const { id, name, isAccessTokenRevoked, version } = token.toJSON();
     if (version === null) throw unreadSaveError("Access token");

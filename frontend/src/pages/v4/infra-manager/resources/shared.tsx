@@ -1,5 +1,6 @@
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { useParams } from "@tanstack/react-router";
 
 import {
   countRunChanges,
@@ -15,6 +16,25 @@ import { orgHref } from "../../links";
 
 export const infraHref = (orgId: string, projectId: string, path = "") =>
   orgHref(orgId, `/projects/infra-management/${projectId}${path}`);
+
+export const stackHref = (orgId: string, projectId: string, stackId: string, path = "") =>
+  infraHref(orgId, projectId, `/stacks/${stackId}${path}`);
+
+// The stack named in the URL. `stackId` is null on a page outside a stack, which reads the project itself.
+export const useInfraScope = () => {
+  const {
+    orgId = "",
+    projectId = "",
+    stackId = null
+  } = useParams({ strict: false }) as { orgId?: string; projectId?: string; stackId?: string };
+  return { orgId, projectId, stackId };
+};
+
+// For pages that only exist under a stack.
+export const useInfraStack = () => {
+  const { orgId, projectId, stackId } = useInfraScope();
+  return { orgId, projectId, stackId: stackId ?? "", stack: { projectId, stackId: stackId ?? "" } };
+};
 
 export const BADGE_TONE: Record<InfraTone, BadgeTone> = {
   success: "ok",

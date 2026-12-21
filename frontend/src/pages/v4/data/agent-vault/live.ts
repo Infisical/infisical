@@ -74,7 +74,6 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
   type AgentVaultAdapter,
-  GRANTED_SERVICES_REQUIRING_SETUP,
   isNoUniversalAuthError,
   type TAgentVaultAccessBundleList,
   type TAgentVaultSessionLogs
@@ -111,7 +110,7 @@ const useInvalidateSessions = (orgId: string, projectId: string) => {
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.sessions(orgId, projectId) });
 };
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 const useInvalidateMembers = (projectId: string) => {
   const orgId = useOrgId();
@@ -499,19 +498,6 @@ export const agentVaultLive: AgentVaultAdapter = {
       }
     });
   },
-  useGrantedServicesRequiringSetupCount: (orgId, projectId, enabled) =>
-    useQuery({
-      queryKey: agentVaultKeys.serviceList(orgId, projectId, GRANTED_SERVICES_REQUIRING_SETUP),
-      queryFn: async () => {
-        const { data } = await apiRequest.get<{ services: unknown[]; totalCount: number }>(
-          "/api/v1/agent-vault/services",
-          { params: { ...GRANTED_SERVICES_REQUIRING_SETUP, projectId } }
-        );
-        return data;
-      },
-      enabled,
-      select: (data) => data.totalCount
-    }),
   useIdentityUniversalAuth: (identityId) =>
     useGetIdentityUniversalAuth(identityId, {
       retry: (failureCount, error) => !isNoUniversalAuthError(error) && failureCount < 1,

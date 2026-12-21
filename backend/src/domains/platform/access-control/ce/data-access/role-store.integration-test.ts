@@ -106,4 +106,28 @@ describe("RoleStore on Postgres", () => {
     expect(found?.projectId).toBe(project.id);
     expect(notProjectRole).toBeNull();
   });
+
+  test("should count the org roles of a root org's tree and the roles of one project", async () => {
+    // Setup
+    const root = await h.factories.organization();
+    const subOrg = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    const otherRoot = await h.factories.organization();
+    const { project } = await h.factories.project({ orgId: root.id });
+    const { project: otherProject } = await h.factories.project({ orgId: root.id });
+    const insert = (owner: { orgId: string } | { projectId: string }, slug: string) =>
+      store().insert(Role.create({ owner, name: slug, slug, rules: [] }));
+    await insert({ orgId: root.id }, "root-role");
+    await insert({ orgId: subOrg.id }, "sub-role");
+    await insert({ orgId: otherRoot.id }, "other-role");
+    await insert({ projectId: project.id }, "project-role");
+    await insert({ projectId: otherProject.id }, "other-project-role");
+
+    // Action
+    const inTree = await store().countOrgRolesInOrgTree(root.id);
+    const inProject = await store().countProjectRoles(project.id);
+
+    // Assert
+    expect(inTree).toBe(2);
+    expect(inProject).toBe(1);
+  });
 });
