@@ -49,6 +49,7 @@ import { failed, saved } from "../../access/toast";
 import { isMissingResource, listState, LoadFailed } from "../../components/load-failed";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
+import type { V4RefetchableQuery } from "../../data/contract";
 import { certificateHref, orgHref, useGo } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
 import { PROVIDER_CONNECTION } from "../CertificateAuthoritiesPage/external-ca-sheet";
@@ -126,6 +127,55 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
   return ca.configuration.notAfter
     ? `${role}, expires ${shortDate(ca.configuration.notAfter)}`
     : role;
+};
+
+export const CertificateChain = ({
+  cert,
+  orgId,
+  authoritiesQuery
+}: {
+  cert: TCertificate;
+  orgId: string;
+  authoritiesQuery: V4RefetchableQuery<TUnifiedCertificateAuthority[]>;
+}) => {
+  const name = certificateName(cert);
+  const org = orgHref(orgId, "/cert-manager");
+  return (
+    <List
+      label="Certificate chain"
+      title="Certificate chain"
+      size="sm"
+      {...listState(authoritiesQuery, {
+        failedTitle: "Couldn't load the certificate chain",
+        media: "bare",
+        empty: null
+      })}
+      loadingRows={1}
+    >
+      {authoritiesQuery.data && (
+        <>
+          <ListRow
+            value="leaf"
+            label={name}
+            media={<Icon name="cert" />}
+            title={name}
+            meta="This certificate"
+          />
+          {chainOf(cert, authoritiesQuery.data).map((ca) => (
+            <ListRow
+              key={ca.id}
+              value={ca.id}
+              label={ca.name}
+              media={<Icon name="building" />}
+              title={ca.name}
+              meta={caMeta(ca)}
+              href={`${org}/ca/${ca.id}`}
+            />
+          ))}
+        </>
+      )}
+    </List>
+  );
 };
 
 const endpointOf = (installation: TPkiInstallation) => {
@@ -713,10 +763,8 @@ const CertificateDetail = ({
 }) => {
   const certificates = useV4Adapter("certificates");
   const authoritiesQuery = certificates.useCertificateAuthorities();
-  const authorities = authoritiesQuery.data ?? [];
-  const org = orgHref(orgId, "/cert-manager");
   const parentApplication = applicationName ?? cert.applicationName;
-  const issuingCa = authorities.find((ca) => ca.id === cert.caId);
+  const issuingCa = authoritiesQuery.data?.find((ca) => ca.id === cert.caId);
   const approvals = useCertificateApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !parentApplication,
@@ -730,7 +778,6 @@ const CertificateDetail = ({
   ].filter(({ approval }) => approval.showsPendingNote && approval.requestId);
   const name = certificateName(cert);
   const sans = altNamesOf(cert);
-  const chain = chainOf(cert, authorities);
   return (
     <Stack gap={24}>
       <PageHeader
@@ -819,40 +866,7 @@ const CertificateDetail = ({
           ))}
         </List>
         <CustomExtensionsList extensions={cert.customExtensions ?? []} />
-        <List
-          label="Certificate chain"
-          title="Certificate chain"
-          size="sm"
-          {...listState(authoritiesQuery, {
-            failedTitle: "Couldn't load the certificate chain",
-            media: "bare",
-            empty: null
-          })}
-          loadingRows={1}
-        >
-          {authoritiesQuery.data && (
-            <>
-              <ListRow
-                value="leaf"
-                label={name}
-                media={<Icon name="cert" />}
-                title={name}
-                meta="This certificate"
-              />
-              {chain.map((ca) => (
-                <ListRow
-                  key={ca.id}
-                  value={ca.id}
-                  label={ca.name}
-                  media={<Icon name="building" />}
-                  title={ca.name}
-                  meta={caMeta(ca)}
-                  href={`${org}/ca/${ca.id}`}
-                />
-              ))}
-            </>
-          )}
-        </List>
+        <CertificateChain cert={cert} orgId={orgId} authoritiesQuery={authoritiesQuery} />
         <CertificateInstallations orgId={orgId} projectId={projectId} certificateId={cert.id} />
       </DetailLayout>
     </Stack>
