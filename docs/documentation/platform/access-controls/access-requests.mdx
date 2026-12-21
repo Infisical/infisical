@@ -22,28 +22,45 @@ Before users can submit access requests, a project administrator must create an 
 
 ### Setting up an access policy
 
-1. In a Secrets Management project, navigate to the **Approvals** tab and then the **Policies** menu in the sidebar.
-2. Select **Create Policy** and select **Access Policy** as the policy type.
+<Steps>
+    <Step>
+        In a Secrets Management project, go to **Approvals** and open the **Policies** tab.
+    </Step>
+    <Step>
+        Select **Add Policy**.
+    </Step>
+    <Step>
+        Fill in each step of the form, and select **Continue** to move to the next step. To go straight to a step, select it in the list on the left.
+    </Step>
+    <Step>
+        On the **Review** step, select **Add Policy**.
+    </Step>
+</Steps>
 
 ![Policies Tab](/images/platform/access-controls/access-request/policies-tab.png)
-![Access Policy Modal](/images/platform/access-controls/access-request/access-policy-modal.png)
+
+To change a policy later, select **Edit Policy** on its row. The same steps appear as sections, and **Update Policy** saves your changes from any section.
 
 ### Policy configuration options
 
-| Option | Description |
-|--------|-------------|
-| **Policy Name** | A descriptive name for the policy (e.g., "Production Access Policy"). |
-| **Require Justification** | If enabled, users can't submit an access request under this policy without a justification explaining why they need access. |
-| **Max Time Period** | The maximum duration a user can request access for (e.g., `1h`, `3d`, `1w`). Leave empty or set to "permanent" to allow permanent access requests. |
-| **Request Expiration** | Time before unapproved requests automatically expire (e.g., `24h`, `3d`, `72h`). Expired requests are moved to the Closed tab and can't be approved. Leave empty or set to "never" for requests that never expire. |
-| **Secret Path** | The folder path this policy governs. Supports glob patterns (e.g., `/**` for all paths, `/api/*` for specific folders). Users can request this path or any narrower path that it matches. |
-| **Environments** | One or more environments this policy applies to (e.g., Production, Staging). |
+| Step | Option | Description |
+|------|--------|-------------|
+| **Scope** | **Policy Type** | Select **Access Policy**. The other type, **Change Policy**, is for [approval workflows](/documentation/platform/pr-workflows). You can't change a policy's type after you create it. |
+| **Scope** | **Policy Name** | A descriptive name for the policy (e.g., "Production Access Policy"). |
+| **Scope** | **Environments** | One or more environments this policy applies to (e.g., Production, Staging). |
+| **Scope** | **Secret Path** | The folder path this policy governs. Supports glob patterns (e.g., `/**` for all paths, `/api/*` for specific folders). Users can request this path or any narrower path that it matches. |
+| **Approvers** | **Approval Workflow** | Whether requests are approved in Infisical or in an [external approval system](#approving-requests-in-an-external-system). |
+| **Approvers** | **Approvers** and **Min. Approvals** | Who approves at each step, and how many approvals the step needs. See [Multi-step approval workflows](#multi-step-approval-workflows). |
+| **Settings** | **Max. Time Period** | The maximum duration a user can request access for (e.g., `1h`, `3d`, `1w`). Leave empty or set to "permanent" to allow permanent access requests. |
+| **Settings** | **Request Expiration** | Time before unapproved requests automatically expire (e.g., `24h`, `3d`, `72h`). Expired requests are moved to the Closed tab and can't be approved. Leave empty or set to "never" for requests that never expire. |
+| **Settings** | **Self Approvals** | Whether approvers can approve their own requests. See [Self-approval settings](#self-approval-settings). |
+| **Settings** | **Bypass Approvals** | Whether chosen users can get access without approval in an emergency. See [Break-glass (bypass) settings](#break-glass-bypass-settings). |
+| **Settings** | **Require Justification** | If enabled, users can't submit an access request under this policy without a justification explaining why they need access. |
+| **Alerts** | Events and channels | [Alerts](#alerts) for the approvers and anyone else you choose. |
 
 ### Multi-step approval workflows
 
 Access policies support sequential multi-step approval workflows where approvals must follow a designated chain.
-
-![Multi-Step Approval Workflow](/images/platform/access-controls/access-request/multi-step-approval-workflow.png)
 
 Each step can have:
 - **Approvers**: Individual users and/or user groups who can approve at this step
@@ -64,8 +81,6 @@ The **Bypass Approvals** option enables emergency access in break-glass situatio
 - When enabled (Soft Enforcement), designated users can bypass the approval workflow and grant themselves immediate access
 - When disabled (Hard Enforcement), all requests must go through the full approval process
 - You can specify which users or groups are allowed to bypass
-
-![User Bypassers](/images/platform/access-controls/access-request/user-bypassers.png)
 
 <Warning>
   When Bypass Approvals is enabled with no users or groups selected, any project member can bypass the policy on their own requests. This ensures the permission remains available without being applied automatically; it's only used when explicitly requested and bypassed. 
@@ -157,7 +172,7 @@ Approvers can revoke a previously approved access request at any time. Revoking 
 
 ## Alerts
 
-An alert notifies your team about access requests under a policy through email, Slack, a webhook, or PagerDuty. Each alert watches one of the following events:
+An alert notifies your team about access requests under a policy through email, Slack, Microsoft Teams, a webhook, PagerDuty, or incident.io. Each alert watches one of the following events:
 
 | Event | Event type in the API | When the alert fires |
 |-------|-----------------------|----------------------|
@@ -171,8 +186,22 @@ Approvers are emailed only through alerts. A new policy starts with an **Access 
 - On **Access Requested**, the approvers of the step the request just reached
 - On every other event, all of the request's approvers
 
-To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
+If the policy uses an external approval system, it starts with no alerts.
 
-If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.access-policy` as the resource type and the policy's ID as the resource ID.
+To add or change a policy's alerts, you need permission to edit approval policies:
 
-If you create a policy through the API or Terraform, the policy has no alerts, so its approvers get no email until you add one. To email the approvers, give the alert an email channel with a recipient that has `approvers` as the principal type and the project's ID as the principal ID.
+<Steps>
+    <Step>
+        Go to the **Alerts** step when you create the policy, or select **Edit Policy** on the policy's row and open its **Alerts** section.
+    </Step>
+    <Step>
+        Switch on any other event you want to hear about. If the event has no channels yet, it starts with an email channel for **All Approvers**.
+    </Step>
+    <Step>
+        To notify anyone else, select **Add channel** and set up a [notification channel](/documentation/platform/identities/machine-identities#notification-channels).
+    </Step>
+</Steps>
+
+A policy can have one alert for each event. If you switch an event off, its alert is disabled and keeps its channels.
+
+If you create a policy through the API or Terraform, the policy has no alerts, so its approvers get no email until you add one. Create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.access-policy` as the resource type and the policy's ID as the resource ID. To email the approvers, give the alert an email channel with a recipient that has `approvers` as the principal type and the project's ID as the principal ID.
