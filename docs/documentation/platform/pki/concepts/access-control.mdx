@@ -37,7 +37,7 @@ Every Certificate Management member can view every [Certificate Authority](/docu
 Some actions involve more than one item, so you need the Operator or Admin role on each of them:
 
 - To sign an intermediate CA with a parent CA in Infisical, you need a role on both the intermediate CA and the parent CA
-- To create a certificate profile, you need a role on the CA and the policy the profile uses
+- To create a certificate profile, you need a role on the CA and the policy the profile uses (a self-signed profile has no CA, so it needs a role on the policy only)
 
 Whoever creates a CA, policy, or profile becomes its Admin. Each item must keep at least one Admin with an active Certificate Management role, so you can't remove or demote the last one.
 
