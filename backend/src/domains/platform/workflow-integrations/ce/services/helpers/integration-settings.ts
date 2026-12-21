@@ -1,5 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { ResourceLimit, ResourceLimits } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -9,6 +11,22 @@ import {
 import { WorkflowIntegrationProvider } from "../../models/enums";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import { TWorkflowIntegrationsStores, TWorkflowIntegrationStore } from "../dependencies";
+
+export const assertWorkflowIntegrationWithinLimit = async (
+  limits: ResourceLimits,
+  workflowIntegrationStore: Pick<TWorkflowIntegrationStore, "countInOrgTreeOf">,
+  orgId: string,
+  { allowOneOver = false, ...readOptions }: TReadOptions & { allowOneOver?: boolean } = {}
+) => {
+  if (limits.max(ResourceLimit.WorkflowIntegrationsPerOrg) === null) return;
+  limits.assertWithin({
+    limit: ResourceLimit.WorkflowIntegrationsPerOrg,
+    used: await workflowIntegrationStore.countInOrgTreeOf(orgId, readOptions),
+    adding: allowOneOver ? 0 : 1,
+    describe: (max) =>
+      `Your organization and its sub-organizations already have the maximum of ${max} Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another.`
+  });
+};
 
 // There is no permission subject for integrations: they are checked as org Settings.
 export const assertOrgSettingsPermission = async (

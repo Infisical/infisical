@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, test, vi } from "vitest";
 
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   actorContext,
   actorOrg,
@@ -43,7 +44,8 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}) => {
     fixture.registry,
     fixture.ciphers,
     fixture.alertChannelService,
-    alertRecipientService
+    alertRecipientService,
+    new FakeLicenseService()
   );
 
   const userId = fixture.addMember();

@@ -74,16 +74,25 @@ const EMPTY_TITLES: Record<Filter, string> = {
 
 const useNotificationInbox = (orgId: string) => {
   const shell = useV4Adapter("shell");
-  const { data: notifications = [], isPending } = shell.useNotifications(orgId);
+  const { data, isPending, error, refetch } = shell.useNotifications(orgId);
+  const notifications = data ?? [];
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string>();
   const closedAt = useRef(0);
   return {
     open,
     unread: notifications.filter((notification) => !notification.isRead).length,
     notifications,
     isPending,
+    loadFailed: Boolean(error) && !data,
+    retry: refetch,
+    expanded,
+    setExpanded,
     onOpenChange: (next: boolean) => {
-      if (!next) closedAt.current = Date.now();
+      if (!next) {
+        closedAt.current = Date.now();
+        setExpanded(undefined);
+      }
       setOpen(next);
     },
     toggle: () => {
@@ -93,15 +102,47 @@ const useNotificationInbox = (orgId: string) => {
   };
 };
 
+const LoadFailed = ({ retry }: { retry: () => Promise<unknown> }) => {
+  const [retrying, setRetrying] = useState(false);
+  return (
+    <EmptyState
+      size="sm"
+      icon="alert"
+      title="Couldn't load notifications"
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          loading={retrying}
+          onClick={() => {
+            setRetrying(true);
+            retry().finally(() => setRetrying(false));
+          }}
+        >
+          Retry
+        </Button>
+      }
+    />
+  );
+};
+
 const InboxBody = ({
   orgId,
   notifications,
   isPending,
+  loadFailed,
+  retry,
+  expanded,
+  setExpanded,
   onClose
 }: {
   orgId: string;
   notifications: TUserNotification[];
   isPending: boolean;
+  loadFailed: boolean;
+  retry: () => Promise<unknown>;
+  expanded: string | undefined;
+  setExpanded: (key: string | undefined) => void;
   onClose: () => void;
 }) => {
   const shell = useV4Adapter("shell");
@@ -113,11 +154,13 @@ const InboxBody = ({
   const [shownCount, setShownCount] = useState(PAGE_SIZE);
   const [filter, setFilter] = useState<Filter>("all");
   const [confirmClear, setConfirmClear] = useState(false);
-  const [expanded, setExpanded] = useState<string>();
 
   const groups = groupNotifications(notifications);
   const unread = notifications.filter((notification) => !notification.isRead).length;
-  const visible = filter === "unread" ? groups.filter((group) => group.unread > 0) : groups;
+  const visible =
+    filter === "unread"
+      ? groups.filter((group) => group.unread > 0 || group.key === expanded)
+      : groups;
   const shown = visible.slice(0, shownCount);
 
   const focusAfterShowMore = useRef<{ content: Element | null; index: number }>(undefined);
@@ -321,13 +364,15 @@ const InboxBody = ({
           )}
         </div>
       </PopoverHeader>
-      {!isPending && !visible.length ? (
-        <EmptyState size="sm" icon="bell" title={EMPTY_TITLES[filter]} />
-      ) : (
-        <List label="Notifications" variant="bare" inset loading={isPending}>
-          {shown.map(row)}
-        </List>
-      )}
+      {loadFailed && <LoadFailed retry={retry} />}
+      {!loadFailed &&
+        (!isPending && !visible.length ? (
+          <EmptyState size="sm" icon="bell" title={EMPTY_TITLES[filter]} />
+        ) : (
+          <List label="Notifications" variant="bare" inset loading={isPending}>
+            {shown.map(row)}
+          </List>
+        ))}
       {visible.length > shownCount && (
         <PopoverFooter className={styles.footer}>
           <Meta mono={false}>
@@ -396,6 +441,10 @@ export const NotificationTray = ({
         orgId={orgId}
         notifications={inbox.notifications}
         isPending={inbox.isPending}
+        loadFailed={inbox.loadFailed}
+        retry={inbox.retry}
+        expanded={inbox.expanded}
+        setExpanded={inbox.setExpanded}
         onClose={() => inbox.onOpenChange(false)}
       />
     </Popover>

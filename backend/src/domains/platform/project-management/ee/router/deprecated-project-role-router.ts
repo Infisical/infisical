@@ -50,9 +50,9 @@ export const registerDeprecatedProjectRoleRouter = async (
             "Please choose a different slug, the slug you have entered is reserved"
           )
           .describe(PROJECT_ROLE.CREATE.slug),
-        name: z.string().min(1).trim().describe(PROJECT_ROLE.CREATE.name),
-        description: z.string().trim().nullish().describe(PROJECT_ROLE.CREATE.description),
-        permissions: ProjectPermissionV1Schema.array().describe(PROJECT_ROLE.CREATE.permissions)
+        name: z.string().min(1).trim().max(255).describe(PROJECT_ROLE.CREATE.name),
+        description: z.string().trim().max(255).nullish().describe(PROJECT_ROLE.CREATE.description),
+        permissions: ProjectPermissionV1Schema.array().max(500).describe(PROJECT_ROLE.CREATE.permissions)
       }),
       response: {
         200: z.object({
@@ -132,9 +132,9 @@ export const registerDeprecatedProjectRoleRouter = async (
           )
           .describe(PROJECT_ROLE.UPDATE.slug)
           .optional(),
-        name: z.string().trim().optional().describe(PROJECT_ROLE.UPDATE.name),
-        description: z.string().trim().nullish().describe(PROJECT_ROLE.UPDATE.description),
-        permissions: ProjectPermissionV1Schema.array().describe(PROJECT_ROLE.UPDATE.permissions).optional()
+        name: z.string().trim().max(255).optional().describe(PROJECT_ROLE.UPDATE.name),
+        description: z.string().trim().max(255).nullish().describe(PROJECT_ROLE.UPDATE.description),
+        permissions: ProjectPermissionV1Schema.array().max(500).describe(PROJECT_ROLE.UPDATE.permissions).optional()
       }),
       response: {
         200: z.object({

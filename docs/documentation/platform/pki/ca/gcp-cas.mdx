@@ -33,7 +33,7 @@ Grant the permissions to the IAM member that the connection uses:
   <Step>
     Grant the CA Service Certificate Manager role (`roles/privateca.certificateManager`) on the CA pool, replacing `<MEMBER>` with the connection's member:
 
-    ```bash
+    ```bash inline
     gcloud privateca pools add-iam-policy-binding <POOL_ID> \
       --project <GCP_PROJECT_ID> \
       --location <LOCATION> \
@@ -46,7 +46,7 @@ Grant the permissions to the IAM member that the connection uses:
   <Step>
     To revoke certificates from an Enterprise tier pool, create a custom role with `privateca.certificates.update` and grant it on the CA pool as well:
 
-    ```bash
+    ```bash inline
     gcloud iam roles create infisicalCaServiceRevoke \
       --project <GCP_PROJECT_ID> \
       --title "Infisical CA Service revoke" \
@@ -79,7 +79,7 @@ Infisical reads the pool's tier when you create the CA. You can later change the
 
 You need the CA pool's full resource name, in the format `projects/<GCP_PROJECT_ID>/locations/<LOCATION>/caPools/<POOL_ID>`. Infisical accepts either the project ID or the project number. To list the full name and tier of each pool in a project, run:
 
-```bash
+```bash inline
 gcloud privateca pools list --project <GCP_PROJECT_ID> --format "table(name, tier)"
 ```
 
@@ -107,7 +107,7 @@ gcloud privateca pools list --project <GCP_PROJECT_ID> --format "table(name, tie
   <Tab title="API">
     Call the Google Cloud CA Service [Create](/api-reference/endpoints/certificate-authorities/gcp-cas/create) endpoint:
 
-    ```bash
+    ```bash inline
     curl --request POST \
       --url https://app.infisical.com/api/v1/cert-manager/ca/gcp-cas \
       --header 'Authorization: Bearer <ACCESS_TOKEN>' \
@@ -170,7 +170,7 @@ Infisical doesn't support the following with a Google Cloud CA Service CA:
   <Accordion title="The Certificate Authority Service API is not enabled">
     Enable the API on the project that holds the CA pool:
 
-    ```bash
+    ```bash inline
     gcloud services enable privateca.googleapis.com --project <GCP_PROJECT_ID>
     ```
   </Accordion>

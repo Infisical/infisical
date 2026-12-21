@@ -12,6 +12,7 @@ import CreateIamRole from "/snippets/app-connections/aws/create-iam-role.mdx";
 import CreateIamUser from "/snippets/app-connections/aws/create-iam-user.mdx";
 import ConnectionFormFields from "/snippets/app-connections/aws/form-fields.mdx";
 import AgentVaultSessionLogsCorsRule from "/snippets/app-connections/aws/agent-vault-session-logs-cors-rule.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 <UseCasePicker prefix="I want the connection to work with" groups={awsUseCaseGroups} />
 
@@ -187,50 +188,52 @@ Next, create the app connection in Infisical.
     To create the connection using the API, use the [Create AWS Connection](/api-reference/endpoints/app-connections/aws/create) endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **AWS**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **AWS**.
 
-            ![Select AWS Connection](/images/app-connections/aws/select-aws-connection.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select AWS Connection](/images/app-connections/aws/select-aws-connection.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to AWS**.
+                Then, select **Connect to AWS**.
 
-            ![AWS Connection Form](/images/app-connections/aws/create-assume-role-method.png)
-        </Step>
-    </Steps>
-</View>
+                ![AWS Connection Form](/images/app-connections/aws/create-assume-role-method.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            Open the project's app connections:
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                Open the project's app connections:
 
-            - **Secrets Management project:** select **Integrations** in the sidebar, then open the **App Connections** tab
-            - **Certificate Management project:** select **Settings** in the sidebar, then open the **App Connections** tab
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **AWS**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                - **Secrets Management project:** select **Integrations** in the sidebar, then open the **App Connections** tab
+                - **Certificate Management project:** select **Settings** in the sidebar, then open the **App Connections** tab
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **AWS**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to AWS**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to AWS**.
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you select **Connect to AWS**, Infisical checks the credentials. For **Assume Role**, it assumes the role, so the role's trust policy has to name the right AWS account and External ID. For **Access Key**, it signs in with the access key. Infisical doesn't check the permissions from [Step 2](#step-2-add-permissions) until an integration uses them.
 
@@ -242,7 +245,7 @@ When you select **Connect to AWS**, Infisical checks the credentials. For **Assu
 
 Now that your AWS app connection is configured, you can use it to set up the following integrations:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <UseCase use="secrets-manager">
         <Card title="AWS Secrets Manager sync" icon="refresh-cw" href="/integrations/secret-syncs/aws-secrets-manager">
             Sync secrets from Infisical to AWS Secrets Manager.
@@ -313,4 +316,4 @@ Now that your AWS app connection is configured, you can use it to set up the fol
             Record every request an AI agent makes in your S3 bucket.
         </Card>
     </UseCase>
-</CardGroup>
+</Columns>

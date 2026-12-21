@@ -34,6 +34,8 @@ export class InMemoryAuthTemplateStore implements TAuthTemplateStore {
   // Insertion order breaks createdAt ties, newest first, as rows inserted in one millisecond would otherwise shuffle.
   private sequence = new Map<string, number>();
 
+  private rootOrgIds = new Map<string, string>();
+
   constructor(
     private readonly identityStore: InMemoryIdentityStore,
     private readonly linkedConfigsByMethod: Record<string, TLinkedConfigs>
@@ -81,6 +83,15 @@ export class InMemoryAuthTemplateStore implements TAuthTemplateStore {
   async findByIdForUpdate(id: string): Promise<AuthTemplate | null> {
     const row = this.rows.get(id);
     return row ? AuthTemplate.restore(cloneRecord(row)) : null;
+  }
+
+  // Sub-orgs aren't modelled here: a test places one under its root with placeInRoot.
+  placeInRoot(orgId: string, rootOrgId: string) {
+    this.rootOrgIds.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTree(rootOrgId: string) {
+    return [...this.rows.values()].filter((row) => (this.rootOrgIds.get(row.orgId) ?? row.orgId) === rootOrgId).length;
   }
 
   async listByOrg(

@@ -13,7 +13,7 @@ If you leave out an option that a builder requires, such as the project ID, the 
 
 This example creates a secret if it doesn't exist yet:
 
-```cpp
+```cpp inline
 try {
   client.secrets().getSecret(
       Infisical::Input::GetSecretOptionsBuilder()

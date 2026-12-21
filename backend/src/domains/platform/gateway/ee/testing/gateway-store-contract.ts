@@ -100,7 +100,26 @@ export const describeGatewayStoreContract = (name: string, setup: () => Promise<
         // Assert
         await expect(duplicate).rejects.toThrow(`A gateway named "${first.name}" already exists`);
         await fixture.gatewayStore.insert(Gateway.create({ orgId: otherOrg.id, name: first.name }));
-        expect(await fixture.gatewayStore.countByOrg(first.orgId)).toBe(1);
+        expect(await fixture.gatewayStore.countInOrgTree(first.orgId)).toBe(1);
+      });
+    });
+
+    describe("GatewayStore.countInOrgTree", () => {
+      test("should count the gateways of the root org and its sub-orgs, not another org's", async () => {
+        // Setup
+        const fixture = await setup();
+        const root = await fixture.newOrg();
+        const sub = await fixture.newSubOrg(root.id);
+        const other = await fixture.newOrg();
+        await newGateway(fixture, root.id);
+        await newGateway(fixture, sub.id);
+        await newGateway(fixture, other.id);
+
+        // Action
+        const count = await fixture.gatewayStore.countInOrgTree(root.id);
+
+        // Assert
+        expect(count).toBe(2);
       });
     });
 

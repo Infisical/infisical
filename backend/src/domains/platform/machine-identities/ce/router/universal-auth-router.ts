@@ -139,17 +139,19 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
         .object({
           clientSecretTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(UNIVERSAL_AUTH.ATTACH.clientSecretTrustedIps),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(UNIVERSAL_AUTH.ATTACH.accessTokenTrustedIps),
@@ -248,17 +250,19 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
         .object({
           clientSecretTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .optional()
             .describe(UNIVERSAL_AUTH.UPDATE.clientSecretTrustedIps),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(1000)
             .min(1)
             .optional()
             .describe(UNIVERSAL_AUTH.UPDATE.accessTokenTrustedIps),
@@ -460,7 +464,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
         identityId: z.string().describe(UNIVERSAL_AUTH.CREATE_CLIENT_SECRET.identityId)
       }),
       body: z.object({
-        description: z.string().trim().default("").describe(UNIVERSAL_AUTH.CREATE_CLIENT_SECRET.description),
+        description: z.string().trim().max(255).default("").describe(UNIVERSAL_AUTH.CREATE_CLIENT_SECRET.description),
         numUsesLimit: z.number().min(0).default(0).describe(UNIVERSAL_AUTH.CREATE_CLIENT_SECRET.numUsesLimit),
         ttl: z
           .number()

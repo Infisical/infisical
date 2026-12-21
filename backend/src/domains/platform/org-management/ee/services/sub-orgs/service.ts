@@ -3,7 +3,7 @@ import { Actor, TActorContext, TActorContextBase } from "@app/domains/lib/actor-
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgLevel,
   OrgRoles,
@@ -179,6 +179,15 @@ export class SubOrgService implements TSubOrgService {
       PlanFeature.SubOrganization,
       "Sub-organization creation failed. Please upgrade your instance to Infisical's Enterprise plan."
     );
+    const limits = await this.licenseService.getResourceLimits(actor.org.rootOrgId);
+    if (limits.max(ResourceLimit.SubOrgsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.SubOrgsPerOrg,
+        used: await this.organizationsService.countSubOrganizations(actor.org.rootOrgId),
+        describe: (max) =>
+          `Your organization already has the maximum of ${max} sub-organizations. Delete sub-organizations you no longer use before creating another.`
+      });
+    }
     const subOrg = SubOrganization.create({ name, slug, parent: actor.org });
     subOrg.assertSlugFree(await this.findSubOrgBySlug({ parentOrgId: subOrg.parentOrgId, slug: subOrg.slug }));
     return subOrg;

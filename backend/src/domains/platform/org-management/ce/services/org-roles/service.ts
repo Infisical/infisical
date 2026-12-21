@@ -1,7 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature, ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgLevel,
   OrgPermissionActions,
@@ -96,7 +96,27 @@ export class OrgRoleService implements TOrgRoleService {
       PlanFeature.Rbac,
       "Failed to create custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to create custom roles."
     );
-    const role = await this.roleService.createRole({ owner: { orgId: actor.org.id }, name, slug, description, rules });
+    const limits = await this.licenseService.getResourceLimits(actor.org.rootOrgId);
+    const role = await this.roleService.createRole({
+      owner: { orgId: actor.org.id },
+      name,
+      slug,
+      description,
+      rules,
+      countCap:
+        limits.max(ResourceLimit.OrgRolesPerOrg) === null
+          ? undefined
+          : {
+              counting: { rootOrgId: actor.org.rootOrgId },
+              assertWithin: (used) =>
+                limits.assertWithin({
+                  limit: ResourceLimit.OrgRolesPerOrg,
+                  used,
+                  describe: (max) =>
+                    `Your organization and its sub-organizations already have the maximum of ${max} custom organization roles. Delete roles you no longer use before creating another.`
+                })
+            }
+    });
     return customView(role);
   }
 

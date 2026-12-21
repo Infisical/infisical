@@ -4,8 +4,12 @@ import type {
   TCmekBulkExportPrivateKeysResponse,
   TCmekBulkImportKeysDTO,
   TCmekBulkImportKeysResponse,
+  TCmekDecapsulate,
+  TCmekDecapsulateResponse,
   TCmekDecrypt,
   TCmekDecryptResponse,
+  TCmekEncapsulate,
+  TCmekEncapsulateResponse,
   TCmekEncrypt,
   TCmekEncryptResponse,
   TCmekGenerateMac,
@@ -14,10 +18,14 @@ import type {
   TCmekGetPublicKeyResponse,
   TCmekSign,
   TCmekSignResponse,
+  TCmekUnwrapKey,
+  TCmekUnwrapKeyResponse,
   TCmekVerify,
   TCmekVerifyMac,
   TCmekVerifyMacResponse,
   TCmekVerifyResponse,
+  TCmekWrapKey,
+  TCmekWrapKeyResponse,
   TCreateCmek,
   TDeleteCmek,
   TListProjectCmeksDTO,
@@ -48,6 +56,10 @@ export type KmsAdapter = {
   useVerify: V4Mutation<TCmekVerify & Encoded, TCmekVerifyResponse>;
   useGenerateMac: V4Mutation<TCmekGenerateMac & Encoded, TCmekGenerateMacResponse>;
   useVerifyMac: V4Mutation<TCmekVerifyMac & Encoded, TCmekVerifyMacResponse>;
+  useEncapsulate: V4Mutation<TCmekEncapsulate, TCmekEncapsulateResponse>;
+  useDecapsulate: V4Mutation<TCmekDecapsulate, TCmekDecapsulateResponse>;
+  useWrapKey: V4Mutation<TCmekWrapKey, TCmekWrapKeyResponse>;
+  useUnwrapKey: V4Mutation<TCmekUnwrapKey, TCmekUnwrapKeyResponse>;
   usePublicKey: KeyMaterialQuery<TCmekGetPublicKeyResponse>;
   usePrivateKey: KeyMaterialQuery<TCmekGetPrivateKeyResponse>;
   useBulkExport: V4Mutation<TCmekBulkExportPrivateKeysDTO, TCmekBulkExportPrivateKeysResponse>;

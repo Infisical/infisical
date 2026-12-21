@@ -17,6 +17,7 @@ import {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationSettings,
+  TOrgAiSettings,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
@@ -58,6 +59,10 @@ export type TOrganizationsService = {
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
   // The org's own settings, not its root's. Null when the org does not exist.
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
+  // AI domain only; it does the permission and connection checks. Null when the org doesn't exist.
+  findAiSettings(orgId: string): Promise<TOrgAiSettings | null>;
+  // AI domain only, same as findAiSettings. False when the org doesn't exist.
+  updateAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean>;
   // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
   // Root orgs and sub-orgs alike. Missing orgs are left out.
@@ -80,6 +85,8 @@ export type TOrganizationsService = {
   // A sub-org anywhere under the root, by slug.
   findSubOrganizationInRootBySlug(input: { rootOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
+  // Reads the primary since it backs a cap.
+  countSubOrganizations(rootOrgId: string): Promise<number>;
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null>;
   // The actor's org (root or sub-org), as the API returns it. orgId only picks the permission.
@@ -160,6 +167,14 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.findSettings(orgId);
   }
 
+  findAiSettings(orgId: string): Promise<TOrgAiSettings | null> {
+    return this.organizationStore.findAiSettings(orgId);
+  }
+
+  updateAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean> {
+    return this.organizationStore.saveAiSettings(orgId, settings);
+  }
+
   async listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
     const memberships = await this.membershipService.listOrgMembershipsReaching(Actor.user(userId));
     const orgIds = memberships
@@ -224,6 +239,10 @@ export class OrganizationsService implements TOrganizationsService {
         : Actor.identity(accessibleTo.actorId);
     const memberships = await this.membershipService.listOrgMembershipsReaching(actor);
     return this.subOrgStore.list({ ...query, orgIds: [...new Set(memberships.map(({ orgId }) => orgId))] });
+  }
+
+  countSubOrganizations(rootOrgId: string) {
+    return this.subOrgStore.countInRoot(rootOrgId, { readFrom: ReadFrom.Primary });
   }
 
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {

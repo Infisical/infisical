@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 
@@ -47,11 +47,4 @@ export const logJiraError = (error: unknown, action: string) => {
     },
     `Jira request failed [action=${action}]`
   );
-};
-
-export const toJiraToolError = (error: unknown, key?: string) => {
-  if (key && isJiraNotFoundError(error)) {
-    return new RuleViolationError({ message: `${key} doesn't exist, or the Jira connection can't see it` });
-  }
-  return new RuleViolationError({ message: jiraErrorMessage(error) });
 };

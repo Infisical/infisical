@@ -415,17 +415,21 @@ export const registerProjectMembershipRouter = async (
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase"),
-        roleSlugs: z.string().array().min(1).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
+        roleSlugs: z.string().max(255).array().min(1).max(50).optional().describe(PROJECT_USERS.INVITE_MEMBER.roleSlugs)
       }),
       response: {
         200: z.object({
@@ -518,18 +522,22 @@ export const registerProjectMembershipRouter = async (
           .array(
             z.union([
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(false).default(false)
               }),
               z.object({
-                role: z.string(),
+                role: z.string().max(255),
                 isTemporary: z.literal(true),
                 temporaryMode: z.nativeEnum(TemporaryPermissionMode),
-                temporaryRange: z.string().refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
+                temporaryRange: z
+                  .string()
+                  .max(64)
+                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number"),
                 temporaryAccessStartTime: z.string().datetime()
               })
             ])
           )
+          .max(50)
           .min(1)
           .refine((data) => data.some(({ isTemporary }) => !isTemporary), "At least one long lived role is required")
           .describe(PROJECT_USERS.UPDATE_USER_MEMBERSHIP.roles)
@@ -601,13 +609,17 @@ export const registerProjectMembershipRouter = async (
         emails: z
           .string()
           .email()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
         usernames: z
           .string()
+          .max(255)
           .array()
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase")

@@ -6,6 +6,7 @@ import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@ap
 import { SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { HmacAlgorithm } from "@app/lib/crypto/hmac";
+import { KemAlgorithm } from "@app/lib/crypto/kem";
 import { SigningAlgorithm } from "@app/lib/crypto/sign";
 
 import { DataKey, TEncryptor } from "./data-key";
@@ -331,6 +332,12 @@ export class KmsKey {
     if (this.disabled) {
       throw new RuleViolationError({ message: "Key is disabled" });
     }
+    if (this.keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE) {
+      throw new RuleViolationError({
+        message:
+          "Encapsulate/decapsulate keys cannot be rotated in place. Create a new key (requires Enterprise plan) and update your applications to use it."
+      });
+    }
     if (this.keyUsage !== KmsKeyUsage.ENCRYPT_DECRYPT) {
       throw new RuleViolationError({
         message:
@@ -387,7 +394,7 @@ export class KmsKey {
   }
 
   publicKey(rootKey: RootKey): Promise<Buffer> {
-    this.requireInternal(KmsKeyUsage.SIGN_VERIFY);
+    this.requireInternal([KmsKeyUsage.SIGN_VERIFY, KmsKeyUsage.ENCAPSULATE_DECAPSULATE]);
     return this.openMaterial(rootKey).publicKey();
   }
 
@@ -430,6 +437,58 @@ export class KmsKey {
     };
   }
 
+  async encapsulate(
+    rootKey: RootKey
+  ): Promise<{ ciphertext: Buffer<ArrayBuffer>; sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
+    if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
+    const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const { ciphertext, sharedSecret } = await this.openMaterial(rootKey).encapsulate();
+    return {
+      ciphertext,
+      sharedSecret,
+      algorithm: internal.algorithm as KemAlgorithm
+    };
+  }
+
+  async decapsulate(
+    rootKey: RootKey,
+    ciphertext: Buffer
+  ): Promise<{ sharedSecret: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
+    if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
+    const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const sharedSecret = await this.openMaterial(rootKey).decapsulate(ciphertext);
+    return {
+      sharedSecret,
+      algorithm: internal.algorithm as KemAlgorithm
+    };
+  }
+
+  async wrapKey(
+    rootKey: RootKey,
+    plaintext: Buffer
+  ): Promise<{ wrappedKey: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
+    if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
+    const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const wrappedKey = await this.openMaterial(rootKey).wrapKey(plaintext);
+    return {
+      wrappedKey,
+      algorithm: internal.algorithm as KemAlgorithm
+    };
+  }
+
+  async unwrapKey(
+    rootKey: RootKey,
+    wrappedKey: Buffer
+  ): Promise<{ plaintext: Buffer<ArrayBuffer>; algorithm: KemAlgorithm }> {
+    if (this.disabled) throw new RuleViolationError({ message: "Key is disabled" });
+    const internal = this.requireInternal(KmsKeyUsage.ENCAPSULATE_DECAPSULATE);
+    const plaintext = await this.openMaterial(rootKey).unwrapKey(wrappedKey);
+    return {
+      plaintext,
+      algorithm: internal.algorithm as KemAlgorithm
+    };
+  }
+
   columns(): TKmsKeyColumns {
     const { internal, external, ...columns } = this.toJSON();
     return columns;
@@ -467,7 +526,7 @@ export class KmsKey {
 
   // Usage is checked first so an external key asked to sign says it's the wrong kind of key, not that it has no
   // material.
-  private requireInternal(forceType?: KmsKeyUsage): InternalKeyMaterial {
+  private requireInternal(forceType?: KmsKeyUsage | readonly KmsKeyUsage[]): InternalKeyMaterial {
     KeyMaterial.assertAlgorithmFits(this.keyUsage, this.internal?.algorithm as TKmsKeyAlgorithmName, forceType);
     if (!this.internal) throw new RuleViolationError({ message: `KMS with ID '${this.id}' has no key material` });
     return this.internal;

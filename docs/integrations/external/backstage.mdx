@@ -49,7 +49,7 @@ You need the client ID and client secret in [Step 3](#step-3-configure-the-backe
 
 From the root of your Backstage app, install the frontend plugin, the backend plugin, and the common package that defines the plugin's permissions:
 
-```bash
+```bash inline
 yarn --cwd packages/app add @infisical/backstage-plugin-infisical
 yarn --cwd packages/backend add @infisical/backstage-backend-plugin-infisical
 yarn --cwd packages/backend add @infisical/backstage-plugin-infisical-common
@@ -59,7 +59,7 @@ yarn --cwd packages/backend add @infisical/backstage-plugin-infisical-common
 
 Add the machine identity's credentials to `app-config.yaml`, and turn on the permission framework:
 
-```yaml
+```yaml inline
 infisical:
   # If you self-host Infisical, replace this with the URL of your instance
   baseUrl: https://app.infisical.com
@@ -76,7 +76,7 @@ permission:
 <Accordion title="Authenticate with an access token instead">
     To use an existing access token, such as one from [Token Auth](/documentation/platform/identities/token-auth), replace the `universalAuth` block with `auth_token`. The plugin doesn't renew the token, so the plugin stops working when the token expires.
 
-    ```yaml
+    ```yaml inline
     infisical:
       authentication:
         auth_token:
@@ -86,7 +86,7 @@ permission:
 
 Then add the backend plugin to `packages/backend/src/index.ts`:
 
-```ts
+```ts inline
 const backend = createBackend();
 
 // ...other plugins
@@ -99,7 +99,7 @@ backend.start();
 
 Add the plugin to your app in `packages/app/src/App.tsx`:
 
-```tsx
+```tsx inline
 import { infisicalPlugin } from '@infisical/backstage-plugin-infisical';
 
 const app = createApp({
@@ -112,7 +112,7 @@ const app = createApp({
 
 Then add the tab to an entity page in `packages/app/src/components/catalog/EntityPage.tsx`. This example adds the tab to the page for services:
 
-```tsx
+```tsx inline
 import { EntityInfisicalContent } from '@infisical/backstage-plugin-infisical';
 
 const serviceEntityPage = (
@@ -129,7 +129,7 @@ const serviceEntityPage = (
 
 Add the `infisical/projectId` annotation to the entity's `catalog-info.yaml`, with the project ID from [Step 1](#step-1-create-a-machine-identity):
 
-```yaml
+```yaml inline
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
@@ -180,7 +180,7 @@ Whatever your policy allows, the plugin only gives access to the project, enviro
     <Accordion title="Grant permissions with the RBAC plugin">
         If you manage permissions with the [RBAC plugin](https://github.com/backstage/community-plugins/tree/main/workspaces/rbac), add `infisical-backend` to `pluginsWithPermission`, so that the five permissions appear in the role editor:
 
-        ```yaml
+        ```yaml inline
         permission:
           enabled: true
           rbac:
@@ -191,7 +191,7 @@ Whatever your policy allows, the plugin only gives access to the project, enviro
 
         Grant catalog access with the `catalog.entity.read` permission, not with the `catalog-entity` resource type. The Infisical permissions also use the `catalog-entity` resource type, so a role with `catalog-entity` and the `read` action can also list secrets and reveal their values. For example:
 
-        ```csv
+        ```csv inline
         p, role:default/everyone, catalog.entity.read, read, allow
         p, role:default/everyone, infisical.secret.read, read, allow
         p, role:default/secret-editors, infisical.secret.value.read, read, allow
@@ -208,7 +208,7 @@ Whatever your policy allows, the plugin only gives access to the project, enviro
 
 By default, every entity uses the machine identity under `infisical.authentication`. To give a team or an environment its own access in Infisical, add more identities under `infisical.identities`. Each identity appears as a separate actor in Infisical [audit logs](/documentation/platform/audit-logs).
 
-```yaml
+```yaml inline
 infisical:
   baseUrl: https://app.infisical.com
   # Optional when you configure identities
@@ -232,7 +232,7 @@ infisical:
 
 Then name the identities in the entity's annotations:
 
-```yaml
+```yaml inline
 metadata:
   annotations:
     infisical/projectId: <project-id>
@@ -296,7 +296,7 @@ When you upgrade:
     <Accordion title="How do I see which Backstage user made a change in Infisical?">
         The plugin sends the Backstage user and entity in the user agent of each request to Infisical, for example:
 
-        ```text
+        ```text inline
         backstage-plugin-infisical (user=user:default/jane; entity=component:default/payments-service)
         ```
 
@@ -306,11 +306,11 @@ When you upgrade:
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Plugin repository" icon="github" href="https://github.com/Infisical/infisical-backstage-plugin">
         Read the full configuration reference and an example permission policy.
     </Card>
     <Card title="Machine identities" icon="server" href="/documentation/platform/identities/machine-identities">
         Learn how machine identities authenticate to Infisical.
     </Card>
-</CardGroup>
+</Columns>
