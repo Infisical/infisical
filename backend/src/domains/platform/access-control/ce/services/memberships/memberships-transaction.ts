@@ -17,6 +17,7 @@ import {
   addMembers,
   assertParentAccess,
   changeMembership,
+  lockAndFindActorsWithActiveOrgAccess,
   lockAndFindActorsWithOrgAccess,
   removeMembers,
   revokeProjectAccessInOrgs,
@@ -67,6 +68,10 @@ export type TMembershipsTransaction = {
   }): Promise<TActorAttribute[]>;
   deleteAttributes(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
   lockAndFindActorsWithOrgAccess(
+    input: TOrgAccessCheckInput
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Same locks, active org access only: who a project add would accept.
+  lockAndFindActorsWithActiveOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
   // For a scope being deleted. No event: the scope's own event covers it.
@@ -188,5 +193,9 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {
     return this.transactionRunner.run(({ stores }) => lockAndFindActorsWithOrgAccess(stores, input));
+  }
+
+  lockAndFindActorsWithActiveOrgAccess(input: TOrgAccessCheckInput) {
+    return this.transactionRunner.run(({ stores }) => lockAndFindActorsWithActiveOrgAccess(stores, input));
   }
 }

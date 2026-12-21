@@ -573,7 +573,8 @@ describe("IdentityService.within", () => {
         projectId: "p-1",
         name: "template-bot",
         roles: [{ role: "viewer", isTemporary: false }],
-        customRoleIds: new Map()
+        customRoleIds: new Map(),
+        plan: await services.licenseService.getPlan(ORG_ID)
       })
     );
 
@@ -602,7 +603,8 @@ describe("IdentityService.within", () => {
             projectId: "p-1",
             name: "template-bot",
             roles: [{ role: "viewer", isTemporary: false }],
-            customRoleIds: new Map()
+            customRoleIds: new Map(),
+            plan: await services.licenseService.getPlan(ORG_ID)
           })
         ).id;
         throw new Error("project create failed");
@@ -610,5 +612,27 @@ describe("IdentityService.within", () => {
     ).rejects.toThrow("project create failed");
 
     expect(await services.identityStore.findById(createdId)).toBeNull();
+  });
+
+  test("createProjectIdentity is refused past the identity limit, and writes nothing", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
+    services.organizationsService.countBillableOrgActors = async () => ({ users: 0, identities: 1 });
+    const plan = await services.licenseService.getPlan(ORG_ID);
+
+    await expect(
+      services.transactionRunner.run(async ({ tx }) =>
+        services.identityService.within(tx).createProjectIdentity({
+          orgId: ORG_ID,
+          projectId: "p-1",
+          name: "template-bot",
+          roles: [{ role: "viewer", isTemporary: false }],
+          customRoleIds: new Map(),
+          plan
+        })
+      )
+    ).rejects.toThrow("identity limit reached");
+
+    expect(services.identityStore.snapshot()).toEqual(buildIdentityServices().identityStore.snapshot());
   });
 });

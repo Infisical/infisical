@@ -525,6 +525,22 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Writes the project's outcome only while the run that started at startedAt is still the template's latest, so an
+  // older run's event can't replace a newer run's result.
+  const updateProjectLinkForRun = async (
+    { templateId, projectId, startedAt }: { templateId: string; projectId: string; startedAt: Date },
+    data: Omit<TProjectTemplateV2ProjectLinksUpdate, "projectId" | "templateId">
+  ) => {
+    try {
+      await db(TableName.ProjectTemplateV2ProjectLink)
+        .where({ templateId, projectId })
+        .whereExists(db(TableName.ProjectTemplateV2).select("id").where({ id: templateId, lastAppliedAt: startedAt }))
+        .update(data);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update project template v2 project link for apply run" });
+    }
+  };
+
   const insertResourceLinks = async (
     links: {
       templateId: string;
@@ -684,6 +700,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     findLinkedProjectsPage,
     lockProjectLink,
     updateProjectLinks,
+    updateProjectLinkForRun,
     insertResourceLinks,
     deleteResourceLinks,
     findApplyStates,

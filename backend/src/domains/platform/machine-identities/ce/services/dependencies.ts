@@ -5,6 +5,7 @@ import { TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { ActorGrants, Permission, TRetainRole, TRoleInput } from "@app/domains/platform/access-control/ce/module";
+import { Plan } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 
@@ -588,13 +589,15 @@ export type TIdentityTransaction = {
     hasDeleteProtection?: boolean;
   }): Promise<Identity>;
   renameIdentity(input: { identityId: string; name: string }): Promise<Identity>;
-  // An identity the project owns, with no access in the org and these roles in the project.
+  // An identity the project owns, with no access in the org and these roles in the project. Refused past the plan's
+  // identity limit, counted under the seat lock. The caller fetches the plan before its transaction.
   createProjectIdentity(input: {
     orgId: string;
     projectId: string;
     name: string;
     roles: TRoleInput[];
     customRoleIds: ReadonlyMap<string, string>;
+    plan: Plan;
   }): Promise<Identity>;
   // Attaches Token Auth with the policy and issues its first token, named.
   attachTokenAuth(input: {

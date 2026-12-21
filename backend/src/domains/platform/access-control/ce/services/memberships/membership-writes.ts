@@ -248,6 +248,20 @@ export const revokeProjectAccessInOrgs = async (
 
 // Takes the org-access locks, then returns who still reaches the org. A concurrent grant is caught here or by its own
 // check.
+// As lockAndFindActorsWithOrgAccess, counting only active org access: the actors a project add would accept.
+export const lockAndFindActorsWithActiveOrgAccess = async (
+  stores: TAccessControlStores,
+  {
+    orgId,
+    rootOrgId,
+    userIds,
+    identityIds
+  }: { orgId: string; rootOrgId: string; userIds: string[]; identityIds: string[] }
+) => {
+  await stores.accessControlLocks.orgAccess({ rootOrgId, actorIds: [...userIds, ...identityIds] });
+  return stores.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds });
+};
+
 export const lockAndFindActorsWithOrgAccess = async (
   stores: TAccessControlStores,
   {

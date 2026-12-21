@@ -562,7 +562,8 @@ export const projectServiceFactory = ({
               orgId: project.orgId,
               projectId: project.id,
               name: templateIdentity.name,
-              ...toProjectMembershipRoles(templateIdentity.roles, roleSlugToId)
+              ...toProjectMembershipRoles(templateIdentity.roles, roleSlugToId),
+              plan
             });
             if (templateIdentity.id) createdIdentityIdsByItemId.set(templateIdentity.id, identity.id);
           }

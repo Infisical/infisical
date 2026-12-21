@@ -29,7 +29,7 @@ export const projectTemplateApplyConsumerFactory = ({
   const handleEvent = async (event: TEvent): Promise<TEventConsumerResult> => {
     const parsed = parseEventPayload(event, ProjectTemplateApplyRequestedEventV1.data, "project template apply");
     if (parsed.failure) return parsed.failure;
-    const { templateId, projectId } = parsed.data;
+    const { templateId, projectId, startedAt } = parsed.data;
 
     try {
       await projectTemplateV2ApplyService.applyToProject(parsed.data);
@@ -42,7 +42,7 @@ export const projectTemplateApplyConsumerFactory = ({
           status: EventResultStatus.Retry,
           error: error instanceof Error ? error.message : "Unknown error"
         };
-      await projectTemplateV2ApplyService.recordApplyFailure({ templateId, projectId, error });
+      await projectTemplateV2ApplyService.recordApplyFailure({ templateId, projectId, startedAt, error });
       return { id: event.id, status: EventResultStatus.Failed, error: (error as Error)?.message };
     }
   };

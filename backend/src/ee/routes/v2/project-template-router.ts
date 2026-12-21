@@ -584,7 +584,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         })
       }
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    // No delegated OAuth tokens: an apply rewrites roles and memberships across every linked project.
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       const applyRun = await server.services.projectTemplateV2Apply.startApply({
         actor: req.actor,

@@ -205,7 +205,8 @@ describe("ProjectService.createProject", () => {
         { role: ProjectMembershipRole.Viewer, isTemporary: false },
         { role: "deployer", isTemporary: false }
       ],
-      customRoleIds: new Map([["deployer", "role-deployer"]])
+      customRoleIds: new Map([["deployer", "role-deployer"]]),
+      plan: expect.anything() as unknown
     });
   });
 

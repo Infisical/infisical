@@ -5,7 +5,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, Role, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionProjectTemplateActions,
@@ -50,6 +50,7 @@ type TExecuteContext = {
   rootOrgId: string;
   projectId: string;
   template: TProjectTemplateV2ApplyTemplate;
+  orgPlan: Plan;
   tx: Knex;
   memberships: ReturnType<TMembershipService["within"]>;
   // Read again once roles are written, so members and identities resolve the roles this apply created.
@@ -245,6 +246,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
                 templateId: view.id,
                 projectId,
                 revision: view.revision,
+                startedAt: startedAt.toISOString(),
                 auditLogInfo
               })
             ),
@@ -321,11 +323,15 @@ export const projectTemplateV2ApplyServiceFactory = ({
       }
     },
     [ProjectTemplateV2ResourceType.Identity]: {
-      create: async (op, { template, orgId, projectId, roleIdsBySlug, tx }) => {
+      create: async (op, { template, orgPlan, orgId, projectId, roleIdsBySlug, tx }) => {
         const { name, roles } = itemOf(template.createdIdentities, op);
-        const identity = await machineIdentityService
-          .within(sealKnexTransaction(tx))
-          .createProjectIdentity({ orgId, projectId, name, ...toProjectMembershipRoles(roles, roleIdsBySlug) });
+        const identity = await machineIdentityService.within(sealKnexTransaction(tx)).createProjectIdentity({
+          orgId,
+          projectId,
+          name,
+          ...toProjectMembershipRoles(roles, roleIdsBySlug),
+          plan: orgPlan
+        });
         return identity.id;
       },
       update: async (op, ctx) => {
@@ -372,6 +378,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       templateId,
       projectId,
       template,
+      orgPlan,
       operations
     }: {
       orgId: string;
@@ -379,6 +386,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       templateId: string;
       projectId: string;
       template: TProjectTemplateV2ApplyTemplate;
+      orgPlan: Plan;
       operations: TProjectTemplateV2ApplyOperation[];
     },
     tx: Knex
@@ -388,6 +396,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       rootOrgId,
       projectId,
       template,
+      orgPlan,
       tx,
       memberships: membershipService.within(sealKnexTransaction(tx)),
       roleIdsBySlug: new Map()
@@ -425,17 +434,20 @@ export const projectTemplateV2ApplyServiceFactory = ({
     templateId,
     projectId,
     revision,
+    startedAt,
     auditLogInfo
   }: {
     orgId: string;
     templateId: string;
     projectId: string;
     revision: number;
+    startedAt: string;
     auditLogInfo: AuditLogInfo;
   }): Promise<{ status: ProjectTemplateV2LinkStatus; error?: string }> => {
     const org = await orgDAL.findById(orgId);
     if (!org) return { status: ProjectTemplateV2LinkStatus.Skipped };
-    const maxEnvironments = (await licenseService.getPlan(orgId)).limit(PlanLimit.Environments);
+    const orgPlan = await licenseService.getPlan(orgId);
+    const maxEnvironments = orgPlan.limit(PlanLimit.Environments);
 
     const outcome = await projectTemplateV2DAL.transaction(async (tx) => {
       const link = await projectTemplateV2DAL.lockProjectLink(projectId, tx);
@@ -446,7 +458,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
       if (stored.revision !== revision) return { status: ProjectTemplateV2LinkStatus.Skipped };
 
       const definition = stored.definition as TProjectTemplateV2Definition;
-      const reachable = await membershipService.within(sealKnexTransaction(tx)).lockAndFindActorsWithOrgAccess({
+      const reachable = await membershipService.within(sealKnexTransaction(tx)).lockAndFindActorsWithActiveOrgAccess({
         orgId,
         rootOrgId: org.rootOrgId ?? org.id,
         userIds: definition.users.items.map((user) => user.userId),
@@ -487,7 +499,15 @@ export const projectTemplateV2ApplyServiceFactory = ({
         tx
       );
       await $executePlan(
-        { orgId, rootOrgId: org.rootOrgId ?? org.id, templateId, projectId, template, operations: plan.operations },
+        {
+          orgId,
+          rootOrgId: org.rootOrgId ?? org.id,
+          templateId,
+          projectId,
+          template,
+          orgPlan,
+          operations: plan.operations
+        },
         tx
       );
       await projectTemplateV2DAL.updateProjectLinks(
@@ -517,8 +537,8 @@ export const projectTemplateV2ApplyServiceFactory = ({
       });
       return { status: outcome.status };
     }
-    await projectTemplateV2DAL.updateProjectLinks(
-      { templateId, projectIds: [projectId] },
+    await projectTemplateV2DAL.updateProjectLinkForRun(
+      { templateId, projectId, startedAt: new Date(startedAt) },
       { status: outcome.status, lastError: outcome.error ?? null }
     );
     return outcome;
@@ -556,16 +576,18 @@ export const projectTemplateV2ApplyServiceFactory = ({
   const recordApplyFailure = async ({
     templateId,
     projectId,
+    startedAt,
     error
   }: {
     templateId: string;
     projectId: string;
+    startedAt: string;
     error: unknown;
   }) => {
     if (!isApplyRefusal(error))
       logger.error(error, `Failed to apply project template [templateId=${templateId}] [projectId=${projectId}]`);
-    await projectTemplateV2DAL.updateProjectLinks(
-      { templateId, projectIds: [projectId] },
+    await projectTemplateV2DAL.updateProjectLinkForRun(
+      { templateId, projectId, startedAt: new Date(startedAt) },
       {
         status: ProjectTemplateV2LinkStatus.Failed,
         lastError: isApplyRefusal(error)
