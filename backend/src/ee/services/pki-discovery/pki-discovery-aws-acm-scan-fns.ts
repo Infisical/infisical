@@ -429,6 +429,7 @@ const COMPLETENESS_STATUS = {
   complete: PkiDiscoveryScannedTargetStatus.Complete,
   partial: PkiDiscoveryScannedTargetStatus.Partial
 } as const;
+const SAVED_STATUSES: PkiDiscoveryScannedTargetStatus[] = Object.values(COMPLETENESS_STATUS);
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
@@ -527,6 +528,33 @@ export const scanAwsAcmConnection = async (
         ...(readBy ? { readBy } : {})
       }));
       const failures = results.flatMap(({ failure }, index) => (failure ? [{ region: regions[index], failure }] : []));
+      if (failures.length === regions.length) {
+        const reasons = [...new Set(failures.map(({ failure }) => failure))];
+        const message =
+          reasons.length === 1
+            ? `AWS Certificate Manager could not be read in any region. ${reasons[0]}`
+            : `AWS Certificate Manager could not be read in any region. ${failures.map(({ region, failure }) => `${region}: ${failure}`).join(" ")}`;
+        return { issues: [], targetCount, scannedTargets, failure: { label, message } };
+      }
+      const failureIssues = failures.map(({ region, failure }): THostScanPlacedIssue => ({
+        target: label,
+        subject: ACM_SUBJECT,
+        place: region,
+        reason: failure
+      }));
+      // Every region that could be read was ignored. Reported as a failure, so the job can be scanned again at once
+      // instead of waiting out the interval of a scan that saved nothing.
+      if (!results.some(({ status }) => SAVED_STATUSES.includes(status))) {
+        const message =
+          "The job changed while AWS Certificate Manager was being read, so Infisical ignored the results.";
+        return {
+          issues: [],
+          placedIssues: failureIssues,
+          targetCount,
+          scannedTargets,
+          failure: { label, message }
+        };
+      }
       const placedIssues = results.flatMap(({ reasons }, index) =>
         reasons.map((reason): THostScanPlacedIssue => ({
           target: label,
@@ -535,18 +563,7 @@ export const scanAwsAcmConnection = async (
           reason
         }))
       );
-      if (failures.length === regions.length) {
-        const reasons = [...new Set(failures.map(({ failure }) => failure))];
-        const message =
-          reasons.length === 1
-            ? `AWS Certificate Manager could not be read in any region. ${reasons[0]}`
-            : `AWS Certificate Manager could not be read in any region. ${failures.map(({ region, failure }) => `${region}: ${failure}`).join(" ")}`;
-        return { issues: [], placedIssues, targetCount, scannedTargets, failure: { label, message } };
-      }
-      failures.forEach(({ region, failure }) =>
-        placedIssues.push({ target: label, subject: ACM_SUBJECT, place: region, reason: failure })
-      );
-      return { issues: [], placedIssues, targetCount, scannedTargets };
+      return { issues: [], placedIssues: [...placedIssues, ...failureIssues], targetCount, scannedTargets };
     });
   } catch (error) {
     const message = toHostScanErrorMessage(

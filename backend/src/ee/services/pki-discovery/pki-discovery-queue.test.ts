@@ -16,32 +16,115 @@ vi.mock("./pki-discovery-host-scan-fns", async (importOriginal) => ({
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 describe("scheduled discovery pass", () => {
-  test("queues every due job except one whose own scan is still pending or running", async () => {
-    const dueJobs = [
-      { id: "never-scanned", lastScanStatus: null },
-      { id: "completed", lastScanStatus: PkiDiscoveryScanStatus.Completed },
-      { id: "failed", lastScanStatus: PkiDiscoveryScanStatus.Failed },
-      { id: "cancelled", lastScanStatus: PkiDiscoveryScanStatus.Cancelled },
-      { id: "pending", lastScanStatus: PkiDiscoveryScanStatus.Pending },
-      { id: "running", lastScanStatus: PkiDiscoveryScanStatus.Running }
-    ];
+  const PRIMARY = "primary";
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+  type TDueJob = { id: string; lastScanStatus: string | null; lastScanJobId?: string | null; updatedAt: Date };
+
+  // Reads that miss the primary get what a replica that is far behind would return: nothing.
+  const queuedBy = async (dueJobs: TDueJob[], runs: { id: string; startedAt: Date }[] = []) => {
     const start = vi.fn<(name: QueueName, handler: (job: { name: QueueJobs }) => Promise<void>) => void>();
     const queue = vi.fn<(name: QueueName, job: QueueJobs, data: { discoveryId: string }) => Promise<void>>();
     pkiDiscoveryQueueFactory({
-      pkiDiscoveryConfigDAL: { findDueForScan: vi.fn(async () => dueJobs) },
+      pkiDiscoveryConfigDAL: {
+        primaryNode: vi.fn(() => PRIMARY),
+        findDueForScan: vi.fn(async (tx?: unknown) => (tx === PRIMARY ? dueJobs : []))
+      },
+      pkiDiscoveryScanHistoryDAL: {
+        find: vi.fn(async ({ $in }: { $in: { id: string[] } }, { tx }: { tx?: unknown } = {}) =>
+          tx === PRIMARY ? runs.filter(({ id }) => $in.id.includes(id)) : []
+        )
+      },
       queueService: { start, queue },
       cronJob: { register: vi.fn() }
     } as unknown as Parameters<typeof pkiDiscoveryQueueFactory>[0]).startPkiDiscoveryScanQueue();
     const [, handler] = start.mock.calls.find(([name]) => name === QueueName.PkiDiscoveryScan) ?? [];
-
     await handler?.({ name: QueueJobs.PkiDiscoveryScheduledScan });
+    return queue.mock.calls.map(([, , { discoveryId }]) => discoveryId);
+  };
 
-    expect(queue.mock.calls.map(([, , { discoveryId }]) => discoveryId)).toEqual([
-      "never-scanned",
-      "completed",
-      "failed",
-      "cancelled"
-    ]);
+  test("queues every due job whose last scan finished, however recently", async () => {
+    const queued = await queuedBy(
+      [
+        { id: "never-scanned", lastScanStatus: null, updatedAt: hoursAgo(1) },
+        { id: "completed", lastScanStatus: PkiDiscoveryScanStatus.Completed, updatedAt: hoursAgo(1) },
+        {
+          id: "failed",
+          lastScanStatus: PkiDiscoveryScanStatus.Failed,
+          lastScanJobId: "failed-run",
+          updatedAt: hoursAgo(1)
+        },
+        { id: "cancelled", lastScanStatus: PkiDiscoveryScanStatus.Cancelled, updatedAt: hoursAgo(1) }
+      ],
+      [{ id: "failed-run", startedAt: hoursAgo(1) }]
+    );
+
+    expect(queued).toEqual(["never-scanned", "completed", "failed", "cancelled"]);
+  });
+
+  test("leaves alone a due job whose scan can still be waiting or running", async () => {
+    const queued = await queuedBy(
+      [
+        // Until its scan starts, a claimed job still names the run before it.
+        {
+          id: "pending",
+          lastScanStatus: PkiDiscoveryScanStatus.Pending,
+          lastScanJobId: "previous-run",
+          updatedAt: hoursAgo(1)
+        },
+        {
+          id: "running",
+          lastScanStatus: PkiDiscoveryScanStatus.Running,
+          lastScanJobId: "recent-run",
+          updatedAt: hoursAgo(1)
+        },
+        {
+          id: "largest-acm-job",
+          lastScanStatus: PkiDiscoveryScanStatus.Running,
+          lastScanJobId: "long-run",
+          updatedAt: hoursAgo(19)
+        }
+      ],
+      [
+        { id: "previous-run", startedAt: hoursAgo(24 * 30) },
+        { id: "recent-run", startedAt: hoursAgo(1) },
+        { id: "long-run", startedAt: hoursAgo(19) }
+      ]
+    );
+
+    expect(queued).toEqual([]);
+  });
+
+  test("queues a due job whose scan was lost, so it doesn't block the project for good", async () => {
+    const queued = await queuedBy(
+      [
+        { id: "pending", lastScanStatus: PkiDiscoveryScanStatus.Pending, updatedAt: hoursAgo(48) },
+        {
+          id: "running",
+          lastScanStatus: PkiDiscoveryScanStatus.Running,
+          lastScanJobId: "lost-run",
+          updatedAt: hoursAgo(48)
+        },
+        {
+          id: "running-and-edited-since",
+          lastScanStatus: PkiDiscoveryScanStatus.Running,
+          lastScanJobId: "lost-run",
+          updatedAt: hoursAgo(1)
+        },
+        {
+          id: "lost-by-the-pass-before",
+          lastScanStatus: PkiDiscoveryScanStatus.Running,
+          lastScanJobId: "last-night-run",
+          updatedAt: hoursAgo(23.5)
+        }
+      ],
+      [
+        { id: "lost-run", startedAt: hoursAgo(48) },
+        { id: "last-night-run", startedAt: hoursAgo(23.5) }
+      ]
+    );
+
+    expect(queued).toEqual(["pending", "running", "running-and-edited-since", "lost-by-the-pass-before"]);
   });
 });
 

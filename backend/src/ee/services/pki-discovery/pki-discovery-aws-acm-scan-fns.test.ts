@@ -345,6 +345,55 @@ describe("scanAwsAcmConnection outcome", () => {
     });
   });
 
+  describe("when the job changed during the scan", () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.AP_EAST_1];
+    const nowScanning = (still: AWSRegion[]) => ({
+      isActive: true,
+      targetConfig: { connectionIds: [CONNECTION_ID], regions: still }
+    });
+    const jobChanged =
+      "The job changed while AWS Certificate Manager was being read, so Infisical ignored the results.";
+    const refused = (region: AWSRegion) => snapshot([], { kind: "failed", reason: "access denied" }, region);
+
+    test("fails when no region was saved, so the job can be scanned again at once", async () => {
+      const { scan } = setup({ regions, job: nowScanning([AWSRegion.US_WEST_2]) });
+
+      const outcome = await scan(fakeReader({}));
+
+      expect(outcome.failure).toEqual({ label: "prod-aws", message: jobChanged });
+      expect(messageOf(outcome)).toBe(`prod-aws: ${jobChanged}`);
+      expect(outcome.targetCount).toBe(3);
+      expect(outcome.scannedTargets?.map(({ status }) => status)).toEqual(["ignored", "ignored", "ignored"]);
+    });
+
+    test("fails when the regions it did not ignore could not be read, and still says why", async () => {
+      const { scan } = setup({ regions, job: nowScanning([AWSRegion.US_WEST_2]) });
+
+      const outcome = await scan(fakeReader({ [AWSRegion.AP_EAST_1]: refused(AWSRegion.AP_EAST_1) }));
+
+      expect(messageOf(outcome)).toBe(
+        `prod-aws: ${jobChanged}; AWS Certificate Manager in ap-east-1 (prod-aws): access denied`
+      );
+      expect(outcome.scannedTargets?.map(({ status }) => status)).toEqual(["ignored", "ignored", "failed"]);
+    });
+
+    test.each([
+      ["whole", snapshot([cert("a")])],
+      ["in part", snapshot([cert("a")], { kind: "partial", reason: "listing stopped" })],
+      ["whole and holds no certificates", snapshot([])]
+    ])("does not fail when a region the job still scans was read %s", async (_label, saved) => {
+      const { scan } = setup({ regions, job: nowScanning([AWSRegion.US_EAST_1]) });
+
+      const outcome = await scan(
+        fakeReader({ [AWSRegion.US_EAST_1]: saved, [AWSRegion.AP_EAST_1]: refused(AWSRegion.AP_EAST_1) })
+      );
+
+      expect(outcome.failure).toBeUndefined();
+      expect(messageOf(outcome)).toMatch(/in eu-west-1 \(prod-aws\): The job changed/);
+      expect(messageOf(outcome)).toContain("in ap-east-1 (prod-aws): access denied");
+    });
+  });
+
   test("never holds more snapshots than the region concurrency while writes are slow", async () => {
     const regions = [
       AWSRegion.US_EAST_1,
@@ -696,6 +745,24 @@ describe("connections to one account in one run", () => {
     expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
   });
 
+  test("a connection dropped from the job fails alone, and does not fail for a region another connection saved", async () => {
+    const { scanAs } = setup({
+      regions: [AWSRegion.US_EAST_1],
+      connectionIds,
+      job: { isActive: true, targetConfig: { connectionIds: [SECOND_CONNECTION_ID], regions: [AWSRegion.US_EAST_1] } }
+    });
+    const reader = readerBy(() => snapshot([cert("a")]));
+
+    const dropped = await scanAs(CONNECTION_ID, "dropped", reader);
+    const kept = await scanAs(SECOND_CONNECTION_ID, "kept", reader);
+    const reusing = await scanAs(CONNECTION_ID, "dropped", reader);
+
+    expect(dropped.failure?.message).toMatch(/The job changed/);
+    expect(kept.failure).toBeUndefined();
+    expect(reusing.failure).toBeUndefined();
+    expect(reusing.scannedTargets?.[0]).toMatchObject({ status: "complete", readBy: "kept" });
+  });
+
   test("a region whose only problem is a serial number held elsewhere is not read again by the next connection", async () => {
     const { scanAs } = setup({ connectionIds });
     hostScan.importCertificateChain.mockResolvedValue({ kind: "duplicateSerial" });
@@ -951,7 +1018,7 @@ describe("writing a region", () => {
     expect(hostScan.importCertificateChain).not.toHaveBeenCalled();
     expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
     expect(deleteByIds).not.toHaveBeenCalled();
-    expect(messageOf(outcome)).toMatch(/^AWS Certificate Manager in us-east-1 \(prod-aws\): The job changed/);
+    expect(messageOf(outcome)).toMatch(/^prod-aws: The job changed/);
     expect(outcome.scannedTargets?.[0]?.status).toBe("ignored");
   });
 
@@ -1141,7 +1208,7 @@ describe("executeHostScan connection IDs", () => {
   });
 });
 
-describe("executeHostScan write concurrency", () => {
+describe("executeHostScan over a whole job", () => {
   // Gives setup's deps what a whole scan run needs, for a job over the given connections and regions.
   const runDeps = (connectionIds: string[], regions: AWSRegion[]) => {
     const { deps } = setup({ regions, connectionIds });
@@ -1179,6 +1246,62 @@ describe("executeHostScan write concurrency", () => {
     });
     return { deps, scanHistoryDAL };
   };
+
+  const finishedRun = async (deps: THostScanDeps) => {
+    await executeHostScan("discovery-1", AWS_ACM_SCAN, deps);
+    const updates = vi.mocked(deps.pkiDiscoveryConfigDAL.updateById).mock.calls.map(([, update]) => update);
+    return updates[updates.length - 1];
+  };
+  const editedTo = (deps: THostScanDeps, connectionIds: string[], regions: AWSRegion[]) =>
+    vi.mocked(deps.pkiDiscoveryConfigDAL.findById).mockResolvedValue({
+      id: "discovery-1",
+      isActive: true,
+      targetConfig: { connectionIds, regions }
+    } as never);
+
+  test("a job edited to other regions while it was read ends failed and starts no 24-hour wait", async () => {
+    const { deps } = runDeps([CONNECTION_ID], [AWSRegion.US_EAST_1]);
+    const reader = installReader(fakeReader({}));
+    reader.readAcmPair.mockImplementation(async (_session: TAcmAccountSession, region: AWSRegion) => {
+      editedTo(deps, [CONNECTION_ID], [AWSRegion.EU_WEST_1]);
+      return snapshot([cert("a")], undefined, region);
+    });
+
+    const job = await finishedRun(deps);
+
+    expect(job).toMatchObject({
+      lastScanStatus: PkiDiscoveryScanStatus.Failed,
+      lastScanMessage: expect.stringContaining("The job changed") as string
+    });
+    expect(job).not.toHaveProperty("lastScannedAt");
+  });
+
+  test("a job edited to drop one of two accounts completes with the other account's results", async () => {
+    const connectionIds = [CONNECTION_ID, SECOND_CONNECTION_ID];
+    const { deps } = runDeps(connectionIds, [AWSRegion.US_EAST_1]);
+    const reader = installReader(fakeReader({}));
+    reader.openAcmAccountSession.mockImplementation(async ({ connection }) => ({
+      ...session,
+      connectionId: connection.id,
+      accountId: connection.id === CONNECTION_ID ? ACCOUNT : "999988887777"
+    }));
+    reader.readAcmPair.mockImplementation(async (readSession: TAcmAccountSession, region: AWSRegion) => {
+      editedTo(deps, [SECOND_CONNECTION_ID], [AWSRegion.US_EAST_1]);
+      return {
+        ...snapshot([cert("a")], undefined, region),
+        accountId: readSession.accountId,
+        connectionId: readSession.connectionId
+      };
+    });
+
+    const job = await finishedRun(deps);
+
+    expect(job).toMatchObject({
+      lastScanStatus: PkiDiscoveryScanStatus.Completed,
+      lastScannedAt: expect.any(Date) as Date,
+      lastScanMessage: expect.stringContaining(`${CONNECTION_ID}: The job changed`) as string
+    });
+  });
 
   // A write that stays in flight until the event loop turns, so writes allowed to run together overlap.
   const overlapTracker = () => {

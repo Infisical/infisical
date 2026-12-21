@@ -27,11 +27,16 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `targetsScannedCount` is the sum of each connection's `THostScanOutcome.targetCount` (1 when unset); ACM counts
   connections x regions. A scan is Failed only when every connection returns a `failure`. A type returns one when it
-  read nothing of the connection, or when it dropped what it read because the job changed during the scan
-  (Kubernetes), and puts partial problems in `issues` or `placedIssues`. ACM drops per region instead: a region read
-  while the job changed is recorded in `scannedTargets` as `ignored`, never `complete`. A type whose
+  read nothing of the connection, or when it dropped what it read because the job changed during the scan, and puts
+  partial problems in `issues` or `placedIssues`. ACM drops per region: a region read while the job changed is recorded
+  in `scannedTargets` as `ignored`, never `complete`, and the connection fails when none of its regions was saved and at
+  least one was ignored. Never complete a scan that saved nothing because the job changed: a completed scan sets
+  `lastScannedAt`, which refuses manual scans for 24 hours. A type whose
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
+- The daily pass skips a due job only while its scan can still be going (`findIdsOfJobsStillScanning`). A worker that dies
+  leaves the job Pending or Running, which blocks every manual scan in the project, and that pass is all that recovers
+  it, so never skip on the status alone. A job without a schedule is never in the pass and stays stuck.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or

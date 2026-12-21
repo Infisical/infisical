@@ -107,7 +107,14 @@ If the scan can't read a region of an account, it skips that region and continue
 
 If several regions or connections are skipped for the same reason, the scan lists that reason once, followed by the regions and connections it applies to.
 
-The scan fails only if it couldn't read any region of any connection.
+### Failed scans
+
+The scan fails in these cases:
+
+- The scan couldn't read any region of any connection
+- Someone edited or paused the job during the scan, so the scan ignored every region it read
+
+A failed scan doesn't start the [24-hour wait](/documentation/platform/pki/discovery/overview#manual-scans), so you can run the job again as soon as the scan fails. If the job is paused, resume it first.
 
 ### FIPS mode
 

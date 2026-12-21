@@ -19,6 +19,7 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     isActive: true,
     isAutoScanEnabled: true,
     scanIntervalDays: 1,
+    updatedAt: new Date(),
     ...initial
   };
   const runScanQueued: string[] = [];

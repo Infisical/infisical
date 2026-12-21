@@ -456,7 +456,11 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     expect(certificates.every(({ status }) => status !== CertStatus.REVOKED)).toBe(true);
   });
 
-  test("a row a later scan saw is not removed by an earlier scan that finishes after it", async () => {
+  // The scheduler starts a second scan of a job whose scan looks lost, and the first can turn out to be alive.
+  test.each([
+    ["another job", false],
+    ["the same job", true]
+  ])("a row a later scan of %s saw is not removed by an earlier scan that finishes after it", async (_, sameJob) => {
     const { deps } = buildDeps(ctx.orgId, [connectionA]);
     const region = AWSRegion.US_EAST_1;
     const arnA = certArn(ACCOUNT_A, region, "a");
@@ -464,7 +468,7 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const seenLater = albArn(ACCOUNT_A, region, "new");
     const target = { connectionIds: [connectionA], regions: [region] };
     const olderJob = await createJob(ctx.projectId, target);
-    const newerJob = await createJob(ctx.projectId, target);
+    const newerJob = sameJob ? olderJob : await createJob(ctx.projectId, target);
     const accounts = { [connectionA]: ACCOUNT_A };
 
     await executeHostScan(
@@ -498,7 +502,10 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
     const arns = (await findInstallations(ctx.projectId)).map(({ arn }) => arn);
     expect(arns).toContain(seenLater);
     expect(arns).not.toContain(seenOnlyEarlier);
-    expect((await latestScan(olderJob)).installationsRemovedCount).toBe(1);
+    expect(arns).toHaveLength(2);
+    const runs = await testDb(TableName.PkiDiscoveryScanHistory).where({ discoveryConfigId: olderJob });
+    expect(runs.every(({ status }) => status === PkiDiscoveryScanStatus.Completed)).toBe(true);
+    expect(runs.reduce((total, { installationsRemovedCount }) => total + installationsRemovedCount, 0)).toBe(1);
   });
 
   describe("job changed mid-scan", () => {
@@ -570,10 +577,12 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       }
     );
 
-    test("paused before the scan writes: writes and removal skipped with a note", async () => {
+    test("paused before the scan writes: writes and removal skipped, and the scan fails without a new 24-hour wait", async () => {
       const { deps, audits } = buildDeps(ctx.orgId, [connectionA]);
       const jobId = await createJob(ctx.projectId, { connectionIds: [connectionA], regions: [region] });
       const seeded = await seedFirstScan(deps, jobId);
+      const lastScannedAt = (await pkiDiscoveryConfigDAL.findById(jobId))?.lastScannedAt;
+      expect(lastScannedAt).toBeInstanceOf(Date);
 
       await executeHostScan(
         jobId,
@@ -588,9 +597,10 @@ describe("AWS Certificate Manager discovery writes (postgres)", { timeout: 60_00
       expect(await findInstallations(ctx.projectId)).toEqual(seeded);
       expect(await findCertificates(ctx.projectId)).toHaveLength(1);
       const scan = await latestScan(jobId);
-      expect(scan.status).toBe(PkiDiscoveryScanStatus.Completed);
+      expect(scan.status).toBe(PkiDiscoveryScanStatus.Failed);
       expect(scan.installationsRemovedCount).toBe(0);
-      expect(scan.errorMessage).toContain("The job changed while this region was being read");
+      expect(scan.errorMessage).toContain("The job changed while AWS Certificate Manager was being read");
+      expect((await pkiDiscoveryConfigDAL.findById(jobId))?.lastScannedAt).toEqual(lastScannedAt);
       expect(audits).toHaveLength(0);
     });
 
