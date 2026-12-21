@@ -32,7 +32,6 @@ export type TPkiResourceCallerCapabilities = {
   canDelete: boolean;
   canManageAccess: boolean;
   isProjectAdmin: boolean;
-  isImplicitAdmin: boolean;
 };
 
 export type TPkiResourcePermissionService = {
@@ -144,8 +143,7 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       canEdit: permission.can({ action: PkiResourcePermissionActions.Edit, subject }),
       canDelete: permission.can({ action: PkiResourcePermissionActions.Delete, subject }),
       canManageAccess: permission.can({ action: PkiResourcePermissionActions.ManageAccess, subject }),
-      isProjectAdmin: permission.isProjectAdmin,
-      isImplicitAdmin: permission.isImplicitAdmin
+      isProjectAdmin: permission.isProjectAdmin
     };
   }
 }

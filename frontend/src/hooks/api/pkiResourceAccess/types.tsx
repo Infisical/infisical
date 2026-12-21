@@ -36,7 +36,6 @@ export type TPkiResourceCallerCapabilities = {
   canDelete: boolean;
   canManageAccess: boolean;
   isProjectAdmin: boolean;
-  isImplicitAdmin: boolean;
 };
 
 // countsAsAdmin marks the Admins counted in adminCount; the API refuses to remove or demote the last of them.

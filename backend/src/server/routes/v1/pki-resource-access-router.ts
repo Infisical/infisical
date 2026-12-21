@@ -56,10 +56,7 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
   canEdit: z.boolean().describe("Whether the caller can perform Operator-level edits on this resource."),
   canDelete: z.boolean().describe("Whether the caller can delete this resource."),
   canManageAccess: z.boolean().describe("Whether the caller can view and modify access grants on this resource."),
-  isProjectAdmin: z.boolean().describe("Whether the caller is a Certificate Manager Product Admin."),
-  isImplicitAdmin: z
-    .boolean()
-    .describe("Whether the caller is a Product Admin with no grant on this resource (direct or through a group).")
+  isProjectAdmin: z.boolean().describe("Whether the caller is a Certificate Manager Product Admin.")
 });
 
 const ResourceParamsSchema = z.object({

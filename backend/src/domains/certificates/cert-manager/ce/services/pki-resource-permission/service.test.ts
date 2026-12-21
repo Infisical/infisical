@@ -134,8 +134,7 @@ describe("PkiResourcePermissionService", () => {
       canEdit: false,
       canDelete: false,
       canManageAccess: false,
-      isProjectAdmin: false,
-      isImplicitAdmin: false
+      isProjectAdmin: false
     });
   });
 
@@ -156,8 +155,7 @@ describe("PkiResourcePermissionService", () => {
       canEdit: false,
       canDelete: false,
       canManageAccess: true,
-      isProjectAdmin: true,
-      isImplicitAdmin: true
+      isProjectAdmin: true
     });
   });
 
@@ -184,8 +182,7 @@ describe("PkiResourcePermissionService", () => {
       canEdit: true,
       canDelete: false,
       canManageAccess: false,
-      isProjectAdmin: false,
-      isImplicitAdmin: false
+      isProjectAdmin: false
     });
   });
 

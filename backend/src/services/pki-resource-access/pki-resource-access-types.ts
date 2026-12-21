@@ -33,7 +33,6 @@ export type TPkiResourceAccessSummary = {
     canDelete: boolean;
     canManageAccess: boolean;
     isProjectAdmin: boolean;
-    isImplicitAdmin: boolean;
   };
   grants: TPkiResourceAccessRosterGrant[];
 };

@@ -191,8 +191,7 @@ describe("caDeleteReason", () => {
       canEdit: true,
       canDelete: true,
       canManageAccess: true,
-      isProjectAdmin: false,
-      isImplicitAdmin: false
+      isProjectAdmin: false
     },
     isLoading: false
   });
@@ -260,8 +259,7 @@ describe.each(RESOURCE_TYPES)("a Product Admin who holds Operator on a %s", (res
         canEdit: true,
         canDelete: false,
         canManageAccess: true,
-        isProjectAdmin: true,
-        isImplicitAdmin: false
+        isProjectAdmin: true
       },
       isLoading: false
     });
@@ -286,8 +284,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
           canEdit: true,
           canDelete: true,
           canManageAccess: true,
-          isProjectAdmin: true,
-          isImplicitAdmin: false
+          isProjectAdmin: true
         },
         isLoading: true
       })
@@ -330,8 +327,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
           canEdit: true,
           canDelete: true,
           canManageAccess: true,
-          isProjectAdmin: false,
-          isImplicitAdmin: false
+          isProjectAdmin: false
         },
         isLoading: false
       })
@@ -349,8 +345,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
         canEdit: true,
         canDelete: false,
         canManageAccess: false,
-        isProjectAdmin: false,
-        isImplicitAdmin: false
+        isProjectAdmin: false
       },
       isLoading: false
     });
@@ -367,8 +362,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
         canEdit: false,
         canDelete: false,
         canManageAccess: true,
-        isProjectAdmin: true,
-        isImplicitAdmin: true
+        isProjectAdmin: true
       },
       isLoading: false
     });
@@ -385,8 +379,7 @@ describe.each(RESOURCE_TYPES)("resolvePkiDetailGate for %s", (resourceType) => {
         canEdit: false,
         canDelete: false,
         canManageAccess: false,
-        isProjectAdmin: false,
-        isImplicitAdmin: false
+        isProjectAdmin: false
       },
       isLoading: false
     });

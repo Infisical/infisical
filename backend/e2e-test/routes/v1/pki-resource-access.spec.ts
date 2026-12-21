@@ -128,7 +128,6 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
         canDelete: boolean;
         canManageAccess: boolean;
         isProjectAdmin: boolean;
-        isImplicitAdmin: boolean;
       };
       grants: { id: string; role: string }[];
     };
@@ -138,8 +137,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       canEdit: true,
       canDelete: true,
       canManageAccess: true,
-      isProjectAdmin: true,
-      isImplicitAdmin: false
+      isProjectAdmin: true
     });
 
     // 2. Member has implicit Read, cannot edit, cannot manage access.

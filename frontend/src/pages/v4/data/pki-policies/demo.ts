@@ -360,8 +360,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
         canEdit: true,
         canDelete: true,
         canManageAccess: true,
-        isProjectAdmin: true,
-        isImplicitAdmin: false
+        isProjectAdmin: true
       },
       grants: grants.map((g) => ({ ...g, countsAsAdmin: g.role === PkiResourceRole.Admin }))
     });
