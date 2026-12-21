@@ -40,13 +40,13 @@ export type PkiDiscoveryAdapter = {
   useScanHistory: (
     dto: TGetScanHistoryDTO,
     options?: TPollingOptions
-  ) => V4QueryResult<TGetScanHistoryResponse>;
+  ) => TRefetchableQuery<TGetScanHistoryResponse>;
   /** Refreshes scan runs and installations once a running scan finishes. */
   useRefreshAfterScan: (discoveryId: string, projectId: string, isScanRunning: boolean) => void;
   useInstallations: (
     dto: TListPkiInstallationsDTO,
     options?: TPollingOptions
-  ) => V4QueryResult<TListPkiInstallationsResponse>;
+  ) => TRefetchableQuery<TListPkiInstallationsResponse>;
   useInstallation: (
     dto: { installationId: string },
     options?: { refetchInterval: (installation?: TPkiInstallation) => number | false }

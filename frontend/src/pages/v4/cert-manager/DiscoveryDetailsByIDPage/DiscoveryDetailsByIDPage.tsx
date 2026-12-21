@@ -208,7 +208,7 @@ const formatDuration = (startedAt: string, completedAt: string) => {
   return `${minutes}m ${Math.floor(seconds % 60)}s`;
 };
 
-const ScanRuns = ({
+export const ScanRuns = ({
   discovery,
   projectId,
   scanPollMs
@@ -222,7 +222,7 @@ const ScanRuns = ({
   const triggerScan = adapter.useTriggerScan();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiDiscoveryScansTable", 10);
-  const { data, isPending } = adapter.useScanHistory(
+  const { data, isPending, error, isFetching, refetch } = adapter.useScanHistory(
     { discoveryId: discovery.id, offset: (page - 1) * pageSize, limit: pageSize },
     { refetchInterval: scanPollMs }
   );
@@ -239,8 +239,8 @@ const ScanRuns = ({
   const runScan = async () => {
     try {
       await triggerScan.mutateAsync({ discoveryId: discovery.id, projectId });
-    } catch (error) {
-      failed(`Couldn't start a scan for ${discovery.name}`, error);
+    } catch (scanError) {
+      failed(`Couldn't start a scan for ${discovery.name}`, scanError);
     }
   };
 
@@ -338,11 +338,28 @@ const ScanRuns = ({
         label="Scan runs"
         rows={scans}
         columns={columns}
-        loading={isPending}
+        loading={isPending && !error}
         loadingRows={3}
         getRowId={(scan) => scan.id}
         rowLabel={(scan) => timestamp(scan.startedAt)}
-        empty={<EmptyState size="sm" icon="history" title="No scans yet" />}
+        empty={
+          error ? (
+            <EmptyState
+              ghost={false}
+              size="sm"
+              icon="alert-c"
+              title="Couldn't load scan runs"
+              description={errorMessage(error)}
+              actions={
+                <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState size="sm" icon="history" title="No scans yet" />
+          )
+        }
         pagination={
           showPagination(total) ? (
             <Pagination
@@ -365,7 +382,7 @@ const ScanRuns = ({
   );
 };
 
-const FoundInstallations = ({
+export const FoundInstallations = ({
   orgId,
   discoveryId,
   projectId,
@@ -382,7 +399,9 @@ const FoundInstallations = ({
     "pkiDiscoveryDetailInstallationsTable",
     10
   );
-  const { data, isPending } = useV4Adapter("pkiDiscovery").useInstallations(
+  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
+    "pkiDiscovery"
+  ).useInstallations(
     { projectId, discoveryId, offset: (page - 1) * pageSize, limit: pageSize },
     { refetchInterval: scanPollMs }
   );
@@ -430,11 +449,28 @@ const FoundInstallations = ({
         label="Installations found by this job"
         rows={rows}
         columns={columns}
-        loading={isPending}
+        loading={isPending && !error}
         loadingRows={3}
         getRowId={(installation) => installation.id}
         rowLabel={(installation) => installationName(installation)}
-        empty={<EmptyState size="sm" icon="server" title="No installations found" />}
+        empty={
+          error ? (
+            <EmptyState
+              ghost={false}
+              size="sm"
+              icon="alert-c"
+              title="Couldn't load installations"
+              description={errorMessage(error)}
+              actions={
+                <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState size="sm" icon="server" title="No installations found" />
+          )
+        }
         pagination={
           showPagination(total) ? (
             <Pagination

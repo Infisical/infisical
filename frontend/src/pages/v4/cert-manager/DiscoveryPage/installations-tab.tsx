@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -53,7 +54,9 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
     return () => clearTimeout(timeout);
   }, [pendingRescan]);
 
-  const { data, isPending, error } = useV4Adapter("pkiDiscovery").useInstallations(
+  const { data, isPending, error, isFetching, refetch } = useV4Adapter(
+    "pkiDiscovery"
+  ).useInstallations(
     {
       projectId,
       offset: (page - 1) * pageSize,
@@ -138,6 +141,11 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
         icon="alert-c"
         title="Couldn't load installations"
         description={error instanceof Error ? error.message : undefined}
+        actions={
+          <Button variant="outline" loading={isFetching} onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
       />
     );
   else if (debouncedSearch) empty = <NoResultsState onClear={() => setSearch("")} />;

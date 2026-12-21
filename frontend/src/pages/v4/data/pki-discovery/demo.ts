@@ -687,14 +687,20 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
     };
   },
   useScanHistory: ({ discoveryId, offset, limit }) => {
-    const rows = scans.use().filter((entry) => entry.discoveryConfigId === discoveryId);
-    return ok({ scans: page(rows, offset, limit), totalCount: rows.length });
+    const list = (all: TPkiDiscoveryScan[]) => {
+      const rows = all.filter((entry) => entry.discoveryConfigId === discoveryId);
+      return { scans: page(rows, offset, limit), totalCount: rows.length };
+    };
+    return {
+      ...ok(list(scans.use())),
+      isFetching: false,
+      refetch: async () => ({ data: list(scans.get()), error: null })
+    };
   },
   useRefreshAfterScan: () => undefined,
   useInstallations: ({ discoveryId, certificateId, offset, limit, search }) => {
-    const rows = installations
-      .use()
-      .filter(
+    const list = (all: TPkiInstallation[]) => {
+      const rows = all.filter(
         (entry) =>
           (!discoveryId || installationDiscoveries[entry.id]?.includes(discoveryId)) &&
           (!certificateId ||
@@ -709,7 +715,13 @@ export const pkiDiscoveryDemo: PkiDiscoveryAdapter = {
             entry.locationDetails.arn
           )
       );
-    return ok({ installations: page(rows, offset, limit), totalCount: rows.length });
+      return { installations: page(rows, offset, limit), totalCount: rows.length };
+    };
+    return {
+      ...ok(list(installations.use())),
+      isFetching: false,
+      refetch: async () => ({ data: list(installations.get()), error: null })
+    };
   },
   useInstallation: ({ installationId }) => {
     const found = installations.use().find((entry) => entry.id === installationId);
