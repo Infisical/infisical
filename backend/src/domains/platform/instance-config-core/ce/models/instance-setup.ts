@@ -43,7 +43,7 @@ export class InstanceSetup {
     if (this.isAdminIdentity(identityId)) return this;
     return new InstanceSetup(this.initialized, this.onboardingCompleted, [
       ...(this.adminIdentityIds ?? []),
-      identityId
+      identityId.toLowerCase()
     ]);
   }
 
@@ -54,7 +54,7 @@ export class InstanceSetup {
     return new InstanceSetup(
       this.initialized,
       this.onboardingCompleted,
-      (this.adminIdentityIds ?? []).filter((id) => id !== identityId)
+      (this.adminIdentityIds ?? []).filter((id) => id.toLowerCase() !== identityId.toLowerCase())
     );
   }
 
