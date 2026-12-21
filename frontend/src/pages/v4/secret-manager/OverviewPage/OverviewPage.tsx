@@ -419,6 +419,7 @@ const OverviewPageContent = () => {
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
+  const [commitSearch, setCommitSearch] = useState("");
   const [syncEnvironment, setSyncEnvironment] = useState<string>();
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
@@ -454,8 +455,11 @@ const OverviewPageContent = () => {
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
       : setRowAction(next);
-  const viewCommits = (environment: { value: string; label: string }) =>
-    planGates.guard("commits", () => setCommitEnvironment(environment));
+  const viewCommits = (environment: { value: string; label: string }, key = "") =>
+    planGates.guard("commits", () => {
+      setCommitSearch(key);
+      setCommitEnvironment(environment);
+    });
   const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
     `v4-overview-environments-${projectId}`,
     ALL_ENVIRONMENTS,
@@ -2245,6 +2249,10 @@ const OverviewPageContent = () => {
         (environments) => environments.length > 0,
         () => false
       ),
+    onSearchCommits: (environment, key) => {
+      const option = projectEnvironments.find((entry) => entry.value === environment);
+      if (option) viewCommits(option, key);
+    },
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
     onDeleteTargets: (secrets, mode) => {
@@ -3796,6 +3804,7 @@ const OverviewPageContent = () => {
                 <CommitHistorySheet
                   {...host}
                   environment={commitEnvironment}
+                  initialSearch={commitSearch}
                   onClose={() => setCommitEnvironment(undefined)}
                 />
               </>
