@@ -44,7 +44,7 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
 
     Add the MCP gateway as an MCP server named `agent-vault`, then sign in. Replace `<mcp-url>` with the MCP URL you copied:
 
-    ```bash
+    ```bash inline
     codex mcp add agent-vault --url <mcp-url>
     codex mcp login agent-vault
     ```
@@ -93,13 +93,13 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
 
     Log in to Codex with a placeholder API key, which the proxy replaces with the key from your OpenAI service:
 
-    ```bash
+    ```bash inline
     echo agent-vault | codex login --with-api-key
     ```
 
     Then paste the command you copied when you created the session. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `codex`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- codex
     ```
 
@@ -126,14 +126,14 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         Log in to Codex with a placeholder API key, which the proxy replaces with the key from your OpenAI service:
 
-        ```bash
+        ```bash inline
         echo agent-vault | docker run -i --rm \
           -v codex-home:/home/node \
           --entrypoint codex \
@@ -142,7 +142,7 @@ Codex can use your Agent Vault [services](/documentation/platform/agent-vault/se
 
         Then start Codex in a container with the same volume. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v codex-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

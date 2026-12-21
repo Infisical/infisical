@@ -44,7 +44,7 @@ Claude Code can use your Agent Vault [services](/documentation/platform/agent-va
 
     Add the MCP gateway as an MCP server named `agent-vault`. Replace `<mcp-url>` with the MCP URL you copied:
 
-    ```bash
+    ```bash inline
     claude mcp add --transport http --scope user agent-vault <mcp-url>
     ```
 
@@ -92,13 +92,13 @@ Claude Code can use your Agent Vault [services](/documentation/platform/agent-va
 
     Set `ANTHROPIC_API_KEY` to a placeholder, which the proxy replaces with the key from your Anthropic service:
 
-    ```bash
+    ```bash inline
     export ANTHROPIC_API_KEY=agent-vault
     ```
 
     Then paste the command you copied when you created the session. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `claude`:
 
-    ```bash
+    ```bash inline
     infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- claude
     ```
 
@@ -127,14 +127,14 @@ Claude Code can use your Agent Vault [services](/documentation/platform/agent-va
       <Step>
         Build the image:
 
-        ```bash
+        ```bash inline
         docker build -t agent-vault-agent .
         ```
       </Step>
       <Step>
         Start Claude Code in a container. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
 
-        ```bash
+        ```bash inline
         docker run -it --rm \
           -v claude-code-home:/home/node \
           -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \

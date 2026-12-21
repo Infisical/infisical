@@ -58,11 +58,16 @@
         "tab": "Get started",
         "pages": [
           "documentation/getting-started/overview",
-          "documentation/getting-started/quickstarts",
-          "documentation/getting-started/introduction",
-          "documentation/getting-started/set-up-with-ai",
-          "documentation/platform/external-migrations/overview",
-          "documentation/getting-started/concepts/deployment-models",
+          {
+            "group": "Welcome to Infisical",
+            "pages": [
+              "documentation/getting-started/quickstarts",
+              "documentation/getting-started/introduction",
+              "documentation/getting-started/set-up-with-ai",
+              "documentation/platform/external-migrations/overview",
+              "documentation/getting-started/concepts/deployment-models"
+            ]
+          },
           {
             "group": "Use cases",
             "pages": [
@@ -800,6 +805,9 @@
                         "pages": [
                           "documentation/platform/agent-vault/postgresql",
                           "documentation/platform/agent-vault/mysql",
+                          "documentation/platform/agent-vault/cockroachdb",
+                          "documentation/platform/agent-vault/clickhouse",
+                          "documentation/platform/agent-vault/redis",
                           "documentation/platform/agent-vault/ssh"
                         ]
                       }
@@ -5191,7 +5199,9 @@
                     "group": "Settings",
                     "pages": [
                       "api-reference/endpoints/agent-vault-settings/get-session-log-settings",
-                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings"
+                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings",
+                      "api-reference/endpoints/agent-vault-settings/get-allowed-apps",
+                      "api-reference/endpoints/agent-vault-settings/update-allowed-apps"
                     ]
                   }
                 ]
@@ -6112,6 +6122,42 @@
     {
       "source": "/documentation/platform/agent-vault/guides/codex-proxy",
       "destination": "/documentation/platform/agent-vault/guides/codex"
+    },
+    {
+      "source": "/documentation/platform/dynamic-secrets/postgres",
+      "destination": "/documentation/platform/dynamic-secrets/postgresql"
+    },
+    {
+      "source": "/documentation/platform/identities/uni-auth",
+      "destination": "/documentation/platform/identities/universal-auth"
+    },
+    {
+      "source": "/integrations/platforms/terraform",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/integrations/terraform/overview",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker",
+      "destination": "/self-hosting/overview"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker-standalone",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/standalone-docker",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/native/linux-package",
+      "destination": "/self-hosting/deployment-options/native/linux-package/installation"
+    },
+    {
+      "source": "/sdks/languages/node/overview",
+      "destination": "/sdks/languages/node"
     },
     {
       "source": "/integrations/app-connections/hpe-ilo",
