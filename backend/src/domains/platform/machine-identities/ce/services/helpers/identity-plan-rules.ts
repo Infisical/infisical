@@ -1,5 +1,7 @@
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { Plan, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 export const CUSTOM_ROLE_NEEDS_RBAC =
   "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.";
@@ -26,3 +28,12 @@ export const assertIdentitySeatAvailable = async (
 };
 
 export const DISABLE_MORE_PRIVILEGED = "Failed to disable or enable a more privileged identity";
+
+export const DISABLE_SELF = "A machine identity can't disable itself. Ask an admin or another identity to disable it.";
+
+// Disabling itself would refuse the caller's own token at once, and a disabled identity can't enable itself again.
+export const assertNotDisablingSelf = (actor: TActorContext, identityId: string, isDisabled: boolean): void => {
+  if (isDisabled && actor.principal.type === ActorType.IDENTITY && actor.principal.id === identityId) {
+    throw new RuleViolationError({ message: DISABLE_SELF });
+  }
+};

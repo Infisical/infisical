@@ -46,6 +46,7 @@ import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
 import {
   assertIdentitySeatAvailable,
+  assertNotDisablingSelf,
   CUSTOM_ROLE_NEEDS_RBAC,
   DISABLE_MORE_PRIVILEGED,
   IDENTITY_LIMIT_REACHED,
@@ -295,6 +296,7 @@ export class IdentityService implements TIdentityService {
       OrgPermissionIdentityActions.Edit
     );
     await this.deps.lifecycle.assertMayModify(actor, identityId);
+    assertNotDisablingSelf(actor, identityId, isDisabled);
     const identity = await this.requireIdentity(identityId, { readFrom: ReadFrom.Primary });
     identity.assertNotProjectManaged();
     // An identity a sub-org reaches from its parent org is disabled only from the org that owns it.
