@@ -226,7 +226,7 @@ describe("StreamDeliveryService.runFlushJob", () => {
 
   test("should roll back the drop with the flag when the alert can't be emitted", async () => {
     // Setup
-    const { clients, addStream, enqueue, rows, setAttempts, drain, findStream, eventEmitter } = setup();
+    const { clients, addStream, enqueue, rows, setAttempts, drain, findStream, metrics, eventEmitter } = setup();
     const stream = await addStream();
     await enqueue(stream, logs(1));
     setAttempts(stream, 4);
@@ -244,6 +244,7 @@ describe("StreamDeliveryService.runFlushJob", () => {
     await expect(result).rejects.toThrow("outbox unavailable");
     expect(rows(stream)).toHaveLength(1);
     expect((await findStream(stream)).failingSince).toBeNull();
+    expect(metrics.dropped).toEqual([]);
   });
 
   test("should clear the failing flag after a clean batch", async () => {

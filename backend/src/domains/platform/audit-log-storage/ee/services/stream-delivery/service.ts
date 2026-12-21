@@ -304,16 +304,6 @@ export class StreamDeliveryService implements TStreamDeliveryService {
     const failed = deliverable.length - sent;
 
     const dropped = claimed.filter((delivery) => delivery.outcome === StreamDeliveryOutcome.Dropped);
-    if (dropped.length > 0) {
-      // There is no dead letter queue, so this log and the metric are all that is left of a dropped event.
-      for (const [errorMessage, rows] of Object.entries(groupBy(dropped, (delivery) => delivery.lastError ?? ""))) {
-        logger.error(
-          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${MAX_ATTEMPTS}]: ${errorMessage}`
-        );
-      }
-      this.streamDeliveryMetrics.recordDropped({ streamId, provider, count: dropped.length });
-    }
-
     await this.transactionRunner.run(async ({ stores, tx }) => {
       await stores.streamDeliveryStore.saveOutcomes(claimed);
       if (dropped.length > 0) {
@@ -324,6 +314,16 @@ export class StreamDeliveryService implements TStreamDeliveryService {
         await stores.auditLogStreamStore.clearFailing(streamId);
       }
     });
+
+    if (dropped.length > 0) {
+      // There is no dead letter queue, so this log and the metric are all that is left of a dropped event.
+      for (const [errorMessage, rows] of Object.entries(groupBy(dropped, (delivery) => delivery.lastError ?? ""))) {
+        logger.error(
+          `audit-log-stream-outbox: dropping events after exhausting retries [streamId=${streamId}] [orgId=${orgId}] [provider=${provider}] [count=${rows.length}] [maxAttempts=${MAX_ATTEMPTS}]: ${errorMessage}`
+        );
+      }
+      this.streamDeliveryMetrics.recordDropped({ streamId, provider, count: dropped.length });
+    }
     return failed > 0;
   }
 
