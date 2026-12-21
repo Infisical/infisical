@@ -1,20 +1,26 @@
 import { TDomainQueue } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import { TUserService, User } from "@app/domains/platform/user-accounts/ce/module";
 
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
+import { GitHubManifestStateSigner } from "../clients/github-manifest-state/signer";
 import { ConnectionJobSlotCache } from "../data-access/connection-job-slot-cache";
+import { GitHubManifestClaimCache } from "../data-access/github-manifest-claim-cache";
 import { TRotationTiming } from "../models/credential-rotation/rotation-schedule";
 import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
 import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
+import { GitHubAppCredentialsService, TGitHubAppCredentialsService } from "../services/github-app-credentials/service";
+import { GitHubAppsService } from "../services/github-apps/service";
 import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "../services/helpers/connection-permissions";
 import { LegacyPorts } from "../services/helpers/legacy-ports";
@@ -22,7 +28,8 @@ import {
   InMemoryAppConnectionsState,
   InMemoryAppConnectionStore,
   InMemoryConnectionUsageStore,
-  InMemoryCredentialRotationStore
+  InMemoryCredentialRotationStore,
+  InMemoryGitHubAppStore
 } from "./in-memory-app-connections-stores";
 
 /** Thrown by the fake permission services when a test grants nothing, so you know the call reached the check. */
@@ -39,6 +46,11 @@ type TBuildOptions = {
   keyStore?: Partial<TDomainKeyStore>;
   queueService?: TDomainQueue;
   rotationTiming?: TRotationTiming;
+  gitHubAppCredentials?: Partial<TGitHubAppCredentialsService>;
+  // The accounts a manifest callback can find by id.
+  users?: User[];
+  instanceConfig?: Partial<TInstanceConfigService>;
+  gitHubAppsConfig?: { authSecret?: string; siteUrl?: string };
 };
 
 const unused = <T extends object>(name: string, overrides: Partial<T> = {}) =>
@@ -60,11 +72,16 @@ export const buildAppConnections = ({
   projectExists = true,
   keyStore: keyStoreOverrides,
   queueService = unused<TDomainQueue>("queueService"),
-  rotationTiming = { isDevelopmentMode: false, isTestMode: false }
+  rotationTiming = { isDevelopmentMode: false, isTestMode: false },
+  gitHubAppCredentials,
+  instanceConfig,
+  gitHubAppsConfig,
+  users = []
 }: TBuildOptions = {}) => {
   const state = new InMemoryAppConnectionsState();
   const stores = {
     appConnectionStore: new InMemoryAppConnectionStore(state),
+    gitHubAppStore: new InMemoryGitHubAppStore(state),
     connectionUsageStore: new InMemoryConnectionUsageStore(state),
     credentialRotationStore: new InMemoryCredentialRotationStore(state)
   };
@@ -105,7 +122,6 @@ export const buildAppConnections = ({
   };
   const legacyPorts = new LegacyPorts();
   legacyPorts.register({
-    gitHubAppDAL: unused("gitHubAppDAL"),
     oidcIssuerService: unused("oidcIssuerService"),
     findRotationFailureRecipients: async () => ({ emails: [], userIds: [] })
   });
@@ -123,9 +139,21 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     rotationTiming
   );
+  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsService>("gitHubAppCredentials", {
+    findInstanceApp: () =>
+      new GitHubAppCredentialsService(
+        stores.gitHubAppStore,
+        kmsDataKeyService,
+        unused<TInstanceConfigService>("instanceConfigService", instanceConfig)
+      ).findInstanceApp(),
+    ...gitHubAppCredentials
+  });
+  const userService: Pick<TUserService, "findUser"> = {
+    findUser: async (userId) => users.find((user) => user.id === userId) ?? null
+  };
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
-    kmsDataKeyService,
+    gitHubAppCredentials: gitHubAppCredentialsSource,
     universalAuthService: unused("universalAuthService"),
     gateway: gatewayServices,
     legacyPorts,
@@ -138,6 +166,11 @@ export const buildAppConnections = ({
     gatewayPoolFilter: (provider, method) => registry.gatewayPoolFilter(provider, method),
     transitionCredentialsToPlatform: (config, save) => registry.transitionCredentialsToPlatform(config, save),
     withFederatedCredential: (connection) => registry.withFederatedCredential(connection),
+    assertGitHubHostAllowed: (host) => registry.assertGitHubHostAllowed(host),
+    buildGitHubAppRegistration: (input) => registry.buildGitHubAppRegistration(input),
+    convertGitHubAppManifest: (input) => registry.convertGitHubAppManifest(input),
+    uninstallGitHubAppInstallations: (credentials, gitHubAppId) =>
+      registry.uninstallGitHubAppInstallations(credentials, gitHubAppId),
     ...providers
   };
   const connectionPermissions = new ConnectionPermissions(orgPermissionService, projectPermissionService);
@@ -164,14 +197,36 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     providerRegistry,
     gatewayServices,
-    legacyPorts,
     dependents,
     connectionPermissions,
     rotationTiming
   );
 
+  const gitHubManifestKeyStore = new InMemoryKeyStore();
+  const gitHubManifestClaimCache = new GitHubManifestClaimCache(gitHubManifestKeyStore);
+  const gitHubAppsService = new GitHubAppsService(
+    stores,
+    transactionRunner,
+    orgPermissionService,
+    connectionPermissions,
+    userService,
+    kmsDataKeyService,
+    licenseService,
+    gatewayServices,
+    providerRegistry,
+    gitHubAppCredentialsSource,
+    gitHubManifestClaimCache,
+    new GitHubManifestStateSigner(gitHubAppsConfig?.authSecret ?? "test-auth-secret"),
+    {
+      siteUrl: gitHubAppsConfig && "siteUrl" in gitHubAppsConfig ? gitHubAppsConfig.siteUrl : "https://app.example.com"
+    }
+  );
+
   return {
     appConnectionsService,
+    gitHubAppsService,
+    gitHubManifestKeyStore,
+    gitHubManifestClaimCache,
     connectionAccessService,
     credentialRotationService,
     state,

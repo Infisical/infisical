@@ -21,6 +21,25 @@ export const encryptText = async (kmsDataKeyService: TCipherPairSource, scope: T
   return encryptor({ plainText: Buffer.from(text) }).cipherTextBlob;
 };
 
+// The plural versions fetch the data key once for all values.
+export const encryptTexts = async <T extends string[]>(
+  kmsDataKeyService: TCipherPairSource,
+  scope: TCipherScope,
+  texts: [...T]
+) => {
+  const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey(dataKeyOf(scope));
+  return texts.map((text) => encryptor({ plainText: Buffer.from(text) }).cipherTextBlob) as { [K in keyof T]: Buffer };
+};
+
+export const decryptTexts = async <T extends Buffer[]>(
+  kmsDataKeyService: TCipherPairSource,
+  scope: TCipherScope,
+  encrypted: [...T]
+) => {
+  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(dataKeyOf(scope));
+  return encrypted.map((cipherTextBlob) => decryptor({ cipherTextBlob }).toString()) as { [K in keyof T]: string };
+};
+
 export const decryptText = async (kmsDataKeyService: TCipherPairSource, scope: TCipherScope, encrypted: Buffer) => {
   const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(dataKeyOf(scope));
   return decryptor({ cipherTextBlob: encrypted }).toString();

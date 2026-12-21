@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { describeAppConnectionStoreContract } from "./app-connection-store-contract";
 import { describeConnectionUsageStoreContract } from "./connection-usage-store-contract";
 import { describeCredentialRotationStoreContract } from "./credential-rotation-store-contract";
+import { describeGitHubAppStoreContract } from "./github-app-store-contract";
 import {
   InMemoryAppConnectionsState,
   InMemoryAppConnectionStore,
   InMemoryConnectionUsageStore,
-  InMemoryCredentialRotationStore
+  InMemoryCredentialRotationStore,
+  InMemoryGitHubAppStore
 } from "./in-memory-app-connections-stores";
 
 describeAppConnectionStoreContract("InMemoryAppConnectionStore", async () => {
@@ -53,5 +55,19 @@ describeConnectionUsageStoreContract("InMemoryConnectionUsageStore", async () =>
         return id;
       }
     }
+  };
+});
+
+describeGitHubAppStoreContract("InMemoryGitHubAppStore", async () => {
+  const state = new InMemoryAppConnectionsState();
+  const stores = {
+    gitHubAppStore: new InMemoryGitHubAppStore(state),
+    appConnectionStore: new InMemoryAppConnectionStore(state)
+  };
+  return {
+    ...stores,
+    transaction: (work) => work(stores),
+    newOrg: async () => randomUUID(),
+    newProject: async () => randomUUID()
   };
 });

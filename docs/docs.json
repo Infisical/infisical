@@ -3034,6 +3034,7 @@
                     "pages": [
                       "api-reference/endpoints/audit-logs/export-audit-log",
                       "api-reference/endpoints/audit-logs/count-audit-logs",
+                      "api-reference/endpoints/audit-logs/download-audit-logs",
                       "api-reference/endpoints/audit-logs/get-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/update-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/get-project-audit-log-settings",

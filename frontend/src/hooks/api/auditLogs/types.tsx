@@ -4,7 +4,7 @@ import { CertificateRevocationSource, CertStatus, CrlReason } from "../certifica
 import { IdentityTrustedIp } from "../identities/types";
 import { PkiItemType } from "../pkiCollections/constants";
 import { WorkflowIntegration } from "../workflowIntegrations/types";
-import { ActorType, EventType, UserAgentType } from "./enums";
+import { ActorType, AuditLogExportFormat, EventType, UserAgentType } from "./enums";
 
 export type AuditLogPostgresStorageStatus = {
   clickHouseConfigured: boolean;
@@ -28,6 +28,20 @@ export type TGetAuditLogsFilter = {
   startDate: Date;
   endDate: Date;
   limit: number;
+};
+
+export type TExportAuditLogsFilter = Omit<TGetAuditLogsFilter, "limit">;
+
+export type TExportAuditLogsDTO = {
+  filters: TExportAuditLogsFilter;
+  format: AuditLogExportFormat;
+};
+
+export type TExportAuditLogsResult = {
+  blob: Blob;
+  filename: string;
+  exportedCount: number;
+  truncated: boolean;
 };
 
 interface UserActorMetadata {
