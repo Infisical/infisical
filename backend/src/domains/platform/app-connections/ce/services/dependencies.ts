@@ -219,6 +219,9 @@ export type TConnectionProviderRegistry = {
     instanceType: TGitHubAppInstanceType;
     gatewayId: string | null;
     gatewayPoolId: string | null;
+    // Only for the failure log, so an operator can tell which registration failed.
+    orgId: string;
+    projectId: string | null;
   }): Promise<TConvertedGitHubAppManifest>;
   // Best effort: failures are logged, never thrown.
   uninstallGitHubAppInstallations(credentials: TResolvedGitHubAppCredentials, gitHubAppId: string): Promise<void>;

@@ -297,7 +297,9 @@ describe("GitHubClient.convertGitHubAppManifest", () => {
     host: null as string | null,
     instanceType: "cloud" as const,
     gatewayId: null as string | null,
-    gatewayPoolId: null as string | null
+    gatewayPoolId: null as string | null,
+    orgId: "org-1",
+    projectId: null as string | null
   };
   const legacyMessage =
     "Failed to exchange GitHub App manifest code. The code may be expired or invalid. Please try registering the GitHub App again.";
@@ -379,9 +381,11 @@ describe("GitHubClient.convertGitHubAppManifest", () => {
         instanceType: "cloud",
         host: "github.com",
         gatewayId: null,
-        gatewayPoolId: null
+        gatewayPoolId: null,
+        orgId: "org-1",
+        projectId: null
       }),
-      "Failed to exchange GitHub App manifest code [instanceType=cloud] [host=github.com] [gatewayId=null] [gatewayPoolId=null]"
+      "Failed to exchange GitHub App manifest code [orgId=org-1] [projectId=null] [instanceType=cloud] [host=github.com] [gatewayId=null] [gatewayPoolId=null]"
     );
   });
 });

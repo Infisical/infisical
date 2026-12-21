@@ -50,6 +50,14 @@ export type TGitHubAppSummary = {
   updatedAt: Date | null;
 };
 
+/** A summary of an app that has a row, so none of the fields the instance's app lacks are null. */
+export type TStoredGitHubAppSummary = TGitHubAppSummary & {
+  id: string;
+  instanceType: TGitHubAppInstanceType;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 type TCreateGitHubApp = {
   scope: ConnectionScope;
   name: string;
@@ -181,7 +189,7 @@ export class GitHubApp {
     }
   }
 
-  summary(connectionCount: number): TGitHubAppSummary {
+  summary(connectionCount: number): TStoredGitHubAppSummary {
     return {
       id: this.id,
       orgId: this.orgId,

@@ -17,7 +17,8 @@ import {
   GitHubApp,
   TConvertedGitHubAppManifest,
   TGitHubAppInstanceType,
-  TGitHubAppSummary
+  TGitHubAppSummary,
+  TStoredGitHubAppSummary
 } from "../../models/github-app";
 import {
   TAppConnectionsStores,
@@ -84,14 +85,14 @@ type TVerifiedManifestState = TManifestStatePayload & { exp: number };
 
 export type TGitHubAppsService = {
   listGitHubApps(actor: TActorContext, projectId?: string): Promise<TGitHubAppSummary[]>;
-  deleteGitHubApp(id: string, actor: TActorContext): Promise<TGitHubAppSummary>;
+  deleteGitHubApp(id: string, actor: TActorContext): Promise<TStoredGitHubAppSummary>;
   initiateManifestCreation(
     dto: TInitiateGitHubManifestDTO,
     actor: TActorContext
   ): Promise<{ state: string; manifest: TGitHubAppManifest; githubActionUrl: string }>;
   handleManifestCallback(
     dto: THandleGitHubManifestCallbackDTO
-  ): Promise<{ redirectUrl: string; gitHubApp: TGitHubAppSummary; actor: TActorContext }>;
+  ): Promise<{ redirectUrl: string; gitHubApp: TStoredGitHubAppSummary; actor: TActorContext }>;
 };
 
 const STATE_TTL = "10m";
@@ -410,7 +411,9 @@ export class GitHubAppsService implements TGitHubAppsService {
         host: githubHost || null,
         instanceType,
         gatewayId,
-        gatewayPoolId
+        gatewayPoolId,
+        orgId: scope.orgId,
+        projectId: scope.projectId
       });
       markCodeExchanged();
 

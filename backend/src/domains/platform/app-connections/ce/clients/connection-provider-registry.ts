@@ -854,6 +854,8 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     instanceType: TGitHubAppInstanceType;
     gatewayId: string | null;
     gatewayPoolId: string | null;
+    orgId: string;
+    projectId: string | null;
   }): Promise<TConvertedGitHubAppManifest> {
     return GitHubClient.convertGitHubAppManifest(input, {
       gatewayConnectionService: this.deps.gateway.gatewayConnectionService,

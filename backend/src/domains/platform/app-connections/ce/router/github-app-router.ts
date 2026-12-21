@@ -69,13 +69,13 @@ export const registerGitHubAppRouter = async (
         event: {
           type: EventType.CREATE_GITHUB_APP,
           metadata: {
-            gitHubAppId: gitHubApp.id ?? "",
+            gitHubAppId: gitHubApp.id,
             name: gitHubApp.name,
             appId: gitHubApp.appId,
             slug: gitHubApp.slug,
             owner: gitHubApp.owner,
             host: gitHubApp.host,
-            instanceType: gitHubApp.instanceType ?? "cloud",
+            instanceType: gitHubApp.instanceType,
             projectId: gitHubApp.projectId
           }
         }

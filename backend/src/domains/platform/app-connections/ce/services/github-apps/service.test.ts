@@ -487,6 +487,25 @@ describe("initiateManifestCreation", () => {
       ]);
     });
 
+    // GitHub has already created the app by the time the callback arrives, so refusing there would only strand it.
+    test("the callback does not re-check the pool policy for a state issued before it was turned on", async () => {
+      const gatewayAttachService = new FakeGatewayAttachService();
+      const built = build({
+        orgPermission: orgCan(Create, OrgPermissionGatewayActions.AttachGateways),
+        licenseService: new FakeLicenseService().setPlan(ORG_ID, { gateway: true }),
+        gateway: gatewayRead(true, gatewayAttachService)
+      });
+      const { state } = await initiate(built, { gatewayId: "gw-1" });
+      gatewayAttachService.orgsRequiringPools.add(ORG_ID);
+
+      await callback(built, state).result;
+
+      expect(gatewayAttachService.calls).toHaveLength(1);
+      expect(built.providers.convertGitHubAppManifest).toHaveBeenCalledWith(
+        expect.objectContaining({ gatewayId: "gw-1" })
+      );
+    });
+
     test("a pool goes through resolveAttachableGatewayFromPool", async () => {
       const resolveAttachableGatewayFromPool = vi.fn(async () => ({}) as never);
       const built = build({
@@ -638,7 +657,9 @@ describe("handleManifestCallback", () => {
       host: null,
       instanceType: "cloud",
       gatewayId: null,
-      gatewayPoolId: null
+      gatewayPoolId: null,
+      orgId: ORG_ID,
+      projectId: null
     });
   });
 

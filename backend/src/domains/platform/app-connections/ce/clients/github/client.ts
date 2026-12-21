@@ -592,13 +592,17 @@ export class GitHubClient {
       host,
       instanceType,
       gatewayId,
-      gatewayPoolId
+      gatewayPoolId,
+      orgId,
+      projectId
     }: {
       code: string;
       host: string | null;
       instanceType: TGitHubAppInstanceType;
       gatewayId: string | null;
       gatewayPoolId: string | null;
+      orgId: string;
+      projectId: string | null;
     },
     {
       gatewayConnectionService,
@@ -647,9 +651,11 @@ export class GitHubClient {
           instanceType,
           host: host || "github.com",
           gatewayId,
-          gatewayPoolId
+          gatewayPoolId,
+          orgId,
+          projectId
         },
-        `Failed to exchange GitHub App manifest code [instanceType=${instanceType}] [host=${host || "github.com"}] [gatewayId=${
+        `Failed to exchange GitHub App manifest code [orgId=${orgId}] [projectId=${projectId ?? "null"}] [instanceType=${instanceType}] [host=${host || "github.com"}] [gatewayId=${
           gatewayId ?? "null"
         }] [gatewayPoolId=${gatewayPoolId ?? "null"}]`
       );
