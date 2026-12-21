@@ -12,7 +12,12 @@ import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domai
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 
+import { PersonalOverridesBehavior, SecretImportReferencesBehavior } from "../secret/secret-types";
 import { secretV2BridgeServiceFactory } from "./secret-v2-bridge-service";
+
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ SECRET_READ_LARGE_RESPONSE_BYTES: 1024 * 1024 })
+}));
 
 vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
@@ -212,6 +217,9 @@ const makeReferenceTreeService = ({
     rowsOf(folderId).find((row) => row.key === key && (!type || row.type === type))
   );
   const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) => rowsOf(folderId));
+  const findSecretsByFolderIds = vi.fn(async ({ folderIds }: { folderIds: string[] }) =>
+    folderIds.flatMap((folderId) => rowsOf(folderId))
+  );
   const findByFolderIds = vi.fn(async (folderIds: string[]) =>
     folderIds.flatMap((folderId) =>
       (importsByFolder[folderId] ?? [])
@@ -254,19 +262,30 @@ const makeReferenceTreeService = ({
     })
   );
   const decrypt = vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob);
-  const createCipherPairWithDataKey = vi.fn().mockResolvedValue({ decryptor: decrypt });
+  const encrypt = vi.fn(({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }));
+  const createCipherPairWithDataKey = vi.fn().mockResolvedValue({ decryptor: decrypt, encryptor: encrypt });
 
   const deps = {
     secretsPermissionService: {
-      getSecretsPermission: vi.fn().mockResolvedValue({ permission, folderGrants: FolderGrants.none() })
+      getSecretsPermission: vi.fn().mockResolvedValue({ permission, folderGrants: FolderGrants.none() }),
+      getPermissionCacheFingerprint: vi.fn().mockResolvedValue("fingerprint")
     },
     folderDAL: { findBySecretPath },
-    secretDAL: { findOne, findByFolderId },
+    secretDAL: { findOne, findByFolderId, findByFolderIds: findSecretsByFolderIds },
     secretImportDAL: { findByFolderIds, findByIds },
     projectFolderGrantDAL: { find: vi.fn().mockResolvedValue(folderGrants) },
     projectDAL: { find: vi.fn().mockResolvedValue(projects) },
     orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: projects.length > 0 }) },
-    kmsDataKeyService: { createCipherPairWithDataKey }
+    kmsDataKeyService: { createCipherPairWithDataKey },
+    keyStore: {
+      getItemBuffer: vi.fn().mockResolvedValue(null),
+      setItemWithExpiry: vi.fn().mockResolvedValue(undefined),
+      hashGet: vi.fn().mockResolvedValue(null),
+      hashSet: vi.fn().mockResolvedValue(undefined),
+      setExpiry: vi.fn().mockResolvedValue(undefined),
+      pgGetIntItem: vi.fn().mockResolvedValue(null),
+      deleteItem: vi.fn().mockResolvedValue(undefined)
+    }
   };
 
   const service = secretV2BridgeServiceFactory(deps as unknown as TDeps);
@@ -279,6 +298,19 @@ const makeReferenceTreeService = ({
         secretPath,
         secretName,
         actor: actorContext({ principal: userPrincipal({ id: "user-1" }), org: actorOrg({ id: "org" }) })
+      }),
+    getSecrets: (dto: { environment?: string; path?: string; expandSecretReferences?: boolean } = {}) =>
+      service.getSecrets({
+        projectId: "project",
+        environment: "dev",
+        path: "/consumer",
+        secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative,
+        personalOverridesBehavior: PersonalOverridesBehavior.NeverInclude,
+        viewSecretValue: true,
+        includeImports: false,
+        expandSecretReferences: true,
+        actor: actorContext({ principal: userPrincipal({ id: "user-1" }), org: actorOrg({ id: "org" }) }),
+        ...dto
       }),
     findByFolderIds,
     findByIds,
@@ -690,5 +722,50 @@ describe("getSecretReferenceTree access to imported secrets", () => {
 
     expect(value).toBe("postgres://restricted.internal");
     expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "restricted.internal", children: [] }]);
+  });
+});
+
+describe("getSecrets relative references through granted cross-project imports", () => {
+  it("expands a local reference with a secret from a granted cross-project folder import", async () => {
+    const { getSecrets } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "shared-project:dev:/shared": "source-shared"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}/app` },
+        "source-shared": { DB_HOST: "from-source" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "dev", path: "/shared", projectId: "shared-project" }]
+      },
+      projects: [{ id: "shared-project", slug: "shared-project" }],
+      folderGrants: [{ id: "grant" }]
+    });
+
+    const { secrets } = await getSecrets();
+
+    expect(secrets.find((secret) => secret.secretKey === "URL")?.secretValue).toBe("postgres://from-source/app");
+  });
+
+  it("leaves the reference literal without a folder grant", async () => {
+    const { getSecrets } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "shared-project:dev:/shared": "source-shared"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}/app` },
+        "source-shared": { DB_HOST: "from-source" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "dev", path: "/shared", projectId: "shared-project" }]
+      },
+      projects: [{ id: "shared-project", slug: "shared-project" }]
+    });
+
+    const { secrets } = await getSecrets();
+
+    expect(secrets.find((secret) => secret.secretKey === "URL")?.secretValue).toBe(`postgres://\${DB_HOST}/app`);
   });
 });

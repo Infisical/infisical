@@ -1616,7 +1616,11 @@ export const secretV2BridgeServiceFactory = ({
                 secretDAL,
                 secretImportDAL,
                 folderDAL,
-                canReadImportedSecret: canExpandValue
+                canReadImportedSecret: canExpandValue,
+                actorOrgId,
+                orgDAL,
+                projectFolderGrantDAL,
+                kmsDataKeyService
               })
             }
           : secretDAL;
