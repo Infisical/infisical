@@ -5,9 +5,8 @@ import type { SidebarHelp } from "@infisical/cipher/ui/sidebar";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import type { ShellMenuEntry, TopBarAccount } from "@infisical/cipher/ui/top-bar";
-import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  ArrowLeftRight,
   BookOpen,
   Github,
   Info,
@@ -23,7 +22,6 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
-import { classicHrefOf, toV3Href } from "@app/helpers/v4Bridge";
 import type { TAnnouncement } from "@app/hooks/api/announcement/types";
 
 import { accessLinks } from "../access/links";
@@ -35,9 +33,7 @@ import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { FeedbackCard, useFeedback } from "./feedback";
-import { useClassicSwitchInTopBar, V4WelcomeCard } from "./new-ui-rollout";
 import { ServerAdminsDialog } from "./server-admins";
-import { useSwitchToClassic } from "./switch-to-classic";
 
 const publishedDate = (iso: string, options: Intl.DateTimeFormatOptions) => {
   const date = new Date(iso);
@@ -116,11 +112,9 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const { user, organization } = useV4Session();
   const orgId = organization.id;
   const inServerConsole = useRouterState({
-    select: (state) => toV3Href(state.location.pathname).startsWith("/admin")
+    select: (state) => state.location.pathname.startsWith("/admin")
   });
   const navigate = useNavigate();
-  const router = useRouter();
-  const toClassic = useSwitchToClassic();
   const org = useV4Adapter("org");
   const live = useV4Mode() === "live";
   const logout = org.useLogout();
@@ -149,9 +143,6 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
       failed("Failed to log out", error);
     }
   };
-  const switchToClassic = () =>
-    toClassic(classicHrefOf(router.state.location.href), "account-menu");
-  const showClassicSwitch = useClassicSwitchInTopBar();
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",
@@ -182,6 +173,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const markSeen = org.useMarkAnnouncementSeen();
   const { data: currentOrg } = org.useOrganization(orgId);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [serverAdminsOpen, setServerAdminsOpen] = useState(false);
   const version = useVersion();
   const feedback = useFeedback();
@@ -191,7 +183,10 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     (item) => item.id === announcementData?.lastSeenAnnouncementId
   );
   const unread = seenIndex === -1 ? announcementList.length : seenIndex;
-  const openAnnouncements = () => setAnnouncementsOpen(true);
+  const openAnnouncements = () => {
+    setAnnouncementIndex(0);
+    setAnnouncementsOpen(true);
+  };
   const onAnnouncementsOpenChange = (open: boolean) => {
     setAnnouncementsOpen(open);
     if (!open && latest && latest.id !== announcementData?.lastSeenAnnouncementId)
@@ -205,9 +200,6 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     items,
     theme: { value: theme, onChange: setTheme },
     endItems: [
-      ...(live
-        ? [{ label: "Switch to classic UI", icon: ArrowLeftRight, onSelect: switchToClassic }]
-        : []),
       { label: "Copy token", icon: "copy", onSelect: copyToken },
       { type: "separator" },
       { label: "Log out", icon: LogOut, onSelect: logOut }
@@ -278,20 +270,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   return {
     account,
     help,
-    topBarActions: (
-      <>
-        {showClassicSwitch && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => toClassic(classicHrefOf(router.state.location.href), "top-bar")}
-          >
-            Back to Classic
-          </Button>
-        )}
-        {version.badge}
-      </>
-    ),
+    topBarActions: version.badge,
     announcements: latest && { unread, onClick: openAnnouncements },
     whatsNew:
       latest && unread > 0
@@ -314,6 +293,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
         {latest && (
           <Announcements
             items={announcementList.map(toAnnouncement)}
+            index={announcementIndex}
+            onIndexChange={setAnnouncementIndex}
             open={announcementsOpen}
             onOpenChange={onAnnouncementsOpenChange}
           />
@@ -324,7 +305,6 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
           onOpenChange={setServerAdminsOpen}
         />
         <FeedbackCard open={feedback.open} prompted={feedback.prompted} onClose={feedback.close} />
-        {!feedback.open && <V4WelcomeCard />}
       </>
     )
   };

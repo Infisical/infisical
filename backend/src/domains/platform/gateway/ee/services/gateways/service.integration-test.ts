@@ -87,6 +87,7 @@ describe("GatewayService on Postgres", () => {
       listKindForGateway: unused,
       countForGateways: unused,
       listForPool: unused,
+      listKindForPool: unused,
       countForPools: unused
     };
     const service = new GatewayService(

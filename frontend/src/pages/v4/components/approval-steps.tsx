@@ -1,8 +1,7 @@
-import { Avatar, AvatarFallback, AvatarGroup } from "@infisical/cipher/ui/avatar";
 import { Count } from "@infisical/cipher/ui/badge";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { List, ListRow, ListSection } from "@infisical/cipher/ui/list";
-import { NameLine } from "@infisical/cipher/ui/name-line";
 import { Meta } from "@infisical/cipher/ui/text";
 
 export type ApprovalStep = {
@@ -13,7 +12,7 @@ export type ApprovalStep = {
 };
 
 export const ApprovalSteps = ({ steps }: { steps: ApprovalStep[] }) => (
-  <List label="Approval steps" variant="divided" size="sm">
+  <List label="Approval steps" variant="flush" size="sm">
     <ListSection label="Approval steps">
       {steps.map((step, index) => {
         const number = index + 1;
@@ -28,25 +27,14 @@ export const ApprovalSteps = ({ steps }: { steps: ApprovalStep[] }) => (
             media={<Count tone="neutral">{number}</Count>}
             description={
               step.approvers.length ? (
-                <NameLine
-                  media={
-                    <AvatarGroup max={3} label={`Approvers for ${name}`}>
-                      {step.approvers.map((approver) =>
-                        approver.kind === "group" ? (
-                          <Avatar key={approver.id} label={`${approver.name}, group`}>
-                            <AvatarFallback>
-                              <Icon name="users" />
-                            </AvatarFallback>
-                          </Avatar>
-                        ) : (
-                          <Avatar key={approver.id} name={approver.name} />
-                        )
-                      )}
-                    </AvatarGroup>
-                  }
-                >
-                  {step.approvers.map((approver) => approver.name).join(", ")}
-                </NameLine>
+                <Inline gap={8}>
+                  {step.approvers.map((approver) => (
+                    <Inline key={approver.id} gap={4} align="first-line" wrap={false}>
+                      <Icon name={approver.kind === "group" ? "users" : "user"} />
+                      <span>{approver.name}</span>
+                    </Inline>
+                  ))}
+                </Inline>
               ) : (
                 <Meta mono={false}>No approvers</Meta>
               )

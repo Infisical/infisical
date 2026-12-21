@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { fakeAwsConnection } from "e2e-test/fakes/aws-connection-fns";
+import { fakeAwsConnection } from "e2e-test/fakes/aws-client";
 import { FAKE_DEFAULT_STORAGE, fakeDefaultStorage } from "e2e-test/fakes/object-storage-default-fns";
 import { fakeS3Bucket } from "e2e-test/fakes/s3";
 import { agentVaultRequester, createAgentVaultProject, deleteAgentVaultProject } from "e2e-test/testUtils/agent-vault";
@@ -22,7 +22,7 @@ import {
 import { AgentVaultSessionLogErrorName } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-enums";
 import { chunkIdTimeMs, toRev } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-fns";
 import { initLogger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   down as dropSessionLogStorageType,
@@ -385,12 +385,12 @@ describe("Agent Vault session logs", async () => {
     test("turning off works while the connection can't be used, and turning back on checks it again", async () => {
       await configure();
 
-      await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnection.GCP });
+      await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnectionProvider.GCP });
       try {
         expect((await saveConfig({ enabled: false })).statusCode).toBe(200);
         expect((await configure()).statusCode).toBe(400);
       } finally {
-        await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnection.AWS });
+        await testDb("app_connections").where({ id: connectionId }).update({ app: AppConnectionProvider.AWS });
       }
     });
 
@@ -860,7 +860,7 @@ describe("Agent Vault session logs", async () => {
       const relabelled = await inject("PATCH", `/api/v1/agent-vault/sessions/${sessionId}`, { label: "afterwards" });
       expect(relabelled.statusCode).toBe(400);
       expect(relabelled.json().message).toBe(
-        "The user or machine identity that owned this session, or the user it was started on behalf of, was deleted, so its label and metadata can't be changed."
+        "This session has ended: the user or machine identity that owned it or the user it was started on behalf of was deleted, or the app it was signed in from was disconnected. Its label and metadata can't be changed."
       );
       const remetadata = await inject("PATCH", `/api/v1/agent-vault/sessions/${sessionId}`, {
         metadata: { runId: "8812" }

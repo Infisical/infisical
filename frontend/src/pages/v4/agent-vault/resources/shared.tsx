@@ -6,20 +6,27 @@ import {
   useRef,
   useState
 } from "react";
+import type { CipherLinkTarget } from "@infisical/cipher/lib/link";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
+import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
+import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { serviceTargetText } from "@app/components/agent-vault/serviceConnection";
 import { isInfisicalDomain } from "@app/helpers/agentVaultSessionLogs";
 import { findAnyTemplateForHostPattern } from "@app/helpers/agentVaultTemplates";
 import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { ProviderIcon } from "../../components/provider-icon";
-import { formatDay, formatMoment, NATIVE_SERVICE_META } from "./agent-vault-utils";
+import { formatDay, formatMoment, NATIVE_SERVICE_META, targetOf } from "./agent-vault-utils";
 
 import css from "./resources.module.css";
 
@@ -96,6 +103,102 @@ export const ServiceIcon = ({
   hostPattern?: string | null;
   serviceType?: AgentVaultServiceType | null;
 }) => <Glyph icon={iconOf({ hostPattern, serviceType })} />;
+
+// A service row's icon, for a table column's media slot.
+export const serviceMedia = (service: TAgentVaultService) => (
+  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+);
+
+// The description shows on hover, so the row stays one line. With onOpen, the name is the row's button.
+export const ServiceNameCell = ({
+  service,
+  onOpen
+}: {
+  service: TAgentVaultService;
+  onOpen?: () => void;
+}) => {
+  const line = (
+    <Inline gap={8} align="center" wrap={false}>
+      <span title={service.description ?? service.name} className={css.name}>
+        {service.name}
+      </span>
+      <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
+        {serviceTargetText(service)}
+      </Meta>
+    </Inline>
+  );
+  if (!onOpen) return line;
+  // The button holds the host too, so its expand glyph follows the host rather than sitting between it and the name.
+  return <RowButton onClick={onOpen}>{line}</RowButton>;
+};
+
+export const AccessBundlesHint = ({
+  bundles
+}: {
+  bundles?: readonly { id: string; name: string }[];
+}) => {
+  if (!bundles?.length) return null;
+  const content = `${bundles.length === 1 ? "Access bundle" : "Access bundles"}: ${bundles
+    .map((bundle) => bundle.name)
+    .join(", ")}`;
+  return (
+    // Above a row's click cover, so a row that opens a sheet still shows the names on hover.
+    <TooltipText content={content} className={css.bundlesHint} data-row-interactive>
+      <Icon name="package" size="var(--cipher-size-icon-caption)" label={content} />
+    </TooltipText>
+  );
+};
+
+// A description follows its name on the same line, as a service's host does, so every row stays one line tall.
+export const NameAndDescription = ({
+  name,
+  description,
+  children
+}: {
+  name: string;
+  description?: string | null;
+  children?: ReactNode;
+}) => (
+  <Inline gap={8} align="center" wrap={false}>
+    <span title={name} className={css.name}>
+      {name}
+    </span>
+    {description && (
+      <Meta mono={false} truncate title={description} className={css.inlineTarget}>
+        {description}
+      </Meta>
+    )}
+    {children}
+  </Inline>
+);
+
+export const SkillNameCell = ({
+  skill,
+  bundles,
+  link
+}: {
+  skill: { name: string; description?: string | null };
+  bundles?: readonly { id: string; name: string }[];
+  // The URL that opens the skill's sheet, so the row also opens in a new tab.
+  link: CipherLinkTarget;
+}) => (
+  <RowLink link={link} opens="panel">
+    <NameAndDescription name={skill.name} description={skill.description}>
+      {/* Inside the link so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the link. */}
+      <AccessBundlesHint bundles={bundles} />
+    </NameAndDescription>
+  </RowLink>
+);
+
+export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
+  const reason = mcpAppUnavailableReason(service);
+  if (!reason) return null;
+  return (
+    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
+      Not available to apps
+    </Badge>
+  );
+};
 
 export type TServiceGlyphItem = {
   key: string;
@@ -218,8 +321,14 @@ const NameLine = ({
 );
 
 // Counts how many items fit whole before a "+N" overflow, keeping at least the first. The measure
-// element holds every item at full width followed by the overflow control, under a fitRow parent.
-export const useFittingCount = (wrap: boolean, shown: number, items: readonly unknown[]) => {
+// element holds every item at full width, then the fixedCount nodes that always show, then the
+// overflow control, under a fitRow parent.
+export const useFittingCount = (
+  wrap: boolean,
+  shown: number,
+  items: readonly unknown[],
+  fixedCount = 0
+) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fitting, setFitting] = useState(shown);
@@ -231,9 +340,12 @@ export const useFittingCount = (wrap: boolean, shown: number, items: readonly un
     const fit = () => {
       const nodes = Array.from(measure.children);
       const moreWidth = nodes.pop()?.getBoundingClientRect().width ?? 0;
-      const widths = nodes.map((node) => node.getBoundingClientRect().width);
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const room = row.clientWidth + 0.5;
+      const fixedWidth = nodes
+        .splice(nodes.length - fixedCount)
+        .reduce((sum, node) => sum + gap + node.getBoundingClientRect().width, 0);
+      const widths = nodes.map((node) => node.getBoundingClientRect().width);
+      const room = row.clientWidth + 0.5 - fixedWidth;
       const limit = Math.min(shown, widths.length);
       const total = widths.reduce((sum, width, index) => sum + (index ? gap : 0) + width, 0);
       if (limit === widths.length && total <= room) {
@@ -255,10 +367,45 @@ export const useFittingCount = (wrap: boolean, shown: number, items: readonly un
     observer.observe(row);
     Array.from(measure.children).forEach((node) => observer.observe(node));
     return () => observer.disconnect();
-  }, [wrap, shown, items]);
+  }, [wrap, shown, items, fixedCount]);
 
   return { rowRef, measureRef, count: wrap ? shown : Math.min(fitting, shown) };
 };
+
+const MoreNames = ({
+  label,
+  caption,
+  items
+}: {
+  label: string;
+  caption: string;
+  items: TNameListItem[];
+}) => (
+  <HoverCard openDelay={150} closeDelay={100}>
+    <HoverCardTrigger asChild>
+      <Button variant="link" underline="hover" data-row-interactive>
+        {`+${items.length} more`}
+      </Button>
+    </HoverCardTrigger>
+    <HoverCardContent align="start">
+      <Stack gap={8}>
+        <SmallText muted>{caption}</SmallText>
+        <List label={label} variant="bare" size="sm">
+          {items.map((item) => (
+            <ListRow
+              key={item.id}
+              value={item.id}
+              label={item.name}
+              title={item.name}
+              description={item.detail ?? undefined}
+              media={item.media}
+            />
+          ))}
+        </List>
+      </Stack>
+    </HoverCardContent>
+  </HoverCard>
+);
 
 export const NameList = ({
   label,
@@ -292,32 +439,7 @@ export const NameList = ({
           <NameLine key={item.id} item={item} truncate />
         )
       )}
-      {more.length > 0 && (
-        <HoverCard openDelay={150} closeDelay={100}>
-          <HoverCardTrigger asChild>
-            <Button variant="link" underline="hover" data-row-interactive>
-              {`+${more.length} more`}
-            </Button>
-          </HoverCardTrigger>
-          <HoverCardContent align="start">
-            <Stack gap={8}>
-              <SmallText muted>{caption}</SmallText>
-              <List label={label} variant="bare" size="sm">
-                {more.map((item) => (
-                  <ListRow
-                    key={item.id}
-                    value={item.id}
-                    label={item.name}
-                    title={item.name}
-                    description={item.detail ?? undefined}
-                    media={item.media}
-                  />
-                ))}
-              </List>
-            </Stack>
-          </HoverCardContent>
-        </HoverCard>
-      )}
+      {more.length > 0 && <MoreNames label={label} caption={caption} items={more} />}
       {!wrap && (
         <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
           {items.map((item) => (
@@ -328,6 +450,51 @@ export const NameList = ({
           </Button>
         </div>
       )}
+    </Inline>
+  );
+};
+
+// Outline badges on one line that fold into "+N more" when they don't fit. The trailing badge
+// always shows after them.
+export const BadgeList = ({
+  label,
+  caption,
+  items,
+  trailing
+}: {
+  label: string;
+  caption: string;
+  items: { id: string; name: string; icon: IconSource }[];
+  trailing?: ReactNode;
+}) => {
+  const { rowRef, measureRef, count } = useFittingCount(
+    false,
+    items.length,
+    items,
+    trailing ? 1 : 0
+  );
+  // Only the shown badges collapse: the measured copies keep their full width, or every item would seem to fit.
+  const badges = (collapse: boolean) =>
+    items.map((item) => (
+      <Badge key={item.id} tone="outline" icon={item.icon} collapse={collapse}>
+        {item.name}
+      </Badge>
+    ));
+  const more = items
+    .slice(count)
+    .map((item) => ({ id: item.id, name: item.name, media: <Icon icon={item.icon} /> }));
+  return (
+    <Inline ref={rowRef} gap={6} align="center" wrap={false} className={css.fitRow}>
+      {badges(true).slice(0, count)}
+      {more.length > 0 && <MoreNames label={label} caption={caption} items={more} />}
+      {trailing}
+      <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
+        {badges(false)}
+        {trailing}
+        <Button variant="link" underline="hover" tabIndex={-1}>
+          {`+${items.length} more`}
+        </Button>
+      </div>
     </Inline>
   );
 };

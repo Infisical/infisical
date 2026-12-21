@@ -141,12 +141,12 @@ export const agentVaultGrantFnsFactory = ({
   identityGroupMembershipDAL,
   userDAL,
   groupDAL,
-  identityDAL
+  machineIdentityService
 }: TAgentVaultGrantFnsDeps) => {
   // Called before the write: a lookup that failed after commit would fail the request with the change made,
   // and the retry finds the actor skipped, so that change would never be audited.
   const resolveActorNames = (actors: TAgentVaultGrantActor[]) =>
-    resolveAgentVaultActorNames({ userDAL, groupDAL, identityDAL }, actors.map(grantActorRefOf));
+    resolveAgentVaultActorNames({ userDAL, groupDAL, machineIdentityService }, actors.map(grantActorRefOf));
 
   const writeGrants = async (
     {

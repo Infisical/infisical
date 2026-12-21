@@ -267,7 +267,12 @@ describe("hook narrowing", () => {
     const draft = { ...blankHookNarrowing(), paths: ["/a"], tools: ["t"] };
     expect(buildHookNarrowing(draft, AgentVaultServiceType.Http)).toEqual({ paths: ["/a"] });
     expect(buildHookNarrowing(draft, AgentVaultServiceType.Mcp)).toEqual({ tools: ["t"] });
-    expect(buildHookNarrowing(draft, AgentVaultServiceType.Postgres)).toEqual({});
+    [
+      AgentVaultServiceType.Postgres,
+      AgentVaultServiceType.Redis,
+      AgentVaultServiceType.Cockroachdb,
+      AgentVaultServiceType.Clickhouse
+    ].forEach((type) => expect(buildHookNarrowing(draft, type)).toEqual({}));
   });
 
   it("leaves out every method and empty lists", () => {

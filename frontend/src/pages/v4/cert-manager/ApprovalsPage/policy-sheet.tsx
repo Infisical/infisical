@@ -22,6 +22,7 @@ import {
   ApprovalPolicyType,
   ApproverType,
   type CertRequestPolicyConditions,
+  isCertificateActionPolicyType,
   type TApprovalPolicy
 } from "@app/hooks/api/approvalPolicies/types";
 import {
@@ -72,9 +73,18 @@ const emptyStep = (): StepDraft => ({
   groups: []
 });
 
-const policyTypeOptions = [ApprovalPolicyType.CertRequest, ApprovalPolicyType.CertRevocation].map(
-  (value) => ({ value, label: policyTypeLabel(value) })
-);
+const policyTypeOptions = [
+  ApprovalPolicyType.CertRequest,
+  ApprovalPolicyType.CertRevocation,
+  ApprovalPolicyType.CertDeletion
+].map((value) => ({ value, label: policyTypeLabel(value) }));
+
+const profilesDescription: Partial<Record<ApprovalPolicyType, string>> = {
+  [ApprovalPolicyType.CertRevocation]:
+    "Revoking a certificate issued from these profiles requires approval.",
+  [ApprovalPolicyType.CertDeletion]:
+    "Deleting a certificate issued from these profiles requires approval."
+};
 
 const draftOf = (policy?: TApprovalPolicy): Draft => ({
   name: policy?.name ?? "",
@@ -183,7 +193,7 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
     ProjectPermissionSub.CertificateProfiles
   );
   const completed = useRef(false);
-  const isRevocation = draft.policyType === ApprovalPolicyType.CertRevocation;
+  const isCertificateAction = isCertificateActionPolicyType(draft.policyType);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -206,10 +216,10 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
     ])
   ].map((slug) => ({ value: slug, label: slug }));
   const userOptions = application
-    ? memberOptions(appMembers, "actorUserId", isRevocation)
+    ? memberOptions(appMembers, "actorUserId", isCertificateAction)
     : (directory?.users ?? []).map(({ id, label }) => ({ value: id, label }));
   const groupOptions = application
-    ? memberOptions(appMembers, "actorGroupId", isRevocation)
+    ? memberOptions(appMembers, "actorGroupId", isCertificateAction)
     : (directory?.groups ?? []).map(({ id, label }) => ({ value: id, label }));
   const nameOf = (options: { value: string; label: string }[], id: string) =>
     options.find((option) => option.value === id)?.label ?? id;
@@ -223,7 +233,7 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
       ? ([["Policy type", policyTypeLabel(draft.policyType)]] as DataListItem[])
       : []),
     ["Max. request TTL", draft.maxRequestTtl || "Not set"],
-    ...(isRevocation
+    ...(isCertificateAction
       ? []
       : ([
           ["Machine identity bypass", draft.bypassForMachineIdentities ? "Enabled" : "Disabled"]
@@ -271,7 +281,9 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
             name: draft.name.trim(),
             maxRequestTtl: draft.maxRequestTtl || null,
             constraints: {},
-            bypassForMachineIdentities: isRevocation ? false : draft.bypassForMachineIdentities,
+            bypassForMachineIdentities: isCertificateAction
+              ? false
+              : draft.bypassForMachineIdentities,
             steps: draft.steps.map((entry) => ({
               name: entry.name.trim() || null,
               requiredApprovals: Number(entry.requiredApprovals),
@@ -332,7 +344,7 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
                     description={
                       policy
                         ? "A policy's type can't be changed after it's created."
-                        : "Issuance covers new certificates and renewals. Revocation covers revoking certificates."
+                        : "Issuance covers new certificates and renewals. Revocation covers revoking certificates. Deletion covers deleting certificates."
                     }
                     wide
                   >
@@ -364,9 +376,8 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
                 <Field
                   label="Certificate profiles"
                   description={
-                    isRevocation
-                      ? "Revoking a certificate issued from these profiles requires approval."
-                      : "The policy applies to certificates issued from these profiles."
+                    profilesDescription[draft.policyType] ??
+                    "The policy applies to certificates issued from these profiles."
                   }
                   error={errors.profileNames}
                   wide
@@ -383,7 +394,7 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
                     createLabel={(query) => `Create profile ${query}`}
                   />
                 </Field>
-                {!isRevocation && (
+                {!isCertificateAction && (
                   <Checkbox
                     label="Bypass approval for machine identities"
                     description="Machine identities can issue certificates without approval."

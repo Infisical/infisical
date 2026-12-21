@@ -105,6 +105,18 @@ const store = createFixtureStore<ProjectsState>({
     ),
     project("hsm-vault", ProjectType.KMS, "HSM-backed root keys", "2025-09-08T07:40:00Z", "none"),
     project(
+      "prod-core-infrastructure",
+      ProjectType.InfraManager,
+      "Production VPC, ECS services and databases",
+      "2025-08-19T09:15:00Z"
+    ),
+    project(
+      "staging-platform",
+      ProjectType.InfraManager,
+      "Staging environment for the platform team",
+      "2026-02-03T15:30:00Z"
+    ),
+    project(
       "agent-platform",
       ProjectType.AgentVault,
       "Release, eval and engineering agents",

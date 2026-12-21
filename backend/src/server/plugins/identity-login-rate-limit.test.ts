@@ -63,7 +63,7 @@ const buildServer = async ({
   const organizationsService = {
     resolveRootOrgId: vi.fn(async (orgId: string) => rootByOrg[orgId] ?? orgId)
   };
-  const identityDAL = {
+  const identityService = {
     findById: vi.fn(async (id: string) => (orgByIdentity[id] ? { id, orgId: orgByIdentity[id] } : undefined))
   };
   const licenseService = {
@@ -92,7 +92,7 @@ const buildServer = async ({
 
   await app.register(identityLoginRateLimit, {
     keyStore,
-    identityDAL: identityDAL as never,
+    identityService: identityService as never,
     licenseService: licenseService as never,
     organizationsService
   });
@@ -108,7 +108,7 @@ const buildServer = async ({
   );
 
   await app.ready();
-  return { app, keyStore, identityDAL, licenseService };
+  return { app, keyStore, identityService, licenseService };
 };
 
 const login = (app: FastifyInstance, identityId: string, ip = "10.0.0.1") =>
@@ -176,30 +176,30 @@ describe("identity login rate limit", () => {
   });
 
   test("gives an unknown identity the default limit and looks it up once", async () => {
-    const { app, identityDAL, licenseService } = await buildServer();
+    const { app, identityService, licenseService } = await buildServer();
 
     const statuses = await statusesOf(DEFAULT_RATE_LIMITS.writeLimit + 1, () => login(app, UNKNOWN_IDENTITY));
 
     expect(countOf(statuses, 200)).toBe(DEFAULT_RATE_LIMITS.writeLimit);
     expect(statuses.at(-1)).toBe(429);
-    expect(identityDAL.findById).toHaveBeenCalledTimes(1);
+    expect(identityService.findById).toHaveBeenCalledTimes(1);
     expect(licenseService.getPlan).not.toHaveBeenCalled();
   });
 
   test("never queries the database for an id that is not a UUID", async () => {
-    const { app, identityDAL, keyStore } = await buildServer();
+    const { app, identityService, keyStore } = await buildServer();
 
     expect((await login(app, MALFORMED_IDENTITY_ID)).statusCode).toBe(200);
-    expect(identityDAL.findById).not.toHaveBeenCalled();
+    expect(identityService.findById).not.toHaveBeenCalled();
     expect(keyStore.getItem).not.toHaveBeenCalled();
   });
 
   test("caches the identity's organization", async () => {
-    const { app, identityDAL } = await buildServer();
+    const { app, identityService } = await buildServer();
 
     await statusesOf(5, () => login(app, ORG_A_IDENTITY));
 
-    expect(identityDAL.findById).toHaveBeenCalledTimes(1);
+    expect(identityService.findById).toHaveBeenCalledTimes(1);
   });
 
   test("refuses at the per-address ceiling before looking anything up", async () => {
@@ -221,12 +221,12 @@ describe("identity login rate limit", () => {
   });
 
   test("does nothing where the rate limiter is not registered", async () => {
-    const { app, identityDAL, keyStore } = await buildServer({ withRateLimiter: false });
+    const { app, identityService, keyStore } = await buildServer({ withRateLimiter: false });
 
     const statuses = await statusesOf(DEFAULT_RATE_LIMITS.writeLimit + 1, () => login(app, UNKNOWN_IDENTITY));
 
     expect(countOf(statuses, 200)).toBe(DEFAULT_RATE_LIMITS.writeLimit + 1);
-    expect(identityDAL.findById).not.toHaveBeenCalled();
+    expect(identityService.findById).not.toHaveBeenCalled();
     expect(keyStore.incrementByWithFixedExpiry).not.toHaveBeenCalled();
   });
 });

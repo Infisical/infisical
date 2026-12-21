@@ -5,10 +5,10 @@ import { withoutDefaults } from "../search-defaults";
 
 export const SecretDashboardPage = () => {
   const params = useParams({
-    from: "/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug"
+    from: "/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug"
   });
   const search = useSearch({
-    from: "/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug"
+    from: "/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug"
   });
   return (
     <Navigate

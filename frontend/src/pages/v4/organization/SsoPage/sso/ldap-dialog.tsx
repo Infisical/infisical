@@ -403,30 +403,29 @@ export const LdapConfigDialog = ({
                 </Inline>
               </Stack>
             </SheetBody>
-            <SheetFooter>
-              <Inline justify="between">
-                <Inline gap={8}>
-                  <Button
-                    type="submit"
-                    loading={isPending}
-                    disabledReason={
-                      test.isPending ? "Wait for the connection test to finish" : undefined
-                    }
-                  >
-                    {isExistingConfig ? "Update" : "Configure LDAP"}
-                  </Button>
-                  <SheetClose asChild>
-                    <Button type="button" variant="outline">
-                      Cancel
-                    </Button>
-                  </SheetClose>
-                </Inline>
-                {!hideDelete && (
+            <SheetFooter
+              start={
+                !hideDelete && (
                   <Button type="button" variant="destructive" onClick={() => setIsDeleteOpen(true)}>
                     Delete
                   </Button>
-                )}
-              </Inline>
+                )
+              }
+            >
+              <SheetClose asChild>
+                <Button type="button" variant="ghost">
+                  Cancel
+                </Button>
+              </SheetClose>
+              <Button
+                type="submit"
+                loading={isPending}
+                disabledReason={
+                  test.isPending ? "Wait for the connection test to finish" : undefined
+                }
+              >
+                {isExistingConfig ? "Update" : "Configure LDAP"}
+              </Button>
             </SheetFooter>
           </form>
         </SheetContent>

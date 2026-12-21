@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { useCreateOrg } from "@app/hooks/api";
 import { submitSignupOnboarding, useSelectOrganization } from "@app/hooks/api/auth/queries";
+import { analytics } from "@app/lib/analytics";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
 
 import { v4Path } from "../../links";
@@ -65,6 +66,7 @@ export const OrgNameStep = ({ onComplete, callbackPort, isPreview }: Props) => {
   return (
     <AuthPage
       pageTitle="Organization Setup"
+      onDocumentationClick={analytics.captureOnboardingDocumentationClicked}
       title="Name your organization"
       description="You can rename it anytime."
       bottom={

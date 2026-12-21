@@ -10,6 +10,7 @@ import {
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -27,7 +28,6 @@ import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "@app/services/approval-policy/approval-policy-enums";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { assertWillRetainProjectAdmin } from "@app/services/membership/membership-fns";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -82,7 +82,7 @@ type TPamMembershipServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
   groupDAL: Pick<TGroupDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById" | "find">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "findByIds">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
@@ -134,7 +134,7 @@ export const pamMembershipServiceFactory = ({
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
-  identityDAL,
+  machineIdentityService,
   projectPermissionService,
   pamPermissionService,
   gatewayConnectionService,
@@ -185,6 +185,14 @@ export const pamMembershipServiceFactory = ({
         : { actor: ctx, projectId, accountId: resource.id }
     );
     permission.assert(check);
+  };
+
+  const checkFolderManagePermission = async (projectId: string, folderId: string, ctx: TActorContext) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, ctx);
   };
 
   const checkAccountManagePermission = async (projectId: string, accountId: string, ctx: TActorContext) => {
@@ -239,7 +247,7 @@ export const pamMembershipServiceFactory = ({
         throw new BadRequestError({ message: "Group does not belong to this organization" });
       }
     } else {
-      const identity = await identityDAL.findById(id);
+      const identity = await machineIdentityService.findById(id);
       if (!identity) throw new NotFoundError({ message: `Identity with ID '${id}' not found` });
       // Identities scoped to the PAM project itself are first-class PAM members (created in-product);
       // identities scoped to any other project stay rejected.
@@ -380,7 +388,7 @@ export const pamMembershipServiceFactory = ({
     const resolved = await resolveMemberships(identityMemberships, PamProductRole.Member);
 
     const identityIds = identityMemberships.map((m) => m.actorIdentityId).filter((v): v is string => Boolean(v));
-    const identities = identityIds.length ? await identityDAL.find({ $in: { id: identityIds } }) : [];
+    const identities = identityIds.length ? await machineIdentityService.findByIds(identityIds) : [];
     const identityById = new Map(identities.map((i) => [i.id, i]));
 
     return resolved.map((m) => {
@@ -650,7 +658,7 @@ export const pamMembershipServiceFactory = ({
     // A PAM-scoped identity's product membership IS its reason to exist; removing just the
     // membership would orphan it. Delete the identity itself instead.
     if (kind === PamMemberKind.Identity) {
-      const identity = await identityDAL.findById(id);
+      const identity = await machineIdentityService.findById(id);
       if (identity?.projectId === projectId) {
         throw new BadRequestError({
           message: "This identity is managed by PAM. Delete the identity instead of removing its membership."
@@ -964,12 +972,7 @@ export const pamMembershipServiceFactory = ({
   // Folder members
 
   const listFolderMembers = async ({ projectId, folderId, actor: ctx }: TListPamFolderMembersDTO & TActorInput) => {
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
-    }
-
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, ctx);
+    await checkFolderManagePermission(projectId, folderId, ctx);
 
     return listResourceMembers(projectId, ResourceType.PamFolder, folderId);
   };
@@ -981,12 +984,7 @@ export const pamMembershipServiceFactory = ({
     expiry,
     ...dto
   }: TAddPamFolderMemberDTO & TActorInput) => {
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
-
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
-    }
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
 
     return addResourceMember(projectId, ResourceType.PamFolder, folderId, "folderId", role, expiry, dto);
   };
@@ -997,12 +995,12 @@ export const pamMembershipServiceFactory = ({
     role,
     ...dto
   }: TUpdatePamFolderMemberDTO & TActorInput) => {
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
     return updateResourceMemberRole(projectId, ResourceType.PamFolder, folderId, "folderId", role, dto);
   };
 
   const removeFolderMember = async ({ projectId, folderId, ...dto }: TRemovePamFolderMemberDTO & TActorInput) => {
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
 
     if (dto.userId && dto.userId === dto.actor.principal.id) {
       throw new ForbiddenRequestError({ message: "You cannot modify your own membership" });

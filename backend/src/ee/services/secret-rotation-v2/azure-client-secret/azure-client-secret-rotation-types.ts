@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAzureClientSecretsConnection } from "@app/services/app-connection/azure-client-secrets";
+import { TAzureClientSecretsConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AzureClientSecretRotationGeneratedCredentialsSchema,

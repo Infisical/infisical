@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Infisical/infisical/tests/fakes/github"
 	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/fakes/oauth"
 	"github.com/Infisical/infisical/tests/fakes/slack"
@@ -147,6 +148,8 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 		"PINO_LOG_LEVEL": "warn",
 		// Where an RFC 9440 proxy such as Cloudflare puts a client certificate's intermediates.
 		"IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY": "x-identity-tls-cert-auth-client-cert-chain",
+		// Infrastructure Management is internal and off by default; the iac suite creates its projects.
+		"INTERNAL_INFRA_MANAGEMENT_ENABLED": "true",
 	}
 	if m.runModes != "" {
 		env["INFISICAL_RUN_MODES"] = m.runModes
@@ -184,6 +187,15 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 	// against the same pair.
 	env["WORKFLOW_SLACK_CLIENT_ID"] = slack.ClientID
 	env["WORKFLOW_SLACK_CLIENT_SECRET"] = slack.ClientSecret
+
+	// The IaC GitHub App the instance acts as. The github fake checks the app's JWTs against this
+	// key, and the oauth fake redeems install callbacks for the same client as GitHub login.
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID"] = oauth.GitHubClientID
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET"] = oauth.GitHubClientSecret
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG"] = github.IacAppSlug
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_ID"] = github.IacAppID
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY"] = github.IacAppPrivateKeyPEM
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET"] = github.IacAppWebhookSecret
 
 	// The service account the instance impersonates GCP App Connections' accounts with,
 	// for the GCP Certificate Manager sync. Instance-wide, so it also enables GCP dynamic

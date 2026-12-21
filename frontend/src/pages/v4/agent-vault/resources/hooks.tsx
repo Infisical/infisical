@@ -11,14 +11,33 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
+import { Button } from "@infisical/cipher/ui/button";
+import {
+  DataTable,
+  type DataTableColumn,
+  type DataTableRowActions
+} from "@infisical/cipher/ui/data-table";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "@infisical/cipher/ui/dialog";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Link } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
-import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import {
   Sheet,
@@ -39,15 +58,23 @@ import {
   listNames
 } from "@app/components/agent-vault/hooks/hookSchema";
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  ProjectPermissionAgentVaultHookActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import type { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
+import { useDebounce } from "@app/hooks/useDebounce";
+import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { slugSchema } from "@app/lib/schemas";
 
+import { useProjectPermission } from "../../access/permissions";
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { NameList, ServiceIcon } from "./shared";
+import { AgentVaultDocs } from "./agent-vault-utils";
+import { descriptionLine, NameList, ServiceIcon } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const nameSchema = slugSchema({ max: 64, field: "Name" });
@@ -245,97 +272,62 @@ export const HookViewSheet = ({
   orgId,
   projectId,
   hook,
-  loading,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
-  hook?: TAgentVaultHook;
-  loading: boolean;
+  hook: TAgentVaultHook;
   onOpenChange: (open: boolean) => void;
-}) => {
-  const renderBody = () => {
-    if (loading)
-      return (
-        <SheetBody>
-          <Loader label="Loading hook" />
-        </SheetBody>
-      );
-    if (!hook)
-      return (
-        <>
-          <SheetHeader>
-            <SheetTitle>Hook</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            <EmptyState
-              size="sm"
-              media="bare"
-              icon="search"
-              title="Hook not found"
-              description="It doesn't exist, or you don't have access to it."
-            />
-          </SheetBody>
-        </>
-      );
-    return (
-      <>
-        <SheetHeader>
-          <SheetTitle>{hook.name}</SheetTitle>
-          {hook.description && <SheetDescription>{hook.description}</SheetDescription>}
-        </SheetHeader>
-        <SheetBody>
-          <DataList
-            variant="props"
-            items={[
-              ["URL", <span title={hook.url}>{hook.url}</span>],
-              [
-                "Used by",
-                hook.usedBy.length ? (
-                  <Stack gap={4}>
-                    {hook.usedBy.map((service) => (
-                      <Inline key={service.id} gap={8} align="center">
-                        <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
-                        <Link
-                          link={{
-                            to: servicesRoute,
-                            params: { orgId, projectId },
-                            search: allResourcesSearch
-                          }}
-                        >
-                          {service.name}
-                        </Link>
-                      </Inline>
-                    ))}
-                  </Stack>
-                ) : (
-                  <Meta>Unused</Meta>
-                )
-              ]
-            ]}
-          />
-        </SheetBody>
-      </>
-    );
-  };
-
-  return (
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent>{renderBody()}</SheetContent>
-    </Sheet>
-  );
-};
+}) => (
+  <Sheet open onOpenChange={onOpenChange}>
+    <SheetContent>
+      <SheetHeader>
+        <SheetTitle>{hook.name}</SheetTitle>
+        {hook.description && <SheetDescription>{hook.description}</SheetDescription>}
+      </SheetHeader>
+      <SheetBody>
+        <DataList
+          variant="props"
+          items={[
+            ["URL", <span title={hook.url}>{hook.url}</span>],
+            [
+              "Used by",
+              hook.usedBy.length ? (
+                <Stack gap={4}>
+                  {hook.usedBy.map((service) => (
+                    <Inline key={service.id} gap={8} align="center">
+                      <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
+                      <Link
+                        link={{
+                          to: servicesRoute,
+                          params: { orgId, projectId },
+                          search: allResourcesSearch
+                        }}
+                      >
+                        {service.name}
+                      </Link>
+                    </Inline>
+                  ))}
+                </Stack>
+              ) : (
+                <Meta>Unused</Meta>
+              )
+            ]
+          ]}
+        />
+      </SheetBody>
+    </SheetContent>
+  </Sheet>
+);
 
 export const DeleteHookDialog = ({
   projectId,
   hook,
-  onOpenChange,
-  onDeleted
+  onOpenChange
 }: {
   projectId: string;
   hook?: TAgentVaultHook;
   onOpenChange: (open: boolean) => void;
-  onDeleted?: () => void;
 }) => {
   const remove = useV4Adapter("agentVaultResources").useDeleteHook(projectId);
   const usedBy = hook?.usedBy ?? [];
@@ -363,7 +355,6 @@ export const DeleteHookDialog = ({
                 await remove.mutateAsync(hook.id);
                 saved(`Hook ${hook.name} deleted`);
                 onOpenChange(false);
-                onDeleted?.();
               } catch (error) {
                 failed("Couldn't delete the hook", error);
               }
@@ -376,3 +367,201 @@ export const DeleteHookDialog = ({
     </AlertDialog>
   );
 };
+
+const HOOKS_PER_PAGE = 10;
+
+const ManageHooksDialogBody = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+  const resources = useV4Adapter("agentVaultResources");
+  const { permission } = useProjectPermission(projectId);
+  const canEdit = permission.can(
+    ProjectPermissionAgentVaultHookActions.Edit,
+    ProjectPermissionSub.AgentVaultHooks
+  );
+  const canDelete = permission.can(
+    ProjectPermissionAgentVaultHookActions.Delete,
+    ProjectPermissionSub.AgentVaultHooks
+  );
+  const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebounce(search);
+  const [page, setPage] = useState(1);
+  const [opened, setOpened] = useState<TAgentVaultHook>();
+  const [deleting, setDeleting] = useState<TAgentVaultHook>();
+  const searchTerm = debouncedSearch.trim();
+
+  const {
+    data,
+    isPending,
+    error: loadError,
+    refetch
+  } = resources.useHooks(projectId, {
+    search: searchTerm || undefined,
+    limit: HOOKS_PER_PAGE,
+    offset: (page - 1) * HOOKS_PER_PAGE
+  });
+  const hooks = data?.hooks ?? [];
+  const totalCount = data?.totalCount ?? 0;
+  useResetPageHelper({ totalCount, offset: (page - 1) * HOOKS_PER_PAGE, setPage });
+
+  const columns: DataTableColumn<TAgentVaultHook>[] = [
+    {
+      id: "name",
+      header: "Name",
+      primary: true,
+      grow: true,
+      minWidth: 160,
+      text: (hook) => hook.name,
+      secondary: (hook) => descriptionLine(hook.description),
+      render: (hook) => (
+        <RowButton title={hook.name} onClick={() => setOpened(hook)}>
+          {hook.name}
+        </RowButton>
+      )
+    },
+    {
+      id: "url",
+      header: "URL",
+      mono: true,
+      width: 200,
+      text: (hook) => hook.url
+    },
+    {
+      id: "usedBy",
+      header: "Used by",
+      width: 176,
+      render: (hook) => <HookUsedBy usedBy={hook.usedBy} />
+    }
+  ];
+
+  const rowActions: DataTableRowActions<TAgentVaultHook> = {
+    menuLabel: "Hook options",
+    inline: [
+      canEdit
+        ? { label: "Edit hook", icon: "pencil", onSelect: setOpened }
+        : { label: "View hook", icon: "eye", onSelect: setOpened }
+    ],
+    renderMenu: canDelete
+      ? (hook) => (
+          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(hook)}>
+            <Icon name="trash" />
+            Delete hook
+          </DropdownMenuItem>
+        )
+      : undefined
+  };
+
+  let empty = (
+    <EmptyState ghost={false} size="sm" media="bare" icon="webhook" title="No hooks yet" />
+  );
+  if (loadError && !data)
+    empty = (
+      <EmptyState
+        ghost={false}
+        size="sm"
+        media="bare"
+        icon="alert"
+        title="Couldn't load hooks"
+        actions={
+          refetch ? (
+            <Button variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  else if (searchTerm) empty = <NoResultsState onClear={() => setSearch("")} />;
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}>
+          Hooks
+        </DialogTitle>
+        <DialogDescription>
+          A hook is a server of yours that allows or refuses requests before the proxy sends them.
+          Add one to a service from its Hook step.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <Stack gap={16}>
+          <Input
+            icon="search"
+            aria-label="Search hooks"
+            placeholder="Search hooks..."
+            maxLength={255}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+          <DataTable
+            label="Hooks"
+            ghost={false}
+            rows={hooks}
+            columns={columns}
+            loading={isPending}
+            getRowId={(hook) => hook.id}
+            rowLabel={(hook) => hook.name}
+            rowActions={rowActions}
+            focusedRowId={opened?.id}
+            stackBelow={640}
+            empty={empty}
+            pagination={
+              totalCount > HOOKS_PER_PAGE ? (
+                <Pagination
+                  label="Hook pages"
+                  variant="compact"
+                  page={page}
+                  onPageChange={setPage}
+                  total={totalCount}
+                  pageSize={HOOKS_PER_PAGE}
+                />
+              ) : undefined
+            }
+          />
+        </Stack>
+      </DialogBody>
+      {opened &&
+        (canEdit ? (
+          <HookFormSheet
+            key={opened.id}
+            projectId={projectId}
+            hook={opened}
+            onOpenChange={(next) => !next && setOpened(undefined)}
+          />
+        ) : (
+          <HookViewSheet
+            orgId={orgId}
+            projectId={projectId}
+            hook={opened}
+            onOpenChange={(next) => !next && setOpened(undefined)}
+          />
+        ))}
+      <DeleteHookDialog
+        projectId={projectId}
+        hook={deleting}
+        onOpenChange={(next) => !next && setDeleting(undefined)}
+      />
+    </>
+  );
+};
+
+// Hooks are picked and created on each service's Hook step, so this list has no Create.
+export const ManageHooksDialog = ({
+  orgId,
+  projectId,
+  open,
+  onOpenChange
+}: {
+  orgId: string;
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent size="lg">
+      <ManageHooksDialogBody orgId={orgId} projectId={projectId} />
+    </DialogContent>
+  </Dialog>
+);

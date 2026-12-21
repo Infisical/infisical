@@ -15,7 +15,13 @@ import {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import { groupByIdQuery, groupKeys, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import {
+  groupByIdQuery,
+  groupKeys,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import { FilterReturnedProjects, type TGroupProject } from "@app/hooks/api/groups/types";
 import {
   useAddIdentityAliCloudAuth,
@@ -109,6 +115,8 @@ import {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -212,7 +220,7 @@ import type { V4QueryResult } from "../contract";
 import { useProjectById } from "../projectQuery";
 import type { AccessAdapter } from "./contract";
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 type IdentityAuthMutationHook = () => { mutateAsync: (variables: never) => Promise<unknown> };
 
@@ -352,6 +360,8 @@ export const accessLive: AccessAdapter = {
   useOrgGroups: useSearchOrganizationGroups,
   useGroup: (groupId) => useQuery(groupByIdQuery(useOrgId(), groupId)),
   useGroupMembers: useListGroupMembers,
+  useGroupUsers: useListGroupUsers,
+  useGroupMachineIdentities: useListGroupMachineIdentities,
   useGroupProjects: (groupId) =>
     useQuery({
       queryKey: [...groupKeys.forGroupProjects(groupId), "assigned"],
@@ -480,5 +490,7 @@ export const accessLive: AccessAdapter = {
   useAvailableAppConnections: useListAvailableAppConnections,
   useVaultNamespaces: useGetVaultNamespaces,
   useVaultPolicies: useGetVaultPolicies,
-  useVaultMounts: useGetVaultMounts
+  useVaultMounts: useGetVaultMounts,
+  useVaultAuthMounts: useGetVaultAuthMounts,
+  useVaultKubernetesAuthRoles: useGetVaultKubernetesAuthRoles
 };

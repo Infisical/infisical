@@ -14,23 +14,6 @@ export const gitHubAppDALFactory = (db: TDbClient) => {
     return app;
   };
 
-  // Keeps the github_app_connections link row in sync with the connection's credentials. A null
-  // githubAppId means the connection uses the instance-default (shared) app — no link row.
-  const upsertConnectionLink = async (
-    { appConnectionId, githubAppId }: { appConnectionId: string; githubAppId: string | null },
-    tx: Knex
-  ) => {
-    if (!githubAppId) {
-      await tx(TableName.GitHubAppConnection).where({ appConnectionId }).delete();
-      return;
-    }
-
-    await tx(TableName.GitHubAppConnection)
-      .insert({ appConnectionId, githubAppId })
-      .onConflict("appConnectionId")
-      .merge();
-  };
-
   // Returns connection counts per GitHub App for the org, keyed by app id. The null key counts
   // GitHub App method connections with no link row, i.e. those using the instance-default app.
   // Counts are org-wide: org apps are usable from any project, so an app's usage (and its delete
@@ -72,7 +55,6 @@ export const gitHubAppDALFactory = (db: TDbClient) => {
   return {
     ...orm,
     findByIdWithLock,
-    upsertConnectionLink,
     countConnectionsPerApp
   };
 };

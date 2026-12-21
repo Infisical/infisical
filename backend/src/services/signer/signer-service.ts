@@ -12,7 +12,8 @@ import {
   TCertificates,
   TPkiSignerCertificateRevocations,
   TPkiSigners,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   SignerPermissionActions,
@@ -25,6 +26,7 @@ import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module"
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
@@ -49,6 +51,7 @@ import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, N
 import { groupBy } from "@app/lib/fn";
 import { fillActivityPeriods } from "@app/lib/knex/activity-periods";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit } from "@app/lib/resource-limits";
 import { OrderByDirection } from "@app/lib/types";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
@@ -80,6 +83,7 @@ import {
   TCodeSigningGrantAttributes,
   TCodeSigningRequestData
 } from "../approval-policy/code-signing/code-signing-policy-types";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { assertAdcsRevocationReasonSupported } from "../certificate-authority/adcs/adcs-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
@@ -108,7 +112,6 @@ import {
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { findUsersWithOrgAccess } from "../membership/org-access-fns";
@@ -322,7 +325,7 @@ type TSignerServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: TLicenseService;
 };
@@ -511,7 +514,7 @@ export const signerServiceFactory = ({
   userGroupMembershipDAL,
   inAppNotificationService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   auditLogService
 }: TSignerServiceFactoryDep) => {
   // Who asked for a revocation, recorded on it so one DigiCert approves later still names them. A revocation opened
@@ -807,6 +810,25 @@ export const signerServiceFactory = ({
         message: "Failed to create code signer due to plan restriction. Upgrade plan to access PKI code signing."
       });
     }
+
+    const signerWithSameName = await signerDAL.transaction((tx) =>
+      signerDAL.findOne({ projectId: dto.projectId, name: dto.name }, tx)
+    );
+    if (signerWithSameName) {
+      throw new BadRequestError({
+        message: `A signer with the name '${dto.name}' already exists in this organization`
+      });
+    }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: signerDAL,
+      orgId: dto.actor.org.id,
+      limit: ResourceLimit.PkiSignersPerOrg,
+      table: TableName.PkiSigners,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} code signers. Delete signers you no longer use before creating another.`
+    });
 
     const usingExistingCert = Boolean(dto.certificateId);
     const usingCa = Boolean(dto.caId);
@@ -2383,7 +2405,10 @@ export const signerServiceFactory = ({
     }
     if (signer.caType === CaType.ADCS) assertAdcsRevocationReasonSupported(dto.revocationReason);
     const keepOrderId = isRetry ? undefined : await signerIssuanceService.cancelPendingDigiCertReissue(signer.id);
-    const requestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(dto.actor));
+    const requestedBy = await toStoredCertificateChange(
+      { userDAL, machineIdentityService },
+      attributeChangeToActor(dto.actor)
+    );
     const requester = {
       requestedByActorType: requestedBy.actorType,
       requestedByActorId: requestedBy.actorId,

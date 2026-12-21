@@ -39,6 +39,7 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Meta } from "@infisical/cipher/ui/text";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import axios from "axios";
 
 import {
@@ -73,6 +74,7 @@ import type {
 
 import { errorMessage, failed, readableFailure, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { formatDay, formatMoment } from "./agent-vault-utils";
 import { DateCell } from "./shared";
 import { downloadSkillVersion } from "./skill-download";
 import { SkillFilesEditor } from "./skill-files-editor";
@@ -840,6 +842,11 @@ const SkillSheetEditor = ({
       <SheetHeader>
         <SheetTitle>{skill.name}</SheetTitle>
         <SheetDescription>{skill.description}</SheetDescription>
+        <Tooltip content={formatMoment(skill.updatedAt)}>
+          <Meta mono={false} tabIndex={0} className={styles.updated}>
+            {`Updated ${formatDay(skill.updatedAt)}`}
+          </Meta>
+        </Tooltip>
       </SheetHeader>
       <SheetBody className={styles.skillBody}>
         {isOlder && (

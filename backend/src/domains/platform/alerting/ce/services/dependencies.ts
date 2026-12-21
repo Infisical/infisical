@@ -266,6 +266,11 @@ export type TPagerDutyClient = {
   sendEvent(input: { event: Record<string, unknown> }): Promise<TDeliveryResult>;
 };
 
+export type TIncidentIoClient = {
+  // One event to an HTTP alert source, with the source token as a bearer header.
+  sendEvent(input: { url: string; token: string; event: Record<string, unknown> }): Promise<TDeliveryResult>;
+};
+
 export type TAlertingMetrics = {
   recordDispatchOutcome(input: { resourceType: string; outcome: AlertDispatchOutcome }): void;
 };
@@ -289,15 +294,20 @@ export type TAlertRecipient = { userId?: string; email: string; firstName?: stri
 
 export type TChannelTargetResult = { targetId: string; success: boolean; error?: string };
 
-export type TChannelSendResult = { success: boolean; error?: string; targetResults?: TChannelTargetResult[] };
+export type TChannelSendResult = {
+  success: boolean;
+  error?: string;
+  targetResults?: TChannelTargetResult[];
+  rejectedRecipients?: string[];
+};
 
 export type TChannelSendInput = {
   channel: { id: string; orgId: string; projectId: string | null; alertId: string | null };
   // Decrypted and parsed against configSchema.
   config: Record<string, unknown>;
   payload: TAlertPayload;
-  // Present for a directed channel: one send per recipient.
-  recipient?: TAlertRecipient;
+  // Present for a directed channel: one message addressed to all of them.
+  recipients?: TAlertRecipient[];
 };
 
 // One per channel type: how its config is checked and how it delivers.
@@ -406,7 +416,10 @@ export type TAlertRecipientScope = {
   projectId: string | null;
   allowEmailAddresses: boolean;
   allowProjectAdmins?: boolean;
+  allowApprovers?: boolean;
 };
+
+export type TAlertApprovers = { userIds: string[]; groupIds: string[] };
 
 export type TAlertContext = {
   id: string;
@@ -512,6 +525,10 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   // descriptions as notes that were never sent.
   sendsAlertDescription?: boolean;
 
+  allowsOneEmailToAllRecipients?: boolean;
+
+  recordDeliveryFailure?(failure: TAlertDeliveryFailure): Promise<void>;
+
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;
@@ -522,6 +539,11 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   assertChannelTypesAllowed?(input: { orgId: string; channelTypes: string[] }): Promise<void>;
 
   recipientPolicy?: TAlertRecipientPolicy;
+
+  // The users and groups `approvers` recipients reach for these targets, read from the primary at send time; only a
+  // provider with it accepts `approvers`. Every target of a run reaches them all, so implement it only for events that
+  // name one target.
+  findApprovers?(input: { eventType: string; targets: TTarget[] }): Promise<TAlertApprovers>;
 
   includeLastRun?: boolean;
 
@@ -545,6 +567,30 @@ export type TResourceAlertProvider<TTarget = unknown> = {
 
   // Lets a channel that can edit a sent message (Slack app) mark an opening event's message with its outcome.
   messageResolver?: TAlertMessageResolver;
+};
+
+export type TAlertDeliveryFailureChannel = {
+  channelId: string;
+  channelName: string;
+  channelType: string;
+  error?: string;
+  failedRecipients?: string[];
+  failedRecipientCount?: number;
+  refusedRecipients?: string[];
+  refusedRecipientCount?: number;
+};
+
+export type TAlertDeliveryFailure = {
+  orgId: string;
+  projectId: string | null;
+  alertId: string;
+  name: string;
+  resourceType: string;
+  resourceId: string | null;
+  resourceName: string | null;
+  eventType: string;
+  status: "partial" | "failed";
+  channels: TAlertDeliveryFailureChannel[];
 };
 
 export type TScheduledAlertProvider<TTarget = unknown> = TResourceAlertProvider<TTarget> &

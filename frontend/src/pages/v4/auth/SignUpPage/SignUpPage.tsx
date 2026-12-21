@@ -49,7 +49,7 @@ const STEP_LABELS: Partial<Record<SignupSection, string>> = {
 type PendingEmailVerification = { email: string; resendCooldownEndTime: number };
 
 export type SignUpPageProps = {
-  invite?: { email: string; organizationName?: string };
+  invite?: { email: string; organizationName?: string; organizationId?: string };
 };
 
 export const SignUpPage = ({ invite }: SignUpPageProps) => {
@@ -78,7 +78,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     Partial<Record<SignupProductType, Project>>
   >({});
   const navigate = useNavigate();
-  const { callback_port: callbackPort } = useSearch({ from: "/v4/_v4-auth" });
+  const { callback_port: callbackPort } = useSearch({ from: "/_v4-auth" });
   const { data: serverDetails } = useFetchServerStatus();
   const { config } = useServerConfig();
   const { mutateAsync: selectOrganization } = useSelectOrganization();
@@ -111,8 +111,9 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     if (newOrgId) bindSignupTrialIntent(newOrgId);
     if (isInvite) {
       clearSignupTrialIntent();
-      const userOrgs = await fetchOrganizations();
-      const inviteOrgId = userOrgs[0]?.id;
+      // The invited membership isn't accepted until the org is selected, so the org list is still
+      // empty here: the invite link names the org.
+      const inviteOrgId = invite?.organizationId ?? (await fetchOrganizations())[0]?.id;
       if (!inviteOrgId) {
         navigate({ to: v4Path("/login") });
         return;

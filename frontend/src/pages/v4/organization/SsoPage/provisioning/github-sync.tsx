@@ -154,7 +154,7 @@ const GithubOrgSyncConfigDialog = ({
                 </Button>
               )}
               <DialogClose asChild>
-                <Button type="button" variant="outline">
+                <Button type="button" variant="ghost">
                   Cancel
                 </Button>
               </DialogClose>

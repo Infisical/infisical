@@ -13,6 +13,7 @@ import {
   TAlertPermissionInput,
   TAlertTelemetryInput,
   TFindScheduledTargetsInput,
+  TResourceAlertProvider,
   TScheduledAlertProvider
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -65,6 +66,7 @@ export type TCertManagerSignerAlertProviderDep = {
   licenseService: TLicenseService;
   certManagerProjectResolver: Pick<TCertManagerProjectResolverFactory, "getActiveProjectId">;
   alertDispatchService: Pick<TAlertDispatchService, "listDeliveredTargets">;
+  recordDeliveryFailure?: TResourceAlertProvider["recordDeliveryFailure"];
 };
 
 export const certManagerSignerAlertProviderFactory = ({
@@ -72,7 +74,8 @@ export const certManagerSignerAlertProviderFactory = ({
   projectPermissionService,
   licenseService,
   certManagerProjectResolver,
-  alertDispatchService
+  alertDispatchService,
+  recordDeliveryFailure
 }: TCertManagerSignerAlertProviderDep): TScheduledAlertProvider<TSignerAlertCertificate> => {
   const findScheduledTargets = async (input: TFindScheduledTargetsInput): Promise<TSignerAlertCertificate[]> => {
     if (!input.projectId || input.resourceId || !input.alreadyAlerted?.channelIds.length) return [];
@@ -192,6 +195,8 @@ export const certManagerSignerAlertProviderFactory = ({
   return {
     resourceType: CERT_MANAGER_SIGNER_RESOURCE_TYPE,
     sendsAlertDescription: true,
+    allowsOneEmailToAllRecipients: true,
+    recordDeliveryFailure,
     supportsScopeWideAlerts: true,
     events: [
       {

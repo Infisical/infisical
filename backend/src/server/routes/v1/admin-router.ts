@@ -8,6 +8,7 @@ import {
   OrgMembershipsSchema,
   OrgMembershipStatus
 } from "@app/db/schemas";
+import { StorageHostnameSchema } from "@app/domains/platform/app-connections/ce/module";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
 import type { TInvitationResendService } from "@app/domains/platform/org-management/ce/module";
@@ -30,7 +31,6 @@ import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schema
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { StorageHostnameSchema } from "@app/services/app-connection/s3-compatible";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { CacheType, SuperAdminErrorCode } from "@app/services/super-admin/super-admin-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -68,6 +68,7 @@ const SanitizedSuperAdminSchema = z.object({
   paramsFolderSecretDetectionEnabled: z.boolean().optional(),
   isOfflineUsageReportsEnabled: z.boolean().optional(),
   isClickhouseAuditLogEnabled: z.boolean().optional(),
+  isInfraManagementEnabled: z.boolean().optional(),
   isInstanceSetupTokenRequired: z.boolean().optional(),
   maxSecretsPerBatchRequest: z.number().int().positive().nullable().optional(),
   defaultAuthOrgSlug: z.string().nullable(),
@@ -156,7 +157,12 @@ export const registerAdminRouter = async (
             isInstanceSetupTokenRequired,
             maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
             latestAvailableVersion,
-            ...(req.auth ? { fipsEnabled: crypto.isFipsModeEnabled() } : {})
+            ...(req.auth
+              ? {
+                  fipsEnabled: crypto.isFipsModeEnabled(),
+                  isInfraManagementEnabled: serverEnvs.INTERNAL_INFRA_MANAGEMENT_ENABLED
+                }
+              : {})
           }
         };
       }
@@ -191,6 +197,7 @@ export const registerAdminRouter = async (
           paramsFolderSecretDetectionEnabled: serverEnvs.PARAMS_FOLDER_SECRET_DETECTION_ENABLED,
           isOfflineUsageReportsEnabled: hasOfflineLicense,
           isClickhouseAuditLogEnabled,
+          isInfraManagementEnabled: serverEnvs.INTERNAL_INFRA_MANAGEMENT_ENABLED,
           isInstanceSetupTokenRequired,
           maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
           latestAvailableVersion

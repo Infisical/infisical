@@ -1,15 +1,19 @@
 ---
 title: "Additional privileges"
-description: "Grant specific, scoped privileges to users and machine identities on top of their predefined roles."
+description: "Grant specific, scoped privileges to users and machine identities on top of their roles, in projects created before folder-level access replaced them."
 ---
 
-Infisical's [role-based access controls](./role-based-access-controls) let you define predefined permission sets for [users](/documentation/platform/identities/user-identities) and [machine identities](/documentation/platform/identities/machine-identities). However, there are cases where a specific user or machine identity needs access beyond what their assigned roles provide — without creating an entirely new role.
+Infisical's [role-based access controls](./role-based-access-controls) let you define predefined permission sets for [users](/documentation/platform/identities/user-identities) and [machine identities](/documentation/platform/identities/machine-identities). Sometimes one user or machine identity needs access that their roles don't give, and creating a new role for them would be too much.
 
 **Additional Privileges** let you grant scoped, fine-grained permissions to individual users or machine identities within a project. Use them when you need to:
 
 - Grant access to a specific secret path that the member's current role doesn't cover.
 - Provide temporary, time-bound access for a particular task or incident.
 - Layer extra permissions on top of existing roles without affecting other members who share those roles.
+
+<Warning>
+  [Folder-level access](/documentation/platform/access-controls/folder-rbac) replaced additional privileges in August 2026. Only projects created before then can still add additional privileges. In a newer project, the member page shows **Additional Privileges Were Replaced by Folder-Level Access** instead, and the API refuses to create one. To give a member narrower access in a newer project, use a [custom role](./role-based-access-controls#creating-custom-roles) or folder-level access.
+</Warning>
 
 <Info>
   If you find yourself assigning the same additional privileges repeatedly, consider creating a [custom role](./role-based-access-controls) instead.
@@ -28,12 +32,12 @@ Additional privileges can be configured through the Infisical Dashboard or the A
         ![Select a member](/images/platform/access-controls/additional-privileges/access-control-select-user.png)
       </Step>
       <Step title="Add additional privileges">
-        In the member detail view, click the **Add Additional Privileges** button. This opens a configuration panel for the new privilege.
+        In the member detail view, select **Add Additional Privileges**. This opens a configuration panel for the new privilege.
 
         ![Add Additional Privileges button](/images/platform/access-controls/additional-privileges/user-details-add-additional-privileges-button.png)
       </Step>
       <Step title="Add policies">
-        Click the **Add Policies** button to open the policy selector dropdown.
+        Select **Add Policies** to open the policy selector dropdown.
 
         ![Add Policies button](/images/platform/access-controls/additional-privileges/additional-privilege-add-policies-button.png)
       </Step>
@@ -45,14 +49,14 @@ Additional privileges can be configured through the Infisical Dashboard or the A
       <Step title="Configure the privilege">
         Fill in the privilege details and configure each policy you selected:
 
-        - **Privilege Name** — A slug-friendly identifier for the privilege.
-        - **Duration** — How long the privilege remains active. Defaults to **Permanent**. Set a limited duration for [temporary access](/documentation/platform/access-controls/temporary-access) grants.
-        - **Policies** — The specific permission policies (e.g., read/write access to certain secret paths) included in this privilege.
+        - **Privilege Name**: A slug-friendly identifier for the privilege.
+        - **Duration**: How long the privilege remains active. Defaults to **Permanent**. Set a limited duration for [temporary access](/documentation/platform/access-controls/temporary-access) grants.
+        - **Policies**: The specific permission policies (e.g., read/write access to certain secret paths) included in this privilege.
 
         ![Configure policies](/images/platform/access-controls/additional-privileges/additional-privilege-configure-policies.png)
       </Step>
       <Step title="Save the privilege">
-        Click **Save** to apply the additional privilege. It takes effect immediately.
+        Select **Save** to apply the additional privilege. It takes effect immediately.
 
         ![Save button](/images/platform/access-controls/additional-privileges/additional-privilege-save-button.png)
       </Step>

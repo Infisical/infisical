@@ -1,6 +1,6 @@
 import RE2 from "re2";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 
 /**
@@ -58,7 +58,7 @@ export const AWS_SECRETS_MANAGER_PKI_SYNC_OPTIONS = {
  */
 export const AWS_SECRETS_MANAGER_PKI_SYNC_LIST_OPTION = {
   name: "AWS Secrets Manager" as const,
-  connection: AppConnection.AWS,
+  connection: AppConnectionProvider.AWS,
   destination: PkiSync.AwsSecretsManager,
   canImportCertificates: false,
   canRemoveCertificates: true,
