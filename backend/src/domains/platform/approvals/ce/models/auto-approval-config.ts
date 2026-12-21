@@ -19,7 +19,6 @@ export type TAutoApprovalConfigRecord = {
   rules: TAutoApprovalRuleRecord[];
 };
 
-// The rules a policy auto-approves by and the request form fields they read. A policy without rules has none stored.
 export class AutoApprovalConfig {
   private constructor(
     readonly policyId: string,

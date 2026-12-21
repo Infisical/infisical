@@ -12,7 +12,7 @@ import { TDelegatedApprovalPolicyStore, TDelegatedApprovalRequestStore } from ".
 export type TDelegatedApprovalStoreHarness = {
   policies: TDelegatedApprovalPolicyStore;
   requests: TDelegatedApprovalRequestStore;
-  // An approval policy and a ServiceNow connection in its org, for a delegated policy to point at.
+  // Comes with a ServiceNow connection in its org for the delegated policy to point at.
   newApprovalPolicy: () => Promise<{ policyId: string; connectionId: string }>;
   newApprovalRequest: () => Promise<{ id: string; organizationId: string; projectId: string }>;
 };

@@ -186,125 +186,37 @@ All user-facing "notify me when X happens" features share one domain, Alerting (
 
 ### Approvals
 
-Every "someone has to approve this first" feature runs on one domain, Approvals
+Every "someone has to approve this first" feature runs on the Approvals domain
 (`backend/src/domains/platform/approvals/`): policies, requests, steps, grants, break-glass, auto-approval and
 delegated approval. Read its [`AGENTS.md`](backend/src/domains/platform/approvals/AGENTS.md) before changing it or
-adding a type. Types today: PAM access, certificate requests, certificate revocation, certificate deletion, code
-signing, secret access and secret change.
+adding a type. Types today: PAM access, certificate requests, revocation and deletion, code signing, secret access and
+secret change.
 
-- A type plugs in through **one** extension point: a `TApprovalType` built with its own dependencies and registered
-  with `approvals.registerType` in `server/routes/index.ts`. Its schemas in
-  `server/routes/v1/approval-policy-router-config.ts` give it the generic `/v1/approval-policies/<type>/...` endpoints
-  (policy CRUD, requests, approve, reject, grant revocation). **Don't build a per-product approval service, request
-  table or review endpoint.**
-- Secret access (`ee/services/access-approval-*`) and secret change (`ee/services/secret-change-policy/`,
-  `ee/services/secret-change-request/`) run on it too and don't read the legacy `access_approval_*` /
-  `secret_approval_*` tables anymore. The one exception is `secret_approval_requests_secrets_v2` (and its tags table),
-  which still stores a change request's commits. Secret change policies exist only on V3 projects, so older projects
-  have no secret approval path.
-- A secret change policy with `enforceOnSecretImports` refuses same-project imports that read their source directly
-  in the folders it governs: `createImport` and a repoint in `updateImport` get a 400, and a folder rename that would
-  carry such an import in from outside the policy is refused for everyone, bypassed identities included
-  (`findDirectImportEnteringEnforcedPath`). Existing direct imports are never converted, only listed after the policy
-  saves (`listSecretApprovalPolicyImports` with `isReplication: false`) so an admin can recreate them.
-- A product-facing service on top (PAM's `pam-access-request-service.ts`) is for product vocabulary only: resolving
-  the resource a request names, notifications and read models. Rules about what's *allowed* go in the type, or the
-  product's API and the shared API stop agreeing.
-- Code outside the domain closes requests only through its methods (`cancelRequest`, `reapScope`, `reapSubject`,
-  `expireOverdueRequests`), never by updating `approval_requests`, or the request's Slack message keeps showing it as
-  pending.
-
-**Slack DMs.** Approver DMs live in the domain (`ce/services/slack-direct-messages/`, `slack-decisions/`) and reach
-Slack only through Workflow Integrations, which checks each click's signature before `approvalSlackDecisionService`
-sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` and implementing
-`allowsSlackDecisions`, which every click re-checks. It also needs a `messageResolver` on its alert provider, or its
-DMs keep showing the request as pending after it closes. A click acts as the approver the DM went to, so the decision
-service refuses anyone without an accepted, active org membership (same bar as signing in); keep that check in any
-other way to decide from outside a session.
-
-**After approval.** `postApprovalRoutine` must never throw. It runs after the approval committed (`approveRequest`
-for the completing approval, `createRequest` for an auto-approved request), so a throw can't undo anything and just
-fails the approver's or requester's call. When the approved action fails, audit it and call the `reportFailure`
-callback the hook receives (code outside a hook, such as the external-CA issuance job, calls
-`approvalLifecycleService.notifyApprovedActionFailed`); either tells the requester and approvers why
-(`ApprovalNotificationEvent.ApprovedActionFailed`), skipping approvers the type's `filterActiveApprovers` drops; the
-wording comes from `buildNotification`. Certificate revocation (`certificateService.revokeApprovedCertificate`) is the
-reference. Certificate issuance and renewal (`cert-request-policy-factory.ts`) notify through it too; their
-`filterActiveApprovers` keeps approvers still in the request's Application in any role (or, with no Application,
-users still in Certificate Management plus every approver group, whose membership is never checked), but approve and
-reject don't recheck that yet. Read `backend/src/services/certificate-request/AGENTS.md` before changing how an
-issuance or renewal failure is recorded or reported.
-
-**Auto-approval.** Rules live on the policy and are evaluated once in `createRequest`, outside any transaction,
-failing closed, by the domain's `autoApprovalService` (outside code uses `approvals.autoApprovalService` and the types
-and schemas `ce/module` exports).
-
-- A new external check is a provider in `ce/clients/<name>/` added to `AUTO_APPROVAL_PROVIDER_REGISTRY`
-  (`ce/clients/auto-approval-providers.ts`), keyed by its App Connection, never per-product code.
-- Secrets management only gets what `SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`ce/models/auto-approval-types.ts`)
-  lists by hand, so decide for every new provider or condition. Secret change policies validate `autoApproval` on
-  create and update with `autoApprovalService.validateConfig` and that constant, and their rule builder reads
-  `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}` (project scope only; the handlers in
-  `approval-policy-router-config.ts` go through the secret change policy service, which checks SecretApproval
-  permissions and passes the same constant to `getCatalog` and `listOptions`).
-- Those three also take the policy's `policyType`, and a condition whose `TAutoApprovalConstraint.policyTypes` leaves
-  it out is never offered or saved. PAM passes no availability, so use `policyTypes` for a condition only one product
-  should offer (the Jira ticket's "created before / after the secret change" checks, which read
-  `ctx.changeRequestedAt`).
-- A resource gates rules per request with `allowsAutoApproval`. A policy may have rules and no approvers (no steps):
-  then a request no rule approves is refused at submission, and only break-glass gets past it.
-- The engine adds a reuse check (`not-used-before`) to every input, answered from the evidence of the policy's
-  approved requests and claimed under an advisory lock in the auto-approve transaction. Evidence holds data fetched
-  from the external service, so responses return only the outcome (`autoApproval`), never `autoApprovalEvidence`.
-
-**Auto-approving secret change requests.** Rules run only when the opener asks, never in the secret write endpoints,
-which can't wait on an external call: `POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields
-(a Jira ticket), or none when no rule reads a form field.
-
-- Each request is checked once, like PAM: `$findAutoApprovalBlocker` refuses one that already has
-  `autoApprovalEvidence`, and a call refused before `evaluate` (a bad or missing field) doesn't count. It also refuses
-  requests a machine identity opened (the requester and Jira assignee checks only know users) and any request with a
-  rejection, so a rule never overrides a rejection.
-- `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on `GET /api/v1/secret-approval-requests/:id` tell
-  the opener's UI whether to offer the check and whether it needs a field.
-- Which rules and conditions passed (`autoApproval` on that GET) goes only to the request's approvers and project
-  admins, opener included if they're one, with the AI's reasoning hidden as in PAM. Anyone else gets `autoApproval`
-  with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it, and the submit response gets only
-  `autoApprovedAt`.
-- An approval sets `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no
-  reviews, but a user still merges it. A rejecting review clears `autoApprovedAt`
-  (`approvalRevisableReviewService.review`).
-- These requests never reach `approved`, so their reuse check is `approvalRevisableReviewService.isAutoApprovalRecordUsed`,
-  and `recordAutoApproval` claims records under the same linked-record lock as PAM (`linkedRecordLockKey`).
-
-**AI and device posture conditions.** An `ai` condition has the org's AI model judge the request against the admin's
-prompt. It runs last, only when the rest of its rule passed and no earlier rule approved, and anything but a clean
-approval falls through to the approvers (see AI Features below). A `device-posture` condition has no settings: it
-checks the requester's device against the resource's own device posture policy (for PAM, the account template's).
-Only a resource with `supportsDevicePosture` can hold one; it supplies the device and policy through
-`getAutoApprovalDevice`, and the engine fails closed without one.
-
-**Delegated approval (ServiceNow).** A policy can hand its requests to an external approval system. The domain owns
-`delegated_approval_policies` and `delegated_approval_requests`, and its `AGENTS.md` covers dispatch, the callback and
-reading the decision back.
-
-- Only secret access policies opt in today, with `delegatedApproval: { type, connectionId }` on create and update
-  (`ee/services/access-approval-policy/access-approval-policy-service.ts`). `assertPolicyTypeSupportsDelegatedApproval`
-  refuses other types, and secret change policies return it as a 400 rather than dropping the field.
-- A delegated policy has no Infisical approvers, no break glass (soft enforcement or bypassers) and no self approval,
-  and can't be updated while it has pending requests. Keep those rules in `assertDelegatedApprovalPolicyConstraints`
-  when another type opts in.
-- Dispatch goes through the event outbox (see `backend/AGENTS.md`): `delegatedApprovalService.createRequest` emits
-  `delegated-approval.request.dispatch-requested` in the caller's transaction. Never enqueue it after commit.
-- With no Infisical approvers, `POST /api/v1/access-approvals/requests/:requestId/cancel-delegated-dispatch` is the
-  only way to close one from Infisical (the requester or anyone who can edit the policy), and it's also how a policy
-  blocked by pending requests gets freed. A `failed_dispatch` request is resent with
-  `POST /api/v1/access-approvals/requests/:requestId/retry-delegated-dispatch`; the access approval request service
-  checks who may retry.
-- A new delegated policy type adds an arm to `TDelegatedApprovalDispatchDetails`, `buildDelegatedDispatchDetails` and
-  `prepareGrant` / `onGrantIssuedWithin` hooks on its `TApprovalType`, and a decision notifier in
-  `buildDelegatedApprovalLegacyPorts` (`services/approval-policy/delegated-approval-legacy-ports.ts`), never a branch
-  in a provider.
+- A type plugs in through **one** `TApprovalType`, registered with `approvals.registerType` in
+  `server/routes/index.ts`. Its schemas in `server/routes/v1/approval-policy-router-config.ts` give it the generic
+  `/v1/approval-policies/<type>/...` endpoints. **Don't build a per-product approval service, request table or review
+  endpoint.**
+- Rules about what's *allowed* go in the type. A product service on top (PAM's `pam-access-request-service.ts`) only
+  handles product vocabulary (resolving the resource, notifications, read models), or the product's API and the
+  shared one stop agreeing.
+- Secret access and secret change run on it too and don't read the legacy `access_approval_*` / `secret_approval_*`
+  tables, except `secret_approval_requests_secrets_v2` (and its tags table), which still holds a change request's
+  commits. Secret change policies only exist on V3 projects.
+- Close requests only through the domain (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`),
+  never by updating `approval_requests`, or the request's Slack DM keeps showing it as pending.
+- `postApprovalRoutine` must never throw: it runs after the approval committed, so a throw undoes nothing and just
+  fails the caller. When the approved action fails, audit it and call the hook's `reportFailure` (outside a hook,
+  `approvalLifecycleService.notifyApprovedActionFailed`). Certificate revocation
+  (`certificateService.revokeApprovedCertificate`) is the reference.
+- Auto-approval rules run once in `createRequest`, outside any transaction, failing closed. A new external check is a
+  provider in `ce/clients/<name>/` added to `AUTO_APPROVAL_PROVIDER_REGISTRY`, never per-product code, and you decide
+  per provider or condition whether secrets management gets it (`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY`).
+- Delegated approval (ServiceNow) hands requests to an external system; only secret access policies opt in today.
+  Dispatch goes through the event outbox in the caller's transaction, never enqueued after commit.
+- A secret change policy with `enforceOnSecretImports` refuses same-project direct imports into the folders it
+  governs: `createImport`, a repoint in `updateImport`, and a folder rename that would carry one in (bypassers
+  included, `findDirectImportEnteringEnforcedPath`). Existing ones aren't converted, just listed after save
+  (`listSecretApprovalPolicyImports` with `isReplication: false`) so an admin can recreate them.
 
 ### AI Features
 

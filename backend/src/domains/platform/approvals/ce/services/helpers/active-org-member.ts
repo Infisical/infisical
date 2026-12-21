@@ -7,8 +7,7 @@ export type TActiveOrgMemberDeps = {
   organizationsService: Pick<TOrganizationsService, "findRootOrgId">;
 };
 
-// The bar for acting as a user from outside their session: an accepted, active membership in the org, direct or
-// through a group, the same as signing in.
+// Same bar as signing in: an accepted, active org membership, direct or through a group.
 export const isActiveOrgMember = async (
   { membershipService, organizationsService }: TActiveOrgMemberDeps,
   userId: string,

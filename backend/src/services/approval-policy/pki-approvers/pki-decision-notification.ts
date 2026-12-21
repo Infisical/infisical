@@ -81,7 +81,6 @@ export const buildPkiDecisionNotification = ({
   };
 };
 
-// What approvers read when a Certificate Manager request needs their review.
 export const buildPkiReviewRequestedNotification = ({
   request,
   body,

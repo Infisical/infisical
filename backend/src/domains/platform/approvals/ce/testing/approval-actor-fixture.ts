@@ -10,7 +10,7 @@ import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { TApprovalActor } from "../services/dependencies";
 
-// A signed-in user acting in one org. oauthScopes narrows it the way a scoped OAuth application token does.
+// oauthScopes narrows it the way a scoped OAuth app token does.
 export const approvalUser = ({
   orgId,
   id = randomUUID(),

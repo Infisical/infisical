@@ -34,14 +34,14 @@ export type TApprovalStoresHarness = {
   slackMessages: TApprovalSlackMessageStore;
   newProject: () => Promise<{ orgId: string; projectId: string }>;
   newUserId: () => Promise<string>;
-  // A ServiceNow connection and a Slack integration in the org, for a delegated approver and a DM to point at.
+  // For a delegated approver and a Slack DM to point at.
   newConnectionId: (orgId: string) => Promise<string>;
   newSlackIntegrationId: (orgId: string) => Promise<string>;
 };
 
 const primary = { readFrom: ReadFrom.Primary };
 
-// Shared contract for the policy, request and grant stores, run against both Postgres and the in-memory stores.
+// Runs against both Postgres and the in-memory stores.
 export const describeApprovalStoresContract = (name: string, setup: () => Promise<TApprovalStoresHarness>) => {
   describe(`${name} approval stores contract`, () => {
     const scenario = async () => {

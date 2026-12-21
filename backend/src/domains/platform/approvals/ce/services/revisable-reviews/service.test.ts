@@ -15,7 +15,7 @@ import { buildApprovals } from "../../testing/build-approvals";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
 
-// The approving rule checks the Jira ticket wasn't used before, so an approval claims it.
+// The approving rule has a "ticket not used before" check, so approving claims the ticket.
 const evidence = (approvedByRuleId: string | null, stableId = "PROJ-1"): TAutoApprovalEvidence => ({
   version: 1,
   evaluatedAt: NOW.toISOString(),

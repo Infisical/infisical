@@ -12,7 +12,7 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
 
   constructor(private readonly state: InMemoryApprovalsState) {}
 
-  // Runs once, right after the next findById returns its copy, so a test can land another writer before the save.
+  // Runs once after the next findById, so a test can land another writer before the save.
   onceAfterFindById(hook: () => Promise<void>): void {
     this.afterFindByIdHook = hook;
   }
@@ -56,7 +56,7 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
     );
   }
 
-  // A grant belongs to the scope of the request that issued it; one without a request reads as project-level.
+  // Scope comes from the grant's request. No request means project-level.
   async listByScope(filter: { type: string; projectId: string; scopeType: string | null; scopeId: string | null }) {
     return this.select((grant) => {
       if (grant.type !== filter.type || grant.projectId !== filter.projectId) return false;
@@ -86,7 +86,7 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
     return this.read(grant.id) as ApprovalGrant;
   }
 
-  // Only a revocation changes a grant, and only from the status it was read with.
+  // Like Postgres, only saves from the status the grant was read with.
   async save(grant: ApprovalGrant) {
     const stored = this.rows.get(grant.id);
     if (!stored || stored.status !== grant.persistedStatus) {

@@ -69,10 +69,9 @@ type TApplicationApproverChecks = Required<
   >
 >;
 
-// A request keeps the approvers it was raised with, so once too few of them can still approve, nothing short of
-// replacing it lets the action go ahead. Applications are resolved one at a time, so a list spanning many doesn't
-// take a burst of connections from the primary's small pool. `db` is the primary, or the transaction of a caller
-// that holds the requests' locks, so the read doesn't take a second connection while the first waits on it.
+// A request keeps the approvers it was raised with, so once too few can still approve, only replacing it unblocks the
+// action. One application at a time so we don't burst the primary's small pool. `db` is the primary, or the tx of a
+// caller holding the requests' locks (so we don't grab a second connection while the first waits).
 const findUndecidableCertificateActionRequestIds = async (
   deps: TPkiApprovingPeopleDeps,
   policyType: TCertificateActionPolicyType,
@@ -189,8 +188,7 @@ export const applicationApproverChecksFactory = (
         orgDAL.primaryNode()
       ),
 
-    // A replica that hasn't seen a member's removal or demotion would still let them decide, so the decision reads the
-    // primary.
+    // Primary, since a lagging replica could still let a removed or demoted member decide.
     assertCanReview: async ({ request, actor, userGroupIds, stepApprovers }) => {
       const { projectId, scopeId } = request;
       if (!scopeId) {

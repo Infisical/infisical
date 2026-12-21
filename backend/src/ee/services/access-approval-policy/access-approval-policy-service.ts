@@ -304,7 +304,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   ) => {
     if (!envs.length) return;
 
-    // The policy service itself reads the replica; its within(tx) form reads the caller's transaction.
+    // The bare service reads the replica, so join the caller's tx when there is one.
     const approvalPolicies = tx ? approvalPolicyService.within(sealKnexTransaction(tx)) : approvalPolicyService;
     const conflictingEnvId = (
       await approvalPolicies.findSecretAccessPolicyForPath({
@@ -646,7 +646,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       const revokedGrants = await approvalLifecycleService.within(sealKnexTransaction(tx)).deletePolicy(policy.id, {
         revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
       });
-      // additional_privileges.grantId is ON DELETE SET NULL, so deleting the policy would leave the temporary access in place.
+      // grantId is ON DELETE SET NULL, so without this the temporary access would outlive the policy.
       if (revokedGrants.length) {
         await additionalPrivilegeDAL.delete({ $in: { grantId: revokedGrants.map((grant) => grant.id) } }, tx);
       }

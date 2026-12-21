@@ -21,17 +21,17 @@ type TUserRow = {
   isServerAdmin: boolean;
 };
 
-// Groups and users over one in-memory list. Reads outside a transaction and through membershipService.within(tx)
-// share rows, so a change between them shows up in the second.
+// Reads outside a transaction and through membershipService.within(tx) share rows, so a change between them shows up
+// in the second.
 export class FakeApproverDirectory {
-  // Every user and group is a member of every project until a test adds a user here.
+  // Everyone is a project member unless a test adds them here.
   readonly projectNonMembers = new Set<string>();
 
   private readonly groups = new Map<string, TGroupRow>();
 
   private readonly users = new Map<string, TUserRow>();
 
-  // `${orgId}:${userId}` -> whether the org membership is active. Missing means no accepted membership.
+  // `${orgId}:${userId}` -> membership active? Missing means no accepted membership.
   private readonly orgMemberships = new Map<string, boolean>();
 
   private afterGroupReadHook: (() => Promise<void>) | null = null;

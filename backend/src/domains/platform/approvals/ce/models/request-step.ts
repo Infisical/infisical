@@ -26,14 +26,12 @@ export type TRequestStepRecord = {
   notifyApprovers: boolean;
   startedAt: Date | null;
   completedAt: Date | null;
-  // approval_request_step_eligible_approvers: the policy step's approvers when the request was raised.
+  // The policy step's approvers when the request was raised.
   approvers: TApproverRecord[];
-  // approval_request_approvals, oldest first.
+  // Oldest first.
   approvals: TStepDecisionRecord[];
 };
 
-// One step of a request: the approvers copied from the policy when the request was raised and the decisions they
-// made. Held by its request; nothing changes a step except the request.
 export class RequestStep {
   private constructor(
     readonly id: string,
@@ -122,7 +120,6 @@ export class RequestStep {
     return this.decisions.length + 1 >= this.requiredApprovals;
   }
 
-  // Records an approval and says whether the step now has enough of them.
   recordApproval(userId: string, comment: string | null, now: Date): { completesStep: boolean } {
     if (this.hasDecisionFrom(userId)) {
       throw new RuleViolationError({ message: "You have already approved this request" });
@@ -131,7 +128,7 @@ export class RequestStep {
     return { completesStep: this.decisions.length >= this.requiredApprovals };
   }
 
-  // A revisable review replaces the reviewer's earlier decision on the step, keeping when it was first given.
+  // Replaces the reviewer's earlier decision but keeps its original createdAt.
   reviseDecision(
     userId: string,
     decision: ApprovalRequestApprovalDecision,
@@ -152,7 +149,7 @@ export class RequestStep {
     return this.decisions.some((decision) => decision.decision === ApprovalRequestApprovalDecision.Rejected);
   }
 
-  // Distinct approvals from the users given, so an approver no longer eligible stops counting.
+  // Only counts users still eligible, so ex-approvers stop counting.
   approvalCountAmong(eligibleUserIds: ReadonlySet<string>): number {
     return new Set(
       this.decisions
@@ -172,8 +169,7 @@ export class RequestStep {
     this.record(userId, ApprovalRequestApprovalDecision.Rejected, comment, now);
   }
 
-  // Break-glass approves on behalf of the step without counting toward it.
-  // An approval the user already gave on the step stands for the bypass.
+  // If the user already approved this step, that approval stands for the bypass.
   recordBypass(userId: string, now: Date): void {
     if (this.hasApprovalFrom(userId)) return;
     this.record(userId, ApprovalRequestApprovalDecision.Approved, null, now);

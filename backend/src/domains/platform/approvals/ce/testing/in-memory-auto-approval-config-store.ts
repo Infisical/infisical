@@ -32,8 +32,7 @@ export class InMemoryAutoApprovalConfigStore implements TAutoApprovalConfigStore
     return byPolicyId;
   }
 
-  // Builds the whole config before writing, so a refused one leaves the stored rules as they were, as the rollback of
-  // the Postgres transaction does.
+  // Builds everything before writing, so a refused config leaves the stored rules alone (like the Postgres rollback).
   async replace(policyId: string, config: TAutoApprovalConfigInput) {
     const inputs = config.inputs.map((input) => ({
       id: randomUUID(),

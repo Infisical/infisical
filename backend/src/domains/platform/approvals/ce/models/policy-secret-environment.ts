@@ -1,6 +1,6 @@
 export type TPolicySecretEnvironmentRecord = { policyId: string; envId: string; secretPath: string };
 
-// An environment and secret path a secrets management policy governs. A policy holds one per environment.
+// A policy holds one per environment.
 export class PolicySecretEnvironment {
   private constructor(
     readonly policyId: string,

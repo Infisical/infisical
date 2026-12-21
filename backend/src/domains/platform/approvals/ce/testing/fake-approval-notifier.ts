@@ -12,7 +12,7 @@ export type TRecordedNotification = {
   failureReason?: string;
 };
 
-// Records every notice. Set failWith to make delivery throw, which the real service never does.
+// Set failWith to make delivery throw (the real service never does).
 export class FakeApprovalNotifier implements TApprovalNotificationService {
   notifications: TRecordedNotification[] = [];
 

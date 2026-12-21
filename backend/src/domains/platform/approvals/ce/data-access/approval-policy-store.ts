@@ -60,7 +60,7 @@ const toModel = (row: TApprovalPolicies, steps: TPolicyStepRecord[], bypassers: 
     bypassers
   });
 
-// Steps come back in stepNumber order; approvers have no order column, so they come back as stored.
+// Approvers have no order column, so their order is whatever Postgres returns.
 const withRelations = async (knex: Knex, rows: TApprovalPolicies[]): Promise<ApprovalPolicy[]> => {
   if (!rows.length) return [];
   const policyIds = rows.map((row) => row.id);
@@ -135,7 +135,7 @@ const writeBypassers = async (knex: Knex, policyId: string, bypassers: TApprover
   await knex(B).insert(bypassers.map((bypasser) => ({ policyId, ...Approver.restore(bypasser).toColumns() })));
 };
 
-// null narrows to project-level policies; a string narrows to that scope type and, when given, that scope.
+// scopeType null means project-level policies only.
 const whereScope = (query: Knex.QueryBuilder, filter: { scopeType?: string | null; scopeId?: string | null }) => {
   if (filter.scopeType === null) {
     void query.whereNull(`${P}.scopeType`);
@@ -146,7 +146,6 @@ const whereScope = (query: Knex.QueryBuilder, filter: { scopeType?: string | nul
   return query;
 };
 
-// Unlike whereScope, a missing scope type matches every policy and a scope id alone narrows nothing.
 const whereScopeType = (query: Knex.QueryBuilder, filter: { scopeType?: string; scopeId?: string }) => {
   if (typeof filter.scopeType === "string") {
     void query.where(`${P}.scopeType`, filter.scopeType);

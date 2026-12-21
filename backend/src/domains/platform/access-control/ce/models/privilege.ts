@@ -35,8 +35,8 @@ export type TNewPrivilege = TPrivilegeTemporaryInput & {
   rules: unknown;
 };
 
-// The privilege an approval grant gives a user. The approval decided the rules and the window, so they are stored as
-// the request holds them (already packed), and the window is the grant's own.
+// Privilege from an approval grant. Rules are stored as the request holds them (already packed) and the window is
+// the grant's own.
 export type TNewGrantPrivilege = {
   projectId: string;
   userId: string;

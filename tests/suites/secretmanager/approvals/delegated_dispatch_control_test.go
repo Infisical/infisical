@@ -133,8 +133,8 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 	})
 }
 
-// newFailedDispatchRequest is a request ServiceNow refused with a 401, which no retry of
-// the same event can fix, so it waits in failed_dispatch for someone to resend it.
+// newFailedDispatchRequest is a request ServiceNow refused with a 401, which retries
+// can't fix, so it sits in failed_dispatch until someone resends it.
 func newFailedDispatchRequest(t *testing.T) *delegatedRequest {
 	t.Helper()
 	req := newDelegatedPolicy(t)

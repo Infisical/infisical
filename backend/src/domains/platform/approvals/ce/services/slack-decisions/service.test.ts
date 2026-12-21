@@ -7,7 +7,7 @@ import {
   slackInstallation,
   slackIntegration
 } from "@app/domains/platform/workflow-integrations/ce/testing/workflow-integration-fixture";
-// The legacy approval types' hooks still throw the HTTP error classes.
+// Legacy approval type hooks still throw the HTTP error classes.
 // eslint-disable-next-line no-restricted-imports
 import { BadRequestError } from "@app/lib/errors";
 import { LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
@@ -144,7 +144,7 @@ describe("ApprovalSlackDecisionService.handle", () => {
   it("should record the review through the Slack audit log port", async () => {
     // Setup
     const { service, click, type, slackDecisionPorts, approverId, request } = await arrange();
-    // The port passes the type's event through unchanged, so its shape is opaque here.
+    // The port passes the type's event through as-is, so its shape doesn't matter here.
     const reviewEvent = (id: string) => ({ type: "review", metadata: { id } }) as unknown as TAuditLogEvent;
     type.buildAuditEvent = async ({ request: decided }) => reviewEvent(decided.id);
 

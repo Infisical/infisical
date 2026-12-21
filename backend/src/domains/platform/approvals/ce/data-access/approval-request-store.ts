@@ -316,8 +316,8 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
     try {
       const knex = this.connection.writer();
       const record = request.toJSON();
-      // A revisable review only writes its decision. Touching the row would bump updatedAt, which secret change
-      // requests show and their reviews never changed.
+      // Revisable reviews only write the decision. Touching the row would bump updatedAt, which secret change
+      // requests show.
       const reviewOnly = request.reviewMode === ApprovalReviewMode.Revisable && !request.rowChanged;
       updated = reviewOnly
         ? Number(
@@ -338,7 +338,7 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
               })
             } as Partial<TApprovalRequestsInsert>);
       if (updated && request.hasReplacedSteps) {
-        // Eligible approvers and decisions cascade with the steps.
+        // Deleting steps cascades to their eligible approvers and decisions.
         await knex(S).where({ requestId: record.id }).delete();
         await insertSteps(knex, record);
         return (await reload(knex, record.id))!;

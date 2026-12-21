@@ -44,8 +44,8 @@ func (g actionGraph) revocationPolicyIDs(t *testing.T) []uuid.UUID {
 	return ids
 }
 
-// heldRevocation issues a certificate and asks to revoke it as the operator, under a
-// policy that holds the revocation, and returns the certificate and the approval request.
+// heldRevocation issues a certificate and asks to revoke it as the operator under a
+// policy that holds the revocation.
 func (g actionGraph) heldRevocation(t *testing.T) (pki.Certificate, uuid.UUID) {
 	t.Helper()
 	cert := g.Issue(t, pki.ServerCertificate(id.Short()+".revoke.test"))

@@ -18,7 +18,7 @@ export const DELEGATED_APPROVAL_DECISION_CONSUMER = "delegated-approval-decision
 
 const DELEGATED_APPROVAL_DECISION_CONCURRENCY = 10;
 
-// Reads back the decision an accepted callback announced. Up to 10 requests at once, one request's events serially.
+// One request's events run serially.
 export class DelegatedApprovalDecisionConsumer implements TEventConsumer<TDelegatedApprovalCallbackEventPayload> {
   readonly name = DELEGATED_APPROVAL_DECISION_CONSUMER;
 

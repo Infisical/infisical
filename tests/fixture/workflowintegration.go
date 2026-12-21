@@ -50,15 +50,14 @@ func WorkflowIntegrationBySlug(tt *testing.T, tn *harness.Tenant, slug string) *
 	return nil
 }
 
-// InstallSlack installs a Slack workspace into the tenant under slug, the way a browser
-// does: it asks for the install URL, comes back from Slack with code, and returns the new
-// integration's id. code is the fake workspace's (slack.ControlPlane.Code).
+// InstallSlack installs a Slack workspace under slug the way a browser does and returns
+// the integration id. code is the fake workspace's (slack.ControlPlane.Code).
 func InstallSlack(tt *testing.T, tn *harness.Tenant, slug, code string) uuid.UUID {
 	tt.Helper()
 	install, err := tn.Admin.API.GetSlackInstallUrlWithResponse(tt.Context(), &api.GetSlackInstallUrlParams{Slug: slug})
 	require.NoError(tt, err)
 	require.Equalf(tt, http.StatusOK, install.StatusCode(), "getting the install URL: %s", apierr.Body(install.Body))
-	// The route answers with the bare URL as text/plain, which the client leaves undecoded.
+	// The route returns the bare URL as text/plain, so the client leaves it undecoded.
 	u, err := url.Parse(string(install.Body))
 	require.NoError(tt, err)
 	state := u.Query().Get("state")

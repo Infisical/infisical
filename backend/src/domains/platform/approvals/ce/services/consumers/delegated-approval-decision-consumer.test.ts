@@ -45,7 +45,7 @@ afterEach(() => {
 
 type TScenario = Parameters<ReturnType<typeof buildDelegatedApprovals>["seedScenario"]>[0];
 
-// A request ServiceNow holds as EXTERNAL_ID, whose read-back an accepted callback claimed.
+// Request delivered to ServiceNow as EXTERNAL_ID, with its decision read already claimed (like after a callback).
 const setup = async (scenario: TScenario = {}, { withRecordNumber = true } = {}) => {
   const approvals = buildDelegatedApprovals();
   const seeded = await approvals.seedScenario(scenario);
@@ -690,7 +690,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
   });
 });
 
-// The read-back runs through the outbox so a record with no decision yet gets retried, not dropped after the callback's 200.
+// Read-back goes through the outbox so a record with no decision yet gets retried instead of dropped.
 describe("DelegatedApprovalDecisionConsumer through the outbox", () => {
   const setupOutbox = async () => {
     const approvals = await setup();

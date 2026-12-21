@@ -13,8 +13,8 @@ import { InMemoryDelegatedApprovalPolicyStore } from "./in-memory-delegated-appr
 import { InMemoryDelegatedApprovalRequestStore } from "./in-memory-delegated-approval-request-store";
 import { InMemoryPolicySecretEnvironmentStore } from "./in-memory-policy-secret-environment-store";
 
-// Approvals' stores in memory: one state behind the transaction runner and the pool stores used outside a transaction.
-// Each transaction gets its own store instances, so a hook set on a pool store fires only for reads outside one.
+// Each transaction gets its own store instances, so a hook set on a pool store only fires for reads outside a
+// transaction.
 export class InMemoryApprovalsStores {
   readonly state: InMemoryApprovalsState;
 

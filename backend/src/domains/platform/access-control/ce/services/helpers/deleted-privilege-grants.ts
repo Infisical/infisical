@@ -1,8 +1,7 @@
 import { TTransaction } from "@app/domains/lib/transactions";
 
-// Runs in the transaction that deletes the privileges, with the approval grants they came from, so the grants close
-// in the same commit as the access they recorded. Approvals registers it at startup: Access Control never imports
-// Approvals (see "Approvals and Access Control share a transaction" in domains/AGENTS.md).
+// Runs in the tx that deletes the privileges, so their grants close in the same commit. Approvals registers it at
+// startup (see "Approvals and Access Control share a transaction" in domains/AGENTS.md).
 export type TPrivilegeGrantsDeletedHandler = (tx: TTransaction, grantIds: string[]) => Promise<void>;
 
 export type TDeletedPrivilegeGrantsReporter = {

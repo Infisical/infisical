@@ -428,7 +428,7 @@ describe("DelegatedApprovalDispatchConsumer", () => {
   });
 });
 
-// Dispatch runs through the outbox so a failed send gets retried, instead of relying on a post-commit enqueue that can be lost.
+// Dispatch goes through the outbox so a failed send gets retried, unlike a post-commit enqueue that can get lost.
 describe("DelegatedApprovalDispatchConsumer through the outbox", () => {
   const setupOutbox = async () => {
     const approvals = await setup();

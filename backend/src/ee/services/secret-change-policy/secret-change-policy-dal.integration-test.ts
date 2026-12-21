@@ -12,8 +12,7 @@ import {
 import { secretChangePolicyDALFactory } from "./secret-change-policy-dal";
 import { toSecretChangePolicy } from "./secret-change-policy-fns";
 
-// Secret change policies are written through the Approvals module and read back through this DAL, so the shape the
-// secret approval API returns depends on both agreeing on the rows.
+// Approvals writes these rows and this DAL reads them back, so the two have to agree on their shape.
 describe("secretChangePolicyDAL on Postgres, reading policies the Approvals module wrote", () => {
   const h = setupIntegration();
 
@@ -30,7 +29,7 @@ describe("secretChangePolicyDAL on Postgres, reading policies the Approvals modu
       .insert({ orgId: tenant.org.id, name: "Reviewers", slug: `reviewers-${tenant.org.id}` })
       .returning("*");
     await h.db(TableName.UserGroupMembership).insert({ userId: groupMember.id, groupId: group.id });
-    // Policy writes reach none of the module's other dependencies.
+    // Only db is set: policy writes touch none of the module's other deps.
     const approvals = new ApprovalsModule({ db: h.db } as TApprovalsDeps);
     const policiesWithin = <T>(
       work: (policies: ReturnType<typeof approvals.approvalPolicyService.within>) => Promise<T>

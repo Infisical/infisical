@@ -2,7 +2,6 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 
 const MIN_LENGTH = 10;
 
-// Why a requester skipped their approvers. Stored trimmed on the grant and shown to every approver.
 export class BypassReason {
   private constructor(readonly value: string) {}
 

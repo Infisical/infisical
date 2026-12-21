@@ -210,7 +210,6 @@ const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventIn
   );
 };
 
-// What a removal reports in its transaction: the removal events, and the approval grants behind deleted privileges.
 export type TRemovalEffects = {
   events: TEventEmitterTransaction;
   deletedGrants: TDeletedPrivilegeGrantsReporter;

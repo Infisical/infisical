@@ -65,7 +65,7 @@ func TestAccessApprovalMembership_Remove(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "removing the member returned %s", apierr.Body(res.Body))
-		// The privilege goes with the membership; Approvals revokes its grant from the outbox a moment later.
+		// Removing the membership deletes the privilege, which revokes its grant in the same transaction.
 		wait.Until(t, "the removed member's grant to be revoked", func() bool {
 			return statusOf(t, g.proj, leaving) == "revoked"
 		})

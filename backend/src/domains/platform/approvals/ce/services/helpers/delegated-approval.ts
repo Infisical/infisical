@@ -99,8 +99,8 @@ export const getDelegatedApprovalDispatchDetailsBuilder = (
 // requester is not left waiting and the policy is freed for editing. Only waiting_approval rows are
 // moved: a row that was already decided keeps its outcome. Pass a runner joined to the caller's
 // transaction to run inside it.
-// Locks the approval request first, the order every writer of both rows uses, and closes it only when the delegated
-// row took the transition.
+// Locks the approval request first (the order every writer of both rows uses) and closes it only if the delegated
+// row transitioned.
 export const closeDelegatedApprovalRequest = (
   transactionRunner: TTransactionRunner<TApprovalsStores>,
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">,

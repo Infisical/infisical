@@ -6,8 +6,7 @@ import {
 import { DelegatedApprovalRequestStatus } from "./delegated-enums";
 
 export type TDelegatedRequestTransitionRecord = {
-  // The row is changed only while it still holds these values. Concurrent workers rely on that: only one of them gets
-  // the row back, and the others back off.
+  // Only applied while the row still holds these, so when workers race only one gets the row back.
   expected: { status?: DelegatedApprovalRequestStatus; dispatchEventId?: string };
   columns: {
     status?: DelegatedApprovalRequestStatus;
@@ -15,7 +14,7 @@ export type TDelegatedRequestTransitionRecord = {
     dispatchEventId?: string;
     decisionReadRequestedAt?: null;
   };
-  // Merged into the stored details, never replacing them.
+  // Merged into the stored details, not replacing them.
   details: Partial<TDelegatedApprovalRequestDetails>;
 };
 
@@ -24,11 +23,9 @@ const toStatusReason = (reason: string) => reason.slice(0, DELEGATED_APPROVAL_ST
 const providerPatch = (providerDetails?: TDelegatedApprovalProviderDetails) =>
   providerDetails ? { provider: providerDetails } : {};
 
-// One change to a delegated approval request, applied by its store as a single conditional update.
 export class DelegatedRequestTransition {
   private constructor(private readonly record: TDelegatedRequestTransitionRecord) {}
 
-  // The delegated approval system accepted the request and returned its record id.
   static deliver(providerRequestId: string, providerDetails?: TDelegatedApprovalProviderDetails) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.PendingDispatch },
@@ -37,7 +34,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // Records where a delivered request lives when the row had already left pending_dispatch, whatever its status.
+  // Records the provider id even when the row already left pending_dispatch.
   static recordDelivery(providerRequestId: string, providerDetails?: TDelegatedApprovalProviderDetails) {
     return new DelegatedRequestTransition({
       expected: {},
@@ -46,7 +43,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // Dispatch by this event failed; a resend is offered while the outbox may still retry.
+  // Offers a resend while the outbox may still retry.
   static failDispatch(dispatchEventId: string, reason: string) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.PendingDispatch, dispatchEventId },
@@ -55,7 +52,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // The outbox gave up on this event, so the request is closed.
+  // The outbox gave up on this event.
   static closeUndelivered(dispatchEventId: string, reason: string) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.PendingDispatch, dispatchEventId },
@@ -64,7 +61,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // A retry of this event reopens the request it left in failed_dispatch.
+  // An outbox retry of this event reopens the request.
   static reopenDispatch(dispatchEventId: string) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.FailedDispatch, dispatchEventId },
@@ -73,8 +70,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // A user resends a request that failed to reach the delegated approval system. The new event id supersedes the
-  // event still in the outbox.
+  // The new event id supersedes the one still in the outbox.
   static resend(dispatchEventId: string) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.FailedDispatch },
@@ -83,7 +79,7 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // The request can no longer be decided. A request already decided keeps its outcome.
+  // A request that was already decided keeps its outcome.
   static fail(reason: string) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.WaitingApproval },
@@ -92,8 +88,8 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // Someone cancelled the request in Infisical, so a callback the delegated approval system sends later is refused.
   // Conditional on the status the canceller read, since dispatch moves the row without locking the approval request.
+  // Any later callback gets refused.
   static cancel(from: DelegatedApprovalRequestStatus, reason: string) {
     return new DelegatedRequestTransition({
       expected: { status: from },
@@ -112,8 +108,8 @@ export class DelegatedRequestTransition {
     });
   }
 
-  // No decision could be read yet. After the last attempt the read-back claim is released, so the next callback
-  // starts a new one at once.
+  // No decision yet. After the last attempt the read-back claim is released so the next callback can start a new
+  // one right away.
   static awaitDecision(reason: string, isFinalAttempt: boolean) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.WaitingApproval },

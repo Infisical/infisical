@@ -35,7 +35,7 @@ const failedEvidence = (stored: TStoredAutoApproval, reason = "Ticket is not app
 
 export const approvingEvidence = (stored: TStoredAutoApproval): TAutoApprovalEvidence => evidenceFor(stored, 0, null);
 
-// Stand-in for the auto-approval engine. evaluate answers with `decide`, which fails every rule unless a test sets it.
+// evaluate answers with `decide`, which fails every rule unless a test sets it.
 export class FakeAutoApprovalService implements TAutoApprovalService {
   decide: (args: TEvaluateArgs) => Promise<TAutoApprovalEvidence> = async ({ stored }) => failedEvidence(stored);
 

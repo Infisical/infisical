@@ -36,7 +36,6 @@ export class RequestDecorator {
     };
   }
 
-  // Prefetches policies and the requester's grants for a page of requests of one break-glass type.
   async buildPageContext(actor: TApprovalActor, requests: TApprovalRequestRecord[]): Promise<TDecorationContext> {
     const ctx = this.buildContext(actor);
     const eligible = requests.filter(

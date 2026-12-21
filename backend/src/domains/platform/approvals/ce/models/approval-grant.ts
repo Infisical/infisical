@@ -11,7 +11,7 @@ export type TApprovalGrantRecord = {
   requestId: string | null;
   type: string;
   status: ApprovalRequestGrantStatus;
-  // What the approval entitles the grantee to, in the type's own shape (an account, a signer, a secret path).
+  // Type-specific shape (an account, a signer, a secret path).
   attributes: unknown;
   granteeUserId: string | null;
   granteeMachineIdentityId: string | null;
@@ -24,9 +24,8 @@ export type TApprovalGrantRecord = {
   revocationReason: string | null;
 };
 
-// Access an approved request gave its requester, active until it expires or is revoked. Stored in
-// approval_request_grants. A grant past its expiry stays active in the row until the cleanup job marks it, so every
-// read asks isActive(now) rather than trusting the stored status.
+// An expired grant stays active in the row until the cleanup job marks it, so check isActive(now), not the stored
+// status.
 export class ApprovalGrant {
   private constructor(
     readonly id: string,
@@ -47,7 +46,6 @@ export class ApprovalGrant {
     readonly persistedStatus: ApprovalRequestGrantStatus | null
   ) {}
 
-  // The grantee is the request's requester, a user or a machine identity.
   static issue(
     spec: { attributes: unknown; expiresAt: Date | null },
     request: {
@@ -104,7 +102,6 @@ export class ApprovalGrant {
     return this.currentStatus;
   }
 
-  // The status a reader should see: an active grant past its expiry reads as expired before the job marks it.
   effectiveStatus(now: Date = new Date()): ApprovalRequestGrantStatus {
     if (this.currentStatus === ApprovalRequestGrantStatus.Active && this.isPastExpiry(now)) {
       return ApprovalRequestGrantStatus.Expired;
@@ -120,8 +117,8 @@ export class ApprovalGrant {
     return actor.isMachineIdentity ? this.granteeMachineIdentityId === actor.id : this.granteeUserId === actor.id;
   }
 
-  // Checks only the stored status, so a grant past expiry the job hasn't marked can still be revoked. A machine
-  // identity revoking leaves no user, so by is null.
+  // Checks the stored status only, so an expired grant the job hasn't marked yet can still be revoked. `by` is null
+  // when a machine identity revokes.
   revoke(by: string | null, reason: string | null | undefined, now: Date = new Date()): void {
     if (this.currentStatus !== ApprovalRequestGrantStatus.Active) {
       throw new RuleViolationError({ message: "Grant is not active" });
@@ -132,7 +129,7 @@ export class ApprovalGrant {
     this.currentRevocationReason = reason ?? null;
   }
 
-  // Used up before its window ends (code signing's signing count), or past its expiry.
+  // For grants used up early (code signing's signing count) or past their expiry.
   expire(): void {
     if (this.currentStatus !== ApprovalRequestGrantStatus.Active) {
       throw new RuleViolationError({ message: "Grant is not active" });

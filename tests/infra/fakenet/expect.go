@@ -73,8 +73,8 @@ func (s *Events) ExpectEvent[E Event](tt *testing.T, match func(E) bool, opts ..
 	return e
 }
 
-// AwaitEvent is ExpectEvent for a caller that retries what should have produced the
-// event: it reports a miss instead of failing.
+// AwaitEvent is ExpectEvent that returns false on a miss instead of failing, for callers
+// that retry whatever should have produced the event.
 func (s *Events) AwaitEvent[E Event](tt *testing.T, match func(E) bool, opts ...WaitOption) (E, bool) {
 	tt.Helper()
 	st, b := s.buffer(tt)

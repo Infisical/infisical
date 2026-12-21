@@ -7,7 +7,7 @@ import { TApprovalSlackMessageStore } from "../services/dependencies";
 
 export type TApprovalSlackMessageStoreHarness = {
   store: TApprovalSlackMessageStore;
-  // An approval request with an approver and a Slack integration in its org, for a DM to point at.
+  // Comes with an approver and a Slack integration in its org, so a DM has something to point at.
   newApprovalRequest: () => Promise<{
     id: string;
     organizationId: string;

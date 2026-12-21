@@ -31,8 +31,7 @@ const emptyRows = (): TRows => ({
   seq: 0
 });
 
-// The approval tables in memory. Rows are plain records, cloned on the way in and out, so a model a caller holds never
-// shares state with the stored row.
+// Rows are cloned on the way in and out, so a model a caller holds never shares state with the stored row.
 export class InMemoryApprovalsState {
   rows: TRows = emptyRows();
 

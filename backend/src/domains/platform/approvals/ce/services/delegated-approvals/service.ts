@@ -61,8 +61,7 @@ export type TRetryDelegatedApprovalDispatchInput = {
 
 export type TValidateDelegatedApprovalConnectionInput = TDelegatedApprovalPolicyInput & { projectId: string };
 
-// What a product runs inside its own transaction while it writes the approval policy or request a delegated approval
-// system reviews.
+// Runs inside the product's own transaction while it writes the policy or request.
 export type TDelegatedApprovalTransaction = {
   findPolicy(policyId: string): Promise<TDelegatedApprovalPolicyRecord | null>;
   createPolicy(input: TCreateDelegatedApprovalPolicyInput): Promise<TDelegatedApprovalPolicyRecord>;
@@ -79,14 +78,13 @@ export type TDelegatedApprovalService = {
   assertPlanAllowsPolicyEdit(type: DelegatedApprovalPolicyType, orgId: string): Promise<void>;
   findRequest(requestId: string): Promise<TDelegatedApprovalRequestRecord | null>;
   listRequests(requestIds: string[]): Promise<TDelegatedApprovalRequestRecord[]>;
-  // Sends a request that failed to reach the delegated approval system again, superseding the event still in the
-  // outbox. The caller checks who may resend.
+  // Supersedes the event still in the outbox. The caller checks who may resend.
   retryDispatch(input: TRetryDelegatedApprovalDispatchInput): Promise<{
     delegatedRequest: TDelegatedApprovalRequestRecord;
     delegatedPolicy: TDelegatedApprovalPolicyRecord;
   }>;
-  // Cancels a pending request and closes its delegated row, so the delegated approval system's later decision is
-  // refused. The caller checks who may cancel. Null when the request is gone or no longer pending.
+  // Closes the delegated row too, so the provider's later decision is refused. The caller checks who may cancel.
+  // Null when the request is gone or no longer pending.
   cancelRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
 };
 
@@ -275,8 +273,6 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
     });
   }
 
-  // The approval policy must exist and be a type a delegated approval system may review, and the connection must be
-  // one of the policy's org, for the system named.
   private async assertPolicyAccepts(
     { policyId, type, connectionId }: TCreateDelegatedApprovalPolicyInput,
     stores: TApprovalsStores,

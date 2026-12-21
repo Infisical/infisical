@@ -38,7 +38,7 @@ import {
 } from "../models/enums";
 import { PolicySecretEnvironment, TPolicySecretEnvironmentRecord } from "../models/policy-secret-environment";
 
-// Which policies of one type a read covers. scopeType null means project-level policies only; undefined means any.
+// scopeType null = project-level policies only, undefined = any.
 export type TPolicyScopeFilter = {
   type: string;
   projectId: string;
@@ -48,7 +48,7 @@ export type TPolicyScopeFilter = {
 
 export type TRequestableScope = { scopeId: string; hasApprovers: boolean };
 
-// The user or group a membership change takes off a project's policies. Naming neither matches nothing.
+// Naming neither userId nor groupId matches nothing.
 export type TApproverSubjectFilter = {
   projectId: string;
   scopeType?: string;
@@ -57,8 +57,7 @@ export type TApproverSubjectFilter = {
   groupId?: string;
 };
 
-// Policies of one project or one org naming any of the users, or the group, as a step approver. Naming neither, or
-// neither a project nor an org, matches nothing.
+// Naming no users and no group matches nothing.
 export type TApproverLookup = {
   type?: string;
   scopeType?: string;
@@ -71,7 +70,7 @@ export type TUserApproversInScopes = { userIds: string[]; scopeTypes: string[] }
 
 export type TApprovalPolicyStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalPolicy | null>;
-  // Lock-taking reads: the decision that follows runs on the transaction holding them.
+  // Take row locks, so run the decision that follows on the same transaction.
   findByIdForUpdate(id: string): Promise<ApprovalPolicy | null>;
   findByIdForShare(id: string): Promise<ApprovalPolicy | null>;
   listByScope(filter: TPolicyScopeFilter, options?: TReadOptions): Promise<ApprovalPolicy[]>;
@@ -85,7 +84,7 @@ export type TApprovalPolicyStore = {
   ): Promise<ApprovalPolicy[]>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalPolicy[]>;
   countInProjects(filter: TPolicyCountFilter, options?: TReadOptions): Promise<number>;
-  // Scopes whose policy can grant a request: it names an approver or holds an auto-approval rule.
+  // Scopes whose policy names an approver or has an auto-approval rule.
   listRequestableScopes(
     filter: { type: string; scopeType: string; scopeIds: string[] },
     options?: TReadOptions
@@ -102,27 +101,25 @@ export type TApprovalPolicyStore = {
   deleteById(id: string): Promise<void>;
   // Without a type, deletes the scope's policies of every type.
   deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }): Promise<void>;
-  // Take the user or group off the steps, or the bypass lists, of the project's policies that name it. The policy
-  // rows are not written, so their updatedAt stays.
+  // Doesn't write the policy rows, so their updatedAt stays.
   removeStepApprover(filter: TApproverSubjectFilter): Promise<void>;
   removeBypasser(filter: TApproverSubjectFilter): Promise<void>;
   removeUserStepApprovers(filter: TUserApproversInScopes & { projectIds: string[] }): Promise<void>;
-  // Select the orgs' projects (pending deletion included) in the query: a large org's ids would pass the bind limit.
+  // Selects the orgs' projects (pending deletion included) in SQL: a big org's ids would blow the bind limit.
   removeUserStepApproversInOrgs(filter: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
   removeUserBypassersInOrgs(filter: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
 };
 
-// Owns approval_policy_secret_environments: the environments and secret path each secrets management policy governs.
+// The environments and secret path each secrets management policy governs.
 export type TPolicySecretEnvironmentStore = {
   listInEnvironment(
     filter: { envId: string; policyIds: string[] },
     options?: TReadOptions
   ): Promise<PolicySecretEnvironment[]>;
-  // Locks the policy's rows until the caller commits.
   lockByPolicyId(policyId: string): Promise<void>;
   create(environments: PolicySecretEnvironment[]): Promise<void>;
   deleteByPolicyId(policyId: string): Promise<void>;
-  // A secret access policy, other than the excluded one, governing exactly this path in one of the environments.
+  // Another secret access policy governing exactly this path in one of the envs.
   findSecretAccessPolicyForPath(
     filter: { envIds: string[]; secretPath: string; excludePolicyId?: string },
     options?: TReadOptions
@@ -131,7 +128,7 @@ export type TPolicySecretEnvironmentStore = {
     envId: string,
     options?: TReadOptions
   ): Promise<{ policyName: string; policyType: ApprovalPolicyType } | null>;
-  // Distinct policies per environment; an environment with none is left out.
+  // Envs with no policies are left out.
   countPoliciesByEnvIds(envIds: string[], options?: TReadOptions): Promise<Record<string, number>>;
 };
 
@@ -163,11 +160,10 @@ export type TApprovalRequestStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null>;
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
   listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]>;
-  // Deletes the scope's requests with their steps and decisions; their grants stay, with no request. Without a type,
-  // deletes the scope's requests of every type.
+  // Grants survive with no request. Without a type, deletes requests of every type.
   deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }): Promise<void>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalRequest[]>;
-  // Newest first, as every list page shows them.
+  // Newest first.
   list(filter: TRequestFilter, options?: TReadOptions): Promise<ApprovalRequest[]>;
   listPage(
     filter: TRequestFilter & { scopeType: string; scopeId: string },
@@ -179,21 +175,19 @@ export type TApprovalRequestStore = {
     options?: TReadOptions
   ): Promise<ApprovalRequest[]>;
   create(request: ApprovalRequest): Promise<ApprovalRequest>;
-  // Persists a decision: the status and current step, step progress, new and revised decisions, and a changed
-  // auto-approval outcome. Refused when another writer moved the request off the status it was read with.
+  // Refused when another writer changed the request's status since it was read.
   save(request: ApprovalRequest): Promise<ApprovalRequest>;
-  // Closes the policy's open revisable requests, for a policy being deleted.
   closeOpenByPolicy(policyId: string): Promise<void>;
-  // Moves pending requests to a closed status in one conditional update and returns those it moved. A request
-  // another writer already closed is skipped, which is what keeps a rolling deploy with old pods safe.
+  // One conditional update, returns what it moved. Skips requests another writer already closed, which keeps
+  // rolling deploys with old pods safe.
   closePending(
     filter: TPendingRequestSelector,
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ): Promise<ApprovalRequest[]>;
   closeOverdue(limit: number): Promise<ApprovalRequest[]>;
-  // Whether an approved request on the policy already linked this record through an auto-approval form field.
+  // Whether an approved request on the policy already used this record in an auto-approval form field.
   hasApprovedRequestLinkingRecord(record: TLinkedRecord, options?: TReadOptions): Promise<boolean>;
-  // The same, for requests a rule approved, which stay open until merged (secret change).
+  // Same, for rule-approved requests that stay open until merged (secret change).
   hasAutoApprovedRequestLinkingRecord(record: TLinkedRecord, options?: TReadOptions): Promise<boolean>;
 };
 
@@ -217,7 +211,7 @@ export type TApprovalGrantStore = {
   create(grant: ApprovalGrant): Promise<ApprovalGrant>;
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
   expireOverdue(now: Date): Promise<number>;
-  // Revokes, with no revoking user, the ones still active.
+  // Leaves the revoking user empty.
   revokeActiveByIds(ids: string[], now: Date): Promise<number>;
 };
 
@@ -237,16 +231,16 @@ export type TAutoApprovalConfigInput = {
 };
 
 export type TAutoApprovalConfigStore = {
-  // Only policies with stored inputs or rules are in the map.
+  // Policies with no stored inputs or rules are left out.
   findByPolicyIds(policyIds: string[], options?: TReadOptions): Promise<Map<string, AutoApprovalConfig>>;
   // Null when the policy stores no inputs or rules.
   findByPolicyId(policyId: string, options?: TReadOptions): Promise<AutoApprovalConfig | null>;
-  // Throws RuleViolationError when a rule checks a request form field the config doesn't declare.
+  // Throws RuleViolationError when a rule reads a form field the config doesn't declare.
   replace(policyId: string, config: TAutoApprovalConfigInput): Promise<void>;
 };
 
 export type TApprovalsLocks = TStoreLocks & {
-  // Frozen key and hash: pods of the previous release claim the same records during a deploy.
+  // Don't change the key or hash: previous-release pods claim the same records during a deploy.
   linkedRecords(
     policyId: string,
     records: { connectionId: string; subject: string; stableId: string }[]
@@ -262,8 +256,7 @@ export type TDelegatedApprovalPolicyStore = {
   deleteByPolicyId(policyId: string): Promise<DelegatedApprovalPolicy | null>;
 };
 
-// A delegated request found by the delegated approval system's record id, with the org and project of the approval
-// request it reviews.
+// Found by the provider's record id; org and project come from the approval request.
 export type TDelegatedApprovalRequestInScope = {
   request: DelegatedApprovalRequest;
   organizationId: string;
@@ -278,25 +271,23 @@ export type TDelegatedApprovalRequestStore = {
     providerRequestId: string,
     options?: TReadOptions
   ): Promise<TDelegatedApprovalRequestInScope | null>;
-  // Throws RuleViolationError when the approval request already has a delegated request, and EntityNotFoundError
-  // when the approval request does not exist.
+  // Throws RuleViolationError when the approval request already has one, EntityNotFoundError when it's gone.
   create(request: DelegatedApprovalRequest): Promise<DelegatedApprovalRequest>;
-  // One conditional update. Null when the row no longer holds what the transition expects, so of concurrent writers
-  // only one gets the row back.
+  // One conditional update. Null when the row no longer matches what the transition expects, so only one of
+  // several concurrent writers gets the row back.
   apply(id: string, transition: DelegatedRequestTransition): Promise<DelegatedApprovalRequest | null>;
-  // Stores the callback token only if the row has none yet. False when another writer stored one first.
+  // False when another writer stored a token first.
   issueCallbackToken(id: string, encryptedCallbackToken: Buffer): Promise<boolean>;
-  // Claims the decision read-back for a waiting request whose claim is missing or older than staleBefore, in one
-  // conditional update. Concurrent claims serialize on the row lock and only one gets the row back.
+  // Claims when there's no claim or it's older than staleBefore. Concurrent claims serialize on the row lock and
+  // only one gets the row back.
   claimDecisionRead(id: string, input: { staleBefore: Date; now: Date }): Promise<DelegatedApprovalRequest | null>;
   incrementCallbackAttempts(id: string): Promise<DelegatedApprovalRequest | null>;
 };
 
-// Owns approval_request_slack_messages.
 export type TApprovalSlackMessageStore = {
   create(message: ApprovalSlackMessage): Promise<void>;
   findById(id: string, options?: TReadOptions): Promise<ApprovalSlackMessage | null>;
-  // Oldest first. The close rewrite passes the primary, since a close can be handled moments after a DM is stored.
+  // Oldest first. The close rewrite reads the primary since a close can land moments after a DM is stored.
   listByRequestIds(
     input: { orgId: string; approvalRequestIds: string[] },
     options?: TReadOptions
@@ -316,12 +307,12 @@ export type TApprovalsStores = {
   locks: TApprovalsLocks;
 };
 
-// What a type's hooks see. Records, not models, so a type never reaches a model's methods.
+// Records, not models, so a type's hooks never reach a model's methods.
 export type TApprovalPolicyView = TApprovalPolicyRecord;
 export type TApprovalRequestView = TApprovalRequestRecord;
 export type TApprovalGrantView = TApprovalGrantRecord;
 
-// The approver in a hook: an authenticated actor, or one a Slack click acts as.
+// An authenticated actor, or the approver a Slack click acts as.
 export type TApprovalActor = TActorContext & {
   id: string;
   type: ActorType;
@@ -333,8 +324,7 @@ export type TApprovalApprover = TApproverRecord;
 
 export type TPolicyCountFilter = { types: string[]; projectIds: string[]; excludeScopeType?: string };
 
-// Read access to Approvals' own data, handed to a type's hooks as an argument so a type never builds its own queries
-// on the approval tables and the module and the types it serves need no wiring cycle.
+// Passed to type hooks so types never query the approval tables themselves and there's no wiring cycle.
 export type TApprovalReads = {
   listPolicies(
     filter: { type: string; projectId: string; scopeType?: string | null; scopeId?: string | null },
@@ -343,10 +333,9 @@ export type TApprovalReads = {
   findPolicy(policyId: string, options?: TReadOptions): Promise<TApprovalPolicyView | null>;
   listPoliciesByIds(policyIds: string[], options?: TReadOptions): Promise<TApprovalPolicyView[]>;
   countPolicies(filter: TPolicyCountFilter, options?: TReadOptions): Promise<number>;
-  // No permission check: for code that already decided the caller may see it.
+  // No permission check.
   findRequest(requestId: string, options?: TReadOptions): Promise<TApprovalRequestView | null>;
   listRequestsByIds(requestIds: string[], options?: TReadOptions): Promise<TApprovalRequestView[]>;
-  // What the policies govern in one environment, for a secrets management type's matchPolicy.
   listSecretEnvironments(
     filter: { envId: string; policyIds: string[] },
     options?: TReadOptions
@@ -369,37 +358,33 @@ export type TApprovalNotification = {
   slackDirectMessage?: TApprovalSlackDirectMessage;
 };
 
-// A DM to each approver of a new request, through the org's Slack integration, with Approve and Deny buttons when
-// allowDecisions.
+// Approve and Deny buttons only when allowDecisions.
 export type TApprovalSlackDirectMessage = {
   workflowIntegrationId: string;
   allowDecisions: boolean;
   message: TSlackPayload;
 };
 
-// Locks a grant until the caller's transaction commits. Null when it is gone or no longer active.
+// Null when the grant is gone or no longer active.
 export type TApprovalGrantLock = (tx: TTransaction, grantId: string) => Promise<TApprovalGrantView | null>;
 
-// What issuing a grant needs from the type, read before the approval transaction opens.
+// Read before the approval transaction opens.
 export type TApprovalGrantSpec = { attributes: unknown; expiresAt: Date | null };
 
 export type TAutoApprovalDevice = TAutoApprovalDeviceCheck | null;
 
-// The one extension point. A product implements it next to the code that owns the resource and registers it with
-// approvals.registerType before approvals.start(). Only type, matchPolicy and validateConstraints are required;
-// everything else falls back to shared behavior. Hooks run before the approval transaction or after it commits,
-// never inside it, so none of them gets a transaction.
 export type TReportApprovedActionFailure = (failureReason: string) => Promise<void>;
 
+// The one extension point: register it with approvals.registerType before approvals.start(). Optional hooks fall
+// back to shared behavior. Hooks run outside the approval transaction, except onGrantIssuedWithin and buildEvent.
 export type TApprovalType = {
   type: ApprovalPolicyType;
 
   matchPolicy(reads: TApprovalReads, projectId: string, inputs: unknown): Promise<TApprovalPolicyView | null>;
   validateConstraints(policy: TApprovalPolicyView, requestData: unknown): { valid: boolean; errors?: string[] };
-  // The constraints an update stores, from the stored ones and the ones the caller sent. Without it, an update
-  // replaces them.
+  // Merges an update into the stored constraints. Without it, an update replaces them.
   updateConstraints?(stored: unknown, update: unknown): unknown;
-  // Whether a stored grant's attributes or a request's payload is for the thing these inputs name.
+  // Whether a grant's attributes or a request's payload covers what these inputs name.
   matchesInputs?(payload: unknown, inputs: unknown): boolean;
   // A standing grant that already covers the inputs, for checkPolicyMatch.
   canAccess?(
@@ -409,21 +394,17 @@ export type TApprovalType = {
     inputs: unknown
   ): Promise<TApprovalGrantView | null>;
 
-  // The grant an approval entitles the requester to, or null for a type that issues none. Read before the
-  // transaction; Approvals writes the grant in the same transaction as the approval. A bypass is refused for a type
-  // that returns null.
+  // Null for a type that issues no grant, which also refuses bypass. Called before the approval transaction.
   prepareGrant?(
     request: TApprovalRequestView,
     breakGlass: { bypassReason: string } | null
   ): Promise<TApprovalGrantSpec | null>;
-  // What a delegated approval system (ServiceNow) is shown for a request, which its approved permissions are also
-  // compared against. Only a type whose policies can be delegated has it. Throws bullmq's UnrecoverableError for a
-  // stored request that can never be sent.
+  // What ServiceNow is shown, and what its approved permissions are checked against. Only for delegatable types.
+  // Throws bullmq's UnrecoverableError for a request that can never be sent.
   buildDelegatedDispatchDetails?(request: TApprovalRequestView): TDelegatedApprovalDispatchDetails;
-  // In the transaction that writes the approval and its grant, for the access the grant gives outside Approvals'
-  // tables, so the approval never commits without it. Throwing rolls the approval back and the caller gets the error.
-  // Database writes only, through the owning domain's within(tx): the request row is locked while this runs. Only
-  // secret access has it (see "Approvals and Access Control share a transaction" in domains/AGENTS.md).
+  // Runs in the approval's transaction so the access outside Approvals' tables never lags the approval; throwing
+  // rolls it back. DB writes only, through the owning domain's within(tx), since the request row is locked. See
+  // "Approvals and Access Control share a transaction" in domains/AGENTS.md.
   onGrantIssuedWithin?(
     tx: TTransaction,
     args: {
@@ -431,15 +412,13 @@ export type TApprovalType = {
       grant: TApprovalGrantView;
     }
   ): Promise<void>;
-  // After the approval that completes the request commits. Must never throw: the approval can't be undone. When the
-  // approved action fails, call reportFailure, which tells the requester and approvers why.
+  // Must never throw: the approval already committed. If the approved action fails, call reportFailure.
   postApprovalRoutine?(
     request: TApprovalRequestView,
     actor: TApprovalActor | undefined,
     reads: TApprovalReads,
     reportFailure: TReportApprovedActionFailure
   ): Promise<void>;
-  // After a rejection or cancellation commits.
   postRejectionRoutine?(request: TApprovalRequestView): Promise<void>;
 
   supportsAutoApproval?: boolean;
@@ -474,9 +453,9 @@ export type TApprovalType = {
     bypassReason?: string;
     failureReason?: string;
   }): Promise<TApprovalNotification | null>;
-  // Set for a type whose events announce a request again, as Requested, each time a later step starts.
+  // Re-emits Requested each time a later step starts.
   announcesEachStep?: boolean;
-  // Called inside the transaction to build the outbox event, so it must not touch the database.
+  // Runs inside the transaction, so it must not touch the database.
   buildEvent?(args: {
     event: ApprovalNotificationEvent | ApprovalRequestClosure;
     request: TApprovalRequestView;
@@ -491,19 +470,18 @@ export type TApprovalType = {
     actor: TApprovalActor;
     userGroupIds: Set<string>;
   }): Promise<boolean>;
-  // Which of these pending requests too few of their saved approvers can still approve for them ever to pass.
+  // Pending requests that can never pass because too few of their approvers can still approve.
   findUndecidableRequestIds?(requests: TApprovalRequestView[]): Promise<Set<string>>;
 
-  // Replaces the project-wide ApprovalRequests Create check a submit runs before matching a policy.
+  // Replaces the project-wide ApprovalRequests Create check.
   assertCanSubmit?(args: { projectId: string; actor: TApprovalActor }): Promise<void>;
-  // Runs after the actor may manage the scope and before anything else a policy create checks (a plan gate).
+  // After the manage check, before any other create check (a plan gate).
   beforeCreatePolicy?(args: { projectId: string; actor: TApprovalActor }): Promise<void>;
-  // Runs after the one-policy-per-scope check, so a second policy for such a scope is told so rather than refused at
-  // the type's cap.
+  // After the one-policy-per-scope check, so a duplicate gets that error rather than the cap's.
   assertWithinPolicyLimit?(args: { actor: TApprovalActor; reads: TApprovalReads }): Promise<void>;
-  // Set where the requester may never approve their own request; refused before any other review check.
+  // Refuses self-approval before any other review check.
   selfApprovalMessage?: string;
-  // Set for a type whose requests and grants another product manages: cancel and revoke are refused with these.
+  // For types whose requests and grants another product manages.
   cancelRefusedMessage?: string;
   revokeRefusedMessage?: string;
 
@@ -533,14 +511,14 @@ export type TApprovalType = {
     hasAutoApprovalRules: boolean;
     skipsAutoApproval: boolean;
   }): Promise<void>;
-  // Only when the request is about to be stored as pending: after auto-approval, never for approved requests.
+  // Only for requests about to be stored as pending (after auto-approval).
   assertCanCreatePendingRequest?(args: {
     projectId: string;
     requestData: unknown;
     actor: TApprovalActor;
     skipsApproverNotification: boolean;
   }): Promise<void>;
-  // Before the decision's transaction. Under the lock Approvals re-checks only that the step names the approver.
+  // Runs before the decision's transaction. Under the lock, only the step's approver list is re-checked.
   assertCanReview?(args: {
     reads: TApprovalReads;
     request: TApprovalRequestView;
@@ -549,7 +527,7 @@ export type TApprovalType = {
     userGroupIds: Set<string>;
     stepApprovers: TApprovalApprover[];
   }): Promise<void>;
-  // Set for a type that honors break-glass. Without it the default treats an empty bypasser list as everybody.
+  // Without it, an empty bypasser list means everybody can break glass.
   isBreakGlassEligible?(args: {
     request: TApprovalRequestView;
     policy: TApprovalPolicyView;
@@ -562,21 +540,18 @@ export type TApprovalType = {
     request: TApprovalRequestView | null;
     actor: TApprovalActor;
   }): Promise<void>;
-  // After a revocation commits. Must not throw.
+  // Must not throw.
   afterGrantRevoked?(args: { grant: TApprovalGrantView; actorId: string }): Promise<void>;
-  // Under the request's lock, before withdrawRequest cancels it and revokes its active grants: throws when the
-  // product doesn't allow it (code signing refuses a request with no access left).
+  // Runs under the request's lock. Throws when the product refuses (code signing, with no access left).
   assertCanWithdraw?(args: { request: TApprovalRequestView; activeGrants: TApprovalGrantView[]; now: Date }): void;
-  // The requester may reject their own pending request without being one of the step's approvers.
+  // Lets the requester reject their own pending request without being a step approver.
   allowsSelfRejection?: boolean;
 };
 
-// A scope kind other than a project that policies of several types live on (a PKI Application). The product that owns
-// the scope registers it with approvals.registerScope, so Approvals resolves and authorizes it without depending on
-// that product. A type pinned to its own scope resolves it through TApprovalType.resolveScope instead.
+// A non-project scope shared by several types (a PKI Application), registered with approvals.registerScope so
+// Approvals doesn't depend on the owning product. A type with its own scope uses TApprovalType.resolveScope instead.
 export type TApprovalScope = {
   scopeType: ApprovalPolicyScope;
-  // Throws EntityNotFoundError when the scope doesn't exist.
   resolveProjectId(scopeId: string): Promise<string>;
   assertCanManagePolicies(args: {
     projectId: string;
@@ -584,15 +559,12 @@ export type TApprovalScope = {
     actor: TApprovalActor;
     action: PolicyManagementAction;
   }): Promise<void>;
-  // May throw when the actor can't enter the scope at all, as the scope's own permission check does.
+  // May throw when the actor can't enter the scope at all.
   canReadRequests(args: { projectId: string; scopeId: string; actor: TApprovalActor }): Promise<boolean>;
   canReadGrants(args: { projectId: string; scopeId: string; actor: TApprovalActor }): Promise<boolean>;
   assertCanRevokeGrants(args: { projectId: string; scopeId: string; actor: TApprovalActor }): Promise<void>;
-  // Refuses approvers that aren't members of the scope.
   verifyApprovers(args: { projectId: string; scopeId: string; approvers: TApprovalApprover[] }): Promise<void>;
 };
-
-// The approval policy types a delegated approval system may review.
 
 export type TSecretAccessDispatchDetails = {
   policyType: ApprovalPolicyType.SecretAccess;
@@ -615,7 +587,7 @@ export type TDelegatedApprovalDispatchInput = {
   project?: { id: string; name: string }; // project is optional because it is possible that PAM and PKI don't need it
   requester: { name: string; email: string };
   justification: string | null;
-  // The token is plaintext only here, on its way to the provider. It is never persisted or logged.
+  // Plaintext token: never persist or log it.
   callback: { url: string; token: string };
   details: TDelegatedApprovalDispatchDetails;
 };
@@ -643,8 +615,7 @@ export type TDelegatedApprovalDecisionReadResult =
       notes: string | null;
     };
 
-// A delegated approval system. Failures a retry cannot fix are bullmq's UnrecoverableError; anything else is retried
-// by the outbox.
+// Throw bullmq's UnrecoverableError when a retry can't help; anything else is retried by the outbox.
 export type TDelegatedApprovalProvider = {
   dispatch(
     input: TDelegatedApprovalDispatchInput,
@@ -668,22 +639,18 @@ export type TDelegatedApprovalDecisionNotifier = (notification: {
   decision: DelegatedApprovalDecision;
 }) => Promise<void>;
 
-// Declared exception until secret access requests and the legacy audit log writer move into domains; they come in
-// through registerLegacyPorts.
+// Legacy code outside domains (secret access, the legacy audit log writer), passed in through registerLegacyPorts.
 export type TDelegatedApprovalLegacyPorts = {
-  // The product's own notification (the access request webhook) once a decision is applied. May throw; the caller
-  // logs it.
+  // The product's own notification (access request webhook). May throw; the caller logs it.
   decisionNotifiers: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;
-  // Records an audit log with the platform as its actor. May throw; the caller logs it.
+  // Platform as the actor. May throw; the caller logs it.
   recordPlatformAuditLog(input: { orgId: string; projectId: string; event: TAuditLogEvent }): Promise<void>;
 };
 
-// What a decision from an approver's Slack DM needs from the top level.
 export type TApprovalSlackDecisionLegacyPorts = {
-  // The top level's, whose contexts carry the audit configuration that decision hooks may record with.
+  // The top-level one, since its contexts carry the audit config decision hooks record with.
   actorContextService: Pick<TActorContextService, "forPrincipal">;
-  // The legacy audit log writer: the recorder would add the IP address of Slack's callback, which these logs have
-  // never carried. May throw; the caller reports it to the approver.
+  // Legacy writer, since the recorder would log Slack's callback IP. May throw; the caller tells the approver.
   recordReviewAuditLog(input: {
     orgId: string;
     projectId: string;
@@ -693,14 +660,13 @@ export type TApprovalSlackDecisionLegacyPorts = {
 };
 
 export type TApprovalsLegacyPorts = {
-  // Declared exception until PAM device posture moves into a domain: PAM owns the rules a device is judged by.
+  // PAM device posture isn't a domain yet, and PAM owns the rules a device is judged by.
   devicePostureJudge: TDevicePostureJudge;
   delegatedApproval: TDelegatedApprovalLegacyPorts;
   slackDecisions: TApprovalSlackDecisionLegacyPorts;
 };
 
-// Infisical Cloud's blocklist, which signed-in requests check in inject-actor-context. An EE domain, so taken as a
-// type. Non-null when the subject is blocked.
+// Cloud blocklist (EE, so taken as a type). Non-null when the subject is blocked.
 export type TApprovalsBlocklist = {
   findBlock(subject: { orgIds: string[]; userId?: string; email?: string | null }): unknown;
 };

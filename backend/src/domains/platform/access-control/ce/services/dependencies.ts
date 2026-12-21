@@ -246,8 +246,8 @@ export type TMembershipStore = {
   // org scope, or hold a project row at a project. Roles, temporary access and project deletion are not read. One entry
   // per scope, in order.
   findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
-  // Of these users and groups, those in the project: a user through its own project row or a project row of a group it
-  // is in, a group through its own project row. Any status or active flag; the org is not read.
+  // Which of these users and groups are in the project (users directly or via a group). Ignores status, the active
+  // flag and the org.
   findProjectMemberIds(
     input: { projectId: string; userIds: string[]; groupIds: string[] },
     options?: TReadOptions
@@ -309,8 +309,8 @@ export type TMembershipStore = {
   deleteResourceMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
   // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
   lockByIds(ids: string[]): Promise<string[]>;
-  // FOR UPDATE on the user's project rows, their own and their groups', in id order: the rows a removal locks. False
-  // when the user no longer reaches the project.
+  // FOR UPDATE on the same rows a removal locks (the user's and their groups' project rows), in id order. False when
+  // the user no longer reaches the project.
   lockUserProjectMemberships(input: { projectId: string; userId: string }): Promise<boolean>;
 };
 
@@ -363,8 +363,8 @@ export type TPrivilegeApprovalStatus = {
   policyApproverUserIds: string[];
 };
 
-// grantIds: the approval grants behind the deleted privileges, which the caller reports in the same transaction so
-// Approvals closes them.
+// grantIds: approval grants behind the deleted privileges. The caller reports them in the same tx so Approvals
+// closes them.
 export type TDeletedPrivileges = { count: number; grantIds: string[] };
 
 export type TPrivilegeStore = {
@@ -412,7 +412,7 @@ export type TGroupMemberStore = {
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // Every user of each group, pending ones included, in one query. A group with no users has no key.
   listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
-  // Which of these groups the user is in, pending membership included, in one query.
+  // Pending membership counts. One query.
   findGroupIdsOfUser(input: { userId: string; groupIds: string[] }, options?: TReadOptions): Promise<Set<string>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;

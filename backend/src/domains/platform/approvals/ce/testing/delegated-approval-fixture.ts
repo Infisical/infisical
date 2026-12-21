@@ -15,13 +15,12 @@ import { FakeApprovalType } from "./fake-approval-type";
 type TScenarioOptions = {
   requesterId?: string;
   expiresAt?: Date | null;
-  // Backdates the approval request, e.g. to seed one that has already expired.
+  // Backdates the approval request, e.g. to seed an already expired one.
   openedAt?: Date;
   withDelegatedPolicy?: boolean;
 };
 
-// buildApprovals with a secret access type whose requests all ask for the same permissions (unless a test replaces
-// buildDelegatedDispatchDetails), plus a seeder for a secret access request reviewed in ServiceNow.
+// Secret access requests all ask for the same permissions unless a test replaces buildDelegatedDispatchDetails.
 export const buildDelegatedApprovals = (options: Parameters<typeof buildApprovals>[0] = {}) => {
   const secretAccess = new FakeApprovalType(ApprovalPolicyType.SecretAccess);
   secretAccess.buildDelegatedDispatchDetails = () => ({

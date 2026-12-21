@@ -5,8 +5,8 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TApprovalsLocks } from "../services/dependencies";
 
-// Frozen key format and hash (hashtext, not hashtextextended like other domain locks): pods of the previous release
-// claim the same auto-approval records during a deploy, so a change would let an old and a new pod both use one record.
+// Don't change the key format or the hash (hashtext, not hashtextextended): old-release pods lock the same records
+// mid-deploy, so a change would let an old and a new pod both claim one record.
 export const linkedRecordLockKey = (
   policyId: string,
   record: { connectionId: string; subject: string; stableId: string }
@@ -22,7 +22,7 @@ export class PostgresApprovalsLocks implements TApprovalsLocks {
     return this.base.acquire(key);
   }
 
-  // Sorted, so two claims over the same records always lock them in the same order.
+  // Sorted so overlapping claims always lock in the same order and can't deadlock.
   async linkedRecords(
     policyId: string,
     records: { connectionId: string; subject: string; stableId: string }[]

@@ -3,9 +3,9 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import { TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-// Declared exception: a decision from a Slack DM is audited through the legacy writer, which records no IP address
-// (the domain recorder would take Slack's from the request), and acts through the top level's actor contexts, which
-// carry the audit configuration. Approvals reaches both only through these ports.
+// Declared exception: Slack DM decisions are audited through the legacy writer (no IP, where the domain recorder would
+// log Slack's) and act through the top level's actor contexts, which carry the audit config. Approvals reaches both
+// only through these ports.
 export const buildSlackDecisionLegacyPorts = ({
   actorContextService,
   auditLogService

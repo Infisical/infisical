@@ -80,12 +80,9 @@ export const approvalPolicyRouterConfig = (server: FastifyZodProvider): TApprova
         grantResponseSchema: CertRequestRequestGrantSchema,
         inputsSchema: CertRequestPolicyInputsSchema,
         checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema,
-        // Certificate approval requests are only ever opened server-side by the issuance flow
-        // (certificate-v3-service -> createRequestFromPolicy), atomically with the certificate
-        // request row they gate. There is no caller-driven path: a request cannot be opened
-        // before its certificate request row exists, and once it exists the row already carries
-        // its own approval request. Exposing creation would let a caller pick which policy gates
-        // a certificate request they did not create, so it stays off.
+        // Only the issuance flow opens these (certificate-request-approval-fns.ts), in the same
+        // transaction as the certificate request they gate. Opening one from the API would let a
+        // caller pick the policy for a certificate request they didn't create.
         allowRequestCreation: false
       }
     },

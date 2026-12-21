@@ -8,7 +8,7 @@ import { ApproverIdentity } from "./approver-identity";
 import { EnforcementLevel } from "./enums";
 import { PolicyStep, TPolicyStepRecord } from "./policy-step";
 
-// Conditions and constraints are stored in a versioned envelope; their shape belongs to the policy type.
+// What's inside the envelope belongs to the policy type.
 export type TPolicyEnvelope<K extends "conditions" | "constraints"> = { version: number } & Record<K, unknown>;
 
 export type TApprovalPolicyRecord = {
@@ -27,9 +27,8 @@ export type TApprovalPolicyRecord = {
   scopeId: string | null;
   createdAt: Date;
   updatedAt: Date;
-  // approval_policy_steps and approval_policy_step_approvers, in step order.
+  // In step order.
   steps: TPolicyStepRecord[];
-  // approval_policy_bypassers.
   bypassers: TApproverRecord[];
 };
 
@@ -53,7 +52,6 @@ const CURRENT_ENVELOPE_VERSION = 1;
 
 export type TPolicyChanges = { row: boolean; steps: boolean; bypassers: boolean };
 
-// What an edit sets. A field left out keeps its stored value.
 export type TPolicyEdit = {
   name?: string;
   maxRequestTtl?: string | null;
@@ -65,8 +63,6 @@ export type TPolicyEdit = {
   bypassers?: TApproverRecord[];
 };
 
-// The rules a scope's requests of one type must pass: ordered approval steps, who may bypass them, and how long
-// an approval may last. Stored across approval_policies, its steps, step approvers and bypassers.
 export class ApprovalPolicy {
   private constructor(
     readonly id: string,
@@ -86,7 +82,7 @@ export class ApprovalPolicy {
     readonly updatedAt: Date,
     private currentSteps: PolicyStep[],
     private currentBypassers: Approver[],
-    // A trigger bumps updatedAt on every row write, and a pending auto-approval compares it, so the store writes only
+    // A trigger bumps updatedAt on every row write and pending auto-approvals compare it, so the store only writes
     // what changed.
     private readonly changes: TPolicyChanges = { row: false, steps: false, bypassers: false }
   ) {}
@@ -173,17 +169,17 @@ export class ApprovalPolicy {
     return this.currentSteps.length;
   }
 
-  // A policy with no approvers can only grant a request through its auto-approval rules.
+  // No approvers means only auto-approval rules can grant a request.
   hasApprovers(): boolean {
     return this.currentSteps.some((step) => step.hasApprovers);
   }
 
-  // Every approver of every step, for the notice that the request was decided without them.
+  // For the notice that a request was decided without them.
   allApprovers(): TApproverRecord[] {
     return this.currentSteps.flatMap((step) => step.approvers);
   }
 
-  // What a request raised now copies, so later edits never change a request in flight.
+  // Requests copy the steps so later edits never change one in flight.
   snapshotSteps(): TPolicyStepRecord[] {
     return this.steps;
   }
@@ -207,7 +203,7 @@ export class ApprovalPolicy {
     this.currentConditions = { version: CURRENT_ENVELOPE_VERSION, conditions };
   }
 
-  // The policy type merges an update with the stored constraints first when it needs to.
+  // Replaces as-is: the policy type merges with the stored constraints first if it needs to.
   changeConstraints(constraints: unknown): void {
     this.changes.row = true;
     this.currentConstraints = { version: CURRENT_ENVELOPE_VERSION, constraints };
@@ -234,7 +230,6 @@ export class ApprovalPolicy {
     this.currentBypassForMachineIdentities = bypass;
   }
 
-  // When a request asking for this duration would expire, or undefined for one without a duration.
   resolveExpiry(requestDuration: string | null | undefined, now: Date = new Date()): Date | undefined {
     if (!requestDuration) return undefined;
     const ttlMs = ms(requestDuration);
@@ -246,15 +241,15 @@ export class ApprovalPolicy {
     return new Date(now.getTime() + ttlMs);
   }
 
-  // The default break-glass rule: only soft enforcement can be bypassed, and an empty bypass list means anyone may.
-  // A policy type that reads the list the other way supplies its own rule.
+  // Default break-glass rule: only soft policies can be bypassed, and an empty bypass list means anyone can.
+  // Types that read the list differently bring their own rule.
   allowsBypassBy(identity: ApproverIdentity): boolean {
     if (this.currentEnforcementLevel !== EnforcementLevel.Soft) return false;
     if (this.currentBypassers.length === 0) return true;
     return identity.isNamedIn(this.bypassers);
   }
 
-  // Whether the identity is on the bypass list itself, whatever the enforcement level.
+  // Unlike allowsBypassBy, ignores the enforcement level and the empty-list rule.
   namesBypasser(identity: ApproverIdentity): boolean {
     return identity.isNamedIn(this.bypassers);
   }
@@ -276,7 +271,7 @@ export class ApprovalPolicy {
     return { ...this.changes };
   }
 
-  // A decision planned from a read taken before its transaction is refused if the policy changed since.
+  // Lets a decision planned from a read outside its transaction bail if the policy changed since.
   isUnchangedSince(updatedAt: Date): boolean {
     return this.updatedAt.getTime() === new Date(updatedAt).getTime();
   }

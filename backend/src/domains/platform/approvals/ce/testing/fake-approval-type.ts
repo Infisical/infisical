@@ -18,8 +18,7 @@ export type TApprovalTypeHookCall =
   | { hook: "postRejectionRoutine"; requestId: string; status: string }
   | { hook: "afterGrantRevoked"; grant: TApprovalGrantView; actorId: string };
 
-// A product's approval type with permissive gates, a grant per approval and every hook recorded in call order. Pass
-// overrides for the behavior a test is about.
+// Permissive gates, a grant per approval, and every hook call recorded in order. Override what the test is about.
 export class FakeApprovalType implements TApprovalType {
   readonly type: ApprovalPolicyType;
 

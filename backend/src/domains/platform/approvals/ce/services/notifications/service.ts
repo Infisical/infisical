@@ -20,8 +20,7 @@ import type { TApprovalSlackDirectMessageService } from "../slack-direct-message
 const SELF_APPROVAL_BLOCKED_TYPES = new Set<string>([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
 export type TApprovalNotificationService = {
-  // Delivers the type's notice about a request: in-app and by email to its recipients, to the chat channels the type
-  // names, and as Slack DMs to the approvers of a new request. Never throws: a failed delivery is logged.
+  // Never throws: a failed delivery is logged.
   notify(args: {
     type: TApprovalType;
     event: ApprovalNotificationEvent;
@@ -116,8 +115,8 @@ export class ApprovalNotificationService implements TApprovalNotificationService
     return userIds;
   }
 
-  // The requester's notifications go only to a requester who is still an active member of the request's organization.
-  // A failed lookup leaves only the requester out, so the approvers and chat channels still get their notices.
+  // Only an active org member gets the requester's notices. A failed lookup drops just the requester, so approvers
+  // and chat channels still get theirs.
   private async findActiveRequester(request: TApprovalRequestView): Promise<string | null> {
     if (!request.requesterId) return null;
     try {

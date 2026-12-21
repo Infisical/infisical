@@ -2,19 +2,17 @@ export type TApprovalSlackMessageRecord = {
   id: string;
   orgId: string;
   approvalRequestId: string;
-  // The approver the DM was sent to, who is who a click on it acts as.
+  // Clicks on the DM act as this user.
   userId: string;
   workflowIntegrationId: string;
   slackUserId: string;
   slackChannelId: string;
   messageTs: string;
-  // The posted message, encrypted with the org's data key, so the close rewrite can restate it.
+  // Encrypted with the org's data key. Kept so the rewrite on close can restate it.
   encryptedMessage: Buffer;
   createdAt: Date;
 };
 
-// A Slack DM sent to one approver about a pending request, kept so its decision buttons can be matched to the approver
-// and the message rewritten when the request closes. Stored in approval_request_slack_messages.
 export class ApprovalSlackMessage {
   private constructor(
     readonly id: string,
@@ -29,7 +27,7 @@ export class ApprovalSlackMessage {
     readonly createdAt: Date
   ) {}
 
-  // The id is chosen before the DM is posted, because its decision buttons carry it.
+  // The caller picks the id before posting the DM, since its buttons carry it.
   static create(input: Omit<TApprovalSlackMessageRecord, "createdAt">): ApprovalSlackMessage {
     return ApprovalSlackMessage.restore({ ...input, createdAt: new Date() });
   }

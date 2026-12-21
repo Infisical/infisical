@@ -19,16 +19,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// dmFolder is a PAM folder whose approver gets a Slack DM with Approve and Deny buttons
-// for each new access request.
+// dmFolder is a PAM folder whose approver gets a Slack DM for each new access request.
 type dmFolder struct {
 	tn        *harness.Tenant
 	ws        *slack.ControlPlane
 	account   pam.Account
 	requester *harness.Principal
 	approver  *harness.Principal
-	// approverSlackID is the approver's account in the workspace; strangerSlackID is a
-	// member of the same workspace who is not an approver.
+	// strangerSlackID is a workspace member who isn't an approver.
 	approverSlackID, strangerSlackID string
 }
 
@@ -67,7 +65,6 @@ type dm struct {
 	messageID string
 }
 
-// requestAccess opens an access request as the requester and waits for the approver's DM.
 func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 	t.Helper()
 	requestID := pam.RequestAccess(t, f.requester, f.account, "investigating an incident")
@@ -85,8 +82,7 @@ func (f dmFolder) requestAccess(t *testing.T) (uuid.UUID, dm) {
 }
 
 // waitDMStored: Infisical stores the DM only after Slack accepts the post, so an early
-// click can be ignored. Opening the deny dialog is harmless, so keep clicking Deny until
-// a dialog for this DM opens.
+// click gets ignored. Opening the deny dialog is harmless, so click Deny until it opens.
 func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
 	t.Helper()
 	forThisDM := func(e slack.ModalOpened) bool { return e.PrivateMetadata == messageID }
@@ -99,8 +95,7 @@ func (f dmFolder) waitDMStored(t *testing.T, messageID string) {
 	require.Fail(t, "the approver's DM was never stored", "no deny dialog opened for message %s", messageID)
 }
 
-// buttonValue finds the button with actionID anywhere in the message's blocks or its
-// attachments' blocks.
+// buttonValue looks in both the message's blocks and its attachments' blocks.
 func buttonValue(t *testing.T, msg slack.Message, actionID string) string {
 	t.Helper()
 	type block struct {

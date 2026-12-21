@@ -7,8 +7,7 @@ import {
 
 type TFakeConnection = { id: string; orgId: string; app: AppConnectionProvider };
 
-// The connection reads delegated approval and auto-approval make, over a map a test fills. Plans allow every provider
-// unless a test lists the org in refusedOrgs.
+// Plans allow every provider unless a test lists the org in refusedOrgs.
 export class FakeDelegatedConnections implements Pick<
   TConnectionAccessService,
   | "connectForProject"

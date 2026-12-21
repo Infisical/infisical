@@ -141,8 +141,7 @@ export const codeSigningApprovalResourceFactory = ({
     });
   },
 
-  // A signer's own policy has the signer's id as its scope and is what the signer reads to gate signing, so deleting
-  // it here would leave the signer without one.
+  // A policy scoped to a signer is what gates its signing, so deleting it here would leave the signer without one.
   assertCanManagePolicy: async ({ projectId, scopeId, actor, action }) => {
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
     if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {

@@ -54,8 +54,7 @@ export const isCertificateActionRequestUndecidable = (
     return yetToVote < step.requiredApprovals - voted.size;
   });
 
-// Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own product
-// entitlement.
+// Issuance, revocation and deletion only: code signing is gated on pkiCodeSigning and PAM has its own entitlement.
 export const buildCertificateApprovalPlanGate =
   (licenseService: Pick<TLicenseService, "getPlan">): NonNullable<TApprovalType["beforeCreatePolicy"]> =>
   async ({ actor }) => {

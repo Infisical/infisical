@@ -1,6 +1,5 @@
-// Package slackapprovals_test decides approval requests from approvers' Slack DMs.
-// Isolated because Slack signs its button clicks with the instance's signing secret,
-// which also turns approver DMs on for every organization.
+// Package slackapprovals_test decides approval requests from approvers' Slack DMs. It's
+// isolated because the signing secret it needs also turns approver DMs on for every org.
 package slackapprovals_test
 
 import (

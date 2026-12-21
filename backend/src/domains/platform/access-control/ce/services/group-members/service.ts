@@ -18,8 +18,7 @@ export type TGroupMemberService = {
   // Every user of each group, pending ones included. A group with no users has no key. Reads the replica unless
   // options say otherwise.
   listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
-  // Which of these groups the user is in, pending membership included. Reads the replica unless options say
-  // otherwise.
+  // Pending membership counts. Reads the replica unless options say otherwise.
   findGroupIdsOfUser(input: { userId: string; groupIds: string[] }, options?: TReadOptions): Promise<Set<string>>;
   within(tx: TTransaction): TGroupMembersTransaction;
 };

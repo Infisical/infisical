@@ -35,7 +35,7 @@ const requestsOf = (h: ReturnType<typeof buildApprovals>, policy: ApprovalPolicy
 
 const JIRA_RECORD = { connectionId: "jira-connection", subject: "jira-ticket" };
 
-// Evidence whose approving rule checks the Jira ticket wasn't used before, so approving claims it.
+// The approving rule has a "ticket not used before" check, so approving claims the ticket.
 const claimingEvidence = (ruleId: string, stableId: string): TAutoApprovalEvidence => ({
   version: 1,
   evaluatedAt: new Date(0).toISOString(),

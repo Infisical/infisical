@@ -49,8 +49,7 @@ export type TCreateRequestInput = {
   requesterName: string;
   requesterEmail: string;
   machineIdentityId?: string;
-  // Set by a caller that decides the request in the same breath (break-glass), so approvers are not asked to act on
-  // something that is already resolved.
+  // For a caller that decides the request right away (break-glass), so approvers aren't pinged about it.
   skipApproverNotification?: boolean;
   autoApprovalInputs?: TAutoApprovalInputValue[];
   // Break-glass approves the request itself, so its rules are not evaluated.
@@ -89,18 +88,17 @@ export type TApprovalRequestService = {
     input: TCreateRequestInput,
     actor: TApprovalActor
   ): Promise<{ request: TDecoratedRequest; grantId?: string }>;
-  // Opens a request already approved, with its grant, for a grantee someone with the right to grant access chose
-  // (code signing pre-approval). The caller has authorized that; no policy step is asked.
+  // Code signing pre-approval: opens an already-approved request with its grant. The caller authorizes it; no
+  // policy step runs.
   preApprove(input: TPreApproveInput): Promise<{ request: TApprovalRequestRecord; grant: TApprovalGrantView }>;
-  // For a product bridge that opens a request inside its own transaction.
   within(tx: TTransaction): {
     createRequestFromPolicy(
       input: TCreateRequestFromPolicyInput
     ): Promise<{ request: TApprovalRequestRecord; notifyApprovers: () => Promise<void> }>;
-    // Locks the policy's pending requests until the caller commits and says how many there are.
+    // Returns how many there are.
     lockPendingRequests(policyId: string): Promise<number>;
-    // Restarts the policy's pending requests from the first step with the policy's steps as the caller's
-    // transaction sees them. For a type whose policy changes what its pending requests may be granted.
+    // Restarts pending requests from the first step with the policy's current steps, for a type whose policy
+    // changes what its pending requests may be granted.
     resnapshotPendingSteps(policyId: string): Promise<void>;
   };
   createRequestFromPolicy(
@@ -137,7 +135,6 @@ export class ApprovalRequestService implements TApprovalRequestService {
     });
   }
 
-  // What a submission that passed its policy check opens, approved or pending.
   private static fromSubmission(
     projectId: string,
     check: TPolicyCheck,
@@ -537,9 +534,8 @@ export class ApprovalRequestService implements TApprovalRequestService {
       }
     }
 
-    // The saved approver list outlives a removal or demotion, so canReview runs the same check as approve and reject on
-    // the step in progress. It asks as a rejection: approving can also depend on the resource itself (self-approval,
-    // a moved PAM account), which the approve call reports.
+    // Saved approvers outlive a removal or demotion, so run the same check approve and reject do. Ask as a rejection:
+    // approving can also depend on the resource (self-approval, a moved PAM account), which approve reports itself.
     const currentStep = request.currentStep();
     let canReview = false;
     if (record.status === ApprovalRequestStatus.Pending && !request.isExpired(this.context.now()) && currentStep) {
@@ -560,8 +556,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     }
 
     const decorated = await this.decorator.decorate(record, actor);
-    // Only types whose saved approvers can go stale say whether they still can approve, so other types' responses
-    // don't carry the field at all.
+    // Only types whose saved approvers can go stale carry this field.
     const approversCanNoLongerApprove = type?.findUndecidableRequestIds
       ? { approversCanNoLongerApprove: (await this.findUndecidablePendingRequestIds([record.id])).has(record.id) }
       : {};
@@ -590,9 +585,8 @@ export class ApprovalRequestService implements TApprovalRequestService {
         : { type: policyType, projectId, scopeType: resolved.scopeType, scopeId: resolved.scopeId }
     );
 
-    // Opening a request checks Read on its own registered scope (an Application), so a Project-scope list of a type
-    // whose policies live on one does too: project-wide read doesn't reach into an Application the actor isn't a
-    // member of.
+    // Opening a request checks Read on its registered scope (an Application), so a Project-scope list does too:
+    // project-wide read doesn't reach into an Application the actor isn't a member of.
     const typeScope = type?.scopeType ? this.context.registry.findScope(type.scopeType) : undefined;
     const readsPerScope = scope === ApprovalPolicyScope.Project && Boolean(typeScope);
     const scopedIds = readsPerScope

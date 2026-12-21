@@ -148,7 +148,6 @@ export const getAutoApprovedDeviceSerialNumber = (evidence: unknown) => {
   return typeof facts?.serialNumber === "string" ? facts.serialNumber : null;
 };
 
-// Everything PAM-specific about its approvals; the lifecycle itself lives in the Approvals domain
 export const pamAccessApprovalResourceFactory = ({
   userGroupMembershipDAL,
   pamAccountDAL,
@@ -286,8 +285,7 @@ export const pamAccessApprovalResourceFactory = ({
     return { valid: errors.length === 0, errors: errors.length > 0 ? errors : undefined };
   };
 
-  // Hooks can't join the approval transaction, so the grant window is read from the primary right before it: a
-  // replica could still hold a longer limit an admin has just lowered.
+  // Runs outside the approval tx, so read the primary: a replica could still have a longer limit an admin just lowered.
   const prepareGrant: THook<"prepareGrant"> = async (request) => {
     const inputs = request.requestData.requestData as TPamAccessRequestData;
     const account = await pamAccountDAL.findByIdWithDetails(inputs.accountId, pamAccountDAL.primaryNode());
@@ -529,15 +527,15 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  // Opt-in comes from the account template's Allow Auto-Approval. Reads the primary: this is the last check before an
-  // auto-approval commits, and a replica could miss an admin turning it off or moving the account out of the folder.
+  // Reads the primary: this is the last check before an auto-approval commits, and a replica could miss an admin
+  // turning it off or moving the account out of the folder.
   const allowsAutoApproval: THook<"allowsAutoApproval"> = async ({ projectId, requestData }) => {
     const { accountId, folderId } = requestData as { accountId?: string; folderId?: string };
     if (!accountId) return false;
 
     const account = await pamAccountDAL.findByIdWithDetails(accountId, pamAccountDAL.primaryNode());
     if (!account || account.projectId !== projectId) return false;
-    // Requests always name the folder; the approver roster and checkPolicyMatch may not, since they only ask if rules apply.
+    // Requests always set folderId; the approver roster and checkPolicyMatch may not.
     if (folderId !== undefined && (account.folderId ?? null) !== folderId) return false;
 
     return resolveAccessControls(account.templatePolicies).allowAutoApproval;

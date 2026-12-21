@@ -119,7 +119,7 @@ export const pkiApplicationApprovalScopeFactory = ({
       if (usersNotInApp.length > 0) parts.push(`users: ${usersNotInApp.join(", ")}`);
       if (groupsNotInApp.length > 0) parts.push(`groups: ${groupsNotInApp.join(", ")}`);
       throw new BadRequestError({
-        message: `Approvers must be members of the Application. Not in Application — ${parts.join("; ")}`
+        message: `Approvers must be members of the Application. Not in Application: ${parts.join("; ")}`
       });
     }
   }

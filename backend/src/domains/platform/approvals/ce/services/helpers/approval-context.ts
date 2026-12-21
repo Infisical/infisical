@@ -60,8 +60,7 @@ export const PRIMARY: TReadOptions = { readFrom: ReadFrom.Primary };
 
 export type TResolvedScope = { projectId: string; scopeType: string | null; scopeId: string | null };
 
-// What every Approvals service shares: the registry, the reads a type's hooks get, and the checks more than one use
-// case runs. Takes no transaction runner, so nothing here opens a transaction.
+// Takes no transaction runner on purpose, so nothing here opens a transaction.
 export class ApprovalContext {
   readonly reads: TApprovalReads;
 
@@ -273,7 +272,6 @@ export class ApprovalContext {
     return args.policy.allowsBypassBy(ApproverIdentity.of(args.actor.id, [...groupIds]));
   }
 
-  // Validates the request's constraints against the policy as stored now.
   static assertConstraints(type: TApprovalType, policy: TApprovalPolicyView, requestData: unknown): void {
     const check = type.validateConstraints(policy, requestData);
     if (!check.valid) {
@@ -353,7 +351,7 @@ export class ApprovalContext {
     return new Map(groups.map((group) => [group.id, group.name]));
   }
 
-  // Pending group members included, as approver lists have always counted them.
+  // Includes pending group members, like approver lists always have.
   async listGroupMemberIds(groupIds: string[]): Promise<Map<string, string[]>> {
     if (!groupIds.length) return new Map();
     return this.deps.groupMemberService.listUserIdsByGroupIds(groupIds);

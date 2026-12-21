@@ -58,7 +58,7 @@ export const secretAccessApprovalGlobalResourceFactory = ({
 
     announcesEachStep: true,
 
-    // The request is created with its approvers' notice skipped, and the access request service emits Requested for it.
+    // Approvers' notice is skipped on create; the access request service emits Requested itself.
     buildEvent: ({ event, request }) => {
       const type = SECRET_ACCESS_EVENTS[event];
       return type && request.policyId
@@ -135,8 +135,8 @@ export const secretAccessApprovalGlobalResourceFactory = ({
         throw new NotFoundError({ message: "The user who created this access request no longer exists" });
       }
 
-      // The rows a removal locks, held until the approval commits: a removal running now either commits first and is
-      // refused here, or waits and deletes the privilege written below.
+      // Held until commit, so a concurrent removal either lands first (and we refuse) or waits and deletes the
+      // privilege written below.
       if (
         !(await membershipService
           .within(tx)

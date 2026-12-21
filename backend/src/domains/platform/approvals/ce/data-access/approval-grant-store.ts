@@ -72,7 +72,7 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     }
   }
 
-  // A grant belongs to the scope of the request that issued it.
+  // Grants have no scope of their own, they take the scope of the request that issued them.
   async listByScope(
     filter: { type: string; projectId: string; scopeType: string | null; scopeId: string | null },
     options?: TReadOptions
@@ -108,7 +108,7 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     }
   }
 
-  // The policy's requests are selected in the query: a policy can have more of them than one statement can bind.
+  // Subquery, not a list of ids: a policy can have more requests than one statement can bind.
   async listActiveByPolicy(policyId: string, options?: TReadOptions): Promise<ApprovalGrant[]> {
     try {
       const reader = this.connection.reader(options);
@@ -146,7 +146,7 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     }
   }
 
-  // Only a revocation changes a grant, and only from the status it was read with.
+  // Only revocation changes a grant, and only from the status it was read with (optimistic check).
   async save(grant: ApprovalGrant): Promise<ApprovalGrant> {
     let row: TApprovalRequestGrants | undefined;
     try {

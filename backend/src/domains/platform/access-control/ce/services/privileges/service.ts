@@ -6,10 +6,8 @@ import { Privilege, TNewGrantPrivilege, TNewPrivilege, TPrivilegeChanges } from 
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
 import { DeletedPrivilegeGrants } from "../helpers/deleted-privilege-grants";
 
-// What a caller can do inside its own transaction.
 export type TPrivilegesTransaction = {
-  // For an approval grant being issued in the caller's transaction. Lock the user's memberships first
-  // (membershipService.within(tx).lockUserProjectMemberships), so a removal can't miss the new row.
+  // Call membershipService.within(tx).lockUserProjectMemberships first so a concurrent removal can't miss the new row.
   createGrantPrivilege(input: TNewGrantPrivilege): Promise<Privilege>;
 };
 

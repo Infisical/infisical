@@ -8,7 +8,6 @@ import { TApprovalPolicyStore, TPolicySecretEnvironmentStore } from "../services
 export type TPolicyMaintenanceHarness = {
   policies: TApprovalPolicyStore;
   environments: TPolicySecretEnvironmentStore;
-  // A project in a new org, with two environments.
   newProject: () => Promise<{ orgId: string; projectId: string; envIds: [string, string] }>;
   newUserId: () => Promise<string>;
 };
@@ -17,8 +16,7 @@ const primary = { readFrom: ReadFrom.Primary };
 
 const user = (id: string) => ({ type: ApproverType.User, id });
 
-// What membership changes and secrets management policies do to a policy's approvers and environments, run on the
-// Postgres and the in-memory stores.
+// Runs against both Postgres and the in-memory stores.
 export const describePolicyMaintenanceStoreContract = (
   name: string,
   setup: () => Promise<TPolicyMaintenanceHarness>

@@ -14,8 +14,6 @@ export type TDelegatedApprovalPolicyRecord = {
   updatedAt: Date;
 };
 
-// An approval policy whose requests a delegated approval system (ServiceNow) reviews instead of Infisical
-// approvers. Stored in delegated_approval_policies, one row per approval policy.
 export class DelegatedApprovalPolicy {
   private constructor(
     readonly id: string,
@@ -50,8 +48,7 @@ export class DelegatedApprovalPolicy {
     return this.currentConnectionId;
   }
 
-  // Points the policy at another system or connection; an omitted field keeps its value. False when nothing changed,
-  // so an unchanged update writes nothing.
+  // Returns false when nothing changed, so the caller can skip the write.
   retarget(change: { type?: DelegatedApprovalPolicyType; connectionId?: string }): boolean {
     const type = change.type ?? this.currentType;
     const connectionId = change.connectionId ?? this.currentConnectionId;

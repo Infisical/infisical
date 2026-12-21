@@ -12,8 +12,7 @@ import {
 import { secretChangeRequestDALFactory } from "./secret-change-request-dal";
 import { RequestState } from "./secret-change-request-types";
 
-// Secret change requests are opened, reviewed and closed through the Approvals module, while the list, the counts
-// and the membership checks read those rows through this DAL.
+// Approvals writes these rows and this DAL reads them back (list, counts, membership checks).
 describe("secretChangeRequestDAL on Postgres, reading requests the Approvals module opened", () => {
   const h = setupIntegration();
 
@@ -33,7 +32,7 @@ describe("secretChangeRequestDAL on Postgres, reading requests the Approvals mod
     const dev = tenant.environments.find((environment) => environment.slug === "dev")!;
     const [folder] = await h.db(TableName.SecretFolder).insert({ name: "root", envId: dev.id }).returning("*");
 
-    // Opening, reviewing and closing reach none of the module's other dependencies.
+    // Only db is set: opening, reviewing and closing touch none of the module's other deps.
     const approvals = new ApprovalsModule({ db: h.db } as TApprovalsDeps);
     const inTx = <T>(work: (tx: TTransaction) => Promise<T>) => h.db.transaction((tx) => work(sealKnexTransaction(tx)));
     const dal = secretChangeRequestDALFactory(h.db);

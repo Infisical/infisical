@@ -26,8 +26,8 @@ import { FakeDelegatedApprovalProvider } from "./fake-delegated-approval-provide
 import { FakeDelegatedConnections } from "./fake-delegated-connections";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
 
-// The real module over in-memory stores and fakes. Org permission only admits an actor into its own org. No project
-// permission is wired: FakeApprovalType gates everything itself, so a test that reaches the project check throws.
+// Real module over in-memory stores and fakes. Org permission only admits an actor into its own org. Project
+// permission isn't wired (FakeApprovalType gates itself), so a test that reaches the project check throws.
 export const buildApprovals = ({
   now,
   types,
@@ -47,9 +47,8 @@ export const buildApprovals = ({
   const workflowIntegrations = new FakeWorkflowIntegrationService();
   const chatDelivery = new FakeChatDeliveryService();
   const slackDecisionPorts = new FakeApprovalSlackDecisionPorts();
-  // Alert providers by resource type; the Slack DM close rewrite takes its wording from their messageResolver.
+  // The Slack DM rewrite on close gets its wording from their messageResolver.
   const alertProviders = new Map<string, { messageResolver?: unknown }>();
-  // Users and orgs the blocklist refuses.
   const blocked = new Set<string>();
   const blocklist: TApprovalsBlocklist = {
     findBlock: ({ orgIds, userId }) =>

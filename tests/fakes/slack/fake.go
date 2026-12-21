@@ -34,9 +34,8 @@ const (
 // Scopes is what the fake grants, which is what Infisical asks for on its install URL.
 const Scopes = "chat:write.public,chat:write,channels:read,groups:read"
 
-// DirectMessageScopes is what Infisical adds to its install URL once the instance's Slack
-// app has a signing secret, so it can DM approvers. A workspace grants them only when
-// seeded WithDirectMessageScopes.
+// DirectMessageScopes is what Infisical adds to its install URL once the Slack app has a
+// signing secret (needed to DM approvers). Only granted when seeded WithDirectMessageScopes.
 const DirectMessageScopes = "im:write,users:read,users:read.email"
 
 const (
@@ -92,16 +91,12 @@ type Workspace struct {
 	Channels    []Channel `json:"channels"`
 	Messages    []Message `json:"messages"`
 
-	// Users are the workspace's members, found by email (users.lookupByEmail).
 	Users []User `json:"users"`
-	// IMs are the bot's direct message channels, one per user it opened one with.
-	IMs []IM `json:"ims"`
-	// Ephemerals are chat.postEphemeral messages, which only their user sees.
+	// IMs are the bot's DM channels, one per user it opened one with.
+	IMs        []IM        `json:"ims"`
 	Ephemerals []Ephemeral `json:"ephemerals"`
-	// Modals are the views opened with views.open.
-	Modals []Modal `json:"modals"`
+	Modals     []Modal     `json:"modals"`
 
-	// GrantsDirectMessageScopes adds DirectMessageScopes to what the install grants.
 	GrantsDirectMessageScopes bool `json:"grantsDirectMessageScopes,omitempty"`
 
 	// PageSize caps how many channels one conversations.list page holds, whatever limit
@@ -136,8 +131,7 @@ type Channel struct {
 	IsMember   bool   `json:"isMember,omitempty"`
 }
 
-// User is a member of the workspace. EmailConfirmed is false for an address Slack has not
-// verified, which is what Slack reports for such an account.
+// User is a workspace member. EmailConfirmed false means Slack hasn't verified the address.
 type User struct {
 	ID             string `json:"id"`
 	Email          string `json:"email"`
@@ -160,8 +154,7 @@ type Ephemeral struct {
 	Text    string `json:"text"`
 }
 
-// Modal is a view opened for the interaction that carried TriggerID. View is the JSON the
-// app sent.
+// Modal is a views.open call. View is the JSON the app sent.
 type Modal struct {
 	TriggerID string          `json:"triggerId"`
 	View      json.RawMessage `json:"view"`
@@ -502,7 +495,7 @@ func (w *Workspace) lookupByEmail(p url.Values) body {
 func (w *Workspace) openConversation(p url.Values) body {
 	userID := p.Get("users")
 	if userID == "" || strings.Contains(userID, ",") {
-		// A group DM is a conversation the fake does not model.
+		// The fake doesn't model group DMs.
 		return fail("invalid_arguments")
 	}
 	if w.user(func(u User) bool { return u.ID == userID }) == nil {

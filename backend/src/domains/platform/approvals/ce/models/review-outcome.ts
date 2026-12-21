@@ -1,7 +1,6 @@
 import { TApproverRecord } from "./approver";
 import { ReviewOutcomeKind } from "./enums";
 
-// What one review did to a request, so the service knows which event, notice and follow-up it owes.
 export class ReviewOutcome {
   private constructor(
     readonly kind: ReviewOutcomeKind,
@@ -28,7 +27,6 @@ export class ReviewOutcome {
     return this.kind === ReviewOutcomeKind.Approved;
   }
 
-  // The approvers of the step that just started, or none.
   get approversToNotify(): TApproverRecord[] {
     return this.nextApprovers.map((approver) => ({ ...approver }));
   }

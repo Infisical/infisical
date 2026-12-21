@@ -139,12 +139,9 @@ permission from what Access Control returns.
   but are never found, changed or deleted here (they belong to Secrets' folder-permission service). No permission
   checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. The approval listing
   (`listPrivilegesWithApprovalStatus`) reads the approval tables until Approvals owns both.
-- **A privilege that came from an approval grant (`grantId`) shares the grant's transaction.** Approvals writes it with
-  `privilegeService.within(tx).createGrantPrivilege` after `membershipService.within(tx).lockUserProjectMemberships`.
-  Every path here that deletes privileges reports their `grantId`s through `DeletedPrivilegeGrants.within(tx).report`
-  in the deleting transaction, which runs the handler `domains.ts` registers (`onPrivilegeGrantsDeleted`) so the grants
-  close in the same commit; a new delete path must report too. See "Approvals and Access Control share a transaction"
-  in `domains/AGENTS.md`.
+- **A privilege from an approval grant (`grantId`) shares the grant's transaction.** Every path here that deletes
+  privileges must report their `grantId`s through `DeletedPrivilegeGrants.within(tx).report`, or the grants stay
+  active. See "Approvals and Access Control share a transaction" in `domains/AGENTS.md`.
 - **Project favorites** live on the user's own org membership row (`projectFavorites`). `membershipService`
   `getProjectFavorites` / `setProjectFavorites` refuse a non-member, and a group-only member on set, and keep only
   projects the user is a direct member of. `membershipService.listUserOrgMemberships` lists a user's direct org

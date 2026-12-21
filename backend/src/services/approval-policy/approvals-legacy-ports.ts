@@ -5,8 +5,8 @@ import type {
 } from "@app/domains/platform/approvals/ce/module";
 import { evaluateDevicePosture } from "@app/ee/services/pam-device-posture/pam-device-posture-fns";
 
-// Declared exception: PAM's device posture rules stay in legacy code until they move into a domain, and the
-// Approvals domain reaches them only through these ports, as do delegated approval's legacy needs.
+// Declared exception: PAM device posture and delegated approval still live in legacy code, so Approvals reaches them
+// only through these ports.
 export const buildApprovalsLegacyPorts = ({
   delegatedApproval,
   slackDecisions

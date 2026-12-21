@@ -37,8 +37,7 @@ export type TApprovalGrantService = {
     actor: TApprovalActor,
     policyType: ApprovalPolicyType
   ): Promise<{ grant: TApprovalGrantRecord; request: TApprovalRequestRecord | null }>;
-  // Cancels a pending or approved request and revokes its active grants, as one decision. The caller has already
-  // authorized the actor; the type's assertCanWithdraw decides whether the request still has anything to withdraw.
+  // The caller authorizes the actor; the type's assertCanWithdraw decides if there's anything left to withdraw.
   withdrawRequest(
     requestId: string,
     input: { policyType: ApprovalPolicyType; actorId: string; revokedByUserId: string | null }
@@ -50,12 +49,12 @@ export type TApprovalGrantService = {
 export type TApprovalGrantTransaction = {
   // Active by stored status; one past its expiry is included, for the caller to judge and expire.
   listActive(filter: { type: string; projectId: string; grantee: TRequesterFilter }): Promise<TApprovalGrantView[]>;
-  // Locks the grant until the caller commits. Null when it is gone or no longer active.
+  // Null when the grant is gone or no longer active.
   lockActive(grantId: string): Promise<TApprovalGrantView | null>;
-  // Marks an active grant expired: used up, or past its window. A grant another writer already closed is left as is.
+  // A grant another writer already closed is left as is.
   expire(grantId: string): Promise<void>;
-  // Revokes an active grant for a product that authorized the revocation and undoes the access in the same
-  // transaction (a secret access privilege). Null when the grant is gone or no longer active.
+  // For a product that undoes the access in the same transaction (a secret access privilege). Null when the grant
+  // is gone or no longer active.
   revokeActive(grantId: string, revokedByUserId: string | null): Promise<TApprovalGrantView | null>;
 };
 

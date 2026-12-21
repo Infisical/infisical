@@ -196,9 +196,8 @@ export type TMembershipService = {
   // users. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless options
   // say otherwise.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
-  // Of these users and groups, those in the project: a user through its own project row or a group's it is in, a group
-  // through its own. Unlike findPrincipalsInScopes, any status or active flag counts and the org row is not read.
-  // Reads the replica unless options say otherwise.
+  // Which of these users and groups are in the project (users directly or via a group). Unlike
+  // findPrincipalsInScopes, ignores status, the active flag and the org row. Reads the replica unless told otherwise.
   findProjectMemberIds(
     input: { projectId: string; userIds: string[]; groupIds: string[] },
     options?: TReadOptions

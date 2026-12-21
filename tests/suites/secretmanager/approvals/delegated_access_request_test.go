@@ -294,8 +294,8 @@ func newWaitingDelegatedRequest(t *testing.T) *delegatedRequest {
 	return req
 }
 
-// newDelegatedPolicy is a delegated policy on dev:/ and a requester with no access who
-// has not asked for any yet.
+// newDelegatedPolicy sets up a delegated policy on dev:/ and a requester with no access
+// and no request yet.
 func newDelegatedPolicy(t *testing.T) *delegatedRequest {
 	t.Helper()
 	tn := harness.From(t).NewTenant(t)

@@ -6,17 +6,16 @@ import { ApprovalRequestStatus } from "./enums";
 
 export type TDelegatedApprovalRequestRecord = {
   id: string;
-  // The approval request a delegated approval system reviews.
   requestId: string;
   providerType: DelegatedApprovalPolicyType;
   status: DelegatedApprovalRequestStatus;
   details: TDelegatedApprovalRequestDetails;
   encryptedCallbackToken: Buffer | null;
-  // The delegated approval system's record id, once dispatch delivered the request.
+  // Set once dispatch delivers the request.
   providerRequestId: string | null;
   callbackAttempts: number;
   decisionReadRequestedAt: Date | null;
-  // The id of the dispatch event still allowed to deliver the request. A resend replaces it.
+  // Only this dispatch event may deliver the request. A resend replaces it.
   dispatchEventId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -28,9 +27,8 @@ const FINAL_STATUSES = new Set<DelegatedApprovalRequestStatus>([
   DelegatedApprovalRequestStatus.Failed
 ]);
 
-// An approval request handed to a delegated approval system, stored in delegated_approval_requests. Its status moves
-// only through DelegatedRequestTransition, which its store applies as one conditional update, so concurrent workers
-// never overwrite each other.
+// Status only changes through DelegatedRequestTransition, which the store applies as one conditional update so
+// concurrent workers can't overwrite each other.
 export class DelegatedApprovalRequest {
   private constructor(
     readonly id: string,
@@ -47,7 +45,6 @@ export class DelegatedApprovalRequest {
     readonly updatedAt: Date
   ) {}
 
-  // A new request waits for its first dispatch, which only the event carrying dispatchEventId may run.
   static create(input: { requestId: string; providerType: DelegatedApprovalPolicyType }) {
     const now = new Date();
     return new DelegatedApprovalRequest(
@@ -102,7 +99,7 @@ export class DelegatedApprovalRequest {
     return this.status === DelegatedApprovalRequestStatus.FailedDispatch;
   }
 
-  // A resend stores a new dispatch event id, so an older event still in backoff can't dispatch or close the request.
+  // A resend swaps the event id, so an older event still in backoff can't dispatch or close the request.
   isSupersededFor(eventId: string): boolean {
     return this.dispatchEventId !== eventId;
   }

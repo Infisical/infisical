@@ -62,7 +62,6 @@ const asApprover = (userId: string, orgId: string): TApprovalActor => ({
   }
 });
 
-// Resolves once a query on approval_requests waits on another backend's lock.
 const waitUntilARequestLockIsAwaited = () =>
   pollUntil({
     describe: "an approval waiting on the request's row lock",
@@ -76,9 +75,8 @@ const waitUntilARequestLockIsAwaited = () =>
     timeoutMs: 5_000
   });
 
-// The real Approvals module on the test database, with a stand-in certificate-request type that records each
-// post-approval run and a notifier that records each notice, so the test can count them. inLock runs inside the
-// approval's transaction once it holds the request's row lock, at the approver re-check.
+// Real Approvals module with a fake type and notifier that record each run so the test can count them. inLock runs
+// inside the approval's tx once it holds the request's row lock (at the approver re-check).
 const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, inLock?: () => Promise<void>) => {
   const directory = new FakeApproverDirectory();
   const orgPermissionService = new FakeOrgPermissionService();
@@ -249,9 +247,8 @@ describe("approving a certificate request", () => {
       ctx = await setUp(2);
     });
 
-    // A holds the request's row lock until B's approval is waiting on it. B read the request before A recorded
-    // anything, so it expected to leave the request pending; under the lock it sees A's approval, completes the
-    // request, and has to retry to prepare the grant. The timeout sits above the lock wait's 5s.
+    // A holds the row lock until B is waiting on it. B read the request before A's approval, so it expected to leave
+    // it pending; under the lock it sees A's approval, completes the request, and has to retry to prepare the grant.
     test("runs the post-approval routine and tells the requester once, for the approval that completed it", async () => {
       const type = new FakeApprovalType(ApprovalPolicyType.CertRequest);
       const notifier = new FakeApprovalNotifier();
@@ -267,7 +264,7 @@ describe("approving a certificate request", () => {
           ctx.approverB,
           ApprovalPolicyType.CertRequest
         );
-        // B can only finish before it blocks by failing, so stop waiting then rather than time out.
+        // B can only finish before blocking by failing, so stop waiting then instead of timing out.
         await Promise.race([waitUntilARequestLockIsAwaited(), approvalB.catch(() => undefined)]);
       });
 

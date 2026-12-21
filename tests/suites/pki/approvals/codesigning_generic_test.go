@@ -36,7 +36,7 @@ func newGatedSigner(t *testing.T, tn *harness.Tenant) gatedSigner {
 	return gatedSigner{tn: tn, proj: proj, signer: s, operator: operator, approver: approver}
 }
 
-// request asks to sign once as the operator and returns the approval request.
+// request asks to sign once as the operator.
 func (g gatedSigner) request(t *testing.T) uuid.UUID {
 	t.Helper()
 	return g.requestWith(t, api.RequestToSignJSONRequestBody{Justification: "release 1.2.0", RequestedSignings: new(1)})
@@ -200,8 +200,7 @@ func TestCodeSigningApproval_Generic(t *testing.T) {
 	})
 }
 
-// newProjectSigningPolicy creates a code signing policy on the project through the
-// generic route, approved by approver, and returns its id.
+// newProjectSigningPolicy creates a code signing policy through the generic route.
 func newProjectSigningPolicy(t *testing.T, tn *harness.Tenant, proj *pki.Project, approver uuid.UUID) uuid.UUID {
 	t.Helper()
 	var body api.CreateCertCodeSigningApprovalPolicyJSONRequestBody
@@ -369,7 +368,6 @@ func TestCodeSigningApprovalPolicy_Generic(t *testing.T) {
 	})
 }
 
-// policyID is the id of the approval policy the signer gates signing with.
 func (g gatedSigner) policyID(t *testing.T) uuid.UUID {
 	t.Helper()
 	res, err := g.tn.Admin.API.GetSignerApprovalPolicyWithResponse(t.Context(), g.signer.ID)

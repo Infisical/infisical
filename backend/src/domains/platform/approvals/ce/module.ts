@@ -247,13 +247,13 @@ export type TApprovalsDeps = (
     | "listAvailable"
     | "reveal"
   >;
-  // Auto-approval providers reach services behind a gateway.
+  // For auto-approval providers that reach services behind a gateway.
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
-  // The org's AI model, which judges AI auto-approval conditions.
+  // Judges AI auto-approval conditions.
   aiService: Pick<TAiService, "getOrgAiModel" | "runJudge">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  // Approver Slack DMs and the clicks on them.
+  // Approver Slack DMs and their button clicks.
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
   chatDeliveryService: Pick<
     TChatDeliveryService,
@@ -266,19 +266,19 @@ export type TApprovalsDeps = (
   >;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   mailer: Pick<TDomainMailer, "sendMail">;
-  // Without SMTP the mailer writes a mail to the log, so notification emails are skipped.
+  // Without SMTP the mailer just logs the mail, so notification emails get skipped.
   isSmtpConfigured: boolean;
-  // The close rewrite takes its wording from the request type's alert provider.
+  // The Slack DM rewrite on close gets its wording from the type's alert provider.
   alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
   blocklist: TApprovalsBlocklist;
-  // Where a delegated approval system calls Infisical back. Delegated dispatch fails without it.
+  // Callback base URL for delegated approval systems. Delegated dispatch fails without it.
   siteUrl?: string;
   // Tests pass fakes for the delegated approval systems.
   delegatedApprovalProviders?: TDelegatedApprovalProviders;
-  // Tests pass fakes for the services auto-approval rules check, or a fake engine.
+  // Tests pass fakes for the provider services, or a fake engine.
   autoApprovalProviders?: TAutoApprovalProviderRegistry;
   autoApprovalService?: TAutoApprovalService;
-  // Tests pass a fake that records the notices.
+  // Tests pass a fake.
   notificationService?: TApprovalNotificationService;
   now?: () => Date;
 };
@@ -314,10 +314,8 @@ const buildStoreAccess = (db: TDbClient) => ({
   }
 });
 
-// "Someone has to approve this before it happens", for every product: policies, requests, their steps and decisions,
-// grants and break-glass. A product plugs in through a TApprovalType (and a TApprovalScope for a scope of its own)
-// registered here before start(). Depends on Access Control and User Accounts (approvers), Organizations and
-// Projects (permissions) and Events (the outbox).
+// Approvals for every product: policies, requests, steps, decisions, grants and break-glass. Products plug in with a
+// TApprovalType (plus a TApprovalScope for a scope of their own), registered before start().
 export class ApprovalsModule {
   readonly approvalPolicyService: TApprovalPolicyService;
 
@@ -333,10 +331,9 @@ export class ApprovalsModule {
 
   readonly approvalRevisableReviewService: TApprovalRevisableReviewService;
 
-  // A policy's auto-approval rules and their evaluation, for products that store their own policies.
+  // For products that store their own policies.
   readonly autoApprovalService: TAutoApprovalService;
 
-  // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
   readonly delegatedApprovalService: TDelegatedApprovalService;
 
   readonly delegatedApprovalCallbackService: TDelegatedApprovalCallbackService;
@@ -349,10 +346,10 @@ export class ApprovalsModule {
 
   readonly approvalSlackDmResolutionConsumer: TEventConsumer<unknown>;
 
-  // The Slack interaction handler, registered with Workflow Integrations.
+  // Registered with Workflow Integrations as the Slack interaction handler.
   readonly approvalSlackDecisionService: TApprovalSlackDecisionService;
 
-  // What an approval type's hooks read, for a product service that needs the same view.
+  // The same reads an approval type's hooks get, for product services that need that view.
   readonly reads: TApprovalReads;
 
   private readonly registry = new ApprovalTypeRegistry();

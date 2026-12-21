@@ -7,8 +7,8 @@ export type TRequesterRecord = {
   requesterEmail: string;
 };
 
-// Who raised a request: a user, a machine identity, or neither for one Infisical raises itself (an automatic
-// certificate renewal), which then carries only a name. A deleted user also leaves both ids null.
+// Both ids are null when Infisical raised the request itself (automatic certificate renewal, name only) or the user
+// was deleted.
 export class Requester {
   private constructor(
     readonly userId: string | null,
@@ -40,7 +40,7 @@ export class Requester {
     return this.machineIdentityId !== null;
   }
 
-  // Actor ids are unique across orgs but an actor can hold tokens for several, so the caller checks the org too.
+  // Doesn't check the org: an actor can hold tokens for several orgs, so the caller has to.
   is(actor: { id: string; isMachineIdentity: boolean }): boolean {
     return actor.isMachineIdentity ? this.machineIdentityId === actor.id : this.userId === actor.id;
   }

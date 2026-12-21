@@ -36,9 +36,8 @@ func newGatedAccount(t *testing.T, h *harness.Stack) gatedAccount {
 	return gatedAccount{tn: tn, folder: folder, account: account, approver: approver}
 }
 
-// request opens an access request through the generic approvals route, which is the one
-// that takes requestDuration, the request's own lifetime. Nil leaves the request open
-// until someone decides it.
+// request uses the generic approvals route since it's the one that takes requestDuration
+// (the request's own lifetime). Nil leaves it open until someone decides it.
 func (g gatedAccount) request(t *testing.T, requester *harness.Principal, requestDuration *string) (uuid.UUID, *time.Time) {
 	t.Helper()
 	body := map[string]any{

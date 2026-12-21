@@ -109,7 +109,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
     return request;
   };
 
-  // Steps come in order and their decisions oldest first, so the actor's last one is what their review just recorded.
+  // Steps are in order and decisions oldest first, so the actor's last match is the review they just recorded.
   const $findActorDecision = (
     request: TApprovalRequestView,
     actorId: string,
@@ -873,8 +873,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
   };
 
   // Fires the same webhook a reviewer's decision does, for a decision read back from the delegated
-  // approval system. The decision itself is already committed by the time this runs, and its alert event was
-  // emitted in the same transaction.
+  // approval system. The decision and its alert event are already committed by the time this runs.
   const notifyDelegatedDecision = async ({ requestId }: TNotifyDelegatedDecisionDTO) => {
     const request = await $findRequestByIdFromPrimary(requestId);
     if (!request.policyId || !request.requesterId) {

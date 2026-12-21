@@ -3,7 +3,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 import { linkedRecordLockKey } from "../data-access/approvals-locks";
 import { TApprovalsLocks } from "../services/dependencies";
 
-// Per-key mutexes held until the transaction ends, with the same keys and order the Postgres locks take.
+// Same keys and order as the Postgres locks, held until the transaction ends.
 export class InMemoryApprovalsLocks implements TApprovalsLocks {
   constructor(private readonly base: TStoreLocks) {}
 

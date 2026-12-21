@@ -34,7 +34,7 @@ export type TRevisableReviewInput = {
 
 export type TRevisableReviewTransaction = {
   openRequest(input: TOpenRevisableRequestInput): Promise<TApprovalRequestRecord>;
-  // The caller decided the user may review the request.
+  // No permission check: the caller already did it.
   review(requestId: string, input: TRevisableReviewInput): Promise<TStepDecisionRecord>;
   merge(requestId: string): Promise<TApprovalRequestRecord>;
   close(requestId: string): Promise<TApprovalRequestRecord>;
@@ -50,7 +50,7 @@ export type TApprovalRevisableReviewService = {
   // Resolves each step's groups to their current members, so a reviewer who left one no longer counts.
   liveApproversOf(request: Pick<TApprovalRequestRecord, "steps">): Promise<TLiveApprovers>;
   reviewShortfall(request: TApprovalRequestRecord, liveApprovers: TLiveApprovers): TReviewShortfall | null;
-  // For the auto-approval engine: whether a request on the policy a rule approved already linked the record.
+  // Whether a rule-approved request on the policy already used the record.
   isAutoApprovalRecordUsed(record: TLinkedRecord, options?: TReadOptions): Promise<boolean>;
 };
 

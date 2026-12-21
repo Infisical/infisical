@@ -14,8 +14,7 @@ const copy = (row: TDelegatedApprovalRequestRecord): TDelegatedApprovalRequestRe
 
 const toModel = (row: TDelegatedApprovalRequestRecord) => DelegatedApprovalRequest.restore(copy(row));
 
-// Mirrors the Postgres store's conditional updates: a write whose expected values no longer hold changes nothing and
-// returns null.
+// Like Postgres, a write whose expected values no longer hold changes nothing and returns null.
 export class InMemoryDelegatedApprovalRequestStore implements TDelegatedApprovalRequestStore {
   constructor(private readonly state: InMemoryApprovalsState) {}
 

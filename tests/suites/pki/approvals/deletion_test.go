@@ -50,8 +50,8 @@ func (g actionGraph) deleteCertificate(t *testing.T, as *harness.Principal, cert
 	return res
 }
 
-// heldDeletion issues a certificate and asks to delete it as the operator, under a
-// policy that holds the deletion, and returns the certificate and the approval request.
+// heldDeletion issues a certificate and asks to delete it as the operator under a policy
+// that holds the deletion.
 func (g actionGraph) heldDeletion(t *testing.T) (pki.Certificate, uuid.UUID) {
 	t.Helper()
 	cert := g.Issue(t, pki.ServerCertificate(id.Short()+".delete.test"))

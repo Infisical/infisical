@@ -45,7 +45,7 @@ const decrypt = async (approvals: Awaited<ReturnType<typeof setup>>, cipherTextB
   return decryptor({ cipherTextBlob }).toString();
 };
 
-// A request ServiceNow holds as EXTERNAL_ID, with the token it was sent.
+// Request delivered to ServiceNow as EXTERNAL_ID, plus the callback token it was sent.
 const setupDelivered = async ({ callbackAttempts = 0 } = {}) => {
   const approvals = await setup();
   approvals.serviceNow.onDispatch = async () => ({ providerRequestId: EXTERNAL_ID });

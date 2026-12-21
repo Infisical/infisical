@@ -67,19 +67,18 @@ export type TApprovalPolicyTransaction = {
   createScopePolicy(input: TCreateApprovalPolicyInput): Promise<TApprovalPolicyView>;
   // Reads through the caller's transaction, without a lock.
   findPolicy(policyId: string): Promise<TApprovalPolicyView | null>;
-  // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
+  // A policy update waits out this share lock, so a request is checked against the policy as it stands.
   lockForShare(policyId: string): Promise<TApprovalPolicyView | null>;
-  // Takes the row lock an update holds; false when the policy is gone.
+  // False when the policy is gone.
   lockForUpdate(policyId: string): Promise<boolean>;
   // Changes only what the caller passes.
   changePolicy(policyId: string, changes: TPolicyChangesInput): Promise<void>;
-  // The environments and secret path a secrets management policy governs.
   addSecretEnvironments(policyId: string, environments: TSecretEnvironmentInput[]): Promise<void>;
   removeSecretEnvironments(policyId: string): Promise<void>;
   lockSecretEnvironments(policyId: string): Promise<void>;
   findSecretAccessPolicyForPath(input: TSecretAccessPathInput): Promise<TSecretAccessPathMatch | null>;
   findPolicyInEnvironment(envId: string): Promise<{ policyName: string; policyType: ApprovalPolicyType } | null>;
-  // Distinct policies per environment; an environment with none is left out.
+  // Envs with no policies are left out.
   countPoliciesByEnvIds(envIds: string[]): Promise<Record<string, number>>;
 };
 
@@ -178,12 +177,12 @@ export type TApprovalPolicyService = {
     },
     actor: TApprovalActor
   ): Promise<{ options: TAutoApprovalOption[] }>;
-  // For a product that owns one policy per resource and edits it inside its own transaction (a code signing
-  // signer). The caller has authorized the actor and checked the approvers.
+  // For a product that edits its one policy per resource in its own transaction (a code signing signer). The caller
+  // authorizes the actor and checks the approvers.
   within(tx: TTransaction): TApprovalPolicyTransaction;
   // No permission check: for a product refusing to remove a member its policies still name.
   listPoliciesNamingApprover(filter: TApproverLookup): Promise<{ id: string; name: string }[]>;
-  // A secret access policy, other than the excluded one, governing exactly this path in one of the environments.
+  // Another secret access policy governing exactly this path in one of the envs.
   findSecretAccessPolicyForPath(input: TSecretAccessPathInput): Promise<TSecretAccessPathMatch | null>;
 };
 

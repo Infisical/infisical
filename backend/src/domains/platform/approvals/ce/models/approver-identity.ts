@@ -1,7 +1,6 @@
 import { ApproverType } from "./enums";
 
-// The user deciding, with the groups they belong to in the request's org. Group membership is what makes a group
-// approver count, so callers read it from the primary: a replica that hasn't seen a removal answers wrong.
+// Read group membership from the primary: a lagging replica can still count someone removed from an approver group.
 export class ApproverIdentity {
   private constructor(
     readonly userId: string,

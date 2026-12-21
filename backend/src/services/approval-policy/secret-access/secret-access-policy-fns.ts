@@ -168,7 +168,7 @@ export const buildSecretAccessGrantPrivilege = ({
     window: grantWindow && {
       range: grantWindow.temporaryRange,
       startsAt: grantWindow.startTime,
-      // The grant's own expiry, so the privilege never outlives it.
+      // Use the grant's expiry so the privilege never outlives it.
       endsAt: expiresAt ?? grantWindow.endTime
     }
   };

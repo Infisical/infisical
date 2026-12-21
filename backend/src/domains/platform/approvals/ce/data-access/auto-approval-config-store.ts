@@ -129,7 +129,6 @@ export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
     }
   }
 
-  // Replaces a policy's inputs and rules, the way policy steps are replaced.
   async replace(policyId: string, config: TAutoApprovalConfigInput): Promise<void> {
     const inputKeys = new Set(config.inputs.map((input) => `${input.connectionId}:${input.subject}`));
     const builtInSubjects: string[] = [

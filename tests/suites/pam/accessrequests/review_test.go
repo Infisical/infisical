@@ -216,7 +216,7 @@ func TestPamAccessRequest_Review(t *testing.T) {
 		require.NotNilf(t, created.JSON200, "requesting access returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
 		require.NotNil(t, created.JSON200.Request.ExpiresAt)
 		requestID, expiresAt := created.JSON200.Request.Id, *created.JSON200.Request.ExpiresAt
-		// The instance's own clock decides expiry, so wait on the Date it answers with rather than this host's.
+		// Expiry runs on the instance's clock, so wait on its Date header, not this host's clock.
 		wait.Until(t, "the instance's clock to pass the request's expiry", func() bool {
 			read, err := tn.Admin.API.GetPamAccessApprovalRequestWithResponse(t.Context(), requestID)
 			require.NoError(t, err)

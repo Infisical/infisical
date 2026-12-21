@@ -4,8 +4,7 @@ import { ApproverType } from "./enums";
 
 export type TApproverRecord = { type: ApproverType; id: string };
 
-// A user or a group named on a policy step, a request step or a policy's bypass list. Stored as one row with
-// exactly one of userId or groupId set.
+// Stored as one row with exactly one of userId or groupId set.
 export class Approver {
   private constructor(
     readonly type: ApproverType,

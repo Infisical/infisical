@@ -46,8 +46,8 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
 
   constructor(private readonly state: InMemoryApprovalsState) {}
 
-  // Runs once, right after the next findById returns, so a test can land another writer between a service's read
-  // and its transaction.
+  // Runs once after the next findById, so a test can land another writer between a service's read and its
+  // transaction.
   onceAfterFindById(hook: () => Promise<void>): void {
     this.afterFindByIdHook = hook;
   }
@@ -121,15 +121,15 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
     return this.read(request.id) as ApprovalRequest;
   }
 
-  // Lands only on the status the request was read with. Steps take the new progress and decisions are appended by id,
-  // so a decision another writer stored first is kept.
+  // Like Postgres, only lands on the status the request was read with. Decisions are appended by id, so one another
+  // writer stored first is kept.
   async save(request: ApprovalRequest) {
     const stored = this.rows.get(request.id);
     if (!stored || stored.status !== request.persistedStatus) {
       throw new StateConflictError({ message: "Request is not pending" });
     }
     const record = clone(request.toJSON());
-    // A revisable review only writes its decision, so the row and its updatedAt stay as they were.
+    // Revisable reviews leave the row and its updatedAt alone, like Postgres.
     const reviewOnly = request.reviewMode === ApprovalReviewMode.Revisable && !request.rowChanged;
     const steps = request.hasReplacedSteps
       ? record.steps

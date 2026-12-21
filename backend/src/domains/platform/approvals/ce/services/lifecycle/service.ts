@@ -27,40 +27,34 @@ const REVOKE_BATCH_SIZE = 500;
 
 export type TReapSubjectInput = { projectId: string; inputs: unknown; actorId: string; reason: string };
 
-// What a product that owns an approval scope or subject runs inside its own transaction when it deletes one.
+// Run inside the owning product's transaction when it deletes a scope or subject.
 export type TApprovalLifecycleTransaction = {
   // Deletes the scope's policy and cancels its pending requests.
   reapScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
-  // Deletes the scope's policies and requests outright, for a resource deleted with its history (a code signing
-  // signer). Grants stay, with no request.
+  // Deletes policies and requests outright, for a resource deleted with its history (a code signing signer). Grants
+  // stay, with no request.
   purgeScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
-  // The same for every type with policies in the scope (a PKI Application).
+  // Same, for every type in the scope (a PKI Application).
   purgeScopeOfAllTypes(scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
-  // Take a user or group that left a project, or lost the role to approve, off its policies' steps or bypass lists.
-  // Their pending requests keep the approvers they were raised with.
+  // Pending requests keep the approvers they were raised with.
   removeApprover(subject: TApproverSubjectFilter): Promise<void>;
   removeBypasser(subject: TApproverSubjectFilter): Promise<void>;
   removeUserApprovers(input: TUserApproversInScopes & { projectIds: string[] }): Promise<void>;
-  // Takes the users off the steps, then the bypass lists, of the policies in the orgs' projects.
   removeUsersFromPoliciesInOrgs(input: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
-  // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
-  // revocation follow-ups, which the caller runs after its own commit.
+  // Returns grant revocation follow-ups for the caller to run after its own commit.
   reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
-  // Deletes a policy a product authorized deleting: cancels its pending requests and revokes the active grants of
-  // all its requests. Returns the revoked grants, for the product to undo their access in the same transaction.
+  // Returns the revoked grants so the product can undo their access in the same transaction.
   deletePolicy(policyId: string, input: { revokedByUserId: string | null }): Promise<TApprovalGrantView[]>;
-  // Locks the request until the caller commits. Code that also locks other rows for the request locks this first.
+  // Lock this before any other row for the request.
   lockRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
-  // Closes the request the caller locked, if it is still pending. False when it was not.
+  // False when the request was no longer pending.
   closePendingRequest(
     requestId: string,
     status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
   ): Promise<boolean>;
-  // Records a delegated approval system's decision on the pending request the caller locked, and issues the grant
-  // the type prepared for an approval. The caller runs the type's onGrantIssuedWithin in the same transaction.
-  // Access Control deleted the privileges these grants created, in this transaction, so the access they recorded
-  // is gone. Revokes the ones still active.
+  // For when Access Control just deleted the privileges these grants created, in this transaction.
   revokeGrantsOfDeletedPrivileges(grantIds: string[]): Promise<void>;
+  // The caller locks the request first and runs the type's onGrantIssuedWithin in the same transaction.
   closeByDelegate(
     requestId: string,
     input: {
@@ -72,15 +66,13 @@ export type TApprovalLifecycleTransaction = {
 
 export type TApprovalLifecycleService = {
   within(tx: TTransaction): TApprovalLifecycleTransaction;
-  // For a caller whose post-approval routine failed after the approval committed. Never throws.
-  // Takes only the request's identity, so a caller holding any copy of it can report; the rest is read here.
+  // Never throws. Takes only the request's id and type and reads the rest, so any copy of it works.
   notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void>;
   expireOverdueRequests(): Promise<number>;
-  // Marks one pending request past its expiry as expired, for a product that found it so.
   expireRequestIfOverdue(requestId: string): Promise<void>;
-  // Cancels one pending request a product authorized cancelling. Null when it is gone or no longer pending.
+  // The caller authorizes it. Null when the request is gone or no longer pending.
   cancelPendingRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
-  // Marks active grants past their expiry as expired; reads already treat them as expired. Returns how many.
+  // Reads already treat these grants as expired; this just catches the stored status up.
   expireOverdueGrants(): Promise<number>;
 };
 

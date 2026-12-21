@@ -690,7 +690,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     connectionAccessService: appConnections.connectionAccessService
   });
 
-  // After App Connections: delegated approval systems are reached through a connection.
   const approvals = new ApprovalsModule({
     db: deps.db,
     eventEmitterService: events.eventEmitterService,
@@ -716,8 +715,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     blocklist: blocklist.blocklistService,
     siteUrl: deps.envConfig.SITE_URL
   });
-  // Closes the grants behind deleted privileges in the deleting transaction. Registered here rather than by Access
-  // Control so Access Control never imports Approvals.
+  // Wired here, not inside Access Control, so Access Control never imports Approvals.
   accessControl.onPrivilegeGrantsDeleted((tx, grantIds) =>
     approvals.approvalLifecycleService.within(tx).revokeGrantsOfDeletedPrivileges(grantIds)
   );

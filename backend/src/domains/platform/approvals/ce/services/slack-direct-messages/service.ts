@@ -30,15 +30,14 @@ export type TSendApprovalSlackDirectMessagesInput = {
   request: { id: string; organizationId: string };
   recipientUserIds: Set<string>;
   directMessage: TApprovalSlackDirectMessage;
-  // Handles the request's close again, for a DM stored after the close was handled.
+  // For a DM stored after the close was already handled.
   requestCloseRewrite: () => Promise<void>;
 };
 
 export type TApprovalSlackDirectMessageService = {
   // One approver at a time, so callers don't await it on a request path.
   send(input: TSendApprovalSlackDirectMessagesInput): Promise<void>;
-  // Rewrites the DMs about closed requests with the closed wording and no decision buttons. Returns one error per DM
-  // Slack should be asked to update again.
+  // Returns one error per DM Slack should be asked to update again.
   rewriteClosed(input: {
     orgId: string;
     projectId?: string | null;
@@ -101,7 +100,7 @@ export class ApprovalSlackDirectMessageService implements TApprovalSlackDirectMe
     for (const user of users) {
       // eslint-disable-next-line no-await-in-loop
       if (!(await isStillPending())) return;
-      // Slack is trusted to say who owns an email, so only an address Infisical has verified may receive decision buttons.
+      // Slack is trusted on who owns an email, so only an address Infisical verified may get decision buttons.
       if (!user.email || !user.isEmailVerified) continue;
       try {
         // eslint-disable-next-line no-await-in-loop

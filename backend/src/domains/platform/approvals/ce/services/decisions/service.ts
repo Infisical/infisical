@@ -83,8 +83,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     } catch (error) {
       if (!(error instanceof CompletedConcurrentlyError)) throw error;
     }
-    // Another approval landed between the read and the lock, so this one completes the request after all. Retrying
-    // prepares the grant, so the caller never sees the race.
+    // Another approval landed between the read and the lock, so this one completes the request after all. Retry so
+    // the grant gets prepared and the caller never sees the race.
     try {
       return await this.approve(requestId, input, actor, policyType);
     } catch (error) {
@@ -119,7 +119,7 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
         ? await this.stores.approvalPolicyStore.findById(request.policyId)
         : null;
 
-    // Group membership decides who may approve, so a replica that hasn't seen a removal or an addition answers wrong.
+    // Primary: a lagging replica gets group membership, and so who may approve, wrong.
     const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
 
     if (bypassReason !== undefined) {
@@ -167,8 +167,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     }
 
     const type = this.context.type(policyType);
-    // The grant is read before the transaction, and only when this approval should complete the request, so a type's
-    // refusal to grant never blocks an approval that leaves the request pending.
+    // Only prepared when this approval completes the request, so a type refusing to grant never blocks an
+    // intermediate approval.
     const grantSpec = await prepareGrantIfCompleting(type, request);
 
     const { approved, outcome } = await this.transactionRunner.run(async ({ stores, tx }) => {
@@ -281,10 +281,9 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     return { request: await this.decorator.decorate(rejectedRecord, actor) };
   }
 
-  // The check before the transaction only refuses early. A concurrent approval can advance the step, and a group
-  // removal can land, between it and the lock, so the locked request decides again whether its step names the actor,
-  // with group memberships read through the transaction. A type's own check reads outside it, so it isn't repeated
-  // there: that would take a second connection while this transaction holds one.
+  // The pre-transaction check only refuses early: a concurrent approval or group removal can land before the lock,
+  // so the step is re-checked here with groups read through tx. The type's own check isn't repeated, since it would
+  // take a second connection while this transaction holds one.
   private async identityWithin(tx: TTransaction, actor: TApprovalActor): Promise<ApproverIdentity> {
     return ApproverIdentity.of(actor.id, await this.context.userGroupIdsWithin(tx, actor));
   }
@@ -294,8 +293,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     actor: TApprovalActor,
     policyType: ApprovalPolicyType
   ): Promise<ApprovalRequest> {
-    // This read predicts whether the approval completes the request, which decides whether a grant is prepared. A
-    // replica missing a recent approval predicts wrong on every retry, so the final approver would get a 409.
+    // Primary: this read decides whether to prepare a grant, and a replica missing a recent approval would keep
+    // guessing wrong, giving the final approver a 409.
     const request = await this.stores.approvalRequestStore.findById(requestId, PRIMARY);
     if (!request) throw new PermissionDeniedError({ message: "Request not found" });
 
@@ -375,8 +374,8 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     };
   }
 
-  // Runs after a decision commits. The requester's notice starts first and isn't awaited, so a failed follow-up step
-  // can't lose it and a stalled queue or mail server can't hold up the step. The notifier catches its own errors.
+  // The requester's notice starts first and isn't awaited, so a failed follow-up can't lose it and a stalled queue or
+  // mail server can't hold anything up. The notifier catches its own errors.
   private async finishDecision({
     followUp,
     ...notice

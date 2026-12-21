@@ -179,8 +179,7 @@ export class AccessControlModule {
     );
   }
 
-  // Approvals closes the grants behind deleted privileges here, in the deleting transaction. Register before serving
-  // requests: deleting a privilege that came from a grant throws until a handler is registered.
+  // Register before serving requests: deleting a privilege that came from a grant throws until a handler exists.
   onPrivilegeGrantsDeleted(handler: TPrivilegeGrantsDeletedHandler): void {
     this.deletedPrivilegeGrants.register(handler);
   }

@@ -30,14 +30,14 @@ export type THandleDelegatedApprovalCallbackInput = {
 };
 
 export type TDelegatedApprovalCallbackService = {
-  // Where the delegated approval system calls Infisical back. Null without SITE_URL.
+  // Null without SITE_URL.
   getCallbackUrl(): string | null;
-  // The request's one callback token, issued on first use and stored encrypted under the SecretManager key of the
-  // request's project, so every resend sends the same value. Null when the approval request is gone.
+  // Issued once and stored encrypted (project's SecretManager key) so every resend sends the same token. Null when
+  // the approval request is gone.
   getOrIssueCallbackToken(input: {
     delegatedRequest: Pick<TDelegatedApprovalRequestRecord, "id" | "requestId" | "encryptedCallbackToken">;
   }): Promise<string | null>;
-  // Accepts a decision notification and starts the read-back of the decision. Every refusal is the same 403.
+  // Every refusal is the same 403.
   handleCallback(input: THandleDelegatedApprovalCallbackInput): Promise<{ delegatedRequestId: string }>;
 };
 

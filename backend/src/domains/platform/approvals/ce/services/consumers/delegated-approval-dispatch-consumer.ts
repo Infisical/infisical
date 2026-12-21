@@ -18,7 +18,6 @@ export const DELEGATED_APPROVAL_DISPATCH_CONSUMER = "delegated-approval-dispatch
 
 const DELEGATED_APPROVAL_DISPATCH_CONCURRENCY = 10;
 
-// Delivers new and resent delegated requests to their delegated approval system.
 export class DelegatedApprovalDispatchConsumer implements TEventConsumer<TDelegatedApprovalDispatchRequestedPayload> {
   readonly name = DELEGATED_APPROVAL_DISPATCH_CONSUMER;
 

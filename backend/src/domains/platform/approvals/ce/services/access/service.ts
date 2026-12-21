@@ -127,7 +127,6 @@ const granteeOf = (actor: TApprovalSubjectActor) => ({
   isMachineIdentity: actor.type === ActorType.IDENTITY
 });
 
-// What a product shows about access through approvals: standing grants, pending requests and who would review one.
 export class ApprovalAccessService implements TApprovalAccessService {
   constructor(
     private readonly stores: TApprovalsPoolStores,
@@ -150,7 +149,6 @@ export class ApprovalAccessService implements TApprovalAccessService {
     return grants.filter((grant) => type.matchesInputs?.(grant.attributes, inputs));
   }
 
-  // Whether the policy's auto-approval rules apply to this request, and the inputs its form asks for.
   private async autoApprovalRequestState(type: TApprovalType, projectId: string, policyId: string, data: unknown) {
     const stored = await this.stores.autoApprovalConfigStore.findByPolicyId(policyId);
     if (!stored?.hasRules) return { applies: false, inputs: [] as TAutoApprovalInputDetails[] };

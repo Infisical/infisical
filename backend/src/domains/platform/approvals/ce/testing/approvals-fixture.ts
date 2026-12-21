@@ -33,7 +33,7 @@ export const policyFixture = (overrides: Partial<TCreateApprovalPolicyInput> = {
     ...overrides
   });
 
-// Writes rows straight to the stores, for a test's starting state rather than the behavior under test.
+// Writes rows straight to the stores. For a test's starting state, not the behavior under test.
 export class ApprovalsSeeder {
   constructor(private readonly memory: InMemoryApprovalsStores) {}
 

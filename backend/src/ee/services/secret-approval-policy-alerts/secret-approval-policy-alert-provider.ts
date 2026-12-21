@@ -87,7 +87,7 @@ export type TSecretApprovalPolicyAlertProviderDep = {
 
 const where = (target: TApprovalRequestTarget) => `'${target.secretPath}' in '${target.environment}'`;
 
-// Reads the primary: a request commits with its event, and an empty read on the event path is terminal.
+// Primary, because the event commits with the request and an empty read here drops the alert for good.
 const primary = { readFrom: ReadFrom.Primary };
 
 const findPoliciesByIds = async (

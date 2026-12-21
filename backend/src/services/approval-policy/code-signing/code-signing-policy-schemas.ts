@@ -100,14 +100,13 @@ export const CodeSigningPolicyRequestDataSchema = z.object({
   scope: CodeSigningScopeSchema.optional()
 });
 
-// Signers created before the Approvals module stored their policy unversioned, as conditions {} and constraints {} or
-// { constraints }, and nothing rewrites those rows, so the response reads that shape as version 1.
+// Older signers stored their policy without a version and nothing rewrites those rows, so read them as version 1.
 const withLegacyEnvelopeVersion = (key: "conditions" | "constraints") => (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) && !("version" in value)
     ? { [key]: {}, ...value, version: 1 }
     : value;
 
-// A signer's own policy is stored with conditions {} and may have no constraint set, so the response accepts both.
+// A signer's own policy has conditions {} and may have no constraints, so accept both.
 export const CodeSigningPolicySchema = BaseApprovalPolicySchema.extend({
   conditions: z.preprocess(
     withLegacyEnvelopeVersion("conditions"),

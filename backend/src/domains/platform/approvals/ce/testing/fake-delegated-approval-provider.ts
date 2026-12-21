@@ -9,8 +9,8 @@ import {
   TDelegatedApprovalReadDecisionInput
 } from "../services/dependencies";
 
-// Accepts every request and never decides. Use failDispatch / answerDecision (or set onDispatch / onFetchDecision)
-// to change that. Every call is recorded.
+// Accepts every request and never decides by default. Use failDispatch / answerDecision (or onDispatch /
+// onFetchDecision) to change that.
 export class FakeDelegatedApprovalProvider implements TDelegatedApprovalProvider {
   readonly dispatched: { input: TDelegatedApprovalDispatchInput; connection: TAppConnection }[] = [];
 

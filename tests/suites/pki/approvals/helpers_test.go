@@ -119,8 +119,8 @@ func (g gated) waitStatus(t *testing.T, requestID string, want api.GetCertificat
 	return pki.WaitRequest(t, g.tn.Admin, requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{want})
 }
 
-// actionGraph is a graph whose application also has an approver, an Operator who can
-// approve revocation and deletion requests on the profile's certificates.
+// actionGraph adds an approver (an Operator) who can approve revocation and deletion
+// requests on the profile's certificates.
 type actionGraph struct {
 	*pki.Graph
 	tn       *harness.Tenant
@@ -133,8 +133,8 @@ func newActionGraph(t *testing.T, tn *harness.Tenant) actionGraph {
 	return actionGraph{Graph: g, tn: tn, approver: pki.NewMember(t, g.App, "approver", "operator")}
 }
 
-// policyBody is a revocation or deletion policy on the graph's profile, one approval
-// from the approver, with extra fields merged in.
+// policyBody is a revocation or deletion policy needing one approval from the approver,
+// with extra merged in.
 func (g actionGraph) policyBody(t *testing.T, extra map[string]any) io.Reader {
 	t.Helper()
 	body := map[string]any{
@@ -153,7 +153,6 @@ func (g actionGraph) policyBody(t *testing.T, extra map[string]any) io.Reader {
 	return bytes.NewReader(raw)
 }
 
-// certificateStatus is the certificate's status as the tenant admin reads it.
 func (g actionGraph) certificateStatus(t *testing.T, certID uuid.UUID) string {
 	t.Helper()
 	return pki.ReadCertificate(t, g.tn.Admin, certID).JSON200.Certificate.Status

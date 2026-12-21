@@ -58,8 +58,7 @@ func WithChannels(channels ...Channel) any { return Workspace{Channels: channels
 // WithUsers is a seed fragment adding members to the workspace.
 func WithUsers(users ...User) any { return Workspace{Users: users} }
 
-// WithDirectMessageScopes is a seed fragment granting DirectMessageScopes on install, as
-// Slack does once the app asks for them.
+// WithDirectMessageScopes is a seed fragment granting DirectMessageScopes on install.
 func WithDirectMessageScopes() any { return Workspace{GrantsDirectMessageScopes: true} }
 
 // WithPageSize is a seed fragment capping conversations.list pages.

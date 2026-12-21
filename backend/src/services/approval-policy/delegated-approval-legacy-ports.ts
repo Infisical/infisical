@@ -4,8 +4,8 @@ import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/acc
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-// Declared exception: what delegated approval needs from secret access requests and the legacy
-// audit log writer stays here until they move into domains, and reaches Approvals only through these ports.
+// Declared exception: delegated approval's needs from secret access requests and the legacy audit log writer live
+// here until those move into domains. Approvals reaches them only through these ports.
 export const buildDelegatedApprovalLegacyPorts = ({
   auditLogService,
   secretAccessApprovalRequestService

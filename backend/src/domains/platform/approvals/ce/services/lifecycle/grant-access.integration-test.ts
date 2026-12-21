@@ -20,7 +20,7 @@ import { Requester } from "../../models/requester";
 
 const primary = { readFrom: ReadFrom.Primary };
 
-// Polls until a session waits on a row lock, so the test knows it's contended instead of guessing with a sleep.
+// Polls for a session stuck on a row lock, so we know it's contended without sleeping.
 const waitForRowLockWaiter = async (db: Knex) => {
   for (let attempt = 0; attempt < 5000; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -32,9 +32,7 @@ const waitForRowLockWaiter = async (db: Knex) => {
   throw new Error("Nothing waited on a row lock");
 };
 
-// The secret access grant hook and a member removal, on Postgres: the approval locks the request row, then the
-// requester's membership rows, then writes the privilege, all in one transaction; the removal locks the same membership
-// rows, deletes the privileges and closes their grants through the handler Approvals registers, in its own.
+// Both sides lock the requester's membership rows, so a removal racing an approval has to wait for it to commit.
 describe("Granting access in the approval's transaction, against a member removal", () => {
   const h = setupIntegration();
 
@@ -101,8 +99,7 @@ describe("Granting access in the approval's transaction, against a member remova
 
   type TSetup = Awaited<ReturnType<typeof setup>>;
 
-  // The hook's work, as approveRequest runs it: lock the request, issue the grant, lock the memberships, write the
-  // privilege. Returns false when the requester no longer reaches the project.
+  // Mirrors the hook's lock order in approveRequest. privilege is null when the requester already left the project.
   const grantWithin = async (trx: Knex, ctx: TSetup) => {
     const tx = sealKnexTransaction(trx);
     await new ApprovalRequestStore(singleStoreConnection(trx)).findByIdForUpdate(ctx.request.id);

@@ -182,7 +182,7 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     return this.read(policy.id) as ApprovalPolicy;
   }
 
-  // Writes only what the model changed, and moves updatedAt only for a row write, as the Postgres trigger does.
+  // Only bumps updatedAt on a row write, like the Postgres trigger.
   async save(policy: ApprovalPolicy) {
     const stored = this.rows.get(policy.id);
     if (!stored) throw new Error(`Approval policy ${policy.id} does not exist`);
@@ -206,8 +206,7 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     return this.read(policy.id) as ApprovalPolicy;
   }
 
-  // Mirrors the FK cascades: auto-approval rules, secret environments and delegated policies go with it, requests
-  // keep their rows with policyId set null.
+  // Mirrors the FKs: dependents cascade, requests keep their rows with policyId set null.
   async deleteById(id: string) {
     this.rows.delete(id);
     this.state.rows.autoApprovalConfigs.delete(id);
@@ -274,7 +273,7 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     );
   }
 
-  // In memory a project's org is the org its policies name.
+  // No projects table here, so a project's org is the org its policies name.
   async removeUserStepApproversInOrgs({ orgIds, userIds, scopeTypes }: TUserApproversInScopes & { orgIds: string[] }) {
     this.rewrite(
       (policy) =>

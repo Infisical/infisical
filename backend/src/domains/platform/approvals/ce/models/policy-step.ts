@@ -15,8 +15,6 @@ export type TPolicyStepRecord = {
   approvers: TApproverRecord[];
 };
 
-// One step of a policy: who may approve it and how many approvals it needs. A request copies the steps when it is
-// raised, so later policy edits never change a request in flight.
 export class PolicyStep {
   private constructor(
     readonly name: string | null,
@@ -34,7 +32,6 @@ export class PolicyStep {
     );
   }
 
-  // Whether this many distinct approvers can ever reach the required approvals.
   static shortfall({
     requiredApprovals,
     approverCount

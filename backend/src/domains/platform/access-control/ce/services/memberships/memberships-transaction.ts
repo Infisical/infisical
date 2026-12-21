@@ -37,9 +37,9 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 export type TMembershipsTransaction = {
   // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
-  // Locks the user's project rows (their own and their groups') the way a removal does, until the caller commits.
-  // False when the user no longer reaches the project. Take it before writing access for the user, so a removal
-  // running at the same time either commits first and is seen here, or waits and deletes what was written.
+  // Takes the same locks a removal does, held until commit. False when the user no longer reaches the project. Call
+  // it before writing access so a concurrent removal either commits first (and we see it) or waits and deletes what
+  // we wrote.
   lockUserProjectMemberships(input: { projectId: string; userId: string }): Promise<boolean>;
   // The scope's memberships among these ids, ordered by id, read in the transaction. Missing ids are left out.
   findMembersByIds(
@@ -49,8 +49,7 @@ export type TMembershipsTransaction = {
   ): Promise<Membership[]>;
   // As membershipService.findPrincipalsInScopes, read in the transaction, so a prune sees the removal it follows.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
-  // As groupService.findUserGroupsInOrg, read in the transaction, so a check under the caller's lock sees a group
-  // removal committed before the lock.
+  // Reads in the tx so a check under the caller's lock sees a group removal committed before it.
   findUserGroupsInOrg(input: { orgId: string; userId: string }): Promise<Group[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;

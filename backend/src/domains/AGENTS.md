@@ -301,7 +301,7 @@ transaction never sees its own rows.
 - Prove it with an integration test that runs concurrent writers at limit minus one and fails without the lock.
 
 If something truly has to be atomic across two domains, the boundary is wrong. Move the data into one domain. The
-exceptions are named below; the one between Approvals and Access Control is a known trade-off we need to revisit.
+exceptions are named below.
 
 ### KMS Core joins transactions
 
@@ -380,43 +380,35 @@ no foreign key and a rolled-back delete must keep them. The v1 create also count
 
 ### Approvals joins legacy transactions
 
-A product's write has to commit with the approval rows it implies: a secret change request with its approval request,
-a policy with its delegated approver and auto-approval rules, a removed member with the approver rows that named them.
-Legacy callers (the secret access and secret change services, PAM, certificates, signers, PKI Application, signer and
-group memberships, project environments) join through `sealKnexTransaction`.
+A product's write has to commit with the approval rows it implies (a secret change request with its approval request,
+a policy with its delegated approver and auto-approval rules, a removed member with the approver rows naming them), so
+legacy callers join through `sealKnexTransaction`.
 
-- These services expose `within(tx)`, each returning a narrow type with only the methods a caller may run inside its
-  transaction: `approvalPolicyService`, `approvalRequestService`, `approvalLifecycleService`, `approvalGrantService`,
-  `approvalRevisableReviewService`, `delegatedApprovalService` and `autoApprovalService`.
-- Auto-approval evaluation and a type's network calls never run inside: `autoApprovalService.evaluate` is called
-  before the transaction opens.
-- See `platform/approvals/AGENTS.md` for the lock order and for closing requests through the lifecycle methods.
+- `approvalPolicyService`, `approvalRequestService`, `approvalLifecycleService`, `approvalGrantService`,
+  `approvalRevisableReviewService`, `delegatedApprovalService` and `autoApprovalService` expose `within(tx)`, each
+  returning only the methods safe to run inside a caller's transaction.
+- Auto-approval and a type's network calls never run inside: call `autoApprovalService.evaluate` before opening it.
+- Lock order and how to close requests are in `platform/approvals/AGENTS.md`.
 
 ### Approvals and Access Control share a transaction
 
-A secret access grant and the privilege it gives are one fact kept in two domains: the grant row in Approvals, the
-`additional_privileges` row in Access Control. Each side writes the other inside its own transaction, so neither can
-commit without the other. An approval that committed without its privilege would show Approved and grant nothing,
-and a deleted privilege whose grant stayed active would keep reading as access the user no longer has. This is the
-one exception to "one transaction never spans two domains" for these two domains, and it stays in the two places
-below.
+A secret access grant (Approvals) and the `additional_privileges` row it gives (Access Control) are one fact in two
+domains, so each side writes the other inside its own transaction. Otherwise you get an Approved request that grants
+nothing, or an active grant for a privilege that's gone. This is the one cross-domain transaction between these two,
+and it stays in these two places:
 
-- Granting: Approvals calls the type's `onGrantIssuedWithin(tx, ...)` right after writing the grant, at every place a
-  grant is issued (approve, break-glass, auto-approval, a delegated decision). Secret access locks the requester's
-  project rows with `membershipService.within(tx).lockUserProjectMemberships` (the rows a removal locks) and writes
-  with `privilegeService.within(tx).createGrantPrivilege`. A requester who left makes it throw, and the approval rolls
-  back.
+- Granting: Approvals calls the type's `onGrantIssuedWithin(tx, ...)` wherever a grant is issued. Secret access locks
+  the requester's project memberships (`membershipService.within(tx).lockUserProjectMemberships`) and writes through
+  `privilegeService.within(tx).createGrantPrivilege`. A requester who left makes it throw and the approval rolls back.
 - Revoking: every Access Control path that deletes privileges reports their `grantId`s through
-  `DeletedPrivilegeGrants.within(tx).report` in the same transaction. The handler `domains.ts` registers with
-  `accessControl.onPrivilegeGrantsDeleted` revokes the grants with `approvalLifecycleService.within(tx)`. Access
-  Control never imports Approvals; a new path that deletes privileges must report through it too, or its grants stay
-  active.
-- Lock order: the approval locks the request row, then membership rows; a removal locks membership rows, then
-  privileges and grants, never a request row. Keep it that way: a removal that also locked approval requests after
-  membership rows would deadlock against an approval. `grant-access.integration-test.ts` in Approvals runs both on
-  Postgres.
-- Both sides do database writes only. No network, no cache.
-- Don't add another hook like these. This design is a trade-off we need to revisit.
+  `DeletedPrivilegeGrants.within(tx).report`. The handler `domains.ts` registers with
+  `accessControl.onPrivilegeGrantsDeleted` revokes them via `approvalLifecycleService.within(tx)`. Access Control never
+  imports Approvals, and a new delete path that skips the report leaves its grants active.
+- Lock order: an approval locks the request row, then memberships; a removal locks memberships, then privileges and
+  grants, never a request row. A removal that also locked requests would deadlock against an approval.
+  `grant-access.integration-test.ts` runs both on Postgres.
+- Both sides only write to the DB: no network, no cache. Don't add another hook like these; this is a trade-off we
+  want to revisit.
 
 ### Actors
 

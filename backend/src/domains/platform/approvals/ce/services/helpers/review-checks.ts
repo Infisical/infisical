@@ -5,8 +5,7 @@ import { RequestStep } from "../../models/request-step";
 import { TApprovalActor, TApprovalReads, TApprovalType } from "../dependencies";
 import { ApprovalContext } from "./approval-context";
 
-// Approve, reject and the request page's canReview all ask whether this actor may decide the step in progress, so
-// they share one check. Callers read group memberships from the primary, as the decision itself must.
+// Shared by approve, reject and canReview. Callers read group memberships from the primary, like the decision does.
 export const assertCanReviewStep = async (args: {
   type: TApprovalType | undefined;
   reads: TApprovalReads;

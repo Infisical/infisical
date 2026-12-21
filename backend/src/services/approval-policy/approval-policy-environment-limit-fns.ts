@@ -10,7 +10,7 @@ export const assertApprovalPolicyEnvironmentCapacity = async ({
   currentEnvIds = [],
   describe
 }: {
-  // Joined to the caller's transaction, so the count sees what it already wrote.
+  // Bound to the caller's tx so the count sees its own writes.
   approvalPolicies: Pick<TApprovalPolicyTransaction, "countPoliciesByEnvIds">;
   resourceLimits: TResourceLimits;
   envs: { id: string; slug: string }[];
