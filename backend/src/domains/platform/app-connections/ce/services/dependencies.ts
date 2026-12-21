@@ -23,7 +23,8 @@ import type {
   TAppConnectionCredentialRotationStrategyConfig
 } from "../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
-import type { GitHubApp, TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../models/github-app";
+import type { GitHubApp, TGitHubAppInstanceType, TRegisteredGitHubApp } from "../models/github-app";
+import type { GitHubManifestState } from "../models/github-manifest-state";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
@@ -139,6 +140,43 @@ export type TGitHubManifestClaimCache = {
   releaseName(scope: { orgId: string; projectId: string | null }, name: string): Promise<void>;
 };
 
+// Signs the state a manifest registration carries through GitHub's redirect.
+export type TGitHubManifestStateSigner = {
+  sign(state: GitHubManifestState): string;
+  // Refuses a token that is malformed, expired or signed with another secret.
+  verify(token: string): GitHubManifestState;
+};
+
+// What GitHub hands back for a manifest code: the app it created and its credentials.
+export type TConvertedGitHubAppManifest = TRegisteredGitHubApp & {
+  clientSecret: string;
+  privateKey: string;
+  htmlUrl: string;
+};
+
+// GitHub's own field names: the user's browser posts it to GitHub as is.
+export type TGitHubAppManifest = {
+  name: string;
+  url: string;
+  redirect_url: string;
+  callback_urls: string[];
+  description: string;
+  public: boolean;
+  request_oauth_on_install: boolean;
+  default_permissions: Record<string, string>;
+  default_events: string[];
+};
+
+export type TGitHubAppRegistrationInput = {
+  name: string;
+  instanceType: TGitHubAppInstanceType;
+  githubOrg?: string;
+  githubHost?: string;
+  siteUrl: string;
+};
+
+export type TGitHubAppRegistration = { manifest: TGitHubAppManifest; actionUrl: string };
+
 export type TResolvedGitHubAppCredentials = {
   appId: string;
   slug: string;
@@ -215,6 +253,7 @@ export type TConnectionProviderRegistry = {
   withFederatedCredential(connection: TAppConnection): TAppConnectionWithFederatedCredential;
   // Infisical Cloud only talks to github.com with GitHub App and OAuth credentials.
   assertGitHubHostAllowed(host?: string | null): void;
+  buildGitHubAppRegistration(input: TGitHubAppRegistrationInput): TGitHubAppRegistration;
   // Trades the code GitHub hands back after the user creates an app from a manifest for that app's credentials.
   convertGitHubAppManifest(input: {
     code: string;

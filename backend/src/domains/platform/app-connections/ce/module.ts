@@ -17,6 +17,7 @@ import { logger } from "@app/lib/logger";
 
 import { ConnectionProviderRegistry } from "./clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "./clients/credential-rotation/credential-rotation-providers";
+import { GitHubManifestStateSigner } from "./clients/github-manifest-state/signer";
 import { buildProviderLookups, TProviderLookups } from "./clients/provider-lookups";
 import { AppConnectionStore } from "./data-access/app-connection-store";
 import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache";
@@ -756,8 +757,8 @@ export class AppConnectionsModule {
       this.providerRegistry,
       this.gitHubAppCredentialsService,
       new GitHubManifestClaimCache(deps.keyStore),
-      deps.instanceConfigService,
-      { authSecret: config.authSecret, siteUrl: config.siteUrl }
+      new GitHubManifestStateSigner(config.authSecret),
+      { siteUrl: config.siteUrl }
     );
     this.scheduledRotationService = new ScheduledRotationService(
       stores.credentialRotationStore,

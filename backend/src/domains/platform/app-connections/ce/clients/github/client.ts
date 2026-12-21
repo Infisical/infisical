@@ -26,10 +26,17 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
-import { TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../../models/github-app";
+import { TGitHubAppInstanceType } from "../../models/github-app";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TGitHubConnection, TGitHubConnectionConfig } from "../../models/providers/github/github-connection-types";
-import { TGitHubAppCredentialsSource, TResolvedGitHubAppCredentials } from "../../services/dependencies";
+import {
+  TConvertedGitHubAppManifest,
+  TGitHubAppCredentialsSource,
+  TGitHubAppManifest,
+  TGitHubAppRegistration,
+  TGitHubAppRegistrationInput,
+  TResolvedGitHubAppCredentials
+} from "../../services/dependencies";
 import { isGithubErrorResponse, sanitizeGitHubAxiosError } from "./errors";
 
 export type TGitHubAppCredentialResolverDeps = {
@@ -49,6 +56,47 @@ type TGitHubGatewayConnectionDetails = Awaited<
 export type TGitHubClientDeps = TGitHubAppCredentialResolverDeps & {
   gatewayConnectionService: TGitHubGatewayConnectionService;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+};
+
+/** The manifest a user posts to GitHub to create an app, and the GitHub page they post it to. */
+export const buildGitHubAppRegistration = ({
+  name,
+  instanceType,
+  githubOrg,
+  githubHost,
+  siteUrl
+}: TGitHubAppRegistrationInput): TGitHubAppRegistration => {
+  const manifest: TGitHubAppManifest = {
+    name,
+    url: siteUrl,
+    redirect_url: `${siteUrl}/api/v1/github-apps/manifest/callback`,
+    callback_urls: [`${siteUrl}/organization/app-connections/github/oauth/callback`],
+    description: "Infisical GitHub App Connection",
+    public: false,
+    request_oauth_on_install: true,
+    default_permissions: {
+      metadata: "read",
+      secrets: "write",
+      environments: "write",
+      actions: "read",
+      organization_secrets: "write",
+      dependabot_secrets: "write",
+      organization_dependabot_secrets: "write",
+      // GitHub Enterprise Server has no Codespaces, so these permissions do not exist there
+      ...(instanceType !== "server" && {
+        codespaces_secrets: "write",
+        organization_codespaces_secrets: "write"
+      })
+    },
+    default_events: []
+  };
+
+  const resolvedHost = githubHost ? `https://${githubHost}` : "https://github.com";
+  const actionUrl = githubOrg
+    ? `${resolvedHost}/organizations/${encodeURIComponent(githubOrg)}/settings/apps/new`
+    : `${resolvedHost}/settings/apps/new`;
+
+  return { manifest, actionUrl };
 };
 
 export const gitHubConnectionOption = ({

@@ -3,15 +3,12 @@ import { describe, expect, test } from "vitest";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { ConnectionScope } from "./connection-scope";
-import { GitHubApp, TConvertedGitHubAppManifest, TGitHubAppRecord } from "./github-app";
+import { GitHubApp, TGitHubAppRecord, TRegisteredGitHubApp } from "./github-app";
 
-const manifest: TConvertedGitHubAppManifest = {
+const manifest: TRegisteredGitHubApp = {
   id: 4242,
   slug: "infisical-sync",
   clientId: "Iv1.abc",
-  clientSecret: "secret",
-  privateKey: "pem",
-  htmlUrl: "https://github.com/apps/infisical-sync",
   ownerLogin: "acme"
 };
 
@@ -20,7 +17,7 @@ const created = (overrides: Partial<Parameters<typeof GitHubApp.create>[0]> = {}
     scope: ConnectionScope.of({ orgId: "org-1", projectId: null }),
     name: "sync",
     instanceType: "cloud",
-    manifest,
+    registered: manifest,
     encryptedClientSecret: Buffer.from("enc-secret"),
     encryptedPrivateKey: Buffer.from("enc-pem"),
     ...overrides
@@ -65,8 +62,8 @@ describe("create", () => {
   });
 
   test("owner falls back to the GitHub org the user named, then to null", () => {
-    expect(created({ manifest: { ...manifest, ownerLogin: null }, githubOrg: "named-org" }).owner).toBe("named-org");
-    expect(created({ manifest: { ...manifest, ownerLogin: null }, githubOrg: "" }).owner).toBeNull();
+    expect(created({ registered: { ...manifest, ownerLogin: null }, githubOrg: "named-org" }).owner).toBe("named-org");
+    expect(created({ registered: { ...manifest, ownerLogin: null }, githubOrg: "" }).owner).toBeNull();
     expect(created({ githubOrg: "named-org" }).owner).toBe("acme");
   });
 

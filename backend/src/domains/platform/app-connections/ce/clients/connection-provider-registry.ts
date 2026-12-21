@@ -18,7 +18,7 @@ import { AppConnectionProvider } from "../models/app-connection-enums";
 import { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
 import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
 import { TAppConnection, TAppConnectionConfig, TAppConnectionRaw } from "../models/app-connection-types";
-import { TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../models/github-app";
+import { TGitHubAppInstanceType } from "../models/github-app";
 import { ProductConnectionCatalog } from "../models/product-connection-catalog";
 import { TOnePassConnectionConfig } from "../models/providers/1password/1password-connection-types";
 import { ADCSConnectionMethod } from "../models/providers/adcs/adcs-connection-enums";
@@ -135,7 +135,9 @@ import {
   TAppConnectionsLegacyPorts,
   TConnectionProviderRegistry,
   TGatewayServices,
+  TConvertedGitHubAppManifest,
   TGitHubAppCredentialsSource,
+  TGitHubAppRegistrationInput,
   TResolvedGitHubAppCredentials
 } from "../services/dependencies";
 import { OnePassClient, onePassConnectionOption } from "./1password/client";
@@ -177,7 +179,12 @@ import { FlyioClient, flyioConnectionOption } from "./flyio/client";
 import { GcpClient, gcpConnectionFederatedCredential, gcpConnectionOption } from "./gcp/client";
 import { GitHubIacClient, gitHubIacConnectionOption } from "./github-iac/client";
 import { GitHubRadarClient, gitHubRadarConnectionOption } from "./github-radar/client";
-import { assertPlatformGitHubHostAllowed, GitHubClient, gitHubConnectionOption } from "./github/client";
+import {
+  assertPlatformGitHubHostAllowed,
+  buildGitHubAppRegistration,
+  GitHubClient,
+  gitHubConnectionOption
+} from "./github/client";
 import { GitLabClient, gitLabConnectionOption } from "./gitlab/client";
 import { GoDaddyClient, goDaddyConnectionOption } from "./godaddy/client";
 import { HasuraCloudClient, hasuraCloudConnectionOption } from "./hasura-cloud/client";
@@ -846,6 +853,11 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
   // eslint-disable-next-line class-methods-use-this
   assertGitHubHostAllowed(host?: string | null) {
     assertPlatformGitHubHostAllowed(host);
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  buildGitHubAppRegistration(input: TGitHubAppRegistrationInput) {
+    return buildGitHubAppRegistration(input);
   }
 
   convertGitHubAppManifest(input: {

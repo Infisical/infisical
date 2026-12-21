@@ -27,13 +27,10 @@ const gitHubAppIn = (scope: TScope, name = `app-${randomUUID()}`) =>
     scope: ConnectionScope.of(scope),
     name,
     instanceType: "cloud",
-    manifest: {
+    registered: {
       id: 1234,
       slug: `slug-${randomUUID()}`,
       clientId: "client-id",
-      clientSecret: "client-secret",
-      privateKey: "pem",
-      htmlUrl: "https://github.com/apps/slug",
       ownerLogin: "acme"
     },
     encryptedClientSecret: Buffer.from("enc-secret"),

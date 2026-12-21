@@ -42,7 +42,8 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
 
 - `models/`: `AppConnection` (scope, gateway route, credential and rotation changes), `ConnectionScope`,
   `GatewayRoute`, `ProductConnectionCatalog`, `GitHubApp` (where it may be used from, when it may be deleted, its
-  API summary and the scope-aware name messages), and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
+  API summary and the scope-aware name messages), `GitHubManifestState` (what a manifest registration carries
+  through GitHub, signed by `clients/github-manifest-state/signer.ts`), and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
   (needs a gateway, uses a GitHub App, rotation strategy, bound to one external account). Each provider's enums,
   credential schemas and types live in `providers/<name>/`. Models import no other layer.
   - Value objects check their own rules in `of` (`GatewayRoute`: one target; `RotationSchedule`: 1 to 365 days and a
@@ -68,7 +69,9 @@ code that talks to each provider. The instance's default GitHub App stays in Ins
     callback, which carries no session: the state JWT holds only the user's id and sign-in method, since it passes
     through GitHub's redirect; the service reads the user from User Accounts' `findUser` and the router passes
     `sessionActorFor` to rebuild their actor). `github-app-credentials/service.ts` resolves an app's credentials for clients and syncs.
-    Uninstalling and the manifest exchange call GitHub outside any transaction, through the registry.
+    Uninstalling and the manifest exchange call GitHub outside any transaction, through the registry, which also
+    builds the manifest and GitHub's registration URL. The instance's default app is read only by
+    `github-app-credentials/service.ts` (`resolveCredentials`, `findInstanceApp`).
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks

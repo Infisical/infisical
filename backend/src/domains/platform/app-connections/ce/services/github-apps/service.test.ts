@@ -22,9 +22,10 @@ import { crypto } from "@app/lib/crypto";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ConnectionScope } from "../../models/connection-scope";
-import { GitHubApp, TConvertedGitHubAppManifest } from "../../models/github-app";
+import { GitHubApp } from "../../models/github-app";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { buildAppConnections } from "../../testing/build-app-connections";
+import { TConvertedGitHubAppManifest } from "../dependencies";
 import { TConnectionAction } from "../helpers/connection-permissions";
 
 vi.mock("@app/lib/logger", async (importOriginal) => ({
@@ -117,7 +118,7 @@ const seedApp = async (built: ReturnType<typeof build>, scope: { projectId?: str
     scope: ConnectionScope.of({ orgId: ORG_ID, ...scope }),
     name,
     instanceType: "cloud",
-    manifest: converted,
+    registered: converted,
     encryptedClientSecret: Buffer.from("s"),
     encryptedPrivateKey: Buffer.from("k")
   });

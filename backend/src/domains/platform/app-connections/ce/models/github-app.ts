@@ -23,14 +23,20 @@ export type TGitHubAppRecord = {
   updatedAt: Date;
 };
 
-export type TConvertedGitHubAppManifest = {
+/** The app GitHub created from a manifest, as GitHub names it. */
+export type TRegisteredGitHubApp = {
   id: number;
   slug: string;
   clientId: string;
-  clientSecret: string;
-  privateKey: string;
-  htmlUrl: string;
   ownerLogin: string | null;
+};
+
+/** The instance's shared app, configured by env vars rather than stored. */
+export type TInstanceGitHubApp = {
+  appId: string;
+  slug: string;
+  clientId: string | null;
+  host: string | null;
 };
 
 /** What the API shows for an app. The instance's shared app has no row, so its id, dates and type are null. */
@@ -64,7 +70,7 @@ type TCreateGitHubApp = {
   instanceType: TGitHubAppInstanceType;
   githubOrg?: string | null;
   host?: string | null;
-  manifest: TConvertedGitHubAppManifest;
+  registered: TRegisteredGitHubApp;
   encryptedClientSecret: Buffer;
   encryptedPrivateKey: Buffer;
 };
@@ -97,12 +103,12 @@ export class GitHubApp {
       input.scope.orgId,
       input.scope.projectId,
       input.name,
-      String(input.manifest.id),
-      input.manifest.clientId,
+      String(input.registered.id),
+      input.registered.clientId,
       input.encryptedClientSecret,
       input.encryptedPrivateKey,
-      input.manifest.slug,
-      input.manifest.ownerLogin ?? (input.githubOrg || null),
+      input.registered.slug,
+      input.registered.ownerLogin ?? (input.githubOrg || null),
       input.host || null,
       input.instanceType,
       now,
@@ -158,6 +164,25 @@ export class GitHubApp {
     return new RuleViolationError({
       message: `GitHub App with id ${id} not found in this ${scopeNoun(projectId)}.`
     });
+  }
+
+  /** The instance's app has no row, so it has no id, type or dates, and it is named by its slug. */
+  static instanceAppSummary(app: TInstanceGitHubApp, orgId: string, connectionCount: number): TGitHubAppSummary {
+    return {
+      id: null,
+      orgId,
+      projectId: null,
+      name: app.slug,
+      appId: app.appId,
+      slug: app.slug,
+      clientId: app.clientId,
+      owner: null,
+      host: app.host,
+      instanceType: null,
+      connectionCount,
+      createdAt: null,
+      updatedAt: null
+    };
   }
 
   get scope() {

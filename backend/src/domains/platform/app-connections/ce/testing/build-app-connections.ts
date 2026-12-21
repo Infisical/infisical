@@ -11,6 +11,7 @@ import { TUserService, User } from "@app/domains/platform/user-accounts/ce/modul
 
 import { ConnectionProviderRegistry } from "../clients/connection-provider-registry";
 import { CREDENTIAL_ROTATION_PROVIDERS } from "../clients/credential-rotation/credential-rotation-providers";
+import { GitHubManifestStateSigner } from "../clients/github-manifest-state/signer";
 import { ConnectionJobSlotCache } from "../data-access/connection-job-slot-cache";
 import { GitHubManifestClaimCache } from "../data-access/github-manifest-claim-cache";
 import { TRotationTiming } from "../models/credential-rotation/rotation-schedule";
@@ -18,7 +19,7 @@ import { AppConnectionsService } from "../services/app-connections/service";
 import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
 import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
-import { TGitHubAppCredentialsService } from "../services/github-app-credentials/service";
+import { GitHubAppCredentialsService, TGitHubAppCredentialsService } from "../services/github-app-credentials/service";
 import { GitHubAppsService } from "../services/github-apps/service";
 import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "../services/helpers/connection-permissions";
@@ -138,7 +139,15 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     rotationTiming
   );
-  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsService>("gitHubAppCredentials", gitHubAppCredentials);
+  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsService>("gitHubAppCredentials", {
+    findInstanceApp: () =>
+      new GitHubAppCredentialsService(
+        stores.gitHubAppStore,
+        kmsDataKeyService,
+        unused<TInstanceConfigService>("instanceConfigService", instanceConfig)
+      ).findInstanceApp(),
+    ...gitHubAppCredentials
+  });
   const userService: Pick<TUserService, "findUser"> = {
     findUser: async (userId) => users.find((user) => user.id === userId) ?? null
   };
@@ -158,6 +167,7 @@ export const buildAppConnections = ({
     transitionCredentialsToPlatform: (config, save) => registry.transitionCredentialsToPlatform(config, save),
     withFederatedCredential: (connection) => registry.withFederatedCredential(connection),
     assertGitHubHostAllowed: (host) => registry.assertGitHubHostAllowed(host),
+    buildGitHubAppRegistration: (input) => registry.buildGitHubAppRegistration(input),
     convertGitHubAppManifest: (input) => registry.convertGitHubAppManifest(input),
     uninstallGitHubAppInstallations: (credentials, gitHubAppId) =>
       registry.uninstallGitHubAppInstallations(credentials, gitHubAppId),
@@ -206,9 +216,8 @@ export const buildAppConnections = ({
     providerRegistry,
     gitHubAppCredentialsSource,
     gitHubManifestClaimCache,
-    unused<TInstanceConfigService>("instanceConfigService", instanceConfig),
+    new GitHubManifestStateSigner(gitHubAppsConfig?.authSecret ?? "test-auth-secret"),
     {
-      authSecret: gitHubAppsConfig?.authSecret ?? "test-auth-secret",
       siteUrl: gitHubAppsConfig && "siteUrl" in gitHubAppsConfig ? gitHubAppsConfig.siteUrl : "https://app.example.com"
     }
   );

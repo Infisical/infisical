@@ -2,28 +2,24 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
-import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
-import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { TUserPrincipal } from "@app/lib/auth/principal";
-import { crypto } from "@app/lib/crypto";
 import { logger } from "@app/lib/logger";
 
 import { ConnectionScope } from "../../models/connection-scope";
-import {
-  GitHubApp,
-  TConvertedGitHubAppManifest,
-  TGitHubAppInstanceType,
-  TGitHubAppSummary,
-  TStoredGitHubAppSummary
-} from "../../models/github-app";
+import { GitHubApp, TGitHubAppInstanceType, TGitHubAppSummary, TStoredGitHubAppSummary } from "../../models/github-app";
+import { GitHubManifestState } from "../../models/github-manifest-state";
 import {
   TAppConnectionsStores,
   TCipherPairSource,
   TConnectionProviderRegistry,
-  TGitHubManifestClaimCache
+  TConvertedGitHubAppManifest,
+  TGitHubAppManifest,
+  TGitHubManifestClaimCache,
+  TGitHubManifestStateSigner
 } from "../dependencies";
 import { TGitHubAppCredentialsService } from "../github-app-credentials/service";
 import { encryptTexts } from "../helpers/connection-cipher";
@@ -41,43 +37,13 @@ export type TInitiateGitHubManifestDTO = {
   gatewayPoolId?: string;
 };
 
-export type TGitHubAppManifest = {
-  name: string;
-  url: string;
-  redirect_url: string;
-  callback_urls: string[];
-  description: string;
-  public: boolean;
-  request_oauth_on_install: boolean;
-  default_permissions: Record<string, string>;
-  default_events: string[];
-};
-
 export type THandleGitHubManifestCallbackDTO = {
   code: string;
   state: string;
   sessionActorFor: (principal: TUserPrincipal, orgId: string) => Promise<TActorContext>;
 };
 
-export type TGitHubAppsConfig = { authSecret: string; siteUrl?: string };
-
-type TManifestStatePayload = {
-  jti: string;
-  orgId: string;
-  projectId: string | null;
-  actorId: string;
-  actorType: string;
-  authMethod: AuthMethod | null;
-  name: string;
-  instanceType: TGitHubAppInstanceType;
-  githubOrg: string;
-  githubHost: string;
-  gatewayId: string | null;
-  gatewayPoolId: string | null;
-  installState: string;
-};
-
-type TVerifiedManifestState = TManifestStatePayload & { exp: number };
+export type TGitHubAppsConfig = { siteUrl?: string };
 
 export type TGitHubAppsService = {
   listGitHubApps(actor: TActorContext, projectId?: string): Promise<TGitHubAppSummary[]>;
@@ -90,9 +56,6 @@ export type TGitHubAppsService = {
     dto: THandleGitHubManifestCallbackDTO
   ): Promise<{ redirectUrl: string; gitHubApp: TStoredGitHubAppSummary; actor: TActorContext }>;
 };
-
-const STATE_TTL = "10m";
-const INVALID_STATE_MESSAGE = "Invalid or expired GitHub manifest state. Please try again.";
 
 const notFound = (id: string) =>
   new EntityNotFoundError({ message: `GitHub App with id ${id} not found in this organization.` });
@@ -115,11 +78,14 @@ export class GitHubAppsService implements TGitHubAppsService {
     },
     private readonly providers: Pick<
       TConnectionProviderRegistry,
-      "assertGitHubHostAllowed" | "convertGitHubAppManifest" | "uninstallGitHubAppInstallations"
+      | "assertGitHubHostAllowed"
+      | "buildGitHubAppRegistration"
+      | "convertGitHubAppManifest"
+      | "uninstallGitHubAppInstallations"
     >,
-    private readonly credentialsService: Pick<TGitHubAppCredentialsService, "credentialsOf">,
+    private readonly credentialsService: Pick<TGitHubAppCredentialsService, "credentialsOf" | "findInstanceApp">,
     private readonly claimCache: TGitHubManifestClaimCache,
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv">,
+    private readonly stateSigner: TGitHubManifestStateSigner,
     private readonly config: TGitHubAppsConfig
   ) {}
 
@@ -174,31 +140,10 @@ export class GitHubAppsService implements TGitHubAppsService {
     const countByAppId = await this.stores.appConnectionStore.countConnectionsPerGitHubApp(orgId);
     const summaries = [...orgApps, ...projectApps].map((app) => app.summary(countByAppId.get(app.id) ?? 0));
 
-    const {
-      INF_APP_CONNECTION_GITHUB_APP_ID,
-      INF_APP_CONNECTION_GITHUB_APP_SLUG,
-      INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-      INF_APP_CONNECTION_GITHUB_APP_HOST
-    } = await this.instanceConfigService.getOverridableEnv();
+    const instanceApp = await this.credentialsService.findInstanceApp();
+    if (!instanceApp) return summaries;
 
-    if (!INF_APP_CONNECTION_GITHUB_APP_ID || !INF_APP_CONNECTION_GITHUB_APP_SLUG) return summaries;
-
-    const instanceApp: TGitHubAppSummary = {
-      id: null,
-      orgId,
-      projectId: null,
-      name: INF_APP_CONNECTION_GITHUB_APP_SLUG,
-      appId: INF_APP_CONNECTION_GITHUB_APP_ID,
-      slug: INF_APP_CONNECTION_GITHUB_APP_SLUG,
-      clientId: INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID ?? null,
-      owner: null,
-      host: INF_APP_CONNECTION_GITHUB_APP_HOST ?? null,
-      instanceType: null,
-      connectionCount: countByAppId.get(null) ?? 0,
-      createdAt: null,
-      updatedAt: null
-    };
-    return [instanceApp, ...summaries];
+    return [GitHubApp.instanceAppSummary(instanceApp, orgId, countByAppId.get(null) ?? 0), ...summaries];
   }
 
   async deleteGitHubApp(id: string, actor: TActorContext) {
@@ -240,124 +185,16 @@ export class GitHubAppsService implements TGitHubAppsService {
     await this.assertGatewayConfigUsable({ gatewayId, gatewayPoolId }, actor);
     await this.assertNameFree(name, scope);
 
-    const { authSecret, siteUrl } = this.config;
+    const { siteUrl } = this.config;
     if (!siteUrl) {
       throw new RuleViolationError({
         message: "SITE_URL is not configured. Please set it in your environment to use GitHub App manifest creation."
       });
     }
 
-    const { principal } = actor;
-    const stateToken = crypto.jwt().sign(
-      {
-        jti: crypto.nativeCrypto.randomUUID(),
-        orgId: actor.org.id,
-        projectId: projectId ?? null,
-        actorId: principal.id,
-        actorType: principal.type,
-        authMethod: principal.type === ActorType.USER ? principal.authMethod : null,
-        name,
-        instanceType,
-        githubOrg: githubOrg ?? "",
-        githubHost: githubHost ?? "",
-        gatewayId: gatewayId ?? null,
-        gatewayPoolId: gatewayPoolId ?? null,
-        installState
-      } satisfies TManifestStatePayload,
-      authSecret,
-      { expiresIn: STATE_TTL }
-    );
-
-    const manifest: TGitHubAppManifest = {
-      name,
-      url: siteUrl,
-      redirect_url: `${siteUrl}/api/v1/github-apps/manifest/callback`,
-      callback_urls: [`${siteUrl}/organization/app-connections/github/oauth/callback`],
-      description: "Infisical GitHub App Connection",
-      public: false,
-      request_oauth_on_install: true,
-      default_permissions: {
-        metadata: "read",
-        secrets: "write",
-        environments: "write",
-        actions: "read",
-        organization_secrets: "write",
-        dependabot_secrets: "write",
-        organization_dependabot_secrets: "write",
-        // GitHub Enterprise Server has no Codespaces, so these permissions do not exist there
-        ...(instanceType !== "server" && {
-          codespaces_secrets: "write",
-          organization_codespaces_secrets: "write"
-        })
-      },
-      default_events: []
-    };
-
-    const resolvedHost = githubHost ? `https://${githubHost}` : "https://github.com";
-    const githubActionUrl = githubOrg
-      ? `${resolvedHost}/organizations/${encodeURIComponent(githubOrg)}/settings/apps/new`
-      : `${resolvedHost}/settings/apps/new`;
-
-    return { state: stateToken, manifest, githubActionUrl };
-  }
-
-  async handleManifestCallback({ code, state, sessionActorFor }: THandleGitHubManifestCallbackDTO) {
-    if (!this.config.siteUrl) {
-      throw new RuleViolationError({ message: "SITE_URL is not configured." });
-    }
-
-    const payload = this.verifyState(state);
-    const ttlSeconds = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
-    if (!(await this.claimCache.claimState(payload.jti, ttlSeconds))) {
-      throw new RuleViolationError({
-        message: "This GitHub manifest registration link has already been used. Please try again."
-      });
-    }
-
-    let codeExchanged = false;
-    try {
-      return await this.registerApp(payload, code, sessionActorFor, () => {
-        codeExchanged = true;
-      });
-    } catch (error) {
-      // Once GitHub has handed out the credentials the code can't be reused, so the link stays spent.
-      if (!codeExchanged) await this.claimCache.releaseState(payload.jti).catch(() => {});
-      throw error;
-    }
-  }
-
-  private verifyState(state: string): TVerifiedManifestState {
-    let payload: Partial<TManifestStatePayload> & { exp?: number };
-    try {
-      payload = crypto.jwt().verify(state, this.config.authSecret) as typeof payload;
-    } catch {
-      throw new RuleViolationError({ message: INVALID_STATE_MESSAGE });
-    }
-    if (!payload.jti || !payload.exp) throw new RuleViolationError({ message: INVALID_STATE_MESSAGE });
-
-    return {
-      ...(payload as TManifestStatePayload),
-      jti: payload.jti,
-      exp: payload.exp,
-      projectId: payload.projectId ?? null,
-      authMethod: payload.authMethod ?? null,
-      gatewayId: payload.gatewayId ?? null,
-      gatewayPoolId: payload.gatewayPoolId ?? null
-    };
-  }
-
-  private async registerApp(
-    payload: TVerifiedManifestState,
-    code: string,
-    sessionActorFor: THandleGitHubManifestCallbackDTO["sessionActorFor"],
-    markCodeExchanged: () => void
-  ) {
-    const {
-      orgId,
-      projectId,
-      actorId,
-      actorType,
-      authMethod,
+    const state = GitHubManifestState.issue({
+      scope,
+      principal: actor.principal,
       name,
       instanceType,
       githubOrg,
@@ -365,9 +202,70 @@ export class GitHubAppsService implements TGitHubAppsService {
       gatewayId,
       gatewayPoolId,
       installState
-    } = payload;
+    });
+    const { manifest, actionUrl } = this.providers.buildGitHubAppRegistration({
+      name,
+      instanceType,
+      githubOrg,
+      githubHost,
+      siteUrl
+    });
 
-    const user = actorType === ActorType.USER ? await this.userService.findUser(actorId) : null;
+    return { state: this.stateSigner.sign(state), manifest, githubActionUrl: actionUrl };
+  }
+
+  async handleManifestCallback({ code, state: token, sessionActorFor }: THandleGitHubManifestCallbackDTO) {
+    const { siteUrl } = this.config;
+    if (!siteUrl) {
+      throw new RuleViolationError({ message: "SITE_URL is not configured." });
+    }
+
+    const state = this.stateSigner.verify(token);
+    if (!(await this.claimCache.claimState(state.jti, state.secondsUntilExpiry()))) {
+      throw new RuleViolationError({
+        message: "This GitHub manifest registration link has already been used. Please try again."
+      });
+    }
+
+    const { scope, name } = state;
+    let actor: TActorContext;
+    let manifest: TConvertedGitHubAppManifest;
+    try {
+      actor = await this.authorizeRegistration(state, sessionActorFor);
+      if (!(await this.claimCache.claimName(scope, name))) throw GitHubApp.nameBeingRegisteredError(name, scope);
+      manifest = await this.exchangeCode(state, code).catch(async (error: unknown) => {
+        await this.releaseName(state);
+        throw error;
+      });
+    } catch (error) {
+      await this.claimCache.releaseState(state.jti).catch(() => {});
+      throw error;
+    }
+
+    // GitHub has handed out the credentials and the code can't be reused, so from here the link stays spent.
+    let created: GitHubApp;
+    try {
+      created = await this.storeApp(state, manifest);
+    } finally {
+      await this.releaseName(state);
+    }
+
+    const redirect = new URL(`${siteUrl}/organizations/${scope.orgId}/app-connections/github/manifest/callback`);
+    redirect.searchParams.set("gitHubAppId", created.id);
+    redirect.searchParams.set("slug", created.slug);
+    redirect.searchParams.set("installState", state.installState);
+    redirect.searchParams.set("instanceType", state.instanceType);
+    if (state.githubHost) redirect.searchParams.set("host", state.githubHost);
+
+    return { redirectUrl: redirect.toString(), gitHubApp: created.summary(0), actor };
+  }
+
+  // The callback has no session, so the user is read again and checked as they are now.
+  private async authorizeRegistration(
+    state: GitHubManifestState,
+    sessionActorFor: THandleGitHubManifestCallbackDTO["sessionActorFor"]
+  ) {
+    const user = state.userId ? await this.userService.findUser(state.userId) : null;
     if (!user) throw new RuleViolationError({ message: "Invalid actor provided", name: "Get permission" });
 
     const actor = await sessionActorFor(
@@ -376,70 +274,62 @@ export class GitHubAppsService implements TGitHubAppsService {
         id: user.id,
         username: user.username,
         email: user.email,
-        authMethod,
+        authMethod: state.authMethod,
         isSuperAdmin: user.isServerAdmin
       },
-      orgId
+      state.scope.orgId
     );
-    const scope = ConnectionScope.of({ orgId, projectId });
-    await this.connectionPermissions.assertInScope("Create", scope, actor);
-    await this.assertNameFree(name, scope);
-    this.providers.assertGitHubHostAllowed(githubHost);
+    await this.connectionPermissions.assertInScope("Create", state.scope, actor);
+    await this.assertNameFree(state.name, state.scope);
+    this.providers.assertGitHubHostAllowed(state.githubHost);
+    return actor;
+  }
 
-    if (!(await this.claimCache.claimName(scope, name))) throw GitHubApp.nameBeingRegisteredError(name, scope);
+  private exchangeCode(state: GitHubManifestState, code: string) {
+    return this.providers.convertGitHubAppManifest({
+      code,
+      host: state.githubHost || null,
+      instanceType: state.instanceType,
+      gatewayId: state.gatewayId,
+      gatewayPoolId: state.gatewayPoolId,
+      orgId: state.scope.orgId,
+      projectId: state.scope.projectId
+    });
+  }
 
-    let created: GitHubApp;
+  private async storeApp(state: GitHubManifestState, manifest: TConvertedGitHubAppManifest) {
+    const { scope, name } = state;
+    const [encryptedClientSecret, encryptedPrivateKey] = await encryptTexts(this.kmsDataKeyService, scope, [
+      manifest.clientSecret,
+      manifest.privateKey
+    ]);
+    const app = GitHubApp.create({
+      scope,
+      name,
+      instanceType: state.instanceType,
+      githubOrg: state.githubOrg,
+      host: state.githubHost,
+      registered: manifest,
+      encryptedClientSecret,
+      encryptedPrivateKey
+    });
+
+    let inserted: GitHubApp | null;
     try {
-      const manifest = await this.providers.convertGitHubAppManifest({
-        code,
-        host: githubHost || null,
-        instanceType,
-        gatewayId,
-        gatewayPoolId,
-        orgId: scope.orgId,
-        projectId: scope.projectId
-      });
-      markCodeExchanged();
-
-      const [encryptedClientSecret, encryptedPrivateKey] = await encryptTexts(this.kmsDataKeyService, scope, [
-        manifest.clientSecret,
-        manifest.privateKey
-      ]);
-      const app = GitHubApp.create({
-        scope,
-        name,
-        instanceType,
-        githubOrg,
-        host: githubHost,
-        manifest,
-        encryptedClientSecret,
-        encryptedPrivateKey
-      });
-
-      let inserted: GitHubApp | null;
-      try {
-        inserted = await this.stores.gitHubAppStore.insertIfNameFree(app);
-      } catch (err) {
-        GitHubAppsService.logUnstoredApp(manifest, orgId, err);
-        throw err;
-      }
-      if (!inserted) {
-        GitHubAppsService.logUnstoredApp(manifest, orgId);
-        throw GitHubApp.nameTakenError(name, scope, manifest.htmlUrl);
-      }
-      created = inserted;
-    } finally {
-      await this.claimCache.releaseName(scope, name).catch(() => {});
+      inserted = await this.stores.gitHubAppStore.insertIfNameFree(app);
+    } catch (err) {
+      GitHubAppsService.logUnstoredApp(manifest, scope.orgId, err);
+      throw err;
     }
+    if (!inserted) {
+      GitHubAppsService.logUnstoredApp(manifest, scope.orgId);
+      throw GitHubApp.nameTakenError(name, scope, manifest.htmlUrl);
+    }
+    return inserted;
+  }
 
-    const redirect = new URL(`${this.config.siteUrl}/organizations/${orgId}/app-connections/github/manifest/callback`);
-    redirect.searchParams.set("gitHubAppId", created.id);
-    redirect.searchParams.set("slug", created.slug);
-    redirect.searchParams.set("installState", installState);
-    redirect.searchParams.set("instanceType", instanceType);
-    if (githubHost) redirect.searchParams.set("host", githubHost);
-
-    return { redirectUrl: redirect.toString(), gitHubApp: created.summary(0), actor };
+  private async releaseName(state: GitHubManifestState) {
+    await this.claimCache.releaseName(state.scope, state.name).catch(() => {});
   }
 
   private static logUnstoredApp(manifest: TConvertedGitHubAppManifest, orgId: string, err?: unknown) {
