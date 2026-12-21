@@ -71,7 +71,7 @@ If ACM keeps failing in a region during a scan, for example during an AWS outage
 
 AWS can keep a deleted resource in a certificate's in-use list for up to about 20 minutes, so a scan in that time keeps its installation and a later scan removes it.
 
-Removing an installation never removes its certificate from your inventory. On the job's page, the **Installations removed** column in **Scan runs** shows how many installations each scan removed. Infisical records each removal in the Certificate Manager [audit logs](/documentation/platform/audit-logs) as a deleted installation event.
+Removing an installation never removes its certificate from your inventory. On the job's page, the **Installations removed** column in **Scan runs** shows how many installations each scan removed. Infisical records each removal in the Certificate Management [audit logs](/documentation/platform/audit-logs) as a deleted installation event.
 
 ## Connections and regions
 
@@ -119,7 +119,7 @@ If you self-host Infisical with the [FIPS image](/self-hosting/guides/production
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In **Certificate Manager**, go to **Discovery** and select **Add job**, then select **AWS Certificate Manager**.
+        In **Certificate Management**, go to **Discovery** and select **Add job**. Select the **AWS Certificate Manager** tile, then select **Continue**.
       </Step>
       <Step>
         In **AWS connections**, select the connection for each account to scan. To add a connection without leaving the form, select **Create AWS connection**. Select **Continue**.
