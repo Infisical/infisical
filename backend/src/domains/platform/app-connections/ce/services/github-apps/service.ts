@@ -110,7 +110,10 @@ export class GitHubAppsService implements TGitHubAppsService {
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly gateway: {
       gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
-      gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;
+      gatewayAttachService: Pick<
+        TGatewayAttachService,
+        "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+      >;
     },
     private readonly providers: Pick<
       TConnectionProviderRegistry,
@@ -147,6 +150,7 @@ export class GitHubAppsService implements TGitHubAppsService {
       await assertPlanAllowsGateways(this.licenseService, actor.org.id);
       assertMayAttachGateways(await this.orgPermissionService.getOrgPermission({ actor }));
       await assertGatewayExists(this.gateway.gatewayReadService, gatewayId, actor.org.id);
+      await this.gateway.gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
       return;
     }
     if (gatewayPoolId) {

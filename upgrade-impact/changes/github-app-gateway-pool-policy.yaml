@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: GitHub App registration follows Require Gateway Pools
+description: In organizations with Require Gateway Pools turned on, POST /api/v1/github-apps/manifest/initiate now refuses a gatewayId with a 400, as app connections already do. GitHub Apps registered earlier through an individual gateway are not affected.
+action: When registering a GitHub App through a gateway in such an organization, pass gatewayPoolId instead of gatewayId.

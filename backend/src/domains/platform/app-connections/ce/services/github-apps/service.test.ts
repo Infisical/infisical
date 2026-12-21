@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test, vi } from "vitest";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { getMissingGatewayMessage } from "@app/domains/platform/gateway/ce/module";
+import { FakeGatewayAttachService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-attach-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   OrgPermissionAppConnectionActions,
@@ -420,8 +421,9 @@ describe("initiateManifestCreation", () => {
   });
 
   describe("gateway", () => {
-    const gatewayRead = (found: boolean) => ({
-      gatewayReadService: { findGatewayById: vi.fn(async () => (found ? ({} as never) : null)) } as never
+    const gatewayRead = (found: boolean, gatewayAttachService = new FakeGatewayAttachService()) => ({
+      gatewayReadService: { findGatewayById: vi.fn(async () => (found ? ({} as never) : null)) } as never,
+      gatewayAttachService
     });
 
     test("needs a plan with gateways", async () => {
@@ -462,6 +464,24 @@ describe("initiateManifestCreation", () => {
       const { state } = await initiate(built, { gatewayId: "gw-1" });
 
       expect(decodeState(state)).toMatchObject({ gatewayId: "gw-1", gatewayPoolId: null });
+    });
+
+    test("an individual gateway is refused when the org requires gateway pools", async () => {
+      const gatewayAttachService = new FakeGatewayAttachService();
+      gatewayAttachService.orgsRequiringPools.add(ORG_ID);
+      const built = build({
+        orgPermission: orgCan(Create, OrgPermissionGatewayActions.AttachGateways),
+        licenseService: new FakeLicenseService().setPlan(ORG_ID, { gateway: true }),
+        gateway: gatewayRead(true, gatewayAttachService)
+      });
+
+      const result = initiate(built, { gatewayId: "gw-1" });
+
+      await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+      await expect(result).rejects.toThrow("Your organization requires resources to connect through a gateway pool.");
+      expect(gatewayAttachService.calls).toEqual([
+        { method: "assertIndividualGatewayAllowed", input: { orgId: ORG_ID, gatewayId: "gw-1" } }
+      ]);
     });
 
     test("a pool goes through resolveAttachableGatewayFromPool", async () => {
