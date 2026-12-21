@@ -136409,6 +136409,9 @@ type PamAccountAccessResponse struct {
 		// RelayServerCertificateChain Server certificate chain for the relay connection
 		RelayServerCertificateChain *string `json:"relayServerCertificateChain,omitempty"`
 
+		// SessionDurationMs How long the session lasts, in milliseconds. It can be shorter than the requested duration: the account's max session duration and the time left on an access grant cap it.
+		SessionDurationMs float32 `json:"sessionDurationMs"`
+
 		// SessionId The ID of the created session
 		SessionId string `json:"sessionId"`
 	}
