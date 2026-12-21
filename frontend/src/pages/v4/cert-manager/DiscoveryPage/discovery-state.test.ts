@@ -41,23 +41,22 @@ describe("discoveryStatus", () => {
     ).toBe("Running");
   });
 
-  it("shows the last finished scan when the primary says the scan ended and the replica still shows it running", () => {
-    expect(
-      discoveryStatus(
-        job(true, PkiDiscoveryScanStatus.Running, {
-          scanInFlight: false,
-          lastScannedAt: "2026-12-21T10:00:00Z"
-        })
-      ).label
-    ).toBe("Active");
-    expect(
-      discoveryStatus(
-        job(false, PkiDiscoveryScanStatus.Pending, {
-          scanInFlight: false,
-          lastScannedAt: "2026-12-21T10:00:00Z"
-        })
-      ).label
-    ).toBe("Paused");
+  it("shows an error, not Running or Pending, when the server no longer counts the scan as in flight", () => {
+    [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running].forEach((status) => {
+      const lost = { scanInFlight: false, lastScannedAt: "2026-12-01T10:00:00Z" };
+      expect(discoveryStatus(job(true, status, lost))).toEqual({
+        tone: "bad",
+        label: "Error",
+        reason: "The last scan stopped before it finished"
+      });
+      expect(discoveryStatus(job(false, status, lost)).label).toBe("Paused");
+      expect(
+        runScanBlockedReason(
+          { ...job(true, status, lost), projectScanInFlight: false },
+          { isStarting: false }
+        )
+      ).toBe(undefined);
+    });
   });
 
   it("shows the last scan of an active job", () => {

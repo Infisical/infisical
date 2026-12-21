@@ -215,7 +215,10 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
         .returning("id");
       const [a, b] = (jobs as { id: string }[]).map(({ id }) => id);
 
-      const claims = await Promise.all([dal.claimScanSlot(a, projectId), dal.claimScanSlot(b, projectId)]);
+      const claims = await Promise.all([
+        dal.claimScanSlot(a, projectId),
+        dal.claimScanSlot(sameJob ? a : b, projectId)
+      ]);
 
       expect(claims.filter(Boolean)).toHaveLength(1);
       expect(await dal.findInFlightScanIds(projectId, testDb)).toHaveLength(1);
