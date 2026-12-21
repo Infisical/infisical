@@ -329,6 +329,23 @@ describe("deleteGitHubApp", () => {
     expect(order).toEqual(["resolve:1", "uninstall:0"]);
   });
 
+  test("losing a race with another delete reads as missing, and only the winner uninstalls", async () => {
+    const uninstallGitHubAppInstallations = vi.fn(async () => undefined);
+    const built = build({
+      gitHubAppCredentials: { resolveCredentials: async () => credentials },
+      providers: { uninstallGitHubAppInstallations },
+      instanceConfig
+    });
+    const app = await seedApp(built);
+    built.state.beforeLock = () => {
+      built.state.gitHubApps.delete(app.id);
+    };
+
+    await expect(built.gitHubAppsService.deleteGitHubApp(app.id, actor)).rejects.toBeInstanceOf(EntityNotFoundError);
+
+    expect(uninstallGitHubAppInstallations).not.toHaveBeenCalled();
+  });
+
   test("unreadable credentials still delete the app and skip the uninstall", async () => {
     const built = build({
       gitHubAppCredentials: {
@@ -655,6 +672,26 @@ describe("handleManifestCallback", () => {
     await expect(result).rejects.toMatchObject({ message: "Invalid actor provided", name: "Get permission" });
     expect(sessionActorFor).not.toHaveBeenCalled();
     expect(await claimWorks(built, decodeState(state).jti)).toBe(true);
+  });
+
+  test("a user state without a username is refused as 'Get permission'", async () => {
+    const built = build({ orgPermission: orgCreate });
+    const state = signState({ username: undefined });
+
+    const { result, sessionActorFor } = callback(built, state);
+
+    await expect(result).rejects.toMatchObject({ message: "Invalid actor provided", name: "Get permission" });
+    expect(sessionActorFor).not.toHaveBeenCalled();
+  });
+
+  test("a user without an email or sign-in method reaches the session with null for both", async () => {
+    const built = build({ orgPermission: orgCreate });
+    const state = signState({ email: undefined, authMethod: undefined });
+
+    const { result, sessionActorFor } = callback(built, state);
+    await result;
+
+    expect(sessionActorFor).toHaveBeenCalledWith(expect.objectContaining({ email: null, authMethod: null }), ORG_ID);
   });
 
   test("a user the session refuses releases the state", async () => {

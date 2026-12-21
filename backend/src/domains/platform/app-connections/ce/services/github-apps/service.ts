@@ -353,6 +353,8 @@ export class GitHubAppsService implements TGitHubAppsService {
       jti: payload.jti,
       exp: payload.exp,
       projectId: payload.projectId ?? null,
+      authMethod: payload.authMethod ?? null,
+      email: payload.email ?? null,
       gatewayId: payload.gatewayId ?? null,
       gatewayPoolId: payload.gatewayPoolId ?? null
     };

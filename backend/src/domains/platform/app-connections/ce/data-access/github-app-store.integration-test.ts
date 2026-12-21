@@ -71,34 +71,28 @@ const linkRows = (connectionId: string) => h.db(TableName.GitHubAppConnection).w
 
 describe("GitHubAppStore.insertIfNameFree under concurrency", () => {
   test("should store one app when two inserts race for an org-scope name", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { gitHubAppStore } = poolStores();
 
-    // Action
     const results = await Promise.all([
       gitHubAppStore.insertIfNameFree(newApp({ orgId }, "racing")),
       gitHubAppStore.insertIfNameFree(newApp({ orgId }, "racing"))
     ]);
 
-    // Assert
     expect(results.filter((app) => app !== null)).toHaveLength(1);
     expect(await h.db(TableName.GitHubApp).where({ orgId, name: "racing" })).toHaveLength(1);
   });
 
   test("should store one app when two inserts race for a project-scope name", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { project } = await h.factories.project({ orgId, environments: [] });
     const { gitHubAppStore } = poolStores();
 
-    // Action
     const results = await Promise.all([
       gitHubAppStore.insertIfNameFree(newApp({ orgId, projectId: project.id }, "racing")),
       gitHubAppStore.insertIfNameFree(newApp({ orgId, projectId: project.id }, "racing"))
     ]);
 
-    // Assert
     expect(results.filter((app) => app !== null)).toHaveLength(1);
     expect(await h.db(TableName.GitHubApp).where({ orgId, projectId: project.id, name: "racing" })).toHaveLength(1);
   });
@@ -106,17 +100,14 @@ describe("GitHubAppStore.insertIfNameFree under concurrency", () => {
 
 describe("GitHubAppStore name uniqueness", () => {
   test("should let an org app and a project app share a name while refusing an org duplicate", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { project } = await h.factories.project({ orgId, environments: [] });
     const { gitHubAppStore } = poolStores();
 
-    // Action
     const orgApp = await gitHubAppStore.insertIfNameFree(newApp({ orgId }, "same"));
     const projectApp = await gitHubAppStore.insertIfNameFree(newApp({ orgId, projectId: project.id }, "same"));
     const orgDuplicate = await gitHubAppStore.insertIfNameFree(newApp({ orgId }, "same"));
 
-    // Assert
     expect(orgApp).not.toBeNull();
     expect(projectApp).not.toBeNull();
     expect(orgDuplicate).toBeNull();
@@ -126,7 +117,6 @@ describe("GitHubAppStore name uniqueness", () => {
 
 describe("GitHubApp delete racing a link", () => {
   test("should hold a linking connection until the locking delete commits, then refuse it", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const app = (await poolStores().gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
     const connection = await insertConnection(orgId);
@@ -140,7 +130,6 @@ describe("GitHubApp delete racing a link", () => {
       locked = resolve;
     });
 
-    // Action
     const deleting = h.db.transaction(async (trx) => {
       const stores = {
         gitHubAppStore: new GitHubAppStore(singleStoreConnection(trx)),
@@ -167,7 +156,6 @@ describe("GitHubApp delete racing a link", () => {
     expect(await linkRows(connection.id)).toHaveLength(0);
     release();
 
-    // Assert
     await deleting;
     await expect(linking).rejects.toThrow("The selected GitHub App no longer exists. Please try again.");
     expect(await linkRows(connection.id)).toHaveLength(0);
@@ -175,12 +163,10 @@ describe("GitHubApp delete racing a link", () => {
   });
 
   test("should refuse the delete as in use when a link commits after the caller counted without locking", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const app = (await poolStores().gitHubAppStore.insertIfNameFree(newApp({ orgId }, "raced")))!;
     const connection = await insertConnection(orgId);
 
-    // Action
     const refusal = await h.db
       .transaction(async (trx) => {
         const counts = await new AppConnectionStore(singleStoreConnection(trx)).countConnectionsPerGitHubApp(orgId);
@@ -190,7 +176,6 @@ describe("GitHubApp delete racing a link", () => {
       })
       .catch((error: unknown) => error);
 
-    // Assert
     expect((refusal as Error).message).toBe(
       'Cannot delete GitHub App "raced" while it is in use by a connection. Remove those connections first.'
     );
@@ -199,74 +184,66 @@ describe("GitHubApp delete racing a link", () => {
   });
 
   test("should refuse a link to an app that was deleted first", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { gitHubAppStore, appConnectionStore } = poolStores();
     const app = (await gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
     const connection = await insertConnection(orgId);
     await gitHubAppStore.delete(app);
 
-    // Action
     const linking = appConnectionStore.linkGitHubApp(connection.id, app.id);
 
-    // Assert
     await expect(linking).rejects.toThrow("The selected GitHub App no longer exists. Please try again.");
   });
 });
 
 describe("AppConnectionStore.linkGitHubApp in a rolled-back transaction", () => {
-  test("should leave no link row and the count unchanged", async () => {
-    // Setup
+  test("should leave no link row, the count unchanged and the old credentials", async () => {
     const orgId = (await h.factories.organization()).id;
     const { gitHubAppStore, appConnectionStore } = poolStores();
     const app = (await gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
     const connection = await insertConnection(orgId);
     const before = await appConnectionStore.countConnectionsPerGitHubApp(orgId, { readFrom: ReadFrom.Primary });
 
-    // Action
     const failing = h.db.transaction(async (trx) => {
-      await new AppConnectionStore(singleStoreConnection(trx)).linkGitHubApp(connection.id, app.id);
+      const store = new AppConnectionStore(singleStoreConnection(trx));
+      connection.replaceCredentials(Buffer.from('{"gitHubAppId":"new"}'));
+      await store.save(connection);
+      await store.linkGitHubApp(connection.id, app.id);
       throw new Error("later step failed");
     });
 
-    // Assert
     await expect(failing).rejects.toThrow("later step failed");
     expect(await linkRows(connection.id)).toHaveLength(0);
     const after = await appConnectionStore.countConnectionsPerGitHubApp(orgId, { readFrom: ReadFrom.Primary });
     expect(after.get(app.id)).toBeUndefined();
     expect(after).toEqual(before);
+    expect((await appConnectionStore.findById(connection.id))?.encryptedCredentials.toString()).toBe("{}");
   });
 });
 
 describe("GitHub App cascades", () => {
   test("should remove an org's apps with the org", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { project } = await h.factories.project({ orgId, environments: [] });
     const { gitHubAppStore } = poolStores();
     const orgApp = (await gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
     const projectApp = (await gitHubAppStore.insertIfNameFree(newApp({ orgId, projectId: project.id })))!;
 
-    // Action
     await h.db(TableName.Project).where({ id: project.id }).delete();
     await h.db(TableName.Organization).where({ id: orgId }).delete();
 
-    // Assert
     expect(await h.db(TableName.GitHubApp).whereIn("id", [orgApp.id, projectApp.id])).toHaveLength(0);
   });
 
   test("should remove a project's apps with the project but keep the org's", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { project } = await h.factories.project({ orgId, environments: [] });
     const { gitHubAppStore } = poolStores();
     const orgApp = (await gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
     const projectApp = (await gitHubAppStore.insertIfNameFree(newApp({ orgId, projectId: project.id })))!;
 
-    // Action
     await h.db(TableName.Project).where({ id: project.id }).delete();
 
-    // Assert
     expect(await gitHubAppStore.findById(projectApp.id, orgId, { readFrom: ReadFrom.Primary })).toBeNull();
     expect(await gitHubAppStore.findById(orgApp.id, orgId, { readFrom: ReadFrom.Primary })).not.toBeNull();
   });
@@ -274,7 +251,6 @@ describe("GitHub App cascades", () => {
 
 describe("AppConnectionStore.countConnectionsPerGitHubApp read options", () => {
   test("should count the same from the replica as from the primary", async () => {
-    // Setup
     const orgId = (await h.factories.organization()).id;
     const { gitHubAppStore, appConnectionStore } = poolStores();
     const app = (await gitHubAppStore.insertIfNameFree(newApp({ orgId })))!;
@@ -282,11 +258,9 @@ describe("AppConnectionStore.countConnectionsPerGitHubApp read options", () => {
     await insertConnection(orgId);
     await appConnectionStore.linkGitHubApp(linked.id, app.id);
 
-    // Action
     const fromReplica = await appConnectionStore.countConnectionsPerGitHubApp(orgId, { readFrom: ReadFrom.Replica });
     const fromPrimary = await appConnectionStore.countConnectionsPerGitHubApp(orgId, { readFrom: ReadFrom.Primary });
 
-    // Assert
     expect(fromPrimary.get(app.id)).toBe(1);
     expect(fromPrimary.get(null)).toBe(1);
     expect(fromReplica).toEqual(fromPrimary);

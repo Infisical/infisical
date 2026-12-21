@@ -121,7 +121,6 @@ export const buildAppConnections = ({
   };
   const legacyPorts = new LegacyPorts();
   legacyPorts.register({
-    gitHubAppDAL: unused("gitHubAppDAL"),
     oidcIssuerService: unused("oidcIssuerService"),
     findRotationFailureRecipients: async () => ({ emails: [], userIds: [] })
   });
@@ -139,9 +138,10 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     rotationTiming
   );
+  const gitHubAppCredentialsSource = unused<TGitHubAppCredentialsSource>("gitHubAppCredentials", gitHubAppCredentials);
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
-    kmsDataKeyService,
+    gitHubAppCredentials: gitHubAppCredentialsSource,
     universalAuthService: unused("universalAuthService"),
     gateway: gatewayServices,
     legacyPorts,
@@ -184,7 +184,6 @@ export const buildAppConnections = ({
     CREDENTIAL_ROTATION_PROVIDERS,
     providerRegistry,
     gatewayServices,
-    legacyPorts,
     dependents,
     connectionPermissions,
     rotationTiming
@@ -201,7 +200,7 @@ export const buildAppConnections = ({
     licenseService,
     gatewayServices,
     providerRegistry,
-    unused<TGitHubAppCredentialsSource>("gitHubAppCredentials", gitHubAppCredentials),
+    gitHubAppCredentialsSource,
     gitHubManifestClaimCache,
     unused<TInstanceConfigService>("instanceConfigService", instanceConfig),
     {

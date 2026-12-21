@@ -6,9 +6,7 @@ import {
   TGatewayReadService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
-import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { ChefClient, chefConnectionOption } from "../../ee/clients/chef/client";
@@ -137,6 +135,7 @@ import {
   TAppConnectionsLegacyPorts,
   TConnectionProviderRegistry,
   TGatewayServices,
+  TGitHubAppCredentialsSource,
   TResolvedGitHubAppCredentials
 } from "../services/dependencies";
 import { OnePassClient, onePassConnectionOption } from "./1password/client";
@@ -409,8 +408,7 @@ const validateAppConnectionCredentials = async (
   gatewayReadService: Pick<TGatewayServices["gatewayReadService"], "getGatewayById">,
   deps: {
     universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
-    gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
-    kmsDataKeyService: TKmsDataKeyService;
+    gitHubAppCredentials: TGitHubAppCredentialsSource;
     instanceConfigService: TInstanceConfigService;
     oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   }
@@ -427,8 +425,7 @@ const validateAppConnectionCredentials = async (
       }).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.GitHub]: ((config: TAppConnectionConfig, gw) =>
       GitHubClient.validateCredentials(config as TGitHubConnectionConfig, gw, {
-        gitHubAppDAL: deps.gitHubAppDAL,
-        kmsDataKeyService: deps.kmsDataKeyService,
+        gitHubAppCredentials: deps.gitHubAppCredentials,
         instanceConfigService: deps.instanceConfigService
       })) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.GitHubRadar]: ((config: TAppConnectionConfig) =>
@@ -793,7 +790,7 @@ const getAppConnectionGatewayPoolFilter = (
 
 type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
-  kmsDataKeyService: TKmsDataKeyService;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService" | "gatewayRoutingService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
@@ -820,8 +817,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
       this.deps.gateway.gatewayReadService,
       {
         universalAuthService: this.deps.universalAuthService,
-        gitHubAppDAL: ports.gitHubAppDAL,
-        kmsDataKeyService: this.deps.kmsDataKeyService,
+        gitHubAppCredentials: this.deps.gitHubAppCredentials,
         instanceConfigService: this.deps.instanceConfigService,
         oidcIssuerService: ports.oidcIssuerService
       }

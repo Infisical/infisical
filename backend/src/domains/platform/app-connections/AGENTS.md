@@ -1,8 +1,9 @@
 # App Connections
 
 Owns stored creds for external services: `app_connections`, their rotation schedules
-(`app_connection_credential_rotations`), the GitHub App link rows (`github_app_connections`), the provider catalog,
-and the code that talks to each provider.
+(`app_connection_credential_rotations`), the bring-your-own GitHub Apps a GitHub connection authenticates through
+(`github_apps`, `/api/v1/github-apps`) and their link rows (`github_app_connections`), the provider catalog, and the
+code that talks to each provider. The instance's default GitHub App stays in Instance Config Core.
 
 ## Rules for code outside this domain
 
@@ -20,6 +21,9 @@ and the code that talks to each provider.
   - A job that calls a provider claims a slot with `tryClaimJobSlot(id, targetHost?)` and frees it with
     `releaseJobSlot`, so one connection never runs more jobs at once than the provider tolerates.
   - Gate a feature on an enterprise provider with `assertProviderOnPlan(provider, orgId, refusal)`.
+- Get a GitHub App's credentials (or the instance default) through `gitHubAppCredentialsService:
+  TGitHubAppCredentialsSource`, never by reading `github_apps`. Pass the connection's `projectId` (null for an org
+  connection): it refuses a project's app from anywhere else.
 - To share a tx, use `connectionAccessService.within(sealKnexTransaction(tx))`. You get `findById`, `reveal`,
   `saveRefreshedCredentials` and `lockExistingForKeyShare`, nothing else.
 - Everything here throws domain errors (`RuleViolationError`, `EntityNotFoundError`, `PermissionDeniedError`,
@@ -37,7 +41,8 @@ and the code that talks to each provider.
 ## Inside
 
 - `models/`: `AppConnection` (scope, gateway route, credential and rotation changes), `ConnectionScope`,
-  `GatewayRoute`, `ProductConnectionCatalog`, and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
+  `GatewayRoute`, `ProductConnectionCatalog`, `GitHubApp` (where it may be used from, when it may be deleted, its
+  API summary and the scope-aware name messages), and `ConnectionMethod`, which reads the `PROVIDER_TRAITS` table
   (needs a gateway, uses a GitHub App, rotation strategy, bound to one external account). Each provider's enums,
   credential schemas and types live in `providers/<name>/`. Models import no other layer.
   - Value objects check their own rules in `of` (`GatewayRoute`: one target; `RotationSchedule`: 1 to 365 days and a
@@ -59,13 +64,20 @@ and the code that talks to each provider.
 - `services/`:
   - `app-connections/service.ts`: create, update, delete and list, for the API.
   - `connection-access/service.ts`: what other code uses.
+  - `github-apps/service.ts`: list, delete and the manifest registration round trip (initiate, then GitHub's
+    callback, which carries no session: the state JWT holds the user, and the router passes `sessionActorFor` to
+    rebuild their actor). `github-app-credentials/service.ts` resolves an app's credentials for clients and syncs.
+    Uninstalling and the manifest exchange call GitHub outside any transaction, through the registry.
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
   - All encryption goes through `helpers/connection-cipher.ts` (project key, else org key) and all permission checks
     through `ConnectionPermissions` (`helpers/connection-permissions.ts`), which picks org vs project from the
     connection.
-- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, and
-  `ConnectionJobSlotCache` (Redis counters behind the job slots). `AppConnectionStore` turns a name collision, a
+- `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, `ConnectionUsageStore`, `GitHubAppStore`,
+  `ConnectionJobSlotCache` (Redis counters behind the job slots) and `GitHubManifestClaimCache` (one-use manifest
+  states and the 60 s name lock; its key strings must match what pods of the previous release write).
+  `GitHubAppStore.insertIfNameFree` returns null on a name collision and its `delete` turns a linked connection's
+  foreign key into a `RuleViolationError`. `AppConnectionStore` turns a name collision, a
   deleted GitHub App and a foreign key blocking a delete into `RuleViolationError`s, so services never read Postgres
   error codes. Each has a contract suite
   in `testing/` that runs on the in-memory double and on Postgres. Seed the doubles like the tables
@@ -104,7 +116,8 @@ earlier: it reads the legacy ports per call.
 Gateways come from the Gateway domain via `gateway: TGatewayServices` (`services/dependencies.ts`). A tunneling
 provider takes `gatewayConnectionService` and `gatewayRoutingService` in its constructor. Attach-time checks
 (`findGatewayById`, `assertIndividualGatewayAllowed`, `resolveAttachableGatewayFromPool`) stay in
-`AppConnectionsService`, after the permission check.
+`AppConnectionsService` and `GitHubAppsService`, after the permission check; the plan, permission and existence
+checks both share are in `services/helpers/gateway-attachment.ts`.
 
 ## Adding a provider
 
@@ -128,8 +141,7 @@ here), wrapping the provider's error as `cause` with a message the user can act 
 Each of these breaks a rule in `src/domains/AGENTS.md` on purpose. Don't copy them, and delete the entry once the
 exception is gone.
 
-- **Legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `oidcIssuerService.signToken`,
-  `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
+- **Legacy ports** (`TAppConnectionsLegacyPorts`): `oidcIssuerService.signToken`, `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
 - **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
   CAs, certificate requests, PAM account templates) to guard deletes, since none of those owners can
   answer inside our tx yet.
@@ -140,8 +152,8 @@ exception is gone.
   every provider regardless of license and the license check runs per request (`enterpriseAppCheck` in `services/helpers/`).
 - **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and scanning data sources join
   it and pass the row (ciphertext included) to their services, which decrypt via
-  `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, GitHub Apps
-  filter links by org, and telemetry counts rows. Move each to `findById` + `reveal` (or a count here) once its owner
+  `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, and telemetry
+  counts rows. Move each to `findById` + `reveal` (or a count here) once its owner
   stops joining.
 - **`AppConnectionStore` joins Projects** (`listWithDetails`, `listByGateway`) for the project name/type and to skip
   projects pending deletion. Move to Projects Core once it has a batch lookup.

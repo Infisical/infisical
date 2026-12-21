@@ -43,7 +43,6 @@ import {
 import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { assertGatewayExists, assertMayAttachGateways, assertPlanAllowsGateways } from "../helpers/gateway-attachment";
-import { LegacyPorts } from "../helpers/legacy-ports";
 
 export type TCreateAppConnectionDTO = Pick<
   TAppConnectionInput,
@@ -135,7 +134,6 @@ export class AppConnectionsService implements TAppConnectionsService {
     private readonly rotationProviders: TCredentialRotationProviders,
     private readonly providers: TConnectionProviderRegistry,
     private readonly gateway: TGatewayServices,
-    private readonly legacyPorts: LegacyPorts,
     private readonly dependents: AppConnectionsDependents,
     private readonly connectionPermissions: ConnectionPermissions,
     private readonly rotationTiming: TRotationTiming
@@ -667,8 +665,8 @@ export class AppConnectionsService implements TAppConnectionsService {
   // In a project, only actors who can connect org connections may use an org GitHub App. Everyone else gets the
   // project's own apps and the instance's shared one.
   private async assertMayUseGitHubApp(gitHubAppId: string, orgId: string, orgPermission: OrgPermission) {
-    const gitHubApp = await this.legacyPorts.get().gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
-    if (gitHubApp && !gitHubApp.projectId) {
+    const gitHubApp = await this.stores.gitHubAppStore.findById(gitHubAppId, orgId);
+    if (gitHubApp?.isOrgApp) {
       orgPermission.assert(orgConnectionCheck("Connect"));
     }
   }

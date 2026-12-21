@@ -10,7 +10,6 @@ import type {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import type { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
-import type { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
@@ -181,7 +180,6 @@ export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; 
 
 /** Declared exceptions (see ../../AGENTS.md). Handed in via `registerLegacyPorts` since they're built after the domains. */
 export type TAppConnectionsLegacyPorts = {
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   // Project admins, or org admins when there's no project.
   findRotationFailureRecipients(scope: {

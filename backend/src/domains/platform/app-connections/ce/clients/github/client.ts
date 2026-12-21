@@ -15,7 +15,6 @@ import {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request as httpRequest } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto";
@@ -24,19 +23,17 @@ import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
-import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { getAppConnectionMethodName } from "../../models/app-connection-method-names";
 import { TConvertedGitHubAppManifest, TGitHubAppInstanceType } from "../../models/github-app";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import { TGitHubConnection, TGitHubConnectionConfig } from "../../models/providers/github/github-connection-types";
-import { TResolvedGitHubAppCredentials } from "../../services/dependencies";
+import { TGitHubAppCredentialsSource, TResolvedGitHubAppCredentials } from "../../services/dependencies";
 import { isGithubErrorResponse, sanitizeGitHubAxiosError } from "./errors";
 
 export type TGitHubAppCredentialResolverDeps = {
-  gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
-  kmsDataKeyService: TKmsDataKeyService;
+  gitHubAppCredentials: TGitHubAppCredentialsSource;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -52,92 +49,6 @@ type TGitHubGatewayConnectionDetails = Awaited<
 export type TGitHubClientDeps = TGitHubAppCredentialResolverDeps & {
   gatewayConnectionService: TGitHubGatewayConnectionService;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
-
-export const resolveGitHubAppCredentials = async (
-  {
-    gitHubAppId,
-    orgId,
-    projectId
-  }: {
-    gitHubAppId?: string | null;
-    orgId: string;
-    projectId?: string | null;
-  },
-  { gitHubAppDAL, kmsDataKeyService, instanceConfigService }: TGitHubAppCredentialResolverDeps
-): Promise<TResolvedGitHubAppCredentials> => {
-  if (gitHubAppId) {
-    const app = await gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
-    if (!app || (projectId !== undefined && app.projectId && app.projectId !== projectId)) {
-      throw new RuleViolationError({
-        message: `GitHub App with id ${gitHubAppId} not found in this ${projectId ? "project" : "organization"}.`
-      });
-    }
-
-    // Project-scoped apps are encrypted with the project's data key, org-scoped apps with the
-    // org's, mirroring how app connection credentials are encrypted per scope.
-    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey(
-      app.projectId
-        ? { type: KmsDataKey.SecretManager, projectId: app.projectId }
-        : { type: KmsDataKey.Organization, orgId }
-    );
-
-    return {
-      appId: app.appId,
-      slug: app.slug,
-      clientId: app.clientId,
-      clientSecret: decryptor({ cipherTextBlob: app.encryptedClientSecret }).toString(),
-      privateKey: decryptor({ cipherTextBlob: app.encryptedPrivateKey }).toString(),
-      host: app.host ?? null,
-      instanceType: (app.instanceType as "cloud" | "server" | undefined) ?? "cloud"
-    };
-  }
-
-  const {
-    INF_APP_CONNECTION_GITHUB_APP_ID,
-    INF_APP_CONNECTION_GITHUB_APP_SLUG,
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-    INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY,
-    INF_APP_CONNECTION_GITHUB_APP_HOST
-  } = await instanceConfigService.getOverridableEnv();
-
-  if (
-    !INF_APP_CONNECTION_GITHUB_APP_ID ||
-    !INF_APP_CONNECTION_GITHUB_APP_SLUG ||
-    !INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID ||
-    !INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET ||
-    !INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY
-  ) {
-    const missingEnvVars = Object.entries({
-      INF_APP_CONNECTION_GITHUB_APP_ID,
-      INF_APP_CONNECTION_GITHUB_APP_SLUG,
-      INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-      INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-      INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY
-    })
-      .filter(([, value]) => !value)
-      .map(([key]) => key);
-
-    throw new ExternalSystemError({
-      message: `GitHub App environment variables have not been configured. Missing: ${missingEnvVars.join(", ")}`
-    });
-  }
-
-  // Bind the shared app to its server-configured host (defaults to github.com).
-  // This prevents callers from redirecting the OAuth exchange to an arbitrary host
-  // and receiving the shared client secret.
-  const sharedAppHost = INF_APP_CONNECTION_GITHUB_APP_HOST ?? null;
-
-  return {
-    appId: INF_APP_CONNECTION_GITHUB_APP_ID,
-    slug: INF_APP_CONNECTION_GITHUB_APP_SLUG,
-    clientId: INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID,
-    clientSecret: INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET,
-    privateKey: INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY,
-    host: sharedAppHost,
-    instanceType: null
-  };
 };
 
 export const gitHubConnectionOption = ({
@@ -490,14 +401,11 @@ export class GitHubClient {
       privateKey,
       host: appHost,
       instanceType: appInstanceType
-    } = await resolveGitHubAppCredentials(
-      {
-        gitHubAppId: appConnection.credentials.gitHubAppId,
-        orgId: appConnection.orgId,
-        projectId: appConnection.projectId ?? null
-      },
-      this.deps
-    );
+    } = await this.deps.gitHubAppCredentials.resolveCredentials({
+      gitHubAppId: appConnection.credentials.gitHubAppId,
+      orgId: appConnection.orgId,
+      projectId: appConnection.projectId ?? null
+    });
 
     // Always target the server-configured host the app is bound to, never the host stored on the
     // connection: the signed app JWT (and any installation token minted from it) must never leave
@@ -794,14 +702,18 @@ export class GitHubClient {
           const reason = result.reason as AxiosError;
           if (reason?.response?.status !== 404) {
             logger.warn(
-              { err: reason, installationId: installationIds[idx], gitHubAppId },
+              { ...sanitizeGitHubAxiosError(reason), installationId: installationIds[idx], gitHubAppId },
               `Failed to uninstall GitHub App installation [installationId=${installationIds[idx]}] [gitHubAppId=${gitHubAppId}]`
             );
           }
         }
       });
     } catch (err) {
-      logger.warn(err, `Failed to uninstall GitHub App installations [gitHubAppId=${gitHubAppId}]`);
+      // Sanitized: a failed request carries the signed app JWT in its headers.
+      logger.warn(
+        { ...sanitizeGitHubAxiosError(err), gitHubAppId },
+        `Failed to uninstall GitHub App installations [gitHubAppId=${gitHubAppId}]`
+      );
     }
   }
 
@@ -814,10 +726,11 @@ export class GitHubClient {
 
     let resolvedAppCredentials: TResolvedGitHubAppCredentials | undefined;
     if (method === GitHubConnectionMethod.App) {
-      resolvedAppCredentials = await resolveGitHubAppCredentials(
-        { gitHubAppId: credentials.gitHubAppId, orgId: config.orgId, projectId: config.projectId ?? null },
-        deps
-      );
+      resolvedAppCredentials = await deps.gitHubAppCredentials.resolveCredentials({
+        gitHubAppId: credentials.gitHubAppId,
+        orgId: config.orgId,
+        projectId: config.projectId ?? null
+      });
 
       // Bind the connection's host to the server-configured host for the resolved app, for both the
       // shared instance app (INF_APP_CONNECTION_GITHUB_APP_HOST, null = github.com) and org-managed apps.

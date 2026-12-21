@@ -22,6 +22,7 @@ import { ConnectionJobSlotCache } from "./data-access/connection-job-slot-cache"
 import { ConnectionUsageStore } from "./data-access/connection-usage-store";
 import { CredentialRotationStore } from "./data-access/credential-rotation-store";
 import { GitHubAppStore } from "./data-access/github-app-store";
+import { GitHubManifestClaimCache } from "./data-access/github-manifest-claim-cache";
 import { AppConnectionsService, TAppConnectionsService } from "./services/app-connections/service";
 import { ConnectionAccessService, TConnectionAccessService } from "./services/connection-access/service";
 import { CredentialRotationQueues, CredentialRotationService } from "./services/credential-rotation/service";
@@ -32,6 +33,7 @@ import {
   TGatewayServices
 } from "./services/dependencies";
 import { GitHubAppCredentialsService, TGitHubAppCredentialsService } from "./services/github-app-credentials/service";
+import { GitHubAppsService, TGitHubAppsService } from "./services/github-apps/service";
 import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
 import { ConnectionPermissions } from "./services/helpers/connection-permissions";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
@@ -603,11 +605,13 @@ export * from "./services/connection-access/service";
 export * from "./services/credential-rotation/service";
 export * from "./services/dependencies";
 export * from "./services/github-app-credentials/service";
+export * from "./services/github-apps/service";
 export type {
   TAppConnectionCredentialRotationRotateJobPayload,
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "./services/scheduled-rotation/service";
 export * from "./router/app-connection-router";
+export * from "./router/github-app-router";
 export * from "./router/index";
 
 export type TAppConnectionsDeps = {
@@ -633,6 +637,8 @@ export type TAppConnectionsConfig = {
   isRotationDevelopmentMode: boolean;
   isTestMode: boolean;
   siteUrl?: string;
+  // Signs the state a GitHub App manifest registration round-trips through GitHub.
+  authSecret: string;
 };
 
 const QUEUE_ROTATIONS_CRON = CronJobName.AppConnectionCredentialRotationQueueRotations;
@@ -643,6 +649,8 @@ export class AppConnectionsModule {
   readonly connectionAccessService: TConnectionAccessService;
 
   readonly gitHubAppCredentialsService: TGitHubAppCredentialsService;
+
+  readonly gitHubAppsService: TGitHubAppsService;
 
   readonly providerRegistry: ConnectionProviderRegistry;
 
@@ -688,7 +696,7 @@ export class AppConnectionsModule {
     );
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
-      kmsDataKeyService: deps.kmsDataKeyService,
+      gitHubAppCredentials: this.gitHubAppCredentialsService,
       universalAuthService: deps.universalAuthService,
       gateway: deps.gateway,
       legacyPorts: this.legacyPorts,
@@ -718,7 +726,6 @@ export class AppConnectionsModule {
       CREDENTIAL_ROTATION_PROVIDERS,
       this.providerRegistry,
       deps.gateway,
-      this.legacyPorts,
       this.dependents,
       connectionPermissions,
       rotationTiming
@@ -731,8 +738,23 @@ export class AppConnectionsModule {
       licenseService: deps.licenseService,
       keyStore: deps.keyStore,
       gateway: deps.gateway,
-      legacyPorts: this.legacyPorts.deferred()
+      legacyPorts: this.legacyPorts.deferred(),
+      gitHubAppCredentials: this.gitHubAppCredentialsService
     });
+    this.gitHubAppsService = new GitHubAppsService(
+      stores,
+      transactionRunner,
+      deps.orgPermissionService,
+      deps.projectPermissionService,
+      deps.kmsDataKeyService,
+      deps.licenseService,
+      deps.gateway,
+      this.providerRegistry,
+      this.gitHubAppCredentialsService,
+      new GitHubManifestClaimCache(deps.keyStore),
+      deps.instanceConfigService,
+      { authSecret: config.authSecret, siteUrl: config.siteUrl }
+    );
     this.scheduledRotationService = new ScheduledRotationService(
       stores.credentialRotationStore,
       credentialRotationService,
@@ -745,7 +767,8 @@ export class AppConnectionsModule {
     );
   }
 
-  // GitHub App and OIDC services get built after the domains, so routes/index.ts hands them in once.
+  // The OIDC issuer and rotation failure recipients come from services built after the domains, so routes/index.ts
+  // hands them in once.
   // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);

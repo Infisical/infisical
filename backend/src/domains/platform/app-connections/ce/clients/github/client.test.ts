@@ -52,11 +52,17 @@ import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/t
 import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
 
 // eslint-disable-next-line import/first
+import { GitHubApp, TGitHubAppRecord } from "../../models/github-app";
+// eslint-disable-next-line import/first
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 // eslint-disable-next-line import/first
 import { TGitHubConnection } from "../../models/providers/github/github-connection-types";
 // eslint-disable-next-line import/first
+import { GitHubAppCredentialsService } from "../../services/github-app-credentials/service";
+// eslint-disable-next-line import/first
 import { GitHubClient, requestWithGitHubGateway, signGitHubAppJwt, TGitHubClientDeps } from "./client";
+// eslint-disable-next-line import/first
+import { sanitizeGitHubAxiosError } from "./errors";
 
 describe("requestWithGitHubGateway: non-gateway request handling", () => {
   beforeEach(() => {
@@ -157,19 +163,36 @@ describe("GitHubClient.getAppAuthToken", () => {
   const buildDeps = ({
     env = sharedAppEnv,
     orgApp
-  }: { env?: typeof sharedAppEnv; orgApp?: Record<string, unknown> } = {}) => {
+  }: { env?: typeof sharedAppEnv; orgApp?: Partial<TGitHubAppRecord> } = {}) => {
     const gatewayConnectionService = new FakeGatewayConnectionService();
     const gatewayRoutingService = new FakeGatewayRoutingService().setPool("pool-1", [{ id: "gw-pool" }]);
-    const deps = {
-      gatewayConnectionService,
-      gatewayRoutingService,
-      instanceConfigService: { getOverridableEnv: vi.fn(async () => env) },
-      gitHubAppDAL: { findOne: vi.fn(async () => orgApp) },
-      kmsDataKeyService: {
+    const instanceConfigService = { getOverridableEnv: vi.fn(async () => env) };
+    const gitHubAppCredentials = new GitHubAppCredentialsService(
+      {
+        findById: async (id, orgId) =>
+          orgApp
+            ? GitHubApp.restore({
+                id,
+                orgId,
+                name: "app",
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                ...orgApp
+              } as TGitHubAppRecord)
+            : null
+      },
+      {
         createCipherPairWithDataKey: vi.fn(async () => ({
           decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
         }))
-      }
+      } as never,
+      instanceConfigService as never
+    );
+    const deps = {
+      gatewayConnectionService,
+      gatewayRoutingService,
+      instanceConfigService,
+      gitHubAppCredentials
     } as unknown as TGitHubClientDeps;
     return { deps, gatewayConnectionService };
   };
@@ -431,7 +454,7 @@ describe("GitHubClient.uninstallGitHubAppInstallations", () => {
 
     expect(loggerMock.warn).toHaveBeenCalledTimes(1);
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      { err: boom, installationId: 2, gitHubAppId: "app-1" },
+      { ...sanitizeGitHubAxiosError(boom), installationId: 2, gitHubAppId: "app-1" },
       "Failed to uninstall GitHub App installation [installationId=2] [gitHubAppId=app-1]"
     );
   });
@@ -444,7 +467,7 @@ describe("GitHubClient.uninstallGitHubAppInstallations", () => {
 
     expect(safeDeleteMock).not.toHaveBeenCalled();
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      failure,
+      { message: "page 2 failed", gitHubAppId: "app-1" },
       "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
     );
   });
@@ -456,7 +479,7 @@ describe("GitHubClient.uninstallGitHubAppInstallations", () => {
 
     expect(safeGetMock).not.toHaveBeenCalled();
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      expect.any(Error),
+      expect.objectContaining({ gitHubAppId: "app-1" }),
       "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
     );
   });
@@ -470,7 +493,7 @@ describe("GitHubClient.uninstallGitHubAppInstallations", () => {
 
     expect(safeGetMock).not.toHaveBeenCalled();
     expect(loggerMock.warn).toHaveBeenCalledWith(
-      expect.any(RuleViolationError),
+      expect.objectContaining({ message: expect.stringContaining("custom host"), gitHubAppId: "app-1" }),
       "Failed to uninstall GitHub App installations [gitHubAppId=app-1]"
     );
   });
