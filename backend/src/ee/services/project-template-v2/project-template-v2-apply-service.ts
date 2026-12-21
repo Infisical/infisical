@@ -624,9 +624,10 @@ export const projectTemplateV2ApplyServiceFactory = ({
   }) => {
     const template = await projectTemplateV2DAL.findByIdInOrg(templateId, actor.org.id);
     if (!template) throw new NotFoundError({ message: `Could not find project template with ID "${templateId}"` });
+    // Apply, not Read: the list names projects the actor may not belong to, and only who can apply needs to see them.
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({
-      action: OrgPermissionProjectTemplateActions.Read,
+      action: OrgPermissionProjectTemplateActions.Apply,
       subject: OrgPermissionSubjects.ProjectTemplates
     });
     return projectTemplateV2DAL.findLinkedProjectsPage({ templateId: template.id, offset, limit });

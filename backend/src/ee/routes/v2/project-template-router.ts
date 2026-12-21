@@ -472,7 +472,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       hide: false,
       operationId: "listProjectTemplateV2Projects",
       tags: [ApiDocsTags.ProjectTemplates],
-      description: "List the projects linked to a project template, with the outcome of the latest apply to each.",
+      description:
+        "List the projects linked to a project template, with the outcome of the latest apply to each. Requires permission to apply project templates.",
       params: z.object({
         templateId: z.string().uuid().describe(LINKED_PROJECTS.templateId)
       }),

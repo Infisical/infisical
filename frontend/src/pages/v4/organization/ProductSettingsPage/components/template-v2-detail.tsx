@@ -201,6 +201,7 @@ const TemplateV2Editor = ({
   isNotInPlan,
   canDelete,
   canApply,
+  canViewLinkedProjects,
   links,
   reload
 }: {
@@ -210,6 +211,7 @@ const TemplateV2Editor = ({
   isNotInPlan: boolean;
   canDelete: boolean;
   canApply: boolean;
+  canViewLinkedProjects: boolean;
   links: Links;
   reload: () => Promise<{ data?: TProjectTemplateV2 }>;
 }) => {
@@ -229,7 +231,7 @@ const TemplateV2Editor = ({
   const [base, setBase] = useState(loaded);
   const { data: linkedProjects, isPending: linkedProjectsPending } =
     productSettings.useProjectTemplateV2Projects(loaded.id, {
-      enabled: !loaded.isDefault,
+      enabled: !loaded.isDefault && canViewLinkedProjects,
       isApplying: (project) => isTemplateV2ProjectApplying(project, base)
     });
   const [draft, setDraft] = useState(() => templateV2ToDraft(loaded));
@@ -443,7 +445,7 @@ const TemplateV2Editor = ({
           <TemplateV2UsersCard {...sectionProps} />
           <TemplateV2GroupsCard {...sectionProps} />
           <TemplateV2IdentitiesCard {...sectionProps} />
-          {!base.isDefault && (
+          {!base.isDefault && canViewLinkedProjects && (
             <TemplateV2LinkedProjectsCard
               template={base}
               projects={projects}
@@ -580,13 +582,14 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
       OrgPermissionProjectTemplateActions.Delete,
       OrgPermissionSubjects.ProjectTemplates
     );
-  const canApply =
+  // Seeing linked projects needs only the permission; applying also needs the plan.
+  const hasApplyPermission =
     !template?.isDefault &&
-    inPlan &&
     permission.can(
       OrgPermissionProjectTemplateActions.Apply,
       OrgPermissionSubjects.ProjectTemplates
     );
+  const canApply = hasApplyPermission && inPlan;
 
   let body;
   if (permissionPending || subscriptionPending || (canRead && isPending))
@@ -624,6 +627,7 @@ export const TemplateV2Detail = ({ templateId, links }: { templateId: string; li
         isNotInPlan={hasEditPermission && !inPlan}
         canDelete={canDelete}
         canApply={canApply}
+        canViewLinkedProjects={hasApplyPermission}
         links={links}
         reload={refetch}
       />

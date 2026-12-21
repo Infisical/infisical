@@ -488,6 +488,25 @@ func TestProjectTemplateV2_ApplyPermission(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, qa.StatusCode())
 	})
 
+	t.Run("should refuse listing linked projects to a member who can read templates but not apply them", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		fixture.NewOrgRole(t, tn, "template-reader", templates("read"))
+		reader := tn.NewUser(t, harness.OrgRole("template-reader"))
+		tpl := newTemplateV2(t, tn, templateV2Body([]map[string]any{env("Development", "dev", 1)}, nil))
+		linkedProjectFromV2(t, tn.Admin, tpl.ID)
+
+		// Action
+		res, err := reader.API.ListProjectTemplateV2ProjectsWithResponse(t.Context(), tpl.ID, nil)
+		require.NoError(t, err)
+
+		// Assert
+		require.Equal(t, http.StatusForbidden, res.StatusCode())
+		require.NotContains(t, string(res.Body), "projectName")
+	})
+
 	t.Run("should let a member with the apply permission apply the template", func(t *testing.T) {
 		t.Parallel()
 
@@ -503,11 +522,16 @@ func TestProjectTemplateV2_ApplyPermission(t *testing.T) {
 
 		// Action
 		projectCount := startApply(t, applier, tpl.ID, revision)
+		link := waitForRun(t, tn, projectID, revision)
+		linked, err := applier.API.ListProjectTemplateV2ProjectsWithResponse(t.Context(), tpl.ID, nil)
+		require.NoError(t, err)
 
 		// Assert
 		require.EqualValues(t, 1, projectCount)
-		link := waitForRun(t, tn, projectID, revision)
 		require.Equal(t, "applied", link.Status)
 		require.Equal(t, "QA", environmentName(t, tn.Admin, projectID, "qa"))
+		require.NotNilf(t, linked.JSON200, "listing linked projects returned %d: %s", linked.StatusCode(), apierr.Body(linked.Body))
+		require.Len(t, linked.JSON200.Projects, 1)
+		require.Equal(t, projectID, linked.JSON200.Projects[0].ProjectId)
 	})
 }
