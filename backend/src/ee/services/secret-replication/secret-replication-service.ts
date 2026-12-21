@@ -21,9 +21,9 @@ import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/res
 import { ResourceMetadataWithEncryptionDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1 } from "@app/services/secret-folder/secret-folder-events";
+import { TSecretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "@app/services/secret-import/secret-import-fns";
-import { TSecretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";

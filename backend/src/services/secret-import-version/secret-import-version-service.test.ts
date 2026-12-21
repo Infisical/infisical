@@ -1453,7 +1453,7 @@ describe("imports whose destination a secret change policy covers", () => {
     // Assert
     expect(result).toEqual([]);
     expect(secretImportVersionDAL.find).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx: tx });
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx });
     expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
     expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
     commit();
@@ -1498,7 +1498,7 @@ describe("imports whose destination a secret change policy covers", () => {
     expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
     expect(calls).toEqual(["try-lock-for-no-key-update"]);
     expect(secretImportVersionDAL.find).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx: tx });
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx });
     expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
     commit();
     await vi.waitFor(() =>

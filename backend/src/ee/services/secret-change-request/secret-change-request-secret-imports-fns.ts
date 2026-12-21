@@ -17,12 +17,12 @@ import {
 } from "@app/services/secret-import-version/secret-import-version-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
+import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import {
   buildSecretApprovalCommitValueAccess,
   formatImportPinLinesAsCommits
 } from "./secret-change-request-details-fns";
 import { TSecretChangeRequestFnsFactory } from "./secret-change-request-fns";
-import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import { buildRequestedByActor, TSecretApprovalCommitConflict } from "./secret-change-request-merge-fns";
 import {
   ImportPinChangeRequestOutcome,
@@ -101,7 +101,9 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   const queueClosedWebhook = async (approvalRequest: TApprovalRequests, secretChangeRequest: TSecretChangeRequests) => {
     try {
       const project = await projectDAL.findById(approvalRequest.projectId);
-      const policy = await secretChangePolicyService.findSecretChangePolicyById(approvalRequest.policyId);
+      const policy = approvalRequest.policyId
+        ? await secretChangePolicyService.findSecretChangePolicyById(approvalRequest.policyId)
+        : undefined;
       const [folder] = await folderDAL.findSecretPathByFolderIds(approvalRequest.projectId, [
         secretChangeRequest.folderId
       ]);

@@ -190,10 +190,7 @@ export const secretImportVersionServiceFactory = ({
     { projectId, actor }: TPinPolicyScope,
     tx?: Knex
   ) => {
-    const heldImports = new Map<
-      string,
-      Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor | "secretImportId">
-    >();
+    const heldImports = new Map<string, Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor | "secretImportId">>();
     const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
     if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
 
@@ -435,7 +432,11 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
         await secretImportVersionDAL.delete({ secretImportId: id }, tx);
-        const heldImports = await findImportsHeldByChangePolicy([current], { projectId, actor: actor.principal.type }, tx);
+        const heldImports = await findImportsHeldByChangePolicy(
+          [current],
+          { projectId, actor: actor.principal.type },
+          tx
+        );
         isRepointHeld = heldImports.has(id);
         if (!isRepointHeld) {
           await pinSourceVersions(
@@ -502,13 +503,7 @@ export const secretImportVersionServiceFactory = ({
     return { ...updatedSecImport, importEnv: sourceEnv };
   };
 
-  const deleteImport = async ({
-    path: secretPath,
-    environment,
-    projectId,
-    actor,
-    id
-  }: TDeleteSecretImportDTO) => {
+  const deleteImport = async ({ path: secretPath, environment, projectId, actor, id }: TDeleteSecretImportDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionActions.Delete,

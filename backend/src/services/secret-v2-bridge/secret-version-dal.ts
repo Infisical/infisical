@@ -300,9 +300,7 @@ export const secretVersionV2BridgeDALFactory = (db: TDbClient) => {
               void qb
                 .select(tx.raw("1"))
                 .from(TableName.SecretImportVersion)
-                .whereRaw(
-                  `"${TableName.SecretImportVersion}"."secretVersionId" = "${TableName.SecretVersionV2}"."id"`
-                )
+                .whereRaw(`"${TableName.SecretImportVersion}"."secretVersionId" = "${TableName.SecretVersionV2}"."id"`)
           )
           .whereNotExists(
             (qb) =>

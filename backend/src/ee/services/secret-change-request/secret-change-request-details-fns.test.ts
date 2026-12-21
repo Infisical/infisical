@@ -188,6 +188,7 @@ describe("listing the lines of a secret import's change request as commits", () 
     createdAt: new Date("2026-01-01"),
     updatedAt: new Date("2026-01-01"),
     secretId: "secret-a",
+    secretKey: "API_KEY",
     toVersion: undefined,
     fromVersion: undefined,
     ...overrides

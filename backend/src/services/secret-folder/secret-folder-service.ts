@@ -63,9 +63,9 @@ import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TReminderServiceFactory } from "../reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
-import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TPinnedImportSourcePath } from "../secret-import-version/secret-import-version-types";
+import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { fnSecretMoveInTransaction } from "../secret-v2-bridge/secret-v2-bridge-fns";
@@ -800,111 +800,113 @@ export const secretFolderServiceFactory = ({
       }
     }
 
-    const { newFolder, newFolderPath, oldFolderPath, changedPinnedImportIds } = await folderDAL.transaction(async (tx) => {
-      // Read the old folder path BEFORE the update to capture the original name in the path.
-      // This must be done inside the transaction to ensure read-after-write consistency
-      // when using read replicas, but before the UPDATE to get the old state.
-      const [oldFolderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folder.id], tx);
-      if (!oldFolderWithPath) {
-        throw new NotFoundError({
-          message: `Failed to retrieve path for folder with ID '${folder.id}'`
-        });
-      }
+    const { newFolder, newFolderPath, oldFolderPath, changedPinnedImportIds } = await folderDAL.transaction(
+      async (tx) => {
+        // Read the old folder path BEFORE the update to capture the original name in the path.
+        // This must be done inside the transaction to ensure read-after-write consistency
+        // when using read replicas, but before the UPDATE to get the old state.
+        const [oldFolderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folder.id], tx);
+        if (!oldFolderWithPath) {
+          throw new NotFoundError({
+            message: `Failed to retrieve path for folder with ID '${folder.id}'`
+          });
+        }
 
-      if (rename) {
-        await $assertFolderRenameAllowed({
-          projectId,
-          environment,
-          folderId: folder.id,
-          newName: name,
-          actor: actor.principal.type,
-          permission,
-          tx
-        });
-      }
-
-      const [doc] = await folderDAL.update(
-        { envId: env.id, id: folder.id, parentId: parentFolder.id, isReserved: false },
-        { name, description },
-        tx
-      );
-      const folderVersion = await folderVersionDAL.create(
-        {
-          name: doc.name,
-          envId: doc.envId,
-          version: doc.version,
-          folderId: doc.id,
-          description: doc.description
-        },
-        tx
-      );
-      await folderCommitService.createCommit(
-        {
-          actor: {
-            type: actor.principal.type,
-            metadata: {
-              id: actor.principal.id
-            }
-          },
-          message: "Folder updated",
-          folderId: parentFolder.id,
-          changes: [
-            {
-              type: CommitType.ADD,
-              isUpdate: true,
-              folderVersionId: folderVersion.id
-            }
-          ]
-        },
-        tx
-      );
-      if (!doc) throw new NotFoundError({ message: `Failed to update folder with ID '${id}'`, name: "UpdateFolder" });
-
-      // Read the new folder path AFTER the update to get the updated name in the path.
-      const [newFolderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [doc.id], tx);
-      if (!newFolderWithPath) {
-        throw new NotFoundError({
-          message: `Failed to retrieve path for folder with ID '${doc.id}'`
-        });
-      }
-
-      let pinnedImportIds: string[] = [];
-      if (newFolderWithPath.path !== oldFolderWithPath.path) {
-        await eventEmitter.emit(
-          [
-            FolderModifiedEventV1.build({
-              folderId: doc.id,
-              projectId,
-              environment: env.slug,
-              secretPath: newFolderWithPath.path,
-              modificationType: EventModificationType.Updated,
-              previous: { secretPath: oldFolderWithPath.path }
-            })
-          ],
-          tx
-        );
-        pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
-          {
-            sourcePaths: [
-              { envId: env.id, secretPath: oldFolderWithPath.path },
-              { envId: env.id, secretPath: newFolderWithPath.path }
-            ],
+        if (rename) {
+          await $assertFolderRenameAllowed({
             projectId,
+            environment,
+            folderId: folder.id,
+            newName: name,
             actor: actor.principal.type,
-            actorId: actor.principal.id,
-            actorOrgId: actor.org.id
+            permission,
+            tx
+          });
+        }
+
+        const [doc] = await folderDAL.update(
+          { envId: env.id, id: folder.id, parentId: parentFolder.id, isReserved: false },
+          { name, description },
+          tx
+        );
+        const folderVersion = await folderVersionDAL.create(
+          {
+            name: doc.name,
+            envId: doc.envId,
+            version: doc.version,
+            folderId: doc.id,
+            description: doc.description
           },
           tx
         );
-      }
+        await folderCommitService.createCommit(
+          {
+            actor: {
+              type: actor.principal.type,
+              metadata: {
+                id: actor.principal.id
+              }
+            },
+            message: "Folder updated",
+            folderId: parentFolder.id,
+            changes: [
+              {
+                type: CommitType.ADD,
+                isUpdate: true,
+                folderVersionId: folderVersion.id
+              }
+            ]
+          },
+          tx
+        );
+        if (!doc) throw new NotFoundError({ message: `Failed to update folder with ID '${id}'`, name: "UpdateFolder" });
 
-      return {
-        newFolder: doc,
-        newFolderPath: newFolderWithPath.path,
-        oldFolderPath: oldFolderWithPath.path,
-        changedPinnedImportIds: pinnedImportIds
-      };
-    });
+        // Read the new folder path AFTER the update to get the updated name in the path.
+        const [newFolderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [doc.id], tx);
+        if (!newFolderWithPath) {
+          throw new NotFoundError({
+            message: `Failed to retrieve path for folder with ID '${doc.id}'`
+          });
+        }
+
+        let pinnedImportIds: string[] = [];
+        if (newFolderWithPath.path !== oldFolderWithPath.path) {
+          await eventEmitter.emit(
+            [
+              FolderModifiedEventV1.build({
+                folderId: doc.id,
+                projectId,
+                environment: env.slug,
+                secretPath: newFolderWithPath.path,
+                modificationType: EventModificationType.Updated,
+                previous: { secretPath: oldFolderWithPath.path }
+              })
+            ],
+            tx
+          );
+          pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+            {
+              sourcePaths: [
+                { envId: env.id, secretPath: oldFolderWithPath.path },
+                { envId: env.id, secretPath: newFolderWithPath.path }
+              ],
+              projectId,
+              actor: actor.principal.type,
+              actorId: actor.principal.id,
+              actorOrgId: actor.org.id
+            },
+            tx
+          );
+        }
+
+        return {
+          newFolder: doc,
+          newFolderPath: newFolderWithPath.path,
+          oldFolderPath: oldFolderWithPath.path,
+          changedPinnedImportIds: pinnedImportIds
+        };
+      }
+    );
 
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,

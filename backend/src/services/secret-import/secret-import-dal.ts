@@ -405,9 +405,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
       if (!folderIds.length) return undefined;
       const doc = await (tx || db.replicaNode())(TableName.SecretImport)
         .whereIn("folderId", folderIds)
-        .where(
-          (bd) => void bd.where("isReplication", false).orWhereNull("isReplication").orWhere("isPinned", true)
-        )
+        .where((bd) => void bd.where("isReplication", false).orWhereNull("isReplication").orWhere("isPinned", true))
         .where((bd) => void bd.where("isReserved", false).orWhereNull("isReserved"))
         .select(db.ref("folderId").withSchema(TableName.SecretImport))
         .first();

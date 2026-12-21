@@ -302,10 +302,7 @@ export const resolvePinnedKeyWinners = async ({
   return versions.filter((version) => (winnerByKey.get(version.key) ?? version) === version);
 };
 
-const toPinnedImportedSecret = ({
-  version,
-  ...readOptions
-}: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
+const toPinnedImportedSecret = ({ version, ...readOptions }: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
   id: version.secretId,
   version: version.version,
   type: version.type,

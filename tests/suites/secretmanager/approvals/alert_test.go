@@ -10,6 +10,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fakes/webhook"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -125,7 +126,7 @@ func TestSecretChangeAlert_Delivery(t *testing.T) {
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
 
 		// Action
-		approve(t, p.reviewer, held.ID)
+		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
 
 		// Assert
 		post := expectAlert(t, sink)
