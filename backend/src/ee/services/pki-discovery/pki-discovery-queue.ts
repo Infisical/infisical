@@ -24,6 +24,7 @@ import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installatio
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
+import { isScanInFlight } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryType } from "./pki-discovery-types";
 
 type TPkiDiscoveryQueueFactoryDep = {
@@ -126,7 +127,7 @@ export const pkiDiscoveryQueueFactory = ({
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
             const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan();
 
-            for (const config of dueConfigs) {
+            for (const config of dueConfigs.filter(({ lastScanStatus }) => !isScanInFlight(lastScanStatus))) {
               // eslint-disable-next-line no-await-in-loop
               await queueService.queue(
                 QueueName.PkiDiscoveryScan,

@@ -36,13 +36,13 @@ import {
   THostTargetConfig
 } from "./pki-discovery-host-types";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
+import { isScanInFlight } from "./pki-discovery-scan-run-fns";
 import {
   formatTargetConfigIssue,
   NetworkTargetConfigSchema,
   selectsCaStoresWithoutImport
 } from "./pki-discovery-schemas";
 import {
-  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   TCreatePkiDiscoveryDTO,
   TDeletePkiDiscoveryDTO,
@@ -77,6 +77,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "countByProjectId"
     | "findByIdWithInstallationCounts"
     | "claimScanSlot"
+    | "primaryNode"
     | "transaction"
     | "findByIdForUpdate"
   >;
@@ -592,7 +593,7 @@ export const pkiDiscoveryServiceFactory = ({
   };
 
   const triggerScan = async ({ discoveryId, actor }: TTriggerPkiDiscoveryScanDTO) => {
-    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const discovery = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discovery) {
       throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
     }
@@ -623,12 +624,13 @@ export const pkiDiscoveryServiceFactory = ({
       }
     }
 
-    if (discovery.lastScanStatus === PkiDiscoveryScanStatus.Running) {
-      throw new BadRequestError({ message: "A scan is already in progress for this discovery configuration" });
-    }
+    const scanInProgress = "A scan is already in progress for this discovery configuration";
+    if (isScanInFlight(discovery.lastScanStatus)) throw new BadRequestError({ message: scanInProgress });
 
     const claimed = await pkiDiscoveryConfigDAL.claimScanSlot(discoveryId, discovery.projectId);
     if (!claimed) {
+      const current = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
+      if (isScanInFlight(current?.lastScanStatus)) throw new BadRequestError({ message: scanInProgress });
       throw new BadRequestError({
         message: "Another scan is already running in this project. Only one concurrent scan per project is allowed."
       });

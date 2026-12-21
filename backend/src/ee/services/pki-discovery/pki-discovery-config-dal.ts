@@ -126,14 +126,20 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
 
   const claimScanSlot = async (discoveryId: string, projectId: string, tx?: Knex) => {
     try {
+      const inFlight = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
+      // The job's own status is a condition on the updated row, so Postgres re-checks it when a concurrent claim
+      // commits first; the NOT EXISTS subquery keeps its starting snapshot and can't see that claim.
       const result = await (tx || db)(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
+        .where((qb) => {
+          void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", inFlight);
+        })
         .whereNotExists(
           (tx || db)(TableName.PkiDiscoveryConfig)
             .select(db.raw("1"))
             .where({ projectId })
             .whereNot({ id: discoveryId })
-            .whereIn("lastScanStatus", [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending])
+            .whereIn("lastScanStatus", inFlight)
         )
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
         .returning("*");
@@ -223,6 +229,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
 
   return {
     ...pkiDiscoveryConfigOrm,
+    primaryNode: () => db.primaryNode(),
     findByIdForShare,
     findByIdForUpdate,
     findByProjectId,

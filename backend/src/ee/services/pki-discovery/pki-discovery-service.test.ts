@@ -3,6 +3,7 @@ import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
 import {
+  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   TGetPkiDiscoveryDTO,
   TPkiDiscoveryTargetConfig,
@@ -52,7 +53,9 @@ const setup = (
         targetConfig: lockedTargetConfig
       })),
       transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
-      updateById
+      updateById,
+      primaryNode: vi.fn(() => "primary"),
+      claimScanSlot: vi.fn(async () => job)
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
@@ -272,6 +275,107 @@ describe("triggerScan", () => {
     await expect(trigger(new Date("2026-12-21T08:30:20Z"))).rejects.toThrow(
       "This job completed a scan less than 24 hours ago. You can run a manual scan again after 2026-12-22 08:31 UTC."
     );
+  });
+
+  type TJobState = { isActive?: boolean; lastScannedAt?: Date | null; lastScanStatus?: PkiDiscoveryScanStatus | null };
+  const PRIMARY = "primary";
+  const IN_PROGRESS = "A scan is already in progress for this discovery configuration";
+  const OTHER_JOB_RUNNING =
+    "Another scan is already running in this project. Only one concurrent scan per project is allowed.";
+
+  const scanOf = ({
+    primary,
+    replica = primary,
+    claimed = true,
+    afterLostClaim = primary
+  }: {
+    primary: TJobState;
+    replica?: TJobState;
+    claimed?: boolean;
+    afterLostClaim?: TJobState;
+  }) => {
+    const row = (state: TJobState) => ({
+      id: "job-1",
+      projectId: "project-1",
+      name: "acm",
+      discoveryType: PkiDiscoveryType.AwsAcm,
+      isActive: true,
+      lastScannedAt: null,
+      lastScanStatus: null,
+      ...state
+    });
+    let primaryReads = 0;
+    const queuePkiDiscoveryScan = vi.fn();
+    const service = pkiDiscoveryServiceFactory({
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn(async (_id: string, tx?: unknown) => {
+          if (tx !== PRIMARY) return row(replica);
+          primaryReads += 1;
+          return row(primaryReads === 1 ? primary : afterLostClaim);
+        }),
+        primaryNode: vi.fn(() => PRIMARY),
+        claimScanSlot: vi.fn(async () =>
+          claimed ? row({ ...primary, lastScanStatus: PkiDiscoveryScanStatus.Pending }) : null
+        )
+      },
+      projectPermissionService: {
+        getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
+      },
+      queuePkiDiscoveryScan
+    } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
+    const run = () => service.triggerScan({ discoveryId: "job-1", actor } as TTriggerPkiDiscoveryScanDTO);
+    return { run, queuePkiDiscoveryScan };
+  };
+
+  test("queues a scan for a job with no scan in flight", async () => {
+    const { run, queuePkiDiscoveryScan } = scanOf({ primary: {} });
+
+    await expect(run()).resolves.toMatchObject({ message: "Scan queued successfully" });
+    expect(queuePkiDiscoveryScan).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running])(
+    "refuses a second scan while this job's scan is %s",
+    async (lastScanStatus) => {
+      const { run, queuePkiDiscoveryScan } = scanOf({ primary: { lastScanStatus } });
+
+      await expect(run()).rejects.toThrow(IN_PROGRESS);
+      expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([
+    ["this job's scan is pending", { lastScanStatus: PkiDiscoveryScanStatus.Pending }, IN_PROGRESS],
+    ["this job's scan is running", { lastScanStatus: PkiDiscoveryScanStatus.Running }, IN_PROGRESS],
+    [
+      "this job completed a scan an hour ago",
+      { lastScannedAt: new Date("2026-12-21T09:00:00Z"), lastScanStatus: PkiDiscoveryScanStatus.Completed },
+      "This job completed a scan less than 24 hours ago. You can run a manual scan again after 2026-12-22 09:00 UTC."
+    ],
+    ["the job was paused", { isActive: false }, "Cannot trigger scan on an inactive discovery configuration"]
+  ])("refuses when the primary shows %s and the replica hasn't caught up", async (_case, primary, message) => {
+    const { run, queuePkiDiscoveryScan } = scanOf({ primary, replica: {} });
+
+    await expect(run()).rejects.toThrow(message);
+    expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
+  });
+
+  test("says a scan is in progress when a concurrent click on the same job claimed the slot first", async () => {
+    const { run, queuePkiDiscoveryScan } = scanOf({
+      primary: {},
+      claimed: false,
+      afterLostClaim: { lastScanStatus: PkiDiscoveryScanStatus.Pending }
+    });
+
+    await expect(run()).rejects.toThrow(IN_PROGRESS);
+    expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
+  });
+
+  test("names the project limit when another job in the project holds the slot", async () => {
+    const { run, queuePkiDiscoveryScan } = scanOf({ primary: {}, claimed: false });
+
+    await expect(run()).rejects.toThrow(OTHER_JOB_RUNNING);
+    expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
   });
 });
 

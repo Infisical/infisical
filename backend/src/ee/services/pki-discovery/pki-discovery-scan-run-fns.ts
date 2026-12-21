@@ -87,6 +87,9 @@ type TScanRunDeps = {
   pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "create" | "updateById" | "deleteById">;
 };
 
+export const isScanInFlight = (status: string | null | undefined) =>
+  status === PkiDiscoveryScanStatus.Pending || status === PkiDiscoveryScanStatus.Running;
+
 export const startScanRun = async (discoveryId: string, startedAt: Date, deps: TScanRunDeps): Promise<string> => {
   const history = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
     const created = await deps.pkiDiscoveryScanHistoryDAL.create(

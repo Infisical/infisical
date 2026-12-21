@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { pkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
-import { PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { daysToMillisecond } from "@app/lib/dates";
 
 declare const testDb: Knex;
@@ -50,6 +50,42 @@ describe("pki discovery configs due for scan (postgres)", { timeout: 60_000 }, (
       expect(dueIds.has(dailyToday)).toBe(false);
       expect(dueIds.has(weeklySevenDaysAgo)).toBe(true);
       expect(dueIds.has(weeklySixDaysAgo)).toBe(false);
+    } finally {
+      await tx.rollback();
+    }
+  });
+});
+
+describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () => {
+  test.each([
+    [null, true],
+    [PkiDiscoveryScanStatus.Completed, true],
+    [PkiDiscoveryScanStatus.Failed, true],
+    [PkiDiscoveryScanStatus.Pending, false],
+    [PkiDiscoveryScanStatus.Running, false]
+  ])("a job whose own scan is %s can be claimed: %s", async (lastScanStatus, claimable) => {
+    const tx = await testDb.transaction();
+    try {
+      await tx(TableName.PkiDiscoveryConfig)
+        .where({ projectId: seedData1.project.id })
+        .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
+      const [row] = await tx(TableName.PkiDiscoveryConfig)
+        .insert({
+          projectId: seedData1.project.id,
+          name: `claim-${lastScanStatus ?? "never"}`,
+          discoveryType: PkiDiscoveryType.Network,
+          targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
+          lastScanStatus
+        })
+        .returning("id");
+      const { id } = row as { id: string };
+
+      const claimed = await dal.claimScanSlot(id, seedData1.project.id, tx);
+
+      expect(Boolean(claimed)).toBe(claimable);
+      expect((await dal.findById(id, tx))?.lastScanStatus).toBe(
+        claimable ? PkiDiscoveryScanStatus.Pending : lastScanStatus
+      );
     } finally {
       await tx.rollback();
     }
