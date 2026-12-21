@@ -1,6 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "aspen",
+  "version": 2,
   "name": "Infisical",
   "fonts": {
     "heading": {
@@ -57,11 +58,16 @@
         "tab": "Get started",
         "pages": [
           "documentation/getting-started/overview",
-          "documentation/getting-started/quickstarts",
-          "documentation/getting-started/introduction",
-          "documentation/getting-started/set-up-with-ai",
-          "documentation/platform/external-migrations/overview",
-          "documentation/getting-started/concepts/deployment-models",
+          {
+            "group": "Welcome to Infisical",
+            "pages": [
+              "documentation/getting-started/quickstarts",
+              "documentation/getting-started/introduction",
+              "documentation/getting-started/set-up-with-ai",
+              "documentation/platform/external-migrations/overview",
+              "documentation/getting-started/concepts/deployment-models"
+            ]
+          },
           {
             "group": "Use cases",
             "pages": [
@@ -519,6 +525,7 @@
                       "documentation/platform/pki/ca/azure-adcs",
                       "documentation/platform/pki/ca/aws-pca",
                       "documentation/platform/pki/ca/aws-acm-public-ca",
+                      "documentation/platform/pki/ca/gcp-cas",
                       "documentation/platform/pki/ca/venafi",
                       "documentation/platform/pki/ca/venafi-tpp"
                     ]
@@ -597,6 +604,7 @@
                       "documentation/platform/pki/applications/certificate-syncs/kemp-loadmaster",
                       "documentation/platform/pki/applications/certificate-syncs/linux-server",
                       "documentation/platform/pki/applications/certificate-syncs/windows-server",
+                      "documentation/platform/pki/applications/certificate-syncs/windows-certificate-store",
                       "documentation/platform/pki/applications/certificate-syncs/nutanix-prism-central",
                       "documentation/platform/pki/applications/certificate-syncs/gcp-certificate-manager"
                     ]
@@ -625,6 +633,7 @@
                       "documentation/platform/pki/applications/alerting/slack-alerts",
                       "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
+                      "documentation/platform/pki/applications/alerting/incident-io-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
                   },
@@ -783,6 +792,7 @@
                 "group": "Guides",
                 "pages": [
                   "documentation/platform/agent-vault/guides/overview",
+                  "documentation/platform/agent-vault/guides/apps",
                   {
                     "group": "Agents",
                     "icon": "/images/agent-vault-agents/stack-agents.svg",
@@ -859,19 +869,16 @@
                         "pages": [
                           "documentation/platform/agent-vault/postgresql",
                           "documentation/platform/agent-vault/mysql",
+                          "documentation/platform/agent-vault/cockroachdb",
+                          "documentation/platform/agent-vault/clickhouse",
+                          "documentation/platform/agent-vault/redis",
                           "documentation/platform/agent-vault/ssh"
                         ]
                       }
                     ]
                   },
-                  {
-                    "group": "Variables",
-                    "root": "documentation/platform/agent-vault/variables",
-                    "pages": [
-                      "documentation/platform/agent-vault/text-variables",
-                      "documentation/platform/agent-vault/oauth-variables"
-                    ]
-                  },
+                  "documentation/platform/agent-vault/oauth-variables",
+                  "documentation/platform/agent-vault/moving-off-variables",
                   "documentation/platform/agent-vault/skills"
                 ]
               },
@@ -904,6 +911,7 @@
                       "documentation/platform/agent-vault/socks5"
                     ]
                   },
+                  "documentation/platform/agent-vault/mcp-gateways",
                   "documentation/platform/agent-vault/hooks",
                   "documentation/platform/agent-vault/service-discovery"
                 ]
@@ -930,6 +938,7 @@
                   "documentation/platform/kms/encrypt-decrypt",
                   "documentation/platform/kms/sign-verify",
                   "documentation/platform/kms/mac",
+                  "documentation/platform/kms/encapsulate-decapsulate",
                   "documentation/platform/kms/key-rotation",
                   "documentation/platform/kms/export-import"
                 ]
@@ -1250,6 +1259,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",
@@ -1638,6 +1648,16 @@
                           "api-reference/endpoints/deprecated/identities/search"
                         ]
                       }
+                    ]
+                  },
+                  {
+                    "group": "Organization identity memberships",
+                    "pages": [
+                      "api-reference/endpoints/organization-identity-memberships/create",
+                      "api-reference/endpoints/organization-identity-memberships/get-by-id",
+                      "api-reference/endpoints/organization-identity-memberships/list",
+                      "api-reference/endpoints/organization-identity-memberships/update",
+                      "api-reference/endpoints/organization-identity-memberships/delete"
                     ]
                   },
                   {
@@ -4758,6 +4778,18 @@
                             ]
                           },
                           {
+                            "group": "Windows Server Certificate Store",
+                            "pages": [
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/list",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/get-by-id",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/create",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/update",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/delete",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/sync-certificates",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/remove-certificates"
+                            ]
+                          },
+                          {
                             "group": "Nutanix Prism Central",
                             "pages": [
                               "api-reference/endpoints/pki/syncs/nutanix-prism-central/list",
@@ -4907,6 +4939,16 @@
                             ]
                           },
                           {
+                            "group": "Google Cloud CA Service",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/list",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/create",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/read",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/update",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
+                            ]
+                          },
+                          {
                             "group": "ZeroSSL",
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/zerossl/list",
@@ -5033,6 +5075,8 @@
                       "api-reference/endpoints/agent-vault-services/create",
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
+                      "api-reference/endpoints/agent-vault-services/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-services/complete-oauth-sign-in",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
                       "api-reference/endpoints/agent-vault-services/delete-personal-values",
                       "api-reference/endpoints/agent-vault-services/list-members",
@@ -5126,6 +5170,17 @@
                     ]
                   },
                   {
+                    "group": "MCP gateways",
+                    "pages": [
+                      "api-reference/endpoints/agent-vault-mcp-gateways/list",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/create",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/update",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/delete",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/rotate-token",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/revoke"
+                    ]
+                  },
+                  {
                     "group": "Sessions",
                     "pages": [
                       "api-reference/endpoints/agent-vault-sessions/list",
@@ -5143,7 +5198,9 @@
                     "group": "Settings",
                     "pages": [
                       "api-reference/endpoints/agent-vault-settings/get-session-log-settings",
-                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings"
+                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings",
+                      "api-reference/endpoints/agent-vault-settings/get-allowed-apps",
+                      "api-reference/endpoints/agent-vault-settings/update-allowed-apps"
                     ]
                   }
                 ]
@@ -5188,6 +5245,15 @@
                     "pages": [
                       "api-reference/endpoints/kms/mac/generate-mac",
                       "api-reference/endpoints/kms/mac/verify-mac"
+                    ]
+                  },
+                  {
+                    "group": "Key encapsulation",
+                    "pages": [
+                      "api-reference/endpoints/kms/kem/encapsulate",
+                      "api-reference/endpoints/kms/kem/decapsulate",
+                      "api-reference/endpoints/kms/kem/wrap-key",
+                      "api-reference/endpoints/kms/kem/unwrap-key"
                     ]
                   }
                 ]
@@ -6054,6 +6120,42 @@
   },
   "redirects": [
     {
+      "source": "/documentation/platform/dynamic-secrets/postgres",
+      "destination": "/documentation/platform/dynamic-secrets/postgresql"
+    },
+    {
+      "source": "/documentation/platform/identities/uni-auth",
+      "destination": "/documentation/platform/identities/universal-auth"
+    },
+    {
+      "source": "/integrations/platforms/terraform",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/integrations/terraform/overview",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker",
+      "destination": "/self-hosting/overview"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker-standalone",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/standalone-docker",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/native/linux-package",
+      "destination": "/self-hosting/deployment-options/native/linux-package/installation"
+    },
+    {
+      "source": "/sdks/languages/node/overview",
+      "destination": "/sdks/languages/node"
+    },
+    {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"
     },
@@ -6095,6 +6197,10 @@
     },
     {
       "source": "/cli/commands/commands",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/cli/reference-agents",
       "destination": "/cli/reference"
     },
     {

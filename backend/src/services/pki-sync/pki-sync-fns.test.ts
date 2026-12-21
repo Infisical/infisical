@@ -14,6 +14,7 @@ import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
 import {
   assertFiltersCannotExceedCertificateCap,
   assertPkiSyncCanHoldCertificateCount,
+  assertPkiSyncLinkedCertificatesFitCaps,
   getPkiSyncCertificateCap,
   getPkiSyncProviderCapabilities,
   listPkiSyncOptions,
@@ -135,7 +136,7 @@ describe("matchesCertificateNameSchema (managed-certificate detection for cleanu
 describe("getPkiSyncProviderCapabilities: canRunPostSyncCommand", () => {
   // The service rejects a command on this, and the UI reads it from the API to decide whether the
   // Post-Sync Command step exists, so a destination added without it goes wrong in both places.
-  const SHELL_DESTINATIONS = [PkiSync.LinuxServer, PkiSync.WindowsServer];
+  const SHELL_DESTINATIONS = [PkiSync.LinuxServer, PkiSync.WindowsServer, PkiSync.WindowsCertificateStore];
 
   test.each(SHELL_DESTINATIONS)("%s can run one", (destination) => {
     expect(getPkiSyncProviderCapabilities(destination).canRunPostSyncCommand).toBe(true);
@@ -508,7 +509,7 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
       { destination, syncOptions } as never,
       Object.fromEntries(names.map((name) => [name, certificates[name]])),
       {
-        gatewayV2Service: {},
+        gatewayConnectionService: {},
         certificateSyncDAL: { findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords), setSyncMetadataFlag },
         certificateDAL: {
           findById: vi.fn(async (id: string) => certificatesById[id]),
@@ -1027,5 +1028,49 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     ]);
     expect(skippedRun.sentSyncOptions).toEqual(syncOptions);
     expect(skippedRun.retainedDestinationIdentifiers).toBeUndefined();
+  });
+});
+
+describe("assertPkiSyncLinkedCertificatesFitCaps (saving a sync's settings)", () => {
+  const PRIMARY = { primary: true };
+  const iisSync = {
+    id: "sync",
+    destination: PkiSync.WindowsCertificateStore,
+    syncOptions: {
+      certificateNameSchema: "{{certificateId}}",
+      iisBindings: [{ siteName: "shop", ipAddress: "*", port: 443, hostname: "", sni: false }]
+    },
+    destinationConfig: {}
+  };
+  const deps = (linked: string[], live: string[]) => {
+    const reads: unknown[] = [];
+    return {
+      reads,
+      certificateSyncDAL: {
+        findCertificateIdsByPkiSyncId: async (_id: string, tx?: unknown) => {
+          reads.push(tx);
+          return linked;
+        }
+      },
+      certificateDAL: {
+        primaryNode: () => PRIMARY,
+        findActiveCertificatesByIds: async (ids: string[], tx?: unknown) => {
+          reads.push(tx);
+          return ids.filter((id) => live.includes(id)).map((id) => ({ id }));
+        }
+      }
+    } as unknown as Parameters<typeof assertPkiSyncLinkedCertificatesFitCaps>[1] & { reads: unknown[] };
+  };
+
+  test("a renewed, revoked or expired certificate still linked doesn't count against the cap", async () => {
+    const d = deps(["live", "renewed"], ["live"]);
+    await expect(assertPkiSyncLinkedCertificatesFitCaps(iisSync, d)).resolves.toBeUndefined();
+    expect(d.reads).toEqual([PRIMARY, PRIMARY]);
+  });
+
+  test("two live certificates still exceed an IIS sync's cap of one with bindings", async () => {
+    await expect(assertPkiSyncLinkedCertificatesFitCaps(iisSync, deps(["a", "b"], ["a", "b"]))).rejects.toThrow(
+      "holds exactly one certificate"
+    );
   });
 });

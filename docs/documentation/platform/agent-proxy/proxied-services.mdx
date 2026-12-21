@@ -35,7 +35,7 @@ Every service has these core fields, plus one or more credential rules described
 
 A host pattern routes requests to the right service. Each pattern is a `host[:port][/path]`, and multiple patterns can be combined with commas:
 
-```bash
+```bash inline
 api.github.com                            # exact host
 *.github.com                              # wildcard: matches api.github.com, not a.b.github.com
 api.github.com:443                        # specific port
@@ -135,7 +135,7 @@ How the agent proxy handles the lease:
 
 ## Example: API request
 
-```bash
+```bash inline
 curl -X PATCH https://app.infisical.com/api/v1/proxied-services/<service-id> \
   -H "Authorization: Bearer $INFISICAL_TOKEN" \
   -H "Content-Type: application/json" \
@@ -156,7 +156,7 @@ Header-rewrite credentials use `"role": "header-rewrite"` with `headerName` and 
 
 To reference a dynamic secret, replace `secretKey` on a credential with `dynamicSecretName` and `dynamicSecretField`:
 
-```json
+```json inline
 {
   "dynamicSecretName": "github-app-token",
   "dynamicSecretField": "TOKEN",
@@ -168,11 +168,11 @@ To reference a dynamic secret, replace `secretKey` on a credential with `dynamic
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Standalone Agent Proxy" icon="server" href="/documentation/platform/agent-proxy/standalone-agent-proxy">
     For agents running on your infrastructure.
   </Card>
   <Card title="Local Agent Proxy" icon="laptop" href="/documentation/platform/agent-proxy/local-agent-proxy">
     For agents that live as long as your terminal session.
   </Card>
-</CardGroup>
+</Columns>

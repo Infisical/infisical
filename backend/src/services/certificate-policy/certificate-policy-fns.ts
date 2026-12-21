@@ -1,5 +1,3 @@
-import { isIPv6 } from "node:net";
-
 import RE2 from "re2";
 import { z } from "zod";
 
@@ -13,6 +11,15 @@ import {
   POLICY_KEY_ALGORITHM_TO_REQUEST,
   POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
 } from "../certificate-common/certificate-constants";
+import {
+  hasNonAscii,
+  toAsciiSanPattern,
+  toIriSanPattern,
+  toIriSanValue,
+  toStandardIpAddress,
+  toUnicodeSanPattern,
+  toUnicodeSanValue
+} from "../certificate-common/certificate-idn-fns";
 import { TCertificatePolicy, TSubjectRule } from "./certificate-policy-types";
 
 // Policy durations read m as months of 30 days, unlike ms(), where m means minutes.
@@ -57,6 +64,38 @@ export const matchesNormalizedPattern = (value: string, pattern: string): boolea
   }
 };
 
+// A URI pattern whose host can't be located (`*://bücher.example/*`) can't be converted, so it is also
+// matched as written against the URI's Unicode form.
+const matchesIriForm = (value: string, pattern: string, normalize: (input: string) => string): boolean => {
+  const iri = toIriSanValue(value);
+  return iri !== undefined && matchesNormalizedPattern(normalize(iri), normalize(toIriSanPattern(pattern)));
+};
+
+/**
+ * Matches a name, in the ASCII form requests are checked in, against a policy pattern that may be
+ * written with Unicode domain labels. Those are converted to punycode, except a label holding a
+ * wildcard, which has no punycode form, so the pattern is also matched as written against the name's
+ * Unicode spelling.
+ */
+const matchesNamePattern = ({
+  type,
+  value,
+  pattern,
+  normalize
+}: {
+  type: string;
+  value: string;
+  pattern: string;
+  normalize: (input: string) => string;
+}): boolean =>
+  matchesNormalizedPattern(normalize(value), normalize(toAsciiSanPattern(type, pattern))) ||
+  (hasNonAscii(pattern) &&
+    (matchesNormalizedPattern(
+      normalize(toUnicodeSanValue(type, value)),
+      normalize(toUnicodeSanPattern(type, pattern))
+    ) ||
+      (type === CertSubjectAlternativeNameType.URI && matchesIriForm(value, pattern, normalize))));
+
 export const isDomainComponentRule = (rule: TSubjectRule): boolean =>
   rule.type === CertSubjectAttributeType.DOMAIN_COMPONENT;
 
@@ -75,7 +114,12 @@ const formatDomainComponentSequences = (sequences: string[][]): string =>
 const matchesDomainComponentSequence = (requestSequence: string[], policySequence: string[]): boolean =>
   requestSequence.length === policySequence.length &&
   requestSequence.every((component, index) =>
-    matchesNormalizedPattern(component.toLowerCase(), policySequence[index].toLowerCase())
+    matchesNamePattern({
+      type: CertSubjectAlternativeNameType.DNS_NAME,
+      value: component,
+      pattern: policySequence[index],
+      normalize: (input) => input.toLowerCase()
+    })
   );
 
 const matchesAnySequence = (requestSequence: string[], policySequences: string[][]): boolean =>
@@ -194,7 +238,7 @@ const SAN_VALUE_VALIDATORS: Record<CertSubjectAlternativeNameType, (value: strin
 export const isValidSanValue = (type: CertSubjectAlternativeNameType, value: string): boolean =>
   SAN_VALUE_VALIDATORS[type](value);
 
-export const normalizeUriForComparison = (value: string): string => {
+const normalizeUriForComparison = (value: string): string => {
   const match = new RE2("^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*)([/?#].*)?$").exec(value);
   if (!match) {
     return value;
@@ -204,13 +248,46 @@ export const normalizeUriForComparison = (value: string): string => {
 
 const TRAILING_DOT_REGEX = new RE2("\\.$");
 
-const canonicalIp = (value: string): string => {
-  if (!isIPv6(value)) return value.toLowerCase();
-  try {
-    return new URL(`http://[${value}]`).hostname;
-  } catch {
-    return value.toLowerCase();
+const canonicalIp = (value: string): string => (toStandardIpAddress(value) ?? value).toLowerCase();
+
+const IPV6_COMPRESSION = "::";
+const IPV6_GROUP_COUNT = 8;
+
+// `2001:db8::1` as `2001:db8:0:0:0:0:0:1`, so a wildcard rule that spells out zero groups still matches.
+const expandIpv6 = (standardAddress: string): string => {
+  if (!standardAddress.includes(IPV6_COMPRESSION)) return standardAddress;
+  const [head, tail] = standardAddress.split(IPV6_COMPRESSION).map((part) => (part ? part.split(":") : []));
+  const zeros = Array.from({ length: IPV6_GROUP_COUNT - head.length - tail.length }, () => "0");
+  return [...head, ...zeros, ...tail].join(":");
+};
+
+const IP_PATTERN_PART_REGEX = new RE2("^[0-9a-f]+$");
+const LEADING_ZEROS_REGEX = new RE2("^0+");
+
+// Request addresses arrive without leading zeros, so a wildcard rule loses them too (`010.0.0.*` as
+// `10.0.0.*`, `2001:0db8:*` as `2001:db8:*`). A part holding the wildcard is left as written.
+const stripIpPatternPadding = (pattern: string): string =>
+  pattern
+    .split(":")
+    .map((group) =>
+      group
+        .split(".")
+        .map((part) => (IP_PATTERN_PART_REGEX.test(part) ? part.replace(LEADING_ZEROS_REGEX, "") || "0" : part))
+        .join(".")
+    )
+    .join(":");
+
+// An address is matched in its standard form. A wildcard rule is not an address, so it is matched
+// against the address compressed and expanded, and as written for a value that isn't an address.
+const matchesIpSanPattern = (value: string, pattern: string): boolean => {
+  const loweredPattern = pattern.toLowerCase();
+  if (!isWildcardPattern(pattern)) {
+    return canonicalIp(value) === canonicalIp(pattern) || value.toLowerCase() === loweredPattern;
   }
+  const address = toStandardIpAddress(value);
+  const spellings = address ? [address, expandIpv6(address)] : [value.toLowerCase()];
+  const patterns = [stripIpPatternPadding(loweredPattern), loweredPattern];
+  return spellings.some((spelling) => patterns.some((candidate) => matchesNormalizedPattern(spelling, candidate)));
 };
 
 const normalizeSanValue = (sanType: string, value: string): string => {
@@ -251,21 +328,31 @@ const hasRequestReferenceSyntax = (value: string): boolean => value.includes(REQ
 export const isUnknownRequestReference = (value: string): boolean =>
   hasRequestReferenceSyntax(value) && !isRequestReference(value);
 
+const normalizeSanForPatternMatch = (sanType: string, value: string): string =>
+  sanType === CertSubjectAlternativeNameType.URI ? normalizeUriForComparison(value) : value.toLowerCase();
+
+// SANs are matched in punycode, so the common name they are compared with is too.
 export const matchesSanRuleValue = ({
   sanType,
   sanValue,
   ruleValue,
-  commonName,
-  matchesPattern
+  commonName
 }: {
   sanType: string;
   sanValue: string;
   ruleValue: string;
   commonName?: string | null;
-  matchesPattern: (sanValue: string, pattern: string) => boolean;
 }): boolean => {
-  if (ruleValue !== RequestReference.CommonName) return matchesPattern(sanValue, ruleValue);
-  return commonName ? isSameSanValue(sanType, sanValue, commonName) : false;
+  if (ruleValue === RequestReference.CommonName) {
+    return commonName ? isSameSanValue(sanType, sanValue, toAsciiSanPattern(sanType, commonName)) : false;
+  }
+  if (sanType === CertSubjectAlternativeNameType.IP_ADDRESS) return matchesIpSanPattern(sanValue, ruleValue);
+  return matchesNamePattern({
+    type: sanType,
+    value: sanValue,
+    pattern: ruleValue,
+    normalize: (input) => normalizeSanForPatternMatch(sanType, input)
+  });
 };
 
 // Literal policy values are quoted so a value's own trailing period survives joinPolicyViolations.
@@ -297,20 +384,22 @@ export const describeDeniedSan = (sanType: string, sanValue: string, ruleValue: 
 export const describeValueNotAllowed = ({
   fieldName,
   value,
+  describedValue = quotePolicyValue(value),
   allowedValues,
   hasPatterns,
   formatValue = quotePolicyValue
 }: {
   fieldName: string;
   value: string;
+  describedValue?: string;
   allowedValues: string[];
   hasPatterns: boolean;
   formatValue?: (allowedValue: string) => string;
 }): string => {
   const allowed = allowedValues.map(formatValue).join(", ");
   return hasPatterns
-    ? `${fieldName} value '${value}' does not match allowed patterns: ${allowed}`
-    : `${fieldName} value '${value}' is not in the allowed values: ${allowed}`;
+    ? `${fieldName} value ${describedValue} does not match allowed patterns: ${allowed}`
+    : `${fieldName} value ${describedValue} is not in the allowed values: ${allowed}`;
 };
 
 // One violation per SAN type, so the allowed list is written once however many of the request's SANs it rejects.

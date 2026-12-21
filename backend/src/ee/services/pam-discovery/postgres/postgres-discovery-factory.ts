@@ -3,6 +3,7 @@ import knex from "knex";
 import pLimit from "p-limit";
 import RE2 from "re2";
 
+import { GATEWAY_PROXY_HOST } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
@@ -29,7 +30,8 @@ const ENUMERATION_QUERY = `SELECT rolname FROM pg_roles WHERE rolcanlogin ORDER 
 // pg surfaces auth/TLS/connection failures with driver-level detail; map the ones a user can act on and keep the
 // raw error to the log, so the run's machine errors stay stable and free of database internals
 const describeConnectionError = (err: unknown): string => {
-  const code = (err as { code?: string })?.code;
+  // The gateway tunnel rethrows the driver error wrapped, keeping the original on `error`.
+  const code = (err as { code?: string })?.code ?? (err as { error?: { code?: string } })?.error?.code;
   switch (code) {
     case "28P01":
     case "28000":
@@ -105,7 +107,7 @@ export const postgresDiscoveryFactory: TPamDiscoveryFactory = ({
       const db = knex({
         client: "pg",
         connection: {
-          host: "localhost",
+          host: GATEWAY_PROXY_HOST,
           port: proxyPort,
           database: account.database,
           user: account.username,

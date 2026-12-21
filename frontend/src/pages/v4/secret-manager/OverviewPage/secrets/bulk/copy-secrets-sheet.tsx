@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,15 +33,7 @@ import {
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type {
-  CopySecretsAttributes,
-  CopySecretsFolder,
-  CopySecretsInvocation,
-  CopySecretsSource
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.types";
 import {
-  chunkCopySecretIds,
-  type CopySecretsRequestGroup,
   getCopyDestinationFolderPaths,
   getCopySecretConflicts,
   getInitialCopyState,
@@ -53,14 +45,26 @@ import {
   isCopySecretSelectable,
   joinCopyPath,
   normalizeCopyPath
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.utils";
+} from "@app/helpers/copySecrets";
+import type {
+  CopySecretsAttributes,
+  CopySecretsFolder,
+  CopySecretsInvocation,
+  CopySecretsSource
+} from "@app/helpers/copySecrets.types";
 
 import { useValueLoader } from "../../bridge/values";
-import { type LoadedValues, valueKey } from "../../bridge/view-model";
-import { readableValue, type Resource, type Secret } from "../../secrets-model";
-import { childPath, folderExists } from "../flows/shared";
+import { type Resource, type Secret } from "../../secrets-model";
+import { childPath } from "../flows/shared";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  useOverviewAnalytics
+} from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
+import { copyLocally, toSource, valueOfSource } from "./copy-locally";
 import { CopySecretsProperties } from "./copy-secrets-properties";
 import { CopySecretsTree, type PreviewFilter } from "./copy-secrets-tree";
 
@@ -73,154 +77,6 @@ type Props = OverlayHostProps & { invocation?: CopySecretsInvocation; onComplete
 const DOCUMENTATION_URL =
   "https://infisical.com/docs/documentation/platform/folder#replicating-folder-contents";
 
-const toSource = (secret: Secret): CopySecretsSource => ({
-  id: secret.id,
-  name: secret.name,
-  path: secret.path,
-  isValueHidden: secret.value.status === "unreadable",
-  isRotated: Boolean(secret.managedBy),
-  isHoneyToken: Boolean(secret.honeyToken)
-});
-
-const valueOfSource = (source: Secret, loadedValues: LoadedValues) => {
-  const loaded =
-    readableValue(source) ??
-    loadedValues[
-      valueKey(source.environment, source.path, source.name, false, source.version, source.id)
-    ];
-  return typeof loaded === "string" ? loaded : undefined;
-};
-
-const copyLocally = ({
-  current,
-  project,
-  environment,
-  folderSteps,
-  requestGroups,
-  attributes,
-  shouldOverwrite,
-  loadedValues
-}: {
-  current: Resource[];
-  project: string;
-  environment: string;
-  folderSteps: { parentPath: string; name: string }[];
-  requestGroups: CopySecretsRequestGroup[];
-  attributes: CopySecretsAttributes;
-  shouldOverwrite: boolean;
-  loadedValues: LoadedValues;
-}) => {
-  const next = [...current];
-  const timestamp = new Date().toISOString();
-  let changed = false;
-  folderSteps.forEach(({ parentPath, name }) => {
-    if (folderExists(next, project, environment, joinCopyPath(parentPath, name))) return;
-    next.push({
-      kind: "folder",
-      project,
-      environment,
-      path: parentPath,
-      name,
-      description: "",
-      id: `${project}:${environment}:${parentPath}:folder:${name}`,
-      createdAt: timestamp,
-      updatedAt: timestamp
-    });
-    changed = true;
-  });
-
-  const chunks = requestGroups.flatMap((group) =>
-    chunkCopySecretIds(group.secretIds).map((secretIds) => ({ ...group, secretIds }))
-  );
-  const error = chunks.reduce<string | undefined>((failure, chunk) => {
-    if (failure) return failure;
-    const sources = chunk.secretIds.flatMap((id) => {
-      const source = next.find((resource) => resource.id === id);
-      return source?.kind === "secret" ? [source] : [];
-    });
-    const findExisting = (name: string) =>
-      next.findIndex(
-        (resource) =>
-          resource.kind === "secret" &&
-          resource.project === project &&
-          resource.environment === environment &&
-          resource.path === chunk.destinationPath &&
-          resource.name === name
-      );
-    const blocked = sources.flatMap((source) => {
-      const existing = next[findExisting(source.name)];
-      if (existing?.kind !== "secret") return [];
-      if (!shouldOverwrite)
-        return [
-          `Secret with key '${source.name}' already exists at destination. Set shouldOverwrite to true to replace it.`
-        ];
-      if (existing.managedBy)
-        return [
-          `Cannot duplicate to '${chunk.destinationPath}' because the destination key '${source.name}' is managed by a secret rotation.`
-        ];
-      if (existing.honeyToken)
-        return [
-          `Cannot duplicate to '${chunk.destinationPath}' because the destination key '${source.name}' is a honey token secret.`
-        ];
-      return [];
-    })[0];
-    if (blocked) return blocked;
-
-    sources.forEach((source) => {
-      const index = findExisting(source.name);
-      const existing = next[index];
-      const sourceValue = chunk.includeValues ? valueOfSource(source, loadedValues) : undefined;
-      if (existing?.kind === "secret") {
-        const patched: Secret = {
-          ...existing,
-          ...(attributes.comment && source.comment ? { comment: source.comment } : {}),
-          ...(attributes.tags ? { tags: [...source.tags] } : {}),
-          ...(attributes.metadata
-            ? { metadata: source.metadata.map((entry) => ({ ...entry })) }
-            : {}),
-          ...(attributes.skipMultilineEncoding
-            ? { skipMultilineEncoding: Boolean(source.skipMultilineEncoding) }
-            : {}),
-          updatedAt: timestamp
-        };
-        if (sourceValue === undefined) {
-          next[index] = patched;
-          return;
-        }
-        const version = existing.version + 1;
-        next[index] = {
-          ...patched,
-          value: { status: "present", value: sourceValue },
-          version
-        };
-        return;
-      }
-      next.push({
-        kind: "secret",
-        project,
-        environment,
-        path: chunk.destinationPath,
-        name: source.name,
-        id: `${project}:${environment}:${chunk.destinationPath}:secret:${source.name}`,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        value: { status: "present", value: sourceValue ?? "" },
-        comment: attributes.comment ? source.comment : "",
-        tags: attributes.tags ? [...source.tags] : [],
-        metadata: attributes.metadata ? source.metadata.map((entry) => ({ ...entry })) : [],
-        version: 1,
-        ...(attributes.skipMultilineEncoding && source.skipMultilineEncoding
-          ? { skipMultilineEncoding: true }
-          : {})
-      });
-    });
-    changed = changed || sources.length > 0;
-    return undefined;
-  }, undefined);
-
-  return { next, error, changed };
-};
-
 function CopySecretsSession({
   invocation,
   scope,
@@ -231,6 +87,24 @@ function CopySecretsSession({
   onCompleted
 }: Props & { invocation: CopySecretsInvocation }) {
   const { project } = scope;
+  const overviewAnalytics = useOverviewAnalytics();
+  const copySession = useRef<FlowSession>(undefined);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    copySession.current ??= overviewAnalytics.open({
+      action: "copy",
+      resourceType: "mixed",
+      source: invocation.origin === "toolbar" ? "menu" : invocation.origin,
+      destination: "environment"
+    });
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) copySession.current?.cancel();
+      });
+    };
+  }, []);
   const blockFor = useManagedBlock(project);
   const loader = useValueLoader();
   const environments = scope.environments.map(({ value, label }) => ({
@@ -400,7 +274,6 @@ function CopySecretsSession({
     destinationSecrets,
     requestGroups
   });
-  const hasDestinationConflicts = conflictingSecrets.length > 0;
   const disabledReason = (() => {
     if (!sourceEnvironmentSlug || !destinationEnvironmentSlug)
       return "Choose source and destination environments";
@@ -433,6 +306,9 @@ function CopySecretsSession({
   }) => {
     const skippedIds = new Set(skippedSecretIds);
     const copiedSecretIds = selectedIds.filter((id) => !skippedIds.has(id));
+    const finish = copySession.current?.submit({
+      countBucket: countBucket(copiedSecretIds.length + selectedFolderPaths.length)
+    });
     const copyRequestGroups = requestGroups
       .map((group) => ({
         ...group,
@@ -452,6 +328,7 @@ function CopySecretsSession({
       (source) => valueOfSource(source, loadedValues) === undefined
     );
     if (unavailable) {
+      finish?.("failed");
       onToast("bad", {
         title: `Could not read ${unavailable.name}`,
         description: "Nothing was copied."
@@ -474,7 +351,8 @@ function CopySecretsSession({
       if (result.changed)
         onApply((current) => run(current).next, {
           title: "Some items were copied before the copy stopped"
-        });
+        }).then((saved) => finish?.(saved ? "partial-response" : "failed"));
+      else finish?.("failed");
       onToast("bad", { title: result.error, description: "No further items were copied." });
       return;
     }
@@ -494,11 +372,21 @@ function CopySecretsSession({
     if (skippedCount > 0 && copiedSecretIds.length > 0) {
       notificationText += `; ${skippedCount} ${skippedCount === 1 ? "conflict" : "conflicts"} skipped`;
     }
-    if (result.changed)
-      onApply((current) => run(current).next, {
-        title: notificationText
-      });
-    else onToast("neutral", { title: notificationText });
+    if (result.changed) {
+      let approvalOnly = false;
+      onApply(
+        (current) => run(current).next,
+        { title: notificationText },
+        {
+          onApplied: (outcome) => {
+            ({ approvalOnly } = outcome);
+          }
+        }
+      ).then((saved) => finish?.(flowOutcome(saved, approvalOnly)));
+    } else {
+      finish?.("empty", { countBucket: "0" });
+      onToast("neutral", { title: notificationText });
+    }
     onCompleted?.();
     onClose();
   };
@@ -643,13 +531,6 @@ function CopySecretsSession({
                       onChange={(event) => setDestinationPath(event.target.value)}
                     />
                   </div>
-                  {hasDestinationConflicts && (
-                    <SmallText muted aria-live="polite">
-                      {shouldOverwrite
-                        ? "Existing destination keys will be overwritten."
-                        : "Choose whether to overwrite or skip conflicting keys when you copy."}
-                    </SmallText>
-                  )}
                 </div>
                 <div className={styles.sideContent}>
                   {destinationEnvironmentSlug ? (

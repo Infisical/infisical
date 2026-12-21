@@ -23,6 +23,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
+import {
+  AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "../agent-vault/agent-vault-variable-fns";
 import { oauthVariableSettingsFingerprintOf, toOauthVariableSettings } from "./agent-vault-oauth-variable-fns";
 import { TAgentVaultVariable } from "./agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "./agent-vault-variable-service";
@@ -98,14 +102,17 @@ const textRow = (): TAgentVaultVariable => ({
 });
 
 // `locked` stands in for the row as the update's lock reads it, when another write committed after the first read.
+// `oauthInUse` says the project already has an OAuth variable outside `rows`, so it can still add one.
 const buildService = ({
   rows,
   locked,
-  rules = [{ action: "manage", subject: "all" }]
+  rules = [{ action: "manage", subject: "all" }],
+  oauthInUse = true
 }: {
   rows: TAgentVaultVariable[];
   locked?: TAgentVaultVariable;
   rules?: { action: string | string[]; subject: string }[];
+  oauthInUse?: boolean;
 }) => {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const tx = { raw: vi.fn() };
@@ -114,6 +121,10 @@ const buildService = ({
     lockByIdInProject: vi.fn(async ({ id }: { id: string }) => (locked && locked.id === id ? locked : byId.get(id))),
     findByKey: vi.fn().mockResolvedValue(undefined),
     findKeys: vi.fn(async () => rows.map(({ id, key, type }) => ({ id, key, type }))),
+    hasVariableOfType: vi.fn(
+      async (_projectId: string, type: AgentVaultVariableType) =>
+        (type === AgentVaultVariableType.OAuth && oauthInUse) || rows.some((row) => row.type === type)
+    ),
     create: vi.fn(async (columns: Partial<TAgentVaultVariable>) => ({
       ...columns,
       id: "33333333-3333-4333-8333-333333333333",
@@ -145,6 +156,14 @@ const buildService = ({
       expiresAt: "2026-11-18T00:10:00.000Z"
     }))
   };
+  const kmsDataKeyService = {
+    createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+      encryptor: ({ plainText }: { plainText: Buffer }) => ({
+        cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
+      }),
+      decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
+    })
+  };
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
@@ -154,17 +173,10 @@ const buildService = ({
       rules: rules as unknown as TProjectRule[],
       reachesEveryBundle: true
     }),
-    kmsDataKeyService: {
-      createCipherPairWithDataKey: vi.fn().mockResolvedValue({
-        encryptor: ({ plainText }: { plainText: Buffer }) => ({
-          cipherTextBlob: Buffer.concat([Buffer.from("sealed:"), plainText])
-        }),
-        decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob.subarray("sealed:".length)
-      })
-    },
+    kmsDataKeyService,
     agentVaultOauthService
   } as unknown as Parameters<typeof agentVaultVariableServiceFactory>[0]);
-  return { service, agentVaultVariableDAL, agentVaultOauthService };
+  return { service, agentVaultVariableDAL, agentVaultOauthService, kmsDataKeyService };
 };
 
 const writtenColumns = (dal: ReturnType<typeof buildService>["agentVaultVariableDAL"]) =>
@@ -199,6 +211,27 @@ describe("createVariable, OAuth", () => {
     });
   });
 
+  test("refuses one in a project with no OAuth variable, even one with text variables", async () => {
+    const { service, agentVaultVariableDAL } = buildService({ rows: [textRow()], oauthInUse: false });
+
+    await expect(
+      service.createVariable({
+        projectId: PROJECT_ID,
+        ctx,
+        scope: AgentVaultVariableScope.Global,
+        key: "GDRIVE_U123",
+        type: AgentVaultVariableType.OAuth,
+        oauth: {
+          authorizationEndpoint: settings.authorizationEndpoint!,
+          tokenEndpoint: settings.tokenEndpoint!,
+          clientId: "client-1",
+          scopes: settings.scopes
+        }
+      })
+    ).rejects.toThrow(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+    expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+  });
+
   test("refuses a personal OAuth variable", async () => {
     const { service, agentVaultVariableDAL } = buildService({ rows: [] });
 
@@ -214,6 +247,50 @@ describe("createVariable, OAuth", () => {
     ).rejects.toThrow(BadRequestError);
     expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
   });
+});
+
+describe("createVariable, text, while variables are being retired", () => {
+  const createText = (service: TService, scope: AgentVaultVariableScope) =>
+    service.createVariable({
+      projectId: PROJECT_ID,
+      ctx,
+      scope,
+      key: "NEW_TOKEN",
+      type: AgentVaultVariableType.Text,
+      value: "secret"
+    });
+
+  test.each([AgentVaultVariableScope.Global, AgentVaultVariableScope.Personal])(
+    "refuses a %s text variable in a project with no text variables, before sealing anything",
+    async (scope) => {
+      const { service, agentVaultVariableDAL, kmsDataKeyService } = buildService({ rows: [] });
+
+      await expect(createText(service, scope)).rejects.toThrow(AGENT_VAULT_VARIABLES_RETIRED_MESSAGE);
+      expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+      expect(kmsDataKeyService.createCipherPairWithDataKey).not.toHaveBeenCalled();
+    }
+  );
+
+  test("an OAuth variable doesn't let a project start adding text ones", async () => {
+    const { service, agentVaultVariableDAL } = buildService({ rows: [oauthRow()] });
+
+    await expect(createText(service, AgentVaultVariableScope.Global)).rejects.toThrow(
+      AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+    );
+    expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
+  });
+
+  test.each([AgentVaultVariableScope.Global, AgentVaultVariableScope.Personal])(
+    "a project that has a text variable can still add a %s one",
+    async (scope) => {
+      const { service, agentVaultVariableDAL } = buildService({ rows: [textRow()] });
+
+      const { variable } = await createText(service, scope);
+
+      expect(agentVaultVariableDAL.create).toHaveBeenCalledTimes(1);
+      expect(variable.key).toBe("NEW_TOKEN");
+    }
+  );
 });
 
 describe("updateVariable, OAuth", () => {

@@ -26,6 +26,7 @@ import {
   ProjectPermissionPkiCertificateInstallationActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
 import {
   PkiCertificateFileFormatLabels,
   PkiInstallationLocationType,
@@ -34,7 +35,6 @@ import {
   type TPkiInstallationCert,
   WindowsCertificateStoreLabels
 } from "@app/hooks/api/pkiDiscovery/types";
-import { getCertValidUntilBadgeDetails } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { saved } from "../../access/toast";
 import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";

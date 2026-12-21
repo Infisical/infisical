@@ -1,0 +1,241 @@
+commands:
+  - id: gateway
+    command: gateway
+    body: Run an Infisical [gateway](/documentation/platform/gateways/overview), which lets Infisical reach resources in a private network, such as a database in a private subnet. A gateway either connects out to a relay, so it needs no inbound firewall rules, or listens for Infisical to connect to it directly. Run it in the foreground with [infisical gateway start](/cli/reference#gateway-start), or as a systemd service with [infisical gateway systemd install](/cli/reference#gateway-systemd-install).
+  - id: gateway-diagnostics
+    command: gateway diagnostics
+    usage: "[name] [flags]"
+    body: Write a zip file with the results of [`infisical gateway doctor`](/cli/reference#gateway-doctor), the gateway's recent logs, the running gateway's view of each connection, and host details. The logs come from the log file the gateway keeps (see `--diagnostics-log-max-size` on [infisical gateway start](/cli/reference#gateway-start)), so they cover a gateway that has stopped or restarted. The zip has the last 7 days of logs, at most 10 MB. Tokens, keys, passwords, credentials, and the queries and commands run against resources are removed. Nothing is uploaded. Run it on the gateway's host, or inside its container.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The gateway to collect from. Required if more than one gateway runs on the host.
+    flags:
+      - name: --output-file
+        value: <string>
+        type: string
+        description: The path of the zip file to write. Defaults to `infisical-gateway-diagnostics-<name>-<time>.zip` in the current directory.
+      - name: --relay-host
+        value: <string>
+        type: string
+        description: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+    examples:
+      - title: Collect diagnostics from a running gateway
+        code: sudo infisical gateway diagnostics my-gateway
+  - id: gateway-doctor
+    command: gateway doctor
+    usage: "[name] [flags]"
+    body: Check the host's connection to Infisical and to the gateway's relay, one hop at a time, and print a suggested fix for each failed check. Run it on the gateway's host, or inside its container. If a gateway is running, doctor also prints the gateway's own view of each connection, whether Infisical could connect back to it, and how long its certificates are valid. If you name a gateway that isn't running, the check fails. It needs no token and works when the gateway can't reach Infisical. It exits with status 1 if a check fails.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The gateway to check. Required if more than one gateway runs on the host.
+    flags:
+      - name: --output
+        short: -o
+        value: <string>
+        type: string
+        description: "The output format: `text` or `json`. Defaults to `text`."
+      - name: --relay-host
+        value: <string>
+        type: string
+        description: The relay host to check, as `host` or `host:port`. It overrides the running gateway's relay.
+    examples:
+      - title: Check a running gateway
+        code: sudo infisical gateway doctor my-gateway
+      - title: Check a host before you start a gateway
+        code: infisical gateway doctor --domain=https://infisical.example.com --relay-host=relay.example.com
+  - id: gateway-start
+    command: gateway start
+    usage: <name> [flags]
+    body: |-
+      Start a gateway in the foreground. A gateway authenticates in one of two ways.
+
+      With `--enroll-method`, the gateway authenticates as itself. With `token`, it exchanges a one-time enrollment token from Infisical for an access token on first start. With `aws`, `gcp`, or `kubernetes`, it proves its cloud identity on each start. It saves its credentials to `~/.infisical/gateways/<name>.conf`, or `/etc/infisical/gateways/<name>.conf` when run as root, so later starts need only the name.
+
+      With `--auth-method` or `--token`, the gateway logs in as a machine identity instead, using the same flags as [infisical login](/cli/reference#login).
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The gateway's name. Use the same name on every start so the gateway reuses its saved credentials. Can also be set with `INFISICAL_GATEWAY_NAME`.
+    flags:
+      - name: --auth-method
+        value: <string>
+        type: string
+        description: "Log in as a machine identity with this method instead of enrolling: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, or `oidc-auth`. Can also be set with `INFISICAL_AUTH_METHOD`."
+      - name: --bind
+        value: <string>
+        type: string
+        description: The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port. Can also be set with `INFISICAL_GATEWAY_BIND_ADDRESS`.
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --diagnostics-log-max-size
+        value: <int>
+        type: int
+        default: "25"
+        description: The size in MB at which the gateway rotates the log file that [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) reads, in `/var/log/infisical` when it runs as root and `~/.infisical/logs` otherwise. One rotated file is kept, and `0` turns the file off.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to. Without it, the gateway uses the domain it saved when it enrolled, then your active profile's domain.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the gateway authenticates on its own: `token` for a one-time enrollment token from Infisical, `aws`, `gcp`, or `kubernetes`. Can also be set with `INFISICAL_GATEWAY_ENROLL_METHOD`."
+      - name: --gateway-id
+        value: <string>
+        type: string
+        description: The gateway's ID from Infisical. Required with `--enroll-method=aws`, `gcp`, or `kubernetes`, unless the gateway saved it on an earlier start. Can also be set with `INFISICAL_GATEWAY_ID`.
+      - name: --gcp-auth-type
+        value: <string>
+        type: string
+        description: "How the gateway proves its GCP identity with `--enroll-method=gcp`: `gce` reads a token from the instance metadata server, covering Compute Engine VMs and GKE workload identity, and `iam` signs a JWT through the IAM Credentials API. Defaults to `gce`. Can also be set with `INFISICAL_GATEWAY_GCP_AUTH_TYPE`."
+      - name: --jwt
+        value: <string>
+        type: string
+        description: The JWT to exchange for an access token, for `--auth-method=oidc-auth`.
+      - name: --listen-address
+        value: <string>
+        type: string
+        description: The stable `host:port` the gateway advertises so Infisical can connect to it directly instead of through a relay. Can also be set with `INFISICAL_GATEWAY_LISTEN_ADDRESS`.
+      - name: --machine-identity-id
+        value: <string>
+        type: string
+        description: The machine identity's ID, for every `--auth-method` except `universal-auth`.
+      - name: --name
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: pass the name as an argument instead, as in `infisical gateway start <name>`."
+      - name: --organization-slug
+        value: <string>
+        type: string
+        description: The slug of a sub-organization to scope the machine identity's session to. Without it, the session uses the organization the machine identity was created in.
+      - name: --pam-session-recording-path
+        value: <string>
+        type: string
+        description: The directory to store PAM session recordings in. Defaults to `/var/lib/infisical/session_recordings`. Can also be set with `INFISICAL_PAM_SESSION_RECORDING_PATH`.
+      - name: --pkcs11-module
+        value: <string>
+        type: string
+        description: The absolute path to a PKCS#11 driver, such as `/opt/fortanix/pkcs11/fortanix_pkcs11.so`. The gateway loads it and serves HSM operations through it. Can also be set with `INFISICAL_PKCS11_MODULE`.
+      - name: --relay
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: use `--target-relay-name` instead."
+      - name: --service-account-key-file-path
+        value: <string>
+        type: string
+        description: The path to a GCP service account key file, for `--auth-method=gcp-iam`. Can also be set with `INFISICAL_GCP_IAM_SERVICE_ACCOUNT_KEY_FILE_PATH`.
+      - name: --service-account-token-path
+        value: <string>
+        type: string
+        description: The path to the Kubernetes service account token, for `--auth-method=kubernetes`. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. Can also be set with `INFISICAL_KUBERNETES_SERVICE_ACCOUNT_TOKEN_PATH`.
+      - name: --target-relay-name
+        value: <string>
+        type: string
+        description: The relay to connect through. Without it, the gateway picks the healthy relay with the lowest latency.
+      - name: --token
+        value: <string>
+        type: string
+        description: With `--enroll-method=token`, the one-time enrollment token. Otherwise, a machine identity access token to connect with, which can also be set with `INFISICAL_TOKEN`.
+    examples:
+      - title: Enroll and start a gateway
+        code: infisical gateway start my-gateway --enroll-method=token --token=<enrollment-token>
+      - title: Start an enrolled gateway again
+        code: infisical gateway start my-gateway
+      - title: Start a gateway on AWS
+        code: infisical gateway start my-gateway --enroll-method=aws --gateway-id=<gateway-id>
+      - title: Start a gateway in Kubernetes
+        code: infisical gateway start my-gateway --enroll-method=kubernetes --gateway-id=<gateway-id>
+  - id: gateway-systemd
+    command: gateway systemd
+    body: Install or remove a systemd service that runs a gateway. Both commands run only on Linux, as root.
+  - id: gateway-systemd-install
+    command: gateway systemd install
+    usage: <name> [flags]
+    body: Install and enable a systemd service that runs the gateway. The service is named after the gateway, and its configuration is written to `/etc/infisical/gateways/<name>.conf`. Start it with `sudo systemctl start <name>`. Run the command as root on Linux.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The gateway's name. The service is named after it.
+    flags:
+      - name: --bind
+        value: <string>
+        type: string
+        description: The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the gateway authenticates: `token` for a one-time enrollment token, or `aws` or `gcp` to prove its cloud identity each time the service starts. `kubernetes` isn't available, because in-cluster gateways aren't managed by systemd."
+      - name: --gateway-id
+        value: <string>
+        type: string
+        description: The gateway's ID from Infisical. Required with `--enroll-method=aws` or `--enroll-method=gcp`.
+      - name: --gcp-auth-type
+        value: <string>
+        type: string
+        description: "How the gateway proves its GCP identity with `--enroll-method=gcp`: `gce` or `iam`. Defaults to `gce`."
+      - name: --listen-address
+        value: <string>
+        type: string
+        description: The stable `host:port` the gateway advertises so Infisical can connect to it directly instead of through a relay.
+      - name: --log-file
+        value: <string>
+        type: string
+        description: A file to write the service's logs to, such as `/var/log/infisical/gateway.log`. The file is appended to and never rotated, so set up rotation for it. Without it, logs aren't written to a file.
+      - name: --name
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: pass the name as an argument instead, as in `infisical gateway systemd install <name>`."
+      - name: --pkcs11-module
+        value: <string>
+        type: string
+        description: The absolute path to a PKCS#11 driver. The service starts the gateway with the driver loaded for HSM operations.
+      - name: --relay
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: use `--target-relay-name` instead."
+      - name: --service-account-key-file-path
+        value: <string>
+        type: string
+        description: The path to a GCP service account key file, for `--gcp-auth-type=iam`. Use an absolute path outside `/home` and `/tmp`, such as one in `/etc/infisical`, because the service can't read those directories.
+      - name: --target-relay-name
+        value: <string>
+        type: string
+        description: The relay to connect through. Without it, the gateway picks the healthy relay with the lowest latency.
+      - name: --token
+        value: <string>
+        type: string
+        description: With `--enroll-method=token`, the one-time enrollment token. Otherwise, a machine identity access token.
+    examples:
+      - title: Install a gateway service
+        code: sudo infisical gateway systemd install my-gateway --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
+      - title: Start the installed service
+        code: sudo systemctl start my-gateway
+  - id: gateway-systemd-uninstall
+    command: gateway systemd uninstall
+    usage: "[name]"
+    body: Stop and remove a gateway's systemd service. Run the command as root on Linux.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The gateway whose service to remove. Without it, the command removes the single `infisical-gateway` service that older CLI versions installed.
+    examples:
+      - title: Remove a gateway service
+        code: sudo infisical gateway systemd uninstall my-gateway

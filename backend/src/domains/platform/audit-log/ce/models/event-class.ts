@@ -88,7 +88,8 @@ const EXPLICIT_MANAGEMENT_EVENT_TYPES: readonly EventType[] = [
   EventType.CREATE_ALERT,
   EventType.UPDATE_ALERT,
   EventType.DELETE_ALERT,
-  EventType.TEST_ALERT_CHANNEL
+  EventType.TEST_ALERT_CHANNEL,
+  EventType.ALERT_DELIVERY_FAILED
 ];
 
 const DATA_ACCESS_EVENT_TYPES: readonly EventType[] = [
@@ -168,6 +169,10 @@ const DATA_ACCESS_EVENT_TYPES: readonly EventType[] = [
   EventType.CMEK_VERIFY,
   EventType.CMEK_GENERATE_MAC,
   EventType.CMEK_VERIFY_MAC,
+  EventType.CMEK_ENCAPSULATE,
+  EventType.CMEK_DECAPSULATE,
+  EventType.CMEK_WRAP_KEY,
+  EventType.CMEK_UNWRAP_KEY,
   EventType.CMEK_LIST_SIGNING_ALGORITHMS,
   EventType.CMEK_GET_PUBLIC_KEY,
   EventType.CMEK_GET_PRIVATE_KEY,

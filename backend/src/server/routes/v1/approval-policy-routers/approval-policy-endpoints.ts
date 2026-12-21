@@ -14,7 +14,8 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import {
   ApprovalAuditAction,
   ApprovalPolicyScope,
-  ApprovalPolicyType
+  ApprovalPolicyType,
+  PKI_APPROVAL_POLICY_TYPES
 } from "@app/services/approval-policy/approval-policy-enums";
 import {
   TApprovalPolicyInputs,
@@ -64,13 +65,6 @@ type TUpdatePolicySchema =
   | typeof UpdateCertRevocationPolicySchema
   | typeof UpdateCertDeletionPolicySchema
   | typeof UpdateCodeSigningPolicySchema;
-
-const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
-  ApprovalPolicyType.CertRequest,
-  ApprovalPolicyType.CertRevocation,
-  ApprovalPolicyType.CertDeletion,
-  ApprovalPolicyType.CertCodeSigning
-]);
 
 type TAutoApprovalScopeQuery = { scope: ApprovalPolicyScope; scopeId: string };
 type TAutoApprovalOptionsQuery = TAutoApprovalScopeQuery & {
@@ -259,7 +253,7 @@ export const registerApprovalPolicyEndpoints = ({
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
+      if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
         await sendTelemetry({
           event: PostHogEventTypes.PkiApprovalPolicyCreated,
           distinctId: getTelemetryDistinctId(req),
@@ -403,7 +397,7 @@ export const registerApprovalPolicyEndpoints = ({
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
+      if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
         await sendTelemetry({
           event: PostHogEventTypes.PkiApprovalPolicyUpdated,
           distinctId: getTelemetryDistinctId(req),
@@ -459,7 +453,7 @@ export const registerApprovalPolicyEndpoints = ({
         }
       });
 
-      if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
+      if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
         await sendTelemetry({
           event: PostHogEventTypes.PkiApprovalPolicyDeleted,
           distinctId: getTelemetryDistinctId(req),
@@ -624,7 +618,7 @@ export const registerApprovalPolicyEndpoints = ({
           });
         }
 
-        if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
+        if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
           await sendTelemetry({
             event: PostHogEventTypes.PkiApprovalRequestCreated,
             distinctId: getTelemetryDistinctId(req),

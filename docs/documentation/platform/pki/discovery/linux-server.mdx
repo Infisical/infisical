@@ -39,7 +39,7 @@ Certificate files are often readable only by root. Give the SSH user read access
   <Tab title="Group or ACL">
     Add the SSH user to a group that can read the folders, or grant read access with an ACL:
 
-    ```bash
+    ```bash inline
     setfacl -R -m u:<ssh-user>:rX /etc/ssl/private
     setfacl -R -d -m u:<ssh-user>:rX /etc/ssl/private
     ```
@@ -49,7 +49,7 @@ Certificate files are often readable only by root. Give the SSH user read access
   <Tab title="sudo">
     Allow the SSH user to run `find`, `readlink`, `head`, and `timeout` as root without a password. Add a file under `/etc/sudoers.d/`:
 
-    ```bash
+    ```bash inline
     <ssh-user> ALL=(root) NOPASSWD: /usr/bin/find, /usr/bin/readlink, /usr/bin/head, /usr/bin/timeout
     ```
 
@@ -131,11 +131,11 @@ To set the password through the API, call [the endpoint that updates an installa
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Discovery overview" icon="radar" href="/documentation/platform/pki/discovery/overview">
     Learn how installations and certificate matching work.
   </Card>
   <Card title="Network" icon="network" href="/documentation/platform/pki/discovery/network">
     Scan TLS endpoints across IP ranges and domains.
   </Card>
-</CardGroup>
+</Columns>

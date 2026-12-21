@@ -28,7 +28,8 @@ export enum OrgPermissionSubOrgActions {
   Edit = "edit",
   Delete = "delete",
   DirectAccess = "direct-access",
-  LinkGroup = "link-group"
+  LinkGroup = "link-group",
+  LinkIdentity = "link-identity"
 }
 
 export enum OrgPermissionAppConnectionActions {
@@ -468,6 +469,7 @@ const buildAdminPermission = () => {
   can(OrgPermissionSubOrgActions.Delete, OrgPermissionSubjects.SubOrganization);
   can(OrgPermissionSubOrgActions.DirectAccess, OrgPermissionSubjects.SubOrganization);
   can(OrgPermissionSubOrgActions.LinkGroup, OrgPermissionSubjects.SubOrganization);
+  can(OrgPermissionSubOrgActions.LinkIdentity, OrgPermissionSubjects.SubOrganization);
 
   // role permission
   can(OrgPermissionActions.Read, OrgPermissionSubjects.Role);
@@ -679,7 +681,6 @@ const buildMemberPermission = () => {
   can(OrgPermissionGatewayActions.AttachGateways, OrgPermissionSubjects.Gateway);
 
   can(OrgPermissionGatewayPoolActions.ListGatewayPools, OrgPermissionSubjects.GatewayPool);
-  can(OrgPermissionGatewayPoolActions.CreateGatewayPools, OrgPermissionSubjects.GatewayPool);
   can(OrgPermissionGatewayPoolActions.AttachGatewayPools, OrgPermissionSubjects.GatewayPool);
 
   can(OrgPermissionRelayActions.ListRelays, OrgPermissionSubjects.Relay);

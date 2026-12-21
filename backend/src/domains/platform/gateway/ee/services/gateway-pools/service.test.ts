@@ -39,13 +39,15 @@ const emptyPoolResources = (): TGatewayPoolConnectedResources => ({
   kubernetesAuths: [],
   pkiDiscoveryConfigs: [],
   appConnections: [],
-  dynamicSecrets: []
+  dynamicSecrets: [],
+  iacProjects: []
 });
 
 const setup = ({
   actions = allPoolActions,
-  gatewayPool = true
-}: { actions?: OrgPermissionGatewayPoolActions[]; gatewayPool?: boolean } = {}) => {
+  gatewayPool = true,
+  poolCap = null
+}: { actions?: OrgPermissionGatewayPoolActions[]; gatewayPool?: boolean; poolCap?: number | null } = {}) => {
   const gatewayStore = new InMemoryGatewayStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const events: string[] = [];
@@ -58,7 +60,10 @@ const setup = ({
     return ActorPermission.of({ rules: abilityFor(actions).rules, usesNewPrivilegeSystem: true }) as never;
   };
 
-  const licenseService = new FakeLicenseService().setPlan(ORG_ID, { gatewayPool });
+  const licenseService = new FakeLicenseService().setPlan(ORG_ID, {
+    gatewayPool,
+    platformGatewayPoolsPerOrgLimit: poolCap
+  });
   const getPlan = licenseService.getPlan.bind(licenseService);
   licenseService.getPlan = async (orgId: string) => {
     events.push("plan");
@@ -77,6 +82,7 @@ const setup = ({
       return new Map(poolIds.map((id) => [id, usageCounts.get(id) ?? 0]));
     },
     listForPool: async (poolId: string) => usageResources.get(poolId) ?? emptyPoolResources(),
+    listKindForPool: async (kind, poolId) => (usageResources.get(poolId) ?? emptyPoolResources())[kind],
     listForGateway: notUsed,
     listKindForGateway: notUsed,
     countForGateways: notUsed
@@ -113,6 +119,7 @@ const setup = ({
 
   return {
     poolService,
+    gatewayStore,
     gatewayPoolStore,
     events,
     permissionCalls,
@@ -175,6 +182,49 @@ describe("GatewayPoolService.createGatewayPool", () => {
     await expect(created).rejects.toThrow(
       new RuleViolationError({ message: 'A gateway pool named "pool" already exists in this organization.' })
     );
+  });
+});
+
+describe("GatewayPoolService.createGatewayPool resource limit", () => {
+  test("should refuse a pool past the plan's cap, counting the sub-orgs too", async () => {
+    // Setup
+    const h = setup({ poolCap: 2 });
+    h.gatewayStore.seedOrganization("sub-org-id", "sub", ORG_ID);
+    await h.seedPool("root-pool");
+    await h.seedPool("sub-pool", "sub-org-id");
+
+    // Action
+    const created = h.poolService.createGatewayPool({ name: "one-too-many", actor });
+
+    // Assert
+    await expect(created).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 2 gateway pools. Delete gateway pools you no longer use before creating another."
+    );
+    expect(await h.gatewayPoolStore.countInOrgTree(ORG_ID)).toBe(2);
+  });
+
+  test("should allow pools up to the plan's cap", async () => {
+    // Setup
+    const h = setup({ poolCap: 2 });
+    await h.seedPool("first");
+
+    // Action
+    await h.poolService.createGatewayPool({ name: "last-slot", actor });
+
+    // Assert
+    expect(await h.gatewayPoolStore.countInOrgTree(ORG_ID)).toBe(2);
+  });
+
+  test("should not count pools when the plan has no cap", async () => {
+    // Setup
+    const h = setup();
+    const countSpy = vi.spyOn(h.gatewayPoolStore, "countInOrgTree");
+
+    // Action
+    await h.poolService.createGatewayPool({ name: "uncapped", actor });
+
+    // Assert
+    expect(countSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -340,6 +390,25 @@ describe("GatewayPoolService.deleteGatewayPool", () => {
       new RuleViolationError({
         message:
           "Gateway pool 'reviewers' reviews Kubernetes tokens for 'edge-1', Relay 'relay-1'. Point them at a different reviewer before deleting this pool."
+      })
+    );
+    expect(await h.gatewayPoolStore.findById(pool.id)).not.toBeNull();
+  });
+
+  test("should refuse while projects run infrastructure on the pool", async () => {
+    // Setup
+    const h = setup();
+    const pool = await h.seedPool("runners");
+    h.usageResources.set(pool.id, { ...emptyPoolResources(), iacProjects: [{ id: "project-1", name: "network" }] });
+
+    // Action
+    const deleted = h.poolService.deleteGatewayPool({ poolId: pool.id, actor });
+
+    // Assert
+    await expect(deleted).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Gateway pool 'runners' runs infrastructure for project(s) 'network'. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting this pool."
       })
     );
     expect(await h.gatewayPoolStore.findById(pool.id)).not.toBeNull();

@@ -1,3 +1,8 @@
+.inbox [data-list-row] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
 .title {
   display: flex;
   align-items: center;
@@ -75,4 +80,18 @@
     translate: none;
     opacity: 1;
   }
+}
+
+.footer {
+  justify-content: space-between;
+}
+
+.showMore {
+  position: relative;
+}
+
+.showMore::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--cipher-space-8));
 }

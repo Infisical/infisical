@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import handlebars from "handlebars";
 
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -39,7 +40,6 @@ import {
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TOidcIssuerServiceFactory } from "../oidc-issuer/oidc-issuer-service";
 import { ONEPASS_SYNC_LIST_OPTION, OnePassSyncFns } from "./1password";
@@ -247,7 +247,7 @@ export const preSaveTransformDestinationConfig = async (
 };
 
 type TSyncSecretDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
@@ -398,7 +398,7 @@ export const SecretSyncFns = {
     payload: TSecretSyncPayload,
     {
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       gitHubAppDAL,
       instanceConfigService,
       gatewayConnectionService,
@@ -421,15 +421,13 @@ export const SecretSyncFns = {
         });
       case SecretSync.GCPSecretManager:
         return GcpSyncFns.syncSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         });
       case SecretSync.AzureKeyVault:
         return azureKeyVaultSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService,
           oidcIssuerService,
@@ -437,22 +435,19 @@ export const SecretSyncFns = {
         }).syncSecrets(secretSync, payload);
       case SecretSync.AzureAppConfiguration:
         return azureAppConfigurationSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         }).syncSecrets(secretSync, payload);
       case SecretSync.AzureDevOps:
         return azureDevOpsSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService,
           oidcIssuerService
         }).syncSecrets(secretSync, payload);
       case SecretSync.Databricks:
         return databricksSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService
         }).syncSecrets(secretSync, payload);
@@ -462,13 +457,11 @@ export const SecretSyncFns = {
         return TerraformCloudSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Camunda:
         return camundaSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService
+          connectionAccessService
         }).syncSecrets(secretSync, payload);
       case SecretSync.Heroku:
         return HerokuSyncFns.syncSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         });
       case SecretSync.Vercel:
@@ -491,8 +484,7 @@ export const SecretSyncFns = {
         return TriggerDevSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.GitLab:
         return GitLabSyncFns.syncSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         });
       case SecretSync.CloudflarePages:
@@ -541,8 +533,7 @@ export const SecretSyncFns = {
         return CircleCISyncFns.syncSecrets(secretSync, payload);
       case SecretSync.AzureEntraIdScim:
         return AzureEntraIdScimSyncFns.syncSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService
         });
       case SecretSync.ExternalInfisical:
@@ -576,8 +567,7 @@ export const SecretSyncFns = {
   getSecrets: async (
     secretSync: TSecretSyncWithCredentials,
     {
-      kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       instanceConfigService,
       gatewayConnectionService,
       gatewayRoutingService,
@@ -600,16 +590,14 @@ export const SecretSyncFns = {
         break;
       case SecretSync.GCPSecretManager:
         secretMap = await GcpSyncFns.getSecrets(secretSync, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         });
         break;
       case SecretSync.AzureKeyVault:
         secretMap = await azureKeyVaultSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService,
           oidcIssuerService,
@@ -618,24 +606,21 @@ export const SecretSyncFns = {
         break;
       case SecretSync.AzureAppConfiguration:
         secretMap = await azureAppConfigurationSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         }).getSecrets(secretSync);
         break;
       case SecretSync.AzureDevOps:
         secretMap = await azureDevOpsSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService,
           oidcIssuerService
         }).getSecrets(secretSync);
         break;
       case SecretSync.Databricks:
         return databricksSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService
         }).getSecrets(secretSync);
@@ -647,8 +632,7 @@ export const SecretSyncFns = {
         break;
       case SecretSync.Camunda:
         secretMap = await camundaSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService
+          connectionAccessService
         }).getSecrets(secretSync);
         break;
       case SecretSync.Vercel:
@@ -671,8 +655,7 @@ export const SecretSyncFns = {
         break;
       case SecretSync.Heroku:
         secretMap = await HerokuSyncFns.getSecrets(secretSync, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         });
         break;
@@ -805,7 +788,7 @@ export const SecretSyncFns = {
     payload: TSecretSyncPayload,
     {
       kmsDataKeyService,
-      appConnectionDAL,
+      connectionAccessService,
       gitHubAppDAL,
       instanceConfigService,
       gatewayConnectionService,
@@ -827,15 +810,13 @@ export const SecretSyncFns = {
         });
       case SecretSync.GCPSecretManager:
         return GcpSyncFns.removeSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         });
       case SecretSync.AzureKeyVault:
         return azureKeyVaultSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService,
           oidcIssuerService,
@@ -843,22 +824,19 @@ export const SecretSyncFns = {
         }).removeSecrets(secretSync, payload);
       case SecretSync.AzureAppConfiguration:
         return azureAppConfigurationSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           oidcIssuerService,
           instanceConfigService
         }).removeSecrets(secretSync, payload);
       case SecretSync.AzureDevOps:
         return azureDevOpsSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService,
           oidcIssuerService
         }).removeSecrets(secretSync);
       case SecretSync.Databricks:
         return databricksSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           gatewayConnectionService,
           gatewayRoutingService
         }).removeSecrets(secretSync, payload);
@@ -868,8 +846,7 @@ export const SecretSyncFns = {
         return TerraformCloudSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Camunda:
         return camundaSyncFactory({
-          appConnectionDAL,
-          kmsDataKeyService
+          connectionAccessService
         }).removeSecrets(secretSync, payload);
       case SecretSync.Vercel:
         return VercelSyncFns.removeSecrets(secretSync, payload);
@@ -885,8 +862,7 @@ export const SecretSyncFns = {
         return OnePassSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Heroku:
         return HerokuSyncFns.removeSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         });
       case SecretSync.Render:
@@ -897,8 +873,7 @@ export const SecretSyncFns = {
         return TriggerDevSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.GitLab:
         return GitLabSyncFns.removeSecrets(secretSync, payload, {
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         });
       case SecretSync.CloudflarePages:

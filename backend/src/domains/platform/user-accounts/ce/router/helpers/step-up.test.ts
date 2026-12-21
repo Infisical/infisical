@@ -1,11 +1,22 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { MfaMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { toHttpError } from "@app/server/lib/domain-errors";
 
 import { MfaStepUpResource } from "../../models/mfa-session";
+import { arrangeMfa } from "../../testing/arrange-mfa";
 import { ensureFactorEnrollmentStepUpMfa, ensureStepUpMfa, TStepUpDeps } from "./step-up";
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
+}));
+
+beforeAll(async () => {
+  process.env.FIPS_ENABLED = "false";
+  await crypto.initialize(async () => null);
+});
 
 const USER_ID = "user-1";
 const ORG_ID = "org-1";
@@ -219,5 +230,54 @@ describe("ensureFactorEnrollmentStepUpMfa", () => {
       name: "SESSION_MFA_REQUIRED",
       details: { mfaMethod: MfaMethod.WEBAUTHN }
     });
+  });
+});
+
+// Over the real session service: POST /me/mfa/enroll issues this proof and POST /me/mfa/activate runs this check.
+describe("ensureStepUpMfa and the activation proof enrolling issues", () => {
+  const arrangeActivationProof = async () => {
+    const arranged = arrangeMfa();
+    const user = arranged.addUser({ isMfaEnabled: true });
+    const deps: TStepUpDeps = {
+      mfaFactorService: arranged.mfaFactorService,
+      mfaSessionService: arranged.mfaSessionService,
+      userService: arranged.userService
+    };
+    const mfaSessionId = await arranged.mfaSessionService.issueVerifiedMfaSession({
+      userId: user.id,
+      resourceId: MfaStepUpResource.MfaActivation,
+      mfaMethod: MfaMethod.TOTP,
+      initiatingTokenVersionId: TOKEN_VERSION
+    });
+    const activationArgs = {
+      userId: user.id,
+      tokenVersionId: TOKEN_VERSION,
+      resourceId: MfaStepUpResource.MfaActivation,
+      mfaMethod: MfaMethod.TOTP,
+      mfaSessionId,
+      message: "MFA required"
+    };
+    return { deps, activationArgs };
+  };
+
+  test("enabling MFA with the enrolled method passes without a challenge", async () => {
+    const { deps, activationArgs } = await arrangeActivationProof();
+
+    await expect(ensureStepUpMfa(deps, activationArgs)).resolves.toBeUndefined();
+  });
+
+  test("the proof is refused for another method, another login session and MFA management", async () => {
+    const { deps, activationArgs } = await arrangeActivationProof();
+    const challenged = { name: "SESSION_MFA_REQUIRED" };
+
+    await expect(ensureStepUpMfa(deps, { ...activationArgs, mfaMethod: MfaMethod.WEBAUTHN })).rejects.toMatchObject(
+      challenged
+    );
+    await expect(ensureStepUpMfa(deps, { ...activationArgs, tokenVersionId: "login-session-b" })).rejects.toMatchObject(
+      challenged
+    );
+    await expect(
+      ensureStepUpMfa(deps, { ...activationArgs, resourceId: MfaStepUpResource.MfaManagement })
+    ).rejects.toMatchObject(challenged);
   });
 });

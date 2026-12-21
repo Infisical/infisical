@@ -1,0 +1,135 @@
+commands:
+  - id: relay
+    command: relay
+    body: Run an Infisical [relay](/documentation/platform/gateways/relay-deployment), which carries traffic between Infisical and your gateways, so gateways need only outbound connections. Run it in the foreground with [infisical relay start](/cli/reference#relay-start), or as a systemd service with [infisical relay systemd install](/cli/reference#relay-systemd-install).
+  - id: relay-start
+    command: relay start
+    usage: "[flags]"
+    body: Start a relay in the foreground. An organization relay authenticates by enrolling with `--enroll-method`, or as a machine identity with the same flags as [infisical login](/cli/reference#login). An instance relay authenticates with the secret in `INFISICAL_RELAY_AUTH_SECRET`.
+    flags:
+      - name: --auth-method
+        value: <string>
+        type: string
+        description: "Log in as a machine identity with this method instead of enrolling: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, or `oidc-auth`. Can also be set with `INFISICAL_AUTH_METHOD`."
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to. Without it, the relay uses the domain it saved when it enrolled, then your active profile's domain.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the relay authenticates on its own: `token` for a one-time enrollment token, or `aws`. Can also be set with `INFISICAL_RELAY_ENROLL_METHOD`."
+      - name: --host
+        value: <string>
+        type: string
+        description: The IP address or hostname gateways use to reach the relay. Required unless you use `--enroll-method`. Can also be set with `INFISICAL_RELAY_HOST`.
+      - name: --jwt
+        value: <string>
+        type: string
+        description: The JWT to exchange for an access token, for `--auth-method=oidc-auth`.
+      - name: --machine-identity-id
+        value: <string>
+        type: string
+        description: The machine identity's ID, for every `--auth-method` except `universal-auth`.
+      - name: --name
+        value: <string>
+        type: string
+        description: The relay's name. Can also be set with `INFISICAL_RELAY_NAME`.
+      - name: --relay-id
+        value: <string>
+        type: string
+        description: The relay's ID from Infisical. Required with `--enroll-method=aws`, unless the relay saved it on an earlier start. Can also be set with `INFISICAL_RELAY_ID`.
+      - name: --service-account-key-file-path
+        value: <string>
+        type: string
+        description: The path to a GCP service account key file, for `--auth-method=gcp-iam`.
+      - name: --service-account-token-path
+        value: <string>
+        type: string
+        description: The path to the Kubernetes service account token, for `--auth-method=kubernetes`.
+      - name: --token
+        value: <string>
+        type: string
+        description: With `--enroll-method=token`, the one-time enrollment token. Otherwise, a machine identity access token to connect with.
+      - name: --type
+        value: <string>
+        type: string
+        description: "`org` for a relay that belongs to your organization, or `instance` for a relay that serves the whole Infisical instance, run by the instance's admins. Defaults to `org`. Can also be set with `INFISICAL_RELAY_TYPE`."
+    examples:
+      - title: Enroll and start a relay
+        code: infisical relay start --name=my-relay --enroll-method=token --token=<enrollment-token>
+      - title: Start a relay on AWS
+        code: infisical relay start --name=my-relay --enroll-method=aws --relay-id=<relay-id>
+      - title: Start an instance relay
+        code: INFISICAL_RELAY_AUTH_SECRET=<secret> infisical relay start --type=instance --host=relay.example.com --name=my-relay
+  - id: relay-systemd
+    command: relay systemd
+    body: Install or remove a systemd service that runs a relay. Both commands run only on Linux, as root.
+  - id: relay-systemd-install
+    command: relay systemd install
+    usage: "[name] [flags]"
+    body: Install and enable a systemd service that runs the relay. Run the command as root on Linux.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The relay's name. Required with `--enroll-method=token`.
+    flags:
+      - name: --domain
+        value: <string>
+        type: string
+        description: The Infisical instance to connect to.
+      - name: --enroll-method
+        value: <string>
+        type: string
+        description: "How the relay authenticates: `token` for a one-time enrollment token, or `aws`."
+      - name: --host
+        value: <string>
+        type: string
+        description: The IP address or hostname gateways use to reach the relay. Required with `--type=instance`.
+      - name: --log-file
+        value: <string>
+        type: string
+        description: A file to write the service's logs to, such as `/var/log/infisical/relay.log`. The file is appended to and never rotated, so set up rotation for it.
+      - name: --relay-auth-secret
+        value: <string>
+        type: string
+        description: The secret an instance relay authenticates with. Required with `--type=instance`.
+      - name: --relay-id
+        value: <string>
+        type: string
+        description: The relay's ID from Infisical. Required with `--enroll-method=aws`.
+      - name: --token
+        value: <string>
+        type: string
+        description: The one-time enrollment token, for `--enroll-method=token`.
+      - name: --type
+        value: <string>
+        type: string
+        default: org
+        description: "`org` for a relay that belongs to your organization, or `instance` for a relay that serves the whole Infisical instance, run by the instance's admins."
+    examples:
+      - title: Install an organization relay
+        code: sudo infisical relay systemd install my-relay --enroll-method=token --token=<enrollment-token> --domain=https://app.infisical.com
+      - title: Install a relay on AWS
+        code: sudo infisical relay systemd install my-relay --enroll-method=aws --relay-id=<relay-id> --domain=https://app.infisical.com
+      - title: Install an instance relay
+        code: sudo infisical relay systemd install my-relay --type=instance --host=relay.example.com --relay-auth-secret=<secret>
+  - id: relay-systemd-uninstall
+    command: relay systemd uninstall
+    usage: "[name]"
+    body: Stop and remove a relay's systemd service. Run the command as root on Linux.
+    args:
+      - name: name
+        usage: "[name]"
+        description: The relay whose service to remove. Without it, the command removes the single relay service that older CLI versions installed.
+    examples:
+      - title: Remove a relay service
+        code: sudo infisical relay systemd uninstall my-relay

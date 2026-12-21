@@ -319,6 +319,7 @@ export interface AttemptReinstallSlackIntegration {
   type: EventType.ATTEMPT_REINSTALL_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 
@@ -335,6 +336,7 @@ export interface DeleteSlackIntegration {
   type: EventType.DELETE_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 
@@ -342,6 +344,7 @@ export interface GetSlackIntegration {
   type: EventType.GET_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 

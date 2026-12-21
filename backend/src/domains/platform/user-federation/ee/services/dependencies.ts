@@ -63,6 +63,7 @@ export type TLdapGroupMapWithGroup = {
 
 export type TLdapGroupMapStore = {
   listByConfigId(ldapConfigId: string, options?: TReadOptions): Promise<LdapGroupMap[]>;
+  countByConfigId(ldapConfigId: string, options?: TReadOptions): Promise<number>;
   // Null when the config already maps that CN to that group.
   insert(map: LdapGroupMap): Promise<LdapGroupMap | null>;
   delete(input: { ldapConfigId: string; id: string }): Promise<LdapGroupMap | null>;
@@ -72,6 +73,7 @@ export type TScimTokenStore = {
   // Null for an id that isn't a UUID, since token ids come from the caller.
   findById(id: string, options?: TReadOptions): Promise<ScimToken | null>;
   listByOrgId(orgId: string, options?: TReadOptions): Promise<ScimToken[]>;
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   // Expiring within a week and not yet notified, by id.
   listExpiring(page: { limit: number; offset: number }, options?: TReadOptions): Promise<ScimToken[]>;
   insert(token: ScimToken): Promise<ScimToken>;
@@ -328,7 +330,4 @@ export type TUserGroupMemberships = {
   };
 };
 
-// Whether the instance's SMTP server answers; an active OIDC config sends mail to members it provisions.
-export type TSmtpHealth = {
-  verify(): Promise<boolean>;
-};
+export type { TSmtpHealth } from "../../ce/services/dependencies";

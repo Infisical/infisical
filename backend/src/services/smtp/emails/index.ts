@@ -1,4 +1,3 @@
-export * from "./AccessApprovalRequestTemplate";
 export * from "./AccessApprovalRequestUpdatedTemplate";
 export * from "./AccessPamRequestAutoApprovedTemplate";
 export * from "./AccessPamRequestBypassedTemplate";
@@ -39,8 +38,6 @@ export * from "./ProjectAccessRequestTemplate";
 export * from "./ProjectInvitationTemplate";
 export * from "./ScimTokenExpiryNoticeTemplate";
 export * from "./ScimUserProvisionedTemplate";
-export * from "./SecretApprovalRequestBypassedTemplate";
-export * from "./SecretApprovalRequestNeedsReviewTemplate";
 export * from "./SecretLeakIncidentTemplate";
 export * from "./SecretReminderTemplate";
 export * from "./SecretRequestCompletedTemplate";

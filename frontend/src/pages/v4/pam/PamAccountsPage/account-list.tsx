@@ -10,7 +10,6 @@ import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useV4Adapter } from "../../data/adapters";
 import { AccessState, AccountMenu, AccountName, type useAccountOverlays } from "./account-rows";
-import { needsAccessRequest } from "./launch-command";
 
 export const useAccountFilters = () => {
   const [searchInput, setSearchInput] = useState("");
@@ -119,8 +118,6 @@ export const AccountList = ({
         loadingRows={5}
         getRowId={(account) => account.id}
         rowLabel={(account) => account.name}
-        onRowActivate={(account) => overlays.openLaunch(account)}
-        isRowActivatable={needsAccessRequest}
         rowActions={{
           menuLabel: "Account options",
           renderMenu: (account) => (

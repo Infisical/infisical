@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -25,11 +26,6 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "../app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
@@ -45,6 +41,7 @@ import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { withPkiSyncFilterLock } from "./pki-sync-filter-reconcile-fns";
 import {
   getPkiSyncProviderCapabilities,
+  doesPkiSyncRunKeepLocksAlive,
   isPkiSyncSerialisedPerConnection,
   parsePkiSyncErrorMessage,
   PkiSyncFns,
@@ -82,14 +79,23 @@ type TPkiSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
-  keyStore: Pick<
-    TKeyStoreFactory,
-    "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "revealStored" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   pkiSyncDAL: Pick<
     TPkiSyncDALFactory,
-    "findById" | "find" | "updateById" | "deleteById" | "update" | "findFailureNotificationRecipients" | "primaryNode"
+    | "findById"
+    | "find"
+    | "findByDestinationAndOrgId"
+    | "findWindowsCertificateStoreSyncsHoldingCertificates"
+    | "updateDestinationState"
+    | "updateById"
+    | "deleteById"
+    | "update"
+    | "findFailureNotificationRecipients"
+    | "primaryNode"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -133,7 +139,7 @@ export const pkiSyncQueueFactory = ({
   queueService,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   keyStore,
   pkiSyncDAL,
   auditLogService,
@@ -168,12 +174,6 @@ export const pkiSyncQueueFactory = ({
     description: "PKI Sync - remove certificates errors",
     unit: "1"
   });
-
-  const $tryAdmitConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
-
-  const $releaseConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    releaseAppConnectionConcurrency(keyStore, connectionId, targetHost);
 
   const $certificatesForSync = (pkiSync: TPkiSyncRaw) =>
     buildCertificateMap(pkiSync, {
@@ -279,7 +279,7 @@ export const pkiSyncQueueFactory = ({
     try {
       const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
         pkiSync,
-        appConnectionDAL,
+        connectionAccessService,
         projectDAL,
         kmsDataKeyService
       });
@@ -298,8 +298,11 @@ export const pkiSyncQueueFactory = ({
       }
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
-        appConnectionDAL,
+        connectionAccessService,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateDAL,
         certificateSyncDAL,
         gatewayConnectionService,
@@ -657,7 +660,7 @@ export const pkiSyncQueueFactory = ({
     try {
       const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
         pkiSync,
-        appConnectionDAL,
+        connectionAccessService,
         projectDAL,
         kmsDataKeyService
       });
@@ -672,8 +675,11 @@ export const pkiSyncQueueFactory = ({
         : (await $certificatesForSync(pkiSync)).certificateMap;
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
-        appConnectionDAL,
+        connectionAccessService,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateSyncDAL,
         certificateDAL,
         certificateMap,
@@ -899,7 +905,7 @@ export const pkiSyncQueueFactory = ({
       }
     }
 
-    if (needsConnectionSlot && !(await $tryAdmitConnectionConcurrency(connectionId, targetHost))) {
+    if (needsConnectionSlot && !(await connectionAccessService.tryClaimJobSlot(connectionId, targetHost))) {
       await connectionLock?.release();
       await $handleAcquireLockFailure(job as PkiSyncActionJob);
 
@@ -915,14 +921,14 @@ export const pkiSyncQueueFactory = ({
         PKI_SYNC_LOCK_TTL_MS
       );
     } catch (e) {
-      if (needsConnectionSlot) await $releaseConnectionConcurrency(connectionId, targetHost);
+      if (needsConnectionSlot) await connectionAccessService.releaseJobSlot(connectionId, targetHost);
       await connectionLock?.release();
       await $handleAcquireLockFailure(job as PkiSyncActionJob);
 
       return;
     }
 
-    const keepAlive = isPkiSyncSerialisedPerConnection(pkiSync.destination)
+    const keepAlive = doesPkiSyncRunKeepLocksAlive(pkiSync.destination)
       ? $keepLocksAlive(syncId, [lock, connectionLock])
       : undefined;
 
@@ -943,7 +949,7 @@ export const pkiSyncQueueFactory = ({
       }
     } finally {
       keepAlive?.stop();
-      if (needsConnectionSlot) await $releaseConnectionConcurrency(connectionId, targetHost);
+      if (needsConnectionSlot) await connectionAccessService.releaseJobSlot(connectionId, targetHost);
 
       await Promise.allSettled([lock.release(), connectionLock?.release()]);
     }

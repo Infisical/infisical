@@ -14,9 +14,13 @@ import type {
   TAgentVaultMintedSession,
   TAgentVaultSessionLogHistoryPage,
   TAgentVaultSessionLogTailPage,
+  TAgentVaultMcpAuthorizationRequest,
   TAgentVaultOauthAuthorization,
   TAgentVaultSession,
   TCompleteAgentVaultOauthAuthorizationDTO,
+  TCreateAgentVaultMcpAuthorizationDTO,
+  TDenyAgentVaultMcpAuthorizationDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TCreateAgentVaultSessionDTO,
   TListAgentVaultProxiesDTO,
   TUpdateAgentVaultSessionDTO,
@@ -78,12 +82,6 @@ export type TAgentVaultSessionLogs = {
   arrived: TAgentVaultDecryptedSessionLogPage<TAgentVaultSessionLogTailPage> | undefined;
   isLiveGapUnfilled: boolean;
 };
-
-export const GRANTED_SERVICES_REQUIRING_SETUP = {
-  requiresSetup: true,
-  granted: true,
-  limit: 1
-} as const;
 
 export type TAgentVaultCreatedIdentity = { id: string; name: string; authAttachFailed: boolean };
 
@@ -151,11 +149,6 @@ export type AgentVaultAdapter = {
     projectId: string
   ) => ReturnType<V4Mutation<TAddAgentVaultMembersDTO>>;
   useIdentityUniversalAuth: (identityId: string) => V4QueryResult<IdentityUniversalAuth>;
-  useGrantedServicesRequiringSetupCount: (
-    orgId: string,
-    projectId: string,
-    enabled: boolean
-  ) => V4QueryResult<number>;
   useMembers: <T extends AgentVaultMemberType>(
     projectId: string,
     params: TListAgentVaultMembersDTO & { actorType: T },
@@ -224,4 +217,16 @@ export type AgentVaultAdapter = {
     TCompleteAgentVaultOauthAuthorizationDTO,
     TAgentVaultOauthAuthorization
   >;
+  /** What the MCP gateway's approval page shows. Keyed by the org the session is signed in to, which decides the answer. */
+  useMcpAuthorizationRequest: (
+    orgId: string,
+    params: TGetAgentVaultMcpAuthorizationRequestDTO | null
+  ) => V4QueryResult<TAgentVaultMcpAuthorizationRequest> & {
+    refetch: () => Promise<{ data?: TAgentVaultMcpAuthorizationRequest }>;
+  };
+  useCreateMcpAuthorization: V4Mutation<
+    TCreateAgentVaultMcpAuthorizationDTO,
+    { callbackUrl: string }
+  >;
+  useDenyMcpAuthorization: V4Mutation<TDenyAgentVaultMcpAuthorizationDTO, { callbackUrl: string }>;
 };

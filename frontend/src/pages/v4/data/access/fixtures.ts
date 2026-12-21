@@ -22,6 +22,7 @@ import {
   type IdentityAuthTemplate,
   MachineIdentityAuthMethod
 } from "@app/hooks/api/identityAuthTemplates/types";
+import type { VaultKubernetesAuthRole } from "@app/hooks/api/migration/types";
 import { ProjectType, ProjectUserMembershipTemporaryMode } from "@app/hooks/api/projects/types";
 import type { TOrgRole, TProjectRole } from "@app/hooks/api/roles/types";
 import type { ServiceToken } from "@app/hooks/api/serviceTokens/types";
@@ -2077,4 +2078,62 @@ export const DEMO_VAULT_NAMESPACES: Record<
       }
     ]
   }
+};
+
+const DEMO_K8S_CA_CERT = [
+  "-----BEGIN CERTIFICATE-----",
+  "MIIBdzCCAR2gAwIBAgIBADAKBggqhkjOPQQDAjAjMSEwHwYDVQQDDBhrM3Mtc2Vy",
+  "dmVyLWNhQDE3MDAwMDAwMDAwHhcNMjYwMTAxMDAwMDAwWhcNMzYwMTAxMDAwMDAw",
+  "-----END CERTIFICATE-----"
+].join("\n");
+
+export const DEMO_VAULT_KUBERNETES_AUTH: Record<
+  string,
+  { mounts: { path: string; type: string }[]; roles: Record<string, VaultKubernetesAuthRole[]> }
+> = {
+  "/": {
+    mounts: [
+      { path: "kubernetes/", type: "kubernetes" },
+      { path: "k8s-staging/", type: "kubernetes" },
+      { path: "approle/", type: "approle" }
+    ],
+    roles: {
+      kubernetes: [
+        {
+          name: "payments-api",
+          mountPath: "kubernetes",
+          bound_service_account_names: ["payments-api", "payments-worker"],
+          bound_service_account_namespaces: ["payments"],
+          token_ttl: 3600,
+          token_max_ttl: 86400,
+          token_num_uses: 0,
+          token_bound_cidrs: ["10.20.0.0/16"],
+          audience: "vault",
+          config: {
+            kubernetes_host: "https://k8s.prod.acme.dev:6443",
+            kubernetes_ca_cert: DEMO_K8S_CA_CERT
+          }
+        },
+        {
+          name: "ci-runner",
+          mountPath: "kubernetes",
+          bound_service_account_names: ["gitlab-runner"],
+          bound_service_account_namespaces: ["ci", "ci-*"],
+          token_ttl: 900,
+          token_max_ttl: 3600,
+          config: { kubernetes_host: "https://k8s.prod.acme.dev:6443" }
+        }
+      ],
+      "k8s-staging": [
+        {
+          name: "staging-default",
+          mountPath: "k8s-staging",
+          bound_service_account_names: ["*"],
+          bound_service_account_namespaces: ["staging"],
+          config: { kubernetes_host: "https://k8s.staging.acme.dev:6443" }
+        }
+      ]
+    }
+  },
+  platform: { mounts: [], roles: {} }
 };

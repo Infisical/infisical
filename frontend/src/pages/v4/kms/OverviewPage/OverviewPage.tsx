@@ -16,8 +16,9 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import FileSaver from "file-saver";
-import { FileSignatureIcon, LockOpenIcon } from "lucide-react";
+import { FileSignatureIcon, KeyRoundIcon, LockOpenIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionCmekActions,
   ProjectPermissionSub
@@ -36,12 +37,16 @@ import { ImportKeysDialog } from "../keys/import-dialog";
 import { DeleteKeyDialog, ExportKeyDialog, RotateKeyDialog } from "../keys/key-dialogs";
 import { KeySheet } from "../keys/key-sheet";
 import {
+  DecapsulateDialog,
   DecryptDialog,
+  EncapsulateDialog,
   EncryptDialog,
   GenerateMacDialog,
   SignDialog,
+  UnwrapKeyDialog,
   VerifyDialog,
-  VerifyMacDialog
+  VerifyMacDialog,
+  WrapKeyDialog
 } from "../keys/operation-dialogs";
 import {
   algorithmLabel,
@@ -56,7 +61,17 @@ import {
 
 const MAX_SELECTED = 100;
 
-type Operation = "encrypt" | "decrypt" | "sign" | "verify" | "generateMac" | "verifyMac";
+type Operation =
+  | "encrypt"
+  | "decrypt"
+  | "sign"
+  | "verify"
+  | "generateMac"
+  | "verifyMac"
+  | "encapsulate"
+  | "decapsulate"
+  | "wrapKey"
+  | "unwrapKey";
 type Open =
   | { kind: "create" | "import" }
   | { kind: Operation | "edit" | "export" | "rotate" | "delete"; key: TCmek };
@@ -92,6 +107,32 @@ const operationsByUsage = {
       label: "Verify MAC",
       icon: <Icon name="check-c" />,
       permission: "verifyMac"
+    }
+  ],
+  [KmsKeyUsage.ENCAPSULATE_DECAPSULATE]: [
+    {
+      kind: "encapsulate",
+      label: "Encapsulate",
+      icon: <Icon icon={KeyRoundIcon} />,
+      permission: "encapsulate"
+    },
+    {
+      kind: "decapsulate",
+      label: "Decapsulate",
+      icon: <Icon icon={KeyRoundIcon} />,
+      permission: "decapsulate"
+    },
+    {
+      kind: "wrapKey",
+      label: "Wrap key",
+      icon: <Icon name="lock" />,
+      permission: "encapsulate"
+    },
+    {
+      kind: "unwrapKey",
+      label: "Unwrap key",
+      icon: <Icon icon={LockOpenIcon} />,
+      permission: "decapsulate"
     }
   ]
 } as const satisfies Record<
@@ -278,6 +319,14 @@ const OpenDialog = ({
       return <GenerateMacDialog {...props} />;
     case "verifyMac":
       return <VerifyMacDialog {...props} />;
+    case "encapsulate":
+      return <EncapsulateDialog {...props} />;
+    case "decapsulate":
+      return <DecapsulateDialog {...props} />;
+    case "wrapKey":
+      return <WrapKeyDialog {...props} />;
+    case "unwrapKey":
+      return <UnwrapKeyDialog {...props} />;
     case "export":
       return <ExportKeyDialog permissions={permissions} {...props} />;
     case "rotate":
@@ -381,7 +430,7 @@ const lastPageWithRows = ({
   return Math.max(1, Math.ceil(totalCount / pageSize));
 };
 
-export const OverviewPage = () => {
+const OverviewPageContent = () => {
   const { orgId, projectId } = useKmsProjectId();
   const kms = useV4Adapter("kms");
   const permissions = useKeyPermissions(projectId);
@@ -484,7 +533,7 @@ export const OverviewPage = () => {
       <Stack gap={24}>
         <PageHeader
           title="Keys"
-          description="Encryption, signing, and MAC keys for this project."
+          description="Encryption, signing, MAC, and key encapsulation keys for this project."
           badges={
             <DocumentationLink
               href="https://infisical.com/docs/documentation/platform/kms/keys"
@@ -633,3 +682,10 @@ export const OverviewPage = () => {
     </TooltipProvider>
   );
 };
+
+export const OverviewPage = () => (
+  <>
+    <PageTitle title="KMS" />
+    <OverviewPageContent />
+  </>
+);

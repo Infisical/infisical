@@ -79,7 +79,9 @@ describe("buildMemberActorContext", () => {
     const deps = {
       actorContextService,
       userDAL: { findById: vi.fn().mockResolvedValue({ id: "user-2", username: "target" }) },
-      identityDAL: { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "bot" }) }
+      machineIdentityService: {
+        findById: vi.fn().mockResolvedValue({ toJSON: () => ({ id: "identity-1", name: "bot" }) })
+      }
     } as unknown as Parameters<typeof buildMemberActorContext>[0];
     return { deps, actorContextService };
   };

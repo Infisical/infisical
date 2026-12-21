@@ -1,12 +1,11 @@
+import { AppConnectionProvider, assertLdapProviderIsSupported } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { assertLdapProviderIsSupported } from "@app/services/app-connection/ldap/ldap-directory-fns";
 
 import { PkiSync } from "./pki-sync-enums";
 import { PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
 
 type TTargetHostConnection = {
-  app: AppConnection;
+  app: AppConnectionProvider;
   name: string;
   gatewayId?: string | null;
   gatewayPoolId?: string | null;
@@ -46,7 +45,7 @@ export const assertTargetHostMatchesConnection = ({
 }) => {
   const host = getPkiSyncTargetHost(destinationConfig);
 
-  if (connection.app !== AppConnection.LDAP) {
+  if (connection.app !== AppConnectionProvider.LDAP) {
     const setFields = LDAP_ONLY_TARGET_FIELDS.filter((field) => destinationConfig?.[field] !== undefined);
     if (setFields.length) {
       throw new BadRequestError({
@@ -69,7 +68,11 @@ export const assertTargetHostMatchesConnection = ({
     });
   }
 
-  if (destination === PkiSync.WindowsServer && !connection.gatewayId && !connection.gatewayPoolId) {
+  if (
+    (destination === PkiSync.WindowsServer || destination === PkiSync.WindowsCertificateStore) &&
+    !connection.gatewayId &&
+    !connection.gatewayPoolId
+  ) {
     throw new BadRequestError({
       message: `${destinationName} syncs reach the host over WinRM, which requires a Gateway. Assign a Gateway to the LDAP connection '${connection.name}' before using it for this sync.`
     });

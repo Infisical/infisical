@@ -97,14 +97,15 @@ export const projectScopedInsightsDepStubs: Pick<
 // against a zero a stub invented.
 export const usageInsightsDepStubs: Pick<
   TInsightsServiceFactoryDep,
-  "orgDAL" | "identityOrgMembershipDAL" | "dynamicSecretLeaseDAL"
+  "orgDAL" | "secretManagerIdentityCount" | "dynamicSecretLeaseDAL"
 > = {
   orgDAL: {
     countSecretManagerProjectMembers: unreachable("orgDAL.countSecretManagerProjectMembers"),
     findById: unreachable("orgDAL.findById")
   },
-  identityOrgMembershipDAL: {
-    countSecretManagerProjectIdentities: unreachable("identityOrgMembershipDAL.countSecretManagerProjectIdentities")
+  secretManagerIdentityCount: {
+    projectsService: { listOrgProjects: unreachable("projectsService.listOrgProjects") },
+    membershipService: { countIdentitiesInProjects: unreachable("membershipService.countIdentitiesInProjects") }
   },
   dynamicSecretLeaseDAL: {
     countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")

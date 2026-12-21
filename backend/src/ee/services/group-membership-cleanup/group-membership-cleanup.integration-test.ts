@@ -3,14 +3,15 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, ProjectMembershipRole, ProjectVersion, SecretKeyEncoding, TableName } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration, TIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
+import { AlertingModule } from "@app/domains/platform/alerting/ce/module";
 import { EventsModule, TEventConsumer } from "@app/domains/platform/events/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { resetLegacyKeyMaterial, setLegacyKeyMaterial } from "@app/lib/crypto/legacy-key/legacy-key";
 import { logger } from "@app/lib/logger";
-import { alertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { projectKeyDALFactory } from "@app/services/project-key/project-key-dal";
@@ -69,10 +70,38 @@ const buildCleanup = (h: TIntegration, options: TBuildOptions = {}) => {
     }) as TEventConsumer
   ];
   consumers.forEach((consumer) => events.registerConsumer(consumer));
+  const alerting = new AlertingModule({
+    db: h.db,
+    keyStore: new InMemoryKeyStore(),
+    queue: {} as never,
+    cronJob: {} as never,
+    mailer: {} as never,
+    config: {
+      siteUrl: undefined,
+      isCloud: false,
+      isDevelopmentMode: false,
+      isSecondaryInstance: false,
+      allowHttpWebhooks: false,
+      allowInternalIpWebhooks: false
+    },
+    eventEmitterService: events.eventEmitterService,
+    kmsDataKeyService: {} as never,
+    orgPermissionService: {} as never,
+    workflowIntegrationService: {} as never,
+    slackIntegrationService: {} as never,
+    chatDeliveryService: {} as never,
+    userService: {} as never,
+    membershipService,
+    groupMemberService,
+    projectsService: {} as never,
+    emailDomainService: {} as never,
+    licenseService: {} as never
+  });
   const sweep = groupExitSweepQueueFactory({
+    ...lockDeps,
     cronJob: { register: () => {} } as never,
     groupMembershipCleanupDAL,
-    alertChannelRecipientDAL: alertChannelRecipientDALFactory(h.db),
+    alertRecipientService: alerting.alertRecipientService,
     eventEmitter: {
       emit: (batch: Parameters<typeof events.eventEmitterService.emit>[0]) => events.eventEmitterService.emit(batch)
     } as never

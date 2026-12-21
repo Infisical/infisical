@@ -9,6 +9,7 @@ describe("IncidentContactStore on Postgres", () => {
 
   describeIncidentContactStoreContract("postgres", async () => ({
     incidentContactStore: new IncidentContactStore(poolStoreConnection(h.db, () => h.db)),
-    newOrg: async () => (await h.factories.organization()).id
+    newOrg: async () => (await h.factories.organization()).id,
+    newSubOrg: async (rootOrgId) => (await h.factories.organization({ rootOrgId, parentOrgId: rootOrgId })).id
   }));
 });

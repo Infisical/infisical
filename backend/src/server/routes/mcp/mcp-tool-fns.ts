@@ -30,7 +30,12 @@ export type TMcpToolServices = {
   sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
-export const ProjectIdSchema = z.string().trim().min(1).max(36).describe("The project ID, from list-projects.");
+export const ProjectIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(36)
+  .describe("The project ID, from secrets-management.list-projects.");
 
 // The SDK validates arguments through Standard Schema, which zod 3 implements, and advertises them in tools/list
 // as JSON Schema, which zod 3 cannot produce on its own.
@@ -134,7 +139,7 @@ export const createMcpToolContext = (
         }
 
         // The same check consent ran, repeated because a connection outlives it: it refuses a user who has left the org
-        // or no longer meets its SSO enforcement. Not every tool reaches a permission check of its own (list-projects).
+        // or no longer meets its SSO enforcement. Not every tool reaches a permission check of its own (secrets-management.list-projects).
         await server.services.orgPermissionService.getOrgPermission({
           actor: req.actor,
           scope: OrganizationActionScope.ParentOrganization
@@ -145,7 +150,7 @@ export const createMcpToolContext = (
       } catch (error) {
         // The error never reaches the route's onError hook, which records denials for REST routes. Unlike that hook,
         // a ForbiddenRequestError counts: in a tool it is always a refusal of what the user asked for, such as
-        // create-project without the org permission or a tool the connection's scopes don't cover.
+        // secrets-management.create-project without the org permission or a tool the connection's scopes don't cover.
         const denial =
           getPermissionDenialDetails(error) ??
           (error instanceof ForbiddenRequestError ? { errorName: error.name } : undefined);

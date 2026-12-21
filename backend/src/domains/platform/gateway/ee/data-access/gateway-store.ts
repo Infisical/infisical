@@ -5,7 +5,7 @@ import { inList, TReadOptions, TStoreConnection, toCount } from "@app/domains/li
 import { DependencyTimeoutError, RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import {
@@ -152,17 +152,17 @@ export class GatewayStore implements TGatewayStore {
     }
   }
 
-  async countByOrg(orgId: string, options?: TReadOptions): Promise<number> {
-    if (!isUuidV4(orgId)) return 0;
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    if (!isUuidV4(rootOrgId)) return 0;
     try {
-      const result = (await this.connection
-        .reader(options)(TableName.GatewayV2)
-        .where({ orgId })
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.GatewayV2)
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count("id")
         .first()) as { count?: string | number } | undefined;
       return toCount(result?.count);
     } catch (error) {
-      throw new DatabaseError({ error, name: "CountGatewaysByOrg" });
+      throw new DatabaseError({ error, name: "CountGatewaysInOrgTree" });
     }
   }
 

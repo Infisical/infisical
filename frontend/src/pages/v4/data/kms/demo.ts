@@ -1,7 +1,10 @@
+import { decodeBase64ByteLength, isAsymmetricKmsKey, KEM_CIPHERTEXT_BYTES } from "@app/helpers/kms";
 import {
   AsymmetricKeyAlgorithm,
   type HmacAlgorithm as THmacAlgorithm,
   HmacAlgorithm,
+  type KemAlgorithm as TKemAlgorithm,
+  KemAlgorithm,
   KmsKeyUsage,
   SymmetricKeyAlgorithm,
   type TCmek
@@ -123,6 +126,14 @@ const store = createFixtureStore<TCmek[]>([
     KmsKeyUsage.GENERATE_VERIFY_MAC,
     HmacAlgorithm.HMAC_SHA_256,
     "2026-05-21T13:45:00Z"
+  ),
+  key(
+    "a4e7c912-6d3b-4f80-9a1e-5c2b8d7e4f31",
+    "data-key-kem",
+    "Wraps data encryption keys with ML-KEM-768",
+    KmsKeyUsage.ENCAPSULATE_DECAPSULATE,
+    KemAlgorithm.ML_KEM_768,
+    "2026-10-15T12:00:00Z"
   )
 ]);
 
@@ -147,12 +158,15 @@ const findKey = (keyId: string) => {
   return found;
 };
 
-const isAsymmetric = (entry: TCmek) =>
-  (Object.values(AsymmetricKeyAlgorithm) as string[]).includes(entry.algorithm);
+const isAsymmetric = (entry: TCmek) => isAsymmetricKmsKey(entry.algorithm);
 
 const privateKeyOf = (entry: TCmek) => {
   if (entry.algorithm === SymmetricKeyAlgorithm.AES_GCM_128) return material(entry.id, 16);
-  if (entry.keyUsage === KmsKeyUsage.SIGN_VERIFY) return material(`${entry.id}:private`, 120);
+  if (
+    entry.keyUsage === KmsKeyUsage.SIGN_VERIFY ||
+    entry.keyUsage === KmsKeyUsage.ENCAPSULATE_DECAPSULATE
+  )
+    return material(`${entry.id}:private`, 120);
   return material(entry.id, 32);
 };
 const publicKeyOf = (entry: TCmek) => material(`${entry.id}:public`, 91);
@@ -160,6 +174,28 @@ const publicKeyOf = (entry: TCmek) => material(`${entry.id}:public`, 91);
 const ciphertextPrefix = (keyId: string) => `demo:${keyId}:`;
 const signatureOf = (keyId: string, algorithm: string, data: string) =>
   material(`${keyId}:${algorithm}:${data}`, 64);
+const MAX_DEMO_KEM_ENTRIES = 20;
+const demoKemCaps = new Map<string, string>();
+const demoKemWraps = new Map<string, string>();
+
+const setBoundedDemoEntry = (map: Map<string, string>, cacheKey: string, value: string) => {
+  if (map.size >= MAX_DEMO_KEM_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(cacheKey, value);
+};
+
+const clearDemoKemForKey = (keyId: string) => {
+  const prefix = `${keyId}:`;
+  for (const cacheKey of demoKemCaps.keys()) {
+    if (cacheKey.startsWith(prefix)) demoKemCaps.delete(cacheKey);
+  }
+  for (const cacheKey of demoKemWraps.keys()) {
+    if (cacheKey.startsWith(prefix)) demoKemWraps.delete(cacheKey);
+  }
+};
+
 const macOf = (keyId: string, data: string) => material(`${keyId}:mac:${data}`, 32);
 
 const change = (keyId: string, patch: (current: TCmek) => Partial<TCmek>) =>
@@ -205,9 +241,10 @@ export const kmsDemo: KmsAdapter = {
   useRotateKey: fixtureMutation(({ keyId }) =>
     change(keyId, (current) => ({ version: current.version + 1 }))
   ),
-  useDeleteKey: fixtureMutation(({ keyId }) =>
-    store.update((keys) => keys.filter((entry) => entry.id !== keyId))
-  ),
+  useDeleteKey: fixtureMutation(({ keyId }) => {
+    clearDemoKemForKey(keyId);
+    store.update((keys) => keys.filter((entry) => entry.id !== keyId));
+  }),
   useEncrypt: fixtureMutation(({ keyId, plaintext, isBase64Encoded }) => {
     findKey(keyId);
     return {
@@ -250,6 +287,68 @@ export const kmsDemo: KmsAdapter = {
     macAlgorithm: findKey(keyId).algorithm as THmacAlgorithm,
     macValid: mac.trim() === macOf(keyId, encode(data, isBase64Encoded))
   })),
+  useEncapsulate: fixtureMutation(({ keyId }) => {
+    const entry = findKey(keyId);
+    const alg = entry.algorithm as TKemAlgorithm;
+    const seed = `${keyId}:${Date.now()}:${demoKemCaps.size}`;
+    const ciphertext = material(`demo-kem-ct:${seed}`, KEM_CIPHERTEXT_BYTES[alg] ?? 1088);
+    const sharedSecret = material(`demo-kem-ss:${seed}`, 32);
+    setBoundedDemoEntry(demoKemCaps, `${keyId}:${ciphertext}`, sharedSecret);
+    return {
+      keyId,
+      kemAlgorithm: alg,
+      ciphertext,
+      sharedSecret
+    };
+  }),
+  useDecapsulate: fixtureMutation(({ keyId, ciphertext }) => {
+    const entry = findKey(keyId);
+    const alg = entry.algorithm as TKemAlgorithm;
+    const trimmed = ciphertext.trim();
+    const expectedBytes = KEM_CIPHERTEXT_BYTES[alg] ?? 1088;
+    const actualBytes = decodeBase64ByteLength(trimmed);
+    if (actualBytes !== expectedBytes) {
+      throw new Error(
+        `Invalid ciphertext length for ${alg}. Expected ${expectedBytes} bytes, got ${actualBytes ?? 0}.`
+      );
+    }
+    const matched = demoKemCaps.get(`${keyId}:${trimmed}`);
+    return {
+      keyId,
+      kemAlgorithm: alg,
+      sharedSecret: matched ?? material(`demo-kem-reject:${keyId}:${trimmed}`, 32)
+    };
+  }),
+  useWrapKey: fixtureMutation(({ keyId, plaintext, isBase64Encoded }) => {
+    const entry = findKey(keyId);
+    const alg = entry.algorithm as TKemAlgorithm;
+    const encoded = encode(plaintext, isBase64Encoded);
+    const ctBytes = KEM_CIPHERTEXT_BYTES[alg] ?? 1088;
+    const wrappedKey = material(
+      `demo-kem-wrap:${keyId}:${Date.now()}:${demoKemWraps.size}`,
+      2 + ctBytes + 12 + 16 + Math.max(1, decodeBase64ByteLength(encoded) ?? 32)
+    );
+    setBoundedDemoEntry(demoKemWraps, `${keyId}:${wrappedKey}`, encoded);
+    return {
+      keyId,
+      kemAlgorithm: alg,
+      wrappedKey
+    };
+  }),
+  useUnwrapKey: fixtureMutation(({ keyId, wrappedKey }) => {
+    const entry = findKey(keyId);
+    const matched = demoKemWraps.get(`${keyId}:${wrappedKey.trim()}`);
+    if (!matched) {
+      throw new Error(
+        "The wrapped key could not be unwrapped with this key. Check that it was wrapped with this key and has not been modified."
+      );
+    }
+    return {
+      keyId,
+      kemAlgorithm: entry.algorithm as TKemAlgorithm,
+      plaintext: matched
+    };
+  }),
   usePublicKey: (keyId, { enabled }) => {
     const entry = store.use().find((candidate) => candidate.id === keyId);
     return {

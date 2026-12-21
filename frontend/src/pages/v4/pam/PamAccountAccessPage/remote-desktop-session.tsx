@@ -10,7 +10,7 @@ import { PamAccountType, type TPamAccount } from "@app/hooks/api/pam";
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { TWebAccessRemoteDesktop } from "../../data/pam/web-access/contract";
-import { AccessCard } from "./access-gate";
+import { AccessCard, useGatedWebAccess } from "./access-gate";
 import { MFA_FAILED, mfaSessionIdOf } from "./web-access";
 
 type TSessionProps = {
@@ -25,7 +25,7 @@ const RemoteDesktopSession = ({
   mfaSessionId,
   selectedHost
 }: TSessionProps & { selectedHost?: string }) => {
-  const webAccess = useV4Adapter("pam").useWebAccess();
+  const webAccess = useGatedWebAccess();
   const runMfa = useV4Adapter("pamAccess").useMfaChallenge();
   const [status, setStatus] = useState<RemoteDesktopStatus>("connecting");
   const [error, setError] = useState<string>();

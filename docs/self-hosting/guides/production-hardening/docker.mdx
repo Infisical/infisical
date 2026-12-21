@@ -10,7 +10,7 @@ Apply the [recommendations for all deployments](/self-hosting/guides/production-
 
 Run the container with a read-only root filesystem. Infisical needs a writable `/tmp` for secret scanning and for generating and validating SSH certificates, so mount a `tmpfs` there:
 
-```bash
+```bash inline
 docker run --read-only \
   --tmpfs /tmp:rw,exec,size=1G \
   infisical/infisical:latest
@@ -18,13 +18,13 @@ docker run --read-only \
 
 Drop all Linux capabilities:
 
-```bash
+```bash inline
 docker run --cap-drop=ALL infisical/infisical:latest
 ```
 
 Use a specific image tag, never `latest`, in production:
 
-```bash
+```bash inline
 docker run infisical/infisical:v0.167.20
 ```
 
@@ -32,7 +32,7 @@ docker run infisical/infisical:v0.167.20
 
 Set memory and CPU limits, so one container can't exhaust the host. Size them from the [hardware requirements](/self-hosting/configuration/requirements#cpu-and-memory):
 
-```bash
+```bash inline
 docker run --memory=4g --cpus=2 infisical/infisical:latest
 ```
 
@@ -40,7 +40,7 @@ docker run --memory=4g --cpus=2 infisical/infisical:latest
 
 Add a health check, in your Dockerfile or `docker-compose.yml`:
 
-```dockerfile
+```dockerfile inline
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD curl -f http://localhost:8080/api/status || exit 1
 ```
@@ -49,7 +49,7 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
 
 Configure the host firewall:
 
-```bash
+```bash inline
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 

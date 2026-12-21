@@ -15,6 +15,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { CacheType } from "@app/hooks/api/admin/types";
 
 import { saved } from "../../access/toast";
@@ -65,6 +66,7 @@ export const CachingPage = () => {
 
   return (
     <Stack gap={24}>
+      <PageTitle title="Caching" />
       <PageHeader title="Caching" />
       <SettingsCard
         tone="danger"

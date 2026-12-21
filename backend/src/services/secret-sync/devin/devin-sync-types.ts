@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TDevinConnection } from "@app/services/app-connection/devin";
+import { TDevinConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateDevinSyncSchema, DevinSyncListItemSchema, DevinSyncSchema } from "./devin-sync-schemas";
 

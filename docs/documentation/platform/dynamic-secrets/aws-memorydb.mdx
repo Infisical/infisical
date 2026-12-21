@@ -13,7 +13,7 @@ The Infisical AWS MemoryDB dynamic secret generates short-lived MemoryDB users (
 1. A MemoryDB cluster with an ACL attached. If your cluster is still on the default `open-access` ACL, attach a real ACL before configuring the dynamic secret — Infisical will refuse to add users to a cluster with no ACL.
 2. An AWS IAM user for Infisical to use, with an access key ID and secret access key. Attach the following policy:
 
-```json
+```json inline
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -104,7 +104,7 @@ A few notes on the policy:
       A JSON payload passed to MemoryDB's `CreateUser` API. `{{username}}` and `{{password}}` are substituted with Infisical-generated values at lease time. Use the `AccessString` field to scope each lease's permissions.
 
       Default:
-      ```json
+      ```json inline
       {
         "UserName": "{{username}}",
         "AccessString": "on ~* +@all",
@@ -117,7 +117,7 @@ A few notes on the policy:
       A JSON payload passed to MemoryDB's `DeleteUser` API. `{{username}}` is substituted at revoke time.
 
       Default:
-      ```json
+      ```json inline
       { "UserName": "{{username}}" }
       ```
     </ParamField>

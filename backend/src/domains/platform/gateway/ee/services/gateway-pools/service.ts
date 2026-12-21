@@ -1,6 +1,7 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionGatewayPoolActions,
   OrgPermissionSubjects,
@@ -13,7 +14,11 @@ import {
   TResourceRef
 } from "@app/domains/platform/resource-auth/ce/module";
 
-import { TGatewayPoolConnectedResources, TGatewayPoolRecord } from "../../../ce/services/dependencies";
+import {
+  GatewayUsageKind,
+  TGatewayPoolConnectedResources,
+  TGatewayPoolRecord
+} from "../../../ce/services/dependencies";
 import { GatewayPool } from "../../models/gateway-pool";
 import { TGatewayPoolStore, TGatewayStore, TGatewayUsageReader } from "../dependencies";
 import { assertGatewayPoolsOnPlan } from "../helpers/assert-gateway-pools-on-plan";
@@ -62,6 +67,16 @@ export class GatewayPoolService implements TGatewayPoolService {
   async createGatewayPool({ name, actor }: { name: string; actor: TActorContext }): Promise<TGatewayPoolRecord> {
     await this.assertPermission(actor, OrgPermissionGatewayPoolActions.CreateGatewayPools);
     await assertGatewayPoolsOnPlan(this.licenseService, actor.org.id);
+
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.GatewayPoolsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.GatewayPoolsPerOrg,
+        used: await this.gatewayPoolStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} gateway pools. Delete gateway pools you no longer use before creating another.`
+      });
+    }
 
     const pool = GatewayPool.create({ orgId: actor.org.id, name });
     await this.gatewayPoolStore.insert(pool);
@@ -123,6 +138,13 @@ export class GatewayPoolService implements TGatewayPoolService {
       const names = await this.describeReviewers(actor.org.id, reviewers);
       throw new RuleViolationError({
         message: `Gateway pool '${existingPool.name}' reviews Kubernetes tokens for ${names.join(", ")}. Point them at a different reviewer before deleting this pool.`
+      });
+    }
+
+    const iacProjects = await this.gatewayUsageReader.listKindForPool(GatewayUsageKind.IacProjects, poolId);
+    if (iacProjects.length) {
+      throw new RuleViolationError({
+        message: `Gateway pool '${existingPool.name}' runs infrastructure for project(s) ${iacProjects.map((project) => `'${project.name}'`).join(", ")}. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting this pool.`
       });
     }
 

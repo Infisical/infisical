@@ -9,7 +9,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
@@ -116,7 +115,7 @@ func TestPamAccess_CrossTenant(t *testing.T) {
 			fmt.Sprintf("Folder '%s' not found", est.folder.Name))
 	})
 
-	t.Run("should leave the folder's members unchanged when another organization's admin adds a member", func(t *testing.T) {
+	t.Run("should not find another organization's folder when its admin adds a folder member", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -128,8 +127,7 @@ func TestPamAccess_CrossTenant(t *testing.T) {
 			api.AddPamFolderUserMemberJSONRequestBody{Role: "admin"})
 
 		// Assert
-		require.NoError(t, err)
-		require.NotEqualf(t, http.StatusOK, res.StatusCode(), "%s", apierr.Body(res.Body))
+		requireAPIError(t, res, err, http.StatusNotFound, "NotFound", fmt.Sprintf("Folder with ID '%s' not found", est.folder.ID))
 		require.NotContains(t, folderUserIDs(t, tn, est.folder), other.Admin.ID)
 	})
 }

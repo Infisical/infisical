@@ -4,6 +4,8 @@ sidebarTitle: "Overview"
 description: "Detect unauthorized access to your secrets by planting decoy AWS credentials monitored by Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Honey tokens are decoy credentials that act as tripwires. When an attacker gains access to your secrets and attempts to use a honey token, Infisical detects the activity and immediately alerts you and your team.
 
 Each honey token is planted alongside your real secrets so it appears genuine. Any attempt to use these credentials triggers an alert, which notifies the people and channels you [choose for that honey token](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered).
@@ -18,14 +20,14 @@ At this time, we only support [AWS IAM](/documentation/platform/honey-tokens/usa
 
 On Infisical Cloud, you can create honey tokens right away, with no setup. If you self-host Infisical, an organization admin first connects your own AWS account.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Usage" icon="bell-ring" href="/documentation/platform/honey-tokens/usage">
     Create and manage honey tokens in your projects.
   </Card>
   <Card title="Your own AWS account" icon="cloud" href="/documentation/platform/honey-tokens/own-aws-account">
     Keep honey token decoy credentials in an AWS account that your organization owns.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Permissions
 

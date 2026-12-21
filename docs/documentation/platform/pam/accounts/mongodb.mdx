@@ -43,13 +43,13 @@ To open a session, follow [Connect to an account](/documentation/platform/pam/ac
 
 Start the local proxy:
 
-```bash
+```bash inline
 infisical pam access backend-team/users-db
 ```
 
 The proxy keeps running in that terminal and prints its port. In a second terminal, connect your MongoDB client, such as `mongosh`, to that port:
 
-```bash
+```bash inline
 mongosh "mongodb://localhost:<port>/users"
 ```
 
@@ -57,11 +57,11 @@ The proxy signs in for you, so the client doesn't need a password.
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Sessions" icon="monitor" href="/documentation/platform/pam/sessions/overview">
     Review and end the connections that people and agents make to your accounts.
   </Card>
   <Card title="Access requests" icon="hand" href="/documentation/platform/pam/access-requests/overview">
     Require approval before a member can use a sensitive account.
   </Card>
-</CardGroup>
+</Columns>

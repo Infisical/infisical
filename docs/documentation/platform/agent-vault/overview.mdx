@@ -5,6 +5,8 @@ sidebarTitle: "Agent Vault"
 icon: "vault"
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 Infisical Agent Vault brokers credentials for the AI agents you run in your own infrastructure. Your agents reach APIs, MCP servers, databases, and SSH servers through an Agent Vault proxy. The proxy adds the real credentials to each request, so the agents never see them.
 
 <Tip>
@@ -17,7 +19,7 @@ Infisical Agent Vault brokers credentials for the AI agents you run in your own 
   Store your credentials in an access bundle and connect the agents that use them.
 </Card>
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Why use Agent Vault?" icon="shield" href="/documentation/platform/agent-vault/why-agent-vault">
     Why AI agents shouldn't have direct access to credentials and what Agent Vault does instead.
   </Card>
@@ -27,13 +29,13 @@ Infisical Agent Vault brokers credentials for the AI agents you run in your own 
   <Card title="Plan your setup" icon="route" href="/documentation/platform/agent-vault/plan-your-setup">
     Get a recommended setup for what you're building.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Guides
 
 Set up Agent Vault for where your agents run.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Modal" icon="/images/agent-vault-agents/modal.svg" href="/documentation/platform/agent-vault/guides/modal">
     Run an Agent Vault proxy in each Modal sandbox so the agent never has access to a credential.
   </Card>
@@ -55,25 +57,28 @@ Set up Agent Vault for where your agents run.
   <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
     Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Defining resources
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Anything an AI agent talks to during a session, such as an API, an MCP server, a database, or an SSH server.
   </Card>
-  <Card title="Variables" icon="braces" href="/documentation/platform/agent-vault/variables">
-    Values you store once and use in any service in an Agent Vault project.
+  <Card title="OAuth variables" icon="key" href="/documentation/platform/agent-vault/oauth-variables">
+    Sign in to an OAuth provider once and use the sign-in as the credential of any HTTP or MCP service.
+  </Card>
+  <Card title="Moving off variables" icon="arrow-right-left" href="/documentation/platform/agent-vault/moving-off-variables">
+    Replace variables with values that you enter directly in services and personal values.
   </Card>
   <Card title="Skills" icon="book-open-text" href="/documentation/platform/agent-vault/skills">
     Instructions you keep in an Agent Vault project and install to your agents.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Granting access
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Access control" icon="shield-half" href="/documentation/platform/agent-vault/access-control">
     Understand how permissions work in an Agent Vault project.
   </Card>
@@ -89,18 +94,18 @@ Set up Agent Vault for where your agents run.
   <Card title="Service discovery" icon="compass" href="/documentation/platform/agent-vault/service-discovery">
     Let an AI agent find the services its session can use.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Monitoring
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Keep an encrypted record of every request, statement, and command an AI agent makes, stored by Infisical or in your own Amazon S3 bucket.
   </Card>
   <Card title="External storage" icon="database" href="/documentation/platform/agent-vault/external-log-storage">
     Store session logs in an Amazon S3 bucket that you own.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Reference
 

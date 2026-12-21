@@ -4,6 +4,7 @@ import { ProgressSteps } from "@infisical/cipher/ui/progress";
 import { Toaster } from "@infisical/cipher/ui/sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import { getSignupProduct, SignupProductType } from "@app/components/auth/signupProducts";
 import {
   bindSignupTrialIntent,
@@ -18,6 +19,7 @@ import { useFetchServerStatus } from "@app/hooks/api/serverDetails";
 import { v4Path } from "../../links";
 import { CompleteStep } from "../SignUpPage/CompleteStep";
 import { InviteStep } from "../SignUpPage/InviteStep";
+import { MfaSetupStep } from "../SignUpPage/MfaSetupStep";
 import { ProductsStep } from "../SignUpPage/ProductsStep";
 import { OrgNameStep } from "./OrgNameStep";
 
@@ -26,19 +28,21 @@ enum OnboardingSection {
   OrgName = "org-name",
   ProductSelect = "products",
   InviteTeam = "invite",
+  MfaSetup = "mfa",
   Complete = "complete"
 }
 
 const STEP_LABELS: Partial<Record<OnboardingSection, string>> = {
   [OnboardingSection.ProductSelect]: "Products",
   [OnboardingSection.InviteTeam]: "Team",
+  [OnboardingSection.MfaSetup]: "Security",
   [OnboardingSection.Complete]: "Done"
 };
 
 export const OrgOnboardingPage = () => {
   const navigate = useNavigate();
   const { callback_port: callbackPort, preview } = useSearch({
-    from: "/v4/organizations/onboarding"
+    from: "/organizations/onboarding"
   });
   const { data: serverDetails } = useFetchServerStatus();
   const { mutateAsync: selectOrganization } = useSelectOrganization();
@@ -46,6 +50,7 @@ export const OrgOnboardingPage = () => {
     preview ? OnboardingSection.OrgName : OnboardingSection.Loading
   );
   const [orgId, setOrgId] = useState("");
+  const [offerMfaSetup, setOfferMfaSetup] = useState(false);
   const [inviteDraft, setInviteDraft] = useState("");
   const projectCache = useRef<Partial<Record<SignupProductType, Project>>>({});
   const [selectedProducts, setSelectedProducts] = useState<SignupProductType[]>(() =>
@@ -87,6 +92,7 @@ export const OrgOnboardingPage = () => {
         }
         localStorage.setItem("orgData.id", existingOrgId);
         setOrgId(existingOrgId);
+        resolveMfaSetupOffer(existingOrgId).then(setOfferMfaSetup);
         setSection(OnboardingSection.ProductSelect);
       } catch {
         navigate({ to: v4Path("/login/select-organization") });
@@ -96,9 +102,16 @@ export const OrgOnboardingPage = () => {
     resolveEntrySection();
   }, [selectOrganization, navigate]);
 
-  const postAuthSteps = serverDetails?.emailConfigured
-    ? [OnboardingSection.ProductSelect, OnboardingSection.InviteTeam, OnboardingSection.Complete]
-    : [OnboardingSection.ProductSelect, OnboardingSection.Complete];
+  const finishWorkspaceSetup = () => {
+    setSection(offerMfaSetup ? OnboardingSection.MfaSetup : OnboardingSection.Complete);
+  };
+
+  const postAuthSteps = [
+    OnboardingSection.ProductSelect,
+    ...(serverDetails?.emailConfigured ? [OnboardingSection.InviteTeam] : []),
+    ...(offerMfaSetup ? [OnboardingSection.MfaSetup] : []),
+    OnboardingSection.Complete
+  ];
   const progress = postAuthSteps.includes(section) ? (
     <ProgressSteps
       label="Set up your organization"
@@ -121,6 +134,7 @@ export const OrgOnboardingPage = () => {
                 return;
               }
               setOrgId(newOrgId);
+              if (!preview) resolveMfaSetupOffer(newOrgId).then(setOfferMfaSetup);
               setSection(OnboardingSection.ProductSelect);
             }}
           />
@@ -134,11 +148,8 @@ export const OrgOnboardingPage = () => {
             onComplete={(products, projects) => {
               setSelectedProducts(products);
               setCreatedProjects(projects);
-              setSection(
-                serverDetails?.emailConfigured
-                  ? OnboardingSection.InviteTeam
-                  : OnboardingSection.Complete
-              );
+              if (serverDetails?.emailConfigured) setSection(OnboardingSection.InviteTeam);
+              else finishWorkspaceSetup();
             }}
           />
         );
@@ -157,8 +168,17 @@ export const OrgOnboardingPage = () => {
               project ? [project.id] : []
             )}
             grantPamAccess={selectedProducts.includes(ProjectType.PAM)}
-            onComplete={() => setSection(OnboardingSection.Complete)}
+            onComplete={finishWorkspaceSetup}
             progress={progress}
+          />
+        );
+      case OnboardingSection.MfaSetup:
+        return (
+          <MfaSetupStep
+            orgId={orgId}
+            entry="org-created"
+            progress={progress}
+            onComplete={() => setSection(OnboardingSection.Complete)}
           />
         );
       case OnboardingSection.Complete:

@@ -77,7 +77,7 @@ export const RequestAccessDialog = ({
             <Textarea
               rows={3}
               maxLength={2500}
-              placeholder="Why do you need access to this project?"
+              placeholder="Why do you need access?"
               value={note}
               onChange={(event) => setNote(event.target.value)}
             />
@@ -104,13 +104,13 @@ export const RequestAccessDialog = ({
   );
 };
 
-export const RequestAccessAction = ({ projectId }: { projectId: string }) => {
+export const RequestAccessAction = ({ projectId, name }: { projectId: string; name?: string }) => {
   const { permission } = useOrgPermission();
   const { data } = useV4Adapter("projects").useSearchProjects({
     projectIds: [projectId],
     options: { enabled: Boolean(projectId) }
   });
-  const [requesting, setRequesting] = useState<RequestableProject>();
+  const [requesting, setRequesting] = useState(false);
   const [requested, setRequested] = useState(false);
   if (!permission.can(OrgPermissionProjectActions.RequestAccess, OrgPermissionSubjects.Project))
     return null;
@@ -120,13 +120,17 @@ export const RequestAccessAction = ({ projectId }: { projectId: string }) => {
       <Button
         variant="outline"
         disabledReason={requested ? "Access requested. An admin will review it." : undefined}
-        onClick={() => setRequesting(project ?? { id: projectId, name: "" })}
+        onClick={() => setRequesting(true)}
       >
         {requested ? "Access requested" : "Request access"}
       </Button>
       <RequestAccessDialog
-        project={requesting}
-        onOpenChange={() => setRequesting(undefined)}
+        project={
+          requesting
+            ? { ...(project ?? { id: projectId }), name: name ?? project?.name ?? "" }
+            : undefined
+        }
+        onOpenChange={() => setRequesting(false)}
         onRequested={() => setRequested(true)}
       />
     </>

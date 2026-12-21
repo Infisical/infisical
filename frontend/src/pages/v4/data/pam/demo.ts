@@ -12,9 +12,12 @@ import {
   PamAccountAccessibilityIssue,
   PamAccountType,
   PamAccountWarning,
+  PamDevicePostureCheck,
+  PamDevicePostureProvider,
   PamFieldWidget,
   PamFolderCallerAccess,
   PamHeartbeatStatus,
+  PamPolicyType,
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   type PamFolderPermissionSet,
@@ -265,6 +268,7 @@ type AccountSeed = {
   description?: string;
   issues?: PamAccountAccessibilityIssue[];
   requiresApproval?: boolean;
+  devicePosture?: boolean;
   access?: PamAccessStatus;
   grantMinutes?: number;
   isStale?: boolean;
@@ -289,6 +293,7 @@ const seeds: AccountSeed[] = [
     folder: "production-databases",
     type: PamAccountType.MySQL,
     requiresApproval: true,
+    devicePosture: true,
     access: PamAccessStatus.Granted,
     grantMinutes: 221
   },
@@ -296,7 +301,8 @@ const seeds: AccountSeed[] = [
     name: "ledger-sa",
     folder: "production-databases",
     type: PamAccountType.MsSQL,
-    requiresApproval: true
+    requiresApproval: true,
+    devicePosture: true
   },
   {
     name: "sessions-cache",
@@ -399,6 +405,24 @@ const seeds: AccountSeed[] = [
   }
 ];
 
+export const DEMO_SENTINELONE_CONNECTION_ID = uuid("c5", 1);
+
+const DEMO_DEVICE_POSTURE_POLICIES = {
+  [PamPolicyType.RequiresApproval]: true,
+  [PamPolicyType.DevicePosture]: {
+    providers: [
+      {
+        provider: PamDevicePostureProvider.SentinelOne,
+        connectionId: DEMO_SENTINELONE_CONNECTION_ID,
+        checks: {
+          [PamDevicePostureCheck.DiskEncrypted]: true,
+          [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" }
+        }
+      }
+    ]
+  }
+};
+
 const templateFor = (type: string) =>
   templateStore.get().find((template) => template.type === type);
 
@@ -428,6 +452,7 @@ const accounts: TPamAccountListItem[] = seeds.map((seed, index) => {
     requiresApproval: seed.requiresApproval ?? false,
     supportsCredentialReveal: seed.type !== PamAccountType.Kubernetes,
     requireReason: Boolean(seed.requiresApproval),
+    requireDevicePosture: Boolean(seed.devicePosture),
     accessStatus: access,
     grantExpiresAt: seed.grantMinutes ? ahead(seed.grantMinutes) : null,
     pendingRequestId: access === PamAccessStatus.Pending ? uuid("r0", index + 1) : null,
@@ -893,7 +918,7 @@ export const pamDemo: PamAdapter = {
       data: {
         ...account,
         accountType: account.accountType as PamAccountType,
-        templatePolicies: {},
+        templatePolicies: account.requireDevicePosture ? DEMO_DEVICE_POSTURE_POLICIES : {},
         templateSettings: {},
         settingsOverrides: overrides[account.id] ?? null,
         ...accountDetails,

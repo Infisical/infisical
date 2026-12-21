@@ -10,6 +10,8 @@ import PostSyncCommandFlow from "/snippets/documentation/platform/pki/applicatio
 
 Deploy certificates from Infisical to a directory on a Windows server over WinRM. Files are written atomically so a reader never sees a partially written certificate or key.
 
+To import certificates into the Windows certificate store and bind them to IIS sites instead, use the [Windows Server Certificate Store sync](/documentation/platform/pki/applications/certificate-syncs/windows-certificate-store).
+
 <Info>
   Certificate Syncs are configured per Application. First select which certificates to sync, then configure the Windows Server destination.
 </Info>
@@ -133,14 +135,14 @@ The **Target Host** field offers servers read from the directory. The list isn't
 
 The service account needs permission to open a WinRM session on each target server. Add it to the **Remote Management Users** group on the server:
 
-```powershell
+```powershell inline
 Add-LocalGroupMember -Group "Remote Management Users" -Member "CORP\svc-certs"
 ```
 
 <Warning>
   On a domain controller, use `Add-ADGroupMember` instead. A domain controller has no local groups, and `Add-LocalGroupMember` reports success while doing nothing, which surfaces later as a 401 at the WinRM handshake.
 
-  ```powershell
+  ```powershell inline
   Add-ADGroupMember -Identity "Remote Management Users" -Members "svc-certs"
   ```
 </Warning>
@@ -171,7 +173,7 @@ Infisical writes a new keystore on every sync instead of adding to the file on t
 
 For a certificate whose common name is `app.example.com`, synced to `C:\certs` with the default `{{commonName}}` name schema, the delivered files are:
 
-```text
+```text inline
 PKCS#12
   C:\certs\app.example.com.pfx
 
@@ -245,14 +247,14 @@ Write a check that answers a question rather than one that changes something. Te
   <Step title="Write the check">
     Use `throw "reason"` when you want to say why the host isn't ready:
 
-    ```powershell
+    ```powershell inline
     if (-not (Test-Path {{certificateDirectory}})) { throw "destination folder is missing" }
     if ((Get-Service W3SVC).Status -ne "Running") { throw "W3SVC is not running" }
     ```
 
     To check every certificate the run would write instead of one, split `{{certificateFiles}}` on newlines and loop over it:
 
-    ```powershell
+    ```powershell inline
     {{certificateFiles}} -split "`n" | ForEach-Object { if (-not (Test-Path (Split-Path $_ -Parent))) { throw "missing folder for $_" } }
     ```
   </Step>
@@ -278,7 +280,7 @@ It runs once per sync run that delivers at least one file. If a sync run doesn't
   <Step title="Write the command">
     Use a variable wherever you need a value from the run. Typing `{{` in the command field lists the ones available for this sync, so you can pick one instead of remembering the name:
 
-    ```powershell
+    ```powershell inline
     Import-PfxCertificate -FilePath {{certificatePath}} -CertStoreLocation Cert:\LocalMachine\My -Password (ConvertTo-SecureString {{exportPassword}} -AsPlainText -Force)
     ```
   </Step>
@@ -308,7 +310,7 @@ It runs once per sync run that delivers at least one file. If a sync run doesn't
 
     A failing **cmdlet** (`Copy-Item`, `Restart-Service`, and so on) stops the script and fails the sync wherever it appears, because the script runs with `$ErrorActionPreference` set to `Stop`. A failing **external executable** is different: only the last statement decides the outcome, so an earlier `.exe` that fails is not noticed. That is deliberate, because a non-zero exit is routine for some tools (`findstr` returns 1 when nothing matched, `robocopy` returns 1 when it copied files) and those should not fail a sync. Check the ones you care about yourself:
 
-    ```powershell
+    ```powershell inline
     netsh.exe http show sslcert
     if ($LASTEXITCODE -ne 0) { throw "netsh failed with $LASTEXITCODE" }
     Restart-Service -Name W3SVC
@@ -367,7 +369,7 @@ These are IIS requirements, configured once on the Windows host (the CCS feature
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Linux Server" icon="linux" iconType="brands" href="/documentation/platform/pki/applications/certificate-syncs/linux-server">
     Deploy certificates to Linux servers over SSH.
   </Card>
@@ -377,4 +379,4 @@ These are IIS requirements, configured once on the Windows host (the CCS feature
   <Card title="Other Sync Destinations" icon="refresh-cw" href="/documentation/platform/pki/applications/certificate-syncs/overview">
     View all supported sync destinations.
   </Card>
-</CardGroup>
+</Columns>
