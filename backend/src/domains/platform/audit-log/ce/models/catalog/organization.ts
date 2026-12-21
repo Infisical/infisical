@@ -592,6 +592,30 @@ export interface ViewAuditLogsEvent {
   metadata?: Record<string, unknown>;
 }
 
+export type TAuditLogExportFormat = "json" | "csv";
+
+export interface ExportAuditLogsEvent {
+  type: EventType.EXPORT_AUDIT_LOGS;
+  metadata: {
+    format: TAuditLogExportFormat;
+    exportedCount: number;
+    truncated: boolean;
+    completed: boolean;
+    startDate: string;
+    endDate: string;
+    projectId?: string;
+    eventType?: string[];
+    eventClass?: string[];
+    actorType?: string;
+    actor?: string;
+    userAgentType?: string;
+    environment?: string;
+    secretPath?: string;
+    secretKey?: string;
+    certificate?: string;
+  };
+}
+
 export interface PermissionDeniedEvent {
   type: EventType.PERMISSION_DENIED;
   metadata: TAuditLogCollapseSummary & {
@@ -806,6 +830,7 @@ export type TOrganizationAuditLogEvent =
   | GetOrgAuditReportsEvent
   | DeleteOrgAuditReportEvent
   | ViewAuditLogsEvent
+  | ExportAuditLogsEvent
   | PermissionDeniedEvent
   | UpdateAuditLogSettingsEvent
   | OrgRoleCreateEvent

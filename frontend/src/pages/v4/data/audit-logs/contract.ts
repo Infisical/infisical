@@ -1,4 +1,6 @@
 import type {
+  TExportAuditLogsDTO,
+  TExportAuditLogsResult,
   TGenerateAuditLogFilterDTO,
   TGeneratedAuditLogFilter
 } from "@app/hooks/api/auditLogs/types";
@@ -41,4 +43,5 @@ export type AuditLogsAdapter = {
   useUpdateStream: V4Mutation<TUpdateAuditLogStreamDTO, TAuditLogStream>;
   useDeleteStream: V4Mutation<TDeleteAuditLogStreamDTO, TAuditLogStream>;
   useGenerateFilter: V4Mutation<TGenerateAuditLogFilterDTO, TGeneratedAuditLogFilter>;
+  exportAuditLogs: (dto: TExportAuditLogsDTO) => Promise<TExportAuditLogsResult>;
 };

@@ -91,6 +91,39 @@ To view all events scoped to a single product:
   </Tab>
 </Tabs>
 
+## Export audit logs
+
+You can download up to 10,000 of the newest events that match your filters as a JSON or CSV file. Exporting uses the same access as viewing logs: the **Read** permission on **Audit Logs**, or folder or account **View Audit Logs** access (the **Auditor** role) in [Privileged Access Management](/documentation/platform/pam/concepts/access-control). Exports time out after 60 seconds. Narrow your date range or filters if a request times out.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        Open **Audit Logs** for your organization or a product, and set your date range and [filters](#filtering-audit-logs).
+      </Step>
+      <Step>
+        Select **Export**, then select **Export as JSON** or **Export as CSV**.
+      </Step>
+    </Steps>
+
+    If more than 10,000 events match your filters, the file contains the newest 10,000 events and a notice prompts you to narrow the filters or date range to export the rest.
+  </Tab>
+  <Tab title="API">
+    Call the [Download](/api-reference/endpoints/audit-logs/download-audit-logs) endpoint with `format` set to `json` or `csv` and any filter parameters. Calling without `projectId` requires organization-wide **Read** access on **Audit Logs**. Pass `projectId` to scope the download to a project (PAM readers with resource-only access can export from the PAM UI). On Infisical Cloud, this endpoint is limited to 5 requests per minute per IP address instead of the standard [Read rate limits](/api-reference/overview/rate-limits).
+
+    ```bash
+    curl --fail --show-error --dump-header - -G "https://app.infisical.com/api/v1/organization/audit-logs/export" \
+      -H "Authorization: Bearer <your-access-token>" \
+      --data-urlencode "format=csv" \
+      --data-urlencode "startDate=2026-01-01T00:00:00Z" \
+      --data-urlencode "endDate=2026-01-31T23:59:59Z" \
+      -o audit-logs.csv
+    ```
+
+    Check the response headers before treating the file as complete: `X-Audit-Log-Export-Count` gives the number of exported events, and `X-Audit-Log-Export-Truncated` is `true` when more than 10,000 events matched.
+  </Tab>
+</Tabs>
+
 ## Log structure
 
 Each log contains the following fields:

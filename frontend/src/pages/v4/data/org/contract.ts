@@ -22,6 +22,7 @@ import type { V4Mutation, V4QueryResult } from "../contract";
 export type V4InfiniteQueryResult<TPage> = V4QueryResult<InfiniteData<TPage>> & {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  isPlaceholderData?: boolean;
   fetchNextPage: () => Promise<unknown>;
   refetch: () => Promise<unknown>;
 };

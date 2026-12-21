@@ -10,7 +10,13 @@ import { logger } from "@app/lib/logger";
 import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount } from "./audit-log-count-fns";
 import { TPamAuditLogScope } from "./audit-log-dal";
-import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
+import { AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE } from "./audit-log-export-fns";
+import {
+  ACTOR_TYPE_TO_METADATA_ID_KEY,
+  EventType,
+  filterableSecretEvents,
+  TAuditLogBatchCursor
+} from "./audit-log-types";
 
 type TAuditLogWithProjectName = TAuditLogs & { projectName: string | null };
 
@@ -32,6 +38,13 @@ type TClickHouseFindArg = {
   eventMetadata?: Record<string, string>;
   pamScope?: TPamAuditLogScope;
   certificateFilter?: TAuditLogCertificateFilter;
+};
+
+type TClickHouseFindBatchArg = Omit<TClickHouseFindArg, "limit" | "offset"> & {
+  limit: number;
+  cursor?: TAuditLogBatchCursor;
+  timeoutMs: number;
+  projectNameCache: Map<string, string | null>;
 };
 
 type TClickHouseCountByDateArg = {
@@ -102,6 +115,7 @@ type TClickHouseAuditLogRow = {
 
 // Validate JSON path keys to prevent injection
 const SAFE_KEY_RE = new RE2(/^[a-zA-Z0-9_]+$/);
+const CLICKHOUSE_TZ_SUFFIX_RE = new RE2("(?:Z|[+-]\\d{2}:?\\d{2})$");
 const isSafeKey = (key: string): boolean => SAFE_KEY_RE.test(key);
 
 export type TClickHouseAuditLogDALFactory = ReturnType<typeof clickhouseAuditLogDALFactory>;
@@ -109,7 +123,7 @@ export type TClickHouseAuditLogDALFactory = ReturnType<typeof clickhouseAuditLog
 const isClickHouseTimeout = (error: unknown) => error instanceof Error && /timeout/i.test(error.message);
 
 export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient, db: TDbClient, tableName: string) => {
-  const whereOf = (arg: TClickHouseFindArg) => {
+  const whereOf = (arg: TClickHouseFindArg, utcBounds = false) => {
     const conditions: string[] = [];
     const params: Record<string, unknown> = {};
 
@@ -120,9 +134,10 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
     // Date range filter – pass as DateTime64(6) so ClickHouse can compare
     // directly against the createdAt column without implicit string conversion.
     // Strip the trailing 'Z' because ClickHouse's DateTime64 parser doesn't accept it.
-    conditions.push("createdAt >= {startDate:DateTime64(6)}");
+    const dtType = utcBounds ? "DateTime64(6, 'UTC')" : "DateTime64(6)";
+    conditions.push(`createdAt >= {startDate:${dtType}}`);
     params.startDate = arg.startDate.replace("Z", "");
-    conditions.push("createdAt < {endDate:DateTime64(6)}");
+    conditions.push(`createdAt < {endDate:${dtType}}`);
     params.endDate = arg.endDate.replace("Z", "");
 
     // Optional: project filter
@@ -265,6 +280,30 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
     return { whereClause: conditions.join(" AND "), params };
   };
 
+  const parseClickHouseUtcTimestamp = (value: string) =>
+    new Date(CLICKHOUSE_TZ_SUFFIX_RE.test(value) ? value : `${value.replace(" ", "T")}Z`);
+
+  const decodeAuditLogRow = (
+    row: TClickHouseAuditLogRow,
+    projectName: string | null,
+    parseTimestamp: (value: string) => Date
+  ): TAuditLogWithProjectName =>
+    ({
+      id: row.id,
+      actor: row.actor,
+      actorMetadata: (row.actorMetadata ? JSON.parse(row.actorMetadata) : {}) as TAuditLogs["actorMetadata"],
+      ipAddress: row.ipAddress || null,
+      eventType: row.eventType,
+      eventMetadata: (row.eventMetadata ? JSON.parse(row.eventMetadata) : null) as TAuditLogs["eventMetadata"],
+      userAgent: row.userAgent || null,
+      userAgentType: row.userAgentType || null,
+      createdAt: parseTimestamp(row.createdAt),
+      orgId: row.orgId || null,
+      projectId: row.projectId || null,
+      projectName,
+      expiresAt: row.expiresAt ? parseTimestamp(row.expiresAt) : null
+    }) as TAuditLogWithProjectName;
+
   const find = async (arg: TClickHouseFindArg): Promise<TAuditLogWithProjectName[]> => {
     const { whereClause, params } = whereOf(arg);
 
@@ -300,23 +339,90 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
         projectNameMap = Object.fromEntries(projects.map((p: { id: string; name: string }) => [p.id, p.name]));
       }
 
-      return rows.map((row) => ({
-        id: row.id,
-        actor: row.actor,
-        actorMetadata: (row.actorMetadata ? JSON.parse(row.actorMetadata) : {}) as TAuditLogs["actorMetadata"],
-        ipAddress: row.ipAddress || null,
-        eventType: row.eventType,
-        eventMetadata: (row.eventMetadata ? JSON.parse(row.eventMetadata) : null) as TAuditLogs["eventMetadata"],
-        userAgent: row.userAgent || null,
-        userAgentType: row.userAgentType || null,
-        createdAt: new Date(row.createdAt),
-        orgId: row.orgId || null,
-        projectId: row.projectId || null,
-        projectName: projectNameMap[row.projectId] ?? null,
-        expiresAt: row.expiresAt ? new Date(row.expiresAt) : null
-      })) as TAuditLogWithProjectName[];
+      return rows.map((row) => decodeAuditLogRow(row, projectNameMap[row.projectId] ?? null, (v) => new Date(v)));
     } catch (error) {
       logger.error(error, "Failed to query audit logs from ClickHouse");
+      throw new DatabaseError({ error });
+    }
+  };
+
+  const findBatch = async (
+    arg: TClickHouseFindBatchArg
+  ): Promise<{ rows: TAuditLogWithProjectName[]; nextCursor: TAuditLogBatchCursor | null }> => {
+    const startedAt = Date.now();
+    const { whereClause, params } = whereOf(arg, true);
+    let fullWhere = whereClause;
+    if (arg.cursor) {
+      fullWhere = `${whereClause} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR (createdAt = {cursorCreatedAt:DateTime64(6, 'UTC')} AND id < {cursorId:UUID}))`;
+      params.cursorCreatedAt = arg.cursor.createdAt.replace("Z", "");
+      params.cursorId = arg.cursor.id;
+    }
+
+    const query = `
+      SELECT
+        id, actor, actorMetadata, ipAddress, eventType, eventMetadata,
+        userAgent, userAgentType, orgId, projectId, expiresAt, createdAt
+      FROM ${tableName} FINAL
+      WHERE ${fullWhere}
+      ORDER BY createdAt DESC, id DESC
+      LIMIT {limit:UInt32}
+    `;
+
+    params.limit = arg.limit;
+
+    try {
+      const result = await clickhouseClient.query({
+        query,
+        query_params: params,
+        clickhouse_settings: {
+          max_execution_time: Math.max(1, Math.ceil(arg.timeoutMs / 1000)),
+          session_timezone: "UTC"
+        },
+        format: "JSONEachRow"
+      });
+
+      const rawRows = await result.json<TClickHouseAuditLogRow>();
+      const { projectNameCache } = arg;
+      const uncachedProjectIds = [
+        ...new Set(rawRows.map((row) => row.projectId).filter((id) => Boolean(id) && !projectNameCache.has(id)))
+      ];
+
+      if (uncachedProjectIds.length > 0) {
+        const remainingLookupMs = arg.timeoutMs - (Date.now() - startedAt);
+        if (remainingLookupMs <= 0) {
+          throw new GatewayTimeoutError({ message: AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE });
+        }
+        const projects = await db(TableName.Project)
+          .whereIn("id", uncachedProjectIds)
+          .select("id", "name")
+          .timeout(remainingLookupMs);
+        const found = new Map(projects.map((p: { id: string; name: string }) => [p.id, p.name]));
+        uncachedProjectIds.forEach((id) => {
+          projectNameCache.set(id, found.get(id) ?? null);
+        });
+      }
+
+      const rows = rawRows.map((row) =>
+        decodeAuditLogRow(
+          row,
+          row.projectId ? (projectNameCache.get(row.projectId) ?? null) : null,
+          parseClickHouseUtcTimestamp
+        )
+      );
+
+      const last = rawRows[rawRows.length - 1];
+      const nextCursor = last ? { createdAt: last.createdAt, id: last.id } : null;
+
+      return { rows, nextCursor };
+    } catch (error) {
+      if (error instanceof GatewayTimeoutError) throw error;
+      if (isClickHouseTimeout(error)) {
+        throw new GatewayTimeoutError({
+          error,
+          message: AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE
+        });
+      }
+      logger.error(error, `Failed to export audit logs from ClickHouse [orgId=${arg.orgId}]`);
       throw new DatabaseError({ error });
     }
   };
@@ -573,6 +679,7 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
 
   return {
     find,
+    findBatch,
     countMatches,
     countByDateForOrg,
     countByIdentityAuthMethodForOrg,

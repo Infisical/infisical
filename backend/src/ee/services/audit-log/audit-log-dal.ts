@@ -11,7 +11,13 @@ import { logger } from "@app/lib/logger";
 
 import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { AUDIT_LOG_MATCH_COUNT_CAP, toCappedMatchCount, TAuditLogMatchCount } from "./audit-log-count-fns";
-import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
+import { AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE } from "./audit-log-export-fns";
+import {
+  ACTOR_TYPE_TO_METADATA_ID_KEY,
+  EventType,
+  filterableSecretEvents,
+  TAuditLogBatchCursor
+} from "./audit-log-types";
 
 type TAggregateQuery = {
   orgId: string;
@@ -40,6 +46,15 @@ export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "
     tx?: knex.Knex
   ) => Promise<TAuditLogs[]>;
   countMatches: (arg: Parameters<TAuditLogDALFactory["find"]>[0], tx?: knex.Knex) => Promise<TAuditLogMatchCount>;
+  getExportReader: () => knex.Knex;
+  findBatch: (
+    arg: Omit<Parameters<TAuditLogDALFactory["find"]>[0], "limit" | "offset"> & {
+      limit: number;
+      cursor?: TAuditLogBatchCursor;
+      timeoutMs: number;
+    },
+    dbNode: knex.Knex
+  ) => Promise<{ rows: TAuditLogs[]; nextCursor: TAuditLogBatchCursor | null }>;
   countByDateAndActor: (
     arg: TAggregateQuery,
     tx?: knex.Knex
@@ -259,9 +274,13 @@ export const auditLogDALFactory = (db: TDbClient) => {
 
   const AUDIT_LOG_READ_TIMEOUT_MS = 1000 * 120;
 
-  const readAuditLogs = async <T>(query: knex.Knex.QueryBuilder, timeoutMessage: string): Promise<T> => {
+  const readAuditLogs = async <T>(
+    query: knex.Knex.QueryBuilder,
+    timeoutMessage: string,
+    timeoutMs = AUDIT_LOG_READ_TIMEOUT_MS
+  ): Promise<T> => {
     try {
-      return (await query.timeout(AUDIT_LOG_READ_TIMEOUT_MS)) as T;
+      return (await query.timeout(timeoutMs)) as T;
     } catch (error) {
       if (error instanceof knex.KnexTimeoutError) {
         throw new GatewayTimeoutError({
@@ -283,6 +302,39 @@ export const auditLogDALFactory = (db: TDbClient) => {
         .orderBy(`${TableName.AuditLog}.createdAt`, "desc"),
       "Failed to fetch audit logs due to timeout. Add more search filters."
     );
+  };
+
+  const getExportReader: TAuditLogDALFactory["getExportReader"] = () => db.replicaNode();
+
+  const findBatch: TAuditLogDALFactory["findBatch"] = async ({ limit, cursor, timeoutMs, ...filter }, dbNode) => {
+    const query = matchingAuditLogs(filter, dbNode);
+    if (cursor) {
+      void query.whereRaw(
+        `("${TableName.AuditLog}"."createdAt" < ?::timestamptz OR ("${TableName.AuditLog}"."createdAt" = ?::timestamptz AND "${TableName.AuditLog}"."id" < ?::uuid))`,
+        [cursor.createdAt, cursor.createdAt, cursor.id]
+      );
+    }
+
+    const rawRows = await readAuditLogs<Array<TAuditLogs & { cursorCreatedAt: string }>>(
+      query
+        .select(selectAllTableCols(TableName.AuditLog))
+        .select(
+          db.raw(
+            `to_char("${TableName.AuditLog}"."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorCreatedAt"`
+          )
+        )
+        .orderBy(`${TableName.AuditLog}.createdAt`, "desc")
+        .orderBy(`${TableName.AuditLog}.id`, "desc")
+        .limit(limit),
+      AUDIT_LOG_EXPORT_TIMEOUT_MESSAGE,
+      timeoutMs
+    );
+
+    const last = rawRows[rawRows.length - 1];
+    const nextCursor = last ? { createdAt: last.cursorCreatedAt, id: last.id } : null;
+    const rows = rawRows.map(({ cursorCreatedAt: _cursorCreatedAt, ...row }) => row);
+
+    return { rows, nextCursor };
   };
 
   const countMatches: TAuditLogDALFactory["countMatches"] = async (filter, tx) => {
@@ -485,6 +537,8 @@ export const auditLogDALFactory = (db: TDbClient) => {
     pruneAuditLog,
     getApproximateRowCount,
     find,
+    getExportReader,
+    findBatch,
     countMatches,
     countByDateAndActor,
     countByIpAddress,

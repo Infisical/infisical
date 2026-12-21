@@ -1800,6 +1800,11 @@ export const AUDIT_LOGS = {
     count: `How many audit logs match the filters. This is at most ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
     truncated: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} audit logs match. When true, count is ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} and the exact total is higher.`
   },
+  FILE_EXPORT: {
+    format: "The file format for downloaded audit logs.",
+    jsonFile: `JSON array of matching audit log entries, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`,
+    csvFile: `CSV file of matching audit log entries with headers, capped at ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} newest events.`
+  },
   GENERATE_FILTER: {
     prompt: "The question about the audit logs, in plain English.",
     projectId:
