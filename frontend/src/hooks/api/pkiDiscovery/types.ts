@@ -55,6 +55,14 @@ export enum PkiDiscoveryScanStatus {
   Failed = "failed"
 }
 
+// Ignored: the region was read, but the job changed mid-scan, so its results weren't saved.
+export enum PkiDiscoveryScannedTargetStatus {
+  Complete = "complete",
+  Partial = "partial",
+  Failed = "failed",
+  Ignored = "ignored"
+}
+
 export enum PkiInstallationLocationType {
   Network = "network",
   Filesystem = "filesystem",
@@ -188,7 +196,7 @@ export type TPkiDiscoveryScannedTarget = {
   connectionName: string;
   accountId: string | null;
   region: string;
-  status: "complete" | "partial" | "failed";
+  status: PkiDiscoveryScannedTargetStatus;
   readBy?: string | null;
 };
 

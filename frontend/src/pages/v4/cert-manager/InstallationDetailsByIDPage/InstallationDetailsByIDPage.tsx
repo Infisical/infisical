@@ -80,7 +80,7 @@ const detailItems = (installation: TPkiInstallation) => {
   if (isCloud)
     items.push(
       [
-        "AWS account",
+        "Account",
         locationDetails.accountId ? <code key="account">{locationDetails.accountId}</code> : dash
       ],
       [

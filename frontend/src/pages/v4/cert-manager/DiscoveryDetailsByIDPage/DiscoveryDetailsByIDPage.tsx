@@ -27,6 +27,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryType,
   type TPkiDiscovery,
   type TPkiDiscoveryScan,
@@ -145,11 +146,18 @@ const targetItems = (discovery: TPkiDiscovery) => {
 };
 
 const INSTALLATIONS_REMOVED_HINT =
-  "Installations no longer found on a complete scan. Their certificates stay in your inventory.";
+  "Installations no longer found in a region or namespace the scan read completely. Their certificates stay in your inventory.";
 
 const REMOVES_INSTALLATIONS = new Set([PkiDiscoveryType.Kubernetes, PkiDiscoveryType.AwsAcm]);
 
 const MAX_LISTED_REGION_PAIRS = 20;
+
+const SCANNED_TARGET_STATUS_SUFFIX: Record<PkiDiscoveryScannedTargetStatus, string> = {
+  [PkiDiscoveryScannedTargetStatus.Complete]: "",
+  [PkiDiscoveryScannedTargetStatus.Partial]: " (partial)",
+  [PkiDiscoveryScannedTargetStatus.Failed]: " (failed)",
+  [PkiDiscoveryScannedTargetStatus.Ignored]: " (ignored, the job changed)"
+};
 
 const scannedTargetLabel = ({
   connectionName,
@@ -158,7 +166,7 @@ const scannedTargetLabel = ({
   status,
   readBy
 }: TPkiDiscoveryScannedTarget) =>
-  `${connectionName} (${accountId ?? "account unknown"}): ${region}${status === "complete" ? "" : ` (${status})`}${readBy ? ` (read through ${readBy})` : ""}`;
+  `${connectionName} (${accountId ?? "account unknown"}): ${region}${SCANNED_TARGET_STATUS_SUFFIX[status]}${readBy ? ` (read through ${readBy})` : ""}`;
 
 const ScannedTargetsCount = ({ scan }: { scan: TPkiDiscoveryScan }) => {
   const targets = scan.scannedTargets;

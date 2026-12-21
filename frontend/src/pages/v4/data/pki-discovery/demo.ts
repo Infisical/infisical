@@ -1,6 +1,7 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   PkiCertificateFileFormat,
+  PkiDiscoveryScannedTargetStatus,
   PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   PkiInstallationLocationType,
@@ -129,19 +130,22 @@ const acmScannedTargets = ACM_REGIONS.flatMap((region) => [
     connectionName: "aws-prod-readonly",
     accountId: AWS_PROD_ACCOUNT,
     region,
-    status: "complete" as const
+    status: PkiDiscoveryScannedTargetStatus.Complete
   },
   {
     connectionName: "aws-staging-readonly",
     accountId: AWS_STAGING_ACCOUNT,
     region,
-    status: region === "ap-southeast-2" ? ("failed" as const) : ("complete" as const)
+    status:
+      region === "ap-southeast-2"
+        ? PkiDiscoveryScannedTargetStatus.Failed
+        : PkiDiscoveryScannedTargetStatus.Complete
   },
   {
     connectionName: "aws-prod-audit",
     accountId: AWS_PROD_ACCOUNT,
     region,
-    status: "complete" as const,
+    status: PkiDiscoveryScannedTargetStatus.Complete,
     readBy: "aws-prod-readonly"
   }
 ]);

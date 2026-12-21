@@ -222,14 +222,16 @@ const HostsStep = ({
   const names = new Map(options.map((option) => [option.value, option.label]));
   const fieldError =
     createdError ??
-    errors.connections ??
-    (loadError ? `Couldn't load your ${connectionLabel} connections. Try again later.` : undefined);
+    (loadError
+      ? `Couldn't load your ${connectionLabel} connections. Try again later.`
+      : undefined) ??
+    errors.connections;
   let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
   if (!capability)
     description =
       draft.connections.length >= 2
-        ? `One connection per ${unit}. Each connection needs ACM read access in every selected region.`
-        : `One connection per ${unit}.`;
+        ? `Connections that reach the same ${unit} share one read of each region. Each connection needs ACM read access in every selected region.`
+        : `Add a connection for each ${unit} to scan. Connections that reach the same ${unit} share one read of each region.`;
   if (!isPending && !loadError && !connections.length && !create.footer)
     description = `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`;
   return (
@@ -754,7 +756,7 @@ const JobSheet = ({
           title: "Accounts",
           aside: stepAside(
             "Infisical calls AWS directly, so these connections need no gateway. The scan only reads from AWS.",
-            "Each connection needs acm:ListCertificates, acm:DescribeCertificate, acm:GetCertificate and sts:GetCallerIdentity."
+            "Each connection needs acm:ListCertificates, acm:DescribeCertificate and acm:GetCertificate."
           ),
           validate: check("accounts"),
           content: (
@@ -770,7 +772,7 @@ const JobSheet = ({
         {
           title: "Regions",
           aside: stepAside(
-            "Every issued, expired or inactive ACM certificate is imported, with the load balancers, CloudFront distributions and other resources that use it.",
+            "Every issued, expired or inactive ACM certificate is imported, up to 5,000 per region, with the load balancers, CloudFront distributions and other resources that use it. A FIPS instance skips regions where ACM has no FIPS endpoint.",
             "A region a connection can't read is skipped and listed in the scan. After a complete read of a region, installations no longer in AWS are removed. Their certificates stay in your inventory."
           ),
           validate: check("regions"),
