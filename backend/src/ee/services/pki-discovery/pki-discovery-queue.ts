@@ -24,7 +24,7 @@ import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installatio
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
-import { isScanInFlight } from "./pki-discovery-scan-run-fns";
+import { failScanRun, isScanInFlight } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryType } from "./pki-discovery-types";
 
 type TPkiDiscoveryQueueFactoryDep = {
@@ -109,9 +109,13 @@ export const pkiDiscoveryQueueFactory = ({
           if (job.name === QueueJobs.PkiDiscoveryRunScan) {
             const { discoveryId } = job.data as { discoveryId: string };
 
-            const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId);
+            // The scan was claimed on the primary, and a replica behind it may not have the job yet.
+            const discoveryConfig = await pkiDiscoveryConfigDAL.findById(
+              discoveryId,
+              pkiDiscoveryConfigDAL.primaryNode()
+            );
             if (!discoveryConfig) {
-              logger.error({ discoveryId }, "Discovery config not found, skipping scan");
+              logger.warn({ discoveryId }, "Discovery config was deleted before its scan started, skipping scan");
               return;
             }
 
@@ -122,7 +126,10 @@ export const pkiDiscoveryQueueFactory = ({
             } else if (isHostDiscoveryType(discoveryType)) {
               await executeHostScan(discoveryId, getHostScanDefinition(discoveryType), scanDeps);
             } else {
-              throw new Error(`Unsupported discovery type: ${discoveryType as string}`);
+              // A pod of an older release can pick up a job type added after it, during a rolling deploy.
+              const error = new Error(`Unsupported discovery type: ${discoveryType as string}`);
+              await failScanRun(discoveryId, undefined, error, scanDeps);
+              throw error;
             }
           } else if (job.name === QueueJobs.PkiDiscoveryScheduledScan) {
             const dueConfigs = await pkiDiscoveryConfigDAL.findDueForScan();

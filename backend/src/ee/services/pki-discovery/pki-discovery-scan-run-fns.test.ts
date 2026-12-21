@@ -1,10 +1,13 @@
 import {
+  discardScanRunIfDeleted,
   finishScanRun,
   MAX_SCANNED_TARGETS_IN_RESPONSE,
   PkiDiscoveryScannedTargetStatus,
   summarizeScannedTargets
 } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
+
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const deps = () => {
   const historyUpdate = vi.fn();
@@ -117,5 +120,36 @@ describe("summarizeScannedTargets", () => {
       scannedTargets: null,
       scannedTargetsCount: null
     });
+  });
+});
+
+describe("discardScanRunIfDeleted", () => {
+  const PRIMARY = "primary";
+  const runDeps = (onPrimary: unknown, onReplica: unknown) => {
+    const deleteById = vi.fn();
+    return {
+      deleteById,
+      discardDeps: {
+        pkiDiscoveryConfigDAL: {
+          findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? onPrimary : onReplica)),
+          primaryNode: vi.fn(() => PRIMARY)
+        },
+        pkiDiscoveryScanHistoryDAL: { deleteById }
+      } as unknown as Parameters<typeof discardScanRunIfDeleted>[2]
+    };
+  };
+
+  test("keeps the run of a job the replica hasn't received yet", async () => {
+    const { discardDeps, deleteById } = runDeps({ id: "discovery-1" }, undefined);
+
+    await expect(discardScanRunIfDeleted("discovery-1", "history-1", discardDeps)).resolves.toBe(false);
+    expect(deleteById).not.toHaveBeenCalled();
+  });
+
+  test("discards the run of a job deleted while the replica still shows it", async () => {
+    const { discardDeps, deleteById } = runDeps(undefined, { id: "discovery-1" });
+
+    await expect(discardScanRunIfDeleted("discovery-1", "history-1", discardDeps)).resolves.toBe(true);
+    expect(deleteById).toHaveBeenCalledWith("history-1");
   });
 });

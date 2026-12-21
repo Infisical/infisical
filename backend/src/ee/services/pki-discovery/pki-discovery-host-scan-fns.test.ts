@@ -37,6 +37,7 @@ import {
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
+  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   PkiInstallationLocationType
 } from "./pki-discovery-types";
@@ -803,6 +804,102 @@ describe("withConnectionScanSlot", () => {
   });
 });
 
+describe("executeHostScan reads the job and its project where the scan was claimed", () => {
+  const PRIMARY = "primary";
+  const job = (connectionIds: string[]) => ({
+    id: "discovery-1",
+    name: "linux",
+    projectId: "project-1",
+    isActive: true,
+    targetConfig: { connectionIds }
+  });
+
+  const scanWith = async ({
+    jobOnPrimary,
+    jobOnReplica,
+    projectOnPrimary = { orgId: "org-1" }
+  }: {
+    jobOnPrimary: unknown;
+    jobOnReplica: unknown;
+    projectOnPrimary?: unknown;
+  }) => {
+    const updateById = vi.fn();
+    const scanned: string[] = [];
+    const deps = {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? jobOnPrimary : jobOnReplica)),
+        findByIdForShare: vi.fn().mockResolvedValue(jobOnPrimary),
+        primaryNode: vi.fn(() => PRIMARY),
+        transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
+        updateById
+      },
+      pkiDiscoveryScanHistoryDAL: {
+        create: vi.fn().mockResolvedValue({ id: "history-1" }),
+        updateById: vi.fn(),
+        deleteById: vi.fn()
+      },
+      projectDAL: {
+        findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? projectOnPrimary : undefined))
+      },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      connectionAccessService: {
+        findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, orgId: "org-1", name: id })))
+      },
+      telemetryService: { sendPostHogEvents: vi.fn() }
+    } as unknown as THostScanDeps;
+    const scan = executeHostScan(
+      "discovery-1",
+      {
+        ...LINUX_SERVER_SCAN,
+        scanConnection: async (connection) => {
+          if (connection) scanned.push(connection.id);
+          return { issues: [] };
+        }
+      },
+      deps
+    );
+    return { scan, scanned, updateById };
+  };
+
+  test("scans a job the replica hasn't received yet", async () => {
+    const { scan, scanned } = await scanWith({ jobOnPrimary: job(["connection-a"]), jobOnReplica: undefined });
+
+    await scan;
+
+    expect(scanned).toEqual(["connection-a"]);
+  });
+
+  test("scans the target saved after the claim, not the replica's older one", async () => {
+    const { scan, scanned } = await scanWith({
+      jobOnPrimary: job(["connection-b"]),
+      jobOnReplica: job(["connection-a"])
+    });
+
+    await scan;
+
+    expect(scanned).toEqual(["connection-b"]);
+  });
+
+  test("fails a job scheduled for deletion with its project, with a reason a user can read", async () => {
+    const { scan, updateById } = await scanWith({
+      jobOnPrimary: job(["connection-a"]),
+      jobOnReplica: job(["connection-a"]),
+      projectOnPrimary: null
+    });
+
+    await expect(scan).rejects.toThrow();
+    expect(updateById).toHaveBeenLastCalledWith(
+      "discovery-1",
+      expect.objectContaining({
+        lastScanStatus: PkiDiscoveryScanStatus.Failed,
+        lastScanMessage: "The scan did not run because this discovery job is scheduled for deletion."
+      }),
+      "tx"
+    );
+  });
+});
+
 describe("executeHostScan write concurrency", () => {
   test("a scan type that sets no write concurrency writes one connection at a time", async () => {
     const connectionIds = ["connection-a", "connection-b", "connection-c"];
@@ -817,6 +914,7 @@ describe("executeHostScan write concurrency", () => {
       pkiDiscoveryConfigDAL: {
         findById: vi.fn().mockResolvedValue(job),
         findByIdForShare: vi.fn().mockResolvedValue(job),
+        primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
         updateById: vi.fn()
       },

@@ -1,7 +1,7 @@
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
-import { findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
+import { executeScan, findOrCreateNetworkInstallation, processDiscoveredCertificate } from "./pki-discovery-scan-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -196,5 +196,34 @@ describe("processDiscoveredCertificate", () => {
     failing.updateById.mockRejectedValue(new Error("connection reset"));
     const result = await runWithExisting(failing, { ...certResult, keyAlgorithm: "RSA_2048" });
     expect(result).toEqual({ kind: "imported", certificateId: "cert-2" });
+  });
+});
+
+describe("executeScan reads the job where the scan was claimed", () => {
+  const PRIMARY = "primary";
+  const job = (gatewayId: string) => ({ id: "job-1", name: "network", projectId: "project-1", gatewayId });
+
+  test.each([
+    ["the replica hasn't received the job yet", undefined],
+    ["the replica still holds the job as it was before an edit", job("gateway-old")]
+  ])("when %s", async (_case, onReplica) => {
+    const stopHere = new Error("stop after the job is read");
+    const resolveEffectiveGatewayId = vi.fn().mockRejectedValue(stopHere);
+    const deps = {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn(async (_id: string, tx?: unknown) => (tx === PRIMARY ? job("gateway-new") : onReplica)),
+        primaryNode: vi.fn(() => PRIMARY),
+        transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
+        updateById: vi.fn()
+      },
+      pkiDiscoveryScanHistoryDAL: { create: vi.fn().mockResolvedValue({ id: "history-1" }), updateById: vi.fn() },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      gatewayRoutingService: { resolveEffectiveGatewayId }
+    } as unknown as Parameters<typeof executeScan>[1];
+
+    await expect(executeScan("job-1", deps)).rejects.toThrow(stopHere);
+
+    expect(resolveEffectiveGatewayId).toHaveBeenCalledWith(expect.objectContaining({ gatewayId: "gateway-new" }));
   });
 });

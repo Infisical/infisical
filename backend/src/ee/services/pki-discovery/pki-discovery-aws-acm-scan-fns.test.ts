@@ -1111,6 +1111,7 @@ describe("executeHostScan connection IDs", () => {
       pkiDiscoveryConfigDAL: {
         findById: vi.fn().mockResolvedValue({ ...job, targetConfig: { connectionIds: [upper], regions } }),
         findByIdForShare: vi.fn().mockResolvedValue({ ...job, targetConfig: parsed }),
+        primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
         updateById: vi.fn()
       },
@@ -1160,6 +1161,7 @@ describe("executeHostScan write concurrency", () => {
       pkiDiscoveryConfigDAL: {
         findById: vi.fn().mockResolvedValue(job),
         findByIdForShare: vi.fn().mockResolvedValue(job),
+        primaryNode: vi.fn(() => "primary"),
         transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
         updateById: vi.fn()
       },

@@ -83,7 +83,7 @@ export const truncateString = (value: string | null | undefined, maxLength: numb
 };
 
 type TScanRunDeps = {
-  pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "transaction" | "updateById" | "findById">;
+  pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "transaction" | "updateById" | "findById" | "primaryNode">;
   pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "create" | "updateById" | "deleteById">;
 };
 
@@ -118,7 +118,11 @@ export const discardScanRunIfDeleted = async (
   scanHistoryId: string,
   deps: TScanRunDeps
 ): Promise<boolean> => {
-  const discoveryConfig = await deps.pkiDiscoveryConfigDAL.findById(discoveryId);
+  // A replica behind the primary would discard the run of a job just created, and leave the job Running.
+  const discoveryConfig = await deps.pkiDiscoveryConfigDAL.findById(
+    discoveryId,
+    deps.pkiDiscoveryConfigDAL.primaryNode()
+  );
   if (discoveryConfig) return false;
   logger.warn({ discoveryId }, "Discovery config was deleted during scan, aborting result processing");
   await deps.pkiDiscoveryScanHistoryDAL.deleteById(scanHistoryId);

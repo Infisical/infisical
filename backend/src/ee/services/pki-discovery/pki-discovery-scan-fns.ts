@@ -134,7 +134,7 @@ export const executeScan = async (discoveryId: string, deps: TExecuteScanDeps): 
   let scanHistoryId: string | undefined;
 
   try {
-    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
     if (!discoveryConfig) {
       logger.error({ discoveryId }, "Discovery config not found");
       throw new Error(`Discovery config not found: ${discoveryId}`);

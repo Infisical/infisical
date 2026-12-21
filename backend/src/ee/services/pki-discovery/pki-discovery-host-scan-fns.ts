@@ -896,11 +896,18 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
   let scanHistoryId: string | undefined;
 
   try {
-    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId);
+    const primary = pkiDiscoveryConfigDAL.primaryNode();
+    const discoveryConfig = await pkiDiscoveryConfigDAL.findById(discoveryId, primary);
     if (!discoveryConfig) {
       throw new Error(`Discovery config not found: ${discoveryId}`);
     }
-    const project = await deps.projectDAL.findById(discoveryConfig.projectId);
+    const project = await deps.projectDAL.findById(discoveryConfig.projectId, primary);
+    // findById leaves out a project scheduled for deletion.
+    if (!project) {
+      throw new BadRequestError({
+        message: "The scan did not run because this discovery job is scheduled for deletion."
+      });
+    }
     const targetConfig = discoveryConfig.targetConfig as TConfig;
 
     logger.info(
