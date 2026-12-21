@@ -1129,6 +1129,7 @@ export const registerAdminRouter = async (
       rateLimit: invalidateCacheLimit
     },
     schema: {
+      operationId: "invalidateAdminCache",
       body: z.object({
         type: z.nativeEnum(CacheType)
       }),
@@ -1168,6 +1169,7 @@ export const registerAdminRouter = async (
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getAdminCacheInvalidationStatus",
       response: {
         200: z.object({
           invalidating: z.boolean()

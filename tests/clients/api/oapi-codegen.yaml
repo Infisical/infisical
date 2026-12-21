@@ -233,6 +233,10 @@ output-options:
     - confirmBillingTrialPayment
     - listOrganizationPlans
     - adminBootstrap
+    - adminSignUp
+    - createAdminEmailDomain
+    - createAdminOrganization
+    - updateAdminEncryptionStrategy
     - updateAdminConfig
     - getInstanceStatus
     - loginV3
@@ -670,8 +674,11 @@ output-options:
     - createSubOrganizationMembership
     - createTokenAuthToken
     - deactivateUserMfa
+    - deleteAdminEmailDomain
     - deleteAdminOrganization
+    - deleteAdminOrganizationMembership
     - deleteAdminUser
+    - deleteAdminUsers
     - deleteAlert
     - deleteCustomAuditLogStream
     - deleteEmailDomain
@@ -685,7 +692,14 @@ output-options:
     - deleteUniversalAuth
     - deleteUserNotification
     - gatewayHeartbeat
+    - getAdminCacheInvalidationStatus
     - getAdminConfig
+    - getAdminEncryptionStrategies
+    - getAdminEnvOverrides
+    - getAdminIntegrations
+    - grantAdminAccessToUser
+    - invalidateAdminCache
+    - joinAdminOrganization
     - getAlertById
     - getCurrentUserV1
     - getAzureAuditLogStream
@@ -714,8 +728,13 @@ output-options:
     - githubLoginCallback
     - gitlabLoginCallback
     - googleLoginCallback
+    - listAdminEmailDomains
+    - listAdminIdentities
     - listAdminOrganizations
     - listAdminUsers
+    - resendAdminOrganizationInvite
+    - revokeAdminAccessFromUser
+    - revokeIdentitySuperAdminAccess
     - listAlerts
     - listAuditLogStreams
     - listGatewayPools
