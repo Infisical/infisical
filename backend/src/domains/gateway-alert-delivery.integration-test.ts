@@ -110,7 +110,8 @@ describe("Gateway offline alert delivery on Postgres", () => {
       membershipService,
       groupMemberService,
       projectsService: buildProjectsModule(h.db).projectsService,
-      emailDomainService: { listVerifiedDomains: async () => [] }
+      emailDomainService: { listVerifiedDomains: async () => [] },
+      licenseService: new FakeLicenseService()
     });
     alerting.registerProvider(gateway.alertProvider);
     events.registerConsumer(alerting.alertEventConsumer);

@@ -85,6 +85,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(listed.map((privilege) => privilege.id)).toEqual([own.id]);
+      expect(await store.countForActor({ projectId, actor: identity })).toBe(1);
       expect(hidden).toBeNull();
       expect(named?.id).toBe(folderGrantId);
       expect((await store.findById(folderGrantId))?.folderId).not.toBeNull();
@@ -133,6 +134,40 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       expect(saved.isTemporary).toBe(true);
       expect(saved.temporaryAccessEndTime?.toISOString()).toBe("2030-01-01T01:00:00.000Z");
       expect((await store.findById(stored.id))?.name).toBe("renamed");
+    });
+
+    test("should leave expired temporary privileges out of the count", async () => {
+      // Setup
+      const { store, newProject } = await makeFixture();
+      const { projectId, userId } = await newProject();
+      const actor = Actor.user(userId);
+      const base = { projectId, actor, rules: readSecrets };
+      await store.insert(Privilege.create({ ...base, name: "permanent", isTemporary: false }));
+      await store.insert(
+        Privilege.create({
+          ...base,
+          name: "live",
+          isTemporary: true,
+          temporaryRange: "1h",
+          temporaryAccessStartTime: new Date(Date.now() - 30 * 60 * 1000)
+        })
+      );
+      await store.insert(
+        Privilege.create({
+          ...base,
+          name: "expired",
+          isTemporary: true,
+          temporaryRange: "1h",
+          temporaryAccessStartTime: new Date(Date.now() - 2 * 60 * 60 * 1000)
+        })
+      );
+
+      // Action
+      const count = await store.countForActor({ projectId, actor });
+
+      // Assert
+      expect(count).toBe(2);
+      expect(await store.listForActor({ projectId, actor })).toHaveLength(3);
     });
 
     test("should delete a privilege once and report nothing the second time", async () => {

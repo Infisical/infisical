@@ -37,6 +37,8 @@ export type TAuthTemplateStore = {
     page: { limit?: number; offset?: number; search?: string },
     options?: TReadOptions
   ): Promise<{ templates: AuthTemplate[]; totalCount: number }>;
+  // Across the root org and its sub-orgs, for the plan cap.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   // Newest first.
   listByAuthMethod(input: { orgId: string; authMethod: string }, options?: TReadOptions): Promise<AuthTemplate[]>;
   // The identities whose config of the template's method links it. Only for a method AuthTemplate supports.
