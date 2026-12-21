@@ -135,6 +135,26 @@ export type TProjectDataKeyCache = {
   evict(projectId: string): Promise<void>;
 };
 
+// The values in one row that are encrypted with the root key, by column. A column without a value is left out.
+export type TRootKeyValues = Record<string, Buffer>;
+
+export type TRootKeyValueRow = {
+  id: string;
+  // Where the row sits in the table's order. The re-encryption job resumes after the last cursor it passed.
+  cursor: string;
+  values: TRootKeyValues;
+};
+
+// How root key re-encryption reads and writes one table that stores values encrypted with the root key. The domain
+// that owns the table implements it and registers it with KMS Core, which opens and reseals the values, so the root
+// key never leaves KMS Core and no domain writes another's table.
+export type TRootKeyReencryptor = {
+  readonly table: string;
+  findAfter(cursor: string | null, limit: number): Promise<TRootKeyValueRow[]>;
+  saveIfUnchanged(id: string, current: TRootKeyValues, next: TRootKeyValues): Promise<boolean>;
+  count(): Promise<number>;
+};
+
 // What run hands a service as `stores`: every store bound to one transaction, plus the frozen locks.
 export type TKmsCoreStores = {
   kmsKeyStore: TKmsKeyStore;

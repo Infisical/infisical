@@ -8,7 +8,7 @@ product built on it.
 | Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `LiveRootKeys`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                     |
-| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
+| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis), `root-key-value-table.ts` (re-encryptors for its own tables)                                                                                                                                                                 |
 | `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
@@ -113,6 +113,13 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   the load. Inside a caller's transaction, pass that transaction's stores (a joined `KeyCipher` does), so the load
   reads on it: a load that waits for another pool connection deadlocks once every connection is held by a
   transaction waiting on that load.
+- **Every table that stores root key values has a registered `TRootKeyReencryptor`** (`RootKeyReencryptors`, sealed by
+  `KmsCoreModule.start`). The owning domain implements it; KMS Core opens and reseals the values, so the root key never
+  leaves the domain. `findAfter` walks the table in an order that never changes (`RootKeyValueTable` uses `id`), and
+  `saveIfUnchanged` is one conditional `UPDATE`, so a request that wrote the row first wins and nothing stays locked.
+  `root-key-value-writers.test.ts` maps every file that encrypts with the root key to its tables and fails when a
+  table has no re-encryptor; empty `AWAITING_REENCRYPTOR` rather than add to it. Run each re-encryptor through
+  `describeRootKeyReencryptorContract` on Postgres.
 
 ## Formats
 

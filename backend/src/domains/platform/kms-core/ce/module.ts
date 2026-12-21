@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
+import { poolStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { CronJobName, type TCronJobFactory } from "@app/lib/cron/cron-job";
@@ -9,12 +10,14 @@ import type { TLegacyKeySnapshot } from "@app/lib/crypto/legacy-key";
 
 import { buildKmsCoreStoreAccess } from "./data-access/kms-core-stores";
 import { ProjectDataKeyCache } from "./data-access/project-data-key-cache";
+import { kmsCoreRootKeyValueTables } from "./data-access/root-key-value-table";
 import { LiveRootKeys } from "./models/live-root-keys";
 import { KmsDataKeyService, TKmsDataKeyService } from "./services/data-key/service";
-import { TKmsCoreHooks, TKmsCoreStores } from "./services/dependencies";
+import { TKmsCoreHooks, TKmsCoreStores, TRootKeyReencryptor } from "./services/dependencies";
 import { KeyCipher } from "./services/helpers/key-cipher";
 import { KmsKeyService, TKmsKeyService } from "./services/kms-key/service";
 import { RootKeyLoader } from "./services/root-key/root-key-loader";
+import { RootKeyReencryptors } from "./services/root-key/root-key-reencryptors";
 import { RootKeyReloader } from "./services/root-key/root-key-reloader";
 import { RootKeyWrappings } from "./services/root-key/root-key-wrappings";
 import { KmsRootKeyService, TKmsCoreEnv, TKmsRootKeyService } from "./services/root-key/service";
@@ -31,7 +34,13 @@ export type {
   TKmsDataKeyTransaction,
   TEncryptWithKmsDataKeyDTO
 } from "./services/data-key/service";
-export type { TExternalKmsDetails, TExternalKmsService } from "./services/dependencies";
+export type {
+  TExternalKmsDetails,
+  TExternalKmsService,
+  TRootKeyReencryptor,
+  TRootKeyValueRow,
+  TRootKeyValues
+} from "./services/dependencies";
 export { ReadFrom } from "@app/domains/lib/data-access";
 export type { TReadOptions } from "@app/domains/lib/data-access";
 export { KmsKeyOrderBy } from "./services/kms-key/service";
@@ -72,13 +81,20 @@ export class KmsCoreModule {
   private constructor(
     readonly kmsRootKeyService: TKmsRootKeyService,
     readonly kmsKeyService: TKmsKeyService,
-    readonly kmsDataKeyService: TKmsDataKeyService
+    readonly kmsDataKeyService: TKmsDataKeyService,
+    private readonly rootKeyReencryptors: RootKeyReencryptors
   ) {}
 
   // Loads (or bootstraps) the root key before any service exists, so none can run without it. Build after
   // KmsCoreEeModule: it may need the HSM to unwrap it.
   static async create(deps: TKmsCoreDeps): Promise<KmsCoreModule> {
     const { transactionRunner, stores } = "db" in deps ? buildKmsCoreStoreAccess(deps.db, deps.readKnex) : deps;
+    const rootKeyReencryptors = new RootKeyReencryptors();
+    if ("db" in deps) {
+      kmsCoreRootKeyValueTables(poolStoreConnection(deps.db, deps.readKnex)).forEach((table) =>
+        rootKeyReencryptors.register(table)
+      );
+    }
     const isFipsEnabled = deps.isFipsEnabled ?? (() => crypto.isFipsModeEnabled());
     const { rootKeyWrapper, externalKms } = deps.hooks;
     const rootKeyWrappings = new RootKeyWrappings(deps.env, isFipsEnabled, rootKeyWrapper);
@@ -105,10 +121,16 @@ export class KmsCoreModule {
     const keyCipher = new KeyCipher(stores, rootKeys, rootKeyReloader, externalKms);
     const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKeys, keyCipher, cache);
     const kmsKeyService = new KmsKeyService(transactionRunner, stores, rootKeys, keyCipher);
-    return new KmsCoreModule(kmsRootKeyService, kmsKeyService, kmsDataKeyService);
+    return new KmsCoreModule(kmsRootKeyService, kmsKeyService, kmsDataKeyService, rootKeyReencryptors);
+  }
+
+  // Every domain that stores values encrypted with the root key registers before start(), which seals the list.
+  registerRootKeyReencryptor(reencryptor: TRootKeyReencryptor): void {
+    this.rootKeyReencryptors.register(reencryptor);
   }
 
   start(cronJob: Pick<TCronJobFactory, "register">) {
+    this.rootKeyReencryptors.seal();
     cronJob.register({
       name: CronJobName.KmsRootKeyCleanup,
       pattern: "0 3 * * 0",
