@@ -2,7 +2,6 @@ package imports_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
@@ -91,6 +90,7 @@ func TestPinnedImport_ChainedSourceWrite(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		createPinnedImport(t, proj, "staging", prodRoot)
 		devImport := createPinnedImport(t, proj, "dev", stagingRoot)
+		devRun := importRun(t, proj, "dev", "/", devImport)
 
 		// Action
 		secretmanager.CreateSecret(t, proj, "prod", "KEY", "value")
@@ -98,7 +98,7 @@ func TestPinnedImport_ChainedSourceWrite(t *testing.T) {
 		// Assert
 		require.Equal(t, map[string][]string{"KEY": {"value"}},
 			importedValues(importedSecrets(t, tn.Admin, proj, "staging", "/")))
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		waitReplicated(t, proj, "dev", "/", devImport, devRun)
 		require.Equal(t, map[string][]string{"KEY": {"value"}},
 			importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})

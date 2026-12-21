@@ -69,6 +69,7 @@ const createService = (
     findLastImportPosition: vi.fn(async () => stored.length),
     create: vi.fn(async (row: object) => ({ id: "new-import", ignoreChangePolicy: false, ...row })),
     update: vi.fn(async ({ id }: { id: string }, row: object) => [{ id, ...row }]),
+    updateById: vi.fn(async (id: string, row: object) => ({ id, ignoreChangePolicy: false, ...row })),
     delete: vi.fn(async ({ id }: { id: string }) => stored.filter((imp) => imp.id === id)),
     updateAllPosition: vi.fn()
   };
@@ -215,8 +216,19 @@ describe("creating a pinned import", () => {
       ],
       TX
     );
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "new-import",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      TX
+    );
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ id: "new-import", importEnv: { slug: "staging" } });
+    expect(result).toMatchObject({
+      id: "new-import",
+      importEnv: { slug: "staging" },
+      lastReplicated: expect.any(Date) as Date,
+      isReplicationSuccess: true,
+      replicationStatus: null
+    });
   });
 
   test("pins what the source folder's own imports pin, alongside the source folder's secrets", async () => {
@@ -242,11 +254,21 @@ describe("creating a pinned import", () => {
     const { service, secretImportDAL, secretImportVersionDAL } = createService([]);
 
     // Action
-    await create(service, "staging", "/missing");
+    const result = await create(service, "staging", "/missing");
 
     // Assert
     expect(secretImportDAL.create).toHaveBeenCalledTimes(1);
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "new-import",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      TX
+    );
+    expect(result).toMatchObject({
+      id: "new-import",
+      lastReplicated: expect.any(Date) as Date,
+      isReplicationSuccess: true
+    });
   });
 
   test("pins nothing and asks the worker for a change request when the destination has a policy", async () => {
@@ -261,6 +283,7 @@ describe("creating a pinned import", () => {
     // Assert
     expect(secretImportDAL.create).toHaveBeenCalledTimes(1);
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
     expect(secretImportDAL.update).toHaveBeenCalledWith(
       { id: "new-import", folderId: destination.id },
       { replicationStatus: PINS_AWAITING_APPROVAL_STATUS, isReplicationSuccess: false },
@@ -292,6 +315,11 @@ describe("creating a pinned import", () => {
     // Assert
     expect(secretImportVersionDAL.batchInsert).toHaveBeenCalledTimes(1);
     expect(secretImportDAL.update).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "new-import",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      TX
+    );
     expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
   });
 
@@ -414,6 +442,11 @@ describe("updating a pinned import", () => {
       [{ secretImportId: "import-1", secretVersionId: "version-prod-a", secretId: "secret-prod-a" }],
       TX
     );
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "import-1",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      TX
+    );
     expect(secretImportDAL.update).toHaveBeenCalledWith(
       { id: "import-1", folderId: destination.id },
       {
@@ -421,7 +454,8 @@ describe("updating a pinned import", () => {
         importEnv: "env-prod",
         importPath: "/shared",
         replicationStatus: null,
-        isReplicationSuccess: true
+        isReplicationSuccess: true,
+        lastReplicated: expect.any(Date) as Date
       },
       TX
     );
@@ -444,6 +478,7 @@ describe("updating a pinned import", () => {
     );
     expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-1" }, TX);
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
     expect(secretImportDAL.update).toHaveBeenCalledWith(
       { id: "import-1", folderId: destination.id },
       {

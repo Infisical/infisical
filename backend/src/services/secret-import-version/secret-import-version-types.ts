@@ -52,6 +52,7 @@ export type TFnPinSourceVersions = {
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert" | "findPinsByImportFolderId">;
+  secretImportDAL: Pick<TSecretImportDALFactory, "updateById">;
   projectId: string;
   secretImportId: string;
   source: TPinnedImportSource;

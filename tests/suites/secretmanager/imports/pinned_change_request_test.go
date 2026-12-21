@@ -209,6 +209,31 @@ func heldSecretRequest(t *testing.T, proj *fixture.Project, env, name, value str
 func TestPinnedImport_ChangeRequest(t *testing.T) {
 	t.Parallel()
 
+	t.Run("should leave a new pinned import unsuccessful until its change request is opened", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, heldByChangePolicy)
+
+		// Setup
+		tn := harness.From(t).NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
+		secretmanager.CreateApprovalPolicy(t, proj, devRoot, tn.Admin)
+
+		// Action
+		res := pinInto(t, tn.Admin, proj, "dev", stagingRoot)
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "pinning returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		importID := res.JSON200.SecretImport.Id.String()
+		require.False(t, importStatus(t, proj, "dev", importID).ReplicationOK)
+		require.Empty(t, served(t, proj, "dev"))
+		id := waitImportRequest(t, proj, importID)
+		require.Equal(t, openRequestOn(importID, "dev", id, pinChange{Op: "create", Key: "KEY", Value: "value"}),
+			getImportRequest(t, proj, id))
+		status := importStatus(t, proj, "dev", importID)
+		require.Equal(t, []any{false, waitingForApproval}, []any{status.ReplicationOK, status.ReplicationStatus})
+	})
+
 	t.Run("should keep a secret created at the source out of the destination and open a request to add it", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, heldByChangePolicy)
@@ -528,6 +553,7 @@ func TestPinnedImport_ChainedChangeRequest(t *testing.T) {
 
 		// Setup
 		c := newChain(t, []string{"staging"}, "KEY", "before")
+		devRun := importRun(t, c.proj, "dev", "/", c.devImport)
 		secretmanager.UpdateSecret(t, c.proj, "prod", "KEY", "after")
 		id := waitImportRequest(t, c.proj, c.stagingImport)
 		secretmanager.ApproveRequest(t, c.tn.Admin, id)
@@ -537,7 +563,7 @@ func TestPinnedImport_ChainedChangeRequest(t *testing.T) {
 
 		// Assert
 		require.Equal(t, map[string][]string{"KEY": {"after"}}, served(t, c.proj, "staging"))
-		waitReplicated(t, c.proj, "dev", "/", c.devImport, time.Time{})
+		waitReplicated(t, c.proj, "dev", "/", c.devImport, devRun)
 		require.Equal(t, map[string][]string{"KEY": {"after"}}, served(t, c.proj, "dev"))
 		require.Empty(t, openImportRequests(t, c.proj, c.devImport))
 	})
@@ -650,6 +676,7 @@ func TestPinnedImport_SecretChangeRequestMerge(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		devImport := createPinnedImport(t, proj, "dev", stagingRoot)
+		devRun := importRun(t, proj, "dev", "/", devImport)
 		secretmanager.CreateApprovalPolicy(t, proj, stagingRoot, tn.Admin)
 		id := heldSecretRequest(t, proj, "staging", "KEY", "value")
 		secretmanager.ApproveRequest(t, tn.Admin, id)
@@ -658,7 +685,7 @@ func TestPinnedImport_SecretChangeRequestMerge(t *testing.T) {
 		secretmanager.MergeRequest(t, tn.Admin, id)
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		waitReplicated(t, proj, "dev", "/", devImport, devRun)
 		require.Equal(t, map[string][]string{"KEY": {"value"}}, served(t, proj, "dev"))
 	})
 

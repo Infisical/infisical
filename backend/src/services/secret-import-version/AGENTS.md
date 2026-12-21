@@ -108,10 +108,13 @@ folder.
   `reconcilePinsOfSourcePaths` (folder rename, delete and move). A new writer must do the same, or it moves
   pins nobody approved. Don't open requests inline: the worker reruns after every write, so one opener keeps the
   diff, the locking and the notifications out of the secret write transaction. Import create and repoint pin at once
-  only when the import is not held. A held one gets no pins and `PINS_AWAITING_APPROVAL_STATUS`, and after commit
-  they queue `reconcileSecretImportPins` for the **source** path (`$queueReconcileOfSource`) so the worker opens the
-  request with an `add` line per source secret. The destination `syncSecrets` they also run never reaches it,
-  because the worker only reconciles the imports reading the path that changed.
+  only when the import is not held, and `pinSourceVersions` then records `lastReplicated` and
+  `isReplicationSuccess` in that same transaction: the reconcile worker writes those fields only when pins change,
+  so an import that already matches its source would otherwise stay pending. A held one gets no pins and
+  `PINS_AWAITING_APPROVAL_STATUS`, and after commit they queue `reconcileSecretImportPins` for the **source** path
+  (`$queueReconcileOfSource`) so the worker opens the request with an `add` line per source secret. The destination
+  `syncSecrets` they also run never reaches it, because the worker only reconciles the imports reading the path
+  that changed.
 - **The set-based statements name the imports they write.** An update or a delete matches pins by secret id, so
   `$findWritableImportIdsPinningSecrets` passes `secretImportIds`: the imports pinning those secrets, without the held
   ones, the imports whose source is the folder of a blocked one, and the busy ones. The pins of the rest stay, nothing

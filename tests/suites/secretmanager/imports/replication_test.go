@@ -40,14 +40,13 @@ func TestSecretReplication_Copy(t *testing.T) {
 			tn := h.NewTenant(t)
 			proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 			inEveryEnv(t, proj, folderPath)
-			devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
 
 			// Action
 			secretmanager.CreateSecret(t, proj, "staging", "STAGING_KEY", "stage-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "dev", folderPath, devImport, time.Time{})
 			require.Equal(t, "stage-value", secretmanager.GetSecret(t, proj, "dev", "STAGING_KEY", secretmanager.WithPath(folderPath)).Value)
 			require.Equal(t, map[string][]string{"STAGING_KEY": {"stage-value"}},
 				importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath)))
@@ -62,15 +61,16 @@ func TestSecretReplication_Copy(t *testing.T) {
 			inEveryEnv(t, proj, folderPath)
 			devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
-			stagingImport := secretmanager.CreateImport(t, proj, "staging", secretmanager.Location{Env: "prod", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "staging", secretmanager.Location{Env: "prod", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
+			devRun := importRun(t, proj, "dev", folderPath, devImport)
 
 			// Action
 			secretmanager.CreateSecret(t, proj, "prod", "PROD_KEY", "prod-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "staging", folderPath, stagingImport, time.Time{})
-			waitReplicated(t, proj, "dev", folderPath, devImport, time.Time{})
+			require.Equal(t, "prod-value", secretmanager.GetSecret(t, proj, "staging", "PROD_KEY", secretmanager.WithPath(folderPath)).Value)
+			waitReplicated(t, proj, "dev", folderPath, devImport, devRun)
 			require.Equal(t, "prod-value", secretmanager.GetSecret(t, proj, "dev", "PROD_KEY", secretmanager.WithPath(folderPath)).Value)
 			require.Equal(t, []string{"prod-value"}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath))["PROD_KEY"])
 		})
@@ -82,9 +82,9 @@ func TestSecretReplication_Copy(t *testing.T) {
 			tn := h.NewTenant(t)
 			proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 			inEveryEnv(t, proj, folderPath)
-			fromStaging := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
-			fromProd := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "prod", Path: folderPath},
+			secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "prod", Path: folderPath},
 				secretmanager.IntoPath(folderPath), secretmanager.Replicated())
 
 			// Action
@@ -92,8 +92,6 @@ func TestSecretReplication_Copy(t *testing.T) {
 			secretmanager.CreateSecret(t, proj, "prod", "PROD_KEY", "prod-value", secretmanager.WithPath(folderPath))
 
 			// Assert
-			waitReplicated(t, proj, "dev", folderPath, fromStaging, time.Time{})
-			waitReplicated(t, proj, "dev", folderPath, fromProd, time.Time{})
 			require.Equal(t, map[string][]string{"STAGING_KEY": {"stage-value"}, "PROD_KEY": {"prod-value"}},
 				importedValues(importedSecrets(t, tn.Admin, proj, "dev", folderPath)))
 		})
@@ -120,14 +118,12 @@ func TestSecretReplication_Copy(t *testing.T) {
 		// Setup
 		proj := fixture.NewProject(t, h.NewTenant(t), fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "before")
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		first := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
 
 		// Action
 		secretmanager.UpdateSecret(t, proj, "staging", "KEY", "after")
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, first)
 		require.Equal(t, "after", secretmanager.GetSecret(t, proj, "dev", "KEY").Value)
 	})
 
@@ -139,14 +135,12 @@ func TestSecretReplication_Copy(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "staging", "KEY", "value")
 		secretmanager.CreateSecret(t, proj, "staging", "KEPT", "value")
-		devImport := secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
-		first := waitReplicated(t, proj, "dev", "/", devImport, time.Time{})
+		secretmanager.CreateImport(t, proj, "dev", secretmanager.Location{Env: "staging", Path: "/"}, secretmanager.Replicated())
 
 		// Action
 		secretmanager.DeleteSecret(t, proj, "staging", "KEY")
 
 		// Assert
-		waitReplicated(t, proj, "dev", "/", devImport, first)
 		require.Equal(t, map[string][]string{"KEPT": {"value"}}, importedValues(importedSecrets(t, tn.Admin, proj, "dev", "/")))
 	})
 

@@ -333,8 +333,16 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
       } else {
-        await pinSourceVersions(
-          { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: doc.id, source },
+        createdImport = await pinSourceVersions(
+          {
+            folderDAL,
+            secretVersionV2BridgeDAL,
+            secretImportVersionDAL,
+            secretImportDAL,
+            projectId,
+            secretImportId: doc.id,
+            source
+          },
           tx
         );
       }
@@ -455,7 +463,15 @@ export const secretImportVersionServiceFactory = ({
         isRepointHeld = heldImports.has(id);
         if (!isRepointHeld) {
           await pinSourceVersions(
-            { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: id, source },
+            {
+              folderDAL,
+              secretVersionV2BridgeDAL,
+              secretImportVersionDAL,
+              secretImportDAL,
+              projectId,
+              secretImportId: id,
+              source
+            },
             tx
           );
         }
@@ -484,7 +500,8 @@ export const secretImportVersionServiceFactory = ({
           importPath: isSourceChanging ? sourcePath : undefined,
           ...(isSourceChanging && {
             replicationStatus: isRepointHeld ? PINS_AWAITING_APPROVAL_STATUS : null,
-            isReplicationSuccess: !isRepointHeld
+            isReplicationSuccess: !isRepointHeld,
+            ...(!isRepointHeld && { lastReplicated: new Date() })
           })
         },
         tx

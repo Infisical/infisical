@@ -99,6 +99,7 @@ export const pinSourceVersions = async (
     folderDAL,
     secretVersionV2BridgeDAL,
     secretImportVersionDAL,
+    secretImportDAL,
     projectId,
     secretImportId,
     source
@@ -106,13 +107,19 @@ export const pinSourceVersions = async (
   tx: Knex
 ) => {
   const sourceFolder = await folderDAL.findBySecretPath(projectId, source.environment, source.secretPath, tx);
-  if (!sourceFolder) return;
-  const sourcePins = await resolveSourcePins(
-    { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId: sourceFolder.id },
-    tx
-  );
-  await secretImportVersionDAL.batchInsert(
-    sourcePins.map(({ secretId, secretVersionId }) => ({ secretImportId, secretVersionId, secretId })),
+  if (sourceFolder) {
+    const sourcePins = await resolveSourcePins(
+      { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId: sourceFolder.id },
+      tx
+    );
+    await secretImportVersionDAL.batchInsert(
+      sourcePins.map(({ secretId, secretVersionId }) => ({ secretImportId, secretVersionId, secretId })),
+      tx
+    );
+  }
+  return secretImportDAL.updateById(
+    secretImportId,
+    { lastReplicated: new Date(), replicationStatus: null, isReplicationSuccess: true },
     tx
   );
 };

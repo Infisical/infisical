@@ -34,8 +34,9 @@ func TestPinnedImport_Create(t *testing.T) {
 		importID := createPinnedImport(t, proj, "dev", stagingRoot)
 
 		// Assert
+		requirePinnedImportSucceeded(t, proj, "dev", "/", importID)
 		require.Equal(t, []importRow{{ID: importID, Env: "staging", Path: "/", Position: 1, Replication: true, Pinned: true}},
-			listImports(t, proj, "dev", "/"))
+			importRowsWithoutRun(listImports(t, proj, "dev", "/")))
 	})
 
 	t.Run("should mark a direct import as ignoring change policies", func(t *testing.T) {
@@ -128,8 +129,9 @@ func TestPinnedImport_Update(t *testing.T) {
 		// Assert
 		require.NotNilf(t, res.JSON200, "repointing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Equal(t, "prod", res.JSON200.SecretImport.ImportEnv.Slug)
+		requirePinnedImportSucceeded(t, proj, "dev", "/", importID)
 		require.Equal(t, []importRow{{ID: importID, Env: "prod", Path: "/", Position: 1, Replication: true, Pinned: true}},
-			listImports(t, proj, "dev", "/"))
+			importRowsWithoutRun(listImports(t, proj, "dev", "/")))
 	})
 
 	t.Run("should move a pinned import to a new position and shift the others", func(t *testing.T) {
@@ -199,7 +201,7 @@ func TestPinnedImport_Update(t *testing.T) {
 		require.Equal(t, []importRow{
 			{ID: fromStaging, Env: "staging", Path: "/", Position: 1, Replication: true, Pinned: true},
 			{ID: fromProd, Env: "prod", Path: "/", Position: 2, Replication: true, Pinned: true},
-		}, listImports(t, proj, "dev", "/"))
+		}, importRowsWithoutRun(listImports(t, proj, "dev", "/")))
 	})
 }
 
@@ -253,7 +255,7 @@ func TestPinnedImport_Resync(t *testing.T) {
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "resyncing returned %s", apierr.Body(res.Body))
 		require.Equal(t, "This import pins secret versions and cannot be resynced yet.", res.JSON400.Message)
 		require.Equal(t, []importRow{{ID: importID, Env: "staging", Path: "/", Position: 1, Replication: true, Pinned: true}},
-			listImports(t, proj, "dev", "/"))
+			importRowsWithoutRun(listImports(t, proj, "dev", "/")))
 	})
 }
 
@@ -359,5 +361,7 @@ func createPinnedImport(t *testing.T, proj *fixture.Project, env string, from se
 	res := pinInto(t, proj.Tenant().Admin, proj, env, from)
 	require.NotNilf(t, res.JSON200, "pinning %s:%s into %s returned %d: %s",
 		from.Env, from.Path, env, res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.SecretImport.Id.String()
+	importID := res.JSON200.SecretImport.Id.String()
+	requirePinnedImportSucceeded(t, proj, env, "/", importID)
+	return importID
 }
