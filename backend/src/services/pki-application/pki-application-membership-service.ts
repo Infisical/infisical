@@ -7,17 +7,19 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionMemberActions } from "@app/domains/platform/projects/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { getResourceLimits, NO_RESOURCE_LIMITS, ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TUserDALFactory } from "../user/user-dal";
@@ -36,11 +38,14 @@ import {
 type TPkiApplicationMembershipServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById" | "find">;
-  membershipDAL: Pick<TMembershipDALFactory, "create" | "findById" | "find" | "deleteById" | "transaction">;
+  membershipDAL: Pick<
+    TMembershipDALFactory,
+    "create" | "findById" | "find" | "deleteById" | "transaction" | "countResourceMembers"
+  >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
   applicationPermissionService: TApplicationPermissionService;
   userDAL: Pick<TUserDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "findByIds">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -48,6 +53,7 @@ type TPkiApplicationMembershipServiceFactoryDep = {
     TApprovalPolicyDALFactory,
     "findPoliciesWhereSubjectIsApprover" | "deleteStepApproversBySubject"
   >;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPkiApplicationMembershipServiceFactory = ReturnType<typeof pkiApplicationMembershipServiceFactory>;
@@ -68,12 +74,13 @@ export const pkiApplicationMembershipServiceFactory = ({
   membershipRoleDAL,
   applicationPermissionService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
   approvalPolicyDAL,
-  orgDAL
+  orgDAL,
+  licenseService
 }: TPkiApplicationMembershipServiceFactoryDep) => {
   const $projectGroupIds = async (projectId: string, tx?: Knex): Promise<string[]> => {
     const projectMemberships = await membershipDAL.find(
@@ -137,7 +144,7 @@ export const pkiApplicationMembershipServiceFactory = ({
       return { name: fullName, email: u.email ?? null, username: u.username ?? null };
     }
     if (member.actorIdentityId) {
-      const [i] = await identityDAL.find({ $in: { id: [member.actorIdentityId] } });
+      const i = (await machineIdentityService.findById(member.actorIdentityId))?.toJSON();
       if (!i) return null;
       return { name: i.name, authMethod: i.authMethod ?? null };
     }
@@ -193,15 +200,29 @@ export const pkiApplicationMembershipServiceFactory = ({
   const $loadResourcePermission = (applicationId: string, projectId: string, actor: TActorContext) =>
     applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
 
-  const addMember = async ({
-    applicationId,
-    userId,
-    identityId,
-    groupId,
-    role,
-    projectId,
-    actor
-  }: TAddApplicationMemberDTO): Promise<TApplicationMember> => {
+  const $assertMembersWithinLimit = async (
+    applicationId: string,
+    resourceLimits: TResourceLimits,
+    adding: number,
+    tx?: Knex
+  ) => {
+    if (resourceLimits.max(ResourceLimit.PkiMembersPerApplication) === null) return;
+    const used = await membershipDAL.countResourceMembers(ResourceType.CertificateApplication, applicationId, tx);
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PkiMembersPerApplication,
+      used,
+      adding,
+      describe: (max) =>
+        adding > 1 && used < max
+          ? `Adding these ${adding} members would take this application past the maximum of ${max} members. Remove members who no longer need access, or add fewer.`
+          : `This application already has the maximum of ${max} members. Remove members who no longer need access before adding another.`
+    });
+  };
+
+  const addMember = async (
+    { applicationId, userId, identityId, groupId, role, projectId, actor }: TAddApplicationMemberDTO,
+    resolvedResourceLimits?: TResourceLimits
+  ): Promise<TApplicationMember> => {
     const application = await $loadApplicationOrThrow(applicationId, projectId);
 
     const permission = await $loadResourcePermission(applicationId, projectId, actor);
@@ -215,6 +236,8 @@ export const pkiApplicationMembershipServiceFactory = ({
     }
 
     await $assertActorPresentInOrg(actor.org.id, { userId, identityId, groupId });
+
+    const resourceLimits = resolvedResourceLimits ?? (await getResourceLimits(licenseService, actor.org.id));
 
     const membership = await membershipDAL.transaction(async (tx) => {
       const existingAppMembershipFilter: Record<string, unknown> = {
@@ -234,6 +257,8 @@ export const pkiApplicationMembershipServiceFactory = ({
           message: `This ${subjectLabel} is already a member of this Application.`
         });
       }
+
+      await $assertMembersWithinLimit(applicationId, resourceLimits, 1, tx);
 
       const projectMembershipFilter: Record<string, unknown> = {
         scope: AccessScope.Project,
@@ -351,7 +376,9 @@ export const pkiApplicationMembershipServiceFactory = ({
 
     const [users, identities, groups] = await Promise.all([
       userIds.length > 0 ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
-      identityIds.length > 0 ? identityDAL.find({ $in: { id: identityIds } }) : Promise.resolve([]),
+      identityIds.length > 0
+        ? machineIdentityService.findByIds(identityIds).then((found) => found.map((i) => i.toJSON()))
+        : Promise.resolve([]),
       groupIds.length > 0 ? groupDAL.find({ $in: { id: groupIds } }) : Promise.resolve([])
     ]);
 
@@ -611,6 +638,11 @@ export const pkiApplicationMembershipServiceFactory = ({
       return false;
     });
 
+    const additions = targets.filter((t) => !alreadyAttached.has(t.userId)).length;
+    if (additions) {
+      await $assertMembersWithinLimit(applicationId, await getResourceLimits(licenseService, actor.org.id), additions);
+    }
+
     const memberships: TApplicationMember[] = [];
     const skipped: string[] = [];
     for (const t of targets) {
@@ -618,13 +650,16 @@ export const pkiApplicationMembershipServiceFactory = ({
         skipped.push(t.label);
       } else {
         // eslint-disable-next-line no-await-in-loop
-        const m = await addMember({
-          applicationId,
-          userId: t.userId,
-          role,
-          projectId,
-          actor
-        });
+        const m = await addMember(
+          {
+            applicationId,
+            userId: t.userId,
+            role,
+            projectId,
+            actor
+          },
+          NO_RESOURCE_LIMITS
+        );
         memberships.push(m);
         alreadyAttached.add(t.userId);
       }

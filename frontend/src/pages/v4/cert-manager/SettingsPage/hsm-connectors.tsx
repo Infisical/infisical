@@ -25,6 +25,7 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 
+import { HsmConnectorsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import {
   ProjectPermissionHsmConnectorActions,
   ProjectPermissionSub
@@ -37,6 +38,7 @@ import { ListToolbar } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
+import { UpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
 import { EditHsmConnectorSheet } from "./hsm-connector-edit-sheet";
 import { AddHsmConnectorSheet } from "./hsm-connector-wizard";
@@ -301,7 +303,7 @@ const ConnectorsCard = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
 
 export const HsmConnectorsTab = () => {
   const { orgId } = useCertManagerSettingsScope();
-  const go = useGo();
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const { data: plan, isPending } = useV4Adapter("certManagerSettings").useHsmPlan(orgId);
   if (isPending || !plan)
     return (
@@ -317,7 +319,13 @@ export const HsmConnectorsTab = () => {
           icon="lock"
           title="HSM connectors are on the Enterprise plan"
           description="Upgrade to use keys from your hardware security module for every cryptographic operation."
-          actions={<Button onClick={() => go(orgHref(orgId, "/billing"))}>Upgrade plan</Button>}
+          actions={<Button onClick={() => setUpgradeOpen(true)}>Upgrade plan</Button>}
+        />
+        <UpgradeGate
+          paywallKey="cert-manager.hsm-connectors"
+          isOpen={upgradeOpen}
+          onOpenChange={setUpgradeOpen}
+          intent={{ ...HsmConnectorsUpgradeIntent, isEnterpriseFeature: false }}
         />
       </Card>
     );

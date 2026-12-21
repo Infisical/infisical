@@ -17,9 +17,10 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
@@ -85,6 +86,11 @@ const DeleteSourceDialog = ({
   );
 };
 
+const typeMedia = (typeMap: Map<string, { icon: string }>) => (row: TPamDiscoverySource) => {
+  const meta = typeMap.get(row.discoveryType);
+  return meta ? <ProviderIcon icon={meta.icon} alt="" size="sm" /> : null;
+};
+
 export const PamDiscoveryPage = () => {
   const pam = useV4Adapter("pam");
   const [search, setSearch] = useState("");
@@ -120,22 +126,12 @@ export const PamDiscoveryPage = () => {
       primary: true,
       grow: true,
       text: (row) => row.name,
-      render: (row) => {
-        const meta = typeMap.get(row.discoveryType);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            {meta && <ProviderIcon icon={meta.icon} alt="" size="sm" />}
-            <Button
-              variant="link"
-              underline="hover"
-              title={row.name}
-              onClick={() => sheet.openSheet(row.id)}
-            >
-              {row.name}
-            </Button>
-          </Inline>
-        );
-      },
+      media: typeMedia(typeMap),
+      render: (row) => (
+        <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
+          {row.name}
+        </RowButton>
+      ),
       secondary: (row) => typeMap.get(row.discoveryType)?.name ?? row.discoveryType
     },
     {
@@ -201,8 +197,6 @@ export const PamDiscoveryPage = () => {
           loading={isPending}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
-          // v4-check-ignore row-activate-navigates -- opens the source sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Source options",
             renderMenu: (row) => (

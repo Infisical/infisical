@@ -14,6 +14,7 @@ import {
   AgentVaultSessionStatus,
   AgentVaultSubstitutionSurface
 } from "../agent-vault/agent-vault-enums";
+import { TAgentVaultResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import { TAgentVaultServiceTypeFields } from "../agent-vault/agent-vault-service-type-fns";
 
 /** Exactly one of the two names the user. */
@@ -30,11 +31,13 @@ export type TAgentVaultInlineServiceInput = {
   transport?: AgentVaultMcpTransport;
   host?: string;
   port?: number;
+  nativePort?: number;
   database?: string;
   tls?: { enabled?: boolean; verify?: boolean; ca?: string | null };
   allowedMethods?: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: TAgentVaultResponseMasking | null;
   credential:
     | {
         type: AgentVaultCredentialType.Bearer;
@@ -120,7 +123,17 @@ export type TAgentVaultInlineServiceSummary = {
       credential: TAgentVaultInlineBearerCredentialSummary | TAgentVaultInlineOauthCredentialSummary;
       customHeaders: TAgentVaultInlineCustomHeaderSummary[];
     })
-  | (Extract<TAgentVaultServiceTypeFields, { type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql }> & {
+  | (Extract<
+      TAgentVaultServiceTypeFields,
+      {
+        type:
+          | AgentVaultServiceType.Postgres
+          | AgentVaultServiceType.Mysql
+          | AgentVaultServiceType.Redis
+          | AgentVaultServiceType.Cockroachdb
+          | AgentVaultServiceType.Clickhouse;
+      }
+    > & {
       credential: { type: AgentVaultCredentialType.Basic };
     })
   | (Extract<TAgentVaultServiceTypeFields, { type: AgentVaultServiceType.Ssh }> & {

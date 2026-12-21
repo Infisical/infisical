@@ -9,12 +9,15 @@ const { postMock, deleteMock, authorizeMock } = vi.hoisted(() => ({
   authorizeMock: vi.fn<() => Promise<unknown>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { post: postMock, delete: deleteMock }
 }));
-vi.mock("@app/services/app-connection/gcp", () => ({
-  getGcpConnectionAuthToken: vi.fn(async () => "access-token")
-}));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
+  vi.spyOn(actual.GcpClient.prototype, "getAccessToken").mockImplementation(async () => "access-token");
+  return actual;
+});
 // Stands in for GCP's token endpoint, which is where a key is accepted or rejected.
 vi.mock("google-auth-library", () => ({
   JWT: class {
@@ -43,15 +46,14 @@ const COMMITTED = "committed" as unknown as TSecretRotationV2Raw;
 
 // The factory only talks to GCP through the mocked connection token and request client, so none of
 // these are reached.
-const UNUSED_DEPENDENCIES = [{}, {}, {}, {}, {}, {}, undefined, {}] as unknown as [
+const UNUSED_DEPENDENCIES = [{}, {}, {}, {}, {}, undefined, {}] as unknown as [
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[1],
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[2],
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[3],
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[4],
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[5],
   Parameters<typeof gcpServiceAccountKeyRotationFactory>[6],
-  Parameters<typeof gcpServiceAccountKeyRotationFactory>[7],
-  Parameters<typeof gcpServiceAccountKeyRotationFactory>[8]
+  Parameters<typeof gcpServiceAccountKeyRotationFactory>[7]
 ];
 
 const makeFactory = ({ activeIndex = 0 }: { activeIndex?: number } = {}) =>

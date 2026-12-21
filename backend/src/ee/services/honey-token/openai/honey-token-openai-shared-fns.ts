@@ -1,18 +1,15 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { BadRequestError } from "@app/lib/errors";
-import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import {
-  createOpenAIAdminClient,
+  AppConnectionProvider,
   getOpenAIErrorMessage,
   getOpenAIErrorStatus,
   isOpenAIAuthError,
   isOpenAIProjectArchivedError,
-  TOpenAIAdminClient
-} from "@app/services/app-connection/openai";
+  OpenAIClient,
+  TAppConnection,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 const LOCKDOWN_ATTEMPTS = 5;
 
@@ -31,23 +28,25 @@ export const queueOpenAIHoneyTokenProjectLockdown = (
   });
 
 export const getOpenAIHoneyTokenClient = (appConnection: TAppConnection) => {
-  if (appConnection.app !== AppConnection.OpenAI) {
+  if (appConnection.app !== AppConnectionProvider.OpenAI) {
     throw new BadRequestError({ message: "OpenAI honey tokens need an OpenAI app connection" });
   }
-  return createOpenAIAdminClient(appConnection);
+  return new OpenAIClient(appConnection);
 };
 
+// Checks the org on the summary before revealing, so a connection from another org is never decrypted.
 export const loadOpenAIHoneyTokenConnection = async ({
   connectionId,
-  appConnectionDAL,
-  kmsDataKeyService
+  orgId,
+  connectionAccessService
 }: {
   connectionId: string;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  orgId: string;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
 }) => {
-  const rawConnection = await appConnectionDAL.findById(connectionId);
-  return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
+  const summary = await connectionAccessService.findById(connectionId);
+  if (!summary || summary.orgId !== orgId) return null;
+  return connectionAccessService.reveal(connectionId);
 };
 
 // archived means every decoy key in the project is dead: OpenAI refuses an archived project's keys.
@@ -60,7 +59,7 @@ export const checkOpenAIHoneyTokenProject = async ({
   client,
   projectId
 }: {
-  client: TOpenAIAdminClient;
+  client: OpenAIClient;
   projectId: string;
 }): Promise<TOpenAIHoneyTokenProjectCheck> => {
   const archived = {

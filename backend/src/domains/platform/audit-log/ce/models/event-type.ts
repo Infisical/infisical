@@ -645,6 +645,7 @@ export enum EventType {
   AGENT_VAULT_VARIABLE_DELETE = "agent-vault-variable-delete",
   AGENT_VAULT_VARIABLE_VALUE_VIEW = "agent-vault-variable-value-view",
   AGENT_VAULT_OAUTH_VARIABLE_CONNECT = "agent-vault-oauth-variable-connect",
+  AGENT_VAULT_SERVICE_OAUTH_CONNECT = "agent-vault-service-oauth-connect",
   AGENT_VAULT_PERSONAL_VALUES_SET = "agent-vault-personal-values-set",
   AGENT_VAULT_PERSONAL_VALUES_DELETE = "agent-vault-personal-values-delete",
   AGENT_VAULT_SKILL_CREATE = "agent-vault-skill-create",
@@ -688,6 +689,7 @@ export enum EventType {
   AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
   AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
+  AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   APPROVAL_POLICY_CREATE = "approval-policy-create",
   APPROVAL_POLICY_UPDATE = "approval-policy-update",
   APPROVAL_POLICY_DELETE = "approval-policy-delete",
@@ -870,6 +872,7 @@ export enum EventType {
   UPDATE_ALERT = "update-alert",
   DELETE_ALERT = "delete-alert",
   TEST_ALERT_CHANNEL = "test-alert-channel",
+  ALERT_DELIVERY_FAILED = "alert-delivery-failed",
 
   // Audit log streams
   CREATE_AUDIT_LOG_STREAM = "create-audit-log-stream",
@@ -883,5 +886,6 @@ export enum EventType {
   UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
 
   // Infrastructure Management
-  IAC_STATE_IMPORT = "iac-state-import"
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete"
 }

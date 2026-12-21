@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -15,12 +15,14 @@ import { DataList, type DataListItem } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  ProjectPermissionAuditLogsActions,
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
@@ -96,7 +98,7 @@ const actorName = (actor: Actor) => {
   return actor.type === ActorType.PLATFORM ? "Platform" : actor.type;
 };
 
-const logColumns: DataTableColumn<AuditLog>[] = [
+const logColumns = (onOpen: (log: AuditLog) => void): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
     header: "Time",
@@ -109,7 +111,11 @@ const logColumns: DataTableColumn<AuditLog>[] = [
     primary: true,
     grow: true,
     text: (log) => eventToNameMap[log.event.type] ?? log.event.type,
-    render: (log) => eventToNameMap[log.event.type] ?? log.event.type
+    render: (log) => (
+      <RowButton onClick={() => onOpen(log)}>
+        {eventToNameMap[log.event.type] ?? log.event.type}
+      </RowButton>
+    )
   },
   {
     id: "actor",
@@ -130,8 +136,14 @@ const logColumns: DataTableColumn<AuditLog>[] = [
 const LogsCard = ({ sync }: { sync: TSecretSync }) => {
   const { organization } = useV4Session();
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
+  const { permission } = useProjectPermission(sync.projectId);
+  const readable = permission.can(
+    ProjectPermissionAuditLogsActions.Read,
+    ProjectPermissionSub.AuditLogs
+  );
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
   const [opened, setOpened] = useState<AuditLog | null>(null);
+  const columns = useMemo(() => logColumns(setOpened), []);
   const [range] = useState(() => {
     const endDate = new Date();
     return { endDate, startDate: new Date(endDate.getTime() - days * 24 * 3600 * 1000) };
@@ -144,7 +156,8 @@ const LogsCard = ({ sync }: { sync: TSecretSync }) => {
       eventMetadata: { syncId: sync.id },
       projectId: sync.projectId
     },
-    sync.projectId
+    sync.projectId,
+    { enabled: readable }
   );
   if (plan && !plan.auditLogs)
     return (
@@ -159,6 +172,12 @@ const LogsCard = ({ sync }: { sync: TSecretSync }) => {
             </Button>
           }
         />
+      </Card>
+    );
+  if (!readable)
+    return (
+      <Card variant="framed" title="Sync logs">
+        <EmptyState size="sm" icon="lock" title="Your role doesn't allow viewing sync logs" />
       </Card>
     );
   const rows = logs.error ? [] : (logs.data?.pages ?? []).flat();
@@ -179,11 +198,10 @@ const LogsCard = ({ sync }: { sync: TSecretSync }) => {
             : undefined
         }
         rows={rows}
-        columns={logColumns}
+        columns={columns}
         loading={logs.isPending && !logs.error}
         loadingRows={3}
         getRowId={(log) => log.id}
-        onRowActivate={setOpened}
         rowLabel={(log) => `${log.event.type} at ${formatDateTime(log.createdAt)}`}
         empty={
           logs.error ? (

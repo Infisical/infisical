@@ -30,6 +30,7 @@ import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../..
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
+import { GatewayCliVersion, gatewayCliVersionText } from "../../networking/cli-version";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
 import { GatewayConnectedCell } from "../../networking/connected-resources";
 import {
@@ -215,6 +216,14 @@ export const GatewaysPanel = ({
         ) : null
     },
     {
+      id: "version",
+      header: "CLI version",
+      width: 184,
+      dropFirst: true,
+      text: gatewayCliVersionText,
+      render: (gateway) => <GatewayCliVersion gateway={gateway} />
+    },
+    {
       id: "health",
       header: "Health check",
       width: 160,
@@ -328,7 +337,7 @@ export const GatewaysPanel = ({
           }
         />
       )}
-      <Enforcement onUpgrade={() => onDialogChange("upgrade")} />
+      <Enforcement onUpgrade={() => onDialogChange("upgrade-require-pools")} />
       <NameDialog
         open={dialog === "gateway"}
         onOpenChange={(open) => !open && onDialogChange(undefined)}

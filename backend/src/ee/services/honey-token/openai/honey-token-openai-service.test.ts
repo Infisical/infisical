@@ -1,8 +1,8 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { vi } from "vitest";
 
+import { OpenAIRequestError } from "@app/domains/platform/app-connections/ce/module";
 import { QueueJobs, QueueName } from "@app/queue";
-import { OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { honeyTokenOpenAIProviderHooksFactory } from "./honey-token-openai-service";

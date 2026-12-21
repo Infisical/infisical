@@ -10,6 +10,7 @@ export type ProjectSettingsTab = {
   key: string;
   name: string;
   description?: string;
+  actions?: ReactNode;
   hidden?: boolean;
   Body?: ComponentType;
 };
@@ -31,7 +32,11 @@ export const ProjectSettingsLayout = ({
     <TooltipProvider>
       <PageTitle title={visible.length > 1 ? `${active.name} - Settings` : "Settings"} />
       <Stack gap={24}>
-        <PageHeader title={active.name} description={active.description} actions={actions} />
+        <PageHeader
+          title={active.name}
+          description={active.description}
+          actions={active.actions ?? actions}
+        />
         {active.Body ? (
           <active.Body />
         ) : (

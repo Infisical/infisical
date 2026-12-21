@@ -96,6 +96,13 @@ vi.mock("../certificate-authority/certificate-authority-fns", async (importOrigi
   };
 });
 
+const config = vi.hoisted(() => ({ isCloud: false }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: config.isCloud }) };
+});
+
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
@@ -141,6 +148,9 @@ describe("CertificateV3Service", () => {
     | "canRenewFromCsr"
     | "findCertificatesMatchingSyncFilters"
     | "findActiveCertificatesByIds"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
+    | "primaryNode"
   > = {
     findOne: vi.fn(),
     findById: vi.fn(),
@@ -153,6 +163,9 @@ describe("CertificateV3Service", () => {
     getOriginatingRequestByCertId: vi.fn().mockResolvedValue({ enrollmentType: null, csr: null }),
     hasRenewalAwaitingApproval: vi.fn().mockResolvedValue(false),
     canRenewFromCsr: vi.fn().mockResolvedValue(false),
+    countByApplication: vi.fn().mockResolvedValue(0),
+    countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
+    primaryNode: vi.fn(),
     create: vi.fn().mockResolvedValue({
       id: "new-cert-id",
       serialNumber: "123456789",
@@ -270,7 +283,8 @@ describe("CertificateV3Service", () => {
     create: vi.fn(),
     transaction: vi.fn(),
     transitionFromPending: vi.fn(),
-    attachCertificate: vi.fn()
+    attachCertificate: vi.fn(),
+    countPendingInOrgTree: vi.fn().mockResolvedValue(0)
   };
 
   const mockApprovalPolicyService = {
@@ -430,8 +444,11 @@ describe("CertificateV3Service", () => {
       userDAL: {
         findById: vi.fn().mockResolvedValue({ id: "user-123" })
       },
-      identityDAL: {
-        findById: vi.fn().mockResolvedValue({ id: "identity-123", name: "test-identity" })
+      machineIdentityService: {
+        findById: vi.fn().mockResolvedValue({
+          name: "test-identity",
+          toJSON: () => ({ id: "identity-123", name: "test-identity" })
+        })
       },
       approvalPolicyService: mockApprovalPolicyService,
       resourceMetadataDAL: mockResourceMetadataDAL,
@@ -2742,9 +2759,9 @@ describe("CertificateV3Service", () => {
         altNames: "device.example.com"
       } as any);
       vi.mocked(mockCertificateDAL.hasRenewalAwaitingApproval).mockResolvedValue(false);
-      vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-        async (callback: (tx: any) => Promise<unknown>) => callback({})
-      );
+      vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+        callback: (tx: any) => Promise<unknown>
+      ) => callback({})) as never);
       mockApprovalPolicyService.matchPolicy.mockResolvedValue({ id: "approval-policy-1", isActive: true } as any);
 
       await service
@@ -2844,9 +2861,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
         vi.mocked(mockApprovalPolicyDAL.findByProjectId).mockResolvedValue([]);
 
         await service
@@ -3020,9 +3037,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
       };
 
       it("rejects CA issuance for an external CA other than AWS Private CA", async () => {
@@ -3056,6 +3073,24 @@ describe("CertificateV3Service", () => {
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
           expect.objectContaining({ basicConstraints: { isCA: true, pathLength: 1 } })
         );
+      });
+
+      it("refuses a queued order at the pending request cap before writing the request", async () => {
+        setupCa(CaType.AWS_PCA);
+        vi.mocked(mockApprovalPolicyDAL.findByProjectId).mockResolvedValue([]);
+        licenseService.defaultPlan = { ...licenseService.defaultPlan, pkiPendingCertificateRequestsPerOrgLimit: 1 };
+        vi.mocked(mockCertificateRequestDAL.countPendingInOrgTree).mockResolvedValueOnce(1);
+        config.isCloud = true;
+        try {
+          await expect(
+            service.orderCertificate({ profileId, certificateOrder: caOrder, ...mockActorContext })
+          ).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
+        } finally {
+          config.isCloud = false;
+        }
+
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
 
       // The approval branch writes its own request row, and issuance later reads it back.
@@ -3110,7 +3145,9 @@ describe("CertificateV3Service", () => {
             events.push("notify");
           })
         } as never);
-        const runTransaction = vi.mocked(mockCertificateRequestDAL.transaction).getMockImplementation()!;
+        const runTransaction = vi.mocked(mockCertificateRequestDAL.transaction).getMockImplementation()! as unknown as (
+          callback: never
+        ) => Promise<unknown>;
         vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (callback: never) => {
           const result: unknown = await runTransaction(callback);
           events.push("commit");
@@ -3135,6 +3172,22 @@ describe("CertificateV3Service", () => {
             ...mockActorContext
           })
         ).rejects.toThrow("path length between 0 and 3 is required");
+      });
+
+      it("rejects an order for Google Cloud CA Service with a UPN name before anything is queued", async () => {
+        setupCa(CaType.GCP_CAS);
+
+        await expect(
+          service.orderCertificate({
+            profileId,
+            certificateOrder: {
+              ...mockCertificateOrder,
+              altNames: [{ type: CertSubjectAlternativeNameType.UPN, value: "alice@corp.example" }]
+            },
+            ...mockActorContext
+          })
+        ).rejects.toThrow("can't request a UPN subject alternative name from Google Cloud CA Service");
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
       });
     });
 
@@ -3166,9 +3219,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
 
         return service.orderCertificate({
           profileId,

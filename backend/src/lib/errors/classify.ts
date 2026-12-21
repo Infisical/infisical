@@ -8,6 +8,7 @@ import {
   ExternalSystemError,
   PermissionDeniedError,
   QuotaExceededError,
+  RateLimitedError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
@@ -89,6 +90,7 @@ export const classifyError = (err: unknown): ErrorType => {
     err instanceof RateLimitError ||
     err instanceof DailyQuotaExceededError ||
     err instanceof QuotaExceededError ||
+    err instanceof RateLimitedError ||
     err instanceof ServerBusyError
   )
     return "rate_limit";

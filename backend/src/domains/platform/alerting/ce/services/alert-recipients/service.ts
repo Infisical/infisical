@@ -11,6 +11,7 @@ import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertPrincipalType } from "../../models/enums";
 import { TChannelRecipientInput } from "../alert-channels/service";
 import {
+  TAlertApprovers,
   TAlertChannelStore,
   TAlertEmailDomainLookup,
   TAlertingStores,
@@ -30,7 +31,7 @@ export type TAlertRecipientService = {
   // Each channel's recipients resolved to addresses, out-of-scope principals and unverified email domains dropped.
   resolveMany(
     recipientsByChannel: Map<string, TChannelRecipientRecord[]>,
-    scope: TRecipientResolveScope
+    scope: TRecipientResolveScope & { approvers?: TAlertApprovers }
   ): Promise<Map<string, TAlertRecipient[]>>;
   // User recipients pruneOutOfScope would drop, with the channel's org, for the sweep to hand back to it. Pages
   // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out. The next call
@@ -46,6 +47,8 @@ export type TAlertRecipientService = {
 };
 
 const SWEEP_PAGE_SIZE = 500;
+
+const NO_APPROVERS: TAlertApprovers = { userIds: [], groupIds: [] };
 
 // Who receives an alert is decided at send time from the primary, so a lagging replica never sends one to someone who
 // just lost access.
@@ -66,7 +69,7 @@ export class AlertRecipientService implements TAlertRecipientService {
 
   async resolveMany(
     recipientsByChannel: Map<string, TChannelRecipientRecord[]>,
-    scope: TRecipientResolveScope
+    scope: TRecipientResolveScope & { approvers?: TAlertApprovers }
   ): Promise<Map<string, TAlertRecipient[]>> {
     const allRows = [...recipientsByChannel.values()].flat();
     const projectId = scope.projectId ?? null;
@@ -74,6 +77,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     const namedUserIds = new Set(idsOfType(allRows, AlertPrincipalType.User));
     const wants = (principalType: AlertPrincipalType) =>
       Boolean(projectId) && allRows.some((r) => r.principalType === principalType && r.principalId === projectId);
+    const wantsApprovers = wants(AlertPrincipalType.Approvers);
 
     const verifiedDomains = allRows.some((r) => r.principalType === AlertPrincipalType.Email)
       ? new Set(
@@ -91,9 +95,10 @@ export class AlertRecipientService implements TAlertRecipientService {
     const { memberIds, adminIds } = await this.projectWideCandidates(
       scope.orgId,
       projectId,
-      wants(AlertPrincipalType.ProjectMembers),
+      wants(AlertPrincipalType.ProjectMembers) || wantsApprovers,
       wants(AlertPrincipalType.ProjectAdmins)
     );
+    const approverIds = wantsApprovers ? await this.approversInProject(scope.approvers ?? NO_APPROVERS, memberIds) : [];
 
     // The scope lookups expect ghost users left out, and a user with no account reaches nothing.
     const candidateIds = [...new Set([...namedUserIds, ...memberIds, ...adminIds])];
@@ -119,6 +124,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     ]);
     const projectMemberIds = memberIds.filter((userId) => withOrgAccess.has(userId));
     const projectAdminIds = adminIds.filter((userId) => withOrgAccess.has(userId));
+    const approverRecipientIds = approverIds.filter((userId) => withOrgAccess.has(userId));
 
     const result = new Map<string, TAlertRecipient[]>();
     recipientsByChannel.forEach((rows, channelId) => {
@@ -144,6 +150,11 @@ export class AlertRecipientService implements TAlertRecipientService {
           case AlertPrincipalType.ProjectAdmins:
             if (projectId && recipient.principalId === projectId) {
               projectAdminIds.forEach((userId) => userIds.add(userId));
+            }
+            break;
+          case AlertPrincipalType.Approvers:
+            if (projectId && recipient.principalId === projectId) {
+              approverRecipientIds.forEach((userId) => userIds.add(userId));
             }
             break;
           case AlertPrincipalType.Email:
@@ -261,6 +272,18 @@ export class AlertRecipientService implements TAlertRecipientService {
       this.transactionRunner.within(tx),
       this.membershipService.within(tx),
       this.groupMemberService.within(tx)
+    );
+  }
+
+  // Approvers come from the request rather than a name someone saved, so like project members they skip the named
+  // check, whose own-org-row rule would drop sub-org approvers who can still approve. Those still in the project count.
+  private async approversInProject(approvers: TAlertApprovers, memberIds: string[]): Promise<string[]> {
+    const viaGroups = approvers.groupIds.length
+      ? await this.groupMemberService.listUserIdsByGroupIds(approvers.groupIds, PRIMARY)
+      : new Map<string, string[]>();
+    const members = new Set(memberIds);
+    return [...new Set([...approvers.userIds, ...[...viaGroups.values()].flat()])].filter((userId) =>
+      members.has(userId)
     );
   }
 

@@ -8,7 +8,9 @@ import {
   TSecretChangeRequests,
   TUsers
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   SecretsChatNotificationType,
   TSecretsChatNotificationService
@@ -29,10 +31,8 @@ import {
   getClosestFailedRule
 } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
 import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -83,11 +83,10 @@ export const hasSecretUpdateCommitConflict = (
 
 type TSecretChangeRequestFnsFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "within">;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectWithOrg">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
   secretsChatNotificationService: TSecretsChatNotificationService;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -184,11 +183,10 @@ const buildApprovalUrl = (orgId: string, projectId: string, requestId: string) =
 
 export const secretChangeRequestFnsFactory = ({
   userDAL,
-  identityDAL,
+  machineIdentityService,
   projectDAL,
   projectEnvDAL,
   secretsChatNotificationService,
-  smtpService,
   inAppNotificationService,
   queueService,
   telemetryService
@@ -206,7 +204,10 @@ export const secretChangeRequestFnsFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId, tx);
+      const identities = tx?.isTransaction
+        ? machineIdentityService.within(sealKnexTransaction(tx))
+        : machineIdentityService;
+      const identity = await identities.findById(actorId);
       if (!identity) throw new NotFoundError({ message: `Requesting machine identity with ID '${actorId}' not found` });
       return {
         requesterUserId: null,
@@ -233,7 +234,6 @@ export const secretChangeRequestFnsFactory = ({
 
     const approvers = await userDAL.find({ $in: { id: approverUserIds } }, { tx });
     const project = await projectDAL.findProjectWithOrg(projectId, tx);
-    const approvalUrl = buildApprovalUrl(project.orgId, project.id, requestId);
 
     await inAppNotificationService.createUserNotifications(
       approvers.map((approver) => ({
@@ -245,28 +245,6 @@ export const secretChangeRequestFnsFactory = ({
         link: `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval?requestId=${requestId}`
       }))
     );
-
-    for await (const approver of approvers) {
-      if (!approver.email) continue;
-      try {
-        await smtpService.sendMail({
-          recipients: [approver.email],
-          subjectLine: "Infisical Secret Change Request",
-          substitutions: {
-            firstName: approver.firstName,
-            projectName: project.name,
-            organizationName: project.organization.name,
-            approvalUrl
-          },
-          template: SmtpTemplates.SecretApprovalRequestNeedsReview
-        });
-      } catch (error) {
-        logger.error(
-          error,
-          `Failed to send secret change request email to approver [requestId=${requestId}] [userId=${approver.id}]`
-        );
-      }
-    }
   };
 
   const queueChangeRequestWebhook = async ({

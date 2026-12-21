@@ -19,6 +19,7 @@ import { DataList } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -75,7 +76,6 @@ import { AuditLogStreamsTab } from "./streams/streams";
 
 const PAGE_SIZE = 100;
 const EMBEDDED_PAGE_SIZE = 10;
-const rowHeight = 48;
 
 const tabs = [
   { value: "audit-logs", label: "Audit logs" },
@@ -232,14 +232,12 @@ const makeColumns = (
           style={{ minWidth: 0, overflow: "hidden" }}
           title={[row.event.type, detail].filter(Boolean).join(", ")}
         >
-          <Button
-            variant="link"
-            underline="hover"
+          <RowButton
             onClick={() => onOpen(row)}
             style={{ minWidth: 0, flexShrink: 1, font: "inherit" }}
           >
             <code style={truncate}>{row.event.type}</code>
-          </Button>
+          </RowButton>
           {detail && (
             <Meta
               mono={false}
@@ -838,11 +836,9 @@ const LogsTable = ({
       loading={isPending && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
-      onRowActivate={setOpened}
-      rowHeight={rowHeight}
       virtual={!actorId}
       persistentStatus={
-        actorId && rows.length > 0
+        rows.length > 0
           ? `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`
           : undefined
       }
@@ -889,18 +885,9 @@ const LogsTable = ({
         <>
           {filterBar}
           <Stack gap={12}>
-            <Inline gap={16} align="center" justify="between">
-              <Heading level={2} size="subsection">
-                Audit log, {active.title}
-              </Heading>
-              {!error && !onUpgrade && (
-                <Meta mono={false}>
-                  {isPending
-                    ? "Loading events"
-                    : `Showing ${rows.length.toLocaleString("en-US")}${canLoadMore ? "+" : ""} events`}
-                </Meta>
-              )}
-            </Inline>
+            <Heading level={2} size="subsection">
+              Audit log, {active.title}
+            </Heading>
             {table}
           </Stack>
         </>
@@ -1002,8 +989,8 @@ const OrgAuditLogs = () => {
 
 export const AuditLogsPage = () => {
   const scope = useOrgPageScope();
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/audit-logs" });
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/audit-logs" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/audit-logs" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/audit-logs" });
   const navigate = useNavigate();
   const activeTab = tabs.some((tab) => tab.value === selectedTab) ? selectedTab : "audit-logs";
   return (

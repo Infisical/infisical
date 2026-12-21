@@ -254,6 +254,7 @@ export { registerGatewayV3Router } from "./router/gateway-v3-router";
 export { registerRelayV1Router } from "./router/relay-v1-router";
 export { registerRelayV2Router } from "./router/relay-v2-router";
 export type {
+  TCliReleaseReader,
   TGatewayPoolRouterDeps,
   TGatewayRouterAuditDeps,
   TGatewayV2RouterDeps,

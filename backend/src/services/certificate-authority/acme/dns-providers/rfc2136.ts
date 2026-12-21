@@ -1,6 +1,12 @@
 import dns from "dns";
 import RE2 from "re2";
 
+import {
+  Rfc2136Client,
+  rfc2136ErrorMessage,
+  TRfc2136Connection,
+  TGatewayRequestDeps
+} from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { delay } from "@app/lib/delay";
 import {
@@ -13,12 +19,6 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
-import {
-  executeWithRfc2136Client,
-  getRfc2136ErrorMessage,
-  TRfc2136Connection,
-  TRfc2136GatewayDeps
-} from "@app/services/app-connection/rfc2136";
 
 const ACME_CHALLENGE_TTL_SECONDS = 60;
 const READ_BACK_ATTEMPTS = 10;
@@ -30,7 +30,7 @@ const NAMESERVER_QUERY_TIMEOUT_MS = 2000;
 const MAX_NAMESERVERS = 10;
 const SURROUNDING_QUOTES_REGEX = new RE2('^"|"$', "g");
 
-export type TRfc2136ProviderDeps = TRfc2136GatewayDeps & { abortSignal?: AbortSignal };
+export type TRfc2136ProviderDeps = TGatewayRequestDeps & { abortSignal?: AbortSignal };
 
 export const validateRfc2136Zone = (zone: string) => {
   if (zone && !isValidDnsName(zone)) {
@@ -203,7 +203,7 @@ export const waitForPublicNameservers = async (
 const toOrderError = (error: unknown, action: string, name: string, tsigSecret: string) =>
   error instanceof DnsUpdateError
     ? new Error(
-        `Failed to ${action} the TXT record '${name}' on the DNS server: ${getRfc2136ErrorMessage(error, tsigSecret)}`
+        `Failed to ${action} the TXT record '${name}' on the DNS server: ${rfc2136ErrorMessage(error, tsigSecret)}`
       )
     : error;
 
@@ -220,28 +220,23 @@ export const rfc2136InsertTxtRecord = async (
 
   logger.info(`Inserting TXT record via RFC 2136 [host=${host}] [name=${name}]`);
 
-  const zone = await executeWithRfc2136Client(
-    connection,
-    gatewayDeps,
-    async (client) => {
-      let resolvedZone: string;
-      try {
-        resolvedZone = await resolveZone(client, hostedZoneId, name, host);
-        await client.updateTxtRecord({
-          zone: resolvedZone,
-          name,
-          value: txtValue,
-          ttl: ACME_CHALLENGE_TTL_SECONDS,
-          action: "add"
-        });
-      } catch (error) {
-        throw toOrderError(error, "add", name, connection.credentials.tsigSecret);
-      }
-      await confirmTxtRecord(client, name, txtValue, host, abortSignal);
-      return resolvedZone;
-    },
-    abortSignal
-  );
+  const zone = await new Rfc2136Client(connection, gatewayDeps).execute(async (client) => {
+    let resolvedZone: string;
+    try {
+      resolvedZone = await resolveZone(client, hostedZoneId, name, host);
+      await client.updateTxtRecord({
+        zone: resolvedZone,
+        name,
+        value: txtValue,
+        ttl: ACME_CHALLENGE_TTL_SECONDS,
+        action: "add"
+      });
+    } catch (error) {
+      throw toOrderError(error, "add", name, connection.credentials.tsigSecret);
+    }
+    await confirmTxtRecord(client, name, txtValue, host, abortSignal);
+    return resolvedZone;
+  }, abortSignal);
 
   await waitForPublicNameservers(zone, name, txtValue, abortSignal);
 };
@@ -252,7 +247,7 @@ export const rfc2136DeleteTxtRecord = async (
   hostedZoneId: string,
   domain: string,
   value: string,
-  gatewayDeps: TRfc2136GatewayDeps
+  gatewayDeps: TGatewayRequestDeps
 ) => {
   const name = normalizeDnsName(domain);
   const txtValue = value.replace(SURROUNDING_QUOTES_REGEX, "");
@@ -260,7 +255,7 @@ export const rfc2136DeleteTxtRecord = async (
 
   logger.info(`Deleting TXT record via RFC 2136 [host=${host}] [name=${name}]`);
 
-  await executeWithRfc2136Client(connection, gatewayDeps, async (client) => {
+  await new Rfc2136Client(connection, gatewayDeps).execute(async (client) => {
     try {
       const zone = await resolveZone(client, hostedZoneId, name, host);
       await client.updateTxtRecord({ zone, name, value: txtValue, ttl: 0, action: "delete" });

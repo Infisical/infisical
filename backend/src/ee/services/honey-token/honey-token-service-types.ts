@@ -1,8 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import type { TQueueServiceFactory } from "@app/queue";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
 
 import type {
@@ -23,7 +22,7 @@ import type { THoneyTokenRowConfig } from "./honey-token-types";
 
 export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
-  "kmsDataKeyService" | "appConnectionDAL" | "instanceConfigService"
+  "kmsDataKeyService" | "connectionAccessService" | "instanceConfigService"
 > & {
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction" | "isOpenAIProjectInUse">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
@@ -128,7 +127,7 @@ export type THoneyTokenTriggerDescription<T extends HoneyTokenType = HoneyTokenT
 export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenType> = {
   type: T;
   name: string;
-  connectionApp: AppConnection;
+  connectionApp: AppConnectionProvider;
   // False for a provider that reports only a token's first use, since a reset token could never trip again.
   supportsReset: boolean;
   // When set, secretsMapping may only name these credential fields, so internal ones never become secrets.

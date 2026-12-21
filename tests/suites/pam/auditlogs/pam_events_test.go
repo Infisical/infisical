@@ -116,6 +116,28 @@ func TestPamAuditLog_Session(t *testing.T) {
 		require.Equal(t, acct.Name, e.Metadata["accountName"])
 		requireNoSecret(t, e, acct.Password)
 	})
+
+	t.Run("should record a CLI session's start when its gateway first fetches the credentials", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		gw := pam.NewConnectedGateway(t, tn)
+		acct := newAccount(t, tn, gw.Gateway)
+		launched, err := tn.Admin.API.PamAccountAccessWithResponse(t.Context(), api.PamAccountAccessJSONRequestBody{Path: acct.Path()})
+		require.NoError(t, err)
+		pam.RequireStatus(t, http.StatusOK, launched)
+
+		// Action
+		fetched, err := gw.API.GetPamSessionCredentialsWithResponse(t.Context(), mustUUID(t, launched.JSON200.SessionId))
+
+		// Assert
+		require.NoError(t, err)
+		pam.RequireStatus(t, http.StatusOK, fetched)
+		e := event(t, tn, "pam-session-start", "sessionId", launched.JSON200.SessionId)
+		require.Equal(t, "gateway", e.ActorType)
+		require.Equal(t, acct.ID.String(), e.Metadata["accountId"])
+	})
 }
 
 func TestPamAuditLog_AccessRequest(t *testing.T) {

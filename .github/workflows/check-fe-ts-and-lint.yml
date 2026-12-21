@@ -89,8 +89,8 @@ jobs:
         run: npm run lint
         working-directory: frontend
 
-  v4-bundle-fence:
-    name: v4 Bundle Fence
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -112,7 +112,7 @@ jobs:
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
         run: npm ci
         working-directory: frontend
-      - name: 🧱 Build and check that main's bundle does not load v4
+      - name: 🧱 Build
         run: npx vite build
         working-directory: frontend
 

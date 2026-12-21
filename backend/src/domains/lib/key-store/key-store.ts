@@ -18,6 +18,8 @@ export type TDomainKeyStore = Pick<
   | "incrementByAndRefreshExpiryIfUnderLimit"
   | "incrementByIfUnderLimitWithFixedExpiry"
   | "decrementByOrDelete"
+  | "decrementIfExists"
+  | "incrementSeededWithExpiry"
   | "claimLeastLoaded"
   | "probeDistinctMember"
   | "pgIncrementBy"
@@ -26,4 +28,8 @@ export type TDomainKeyStore = Pick<
   | "streamCollect"
   | "streamTrim"
   | "acquireLock"
+  | "setIndexedItemWithExpiry"
+  | "deleteIndexedItems"
+  | "sortedSetRangeByScore"
+  | "sortedSetMembersPrimary"
 >;

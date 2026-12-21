@@ -16,6 +16,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { IncidentIoClient } from "./clients/incident-io/client";
 import { MicrosoftTeamsWebhookClient } from "./clients/microsoft-teams-webhook/client";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { PagerDutyClient } from "./clients/pagerduty/client";
@@ -48,6 +49,7 @@ import {
   TAlertingStores,
   TAlertSlackMessageStore,
   TAlertStore,
+  TIncidentIoClient,
   TPagerDutyClient,
   TResourceAlertProvider,
   TMicrosoftTeamsWebhookClient,
@@ -61,7 +63,9 @@ import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provid
 export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type {
+  TAlertApprovers,
   TAlertContext,
+  TAlertDeliveryFailure,
   TAlertItem,
   TAlertPayload,
   TAlertSeverity,
@@ -105,6 +109,7 @@ export { buildResolvedSlackPayload } from "./services/channels/slack/slack-paylo
 export { SlackMessageUpdateResult, updateSlackAppMessage } from "./services/channels/slack-app/slack-app-messages";
 export { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "./services/channels/pagerduty/sender";
 export { parseAlertEventPayload } from "./services/helpers/alert-payload";
+export { recordDeliveryFailureAuditLog } from "./services/helpers/delivery-failure-audit";
 export {
   daysUntil,
   durationToDays,
@@ -167,6 +172,7 @@ export type TAlertingDeps = (
   slackWebhookClient?: TSlackWebhookClient;
   microsoftTeamsWebhookClient?: TMicrosoftTeamsWebhookClient;
   pagerDutyClient?: TPagerDutyClient;
+  incidentIoClient?: TIncidentIoClient;
   now?: () => Date;
 };
 
@@ -245,6 +251,7 @@ export class AlertingModule {
         deps.webhookClient ??
         new WebhookClient(config.allowHttpWebhooks, config.allowInternalIpWebhooks, config.isCloud),
       pagerDutyClient: deps.pagerDutyClient ?? new PagerDutyClient(),
+      incidentIoClient: deps.incidentIoClient ?? new IncidentIoClient(),
       chatDeliveryService: deps.chatDeliveryService,
       workflowIntegrationService: deps.workflowIntegrationService,
       ciphers,

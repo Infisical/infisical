@@ -1,16 +1,16 @@
-import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn/array";
-import { logger } from "@app/lib/logger";
 import {
   getOpenAIErrorCode,
   getOpenAIErrorMessage,
   getOpenAIErrorStatus,
   isOpenAIProjectArchivedError,
-  TOpenAIAdminClient,
+  OpenAIClient,
   TOpenAIProjectApiKey,
   TOpenAIProjectRateLimit
-} from "@app/services/app-connection/openai";
+} from "@app/domains/platform/app-connections/ce/module";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
+import { chunkArray } from "@app/lib/fn/array";
+import { logger } from "@app/lib/logger";
 
 import { TOpenAIHoneyTokenDecryptedCredentials } from "./honey-token-openai-types";
 
@@ -31,7 +31,7 @@ const $nonZeroLimitFields = (rateLimit: TOpenAIProjectRateLimit) =>
 
 // Sets every rate limit of the project to 0, so a decoy key cannot run a model. OpenAI does not let fine-tuned
 // model limits be changed; those are reported back rather than failing the lockdown.
-export const lockDownOpenAIProject = async (client: TOpenAIAdminClient, projectId: string) => {
+export const lockDownOpenAIProject = async (client: OpenAIClient, projectId: string) => {
   const rateLimits = await client.listRateLimits(projectId);
   const pending = rateLimits.filter((rateLimit) => $nonZeroLimitFields(rateLimit).length > 0);
   const notUpdatable: string[] = [];
@@ -58,7 +58,7 @@ export const lockDownOpenAIProject = async (client: TOpenAIAdminClient, projectI
 };
 
 export const createOpenAIHoneyTokenServiceAccount = async (
-  client: TOpenAIAdminClient,
+  client: OpenAIClient,
   projectId: string
 ): Promise<TOpenAIHoneyTokenDecryptedCredentials> => {
   try {
@@ -86,7 +86,7 @@ export const createOpenAIHoneyTokenServiceAccount = async (
 // Deleting the service account deletes its key. A missing account, or one in an archived project whose keys
 // OpenAI already refuses, counts as revoked so revocation and cleanup do not fail on every retry.
 export const deleteOpenAIHoneyTokenServiceAccount = async (
-  client: TOpenAIAdminClient,
+  client: OpenAIClient,
   projectId: string,
   serviceAccountId: string
 ) => {
@@ -118,7 +118,7 @@ export const findOpenAIProjectKeysNotFromHoneyTokens = (apiKeys: TOpenAIProjectA
 
 // Returns null once the key is gone. The list can miss a key created a few seconds earlier, so a key absent from
 // it is confirmed here before it is treated as gone.
-export const getOpenAIProjectApiKey = async (client: TOpenAIAdminClient, projectId: string, keyId: string) => {
+export const getOpenAIProjectApiKey = async (client: OpenAIClient, projectId: string, keyId: string) => {
   try {
     return await client.getApiKey(projectId, keyId);
   } catch (error) {

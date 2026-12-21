@@ -35,6 +35,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { MultiStep, type MultiStepResult } from "@infisical/cipher/ui/multi-step";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -48,7 +49,9 @@ import { z } from "zod";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  ProjectPermissionActions,
   ProjectPermissionAgentVaultProxyActions,
+  ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
@@ -518,6 +521,14 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const canIssueTokens = canProxy(ProjectPermissionAgentVaultProxyActions.IssueToken);
   const canRevoke = canProxy(ProjectPermissionAgentVaultProxyActions.Revoke);
   const canDelete = canProxy(ProjectPermissionAgentVaultProxyActions.Delete);
+  // Which apps may sign in is a project setting, so only someone who can open it gets the link.
+  const canReadConnectedApps =
+    permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings) &&
+    permission.can(
+      ProjectPermissionAgentVaultSessionActions.ReadAny,
+      ProjectPermissionSub.AgentVaultSessions
+    );
+  const { orgId } = useParams({ from: route });
   const hasMenu = canIssueTokens || canRevoke || canDelete;
   const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
     columnId: "createdAt",
@@ -650,6 +661,27 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       <Stack gap={24}>
         <PageHeader
           title="MCP gateways"
+          description={
+            <>
+              Manage the MCP gateways that let agents access your MCP services via one URL.
+              {canReadConnectedApps && (
+                <>
+                  {" "}
+                  Choose which apps can connect in{" "}
+                  <Link
+                    link={{
+                      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/settings"),
+                      params: { orgId, projectId },
+                      search: { selectedTab: "tab-connected-apps" }
+                    }}
+                  >
+                    Connected apps
+                  </Link>
+                  .
+                </>
+              )}
+            </>
+          }
           badges={<DocumentationLink href={AgentVaultDocs.mcpGateways} subject="MCP gateways" />}
           actions={
             canCreate ? (

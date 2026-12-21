@@ -10,6 +10,7 @@ import {
   AgentVaultOauthAuthorizationStatus,
   AgentVaultOauthClientAuthMethod,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
@@ -52,6 +53,9 @@ export type TAgentVaultOauthCredentialSummary = {
   // Only when each member signs in: the client every member signs in with.
   registration?: TAgentVaultOauthRegistration;
   clientId?: string | null;
+  // The provider, client and scopes the service's own sign-in uses, or each member's. An MCP service whose members
+  // discover from its server has none. Left out for Agent Vault members.
+  settings?: TAgentVaultOauthServiceSettings;
 };
 
 export type TAgentVaultSharedOauthCredentialSummary = TAgentVaultOauthCredentialSummary & {
@@ -71,17 +75,18 @@ export type TAgentVaultCredentialSummary =
   | { type: AgentVaultCredentialType.SshKey; hasCertificate: boolean }
   | TAgentVaultOauthCredentialSummary;
 
-// The admin's own sign-in (authorizationId), an OAuth variable's (variable, by key) or, with memberProvidedFields, a
-// sign-in left to each member, who all sign in with the client set here (or one registered automatically).
+// The admin's own sign-in (authorizationId, or the settings to sign in with later), an OAuth variable's (variable, by
+// key) or, with memberProvidedFields, a sign-in left to each member, who all sign in with the client set here (or one
+// registered automatically). On update, null clears a setting, and a null clientId registers a client at each sign-in.
 export type TAgentVaultOauthCredentialInput = {
   type: AgentVaultCredentialType.OAuth;
   authorizationId?: string;
   variable?: string;
   memberProvidedFields?: TAgentVaultBearerMemberField[];
-  clientId?: string;
+  clientId?: string | null;
   clientSecret?: string;
   registration?: "dynamic";
-};
+} & TAgentVaultOauthVariableSettingsUpdate;
 
 // A member-provided field is sent without a value: each member sets their own.
 export type TAgentVaultCredentialInput =
@@ -166,6 +171,13 @@ export type TAgentVaultVariableReference = {
   | { field: AgentVaultVariableReferenceField.Substitution; substitutionId: string }
 );
 
+// What the proxy replaces with [MASKED] in a service's responses before the agent sees them. null masks nothing.
+export type TAgentVaultResponseMasking = {
+  presets: AgentVaultResponseMaskingPreset[];
+  patterns: string[];
+  jsonKeys: string[];
+};
+
 // Each type carries only its own fields. A database or SSH service is reached by name, so it has no host pattern.
 export type TAgentVaultServiceConfig =
   | {
@@ -174,6 +186,7 @@ export type TAgentVaultServiceConfig =
       // null means unrestricted.
       allowedMethods: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Mcp;
@@ -182,12 +195,32 @@ export type TAgentVaultServiceConfig =
       hostPattern: string;
       // null means every tool.
       allowedTools: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       host: string;
       port: number;
       database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      host: string;
+      // The HTTP port.
+      port: number;
+      // null leaves clickhouse-client without a port to connect to.
+      nativePort: number | null;
+      database: string;
+      tls: TAgentVaultNativeTls;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      host: string;
+      port: number;
       tls: TAgentVaultNativeTls;
     }
   | {
@@ -195,6 +228,13 @@ export type TAgentVaultServiceConfig =
       host: string;
       port: number;
     };
+
+type TAgentVaultBasicOnlyNativeServiceType =
+  | AgentVaultServiceType.Postgres
+  | AgentVaultServiceType.Mysql
+  | AgentVaultServiceType.Cockroachdb
+  | AgentVaultServiceType.Clickhouse
+  | AgentVaultServiceType.Redis;
 
 type TAgentVaultServiceConfigOf<T extends AgentVaultServiceType> = Extract<
   TAgentVaultServiceConfig,
@@ -226,7 +266,7 @@ export type TAgentVaultService = (
       >;
       customHeaders: TAgentVaultCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -258,6 +298,16 @@ export type TAgentVaultProjectService = TAgentVaultService & {
   accessBundles: TAgentVaultBundleRef[];
   // Whether the caller holds a grant on the service itself, rather than only through a bundle.
   isGranted?: boolean;
+  // Who holds a grant on the service of its own, by kind. Left out for a caller who can't manage members.
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  // Everyone who can use the service, directly or through any bundle, each counted once. Left out with directGrantCounts.
+  accessCounts?: TAgentVaultDirectGrantCounts;
+};
+
+export type TAgentVaultDirectGrantCounts = {
+  users: number;
+  groups: number;
+  machineIdentities: number;
 };
 
 export type TAgentVaultActor =
@@ -390,9 +440,13 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
   servicesRequiringSetup: { id: string; name: string }[];
 };
 
+// A service in an access bundle, with the same bundles and counts the services list gives it.
+export type TAgentVaultBundleService = TAgentVaultService &
+  Pick<TAgentVaultProjectService, "accessBundles" | "accessCounts" | "directGrantCounts">;
+
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
   projectId: string;
-  services: TAgentVaultService[];
+  services: TAgentVaultBundleService[];
 };
 
 export type TAgentVaultSessionAccessBundle = {
@@ -428,7 +482,7 @@ export type TAgentVaultSessionInlineService = (
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Bearer>;
       customHeaders: TAgentVaultInlineCustomHeaderSummary[];
     })
-  | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql> & {
+  | (TAgentVaultServiceConfigOf<TAgentVaultBasicOnlyNativeServiceType> & {
       credential: TAgentVaultInlineCredentialSummaryOf<AgentVaultCredentialType.Basic>;
     })
   | (TAgentVaultServiceConfigOf<AgentVaultServiceType.Ssh> & {
@@ -710,6 +764,7 @@ export type TCreateAgentVaultServiceDTO = {
       allowedPathPrefixes?: string[] | null;
       credential: TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
       substitutions?: TAgentVaultSubstitutionInput[];
     }
   | {
@@ -723,14 +778,39 @@ export type TCreateAgentVaultServiceDTO = {
         | Extract<TAgentVaultCredentialInput, { type: AgentVaultCredentialType.Bearer }>
         | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
     }
   | {
-      type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
+      type:
+        | AgentVaultServiceType.Postgres
+        | AgentVaultServiceType.Mysql
+        | AgentVaultServiceType.Cockroachdb;
       name: string;
       description?: string;
       host: string;
       port?: number;
       database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Clickhouse;
+      name: string;
+      description?: string;
+      host: string;
+      // The HTTP port. Required: it depends on TLS, so the API has no default.
+      port: number;
+      nativePort?: number;
+      database: string;
+      tls?: TAgentVaultNativeTlsInput;
+      credential: TAgentVaultBasicCredentialInput;
+    }
+  | {
+      type: AgentVaultServiceType.Redis;
+      name: string;
+      description?: string;
+      host: string;
+      port?: number;
       tls?: TAgentVaultNativeTlsInput;
       credential: TAgentVaultBasicCredentialInput;
     }
@@ -758,11 +838,14 @@ export type TUpdateAgentVaultServiceDTO = {
   allowedTools?: string[] | null;
   host?: string;
   port?: number;
+  // ClickHouse only. null removes it.
+  nativePort?: number | null;
   database?: string;
   tls?: TAgentVaultNativeTlsInput;
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;
   customHeaders?: TAgentVaultCustomHeaderInput[];
   substitutions?: TAgentVaultSubstitutionInput[];
+  responseMasking?: TAgentVaultResponseMasking | null;
   /** Left out keeps the service's hook; null removes it. */
   hook?: TAgentVaultServiceHookInput | null;
 };
@@ -791,17 +874,26 @@ export type TAgentVaultOauthAuthorization = {
 
 export type TCreateAgentVaultOauthAuthorizationDTO = {
   projectId: string;
-  serverUrl: string;
+  // An MCP service's server URL. An HTTP service has none.
+  serverUrl?: string;
   serviceId?: string;
   clientId?: string;
   clientSecret?: string;
   registration?: "dynamic";
   // A member's own sign-in for a service that leaves it to each member.
   personal?: boolean;
+  // A service's own sign-in with these settings, saved with the service when it is next saved. Sent without clientId,
+  // registration and personal.
+  serviceType?: AgentVaultServiceType.Http | AgentVaultServiceType.Mcp;
+  settings?: TAgentVaultOauthVariableSettingsInput;
 };
 
 export type TCreateAgentVaultOauthAuthorizationResponse = {
   registrationRequired: boolean;
+  // Only for a sign-in with settings: the provider couldn't be confirmed from the server URL, so the endpoints have
+  // to be set by hand, starting from the prefill.
+  manualSetupRequired?: boolean;
+  prefill?: TAgentVaultOauthVariableSignInStart["prefill"];
   // False when the server answered but advertises no OAuth, which usually means a wrong URL.
   oauthAdvertised: boolean;
   redirectUri: string;
@@ -902,6 +994,21 @@ export type TAgentVaultSessionLogSettings = {
 export type TAgentVaultSessionLogSettingsState = {
   settings: TAgentVaultSessionLogSettings | null;
   defaultStorage: { configured: boolean };
+};
+
+/** One switch per app Infisical recognizes. An app with no saved switch of its own follows allowOtherApps. */
+export type TAgentVaultAllowedApp = { key: string; name: string; allowed: boolean };
+
+export type TAgentVaultAllowedApps = {
+  apps: TAgentVaultAllowedApp[];
+  /** Every app Infisical doesn't recognize, and the organization's own OAuth applications. */
+  allowOtherApps: boolean;
+};
+
+/** Only the switches that changed. Turning one off revokes the connections it now blocks. */
+export type TUpdateAgentVaultAllowedAppsDTO = {
+  apps?: Record<string, boolean>;
+  allowOtherApps?: boolean;
 };
 
 export type TAgentVaultSessionLogHealth = {
@@ -1043,6 +1150,9 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
+  // The host answered, but the service masks its responses and the proxy couldn't mask this one, so the agent got an
+  // error instead. Absent from proxies that don't mask.
+  withheld?: boolean;
   /** How the request arrived when not through the forward proxy: "mcp-gateway". */
   via?: string;
   /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
@@ -1113,6 +1223,11 @@ export type TAgentVaultOauthVariable = {
   redirectUri: string | null;
   connection: TAgentVaultOauthVariableConnection | null;
 };
+
+export type TAgentVaultOauthServiceSettings = Omit<
+  TAgentVaultOauthVariable,
+  "status" | "connection"
+>;
 
 export type TAgentVaultVariable = {
   id: string;

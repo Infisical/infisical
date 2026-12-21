@@ -1,6 +1,6 @@
+import { bitbucketAuthHeader } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import { createAuthHeader } from "@app/services/app-connection/bitbucket";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import {
   TBitbucketListVariables,
@@ -177,7 +177,7 @@ export const BitbucketSyncFns = {
     } = secretSync;
 
     const { email, apiToken } = connection.credentials;
-    const authHeader = createAuthHeader(email, apiToken);
+    const authHeader = bitbucketAuthHeader(email, apiToken);
 
     try {
       await putVariables({
@@ -230,7 +230,7 @@ export const BitbucketSyncFns = {
     } = secretSync;
 
     const { email, apiToken } = connection.credentials;
-    const authHeader = createAuthHeader(email, apiToken);
+    const authHeader = bitbucketAuthHeader(email, apiToken);
 
     try {
       const existingVariables = await listVariables({

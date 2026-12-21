@@ -67,9 +67,9 @@ describe("routes that feed audit metadata keep the wrapper", () => {
 
   // Create routes only. Renames are checked in the identity services, and only when the name changes.
   test.each([
-    "server/routes/v1/identity-router.ts",
-    "server/routes/v1/org-identity-router.ts",
-    "server/routes/v1/project-identity-router.ts"
+    "domains/platform/machine-identities/ce/router/identity-router.ts",
+    "domains/platform/machine-identities/ce/router/org-identity-router.ts",
+    "domains/platform/machine-identities/ce/router/project-identity-router.ts"
   ])("%s wraps identity names and keeps them single-line", (file) => {
     const nameLines = read(file)
       .split("\n")

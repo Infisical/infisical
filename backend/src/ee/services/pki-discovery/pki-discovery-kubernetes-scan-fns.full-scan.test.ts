@@ -1,4 +1,4 @@
-import { KubernetesConnectionMethod } from "@app/services/app-connection/kubernetes";
+import { KubernetesConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 
 import { TAppConnectionRow, THostScanDeps, THostScanRun } from "./pki-discovery-host-scan-fns";
 import { KUBERNETES_SCAN, TKubernetesCertificateScanResponse } from "./pki-discovery-kubernetes-scan-fns";

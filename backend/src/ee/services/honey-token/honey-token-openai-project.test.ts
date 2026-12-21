@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 import { honeyTokenServiceFactory } from "./honey-token-service";
 
@@ -10,7 +10,7 @@ const listOpenAIProjectsWithArchived = vi.fn();
 vi.mock("./openai/honey-token-openai-shared-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./openai/honey-token-openai-shared-fns")>()),
   getOpenAIHoneyTokenClient: () => ({
-    listProjects: (...args: unknown[]) => listOpenAIProjectsWithArchived(...args) as unknown
+    listOrganizationProjects: (...args: unknown[]) => listOpenAIProjectsWithArchived(...args) as unknown
   })
 }));
 
@@ -23,11 +23,11 @@ const buildService = (projectIdsInUse: string[]) => {
   const service = honeyTokenServiceFactory({
     honeyTokenDAL: { findOpenAIProjectIdsInUse },
     secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert: vi.fn() } }) },
-    appConnectionService: {
-      validateAppConnectionUsageById: async () => ({
+    connectionAccessService: {
+      connectForProject: async () => ({
         id: CONNECTION_ID,
         name: "openai-admin",
-        app: AppConnection.OpenAI,
+        app: AppConnectionProvider.OpenAI,
         orgId: "org-1",
         projectId: null,
         credentials: { apiKey: "sk-admin-test" }

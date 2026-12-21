@@ -1,8 +1,8 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { vi } from "vitest";
 
+import { OpenAIClient, OpenAIRequestError } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { createOpenAIAdminClient, OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import {
   createOpenAIHoneyTokenServiceAccount,
@@ -16,7 +16,8 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: {
     get: (...args: unknown[]) => get(...args) as unknown,
     post: (...args: unknown[]) => post(...args) as unknown,
@@ -35,7 +36,7 @@ const openAIError = (status: number, code?: string, message = "OpenAI error") =>
 
 const ADMIN_KEY = "sk-admin-test";
 const PROJECT_ID = "proj_decoys";
-const client = createOpenAIAdminClient({ credentials: { apiKey: ADMIN_KEY } } as never);
+const client = new OpenAIClient({ credentials: { apiKey: ADMIN_KEY } });
 
 beforeEach(() => {
   get.mockReset();

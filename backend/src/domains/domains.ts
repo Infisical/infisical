@@ -19,7 +19,9 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
+import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -33,12 +35,18 @@ import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module"
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
+import { MachineIdentitiesModule } from "./platform/machine-identities/ce/module";
+import { MachineIdentitiesEeModule } from "./platform/machine-identities/ee/module";
 import { OauthServerModule } from "./platform/oauth-server/ce/module";
 import { OrgManagementModule } from "./platform/org-management/ce/module";
 import { OrgManagementEeModule } from "./platform/org-management/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
-import { ProjectManagementModule, ProjectProductPolicy } from "./platform/project-management/ce/module";
+import {
+  ProjectManagementModule,
+  ProjectMemberRules,
+  ProjectProductPolicy
+} from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
@@ -85,6 +93,7 @@ export type TDomainDeps = {
     | "isSmtpConfigured"
     | "isProductionMode"
     | "isTestMode"
+    | "isRotationDevelopmentMode"
     | "isSecondaryInstance"
     | "ALERT_WEBHOOK_ALLOW_HTTP"
     | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
@@ -105,6 +114,10 @@ export type TDomainDeps = {
     | "PYLON_API_KEY"
     | "SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS"
     | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
+    | "MAX_MACHINE_IDENTITY_TOKEN_AGE"
+    | "LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT"
+    | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY"
+    | "IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -167,7 +180,8 @@ export const startStandaloneKmsCore = async ({
   return kmsCore;
 };
 
-// EE routers are re-exported here: code outside a domain never imports ee/.
+// Code outside a domain never imports ee/ directly, so EE stuff goes through here.
+export * from "./platform/app-connections/ee/module";
 export { registerEmailDomainRouter } from "./platform/organizations/ee/module";
 export type { TEmailDomainService } from "./platform/organizations/ee/module";
 export {
@@ -211,6 +225,7 @@ export type {
   TIacIntegrations,
   TIacRouterServices,
   TIacRunService,
+  TIacStackService,
   TIacVcsConnectionService,
   TIacProjectSettingsService
 } from "./iac/iac-management/ee/module";
@@ -255,7 +270,9 @@ export {
   registerRelayV1Router,
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
-export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+// Machine Identities' EE router, for the same reason as Organizations'.
+export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -542,6 +559,46 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainService: organizationsEe.emailDomainService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
+  const machineIdentities = new MachineIdentitiesModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    membershipService: accessControl.membershipService,
+    actorGrantsService: accessControl.actorGrantsService,
+    orgPermissionService: organizations.orgPermissionService,
+    actorContextService: organizations.actorContextService,
+    projectPermissionService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    organizationsService,
+    orgIdentityMembershipService: organizations.orgIdentityMembershipService,
+    alertLifecycleService: alerting.alertLifecycleService,
+    roleService: accessControl.roleService,
+    projectsService,
+    userService: userAccounts.userService,
+    eventEmitterService: events.eventEmitterService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    gatewayConnectionService: gatewayEe.gatewayConnectionService,
+    gatewayReadService: gatewayEe.gatewayReadService,
+    gatewayRoutingService: gatewayEe.gatewayRoutingService,
+    gatewayAttachService: gatewayEe.gatewayAttachService,
+    ldapClient: userFederationEe.ldapClient,
+    config: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,
+      legacyAccessTokenExpirationEnforcedAt: deps.envConfig.LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT,
+      isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED,
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      clientCertificateHeaderKeys: {
+        leafHeaderKey: deps.envConfig.IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY,
+        chainHeaderKey: deps.envConfig.IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY
+      }
+    }
+  });
+  alerting.registerProvider(machineIdentities.alertProvider);
+  gatewayEe.registerUsageProvider(machineIdentities.gatewayUsageProvider);
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -554,6 +611,27 @@ export const createDomains = async (deps: TDomainDeps) => {
     siteUrl: deps.envConfig.SITE_URL,
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
+  machineIdentities.register({
+    folderGrantPermissions: secrets.secretsPermissionService,
+    projectMemberPolicy: {
+      assertAllowsRoleSlugs: (projectType, roles) =>
+        ProjectProductPolicy.forType(projectType).assertAllowsRoleSlugs(roles),
+      retainAdminIn: (project) => ProjectMemberRules.retainAdminIn(project)
+    }
+  });
+  const machineIdentitiesEe = new MachineIdentitiesEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    folderGrantPermissions: secrets.secretsPermissionService,
+    actorGrantsService: accessControl.actorGrantsService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    gatewayReadService: gatewayEe.gatewayReadService,
+    gatewayAttachService: gatewayEe.gatewayAttachService
+  });
+  machineIdentities.registerAuthTemplateResolver(machineIdentitiesEe.authTemplateService);
   const pam = new PamModule({
     projectsService,
     projectResourcePermissionService,
@@ -578,6 +656,39 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   gatewayEe.registerUsageProvider(iacManagement.gatewayUsageProvider);
 
+  const appConnections = new AppConnectionsModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    projectsService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    universalAuthService: machineIdentities.universalAuthService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    gateway: {
+      gatewayConnectionService: gatewayEe.gatewayConnectionService,
+      gatewayReadService: gatewayEe.gatewayReadService,
+      gatewayRoutingService: gatewayEe.gatewayRoutingService,
+      gatewayAttachService: gatewayEe.gatewayAttachService
+    },
+    config: {
+      isRotationDevelopmentMode: Boolean(deps.envConfig.isRotationDevelopmentMode),
+      isTestMode: deps.envConfig.isTestMode,
+      siteUrl: deps.envConfig.SITE_URL
+    }
+  });
+
+  const ai = new AiModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    connectionAccessService: appConnections.connectionAccessService
+  });
+
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
     db: deps.db,
@@ -590,7 +701,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     organizationsService,
     secretsEnvironmentService: secrets.secretsEnvironmentService,
-    secretsPermissionService: secrets.secretsPermissionService
+    secretsPermissionService: secrets.secretsPermissionService,
+    keyStore: deps.keyStore,
+    identityService: machineIdentities.identityService,
+    usageMeteringService: license.usageMeteringService
   });
   const projectManagementEe = new ProjectManagementEeModule({
     db: deps.db,
@@ -603,6 +717,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
+    identityService: machineIdentities.identityService,
     secretsPermissionService: secrets.secretsPermissionService,
     isCloud: deps.envConfig.isCloud
   });
@@ -613,6 +728,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     keyStore: deps.keyStore,
     orgPermissionService: organizations.orgPermissionService,
     orgUserMembershipService: organizations.orgUserMembershipService,
+    orgIdentityMembershipService: organizations.orgIdentityMembershipService,
     organizationsService,
     membershipService: accessControl.membershipService,
     licenseService: license.licenseService,
@@ -634,7 +750,11 @@ export const createDomains = async (deps: TDomainDeps) => {
       isSmtpConfigured: deps.envConfig.isSmtpConfigured,
       authSecret: deps.envConfig.AUTH_SECRET,
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
-    }
+    },
+    identityService: machineIdentities.identityService,
+    accessTokenService: machineIdentities.accessTokenService,
+    projectsService,
+    folderGrantPermissions: secrets.secretsPermissionService
   });
   const orgManagementEe = new OrgManagementEeModule({
     orgPermissionService: organizations.orgPermissionService,
@@ -712,6 +832,8 @@ export const createDomains = async (deps: TDomainDeps) => {
 
   return {
     accessControl,
+    appConnections,
+    ai,
     auditLog,
     auditLogEe,
     accessControlEe,
@@ -746,6 +868,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     agentVault,
     resourceAuthEe,
     gatewayEe,
+    machineIdentities,
+    machineIdentitiesEe,
     iacManagement
   };
 };

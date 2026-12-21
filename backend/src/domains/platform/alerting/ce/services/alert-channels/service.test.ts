@@ -6,7 +6,12 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { ActorPermission, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
-import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionGroupActions,
+  OrgPermissionMemberActions,
+  OrgPermissionSubjects
+} from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
   actorOrg,
@@ -24,6 +29,7 @@ import { ChannelRecipients } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPrincipalType, WebhookAuthType } from "../../models/enums";
 import { buildUserDirectory, projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeIncidentIoClient } from "../../testing/fake-incident-io-client";
 import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
@@ -56,7 +62,7 @@ const readSettings = ActorPermission.of({
 
 const noPermissions = ActorPermission.of({ rules: [], usesNewPrivilegeSystem: true }) as never;
 
-const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) => {
+const setup = ({ canReadSettings = true, permission }: { canReadSettings?: boolean; permission?: never } = {}) => {
   const workflowIntegrationService = new FakeWorkflowIntegrationService();
   [INTEGRATION_ID, OTHER_INTEGRATION_ID].forEach((id) =>
     workflowIntegrationService.add(WorkflowIntegration.restore({ ...slackIntegration({ orgId: ORG_ID }).toJSON(), id }))
@@ -67,6 +73,7 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
     microsoftTeamsWebhookClient: new FakeMicrosoftTeamsWebhookClient(),
     webhookClient: new FakeWebhookClient(),
     pagerDutyClient: new FakePagerDutyClient(),
+    incidentIoClient: new FakeIncidentIoClient(),
     chatDeliveryService: new FakeChatDeliveryService(),
     workflowIntegrationService,
     ciphers: new FakeAlertChannelCiphers(),
@@ -79,6 +86,7 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
   const permissionLookups: string[] = [];
   orgPermissionService.getOrgPermission = async ({ actor }) => {
     permissionLookups.push(actor.principal.id);
+    if (permission) return permission;
     return canReadSettings ? readSettings : noPermissions;
   };
 
@@ -897,6 +905,181 @@ describe("AlertChannelService.validateRecipients", () => {
 
     // Assert
     await expect(result).rejects.toThrow("This alert type doesn't accept project admins as recipients");
+  });
+});
+
+describe("AlertChannelService one email to all recipients", () => {
+  const readMembers = ActorPermission.of({
+    rules: [{ action: [OrgPermissionMemberActions.Read], subject: OrgPermissionSubjects.Member }],
+    usesNewPrivilegeSystem: true
+  }) as never;
+  const readMembersAndGroups = ActorPermission.of({
+    rules: [
+      { action: [OrgPermissionMemberActions.Read], subject: OrgPermissionSubjects.Member },
+      { action: [OrgPermissionGroupActions.Read], subject: OrgPermissionSubjects.Groups }
+    ],
+    usesNewPrivilegeSystem: true
+  }) as never;
+  const grouped = { sendOneEmailToAllRecipients: true };
+
+  const emailChannel = (config: Record<string, unknown>, userId: string) =>
+    AlertChannel.restore({
+      id: randomUUID(),
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      name: "mail",
+      channelType: AlertChannelType.Email,
+      encryptedConfig: FakeAlertChannelCiphers.encode(config),
+      workflowIntegrationId: null,
+      enabled: true,
+      createdByActorId: randomUUID(),
+      createdByActorType: "user",
+      recipients: [{ principalType: AlertPrincipalType.User, principalId: userId }],
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+  test("should refuse a grouped channel listing a member when the actor cannot read members", async () => {
+    // Setup
+    const { service, addMember } = setup({ permission: noPermissions });
+    const user = addMember();
+
+    // Action
+    const result = service.prepareCreate(
+      {
+        name: "mail",
+        channelType: AlertChannelType.Email,
+        config: grouped,
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: user.id }]
+      },
+      await writeScope()
+    );
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+
+  test("should refuse a grouped channel listing a group when the actor can read members but not groups", async () => {
+    // Setup
+    const { service, members } = setup({ permission: readMembers });
+    const groupId = randomUUID();
+    members.groupIds.add(groupId);
+
+    // Action
+    const result = service.prepareCreate(
+      {
+        name: "mail",
+        channelType: AlertChannelType.Email,
+        config: grouped,
+        recipients: [{ principalType: AlertPrincipalType.Group, principalId: groupId }]
+      },
+      await writeScope()
+    );
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+
+  test("should save a grouped channel listing a member and a group when the actor can read both", async () => {
+    // Setup
+    const { service, addMember, members } = setup({ permission: readMembersAndGroups });
+    const user = addMember();
+    const groupId = randomUUID();
+    members.groupIds.add(groupId);
+
+    // Action
+    const channel = await service.prepareCreate(
+      {
+        name: "mail",
+        channelType: AlertChannelType.Email,
+        config: grouped,
+        recipients: [
+          { principalType: AlertPrincipalType.User, principalId: user.id },
+          { principalType: AlertPrincipalType.Group, principalId: groupId }
+        ]
+      },
+      await writeScope()
+    );
+
+    // Assert
+    expect(decrypt(channel.encryptedConfig)).toEqual(grouped);
+  });
+
+  test("should not check permissions for a grouped channel of email addresses only", async () => {
+    // Setup
+    const { service, permissionLookups } = setup({ permission: noPermissions });
+
+    // Action
+    await service.prepareCreate(
+      {
+        name: "mail",
+        channelType: AlertChannelType.Email,
+        config: grouped,
+        recipients: [{ principalType: AlertPrincipalType.Email, principalId: "ops@example.com" }]
+      },
+      await writeScope()
+    );
+
+    // Assert
+    expect(permissionLookups).toEqual([]);
+  });
+
+  test("should refuse turning grouping on for stored members when the actor cannot read members", async () => {
+    // Setup
+    const { service, addMember } = setup({ permission: noPermissions });
+    const channel = emailChannel({}, addMember().id);
+
+    // Action
+    const result = service.prepareChange(
+      { name: "mail", channelType: AlertChannelType.Email, config: grouped },
+      channel,
+      await writeScope()
+    );
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+
+  test("should let any editor save a grouped channel whose recipients did not change", async () => {
+    // Setup
+    const { service, addMember, permissionLookups } = setup({ permission: noPermissions });
+    const channel = emailChannel(grouped, addMember().id);
+
+    // Action
+    const change = await service.prepareChange(
+      { name: "renamed", channelType: AlertChannelType.Email },
+      channel,
+      await writeScope()
+    );
+
+    // Assert
+    expect(change).toMatchObject({ name: "renamed" });
+    expect(permissionLookups).toEqual([]);
+  });
+
+  test("should refuse adding a member to a grouped channel when the actor cannot read members", async () => {
+    // Setup
+    const { service, addMember } = setup({ permission: noPermissions });
+    const stored = addMember();
+    const added = addMember();
+    const channel = emailChannel(grouped, stored.id);
+
+    // Action
+    const result = service.prepareChange(
+      {
+        name: "mail",
+        channelType: AlertChannelType.Email,
+        recipients: [
+          { principalType: AlertPrincipalType.User, principalId: stored.id },
+          { principalType: AlertPrincipalType.User, principalId: added.id }
+        ]
+      },
+      channel,
+      await writeScope()
+    );
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 });
 

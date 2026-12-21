@@ -1,10 +1,12 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  getOpenAIErrorMessage,
+  OpenAIRequestError,
+  TConnectionAccessService
+} from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { getOpenAIErrorMessage, OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import type { THoneyTokenDALFactory } from "../honey-token-dal";
 import { HoneyTokenManagedBy } from "../honey-token-enums";
@@ -33,8 +35,7 @@ type THoneyTokenOpenAIQueueFactoryDep = {
     THoneyTokenDALFactory,
     "findPollableOpenAITokens" | "findPollableOpenAIProjects" | "setLastCheckError" | "markUnavailable"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   honeyTokenService: Pick<THoneyTokenServiceFactory, "recordTrigger">;
 };
 
@@ -46,8 +47,7 @@ export const honeyTokenOpenAIQueueFactory = ({
   queueService,
   cronJob,
   honeyTokenDAL,
-  appConnectionDAL,
-  kmsDataKeyService,
+  connectionAccessService,
   honeyTokenService
 }: THoneyTokenOpenAIQueueFactoryDep) => {
   const $checkTokens = async ({
@@ -62,8 +62,8 @@ export const honeyTokenOpenAIQueueFactory = ({
     honeyTokenIds: string[];
     finishedHoneyTokenIds: Set<string>;
   }) => {
-    const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, appConnectionDAL, kmsDataKeyService });
-    if (!appConnection || appConnection.orgId !== orgId) {
+    const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, orgId, connectionAccessService });
+    if (!appConnection) {
       await honeyTokenDAL.setLastCheckError(
         honeyTokenIds,
         "The OpenAI app connection this honey token was created with no longer exists, so Infisical cannot check or revoke it."
@@ -175,8 +175,8 @@ export const honeyTokenOpenAIQueueFactory = ({
   // When every attempt fails, the poll of a project that holds a honey token runs the lockdown again, and the decoy
   // key's spend limit covers the time in between.
   const $lockDown = async ({ orgId, connectionId, projectId }: TPollInput) => {
-    const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, appConnectionDAL, kmsDataKeyService });
-    if (!appConnection || appConnection.orgId !== orgId) {
+    const appConnection = await loadOpenAIHoneyTokenConnection({ connectionId, orgId, connectionAccessService });
+    if (!appConnection) {
       logger.warn(
         `honey-token-openai: skipped locking down a project whose connection no longer exists [orgId=${orgId}] [projectId=${projectId}]`
       );

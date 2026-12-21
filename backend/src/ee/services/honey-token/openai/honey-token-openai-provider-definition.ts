@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { registerOpenAIHoneyTokenRouter } from "@app/ee/routes/v1/honey-token-routers/openai-honey-token-router";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { HoneyTokenType } from "../honey-token-enums";
 import type { THoneyTokenProviderDefinition } from "../honey-token-service-types";
@@ -11,7 +11,7 @@ import { OpenAIHoneyTokenCredentialsSchema, OpenAIHoneyTokenRowConfigSchema } fr
 export const OPENAI_HONEY_TOKEN_PROVIDER_DEFINITION: THoneyTokenProviderDefinition<HoneyTokenType.OpenAI> = {
   type: HoneyTokenType.OpenAI,
   name: "OpenAI",
-  connectionApp: AppConnection.OpenAI,
+  connectionApp: AppConnectionProvider.OpenAI,
   supportsReset: false,
   mappableCredentialFields: ["apiKey"],
   describeTrigger: ({ honeyTokenName }) => ({

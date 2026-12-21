@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 import { vi } from "vitest";
 
+import { OpenAIRequestError } from "@app/domains/platform/app-connections/ce/module";
 import { QueueJobs, QueueName } from "@app/queue";
-import { OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "../honey-token-enums";
 import { honeyTokenOpenAIQueueFactory } from "./honey-token-openai-queue";
@@ -20,14 +20,19 @@ vi.mock("./honey-token-openai-fns", async (importOriginal) => ({
 }));
 
 const checkOpenAIHoneyTokenProject = vi.fn();
-const loadOpenAIHoneyTokenConnection = vi.fn();
 const client = { listApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown };
 vi.mock("./honey-token-openai-shared-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-openai-shared-fns")>()),
   getOpenAIHoneyTokenClient: () => client,
-  checkOpenAIHoneyTokenProject: (...args: unknown[]) => checkOpenAIHoneyTokenProject(...args) as unknown,
-  loadOpenAIHoneyTokenConnection: (...args: unknown[]) => loadOpenAIHoneyTokenConnection(...args) as unknown
+  checkOpenAIHoneyTokenProject: (...args: unknown[]) => checkOpenAIHoneyTokenProject(...args) as unknown
 }));
+
+let storedConnection: { app: string; orgId: string; credentials: { apiKey: string } } | undefined;
+const revealConnection = vi.fn(async () => storedConnection);
+const connectionAccessService = {
+  findById: async () => (storedConnection ? { orgId: storedConnection.orgId } : undefined),
+  reveal: revealConnection
+};
 
 const ORG_ID = "org-1";
 const PROJECT_ID = "proj_decoys";
@@ -77,8 +82,7 @@ const buildQueue = (honeyTokens: ReturnType<typeof honeyToken>[]) => {
       setLastCheckError,
       markUnavailable
     },
-    appConnectionDAL: { findById: async () => null },
-    kmsDataKeyService: {},
+    connectionAccessService,
     honeyTokenService: { recordTrigger }
   } as never);
   queue.init();
@@ -110,12 +114,8 @@ beforeEach(() => {
   lockDownOpenAIProject.mockResolvedValue({ updatedCount: 165, notUpdatable: [] });
   checkOpenAIHoneyTokenProject.mockReset();
   checkOpenAIHoneyTokenProject.mockResolvedValue({ healthy: true });
-  loadOpenAIHoneyTokenConnection.mockReset();
-  loadOpenAIHoneyTokenConnection.mockResolvedValue({
-    app: "openai",
-    orgId: ORG_ID,
-    credentials: { apiKey: "sk-admin-test" }
-  });
+  revealConnection.mockClear();
+  storedConnection = { app: "openai", orgId: ORG_ID, credentials: { apiKey: "sk-admin-test" } };
 });
 
 describe("OpenAI honey token poll", () => {
@@ -230,15 +230,12 @@ describe("OpenAI honey token poll", () => {
   });
 
   test("a connection from another organization is never used", async () => {
-    loadOpenAIHoneyTokenConnection.mockResolvedValue({
-      app: "openai",
-      orgId: "org-2",
-      credentials: { apiKey: "sk-admin-other" }
-    });
+    storedConnection = { app: "openai", orgId: "org-2", credentials: { apiKey: "sk-admin-other" } };
     const harness = buildQueue([honeyToken("tok-a", "key_a")]);
 
     await harness.poll();
 
+    expect(revealConnection).not.toHaveBeenCalled();
     expect(checkOpenAIHoneyTokenProject).not.toHaveBeenCalled();
     expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], expect.stringContaining("no longer exists"));
   });
@@ -270,11 +267,12 @@ describe("OpenAI honey token project lockdown", () => {
   });
 
   test("skips a project whose connection now belongs to another organization", async () => {
-    loadOpenAIHoneyTokenConnection.mockResolvedValue({ app: "openai", orgId: "org-2", credentials: { apiKey: "x" } });
+    storedConnection = { app: "openai", orgId: "org-2", credentials: { apiKey: "x" } };
     const harness = buildQueue([]);
 
     await harness.lockDown();
 
+    expect(revealConnection).not.toHaveBeenCalled();
     expect(lockDownOpenAIProject).not.toHaveBeenCalled();
   });
 });

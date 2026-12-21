@@ -22,6 +22,7 @@ import {
   useGitHubConnectionListOrganizations,
   useGitHubConnectionListRepositories
 } from "@app/hooks/api/appConnections/github";
+import { useGitLabConnectionListGroupServiceAccounts } from "@app/hooks/api/appConnections/gitlab";
 import {
   useListLiteLLMConnectionModels,
   useListLiteLLMConnectionTeams,
@@ -71,6 +72,8 @@ export const secretsOptionsLive: SecretsOptionsAdapter = {
     useListDatadogConnectionServiceAccounts(connectionId, options),
   useFireworksServiceAccounts: (connectionId, options) =>
     useFireworksConnectionListServiceAccounts(connectionId, options),
+  useGitLabGroupServiceAccounts: ({ connectionId, groupId }, options) =>
+    useGitLabConnectionListGroupServiceAccounts(connectionId, groupId, options),
   useDbtProjects: (connectionId, options) => useDbtConnectionListProjects(connectionId, options),
   useSnowflakeUsers: (connectionId, options) =>
     useSnowflakeConnectionListUsers(connectionId, options),

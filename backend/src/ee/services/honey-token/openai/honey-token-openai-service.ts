@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import {
   getOpenAIErrorMessage,
   isOpenAIProjectArchivedError,
-  TOpenAIAdminClient
-} from "@app/services/app-connection/openai";
+  OpenAIClient
+} from "@app/domains/platform/app-connections/ce/module";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { THoneyTokenProviderHooks, THoneyTokenProviderHooksDep } from "../honey-token-service-types";
@@ -32,7 +32,7 @@ const parseCredentials = (value: unknown) => {
 };
 
 // Locking a project down stops every key in it, so it only ever happens to a project nothing else uses.
-const $assertProjectHoldsOnlyHoneyTokenKeys = async (client: TOpenAIAdminClient, projectId: string) => {
+const $assertProjectHoldsOnlyHoneyTokenKeys = async (client: OpenAIClient, projectId: string) => {
   let apiKeys;
   try {
     apiKeys = await client.listApiKeys(projectId);

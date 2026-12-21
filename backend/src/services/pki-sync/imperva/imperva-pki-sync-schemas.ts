@@ -1,13 +1,14 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { IMPERVA_PKI_SYNC_DESTINATION_CONFIG } from "@app/lib/api-docs";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
   BasePkiSyncOptionsSchema,
+  PkiSyncCertificateIdsSchema,
   PkiSyncFiltersField,
   PkiSyncSchema,
   UpdatePkiSyncFiltersField
@@ -54,7 +55,7 @@ export const CreateImpervaPkiSyncSchema = z.object({
   connectionId: z.string().uuid(),
   projectId: z.string().trim().min(1).optional().describe(openApiHidden()),
   applicationId: z.string().uuid().optional(),
-  certificateIds: z.array(z.string().uuid()).optional(),
+  certificateIds: PkiSyncCertificateIdsSchema.optional(),
   filters: PkiSyncFiltersField
 });
 
@@ -71,7 +72,7 @@ export const UpdateImpervaPkiSyncSchema = z.object({
 
 export const ImpervaPkiSyncListItemSchema = z.object({
   name: z.literal("Imperva"),
-  connection: z.literal(AppConnection.Imperva),
+  connection: z.literal(AppConnectionProvider.Imperva),
   destination: z.literal(PkiSync.Imperva),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

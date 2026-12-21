@@ -33,6 +33,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -88,6 +89,7 @@ export type FindingsFilters = {
   status: FindingsStatusFilter;
   dataSourceId?: string;
   resourceId?: string;
+  scanId?: string;
 };
 
 const NO_UPDATE = "You don't have permission to update findings";
@@ -708,6 +710,19 @@ const FindingSheet = ({
   );
 };
 
+const findingMedia = (finding: TSecretScanningFinding) => {
+  const primary = finding.resources[0];
+  if (!primary) return null;
+  const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
+  return (
+    <ProviderIcon
+      icon={source.image}
+      alt={`${source.name} data source ${primary.dataSourceName}`}
+      size="sm"
+    />
+  );
+};
+
 export const FindingsTable = ({
   projectId,
   scope,
@@ -753,6 +768,7 @@ export const FindingsTable = ({
       status: status === "all" ? undefined : status,
       dataSourceId,
       resourceId: filters.resourceId,
+      scanId: filters.scanId,
       orderBy: sortable[sort.columnId],
       orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
       offset: (page - 1) * pageSize,
@@ -801,7 +817,8 @@ export const FindingsTable = ({
     ...(!scope && filters.dataSourceId
       ? [{ field: "dataSource", values: [filters.dataSourceId] }]
       : []),
-    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : [])
+    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : []),
+    ...(filters.scanId ? [{ field: "scan", values: [filters.scanId] }] : [])
   ];
   const [chips, setChips] = useState<FilterBarFilter[]>(toolbarFilters);
   const chipValue = (field: string) => chips.find((chip) => chip.field === field)?.values[0];
@@ -809,11 +826,12 @@ export const FindingsTable = ({
   useEffect(() => {
     if (
       chipValue("resource") === filters.resourceId &&
+      chipValue("scan") === filters.scanId &&
       (scope || chipValue("dataSource") === filters.dataSourceId)
     )
       return;
     setChips(toolbarFilters());
-  }, [filters.dataSourceId, filters.resourceId]);
+  }, [filters.dataSourceId, filters.resourceId, filters.scanId]);
 
   useEffect(() => {
     if (!data || isPlaceholderData) return;
@@ -874,31 +892,18 @@ export const FindingsTable = ({
       header: resourceTitle,
       primary: true,
       sortable: true,
-      width: 340,
+      minWidth: 240,
       maxWidth: 340,
       text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
-      render: (row) => {
-        const primary = row.resources[0];
-        if (!primary) return null;
-        const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
-        return (
-          <Inline gap={12} align="center" wrap={false}>
-            <ProviderIcon
-              icon={source.image}
-              alt={`${source.name} data source ${primary.dataSourceName}`}
-              size="sm"
-            />
-            <Stack gap={0} style={{ minWidth: 0 }}>
-              <div>
-                <Button variant="link" underline="hover" onClick={() => setOpened(row)}>
-                  <code>{resourceSummary(row)}</code>
-                </Button>
-              </div>
-              <Meta mono={false}>{locationsLabel(row.locationCount)}</Meta>
-            </Stack>
-          </Inline>
-        );
-      }
+      mono: true,
+      media: findingMedia,
+      render: (row) =>
+        row.resources[0] ? (
+          <RowButton onClick={() => setOpened(row)}>
+            <code>{resourceSummary(row)}</code>
+          </RowButton>
+        ) : null,
+      secondary: (row) => (row.resources[0] ? locationsLabel(row.locationCount) : undefined)
     },
     {
       id: "rule",
@@ -925,7 +930,11 @@ export const FindingsTable = ({
 
   const statusLabel = status === "all" ? "" : `${statusOf(status).label.toLowerCase()} `;
   const scopeLabel = scope ? "" : (dataSource?.name ?? "");
-  const filtered = status !== "all" || Boolean(filters.resourceId) || Boolean(scopeLabel);
+  const filtered =
+    status !== "all" ||
+    Boolean(filters.resourceId) ||
+    Boolean(filters.scanId) ||
+    Boolean(scopeLabel);
 
   return (
     <>
@@ -958,6 +967,16 @@ export const FindingsTable = ({
                   options: resources.map((item) => ({ value: item.id, label: item.name }))
                 }
               ]
+            : []),
+          ...(filters.scanId
+            ? [
+                {
+                  key: "scan",
+                  label: "Scan",
+                  type: "select" as const,
+                  options: [{ value: filters.scanId, label: filters.scanId.slice(0, 8) }]
+                }
+              ]
             : [])
         ]}
         value={chips}
@@ -974,7 +993,8 @@ export const FindingsTable = ({
           setChips(kept);
           refilter({
             ...(scope ? {} : { dataSourceId: nextSource }),
-            resourceId: kept.find((chip) => chip.field === "resource")?.values[0]
+            resourceId: kept.find((chip) => chip.field === "resource")?.values[0],
+            scanId: kept.find((chip) => chip.field === "scan")?.values[0]
           });
         }}
         actions={
@@ -1025,7 +1045,6 @@ export const FindingsTable = ({
         selectable
         selectedIds={selected}
         onSelectionChange={setSelected}
-        onRowActivate={(row) => setOpened(row)}
         rowProps={(row) => ({
           onPointerEnter: () => prefetchOnIntent(row.id),
           onPointerLeave: () => window.clearTimeout(intent.current),

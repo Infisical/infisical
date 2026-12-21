@@ -248,7 +248,11 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const result = await server.services.pamSessionChunk.getSessionPlayback(req.params.sessionId, req.actor);
+      const result = await server.services.pamSessionChunk.getSessionPlayback(
+        req.params.sessionId,
+        req.internalPamProjectId,
+        req.actor
+      );
       return {
         sessionComplete: result.sessionComplete,
         sessionKey: result.sessionKey,
@@ -278,6 +282,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
       const { ciphertext } = await server.services.pamSessionChunk.getChunkCiphertext(
         req.params.sessionId,
         req.params.chunkIndex,
+        req.internalPamProjectId,
         req.actor
       );
       void reply.header("Content-Type", "application/octet-stream");

@@ -12,6 +12,7 @@ import {
   TEventAlertProvider,
   TFindEventTargetsInput,
   TFindScheduledTargetsInput,
+  TResourceAlertProvider,
   TScheduledAlertProvider
 } from "@app/domains/platform/alerting/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -90,6 +91,7 @@ export type TCertManagerAlertProviderDep = {
   licenseService: TLicenseService;
   certManagerProjectResolver: Pick<TCertManagerProjectResolverFactory, "getActiveProjectId">;
   alertDispatchService: Pick<TAlertDispatchService, "listDeliveredTargets">;
+  recordDeliveryFailure?: TResourceAlertProvider["recordDeliveryFailure"];
 };
 
 export const certManagerAlertProviderFactory = ({
@@ -97,7 +99,8 @@ export const certManagerAlertProviderFactory = ({
   projectPermissionService,
   licenseService,
   certManagerProjectResolver,
-  alertDispatchService
+  alertDispatchService,
+  recordDeliveryFailure
 }: TCertManagerAlertProviderDep): TScheduledAlertProvider<TAlertCertificate> &
   TEventAlertProvider<TAlertCertificate> => {
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
@@ -222,6 +225,8 @@ export const certManagerAlertProviderFactory = ({
   return {
     resourceType: CERT_MANAGER_RESOURCE_TYPE,
     sendsAlertDescription: true,
+    allowsOneEmailToAllRecipients: true,
+    recordDeliveryFailure,
     supportsScopeWideAlerts: true,
     events: [
       {

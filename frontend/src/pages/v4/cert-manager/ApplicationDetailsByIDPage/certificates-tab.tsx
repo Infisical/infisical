@@ -26,7 +26,7 @@ import {
   CertificateStatusBadge,
   ExpiryBadge,
   shortDate,
-  useRevocationApprovals
+  useCertificateApprovals
 } from "../components/certificate";
 import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
 import {
@@ -55,7 +55,7 @@ export const CertificatesTab = ({
   const go = useGo();
   const adapter = useV4Adapter("pkiApplications");
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
-  const revocationOf = useRevocationApprovals(application.id);
+  const approvalsOf = useCertificateApprovals(application.id);
   const { data: profiles = [] } = adapter.useApplicationProfiles(application.id);
   const [query, setQuery] = useState(initialSearch ?? "");
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
@@ -92,7 +92,7 @@ export const CertificatesTab = ({
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
-  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId);
   const open = (cert: TCertificate) =>
     go(certificateHref(orgId, cert.id, { applicationName: application.name }));
 
@@ -115,7 +115,7 @@ export const CertificatesTab = ({
       id: "status",
       header: "Status",
       width: 176,
-      render: (cert) => <CertificateStatusBadge cert={cert} revocation={revocationOf(cert)} />
+      render: (cert) => <CertificateStatusBadge cert={cert} approvals={approvalsOf(cert)} />
     },
     {
       id: "issued",
@@ -241,7 +241,7 @@ export const CertificatesTab = ({
           renderMenu: (cert) => (
             <CertificateRowMenu
               cert={cert}
-              caType={caType(cert)}
+              ca={issuingCa(cert)}
               projectId={projectId}
               onView={() => open(cert)}
               onAction={(kind) => setAction({ kind, cert })}
@@ -287,7 +287,7 @@ export const CertificatesTab = ({
       {action && (
         <CertificateRowDialogs
           action={action}
-          caType={caType(action.cert)}
+          ca={issuingCa(action.cert)}
           projectId={projectId}
           applicationName={application.name}
           onClose={() => setAction(undefined)}

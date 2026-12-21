@@ -61,7 +61,8 @@ export const CronJobName = {
   InstanceUpdateCheck: "instance-update-check",
   SecretReadActivityFlush: "secret-read-activity-flush",
   SecretReadActivityPrune: "secret-read-activity-prune",
-  HoneyTokenOpenAIPoll: "honey-token-openai-poll"
+  HoneyTokenOpenAIPoll: "honey-token-openai-poll",
+  CertificateRequestPartitionMaintenance: "certificate-request-partition-maintenance"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire

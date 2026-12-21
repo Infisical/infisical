@@ -1,11 +1,10 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
@@ -39,7 +38,7 @@ export const honeyTokenCleanupServiceFactory = ({
   honeyTokenConfigDAL,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
+  connectionAccessService,
   alertLifecycleService,
   queueService
 }: THoneyTokenCleanupServiceFactoryDep) => {
@@ -47,15 +46,14 @@ export const honeyTokenCleanupServiceFactory = ({
     queueService,
     kmsDataKeyService,
     instanceConfigService,
-    appConnectionDAL,
+    connectionAccessService,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
 
   const $fetchConnection = async (orgId: string, type: HoneyTokenType, connectionId?: string) => {
     const resolvedConnectionId = connectionId ?? (await honeyTokenConfigDAL.findOne({ orgId, type }))?.connectionId;
-    const rawConnection = resolvedConnectionId ? await appConnectionDAL.findById(resolvedConnectionId) : null;
-    return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
+    return resolvedConnectionId ? connectionAccessService.reveal(resolvedConnectionId) : null;
   };
 
   // Resolves each connection once, however many tokens are revoked through it. A token that recorded the

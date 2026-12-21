@@ -1,9 +1,11 @@
+import type { TItemMove } from "@app/helpers/secretSyncCoverage";
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TAwsHoneyTokenDeploymentOption } from "@app/hooks/api/honeyToken/types";
 import type {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
+  TDeleteHoneyTokenDTO,
   THoneyTokenEvent,
   TOpenAIHoneyTokenProject,
   TRevokeHoneyTokenDTO,
@@ -18,6 +20,7 @@ import type {
   TCheckSecretRotationV2CredentialsDTO,
   TCreateSecretRotationV2DTO,
   TDeleteSecretRotationV2DTO,
+  TMoveSecretRotationV2DTO,
   TReconcileLocalAccountRotationDTO,
   TReconcileLocalAccountRotationResponse,
   TRotateSecretRotationV2DTO,
@@ -67,6 +70,7 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useUpdateSecretRotation: V4Mutation<TUpdateSecretRotationV2DTO>;
     useRotateSecretRotation: V4Mutation<TRotateSecretRotationV2DTO>;
     useDeleteSecretRotation: V4Mutation<TDeleteSecretRotationV2DTO>;
+    useMoveSecretRotation: V4Mutation<TMoveSecretRotationV2DTO>;
     useReconcileSecretRotation: V4Mutation<
       TReconcileLocalAccountRotationDTO,
       TReconcileLocalAccountRotationResponse
@@ -77,13 +81,6 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       projectId: string;
       enabled?: boolean;
     }) => V4QueryResult<Record<string, string>>;
-    useHoneyTokenEvents: (dto: {
-      honeyTokenId: string;
-      projectId: string;
-      offset: number;
-      limit: number;
-      enabled?: boolean;
-    }) => V4QueryResult<{ events: THoneyTokenEvent[]; totalCount: number }>;
     useOpenAIHoneyTokenProjects: (dto: {
       projectId: string;
       connectionId: string;
@@ -96,7 +93,16 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useUpdateHoneyToken: V4Mutation<TUpdateHoneyTokenDTO>;
     useResetHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
     useRevokeHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
-    useDeleteHoneyToken: V4Mutation<{ honeyTokenId: string }>;
+    useDeleteHoneyToken: V4Mutation<TDeleteHoneyTokenDTO>;
+    useHoneyTokenEvents: (dto: {
+      honeyTokenId: string;
+      projectId: string;
+      offset?: number;
+      limit?: number;
+      enabled?: boolean;
+    }) => V4QueryResult<{ events: THoneyTokenEvent[]; totalCount: number }> & {
+      refetch: () => unknown;
+    };
     useUpdateProxiedService: V4Mutation<TUpdateProxiedServiceDTO>;
     useDeleteProxiedService: V4Mutation<TDeleteProxiedServiceDTO>;
     useSecretSyncs: (
@@ -104,6 +110,11 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       options?: { refetchInterval?: number }
     ) => V4QueryResult<TSecretSync[]>;
     useSecretSync: (destination: SecretSync, syncId: string) => V4QueryResult<TSecretSync>;
+    useSecretSyncsCoveringMove: (
+      projectId: string,
+      moves: TItemMove[],
+      options: { enabled: boolean }
+    ) => V4QueryResult<TSecretSync[]> & { isLoading: boolean };
     useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]> & { refetch: () => unknown };
     useSecretSyncDuplicate: (
       dto: {

@@ -15,7 +15,6 @@ import type { TBrandingConfig } from "@app/hooks/api/secretSharing/types";
 import { toast } from "../../../access/toast";
 import { AuthPage } from "../../../auth/components/AuthPage";
 import { v4Path } from "../../../links";
-import { resolveV4Href } from "../../../resolveV4Href";
 import { BrandedLayout } from "../BrandedLayout";
 import { usePublicSecretSharing } from "../PublicLayout";
 import { DEFAULT_FAVICON_URL, errorOf } from "../shared";
@@ -76,7 +75,7 @@ const ValueForm = ({
 
 export const ViewSecretRequestPage = () => {
   const { secretRequestId } = useParams({
-    from: "/v4/_v4-public/secret-request/secret/$secretRequestId"
+    from: "/_v4-public/secret-request/secret/$secretRequestId"
   });
   const navigate = useNavigate();
   const adapter = usePublicSecretSharing();
@@ -102,7 +101,7 @@ export const ViewSecretRequestPage = () => {
         })
       );
       toast({ tone: "neutral", title: "Sign in to respond to this secret request" });
-      navigate({ href: resolveV4Href(v4Path("/login"), "live") });
+      navigate({ href: v4Path("/login") });
       return;
     }
     if (status === 403)

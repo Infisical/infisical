@@ -3,6 +3,7 @@ import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { getOpenAIErrorMessage, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -18,9 +19,6 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { getOpenAIErrorMessage } from "@app/services/app-connection/openai";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -113,8 +111,7 @@ export type THoneyTokenServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject" | "reveal">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   folderDAL: Pick<
     TSecretFolderDALFactory,
@@ -174,8 +171,7 @@ export const honeyTokenServiceFactory = ({
   licenseService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   projectDAL,
   folderDAL,
   projectBotService,
@@ -203,7 +199,7 @@ export const honeyTokenServiceFactory = ({
     queueService,
     kmsDataKeyService,
     instanceConfigService,
-    appConnectionDAL,
+    connectionAccessService,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
@@ -212,7 +208,7 @@ export const honeyTokenServiceFactory = ({
     ({ type, projectId, actor }: { type: HoneyTokenType; projectId: string; actor: TActorContext }) =>
     async (connectionId: string) => {
       const provider = getHoneyTokenProviderDefinition(type);
-      const appConnection = await appConnectionService.validateAppConnectionUsageById(
+      const appConnection = await connectionAccessService.connectForProject(
         provider.connectionApp,
         { connectionId, projectId },
         actor
@@ -1359,10 +1355,9 @@ export const honeyTokenServiceFactory = ({
 
     try {
       const openAIProjects = new Map(
-        (await getOpenAIHoneyTokenClient(appConnection).listProjects({ includeArchived: true })).map((project) => [
-          project.id,
-          project
-        ])
+        (await getOpenAIHoneyTokenClient(appConnection).listOrganizationProjects({ includeArchived: true })).map(
+          (project) => [project.id, project]
+        )
       );
       // OpenAI's list takes a few seconds to include a new project, so one it doesn't return yet is kept under its ID.
       const projects = [...inUse]

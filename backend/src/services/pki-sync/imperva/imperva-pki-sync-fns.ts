@@ -1,9 +1,5 @@
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { splitPemChain } from "@app/lib/certificates/x509-fns";
-import { crypto } from "@app/lib/crypto/cryptography";
-import { logger } from "@app/lib/logger";
 import {
   extractImpervaErrorMessage,
   getImpervaAccountParams,
@@ -11,11 +7,15 @@ import {
   IMPERVA_PROV_BASE_PATH,
   IMPERVA_PROV_HOST,
   IMPERVA_REST_HOST,
+  ImpervaClient,
   ImpervaRequestError,
   TImpervaRequestFn,
-  withImpervaOperation
-} from "@app/services/app-connection/imperva/imperva-connection-fns";
-import { TImpervaConnection } from "@app/services/app-connection/imperva/imperva-connection-types";
+  TImpervaConnection
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -373,9 +373,7 @@ export const impervaPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayRoutingService);
 
-    return withImpervaOperation(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new ImpervaClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
         const prepared = await prepareCertificate(certificateMap);
@@ -633,9 +631,7 @@ export const impervaPkiSyncFactory = ({
     const effectiveGatewayId = await resolveEffectiveSyncGatewayId(pkiSync, gatewayRoutingService);
 
     try {
-      await withImpervaOperation(
-        { gatewayId: effectiveGatewayId, credentials },
-        gatewayConnectionService,
+      await new ImpervaClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
         async (makeRequest) => {
           for (const [externalIdentifier, certificateIds] of slotsToRemove) {
             const { siteId: recordSiteId, authType } = parseImpervaExternalIdentifier(externalIdentifier);

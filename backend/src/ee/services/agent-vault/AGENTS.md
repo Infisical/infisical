@@ -31,6 +31,7 @@ agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: di
 agent-vault-session-log/     storage settings, chunk ingest, playback
 agent-vault-mcp-gateway/     MCP gateway admin: list, create, update (public URL under the org lock), rotate, revoke, delete
 agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
+agent-vault-allowed-apps/    which apps members may connect to a project through its MCP gateways, and revoking the rest
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -111,8 +112,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - **Every gate checks a CASL action, never the role.** The actions that stand in for what used to be role checks:
   `read-any`, `edit-any` and `revoke-any` on sessions (other actors' sessions and their session logs; plain `read`,
   `edit` and `revoke` reach only your own), `create-with-inline-services` on sessions, the `agent-vault-variables`
-  subject (global variables), the project's `Settings` subject (session log settings, `read` to view and `edit` to
-  change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
+  subject (global variables), the project's `Settings` subject (session log settings and allowed apps, `read` to view and
+  `edit` to change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
   (grants on bundles, services and skills, and what a delegation's subjects are missing), and `create`, `edit` and `delete` on members, groups or identities, for only the
   kinds a membership change names. Typing a global variable reference into a service or an MCP tool load also takes
   `read-value` on `agent-vault-variables`, checked before the key lookup so a missing key can't be told apart.
@@ -358,8 +359,9 @@ keyed by the service, so a member sets them once however many bundles give them 
 - **A session's inline service wins over a bundle service with the same name, except an override.** Resolve and
   `GET /session/services` both pick one service per name through `withoutShadowedServices`, so the agent, the proxy
   and the session logs see the same set. Use that helper in any new path that lists a session's services. An override
-  (`isOverride`) wins over an inline service of its name instead, because it only narrows a listed service's hosts and
-  the session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
+  (`isOverride`) wins over an inline service of its name instead, because it narrows the methods and paths a listed
+  service allows on its hosts (its own masking and hook apply there instead, as for any more specific host) and the
+  session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
   add or rename bundle services while sessions are live; a mint still refuses an inline service that clashes with its
   bundle, re-checked in its transaction under `AgentVaultServiceNames`, because the caller can rename it right there.
   Adding and removing a link take that lock too, so `updateService` can read a service's bundles and lock them.
@@ -503,26 +505,41 @@ each with one `agent_vault_skill_versions` row holding its files, so reads retur
 
 ## Database and SSH services
 
-`postgres`, `mysql` and `ssh` are service types like `http` and `mcp`, in the same registry
-(`AGENT_VAULT_SERVICE_TYPES`), tables and grants. The agent reaches one with `infisical agent-vault connect <name>`,
+`postgres`, `mysql`, `cockroachdb`, `clickhouse`, `redis` and `ssh` are service types like `http` and `mcp`, in the
+same registry (`AGENT_VAULT_SERVICE_TYPES`), tables and grants. The agent reaches one with `infisical agent-vault connect <name>`,
 which opens a local port and tunnels each connection to the proxy as `CONNECT <name>.svc.agent-vault:1` over TLS.
 The proxy then runs PAM's protocol handler, which logs in as the service's account.
 
+- **Three config shapes.** `postgres`, `mysql`, `cockroachdb` and `clickhouse` take `database` and `tls`; `redis`
+  takes `tls` but no `database`; `ssh` takes neither. The router schemas (`nativeHasDatabase`, `nativeHasTls`),
+  `toServiceTypeFields` and `serviceTypeReportFieldsOf` each branch on this, and `toServiceTypeFields`'s default arm
+  is the SSH shape, so a new type needs its own arm there.
 - **`hostPattern` is NULL for these types, and the DB enforces it both ways** (`("type" IN ('http','mcp')) =
-  ("hostPattern" IS NOT NULL)`). The server lives in `config` (`host`, `port`, `database`, `tls`). A copy of the host
+  ("hostPattern" IS NOT NULL)`). The server lives in `config` (`host`, `port`, `database`, `tls`, and ClickHouse's
+  `nativePort`). A copy of the host
   in `hostPattern` would let HTTP matching, which has no type filter, attach the database or SSH password as a Basic
   header to any web request to that host, on new and old proxies alike. With no pattern an old proxy, which reads an
   unknown type as `http`, matches nothing. Host-overlap checks skip NULL patterns (`findHostPatternConflicts`), so a
   database never conflicts with an HTTP service on the same host. Every reader of `hostPattern` handles NULL.
 - **The name is how the agent connects**, so it is at most 63 characters (one DNS label) and an inline one must be
   given (the router requires it). `host` takes a host name (letters, digits, `-` and `_`, which Docker Compose names
-  use) or an IP. `host` and `database` refuse `{{`: variables aren't expanded there yet. Postgres pins `database` (PAM's handler overwrites the client's); MySQL only starts in it, and the account's
-  grants decide which other databases the agent can `USE`.
-- **Resolve sends `native: { host, port, database, tls }`**, built by `toResolvedNativeTarget`, never the raw config,
-  so fields of other types stay off the wire. HTTP and MCP services send `native: null`. The proxy prefers an inline
+  use) or an IP. `host` and `database` refuse `{{`: variables aren't expanded there yet. Postgres pins `database` (PAM's handler overwrites the
+  client's); MySQL, CockroachDB and ClickHouse only start in it, and the account's grants decide which other databases
+  the agent can use.
+- **ClickHouse has two ports.** `port` is the HTTP interface (required, with no default, since TLS and plain HTTP use
+  different ports, so it is left out of `AGENT_VAULT_NATIVE_DEFAULT_PORTS`) and `nativePort` the optional native TCP
+  one clickhouse-client needs; the proxy serves both on one local port. They must differ (`checkConfig` on the
+  registry entry, since a refined schema loses the `shape` the field checks read). An update sends `nativePort: null`
+  to remove it, which `buildServiceConfig` drops before parsing; any other null still fails the schema.
+- **Resolve sends `native: { host, port, nativePort, database, tls }`**, built by `toResolvedNativeTarget`, with
+  `nativePort` null for every type but ClickHouse, never the raw config, so fields of other types stay off the wire. HTTP and MCP services send `native: null`. The proxy prefers an inline
   service over a bundle one with the same name (`accessBundleName === null`), so a bundle edit made after a session
   started can't redirect `connect db` to another database.
-- **Credentials.** `basic` for all three, and it must have a username (set, or left to members). `ssh-key` (username,
+- **Credentials.** `basic` for every type, and it must have a username (set, or left to members). A Redis username
+  other than `default` (a `{{variable}}` one, or one left to members, counts as named) needs a password unless the password is left to members
+  (`assertRedisUserHasPassword` on create and on the merged update, and the same check on an inline mint): PAM's Redis
+  handler sends AUTH only with a password, so the user would connect as `default`, which on a stock Redis has no
+  password and every permission. `ssh-key` (username,
   private key, optional certificate) for `ssh` only, enforced by a CHECK too. Its parts span lines, so it takes no
   member-provided field and no `{{variable}}` yet: personal values and variables refuse line breaks. A partial update
   keeps the parts it leaves out, and `certificate: null` removes the certificate; when none is stored it changes nothing,
@@ -530,7 +547,7 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
   refuses an unusable one when a connection is requested.
 - **TLS to the database** is `{ enabled, verify, ca }`, defaulting to enabled and verified, merged one level deep on
   update. A `ca` is parsed on save. It applies only to the proxy's leg to the database. An update can't send
-  `database: null` or `tls: null` for these two types (null is only an SSH service's read-back). The create event
+  `database: null` or `tls: null` to a type that has the field (null is only the read-back of a type without it). The create event
   records `hasTlsCa`, and an update records `tlsCaChanged` (`set`, `removed` or `replaced`) only when the stored CA
   changed, compared ignoring whitespace.
 - **`GET /api/v1/agent-vault/session/proxy-ca-fingerprints`** (session-token auth, like `/session/skills`) returns
@@ -603,7 +620,8 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
   the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
-  `authorizeResourceConsent`.
+  `authorizeResourceConsent`, except the re-reads `recordSignIn` makes under its locks (the MCP gateway row and the
+  project's allowed apps), which have to happen in its transaction to mean anything.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -652,9 +670,30 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
-- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
-  `key` (null when not recognised). The client block is `{ id, name, host, key }` everywhere: the sessions API, resolve,
-  audit events and the CLI's hook payload and session log.
+- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` adds
+  `key` (null when not recognized), which also picks the allowed-apps switch (below). The client block is
+  `{ id, name, host, key }` everywhere: the sessions API, resolve, audit events and the CLI's hook payload and session
+  log.
+- **Allowed apps** (`agent-vault-allowed-apps/`, `agent_vault_allowed_app_configs`, one row per project) decide which
+  apps members may connect. `isAppAllowed` is the one rule: no row allows everything; a recognized key present in the
+  row uses its switch; anything else (an unrecognized client ID, an OAuth application registered in the org, a key
+  recognized in a later release) follows `allowOtherApps`. The first save stores every key known then (all on unless
+  the request says otherwise) and later saves write only the keys they send, so turning off Other apps never turns off
+  an app that was listed when the project saved. Reading the row drops anything that isn't a boolean and never throws,
+  since sign-in and refresh read it.
+- A save revokes, in its own transaction, the live app sessions in the project of every client blocked under the new
+  config (not only the switches it changed, which also catches a sign-in an older pod let through), with the guards of
+  `revokeActiveByMcpGatewayId` and only the rows, like an MCP gateway delete. Locks go allowed-apps advisory lock
+  (`PgSqlLock.AgentVaultAllowedApps`, exclusive for a save, shared in `recordSignIn`), then the project's MCP gateway
+  rows (`FOR SHARE` in id order for a save, the one MCP gateway in `recordSignIn`), then session rows. Keep that order:
+  a save and an MCP gateway delete or URL change both write many session rows, and the MCP gateway lock keeps them from
+  deadlocking. The approval page refuses a blocked app after the membership check (`app-not-allowed`, naming the
+  project and app), `submitAuthorization` refuses it before the KMS work, `recordSignIn` refuses it under the lock,
+  and `checkRefresh` refuses it as a backstop. A save is project `Settings` edit plus sessions `revoke-any`, and is
+  refused in a sub-org, where apps never sign in.
+- A recognized key proves the app only when its redirect is https on the vendor's own domain (Claude, ChatGPT).
+  Claude Code, Codex and VS Code redirect to loopback on any port (RFC 8252 section 7.3, `RedirectUri.isRegisteredIn`),
+  so any local program can present their client ID. Treat those keys as the app's claim, not proof.
 
 ## Host and path grammar
 
@@ -789,6 +828,31 @@ header" is the name in every layer; unqualified "header" means the credential's 
 - A PATCH replaces the whole list. Omitting a row's `value` keeps what is sealed; every other field
   replaces.
 
+## Response masking
+
+`responseMasking` (jsonb on the service row, HTTP and MCP only, inline services too) names presets, RE2 patterns and
+JSON keys whose matches the proxy replaces with `[MASKED]` in response bodies. NULL masks nothing; a rule set naming
+nothing is refused rather than stored. Rules live in `agent-vault-response-masking-schemas.ts`.
+
+- **Masking fails closed, end to end.** A proxy that masks says so in resolve's `capabilities`
+  (`AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING`). For any proxy that didn't, `withResolvedResponseMasking` sends a
+  masked service with `allowedMethods: []`, which every released proxy since v0.43.133 refuses every request on, and
+  with a passthrough credential and no custom headers or substitutions, since v0.43.132 has no `allowedMethods` and
+  would otherwise forward the request with the admin's credential. Never use `personalValuesMissing` for this, because
+  proxies before v0.44.9 ignore it and its refusal tells the agent to set up a credential. The services list tells the
+  agent the refusal means the CLI needs upgrading. A masking proxy gets `responseMaskingUnavailable` for a stored value
+  that doesn't parse. Any new path that sends a service to a proxy goes through it. The proxy refuses a text response
+  it can't mask (too large, an encoding it can't decode) and passes through any response whose Content-Type isn't a
+  text type.
+- **Presets are expanded on the server.** Resolve sends `{ patterns, jsonKeys, cardNumbers }`, so a proxy that masks
+  at all masks every pattern preset, including one added after its release. Card numbers are the exception: they need
+  a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then
+  refused if they use syntax node-re2 rewrites but Go doesn't accept (`goIncompatibleSyntax`), so a pattern that saves
+  also compiles in the proxy; one that doesn't makes the proxy refuse the service.
+- **An update replaces the whole rule set**, so `presets`, `patterns` and `jsonKeys` are each required in
+  `responseMasking`: a part left out would otherwise clear what it masked.
+- The rules are not secret and the audit log records them whole.
+
 ## Variables
 
 A global variable is a key and a sealed value on the Agent Vault project, so every bundle's services share one set
@@ -799,8 +863,9 @@ sign-in rather than text and is never expanded into a field; see [OAuth variable
 
 - **Variables are being retired, so don't add a new way to create or reference them.** `createVariable` refuses a
   text variable, global or personal, in a project with no text variable of any owner
-  (`AGENT_VAULT_VARIABLES_RETIRED_MESSAGE`), so only projects that already use them keep adding them. OAuth variables
-  stay open until services cover every OAuth setup they offer. Existing variables, references, edits and deletes must
+  (`AGENT_VAULT_VARIABLES_RETIRED_MESSAGE`), so only projects that already use them keep adding them. It refuses an
+  OAuth variable in a project with no OAuth variable the same way (`AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE`):
+  a service signs in on its own instead. Existing variables, references, edits and deletes must
   keep working. Messages and UI copy point to entering values on the service or in personal values, never to a
   variable.
 - **Sealed text names a variable by id, `{{<uuid>}}`, never by key.** The key form exists only at the API
@@ -946,31 +1011,38 @@ personal values can reference.
 
 ### An OAuth sign-in left to members
 
-An MCP service's OAuth sign-in can be member provided (`memberProvidedFields: ["credential-value"]`), like a bearer
-token. Each member's connection is their personal value for `credential-value`: the sealed
+An HTTP or MCP service's OAuth sign-in can be member provided (`memberProvidedFields: ["credential-value"]`), like a
+bearer token. Each member's connection is their personal value for `credential-value`: the sealed
 `{ accessToken, refreshToken, clientSecret }` in `encryptedValue` and the rest of a `TAgentVaultOauthConfig` in the
 nullable `oauthConfig` column, which only these rows fill. Reads return the connection's status as `oauth` on that
 field's entry in `personalValues.fields` (null on every typed value), not beside the fields, so whether the field is
 set and how its connection is doing come from the same row.
 
-- **The service row keeps no tokens.** Its `credentialConfig` is a `TAgentVaultOauthMemberConfig` (server URL, issuer,
-  `registration`, and an admin-entered `clientId`), and `encryptedCredential` is `{ clientSecret }` for an admin-entered
+- **The service row keeps no tokens.** Its `credentialConfig` is a `TAgentVaultOauthMemberConfig` (the MCP server URL,
+  null for HTTP, which `isMemberOauthConnectionUsable` compares; issuer, `registration`, an admin-entered `clientId`, and
+  `settings`), and `encryptedCredential` is `{ clientSecret }` for an admin-entered
   client with a secret, NULL otherwise. Anything that reads an OAuth service's sealed credential as tokens checks
   `isMemberProvidedOauth` first (and `isVariableOauth`, see [OAuth variables](#oauth-variables)): resolve, refresh, scope reports, tool loading and the admin's reauthorization all do.
-- **The save runs discovery and keeps no client** (`prepareMemberOauth`): a server with no OAuth, or with no
-  registration and no admin-entered client, fails the save. A guessed `/register` is probed by registering a client
+- **The save checks the provider and keeps no client** (`prepareMemberOauth`): a server with no OAuth, or with no
+  registration and no admin-entered client, fails the save. An HTTP service always has `settings` (from
+  `memberOauthSettingsOf`); an MCP service gets them only once a save sends a settings field, and until then each
+  member's sign-in discovers from the server URL as before. Members' sign-ins always finish on Infisical's callback, so
+  `redirectUri` and tokens are refused for them, in the route schema and the service. A guessed `/register` is probed by registering a client
   that is then left unused, so a save can create clients at the provider. Each member's sign-in registers its own
   client, as an admin's reauthorization does, or uses the admin-entered one.
 - **A member signs in through the same authorization routes with `personal: true`**, which needs only bundle Read and
-  a service that leaves sign-in to members. The record carries `personal`, and a claim refuses the wrong intent both
+  a service that leaves sign-in to members. With `settings` stored (always for HTTP, which sends no `serverUrl`) the
+  start goes through `startMemberSettingsSignIn`. The record carries `personal`, and a claim refuses the wrong intent both
   ways, so a member's sign-in never becomes the service's credential and an admin's never a personal value. The claim
   goes through its own hidden route, `POST .../personal-values/oauth-connection` with `{ authorizationId }` (the
   public PATCH takes typed values only), which re-checks under the service lock that the
   server, config and client secret are the ones the first read saw, and 409s otherwise.
 - **Whatever the tokens are bound to clears every connection in the update's transaction**: the server URL, the
-  issuer, the client (id, registration mode, or a new secret), the credential type, or switching back to shared. The
-  update's audit event records `personalValuesCleared`. An admin-entered client's stored secret is never kept across an
-  issuer change: the save is refused until the secret is sent again. A save without a credential that would move a
+  issuer, the client (id, registration mode, or a new secret), the sign-in settings (`oauthServiceSignInFingerprintOf`,
+  which leaves out scopes and the client name), the credential type, or switching back to shared. The
+  update's audit event records `personalValuesCleared`. An admin-entered client's stored secret is never kept across a
+  change of issuer or of where its token endpoint is (`isServiceOauthClientChanged` in `memberOauthChangeOf`): the
+  save is refused until the secret is sent again. A save without a credential that would move a
   member-provided service off the server its members' sign-in is bound to (a concurrent save changed it) 409s. Revoke, removal and demotion clear them like any personal value.
 - **Refresh and scope reports run on a token holder** (`serviceTokenHolder` or `personalTokenHolder`), so a member's
   token gets the same compare-and-swap and jsonb merge as a service's (`agent-vault-oauth-token-dal-fns.ts`). The
@@ -1069,9 +1141,34 @@ an installed copy.
 ## OAuth credentials
 
 `agent-vault-oauth/`. Infisical is the OAuth client and does discovery, registration, the code exchange and refresh;
-the proxy only ever receives the access token. A service's own sign-in and a member's are MCP only. An HTTP service
-gets OAuth only through an OAuth variable (`HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE`), which an MCP service can use too;
-see [OAuth variables](#oauth-variables).
+the proxy only ever receives the access token. HTTP and MCP services both have their own sign-in or use an OAuth
+variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to members.
+
+- **A service's own sign-in keeps its settings** (`credentialConfig.settings`, a `TAgentVaultOauthServiceSettings`,
+  the same shape as an OAuth variable's), so a save can carry them before anyone signs in. Such a service is stored
+  not connected (`toServiceOauthNotConnectedConfig`: no tokens, `encryptedCredential` `{ clientSecret }` or NULL), and
+  anything that reads the sealed credential as tokens checks `isServiceOauthNotConnected` first; resolve reports it in
+  `personalValuesMissing` and the proxy refuses it with `credentialNotConnected`. An MCP service connected before
+  settings were kept has none, and `serviceOauthSettingsOf` derives them. An MCP service's settings never carry
+  `serverUrl`, since it discovers from its own (`signInSettingsForService`).
+- **A save that changes what the tokens belong to disconnects the service** (`prepareOwnOauth`): the provider, the
+  issuer, the client or the MCP server, as `oauthServiceSignInFingerprintOf` compares them. Scopes, the client name
+  and the redirect URI keep the tokens. An MCP server URL counts even with a provider set up by hand. A change of
+  client, or of where its token endpoint is or is found (a discovered provider's `serverUrl` and `issuer`, an MCP
+  service's own server URL), also drops the stored client secret (`isServiceOauthClientChanged`), in a save and in a
+  dashboard sign-in from the form (`storedServiceSignIn`), so it is never sent to another provider. The not-connected
+  state and the settings are re-checked under the bundle lock (`sameServiceOauthSettings` in
+  `reconcileWithLockedRow`), so a concurrent sign-in or edit 409s rather than being overwritten. A sign-in started on
+  the service's own route also 409s when another sign-in, import or save connected the service after it started
+  (`serviceAuthorizedAt`), so an older one never replaces newer tokens. When it completes, it keeps the client secret
+  saved on the service at that moment rather than the one it started with (`withSavedClientSecret`), unless it was
+  started with a secret of its own or completed at another issuer than the connection's (which sent no saved secret,
+  and so keeps none), so a secret changed while it was open is never put back and a secret is never stored against an
+  issuer it wasn't sent to. A save that reseals the
+  stored secret 409s when the locked row's secret is no longer the one it read (`reusesStoredSecret`), for the same
+  reason.
+- **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token
+  endpoint, a client and an issuer that only a sign-in would otherwise supply.
 
 - **The tokens live on the service row**, like every other credential, unless the sign-in is left to members (see
   [An OAuth sign-in left to members](#an-oauth-sign-in-left-to-members)): the non-secret half (endpoints, client,
@@ -1082,8 +1179,8 @@ see [OAuth variables](#oauth-variables).
   fails. Scopes carry over only at the same issuer.
 - **Refresh writes the row, which no other credential does, so it races admin edits.** A refresh is a
   compare-and-swap on `encryptedCredential` and a jsonb merge of only the token keys, so an admin who reauthorized
-  meanwhile keeps the newer tokens. An admin edit that keeps the tokens never writes `credentialConfig`, so it
-  can't write back token fields a refresh changed. A scope report (`missing-scopes`, its own route because it never
+  meanwhile keeps the newer tokens. An admin edit that keeps the tokens writes `credentialConfig` from the row read under the lock, so a
+  refresh that landed first is kept. A scope report (`missing-scopes`, its own route because it never
   refreshes) changes only the config, so it passes that compare; the refresh's UPDATE keeps `needs-additional-scopes` in SQL rather than in the WHERE, since
   losing the write would drop a rotated refresh token. For the same reason two scope reports can't be told apart by
   the compare, so the report unions `requiredScopes` in its UPDATE (`addRequiredScopes`), never from what it read.
@@ -1102,13 +1199,17 @@ see [OAuth variables](#oauth-variables).
 - **A pending authorization is Redis only** (10 minutes), with the PKCE verifier and tokens sealed by the project
   cipher. Only its creator can read or complete it (anyone else gets a 404), so an authorize link sent to someone
   else can't capture their account. The creator is the record's `actor { type, id }`, matched on both; a record
-  without one reads as the user in `actorUserId`. Service and personal sign-ins still need a user, since they need a
-  browser; only an OAuth variable's sign-in may be started by a machine identity. It is single use: a save validates it, then claims it by deleting the Redis
+  without one reads as the user in `actorUserId`. A personal sign-in still needs a user. A machine identity can start an
+  OAuth variable's sign-in, or a saved service's through `POST /services/:serviceId/authorizations`, but only with a
+  `redirectUri` in the settings, since its end user finishes at the identity's own callback
+  (`.../authorizations/complete`). A sign-in for a saved service records its fingerprint, and completing it after an
+  edit changed what the tokens belong to is a 409. It is single use: a save validates it, then claims it by deleting the Redis
   record, and only the save whose delete removed it proceeds. A save that fails after the claim puts the exact
   stored value back with its remaining TTL, so it can be retried; nothing runs after commit.
 - **Resolve sends an OAuth token in the bearer shape** with `source: "oauth"`, so a proxy that predates OAuth
   injects it unchanged. The header is always `Authorization: Bearer` (the MCP authorization spec), so an OAuth
-  credential stores no header name or prefix and its input is `authorizationId`, `variable` (an OAuth variable's key), or, when members sign in, `memberProvidedFields` with an optional admin-entered `clientId`, `clientSecret` or `registration: "dynamic"`. Resolve refreshes a token that expires before the next poll; the proxy calls
+  credential stores no header name or prefix and its input is `authorizationId` (alone: settings, client and tokens beside it are refused), `variable` (an OAuth
+  variable's key), the service's own settings with optional imported tokens, or, when members sign in, `memberProvidedFields` with the provider settings (optional on MCP) and an optional admin-entered `clientId` and `clientSecret` (an MCP service without settings may send `registration: "dynamic"` instead). Resolve refreshes a token that expires before the next poll; the proxy calls
   `credential-refresh` after an upstream 401. A failing provider never fails resolve for other services: it costs
   that service a stale token and a `lastError`. A refresh error that means the login is dead (`invalid_grant`, a
   dropped client, providers' own revoked or expired refresh token codes: `isDeadLoginError`) moves the service
@@ -1123,8 +1224,9 @@ see [OAuth variables](#oauth-variables).
   the rejected one. Either then answers with what is stored, and a waiter whose holder failed spends only the time
   left before 13 seconds on its own request. Keep that under the proxy's timeout.
 - **Neither refreshes nor resolve are audited.** Connect and reauthorize are recorded by the service create and
-  update events, which carry `oauthIssuer` and `oauthScopes`, or `oauthVariable { id, key }` instead for a service
-  using an OAuth variable. A variable that gets tokens records `agent-vault-oauth-variable-connect` (`method`
+  update events, which carry `oauthIssuer` and `oauthScopes`, `oauthVariable { id, key }` instead for a service
+  using an OAuth variable, or the settings' server URL, token endpoint and scopes for one not connected yet. A
+  service's sign-in finished through `.../authorizations/complete` records `agent-vault-service-oauth-connect`. A variable that gets tokens records `agent-vault-oauth-variable-connect` (`method`
   `sign-in`, `reconnect` or `import`, success only).
 - **Non-conforming servers are supported through fallbacks**, each recorded in `compatibility`. A fallback may
   relax what a server must advertise, never a check that stops mix-up or token theft: the issuer must match (a

@@ -9,8 +9,7 @@ const QueryParamsSchema = z.object({
   defaultOrgAllowed: z.boolean().optional()
 });
 
-export const Route = createFileRoute("/v4/_v4-auth/signup/sso")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/_v4-auth/signup/sso")({
   component: SignUpSsoPage,
   validateSearch: zodValidator(QueryParamsSchema),
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),

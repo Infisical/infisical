@@ -31,7 +31,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Spinner } from "@infisical/cipher/ui/spinner";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -43,7 +43,14 @@ import {
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import { ActivityIcon, BanIcon, CloudIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  BanIcon,
+  CloudIcon,
+  MapPinIcon,
+  RotateCcwIcon,
+  TrashIcon
+} from "lucide-react";
 
 import {
   ProjectPermissionHoneyTokenActions,
@@ -58,6 +65,7 @@ import { AlertResourceType } from "@app/hooks/api/alerts/types";
 import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import type { THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
 
+import { failed } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
 import {
@@ -96,6 +104,7 @@ type HoneyToken = Extract<Resource, { kind: "honey" }>;
 
 const EDIT_STEPS = HONEY_TOKEN_STEPS.slice(1);
 const EDIT_STEP_FIELDS = HONEY_TOKEN_STEP_FIELDS.slice(1);
+const EVENT_PAGE_SIZES = [25, 50, 100] as const;
 const STATUS: Record<HoneyToken["status"], { label: string; tone: BadgeTone }> = {
   active: { label: "Active", tone: "ok" },
   triggered: { label: "Triggered", tone: "bad" },
@@ -316,31 +325,38 @@ function DeleteHoneyTokenDialog({
   open,
   onOpenChange,
   onDelete,
+  pending,
   block
 }: {
   token: HoneyToken;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
+  pending: boolean;
   block?: string;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className={styles.wideDialog} confirmText="delete">
+      <AlertDialogContent tone="danger" confirmText={token.name} pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to delete ${token.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            This removes the revoked honey token from the dashboard and permanently deletes its
-            event history.
+            Removes the revoked honey token and permanently deletes its event history.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Gate reason={block}>
-            <AlertDialogAction variant="destructive" disabled={Boolean(block)} onClick={onDelete}>
-              Delete
-            </AlertDialogAction>
-          </Gate>
+          <AlertDialogAction
+            variant="destructive"
+            disabledReason={block}
+            loading={pending}
+            onClick={(event) => {
+              event.preventDefault();
+              onDelete();
+            }}
+          >
+            Delete
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -348,8 +364,6 @@ function DeleteHoneyTokenDialog({
 }
 
 const NONE = <span className={styles.muted}>None</span>;
-
-const EVENTS_PAGE_SIZE = 20;
 
 const relativeTime = (value: string) => {
   const date = new Date(value);
@@ -392,66 +406,56 @@ const PROVIDER_BADGES: Record<HoneyTokenType, (token: HoneyToken) => ReactNode> 
     )
 };
 
+type HoneyTokenEventsPage = {
+  type: HoneyTokenType;
+  events: THoneyTokenEvent[];
+  totalCount: number;
+  isPending: boolean;
+  error: unknown;
+  refetch: () => unknown;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+};
+
 function HoneyTokenEvents({
   type,
   events,
   totalCount,
   isPending,
   error,
+  refetch,
   page,
-  onPageChange
-}: {
-  type: HoneyTokenType;
-  events: THoneyTokenEvent[];
-  totalCount: number;
-  isPending: boolean;
-  error: unknown;
-  page: number;
-  onPageChange: (page: number) => void;
-}) {
+  pageSize,
+  onPageChange,
+  onPageSizeChange
+}: HoneyTokenEventsPage) {
   const { eventColumns } = HONEY_TOKEN_MAP[type];
-  let content = (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Timestamp</TableHead>
-          <TableHead>Action</TableHead>
-          {eventColumns.map((column) => (
-            <TableHead key={column.key}>{column.label}</TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {events.map((event) => {
-          const meta = event.metadata;
-          return (
-            <TableRow key={event.id}>
-              <TableCell className={styles.nowrap}>
-                {relativeTime(meta?.eventTime ?? event.createdAt)}
-              </TableCell>
-              <TableCell>
-                {meta?.eventName ? <Badge tone="outline">{meta.eventName}</Badge> : NONE}
-              </TableCell>
-              {eventColumns.map((column) => (
-                <Fragment key={column.key}>
-                  {EVENT_CELLS[column.display](column.value(event))}
-                </Fragment>
-              ))}
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
-  );
-  if (isPending) content = <Spinner label="Loading honey token events" />;
-  else if (error)
-    content = (
-      <Alert tone="bad" title="Honey token events couldn't be loaded">
-        Check your connection and reopen this honey token.
-      </Alert>
+  let body;
+  if (isPending)
+    body = (
+      <>
+        <span role="status" className="sr-only">
+          Loading honey token events
+        </span>
+        <Skeleton lines={3} height={32} />
+      </>
     );
-  else if (events.length === 0)
-    content = <EmptyState icon="inbox" title="No events recorded yet" />;
+  else if (error)
+    body = (
+      <EmptyState
+        icon="alert"
+        title="Couldn't load honey token events"
+        description="Check your connection and try again."
+        actions={
+          <Button variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        }
+      />
+    );
+  else if (totalCount === 0) body = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -461,16 +465,50 @@ function HoneyTokenEvents({
         <p className={styles.sectionTitle}>Events</p>
         {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
       </div>
-      {content}
-      {!error && totalCount > EVENTS_PAGE_SIZE && (
-        <Pagination
-          label="Honey token event pages"
-          variant="compact"
-          page={page}
-          onPageChange={onPageChange}
-          total={totalCount}
-          pageSize={EVENTS_PAGE_SIZE}
-        />
+      {body ?? (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Timestamp</TableHead>
+                <TableHead>Action</TableHead>
+                {eventColumns.map((column) => (
+                  <TableHead key={column.key}>{column.label}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {events.map((event) => {
+                const meta = event.metadata;
+                return (
+                  <TableRow key={event.id}>
+                    <TableCell className={styles.nowrap}>
+                      {relativeTime(meta?.eventTime ?? event.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      {meta?.eventName ? <Badge tone="outline">{meta.eventName}</Badge> : NONE}
+                    </TableCell>
+                    {eventColumns.map((column) => (
+                      <Fragment key={column.key}>
+                        {EVENT_CELLS[column.display](column.value(event))}
+                      </Fragment>
+                    ))}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          <Pagination
+            label="Honey token events pages"
+            variant="compact"
+            page={page}
+            onPageChange={onPageChange}
+            total={totalCount}
+            pageSize={pageSize}
+            pageSizeOptions={EVENT_PAGE_SIZES}
+            onPageSizeChange={onPageSizeChange}
+          />
+        </>
       )}
     </section>
   );
@@ -484,6 +522,7 @@ function HoneyTokenDetailsSheet({
   onReset,
   onRevoke,
   onDelete,
+  deletePending,
   blocks
 }: {
   token: HoneyToken;
@@ -493,21 +532,23 @@ function HoneyTokenDetailsSheet({
   onReset: () => void;
   onRevoke: () => void;
   onDelete: () => void;
+  deletePending: boolean;
   blocks: HoneyBlocks;
 }) {
   const [confirm, setConfirm] = useState<"reset" | "revoke" | "delete">();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(EVENT_PAGE_SIZES[0]);
   const isTriggered = token.status === "triggered";
   const isRevoked = token.status === "revoked";
   const type = typeOf(token);
   const { supportsReset } = HONEY_TOKEN_MAP[type];
   const credentialFields = HONEY_TOKEN_CREDENTIAL_FIELDS[type];
   const created = new Date(token.createdAt);
-  const [eventsPage, setEventsPage] = useState(1);
   const eventsQuery = useV4Adapter("secrets").useHoneyTokenEvents({
     honeyTokenId: token.id,
     projectId: token.project,
-    offset: (eventsPage - 1) * EVENTS_PAGE_SIZE,
-    limit: EVENTS_PAGE_SIZE,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
     enabled: open
   });
   const openEvents = eventsQuery.data?.totalCount ?? 0;
@@ -610,24 +651,30 @@ function HoneyTokenDetailsSheet({
                 totalCount={openEvents}
                 isPending={eventsQuery.isPending}
                 error={eventsQuery.error}
-                page={eventsPage}
-                onPageChange={setEventsPage}
+                refetch={eventsQuery.refetch}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
               />
             </div>
           </SheetBody>
           {isRevoked && (
-            <SheetFooter>
-              <Inline justify="end">
+            <SheetFooter
+              start={
                 <Button
                   variant="destructive"
                   disabledReason={blocks.delete}
                   onClick={() => setConfirm("delete")}
                 >
-                  <Icon name="trash" />
+                  <Icon icon={TrashIcon} />
                   Delete
                 </Button>
-              </Inline>
-            </SheetFooter>
+              }
+            />
           )}
           {!isRevoked && (
             <SheetFooter>
@@ -677,7 +724,13 @@ function HoneyTokenDetailsSheet({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Gate reason={blocks.reset}>
-              <AlertDialogAction disabled={Boolean(blocks.reset)} onClick={onReset}>
+              <AlertDialogAction
+                disabled={Boolean(blocks.reset)}
+                onClick={() => {
+                  setPage(1);
+                  onReset();
+                }}
+              >
                 Reset
               </AlertDialogAction>
             </Gate>
@@ -702,10 +755,8 @@ function HoneyTokenDetailsSheet({
         onOpenChange={(next) => {
           if (!next) setConfirm(undefined);
         }}
-        onDelete={() => {
-          setConfirm(undefined);
-          onDelete();
-        }}
+        onDelete={onDelete}
+        pending={deletePending}
         block={blocks.delete}
       />
     </>
@@ -717,7 +768,8 @@ export function HoneyTokenActions({
   onClose,
   scope,
   resources,
-  onApply
+  onApply,
+  onToast
 }: RowActionHostProps<"honey">) {
   const [shown, setShown] = useState(action);
   const [session, setSession] = useState(0);
@@ -745,6 +797,7 @@ export function HoneyTokenActions({
     revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token"),
     delete: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "delete this honey token")
   };
+  const deleteHoneyToken = useV4Adapter("secrets").useDeleteHoneyToken();
   const { data: loadedCredentials } = useV4Adapter("secrets").useHoneyTokenCredentials({
     honeyTokenId: shown?.entry.id ?? "",
     projectId: scope.project,
@@ -776,10 +829,12 @@ export function HoneyTokenActions({
     );
 
   const remove = () =>
-    onApply(
-      (current) =>
-        current.filter((resource) => !(resource.kind === "honey" && resource.id === token.id)),
-      { title: `Successfully deleted honey token "${token.name}"` }
+    deleteHoneyToken.mutateAsync({ honeyTokenId: token.id, projectId: token.project }).then(
+      () => {
+        onToast("ok", { title: `Successfully deleted honey token "${token.name}"` });
+        onClose();
+      },
+      (error: unknown) => failed("Couldn't delete honey token", error)
     );
 
   if (shown.action === "edit")
@@ -810,20 +865,6 @@ export function HoneyTokenActions({
       />
     );
 
-  if (shown.action === "delete")
-    return (
-      <DeleteHoneyTokenDialog
-        token={token}
-        open={open}
-        onOpenChange={onOpenChange}
-        block={blocks.delete}
-        onDelete={() => {
-          remove();
-          onClose();
-        }}
-      />
-    );
-
   if (shown.action === "revoke")
     return (
       <RevokeHoneyTokenDialog
@@ -838,6 +879,18 @@ export function HoneyTokenActions({
       />
     );
 
+  if (shown.action === "delete")
+    return (
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={open}
+        onOpenChange={onOpenChange}
+        block={blocks.delete}
+        onDelete={remove}
+        pending={deleteHoneyToken.isPending}
+      />
+    );
+
   const credentials = Object.fromEntries(
     HONEY_TOKEN_CREDENTIAL_FIELDS[typeOf(token)].map(({ key }) => [key, loadedCredentials?.[key]])
   );
@@ -849,10 +902,8 @@ export function HoneyTokenActions({
       open={open}
       onOpenChange={onOpenChange}
       onRevoke={revoke}
-      onDelete={() => {
-        remove();
-        onClose();
-      }}
+      onDelete={remove}
+      deletePending={deleteHoneyToken.isPending}
       blocks={blocks}
       onReset={() =>
         onApply(

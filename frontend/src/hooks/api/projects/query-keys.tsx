@@ -162,12 +162,8 @@ export const projectKeys = {
       }
     ] as const,
   getProjectPkiAlerts: (projectId: string) => [{ projectId }, "project-pki-alerts"] as const,
-  getProjectPkiSubscribers: (projectId: string) =>
-    [{ projectId }, "project-pki-subscribers"] as const,
   getProjectPkiCollections: (projectId: string) =>
     [{ projectId }, "project-pki-collections"] as const,
-  getProjectCertificateTemplates: (projectId: string) =>
-    [{ projectId }, "project-certificate-templates"] as const,
   getProjectWorkflowIntegrationConfig: (
     projectId: string,
     integration: WorkflowIntegrationPlatform

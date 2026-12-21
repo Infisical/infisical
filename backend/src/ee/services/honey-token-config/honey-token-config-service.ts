@@ -56,7 +56,7 @@ export const honeyTokenConfigServiceFactory = (deps: THoneyTokenConfigServiceFac
       throw new BadRequestError({ message: "Unsupported honey token type" });
     }
 
-    const appConnection = await deps.appConnectionService.validateAppConnectionUsageById(
+    const appConnection = await deps.connectionAccessService.connectForProject(
       providerDefinition.connectionApp,
       { connectionId, projectId: actor.org.id },
       actor

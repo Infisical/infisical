@@ -9,7 +9,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
-import { RowLink } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -444,11 +444,7 @@ export const PoolsTable = ({
       primary: true,
       grow: true,
       text: (pool) => pool.name,
-      render: (pool) => (
-        <Button variant="link" underline="hover" onClick={() => onOpenPool(pool.id)}>
-          {pool.name}
-        </Button>
-      )
+      render: (pool) => <RowButton onClick={() => onOpenPool(pool.id)}>{pool.name}</RowButton>
     },
     {
       id: "connected",
@@ -504,7 +500,6 @@ export const PoolsTable = ({
         sort={list.sort}
         onSortChange={list.setSort}
         pagination={list.pagination}
-        onRowActivate={(pool) => onOpenPool(pool.id)}
         rowActions={{
           inline: [
             {

@@ -70,6 +70,7 @@ const serviceRow = (overrides: Partial<TResolveServiceRow> = {}): TResolveServic
   allowedMethods: null,
   allowedPathPrefixes: null,
   allowedTools: null,
+  responseMasking: null,
   memberProvidedFields: null,
   hookId: null,
   hookMethods: null,
@@ -248,7 +249,7 @@ const setup = (
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
-    identityDAL: { findById: async () => undefined as never },
+    machineIdentityService: { findById: async () => undefined as never },
     projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
@@ -755,7 +756,7 @@ describe("resolve for a session on a user's behalf", () => {
         findEffectiveOrgMembership: async ({ actorId }: { actorId: string }) =>
           ({ isActive: actor(actorId).isActive ?? true }) as never
       },
-      identityDAL: { findById: async () => undefined as never },
+      machineIdentityService: { findById: async () => undefined as never },
       projectPermissionService: { getProjectPermission: async () => undefined as never },
       actorContextService: {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
@@ -1224,6 +1225,48 @@ describe("database and SSH services on resolve", () => {
     });
   });
 
+  test("send a ClickHouse service's native port, and null for Redis and CockroachDB", async () => {
+    const tls = { enabled: true, verify: true };
+    const basic = {
+      credentialType: AgentVaultCredentialType.Basic,
+      credentialConfig: { type: AgentVaultCredentialType.Basic },
+      encryptedCredential: Buffer.from(JSON.stringify({ username: "default", password: "p" }))
+    };
+    const { service } = setup(
+      async () => refreshed,
+      [
+        serviceRow({
+          type: AgentVaultServiceType.Clickhouse,
+          hostPattern: null,
+          config: { host: "ch.internal", port: 8443, nativePort: 9440, database: "default", tls },
+          ...basic
+        }),
+        serviceRow({
+          id: "55555555-5555-4555-8555-555555555555",
+          name: "cache",
+          type: AgentVaultServiceType.Redis,
+          hostPattern: null,
+          config: { host: "cache.internal", port: 6379, tls },
+          ...basic
+        }),
+        serviceRow({
+          id: "66666666-6666-4666-8666-666666666666",
+          name: "crdb",
+          type: AgentVaultServiceType.Cockroachdb,
+          hostPattern: null,
+          config: { host: "crdb.internal", port: 26257, database: "app", tls },
+          ...basic
+        })
+      ]
+    );
+    const { services } = await resolve(service);
+    expect(services.map((resolved) => resolved.native)).toEqual([
+      { host: "ch.internal", port: 8443, nativePort: 9440, database: "default", tls: { ...tls, ca: null } },
+      { host: "cache.internal", port: 6379, nativePort: null, database: null, tls: { ...tls, ca: null } },
+      { host: "crdb.internal", port: 26257, nativePort: null, database: "app", tls: { ...tls, ca: null } }
+    ]);
+  });
+
   test("send an SSH key with its certificate, and HTTP and MCP services send no native target", async () => {
     const { service } = setup(
       async () => refreshed,
@@ -1543,6 +1586,29 @@ describe("OAuth variables on resolve", () => {
       credentialNotConnected: true
     });
     expect(services[0].credentialRemoved).toBeUndefined();
+  });
+
+  test("a service not signed in to OAuth yet is flagged the same way, and never refreshed", async () => {
+    const { service, refreshServiceToken } = setup(noRefresh, [
+      variableService({
+        credentialConfig: {
+          type: AgentVaultCredentialType.OAuth,
+          status: "not-connected",
+          settings: { serverUrl: "https://accounts.google.com", scopes: [] }
+        },
+        // The sealed client secret of the service's own OAuth app, never a token.
+        encryptedCredential: Buffer.from("sealed-client-secret")
+      })
+    ]);
+
+    const { services } = await resolve(service);
+
+    expect(services[0]).toMatchObject({
+      credential: { type: AgentVaultCredentialType.Passthrough },
+      personalValuesMissing: true,
+      credentialNotConnected: true
+    });
+    expect(refreshServiceToken).not.toHaveBeenCalled();
   });
 
   test("a session's own service whose variable isn't connected is flagged, but not as removed", async () => {

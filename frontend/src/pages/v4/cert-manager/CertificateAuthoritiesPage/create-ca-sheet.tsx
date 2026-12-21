@@ -66,7 +66,7 @@ import {
 } from "./create-ca";
 import { type FieldErrors, hasErrors } from "./crl";
 import { CrlUrlsField, CrlValidityField } from "./crl-fields";
-import { useCaScope } from "./scope";
+import { CA_DELETE_PROTECTION_DESCRIPTION, useCaScope } from "./scope";
 
 type StepProps = {
   draft: CaDraft;
@@ -111,6 +111,13 @@ const BasicsStep = ({ draft, errors, set }: StepProps) => (
         onValueChange={(next) => set("type", next as InternalCaType)}
       />
     </Field>
+    <Switch
+      layout="row"
+      label="Delete protection"
+      description={CA_DELETE_PROTECTION_DESCRIPTION}
+      checked={draft.hasDeleteProtection}
+      onCheckedChange={(checked) => set("hasDeleteProtection", checked)}
+    />
   </Stack>
 );
 

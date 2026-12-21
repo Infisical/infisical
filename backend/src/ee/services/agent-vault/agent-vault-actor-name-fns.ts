@@ -1,5 +1,5 @@
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { AgentVaultMemberType } from "./agent-vault-enums";
@@ -7,7 +7,7 @@ import { AgentVaultMemberType } from "./agent-vault-enums";
 export type TAgentVaultActorNameDALs = {
   userDAL: Pick<TUserDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findByIds">;
 };
 
 export type TAgentVaultActorName = { name: string; email?: string | null };
@@ -17,7 +17,7 @@ export const agentVaultActorKey = (actor: { type: AgentVaultMemberType; id: stri
 // Not org-scoped, so a name may only be surfaced for an actor already proven to be in the org: for any other,
 // it would hand back another tenant's names, and tell a real id apart from a made-up one.
 export const resolveAgentVaultActorNames = async (
-  { userDAL, groupDAL, identityDAL }: TAgentVaultActorNameDALs,
+  { userDAL, groupDAL, machineIdentityService }: TAgentVaultActorNameDALs,
   actors: { type: AgentVaultMemberType; id: string }[]
 ) => {
   const idsOf = (type: AgentVaultMemberType) => actors.filter((actor) => actor.type === type).map((actor) => actor.id);
@@ -28,7 +28,7 @@ export const resolveAgentVaultActorNames = async (
   const [users, groups, identities] = await Promise.all([
     userIds.length ? userDAL.find({ $in: { id: userIds } }) : [],
     groupIds.length ? groupDAL.find({ $in: { id: groupIds } }) : [],
-    identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : []
+    identityIds.length ? machineIdentityService.findByIds(identityIds) : []
   ]);
 
   const nameByKey = new Map<string, TAgentVaultActorName>();
