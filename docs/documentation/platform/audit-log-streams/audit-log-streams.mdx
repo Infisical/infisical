@@ -409,13 +409,13 @@ Audit log delivery is decoupled from the action that produced the event. When so
 
 ### What happens when an event fails to be pushed to a stream?
 
-If a delivery attempt to your destination fails, the event is **not** discarded immediately. Instead:
+If a delivery attempt to your destination fails, the event **isn't** discarded immediately. Instead:
 
 1. **Automatic retries with backoff.** The event is retried automatically up to **5 attempts**. Retries use exponential backoff with jitter (starting at 30 seconds and capping at roughly 4 minutes between attempts) so a struggling or rate-limiting destination isn't hammered.
 2. **Exhaustion.** If all 5 attempts fail, the event is dropped from the stream. Infisical marks the stream as failing and records the drop in logs and metrics. If you've set up a [delivery failure alert](#get-alerted-when-a-stream-starts-dropping-events), Infisical also notifies your team.
 
 <Note>
-    Dropping an event from a **stream** after exhausting retries does **not** remove it from Infisical's own audit log storage. The event remains queryable in Infisical (see backfilling below) as long as audit log storage is enabled.
+    Dropping an event from a **stream** after exhausting retries **doesn't** remove it from Infisical's own audit log storage. The event remains queryable in Infisical (see backfilling below) as long as audit log storage is enabled.
 </Note>
 
 ### Get alerted when a stream starts dropping events
