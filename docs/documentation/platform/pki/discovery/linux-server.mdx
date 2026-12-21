@@ -71,29 +71,29 @@ If a folder still can't be read, the scan completes and the job shows which fold
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In **Certificate Manager**, go to **Discovery** and select **Add Job**, then select **Linux Server**.
+        In **Certificate Manager**, go to **Discovery** and select **Add job**, then select **Linux Server**.
       </Step>
       <Step>
-        In **SSH Connections**, select the connection for each server to scan.
+        In **SSH connections**, select the connection for each server to scan.
       </Step>
       <Step>
-        In **Search Folders**, add the folders to search. In **Skip Folders**, add any folders to leave out. `/proc`, `/sys`, and `/dev` are always skipped.
+        In **Search folders**, add the folders to search. In **Skip folders**, add any folders to leave out. `/proc`, `/sys`, and `/dev` are always skipped.
       </Step>
       <Step>
         Set the options:
-        - **Folder Depth**: how many levels below each search folder to search (defaults to 8)
+        - **Folder depth**: how many levels below each search folder to search (defaults to 8)
         - **Include trust stores and CA bundles**: also import CA certificates from files that hold no leaf certificate
 
         Files larger than 512 KB are skipped and listed in the scan results. To raise that limit, set `maxFileSizeKb` on the job through the [API](/api-reference/endpoints/pki-discovery/update).
       </Step>
       <Step>
-        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a Schedule** and pick a **Scan Interval**.
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**.
       </Step>
       <Step>
-        Review the job and select **Create Job**.
+        Review the job and select **Create job**.
       </Step>
       <Step>
-        Open the job and select **Trigger Scan**, or wait for the next scheduled scan.
+        Open the job and select **Run scan**, or wait for the next scheduled scan. [Manual scans](/documentation/platform/pki/discovery/overview#manual-scans) have a 24-hour wait between completed scans.
       </Step>
     </Steps>
   </Tab>
@@ -113,11 +113,11 @@ If a PKCS#12 file can't be opened without a password, its installation is marked
     Go to **Discovery** > **Installations** and open the locked installation.
   </Step>
   <Step>
-    Select **Set Password**, enter the keystore password, and select **Save**.
+    Select **Set password**, enter the keystore password, and select **Save**.
   </Step>
 </Steps>
 
-The file is scanned again right away, and later scans use the same password. If the password is wrong, the installation is marked **Password Failed**, and you can select **Change Password** to try again.
+The file is scanned again right away, and later scans use the same password. If the password is wrong, the installation is marked **Password failed**, and you can select **Change password** to try again.
 
 To set the password through the API, call [the endpoint that updates an installation](/api-reference/endpoints/pki-installations/update) with `keystorePassword`. Send `null` to remove a saved password.
 

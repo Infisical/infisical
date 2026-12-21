@@ -25,7 +25,7 @@ You choose which stores to scan:
 | Intermediate Certification Authorities | No | Intermediate CA certificates |
 | Trusted Root Certification Authorities | No | Root CAs the server trusts, including the public ones built into Windows |
 
-A leaf certificate is imported with its chain, built from the intermediate and root certificates on the server. CA certificates found on their own are skipped unless you turn on **Include CA Certificates**. The two certification authority stores hold only CA certificates, so you can select them only when that setting is on.
+A leaf certificate is imported with its chain, built from the intermediate and root certificates on the server. CA certificates found on their own are skipped unless you turn on **Include CA certificates**. The two certification authority stores hold only CA certificates, so you can select them only when that setting is on.
 
 If the connection's account can't open a store, the scan completes and the job lists the stores it couldn't open.
 
@@ -35,22 +35,22 @@ If the connection's account can't open a store, the scan completes and the job l
   <Tab title="Infisical UI">
     <Steps>
       <Step>
-        In **Certificate Manager**, go to **Discovery** and select **Add Job**, then select **Windows Server**.
+        In **Certificate Manager**, go to **Discovery** and select **Add job**, then select **Windows Server**.
       </Step>
       <Step>
-        In **Windows (WinRM) Connections**, select the connection for each server to scan.
+        In **Windows (WinRM) connections**, select the connection for each server to scan.
       </Step>
       <Step>
-        Under **Server Certificate Stores**, select the stores to scan. To also import CA certificates found on their own, turn on **Include CA Certificates** under **CA Certificate Stores**, then select the CA stores to scan.
+        Under **Server certificate stores**, select the stores to scan. To also import CA certificates found on their own, turn on **Include CA certificates** under **CA certificate stores**, then select the CA stores to scan.
       </Step>
       <Step>
-        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a Schedule** and pick a **Scan Interval**.
+        Enter a **Name** and an optional **Description**. To run the job on a schedule, turn on **Scan on a schedule** and pick a **Scan interval**.
       </Step>
       <Step>
-        Review the job and select **Create Job**.
+        Review the job and select **Create job**.
       </Step>
       <Step>
-        Open the job and select **Trigger Scan**, or wait for the next scheduled scan.
+        Open the job and select **Run scan**, or wait for the next scheduled scan. [Manual scans](/documentation/platform/pki/discovery/overview#manual-scans) have a 24-hour wait between completed scans.
       </Step>
     </Steps>
   </Tab>
