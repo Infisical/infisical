@@ -351,7 +351,7 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
     const { whereClause, params } = whereOf(arg, true);
     let fullWhere = whereClause;
     if (arg.cursor) {
-      fullWhere = `${whereClause} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR (createdAt = {cursorCreatedAt:DateTime64(6, 'UTC')} AND id < {cursorId:UUID}))`;
+      fullWhere = `${whereClause} AND createdAt <= {cursorCreatedAt:DateTime64(6, 'UTC')} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR id < {cursorId:UUID})`;
       params.cursorCreatedAt = arg.cursor.createdAt.replace("Z", "");
       params.cursorId = arg.cursor.id;
     }

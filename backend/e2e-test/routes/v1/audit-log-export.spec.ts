@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { TableName } from "@app/db/schemas";
+import { OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import {
   AUDIT_LOG_EXPORT_COUNT_HEADER,
   AUDIT_LOG_EXPORT_TRUNCATED_HEADER,
@@ -10,9 +10,11 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { spyOnAuditLogs, waitForAuditLog } from "e2e-test/testUtils/audit-logs";
-import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
+import { createIsolatedOrgAndProject, createProject } from "e2e-test/testUtils/fixtures";
+import { createIdentityActor } from "e2e-test/testUtils/identities";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
 import { createSecretV2 } from "e2e-test/testUtils/secrets";
+import { addUserMembership, createUser, createUserAccessToken, deleteUsers } from "e2e-test/testUtils/users";
 
 const getTestDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 
@@ -125,13 +127,41 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
         exportedCount: 1,
         truncated: false,
         completed: true,
-        secretKey: "EXPORT_TEST_KEY"
+        filters: {
+          eventType: [EventType.CREATE_SECRET],
+          secretKey: "EXPORT_TEST_KEY"
+        }
       });
       expect(exportEvents[0].event.metadata).not.toHaveProperty("projectId");
+      expect(exportEvents[0].event.metadata).not.toHaveProperty("secretKey");
     } finally {
       spy.restore();
     }
-  });
+
+    await waitForAuditLog({
+      authToken,
+      projectId,
+      eventType: EventType.EXPORT_AUDIT_LOGS,
+      startDate,
+      describe: "persisted export-audit-logs event",
+      match: (log) =>
+        (log.event.metadata.filters as { secretKey?: string } | undefined)?.secretKey === "EXPORT_TEST_KEY"
+    });
+
+    const countBySecretKey = await testServer.inject({
+      method: "GET",
+      url: "/api/v1/organization/audit-logs/count",
+      headers: { authorization: `Bearer ${authToken}` },
+      query: {
+        projectId,
+        secretKey: "EXPORT_TEST_KEY",
+        startDate: startDate.toISOString(),
+        endDate: new Date(Date.now() + 5_000).toISOString()
+      }
+    });
+    expect(countBySecretKey.statusCode, countBySecretKey.payload).toBe(200);
+    expect(countBySecretKey.json().count).toBe(1);
+  }, 15_000);
 
   test("rejects HEAD, invalid query combinations, one-sided out-of-range dates, and foreign projectId", async () => {
     const headRes = await testServer.inject({
@@ -277,11 +307,136 @@ describe("GET /api/v1/organization/audit-logs/export", () => {
         exportedCount: 1005,
         truncated: false,
         completed: true,
-        eventMetadata: { tag }
+        filters: {
+          eventMetadata: { tag }
+        }
       });
     } finally {
       spy.restore();
       await db(TableName.AuditLog).where({ orgId, projectId }).whereRaw(`"eventMetadata"->>'tag' = ?`, [tag]).del();
+    }
+  });
+
+  test("enforces role boundaries, machine identity access, plan restriction, and OpenAPI response headers", async () => {
+    const createdUserIds: string[] = [];
+    const secondProjectId = await createProject(authToken, "audit-log-export-second");
+    try {
+      const noAccessUser = await createUser("audit-export-no-access");
+      createdUserIds.push(noAccessUser.userId);
+      await addUserMembership({ userId: noAccessUser.userId, orgId, role: OrgMembershipRole.NoAccess });
+      await addUserMembership({
+        userId: noAccessUser.userId,
+        orgId,
+        projectId,
+        role: ProjectMembershipRole.NoAccess
+      });
+      const noAccessToken = await createUserAccessToken({ userId: noAccessUser.userId, orgId });
+
+      const noAccessOrgRes = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${noAccessToken}` }
+      });
+      expect(noAccessOrgRes.statusCode).toBe(403);
+
+      const noAccessProjRes = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${noAccessToken}` },
+        query: { projectId }
+      });
+      expect(noAccessProjRes.statusCode).toBe(403);
+
+      const scopedUser = await createUser("audit-export-single-project");
+      createdUserIds.push(scopedUser.userId);
+      await addUserMembership({ userId: scopedUser.userId, orgId, role: OrgMembershipRole.NoAccess });
+      await addUserMembership({
+        userId: scopedUser.userId,
+        orgId,
+        projectId,
+        role: ProjectMembershipRole.Admin
+      });
+      const scopedToken = await createUserAccessToken({ userId: scopedUser.userId, orgId });
+
+      const scopedAllowed = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${scopedToken}` },
+        query: { projectId }
+      });
+      expect(scopedAllowed.statusCode, scopedAllowed.payload).toBe(200);
+
+      const scopedOrgBlocked = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${scopedToken}` }
+      });
+      expect(scopedOrgBlocked.statusCode).toBe(403);
+
+      const scopedOtherProjBlocked = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${scopedToken}` },
+        query: { projectId: secondProjectId }
+      });
+      expect(scopedOtherProjBlocked.statusCode).toBe(403);
+
+      const identity = await createIdentityActor({
+        orgId,
+        authToken,
+        role: OrgMembershipRole.Member
+      });
+      const identityRes = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${identity.authToken}` },
+        query: { format: AuditLogExportFormat.Csv }
+      });
+      expect(identityRes.statusCode, identityRes.payload).toBe(200);
+
+      const blockedIdentity = await createIdentityActor({
+        orgId,
+        authToken,
+        role: OrgMembershipRole.NoAccess
+      });
+      const blockedIdentityRes = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/organization/audit-logs/export",
+        headers: { authorization: `Bearer ${blockedIdentity.authToken}` }
+      });
+      expect(blockedIdentityRes.statusCode).toBe(403);
+
+      const restoreDisabledPlan = overrideLicenseFeatures({
+        auditLogs: false,
+        auditLogsRetentionDays: 0
+      });
+      try {
+        const noPlanRes = await testServer.inject({
+          method: "GET",
+          url: "/api/v1/organization/audit-logs/export",
+          headers: { authorization: `Bearer ${authToken}` }
+        });
+        expect(noPlanRes.statusCode).toBe(400);
+      } finally {
+        restoreDisabledPlan();
+      }
+
+      const spec = testServer.swagger() as {
+        paths?: Record<string, { get?: { responses?: Record<string, { headers?: Record<string, unknown> }> } }>;
+      };
+      const exportHeaders = spec.paths?.["/api/v1/organization/audit-logs/export"]?.get?.responses?.["200"]?.headers;
+      expect(exportHeaders).toMatchObject({
+        [AUDIT_LOG_EXPORT_COUNT_HEADER]: {
+          description: expect.any(String),
+          schema: { type: "integer" }
+        },
+        [AUDIT_LOG_EXPORT_TRUNCATED_HEADER]: {
+          description: expect.any(String),
+          schema: { type: "boolean" }
+        }
+      });
+    } finally {
+      await deleteUsers(createdUserIds);
     }
   });
 });

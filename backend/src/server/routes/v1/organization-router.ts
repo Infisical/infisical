@@ -22,7 +22,7 @@ import {
   AuditLogSettingsResponseSchema,
   updateAuditLogSettingsBodySchema
 } from "@app/ee/services/audit-log/audit-log-settings-schemas";
-import { EventType, MAX_AUDIT_LOG_RANGE_MS, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { Event, EventType, MAX_AUDIT_LOG_RANGE_MS, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS, ORGANIZATIONS } from "@app/lib/api-docs";
 import { ActorType, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
@@ -220,10 +220,10 @@ const auditLogExportQuerySchema = z
     }
   });
 
-const buildExportAuditFilterMetadata = (query: z.infer<typeof auditLogExportQuerySchema>) => {
-  const metadata: Partial<
-    Omit<z.infer<typeof auditLogExportQuerySchema>, "projectId" | "format" | "startDate" | "endDate">
-  > = {};
+type TExportAuditFilters = NonNullable<Extract<Event, { type: EventType.EXPORT_AUDIT_LOGS }>["metadata"]["filters"]>;
+
+const buildExportAuditFilters = (query: z.infer<typeof auditLogExportQuerySchema>) => {
+  const filters: TExportAuditFilters = {};
   for (const [field, val] of Object.entries(query)) {
     if (
       !OMITTED_EXPORT_AUDIT_FIELDS.has(field) &&
@@ -231,10 +231,11 @@ const buildExportAuditFilterMetadata = (query: z.infer<typeof auditLogExportQuer
       (!Array.isArray(val) || val.length > 0) &&
       (typeof val !== "object" || Array.isArray(val) || Object.keys(val).length > 0)
     ) {
-      Object.assign(metadata, { [field]: val });
+      const targetKey = field === "actor" ? "actorId" : field;
+      Object.assign(filters, { [targetKey]: val });
     }
   }
-  return metadata;
+  return filters;
 };
 
 const toAuditLogReadFilter = (
@@ -488,6 +489,16 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       response: {
         200: z.any().describe(
           JSON.stringify({
+            headers: {
+              [AUDIT_LOG_EXPORT_COUNT_HEADER]: {
+                description: AUDIT_LOGS.FILE_EXPORT.countHeader,
+                type: "integer"
+              },
+              [AUDIT_LOG_EXPORT_TRUNCATED_HEADER]: {
+                description: AUDIT_LOGS.FILE_EXPORT.truncatedHeader,
+                type: "boolean"
+              }
+            },
             content: {
               "application/json": {
                 schema: { type: "string", format: "binary", description: AUDIT_LOGS.FILE_EXPORT.jsonFile }
@@ -522,6 +533,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       const recordExportAudit = (completed: boolean) => {
         if (auditRecorded || reply.raw.statusCode >= 400) return;
         auditRecorded = true;
+        const filters = buildExportAuditFilters(req.query);
         void server.services.auditLog
           .createAuditLog({
             ...req.auditLogInfo,
@@ -536,7 +548,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
                 completed,
                 startDate,
                 endDate,
-                ...buildExportAuditFilterMetadata(req.query)
+                ...(Object.keys(filters).length > 0 ? { filters } : {})
               }
             }
           })

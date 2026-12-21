@@ -603,16 +603,18 @@ export interface ExportAuditLogsEvent {
     completed: boolean;
     startDate: string;
     endDate: string;
-    eventType?: string[];
-    eventClass?: string[];
-    actorType?: string;
-    actor?: string;
-    userAgentType?: string;
-    environment?: string;
-    secretPath?: string;
-    secretKey?: string;
-    certificate?: string;
-    eventMetadata?: Record<string, string>;
+    filters?: {
+      eventType?: string[];
+      eventClass?: string[];
+      actorType?: string;
+      actorId?: string;
+      userAgentType?: string;
+      environment?: string;
+      secretPath?: string;
+      secretKey?: string;
+      certificate?: string;
+      eventMetadata?: Record<string, string>;
+    };
   };
 }
 

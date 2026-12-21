@@ -346,7 +346,7 @@ describe("exportAuditLogs", () => {
       expect(secondCall.query).toContain("createdAt >= {startDate:DateTime64(6, 'UTC')}");
       expect(secondCall.query).toContain("createdAt < {endDate:DateTime64(6, 'UTC')}");
       expect(secondCall.query).toContain(
-        "(createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR (createdAt = {cursorCreatedAt:DateTime64(6, 'UTC')} AND id < {cursorId:UUID}))"
+        "createdAt <= {cursorCreatedAt:DateTime64(6, 'UTC')} AND (createdAt < {cursorCreatedAt:DateTime64(6, 'UTC')} OR id < {cursorId:UUID})"
       );
       expect(secondCall.query).toContain("ORDER BY createdAt DESC, id DESC");
       expect(secondCall.query_params.cursorCreatedAt).toBe("2026-12-01 12:00:00.123456");

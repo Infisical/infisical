@@ -310,7 +310,7 @@ export const auditLogDALFactory = (db: TDbClient) => {
     const query = matchingAuditLogs(filter, dbNode);
     if (cursor) {
       void query.whereRaw(
-        `("${TableName.AuditLog}"."createdAt" < ?::timestamptz OR ("${TableName.AuditLog}"."createdAt" = ?::timestamptz AND "${TableName.AuditLog}"."id" < ?::uuid))`,
+        `"${TableName.AuditLog}"."createdAt" <= ?::timestamptz AND ("${TableName.AuditLog}"."createdAt" < ?::timestamptz OR "${TableName.AuditLog}"."id" < ?::uuid)`,
         [cursor.createdAt, cursor.createdAt, cursor.id]
       );
     }
