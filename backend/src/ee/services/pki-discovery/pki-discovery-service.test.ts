@@ -379,7 +379,12 @@ describe("triggerScan", () => {
     );
   });
 
-  type TJobState = { isActive?: boolean; lastScannedAt?: Date | null; lastScanStatus?: PkiDiscoveryScanStatus | null };
+  type TJobState = {
+    isActive?: boolean;
+    lastScannedAt?: Date | null;
+    lastScanStatus?: PkiDiscoveryScanStatus | null;
+    updatedAt?: Date;
+  };
   const PRIMARY = "primary";
   const IN_PROGRESS = "A scan is already in progress for this discovery job.";
   const OTHER_JOB_RUNNING =
@@ -404,6 +409,7 @@ describe("triggerScan", () => {
       isActive: true,
       lastScannedAt: null,
       lastScanStatus: null,
+      updatedAt: new Date(),
       ...state
     });
     let primaryReads = 0;
@@ -445,6 +451,21 @@ describe("triggerScan", () => {
       expect(queuePkiDiscoveryScan).not.toHaveBeenCalled();
     }
   );
+
+  test.each([
+    [PkiDiscoveryScanStatus.Pending, 19, false],
+    [PkiDiscoveryScanStatus.Running, 19, false],
+    [PkiDiscoveryScanStatus.Pending, 21, true],
+    [PkiDiscoveryScanStatus.Running, 21, true]
+  ])("a job left %s for %i hours can be run again: %s", async (lastScanStatus, hours, runs) => {
+    const { run, queuePkiDiscoveryScan } = scanOf({
+      primary: { lastScanStatus, updatedAt: new Date(Date.now() - hours * 60 * 60 * 1000) }
+    });
+
+    if (runs) await expect(run()).resolves.toMatchObject({ message: "Scan queued successfully" });
+    else await expect(run()).rejects.toThrow(IN_PROGRESS);
+    expect(queuePkiDiscoveryScan).toHaveBeenCalledTimes(runs ? 1 : 0);
+  });
 
   test.each([
     ["this job's scan is pending", { lastScanStatus: PkiDiscoveryScanStatus.Pending }, IN_PROGRESS],
@@ -673,6 +694,7 @@ describe("the job list and job page while the replica is behind the primary", ()
     lastScanJobId: null,
     lastScanMessage: null,
     lastScannedAt: null,
+    updatedAt: new Date(),
     ...fields
   });
   type TNode = { jobs?: ReturnType<typeof job>[]; connections?: string[]; runs?: string[] };
@@ -702,6 +724,7 @@ describe("the job list and job page while the replica is behind the primary", ()
           const row = primary.jobs?.find((saved) => saved.id === id);
           return Object.assign(
             row as object,
+            { updatedAt: new Date() },
             Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined))
           );
         },
@@ -791,6 +814,32 @@ describe("the job list and job page while the replica is behind the primary", ()
     expect((await list()).discoveries).toEqual([expect.objectContaining(expected)]);
     expect(await get("job-1")).toMatchObject(expected);
     expect(await save({ isActive: false })).toMatchObject(expected);
+  });
+
+  test.each([
+    [Pending, 19, true],
+    [Running, 19, true],
+    [Pending, 21, false],
+    [Running, 21, false]
+  ])("a job left %s for %i hours is reported in flight: %s", async (lastScanStatus, hours, scanInFlight) => {
+    const updatedAt = new Date(Date.now() - hours * 60 * 60 * 1000);
+    const { list, get } = databases({ jobs: [job("job-1", { lastScanStatus, updatedAt })] }, {});
+
+    expect((await list()).discoveries[0].scanInFlight).toBe(scanInFlight);
+    expect((await get("job-1")).scanInFlight).toBe(scanInFlight);
+  });
+
+  test.each([
+    [Running, 21, Failed, false],
+    [Pending, 21, Failed, false],
+    [Running, 19, Running, true],
+    [Completed, 21, Completed, false]
+  ])("an edit of a job left %s for %i hours leaves it %s", async (lastScanStatus, hours, after, scanInFlight) => {
+    const jobs = [job("job-1", { lastScanStatus, updatedAt: new Date(Date.now() - hours * 60 * 60 * 1000) })];
+    const { save, get } = databases({ jobs }, {});
+
+    expect(await save({ description: "mine" })).toMatchObject({ lastScanStatus: after, scanInFlight });
+    expect(await get("job-1")).toMatchObject({ lastScanStatus: after, scanInFlight });
   });
 
   test("a list refetched after a save shows it, so the next save doesn't send the old version", async () => {

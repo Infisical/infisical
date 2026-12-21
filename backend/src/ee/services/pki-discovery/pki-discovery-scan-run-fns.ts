@@ -88,49 +88,28 @@ type TScanRunDeps = {
   pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "create" | "updateById" | "deleteById">;
 };
 
-export const isScanInFlight = (status: string | null | undefined) =>
-  status === PkiDiscoveryScanStatus.Pending || status === PkiDiscoveryScanStatus.Running;
+export const IN_FLIGHT_SCAN_STATUSES: string[] = [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running];
 
 // The largest job of any type is an ACM one: 100 connections in 29 regions, 24 regions at once, each reading 5,000
 // certificates at ACM's 10 requests a second, takes about 18 hours. Under a day, so the daily pass picks up a scan the
 // pass before it started and lost.
 const LONGEST_SCAN_MS = 20 * 60 * 60 * 1000;
 
-// Leaves out a job whose status says Pending or Running but whose scan is too old to still be going: its worker died
-// before writing the result, and only another scan moves the job off that status. If the old scan is alive after all,
-// both can run: an installation keeps what the later scan wrote, and is never removed for the earlier one.
-export const findIdsOfJobsStillScanning = async (
-  jobs: Pick<TPkiDiscoveryConfigs, "id" | "lastScanStatus" | "lastScanJobId" | "updatedAt">[],
-  deps: {
-    pkiDiscoveryConfigDAL: Pick<TPkiDiscoveryConfigDALFactory, "primaryNode">;
-    pkiDiscoveryScanHistoryDAL: Pick<TPkiDiscoveryScanHistoryDALFactory, "find">;
-  }
-): Promise<Set<string>> => {
-  const inFlight = jobs.filter(({ lastScanStatus }) => isScanInFlight(lastScanStatus));
-  // A Pending job's lastScanJobId still names the run before.
-  const runIdOf = (job: (typeof jobs)[number]) =>
-    job.lastScanStatus === PkiDiscoveryScanStatus.Running ? job.lastScanJobId : null;
-  const runIds = inFlight.flatMap((job) => runIdOf(job) ?? []);
-  const runs =
-    runIds.length > 0
-      ? await deps.pkiDiscoveryScanHistoryDAL.find(
-          { $in: { id: runIds } },
-          { tx: deps.pkiDiscoveryConfigDAL.primaryNode() }
-        )
-      : [];
-  const startedAtByRunId = new Map(runs.map(({ id, startedAt }) => [id, startedAt]));
-  const oldestPossibleStart = Date.now() - LONGEST_SCAN_MS;
-  return new Set(
-    inFlight
-      .filter((job) => {
-        // Nothing records when a Pending job was claimed. updatedAt also moves on edits, which can only make the claim
-        // look newer and put the next scan off.
-        const since = startedAtByRunId.get(runIdOf(job) ?? "") ?? job.updatedAt;
-        return since.getTime() > oldestPossibleStart;
-      })
-      .map(({ id }) => id)
-  );
-};
+// A Pending or Running job last written at or before this lost its scan: the worker died before writing a result. Every
+// write moves updatedAt, so it is never earlier than the scan's start, and an edit can only make a lost scan count as in
+// flight for longer. If the scan is alive after all, two can run: an installation keeps what the later one wrote, and is
+// never removed for the earlier one.
+export const lostScanCutoff = () => new Date(Date.now() - LONGEST_SCAN_MS);
+
+export const isScanInFlight = ({
+  lastScanStatus,
+  updatedAt
+}: Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "updatedAt">) =>
+  IN_FLIGHT_SCAN_STATUSES.includes(lastScanStatus ?? "") && updatedAt > lostScanCutoff();
+
+// For a write that would move updatedAt while keeping the status: a lost scan would count as in flight again.
+export const isScanLost = (job: Pick<TPkiDiscoveryConfigs, "lastScanStatus" | "updatedAt">) =>
+  IN_FLIGHT_SCAN_STATUSES.includes(job.lastScanStatus ?? "") && !isScanInFlight(job);
 
 export const startScanRun = async (discoveryId: string, startedAt: Date, deps: TScanRunDeps): Promise<string> => {
   const history = await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {

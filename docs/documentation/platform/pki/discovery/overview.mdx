@@ -76,14 +76,11 @@ When a scan finds a discovered certificate again, it updates the certificate's r
     To get the same check through the [Update](/api-reference/endpoints/pki-discovery/update) endpoint, send the job's `editVersion` from when you read the job as `expectedEditVersion`.
   </Accordion>
   <Accordion title="Why does a job stay pending or running long after its scan should have finished?">
-    If Infisical stops during a scan, such as during a restart, the job can stay pending or running. Until the job scans again, you can't run a manual scan of any discovery job.
+    If Infisical stops during a scan, such as during a restart, the job can stay pending or running. For up to 20 hours after the scan started, you can't run a manual scan of any discovery job. If you edit, pause, or resume the job in that time, the 20 hours start again.
 
-    If the job is active and has a schedule, Infisical scans it again at the first daily run where both of these are true:
+    After that, the job shows an error and you can select **Run scan** on it or on any other job. If the job has a schedule, Infisical scans it at the next daily run where it's due.
 
-    - The job is due for a scan
-    - At least 20 hours have passed since the interrupted scan started (if the job is pending, since the job was last changed)
-
-    If the job doesn't have a schedule, edit the job and turn on **Scan on a schedule**, or delete the job and create it again.
+    To run manual scans of your other jobs sooner, delete the job and create it again.
   </Accordion>
   <Accordion title="Can I import discovered certificates into my inventory?">
     Yes — if a discovered certificate doesn't match any existing certificate, you can import it into your inventory to track and manage it alongside certificates issued through Infisical.

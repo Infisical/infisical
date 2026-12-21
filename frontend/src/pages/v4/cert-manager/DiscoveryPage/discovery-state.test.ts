@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PkiDiscoveryScanStatus } from "@app/hooks/api/pkiDiscovery/types";
 
 import { discoveryStatus } from "./discovery-state";
+import { runScanBlockedReason } from "./scan-cooldown";
 
 const job = (
   isActive: boolean,
@@ -57,12 +58,6 @@ describe("discoveryStatus", () => {
         })
       ).label
     ).toBe("Paused");
-  });
-
-  it("falls back to the replica's status when nothing better is known", () => {
-    expect(
-      discoveryStatus(job(true, PkiDiscoveryScanStatus.Running, { scanInFlight: false })).label
-    ).toBe("Running");
   });
 
   it("shows the last scan of an active job", () => {

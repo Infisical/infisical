@@ -168,7 +168,7 @@ export const DiscoveryStatusBadge = ({
 }: {
   discovery: Pick<
     TPkiDiscovery,
-    "lastScanStatus" | "isActive" | "lastScanMessage" | "lastScannedAt" | "scanInFlight"
+    "lastScanStatus" | "isActive" | "lastScanMessage" | "scanInFlight"
   >;
   showWarnings?: boolean;
 }) => {

@@ -7,37 +7,26 @@ type DiscoveryStatus = {
   reason?: string;
 };
 
-// The job's own scan comes from scanInFlight (the primary), the same source as Run scan, so the badge and the button
-// agree while a replica lags. When the primary says the scan ended but the replica still shows it running, a
-// lastScannedAt means a completed scan is the best known result. A scan already queued or running finishes even after
-// the job is paused, so it wins over Paused.
-const knownScanStatus = (
-  discovery: Pick<TPkiDiscovery, "lastScanStatus" | "lastScannedAt" | "scanInFlight">
-) => {
-  const replicaInFlight = isPkiDiscoveryScanInFlight(discovery.lastScanStatus);
-  if (isOwnScanInFlight(discovery))
-    return replicaInFlight ? discovery.lastScanStatus : PkiDiscoveryScanStatus.Pending;
-  if (replicaInFlight && discovery.lastScannedAt) return PkiDiscoveryScanStatus.Completed;
-  return discovery.lastScanStatus;
-};
-
 export const discoveryStatus = (
   discovery: Pick<
     TPkiDiscovery,
-    "lastScanStatus" | "isActive" | "lastScanMessage" | "lastScannedAt" | "scanInFlight"
+    "lastScanStatus" | "isActive" | "lastScanMessage" | "scanInFlight"
   >,
   showWarnings = true
 ): DiscoveryStatus => {
-  const status = knownScanStatus(discovery);
-  switch (status) {
-    case PkiDiscoveryScanStatus.Running:
-      return { tone: "info", label: "Running" };
-    case PkiDiscoveryScanStatus.Pending:
-      return { tone: "info", label: "Pending" };
-    default:
-      break;
+  const status = discovery.lastScanStatus;
+  // scanInFlight also decides Run scan, so the badge and the button agree. A scan already queued or running finishes
+  // even after the job is paused, so it wins over Paused.
+  if (isOwnScanInFlight(discovery)) {
+    return status === PkiDiscoveryScanStatus.Running
+      ? { tone: "info", label: "Running" }
+      : { tone: "info", label: "Pending" };
   }
   if (!discovery.isActive) return { tone: "outline", label: "Paused" };
+  // The server stops counting a scan as in flight once it is too old to still be going.
+  if (isPkiDiscoveryScanInFlight(status)) {
+    return { tone: "bad", label: "Error", reason: "The last scan stopped before it finished" };
+  }
   switch (status) {
     case PkiDiscoveryScanStatus.Completed:
       return showWarnings && discovery.lastScanMessage

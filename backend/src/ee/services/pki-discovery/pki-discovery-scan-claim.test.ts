@@ -8,9 +8,10 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), erro
 
 const actor = { org: { id: "org-1" } } as unknown as TTriggerPkiDiscoveryScanDTO["actor"];
 const IN_FLIGHT = [PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running] as string[];
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
 // One job row shared by triggerScan, claimScanSlot and the scheduler, written the way the SQL writes it.
-const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | null }) => {
+const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | null; updatedAt?: Date }) => {
   const row = {
     id: "job-1",
     projectId: "project-1",
@@ -24,9 +25,11 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
   };
   const runScanQueued: string[] = [];
   let failNextAdd = false;
+  // As the update trigger does, every write moves updatedAt.
+  const setStatus = (lastScanStatus: string | null) => Object.assign(row, { lastScanStatus, updatedAt: new Date() });
   const claim = () => {
-    if (row.lastScanStatus && IN_FLIGHT.includes(row.lastScanStatus)) return null;
-    row.lastScanStatus = PkiDiscoveryScanStatus.Pending;
+    if (row.lastScanStatus && IN_FLIGHT.includes(row.lastScanStatus) && row.updatedAt > hoursAgo(20)) return null;
+    setStatus(PkiDiscoveryScanStatus.Pending);
     return { ...row };
   };
   const addToQueue = async (name: QueueName, job: QueueJobs, data: { discoveryId: string }) => {
@@ -43,7 +46,7 @@ const world = (initial: { lastScanStatus: string | null; lastScannedAt: Date | n
     findDueForScan: vi.fn(async () => [{ ...row }]),
     claimScanSlot: vi.fn(async () => claim()),
     releaseScanClaim: vi.fn(async (_id: string, previousStatus: string | null) => {
-      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending) row.lastScanStatus = previousStatus;
+      if (row.lastScanStatus === PkiDiscoveryScanStatus.Pending) setStatus(previousStatus);
     })
   };
   const service = pkiDiscoveryServiceFactory({
@@ -84,6 +87,32 @@ describe("scan claims shared by Run scan and the scheduler", () => {
     await w.schedulerPass();
     expect(w.runScanQueued).toEqual(["job-1"]);
   });
+
+  describe.each([PkiDiscoveryScanStatus.Pending, PkiDiscoveryScanStatus.Running])(
+    "a job left %s by a scan that was lost",
+    (lastScanStatus) => {
+      const stuck = () => world({ lastScanStatus, lastScannedAt: null, updatedAt: hoursAgo(21) });
+
+      test("starts one scan when Run scan is clicked twice at once", async () => {
+        const w = stuck();
+
+        const clicks = await Promise.allSettled([w.click(), w.click()]);
+
+        expect(clicks.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+        expect(w.runScanQueued).toEqual(["job-1"]);
+      });
+
+      test("can be run again at once after a click whose queue add failed", async () => {
+        const w = stuck();
+        w.failNextQueueAdd();
+
+        await expect(w.click()).rejects.toThrow("Redis connection lost");
+        await w.click();
+
+        expect(w.runScanQueued).toEqual(["job-1"]);
+      });
+    }
+  );
 
   test("a failed queue add in the scheduler pass leaves the job free for the next scan", async () => {
     const w = world({ lastScanStatus: PkiDiscoveryScanStatus.Failed, lastScannedAt: null });

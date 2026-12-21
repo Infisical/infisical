@@ -39,13 +39,14 @@ import {
   THostTargetConfig
 } from "./pki-discovery-host-types";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
-import { isScanInFlight } from "./pki-discovery-scan-run-fns";
+import { isScanInFlight, isScanLost } from "./pki-discovery-scan-run-fns";
 import {
   formatTargetConfigIssue,
   NetworkTargetConfigSchema,
   selectsCaStoresWithoutImport
 } from "./pki-discovery-schemas";
 import {
+  PkiDiscoveryScanStatus,
   PkiDiscoveryType,
   TCreatePkiDiscoveryDTO,
   TDeletePkiDiscoveryDTO,
@@ -142,7 +143,8 @@ export const pkiDiscoveryServiceFactory = ({
   // once the flags clear and send editVersion back on save, so everything they show is read from the primary: a replica
   // that is behind would leave old rows on screen.
   const $toJobResponses = async <
-    T extends TDiscoveryEditableFields & Pick<TPkiDiscoveryConfigs, "id" | "discoveryType" | "lastScanStatus">
+    T extends TDiscoveryEditableFields &
+      Pick<TPkiDiscoveryConfigs, "id" | "discoveryType" | "lastScanStatus" | "updatedAt">
   >(
     discoveries: T[],
     projectId: string,
@@ -163,7 +165,7 @@ export const pkiDiscoveryServiceFactory = ({
       ...discovery,
       connections: connectionIdsOf(discovery).flatMap((id) => connectionsById.get(id) ?? []),
       editVersion: discoveryEditVersion(discovery),
-      scanInFlight: isScanInFlight(discovery.lastScanStatus),
+      scanInFlight: isScanInFlight(discovery),
       projectScanInFlight: inFlightIds.some((id) => id !== discovery.id)
     }));
   };
@@ -548,7 +550,11 @@ export const pkiDiscoveryServiceFactory = ({
             scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
             gatewayId: gatewayIdValue,
             gatewayPoolId: gatewayPoolIdValue,
-            isActive
+            isActive,
+            ...(isScanLost(locked) && {
+              lastScanStatus: PkiDiscoveryScanStatus.Failed,
+              lastScanMessage: "The last scan stopped before it finished."
+            })
           },
           tx
         );
@@ -679,12 +685,12 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     const scanInProgress = "A scan is already in progress for this discovery job.";
-    if (isScanInFlight(discovery.lastScanStatus)) throw new BadRequestError({ message: scanInProgress });
+    if (isScanInFlight(discovery)) throw new BadRequestError({ message: scanInProgress });
 
     const claimed = await pkiDiscoveryConfigDAL.claimScanSlot(discoveryId, discovery.projectId);
     if (!claimed) {
       const current = await pkiDiscoveryConfigDAL.findById(discoveryId, pkiDiscoveryConfigDAL.primaryNode());
-      if (isScanInFlight(current?.lastScanStatus)) throw new BadRequestError({ message: scanInProgress });
+      if (current && isScanInFlight(current)) throw new BadRequestError({ message: scanInProgress });
       throw new BadRequestError({
         message: "Another scan is already running in this project. Only one concurrent scan per project is allowed."
       });
@@ -693,7 +699,10 @@ export const pkiDiscoveryServiceFactory = ({
     try {
       await queuePkiDiscoveryScan(discoveryId);
     } catch (error) {
-      await pkiDiscoveryConfigDAL.releaseScanClaim(discoveryId, discovery.lastScanStatus ?? null);
+      await pkiDiscoveryConfigDAL.releaseScanClaim(
+        discoveryId,
+        isScanLost(discovery) ? PkiDiscoveryScanStatus.Failed : (discovery.lastScanStatus ?? null)
+      );
       throw error;
     }
 

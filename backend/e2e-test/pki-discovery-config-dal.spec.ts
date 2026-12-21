@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 import { describe, expect, test } from "vitest";
 
-import { ProjectType, TableName } from "@app/db/schemas";
+import { ProjectType, TableName, TPkiDiscoveryConfigsInsert } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { pkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
 import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "@app/ee/services/pki-discovery/pki-discovery-types";
@@ -12,6 +12,7 @@ declare const testDb: Knex;
 const dal = pkiDiscoveryConfigDALFactory(testDb as never);
 
 const DAY_MS = daysToMillisecond(1);
+const hoursAgo = (hours: number) => new Date(Date.now() - (hours * DAY_MS) / 24);
 
 describe("pki discovery configs due for scan (postgres)", { timeout: 60_000 }, () => {
   test("a config is due on the Nth UTC day after its last scan, whatever the time of day", async () => {
@@ -58,12 +59,14 @@ describe("pki discovery configs due for scan (postgres)", { timeout: 60_000 }, (
 
 describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () => {
   test.each([
-    [null, true],
-    [PkiDiscoveryScanStatus.Completed, true],
-    [PkiDiscoveryScanStatus.Failed, true],
-    [PkiDiscoveryScanStatus.Pending, false],
-    [PkiDiscoveryScanStatus.Running, false]
-  ])("a job whose own scan is %s can be claimed: %s", async (lastScanStatus, claimable) => {
+    [null, 1, true],
+    [PkiDiscoveryScanStatus.Completed, 1, true],
+    [PkiDiscoveryScanStatus.Failed, 1, true],
+    [PkiDiscoveryScanStatus.Pending, 19, false],
+    [PkiDiscoveryScanStatus.Running, 19, false],
+    [PkiDiscoveryScanStatus.Pending, 21, true],
+    [PkiDiscoveryScanStatus.Running, 21, true]
+  ])("a job whose own scan has been %s for %i hours can be claimed: %s", async (lastScanStatus, hours, claimable) => {
     const tx = await testDb.transaction();
     try {
       await tx(TableName.PkiDiscoveryConfig)
@@ -75,10 +78,12 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
           name: `claim-${lastScanStatus ?? "never"}`,
           discoveryType: PkiDiscoveryType.Network,
           targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
-          lastScanStatus
-        })
+          lastScanStatus,
+          updatedAt: hoursAgo(hours)
+        } as TPkiDiscoveryConfigsInsert)
         .returning("id");
       const { id } = row as { id: string };
+      expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual(claimable ? [] : [id]);
 
       const claimed = await dal.claimScanSlot(id, seedData1.project.id, tx);
 
@@ -86,20 +91,23 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
       expect((await dal.findById(id, tx))?.lastScanStatus).toBe(
         claimable ? PkiDiscoveryScanStatus.Pending : lastScanStatus
       );
+      // The claim moves updatedAt, so a job claimed over a lost scan counts as in flight again.
+      expect(await dal.findInFlightScanIds(seedData1.project.id, tx)).toEqual([id]);
     } finally {
       await tx.rollback();
     }
   });
 
-  const seedJob = async (tx: Knex, name: string, lastScanStatus: string | null) => {
+  const seedJob = async (tx: Knex, name: string, lastScanStatus: string | null, updatedAt = new Date()) => {
     const [row] = await tx(TableName.PkiDiscoveryConfig)
       .insert({
         projectId: seedData1.project.id,
         name,
         discoveryType: PkiDiscoveryType.Network,
         targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
-        lastScanStatus
-      })
+        lastScanStatus,
+        updatedAt
+      } as TPkiDiscoveryConfigsInsert)
       .returning("id");
     return (row as { id: string }).id;
   };
@@ -121,21 +129,23 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
   });
 
   test.each([
-    [null, false],
-    [PkiDiscoveryScanStatus.Completed, false],
-    [PkiDiscoveryScanStatus.Failed, false],
-    [PkiDiscoveryScanStatus.Pending, true],
-    [PkiDiscoveryScanStatus.Running, true]
+    [null, 1, false],
+    [PkiDiscoveryScanStatus.Completed, 1, false],
+    [PkiDiscoveryScanStatus.Failed, 1, false],
+    [PkiDiscoveryScanStatus.Pending, 19, true],
+    [PkiDiscoveryScanStatus.Running, 19, true],
+    [PkiDiscoveryScanStatus.Pending, 21, false],
+    [PkiDiscoveryScanStatus.Running, 21, false]
   ])(
-    "another job whose scan is %s is reported in flight exactly when it refuses the claim: %s",
-    async (otherStatus, refused) => {
+    "another job whose scan has been %s for %i hours is reported in flight exactly when it refuses the claim: %s",
+    async (otherStatus, hours, refused) => {
       const tx = await testDb.transaction();
       try {
         await tx(TableName.PkiDiscoveryConfig)
           .where({ projectId: seedData1.project.id })
           .update({ lastScanStatus: PkiDiscoveryScanStatus.Completed });
         const job = await seedJob(tx, "flag-job", null);
-        const other = await seedJob(tx, "flag-other", otherStatus);
+        const other = await seedJob(tx, "flag-other", otherStatus, hoursAgo(hours));
 
         const inFlight = await dal.findInFlightScanIds(seedData1.project.id, tx);
         const claimed = await dal.claimScanSlot(job, seedData1.project.id, tx);
@@ -176,7 +186,10 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
 
   // Each claim runs in its own committed transaction, as two Run scan clicks do, so neither can see the other's
   // uncommitted claim without the project lock.
-  test("two claims at once on different jobs in one project let exactly one scan run", async () => {
+  test.each([
+    ["different jobs in one project", null, false],
+    ["one job whose scan was lost", PkiDiscoveryScanStatus.Running, true]
+  ])("two claims at once on %s let exactly one scan run", async (_case, lastScanStatus, sameJob) => {
     const suffix = Date.now().toString(36);
     const [project] = await testDb(TableName.Project)
       .insert({
@@ -194,7 +207,9 @@ describe("pki discovery manual scan slot (postgres)", { timeout: 60_000 }, () =>
             projectId,
             name,
             discoveryType: PkiDiscoveryType.Network,
-            targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" })
+            targetConfig: JSON.stringify({ domains: ["example.com"], ports: "443" }),
+            lastScanStatus,
+            updatedAt: hoursAgo(21)
           }))
         )
         .returning("id");

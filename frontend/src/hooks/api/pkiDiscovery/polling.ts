@@ -14,7 +14,8 @@ type TScanState = Pick<TPkiDiscovery, "lastScanStatus" | "projectScanInFlight" |
 export const isPkiDiscoveryScanInFlight = (status?: PkiDiscoveryScanStatus | null) =>
   status === PkiDiscoveryScanStatus.Pending || status === PkiDiscoveryScanStatus.Running;
 
-// scanInFlight is read from the primary, so it wins over a status a lagging replica returned.
+// scanInFlight wins over the status: a job whose scan was lost keeps its Pending or Running status, but the server stops
+// counting it as in flight after 20 hours.
 export const isOwnScanInFlight = (discovery: Pick<TScanState, "lastScanStatus" | "scanInFlight">) =>
   discovery.scanInFlight ?? isPkiDiscoveryScanInFlight(discovery.lastScanStatus);
 

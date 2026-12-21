@@ -7,11 +7,10 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
+import { IN_FLIGHT_SCAN_STATUSES, lostScanCutoff } from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 export type TPkiDiscoveryConfigDALFactory = ReturnType<typeof pkiDiscoveryConfigDALFactory>;
-
-const IN_FLIGHT_SCAN_STATUSES = [PkiDiscoveryScanStatus.Running, PkiDiscoveryScanStatus.Pending];
 
 export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
   const pkiDiscoveryConfigOrm = ormify(db, TableName.PkiDiscoveryConfig);
@@ -134,6 +133,7 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
       const rows = await primary(TableName.PkiDiscoveryConfig)
         .where({ projectId })
         .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
+        .where("updatedAt", ">", lostScanCutoff())
         .select<{ id: string }[]>("id");
       return rows.map(({ id }) => id);
     } catch (error) {
@@ -146,16 +146,21 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     // project take its lock first; the update below then starts after any earlier claim committed and sees it.
     const claim = async (trx: Knex) => {
       await trx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.PkiDiscoveryScanClaim(projectId)]);
+      const cutoff = lostScanCutoff();
       const result = await trx(TableName.PkiDiscoveryConfig)
         .where({ id: discoveryId })
         .where((qb) => {
-          void qb.whereNull("lastScanStatus").orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES);
+          void qb
+            .whereNull("lastScanStatus")
+            .orWhereNotIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
+            .orWhere("updatedAt", "<=", cutoff);
         })
         .whereNotExists(
           trx(TableName.PkiDiscoveryConfig)
             .select(trx.raw("1"))
             .where({ projectId })
             .whereIn("lastScanStatus", IN_FLIGHT_SCAN_STATUSES)
+            .where("updatedAt", ">", cutoff)
             .whereNot({ id: discoveryId })
         )
         .update({ lastScanStatus: PkiDiscoveryScanStatus.Pending })
