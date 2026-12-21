@@ -29,7 +29,7 @@ vi.mock("./honey-token-openai-shared-fns", async (importOriginal) => ({
 
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
 const PROJECT_ID = "proj_decoys";
-const appConnection = { app: "openai", orgId: "org-1", credentials: { apiKey: "sk-admin-test" } };
+const appConnection = { id: CONNECTION_ID, app: "openai", orgId: "org-1", credentials: { apiKey: "sk-admin-test" } };
 const target = { managedBy: HoneyTokenManagedBy.Organization, appConnection } as never;
 const config = { connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID };
 
@@ -89,6 +89,23 @@ describe("OpenAI honey token create", () => {
       connectionId: CONNECTION_ID,
       openaiProjectId: PROJECT_ID
     });
+    expect(prepared.pendingConfig).toEqual({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
+  });
+
+  test("checks and stores the connection's own ID, not the request's spelling of it", async () => {
+    isOpenAIProjectInUse.mockResolvedValue(true);
+
+    const prepared = await hooks.prepareCreate({
+      config: {
+        managedBy: HoneyTokenManagedBy.Organization,
+        connectionId: CONNECTION_ID.toUpperCase(),
+        openaiProjectId: PROJECT_ID
+      },
+      orgId: "org-1",
+      getAppConnection: vi.fn().mockResolvedValue(appConnection)
+    });
+
+    expect(isOpenAIProjectInUse).toHaveBeenCalledWith(expect.objectContaining({ connectionId: CONNECTION_ID }));
     expect(prepared.pendingConfig).toEqual({ connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID });
   });
 

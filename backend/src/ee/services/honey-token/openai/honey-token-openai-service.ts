@@ -69,7 +69,10 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
 
     // A decoy key can read everything in its project, so an existing project is accepted only when Infisical
     // created it for an earlier honey token; nothing anyone can change in OpenAI decides that.
-    if (openaiProjectId && !(await honeyTokenDAL.isOpenAIProjectInUse({ orgId, connectionId, openaiProjectId }))) {
+    if (
+      openaiProjectId &&
+      !(await honeyTokenDAL.isOpenAIProjectInUse({ orgId, connectionId: appConnection.id, openaiProjectId }))
+    ) {
       throw new BadRequestError({
         message: `The OpenAI project '${openaiProjectId}' isn't used by any honey token of this organization with the selected connection. Create a new project for this honey token instead.`
       });
@@ -78,7 +81,8 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
     return {
       target: { managedBy: HoneyTokenManagedBy.Organization, appConnection },
       orgConnection: null,
-      pendingConfig: { connectionId, openaiProjectId, newOpenAIProjectName }
+      // The stored ID, not the request's spelling: the delete guard and the poll match it as text inside JSON.
+      pendingConfig: { connectionId: appConnection.id, openaiProjectId, newOpenAIProjectName }
     };
   },
   // Revokes through the connection and project the token was created in.

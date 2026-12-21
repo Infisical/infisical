@@ -59,6 +59,14 @@ describe("OpenAI honey token projects", () => {
     expect(findOpenAIProjectIdsInUse).toHaveBeenCalledWith({ orgId: "org-1", connectionId: CONNECTION_ID });
   });
 
+  test("looks up the projects in use by the connection's own ID, not the request's spelling of it", async () => {
+    const { service, findOpenAIProjectIdsInUse } = buildService(["proj_decoys"]);
+
+    await service.listOpenAIProjects({ ...input, connectionId: CONNECTION_ID.toUpperCase() }, actor);
+
+    expect(findOpenAIProjectIdsInUse).toHaveBeenCalledWith({ orgId: "org-1", connectionId: CONNECTION_ID });
+  });
+
   test("skips OpenAI when no honey token uses the connection yet", async () => {
     const { service } = buildService([]);
 

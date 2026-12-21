@@ -1363,7 +1363,9 @@ export const honeyTokenServiceFactory = ({
     });
 
     const appConnection = await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
-    const inUse = new Set(await honeyTokenDAL.findOpenAIProjectIdsInUse({ orgId: actor.org.id, connectionId }));
+    const inUse = new Set(
+      await honeyTokenDAL.findOpenAIProjectIdsInUse({ orgId: actor.org.id, connectionId: appConnection.id })
+    );
     if (!inUse.size) return { projects: [] };
 
     try {
