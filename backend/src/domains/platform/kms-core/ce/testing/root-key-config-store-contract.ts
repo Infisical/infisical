@@ -133,6 +133,43 @@ export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) 
       expect(reloadedRetained?.encryptedRootKey.equals(active.encryptedRootKey)).toBe(true);
     });
 
+    test("should persist a root key promotion: the staged root key becomes active and the previous one retires", async () => {
+      // Setup
+      const { store } = await setup();
+      const previous = activeConfig();
+      const next = RootKeyConfig.stageRootKey({
+        encryptedRootKey: randomBytes(60),
+        version: 2,
+        strategy: RootKeyEncryptionStrategy.Software,
+        kekLabel: "label",
+        kekName: null
+      });
+      await store.insert(previous);
+      await store.insert(next);
+      const stored = await store.findById(next.id);
+      const now = new Date("2030-01-02T03:04:05.000Z");
+
+      // Action
+      previous.startRetiring();
+      next.activateRootKey(now);
+      await store.save(previous);
+      await store.save(next);
+
+      // Assert
+      expect([stored?.internalRootKeyVersion, stored?.internalRootKeyStatus, stored?.kekState]).toEqual([
+        2,
+        InternalRootKeyStatus.Staged,
+        KekState.Active
+      ]);
+      const promoted = await store.findById(next.id);
+      const retiring = await store.findById(previous.id);
+      expect([promoted?.internalRootKeyStatus, promoted?.internalRootKeyActivatedAt]).toEqual([
+        InternalRootKeyStatus.Active,
+        now
+      ]);
+      expect(retiring?.internalRootKeyStatus).toBe(InternalRootKeyStatus.Retiring);
+    });
+
     test("should read a row's KEK state from its stored timestamps", async () => {
       // Setup
       const { store } = await setup();

@@ -436,6 +436,21 @@ describe("RootKeyRing root key versions", () => {
     expect(live).toEqual([1]);
   });
 
+  test("should put the write version before the older live root keys", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring }),
+      version(2, InternalRootKeyStatus.Active),
+      version(3, InternalRootKeyStatus.Staged)
+    ]);
+
+    // Action
+    const versions = ring.versionsWriteFirst();
+
+    // Assert
+    expect(versions).toEqual([2, 1]);
+  });
+
   test("should order one version's KEK copies the way the whole ring is ordered", () => {
     // Setup
     const current = active();
@@ -448,5 +463,151 @@ describe("RootKeyRing root key versions", () => {
 
     // Assert
     expect(order).toEqual([current.id, next.id]);
+  });
+});
+
+describe("RootKeyRing root key rotation", () => {
+  const stagedRootKey = (version = 2) => copy(version, InternalRootKeyStatus.Staged, KekState.Active);
+
+  test("should number the next root key past every stored one, a retired one included", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retired }),
+      copy(2, InternalRootKeyStatus.Retired, KekState.Active),
+      copy(3, InternalRootKeyStatus.Active, KekState.Active)
+    ]);
+
+    // Action
+    const next = ring.nextRootKeyVersion();
+
+    // Assert
+    expect(next).toBe(4);
+  });
+
+  test("should find the staged root key, and none on a ring without one", () => {
+    // Setup
+    const withStaged = RootKeyRing.of([active(), stagedRootKey()]);
+    const without = RootKeyRing.of([active(), staged()]);
+
+    // Action
+    const versions = [withStaged.stagedRootKeyVersion, without.stagedRootKeyVersion];
+
+    // Assert
+    expect(versions).toEqual([2, null]);
+  });
+
+  test("should not read a staged root key as a staged KEK rotation", () => {
+    // Setup
+    const ring = RootKeyRing.of([active(), stagedRootKey()]);
+
+    // Action
+    const result = [ring.staged, ring.writeVersion(), ring.liveVersions()];
+
+    // Assert
+    expect(result).toEqual([null, 1, [1]]);
+  });
+
+  test("should accept a rotation on a ring with only the active root key", () => {
+    // Setup
+    const ring = RootKeyRing.of([active()]);
+
+    // Action
+    const result = () => ring.assertCanStageRootKey("label");
+
+    // Assert
+    expect(result).not.toThrow();
+  });
+
+  test("should refuse a rotation while a root key is staged or retiring", () => {
+    // Setup
+    const withStaged = RootKeyRing.of([active(), stagedRootKey()]);
+    const withRetiring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring }),
+      copy(2, InternalRootKeyStatus.Active, KekState.Active)
+    ]);
+
+    // Action
+    const results = [
+      () => withStaged.assertCanStageRootKey("label"),
+      () => withRetiring.assertCanStageRootKey("label")
+    ];
+
+    // Assert
+    expect(results[0]).toThrow("A root key rotation has started");
+    expect(results[1]).toThrow("The previous root key is still being retired");
+  });
+
+  test("should refuse a rotation while a KEK rotation is staged or its previous key is retained", () => {
+    // Setup
+    const withStagedKek = RootKeyRing.of([active(), staged()]);
+    const withRetainedKek = RootKeyRing.of([active(), retained(3)]);
+
+    // Action
+    const results = [
+      () => withStagedKek.assertCanStageRootKey("label"),
+      () => withRetainedKek.assertCanStageRootKey("label")
+    ];
+
+    // Assert
+    expect(results[0]).toThrow("An encryption key rotation is staged");
+    expect(results[1]).toThrow("The previous encryption key is still kept");
+  });
+
+  test("should refuse a rotation from an instance running another encryption key than the active root key's", () => {
+    // Setup
+    const ring = RootKeyRing.of([active({ kekLabel: "old" })]);
+
+    // Action
+    const result = () => ring.assertCanStageRootKey("new");
+
+    // Assert
+    expect(result).toThrow("before rotating the root key");
+  });
+
+  test("should refuse a KEK rotation while a root key is staged", () => {
+    // Setup
+    const ring = RootKeyRing.of([active(), stagedRootKey()]);
+
+    // Action
+    const result = () => ring.assertCanStage(true);
+
+    // Assert
+    expect(result).toThrow("A root key rotation has started");
+  });
+
+  test("should promote every copy of the staged root key and retire every copy of the write key", () => {
+    // Setup
+    const fixed = active({ activatedAt: daysAgo(90), supersededAt: daysAgo(5) });
+    const current = copy(1, InternalRootKeyStatus.Active, KekState.Active);
+    const next = stagedRootKey();
+    const ring = RootKeyRing.of([fixed, current, next]);
+
+    // Action
+    const promotion = ring.promoteRootKey(2, NOW);
+
+    // Assert
+    expect(promotion?.activated).toEqual([next]);
+    expect(promotion?.retiring.map((config) => config.id).sort()).toEqual([fixed.id, current.id].sort());
+    expect([next.internalRootKeyStatus, next.internalRootKeyActivatedAt]).toEqual([InternalRootKeyStatus.Active, NOW]);
+    expect([fixed.internalRootKeyStatus, current.internalRootKeyStatus]).toEqual([
+      InternalRootKeyStatus.Retiring,
+      InternalRootKeyStatus.Retiring
+    ]);
+    expect([ring.writeVersion(), ring.liveVersions()]).toEqual([2, [1, 2]]);
+  });
+
+  test("should do nothing for a root key that is no longer staged", () => {
+    // Setup
+    const ring = RootKeyRing.of([
+      active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring }),
+      copy(2, InternalRootKeyStatus.Active, KekState.Active)
+    ]);
+
+    // Action
+    const promotion = ring.promoteRootKey(2, NOW);
+
+    // Assert
+    expect(promotion).toBeNull();
+    expect(ring.writeVersion()).toBe(2);
   });
 });

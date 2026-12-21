@@ -694,3 +694,92 @@ describe("RootKeyConfig.rename", () => {
     expect(current.kekName).toBe("Old Key");
   });
 });
+
+describe("RootKeyConfig.stageRootKey", () => {
+  test("should create the active KEK copy of a new root key that nothing encrypts with yet", () => {
+    // Setup
+    const encryptedRootKey = randomBytes(60);
+
+    // Action
+    const row = RootKeyConfig.stageRootKey({
+      encryptedRootKey,
+      version: 2,
+      strategy: RootKeyEncryptionStrategy.Software,
+      kekLabel: "label",
+      kekName: "prod"
+    });
+
+    // Assert
+    expect([
+      row.kekState,
+      row.internalRootKeyVersion,
+      row.internalRootKeyStatus,
+      row.internalRootKeyActivatedAt,
+      row.kekLabel,
+      row.kekName
+    ]).toEqual([KekState.Active, 2, InternalRootKeyStatus.Staged, null, "label", "prod"]);
+    expect(row.encryptedRootKey.equals(encryptedRootKey)).toBe(true);
+    expect(row.id).not.toBe(KMS_ROOT_CONFIG_UUID);
+  });
+
+  test("should carry no KEK label or name under HSM", () => {
+    // Setup
+    const input = {
+      encryptedRootKey: randomBytes(60),
+      version: 3,
+      strategy: RootKeyEncryptionStrategy.HSM,
+      kekLabel: "label",
+      kekName: "prod"
+    };
+
+    // Action
+    const row = RootKeyConfig.stageRootKey(input);
+
+    // Assert
+    expect([row.strategy, row.kekLabel, row.kekName]).toEqual([RootKeyEncryptionStrategy.HSM, null, null]);
+  });
+});
+
+describe("RootKeyConfig root key status", () => {
+  test("should make a staged root key active with its activation time, leaving its KEK state alone", () => {
+    // Setup
+    const row = active({ internalRootKeyVersion: 2, internalRootKeyStatus: InternalRootKeyStatus.Staged });
+
+    // Action
+    row.activateRootKey(NOW);
+
+    // Assert
+    expect([row.internalRootKeyStatus, row.internalRootKeyActivatedAt, row.kekState]).toEqual([
+      InternalRootKeyStatus.Active,
+      NOW,
+      KekState.Active
+    ]);
+  });
+
+  test("should start retiring the active root key and keep its activation time", () => {
+    // Setup
+    const row = active({ internalRootKeyActivatedAt: daysAgo(30) });
+
+    // Action
+    row.startRetiring();
+
+    // Assert
+    expect([row.internalRootKeyStatus, row.internalRootKeyActivatedAt]).toEqual([
+      InternalRootKeyStatus.Retiring,
+      daysAgo(30)
+    ]);
+  });
+
+  test("should refuse to activate a root key that is not staged or retire one that is not active", () => {
+    // Setup
+    const current = active();
+    const retiring = active({ internalRootKeyStatus: InternalRootKeyStatus.Retiring });
+
+    // Action
+    const results = [() => current.activateRootKey(NOW), () => retiring.startRetiring()];
+
+    // Assert
+    expect(results[0]).toThrow("Only a staged root key can become the active root key.");
+    expect(results[1]).toThrow("Only the active root key can start retiring.");
+  });
+});

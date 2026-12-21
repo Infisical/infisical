@@ -22,6 +22,18 @@ const missingOlderKeyError = (version: number, writeVersion: number, errors: unk
   });
 };
 
+// The root keys `versions` names, from those this boot opened.
+const keysOf = (opened: Map<number, { rootKey: RootKey }>, versions: number[]) =>
+  versions.map((version) => {
+    const entry = opened.get(version);
+    if (!entry) {
+      throw new ExternalSystemError({
+        message: `The root keys changed while this instance was starting, and it has not loaded root key version ${version}. Restart the instance.`
+      });
+    }
+    return { version, rootKey: entry.rootKey };
+  });
+
 // The one place a pod learns the root key (bootstrapping it on an empty instance), plus the rotation bookkeeping a
 // boot owns. Reads the primary: a lagging replica could miss the key this pod holds, or show a stale view to promote
 // against.
@@ -64,10 +76,9 @@ export class RootKeyLoader {
     if (ring.isEmpty)
       return LiveRootKeys.single(await this.rootKeyWrappings.unwrap(await this.bootstrap(isHsmConfigured)));
 
-    const writeVersion = ring.writeVersion();
-    const versions = [writeVersion, ...ring.liveVersions().filter((version) => version !== writeVersion)];
-    const keys: { version: number; rootKey: RootKey }[] = [];
-    const openedRows: RootKeyConfig[] = [];
+    const versions = ring.versionsWriteFirst();
+    const [writeVersion] = versions;
+    const opened = new Map<number, { rootKey: RootKey; row: RootKeyConfig }>();
     for (const version of versions) {
       // eslint-disable-next-line no-await-in-loop -- one unwrap per root key, each an HSM round trip under HSM
       const unwrapped = await this.unwrapVersion(ring, version);
@@ -76,12 +87,54 @@ export class RootKeyLoader {
         if (version === writeVersion) throw await this.undecryptableError(unwrapped.errors);
         throw missingOlderKeyError(version, writeVersion, unwrapped.errors);
       }
-      keys.push({ version, rootKey: unwrapped.rootKey });
-      openedRows.push(unwrapped.row);
+      opened.set(version, { rootKey: unwrapped.rootKey, row: unwrapped.row });
     }
-    const rootKeys = LiveRootKeys.of(keys, writeVersion);
-    if (!this.skipRotationState) await this.recordResolution(openedRows);
+    if (this.skipRotationState) return LiveRootKeys.of(keysOf(opened, versions), writeVersion);
+
+    const current = (await this.promoteStagedRootKey(ring, opened)) ?? ring;
+    // after promotion
+    const liveVersions = current.versionsWriteFirst();
+    const rootKeys = LiveRootKeys.of(keysOf(opened, liveVersions), current.writeVersion());
+    await this.recordResolution(liveVersions.map((version) => (opened.get(version) as { row: RootKeyConfig }).row));
     return rootKeys;
+  }
+
+  // The moment a root key rotation takes effect, driven by a booting pod. Only a pod that opened the staged key and
+  // every live one promotes, so the write key never moves to a key the pod that moved it cannot use. Returns the ring
+  // as read under the lock, or null when no root key is staged or this pod cannot open it.
+  private async promoteStagedRootKey(
+    ring: RootKeyRing,
+    opened: Map<number, { rootKey: RootKey; row: RootKeyConfig }>
+  ): Promise<RootKeyRing | null> {
+    const version = ring.stagedRootKeyVersion;
+    if (version === null) return null;
+
+    const unwrapped = await this.unwrapVersion(ring, version).catch((err: unknown) => ({
+      rootKey: null,
+      errors: [err]
+    }));
+    if (!unwrapped.rootKey) {
+      logger?.error(
+        { err: unwrapped.errors[0] },
+        `KMS: Could not open staged root key version ${version}, so this instance starts on the current root key and leaves the rotation for another instance to apply`
+      );
+      return null;
+    }
+    opened.set(version, { rootKey: unwrapped.rootKey, row: unwrapped.row });
+
+    const { current, promoted } = await this.transactionRunner.run(async ({ stores }) => {
+      await stores.locks.rootKey();
+      const ringNow = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      const promotion = ringNow.promoteRootKey(version, new Date());
+      if (!promotion) return { current: ringNow, promoted: false };
+      for (const row of [...promotion.retiring, ...promotion.activated]) {
+        // eslint-disable-next-line no-await-in-loop -- one row per KEK copy of the two root keys
+        await stores.rootKeyConfigStore.save(row);
+      }
+      return { current: ringNow, promoted: true };
+    });
+    if (promoted) logger?.info(`KMS: Promoted staged root key rotation [version=${version}]`);
+    return current;
   }
 
   // Root key `version`, from the first of its KEK copies the configured KEK or HSM unwraps. Several copies exist

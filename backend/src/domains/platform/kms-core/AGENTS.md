@@ -95,6 +95,16 @@ same name. The `kms` prefix keeps a deps list readable next to DALs and other se
   HSM round trip each): a `staged` key has encrypted nothing yet and a `retired` one decrypts nothing. It refuses to
   boot when the configured KEK opens the active one but not the retiring one, since values that key wrote may still
   be stored. Exactly one version is `active` (`RootKeyRing.writeVersion`); none or two fails boot.
+- **A root key rotation stages one new root key** (`createRootKeyRotation`): generated and wrapped under the active
+  key's strategy before the transaction, then inserted under the root key lock as `RootKeyRing.nextRootKeyVersion`
+  with status `staged` and `activatedAt` set, since it is the active KEK copy of its key (`RootKeyConfig.stageRootKey`).
+  `assertCanStageRootKey` refuses while a root key is `staged` or `retiring`, and while a KEK rotation is staged or
+  its previous key is retained: the new key is wrapped only under the current KEK, so a pod booting on another one
+  could not open it. For the same reason `assertCanStage` refuses a KEK rotation while a root key is `staged`.
+- **A booting pod promotes a staged root key** (`RootKeyLoader.promoteStagedRootKey`), and only after it has opened
+  that key and every live one: under the root key lock, `RootKeyRing.promoteRootKey` makes every copy of it `active`
+  with `internalRootKeyActivatedAt` and every copy of the previous write key `retiring`, saved in one transaction. A
+  pod that cannot open the staged key logs it and boots on the current keys. Migrations never promote.
 
 ## Formats
 

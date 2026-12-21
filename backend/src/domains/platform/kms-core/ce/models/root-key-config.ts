@@ -177,6 +177,35 @@ export class RootKeyConfig {
     );
   }
 
+  // A root key rotation's new key. Its row is the active KEK copy of a root key nobody writes with yet, so activatedAt
+  // is set: without it the row would read as a staged KEK rotation. A booting pod makes it the write key.
+  static stageRootKey(input: {
+    encryptedRootKey: Buffer;
+    version: number;
+    strategy: RootKeyEncryptionStrategy;
+    kekLabel: string | null;
+    kekName: string | null;
+  }): RootKeyConfig {
+    const now = new Date();
+    const isSoftware = input.strategy === RootKeyEncryptionStrategy.Software;
+    return new RootKeyConfig(
+      randomUUID(),
+      input.encryptedRootKey,
+      input.strategy,
+      isSoftware ? input.kekLabel : null,
+      isSoftware ? input.kekName : null,
+      now,
+      null,
+      null,
+      now,
+      now,
+      input.version,
+      InternalRootKeyStatus.Staged,
+      null,
+      null
+    );
+  }
+
   // Migrations that run before 20260819120000_kek-rotation read root key 1's row without activatedAt, and it is still
   // the active copy there.
   get kekState(): KekState {
@@ -305,13 +334,13 @@ export class RootKeyConfig {
     return true;
   }
 
-  // Rewrapping a software row written with a different key than this instance runs with would re-encrypt under a
-  // key the database doesn't hold.
-  assertWrittenWith(currentKekLabel: string | null): void {
+  // A software row written with a different key than this instance runs with: rewrapping it, or wrapping a new root
+  // key beside it, would store a key under a KEK the other rows do not use.
+  assertWrittenWith(currentKekLabel: string | null, action = "changing the root key encryption strategy"): void {
     if (this.strategy !== RootKeyEncryptionStrategy.Software) return;
     if (this.label && currentKekLabel && this.label !== currentKekLabel) {
       throw new RuleViolationError({
-        message: `This instance is running with encryption key label '${currentKekLabel}', but the active root key was written with '${this.label}'. Restart it with the current encryption key before changing the root key encryption strategy.`
+        message: `This instance is running with encryption key label '${currentKekLabel}', but the active root key was written with '${this.label}'. Restart it with the current encryption key before ${action}.`
       });
     }
   }
@@ -377,6 +406,23 @@ export class RootKeyConfig {
     this.activatedOn = this.activatedOn ?? this.createdOn;
     this.supersededOn = now;
     this.resolvedOn = null;
+  }
+
+  // A root key promotion: this copy's root key becomes the write key. Every copy of it gets the same activation time.
+  activateRootKey(now: Date): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Staged) {
+      throw new RuleViolationError({ message: "Only a staged root key can become the active root key." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Active;
+    this.rootKeyActivatedOn = now;
+  }
+
+  // The write key a root key promotion replaced. It still decrypts what it wrote until re-encryption moves every value.
+  startRetiring(): void {
+    if (this.rootKeyStatus !== InternalRootKeyStatus.Active) {
+      throw new RuleViolationError({ message: "Only the active root key can start retiring." });
+    }
+    this.rootKeyStatus = InternalRootKeyStatus.Retiring;
   }
 
   toJSON(): TRootKeyConfigRecord {

@@ -410,6 +410,120 @@ describe("KmsRootKeyService.createRotation", () => {
   });
 });
 
+describe("KmsRootKeyService.createRootKeyRotation", () => {
+  const rootKeyRows = async (memory: InMemoryKmsCoreStores) =>
+    (await memory.rootKeyConfigStore.findAll()).sort((a, b) => a.internalRootKeyVersion - b.internalRootKeyVersion);
+
+  test("should stage root key 2 under the active key's KEK and keep encrypting with root key 1", async () => {
+    // Setup
+    const { service, memory, rootKey } = await bootRootKeyService();
+    const before = await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID);
+
+    // Action
+    const created = await service.createRootKeyRotation();
+
+    // Assert
+    const [first, second] = await rootKeyRows(memory);
+    expect(created.version).toBe(2);
+    expect(first.toJSON()).toEqual(before?.toJSON());
+    expect([
+      second.internalRootKeyVersion,
+      second.internalRootKeyStatus,
+      second.kekState,
+      second.kekLabel,
+      second.strategy
+    ]).toEqual([2, InternalRootKeyStatus.Staged, KekState.Active, first.kekLabel, RootKeyEncryptionStrategy.Software]);
+    const opened = InstanceEncryptionKey.fromEnv(rootKeyTestEnv()).unwrapRootKey(second.encryptedRootKey);
+    expect(opened.equals(rootKey.writeKey)).toBe(false);
+    expect(rootKey.writeVersion).toBe(1);
+    expect((await service.getRootKey()).staged).toBeNull();
+  });
+
+  test("should refuse a second rotation while one is staged, and write nothing", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService();
+    await service.createRootKeyRotation();
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toThrow("A root key rotation has started");
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+  });
+
+  test("should refuse a root key rotation while a KEK rotation is staged, and the reverse", async () => {
+    // Setup
+    const kekFirst = await bootRootKeyService();
+    await kekFirst.service.createRotation({});
+    const rootKeyFirst = await bootRootKeyService();
+    await rootKeyFirst.service.createRootKeyRotation();
+
+    // Action
+    const results = [kekFirst.service.createRootKeyRotation(), rootKeyFirst.service.createRotation({})];
+
+    // Assert
+    await expect(results[0]).rejects.toThrow("An encryption key rotation is staged");
+    await expect(results[1]).rejects.toThrow("A root key rotation has started");
+    expect(await kekFirst.memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+    expect(await rootKeyFirst.memory.rootKeyConfigStore.findAll()).toHaveLength(2);
+  });
+
+  test("should stage the new root key on the HSM when the active one is HSM-wrapped", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: fakeHsm({ entitled: true }) });
+
+    // Action
+    await service.createRootKeyRotation();
+
+    // Assert
+    const [, second] = await rootKeyRows(memory);
+    expect([second.strategy, second.kekLabel, second.internalRootKeyStatus]).toEqual([
+      RootKeyEncryptionStrategy.HSM,
+      null,
+      InternalRootKeyStatus.Staged
+    ]);
+  });
+
+  test("should refuse on an HSM instance no longer entitled to HSM, and write nothing", async () => {
+    // Setup
+    const entitled = { value: true };
+    const hsm: TRootKeyWrapper = {
+      ...fakeHsm({ entitled: true }),
+      assertEntitled: () => {
+        if (!entitled.value)
+          throw new RuleViolationError({ message: "Your license does not include HSM integration." });
+      }
+    };
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: hsm });
+    entitled.value = false;
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toThrow("Your license does not include HSM integration");
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(1);
+  });
+
+  test("should refuse when the encryption strategy changed after the key was wrapped, and write nothing", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService({ rootKeyWrapper: fakeHsm({ entitled: true }) });
+    const asSoftware = (await memory.rootKeyConfigStore.findAll()).map((row) =>
+      RootKeyConfig.restore({ ...row.toJSON(), encryptionStrategy: RootKeyEncryptionStrategy.Software })
+    );
+    vi.spyOn(memory.rootKeyConfigStore, "findAll").mockResolvedValueOnce(asSoftware);
+
+    // Action
+    const result = service.createRootKeyRotation();
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    expect(await memory.rootKeyConfigStore.findAll()).toHaveLength(1);
+  });
+});
+
 describe("KmsRootKeyService.deleteStagedKey", () => {
   test("should discard the staged key when the label matches", async () => {
     // Setup

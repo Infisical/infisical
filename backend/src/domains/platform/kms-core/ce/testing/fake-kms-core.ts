@@ -111,6 +111,7 @@ export class FakeKmsCore {
           "getRootKey",
           "listRotations",
           "createRotation",
+          "createRootKeyRotation",
           "updateKeyName",
           "deleteStagedKey",
           "deleteExpiringKey",

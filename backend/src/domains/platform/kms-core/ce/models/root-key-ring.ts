@@ -13,6 +13,18 @@ const ROTATION_IN_PROGRESS =
 const ALREADY_STAGED =
   "A key is already staged. Deploy that key, discard it, or retry with replaceStaged=true to replace it.";
 
+const ROOT_KEY_ROTATION_STAGED =
+  "A root key rotation has started and takes effect when the instances restart. Restart every instance to apply it, then retry.";
+
+const ROOT_KEY_RETIRING =
+  "The previous root key is still being retired. Wait until every value is re-encrypted and the previous root key is removed, then rotate again.";
+
+const KEK_ROTATION_STAGED =
+  "An encryption key rotation is staged. Deploy the new encryption key or discard it before rotating the root key.";
+
+const KEK_RETAINED =
+  "The previous encryption key is still kept for instances that have not restarted on the current one. Remove it, or wait until it expires, before rotating the root key.";
+
 const STAGED_KEY_MISSING_ACTIVE_COPY =
   "The staged encryption key wraps a root key that has no active copy, so it cannot be promoted. Discard it and stage a new one.";
 
@@ -105,6 +117,27 @@ export class RootKeyRing {
     return [...new Set(versions)].sort((a, b) => a - b);
   }
 
+  // The live versions with the write version first, so a booting pod whose KEK cannot open the current root key
+  // fails on that key and reports it, not on an older one.
+  versionsWriteFirst(): number[] {
+    const write = this.writeVersion();
+    return [write, ...this.liveVersions().filter((version) => version !== write)];
+  }
+
+  // The root key a rotation created that no pod has promoted yet. At most one: a rotation is refused while one is
+  // staged.
+  get stagedRootKeyVersion(): number | null {
+    const versions = this.configs
+      .filter((config) => config.internalRootKeyStatus === InternalRootKeyStatus.Staged)
+      .map((config) => config.internalRootKeyVersion);
+    return versions.length ? Math.min(...versions) : null;
+  }
+
+  // Counts retired keys too, whose rows stay as history, so a version number is never reused.
+  nextRootKeyVersion(): number {
+    return Math.max(0, ...this.configs.map((config) => config.internalRootKeyVersion)) + 1;
+  }
+
   // The KEK copies of one root key, in the order a booting pod tries them.
   resolutionOrderFor(version: number): RootKeyConfig[] {
     return this.resolutionOrder().filter((config) => config.internalRootKeyVersion === version);
@@ -147,13 +180,46 @@ export class RootKeyRing {
     return { activated, retained, superseded };
   }
 
+  // Null when `version` is no longer staged (another pod promoted it first). Every copy of the staged root key becomes
+  // active and every copy of the write key it replaces starts retiring, saved in one transaction so exactly one
+  // version is active at any moment.
+  promoteRootKey(version: number, now: Date): { activated: RootKeyConfig[]; retiring: RootKeyConfig[] } | null {
+    const activated = this.configs.filter(
+      (config) =>
+        config.internalRootKeyVersion === version && config.internalRootKeyStatus === InternalRootKeyStatus.Staged
+    );
+    if (!activated.length) return null;
+
+    const retiring = this.configs.filter((config) => config.internalRootKeyStatus === InternalRootKeyStatus.Active);
+    retiring.forEach((config) => config.startRetiring());
+    activated.forEach((config) => config.activateRootKey(now));
+    return { activated, retiring };
+  }
+
+  // The new root key is wrapped only under the KEK of the active copy, so a pod booting on any other KEK (a staged
+  // rotation's, or a straggler's retained one) could not open it once it encrypts. One rotation at a time, since the
+  // retiring key is removed only after re-encryption.
+  assertCanStageRootKey(currentKekLabel: string | null): void {
+    const active = this.requireActive();
+    if (this.stagedRootKeyVersion !== null) throw new RuleViolationError({ message: ROOT_KEY_ROTATION_STAGED });
+    if (this.configs.some((config) => config.internalRootKeyStatus === InternalRootKeyStatus.Retiring)) {
+      throw new RuleViolationError({ message: ROOT_KEY_RETIRING });
+    }
+    if (this.staged) throw new RuleViolationError({ message: KEK_ROTATION_STAGED });
+    if (this.retained) throw new RuleViolationError({ message: KEK_RETAINED });
+    active.assertWrittenWith(currentKekLabel, "rotating the root key");
+  }
+
   // A strategy change is a fleet-wide cutover: a pod holding the retained software copy would boot without the device.
   assertNoRotationInProgress(): void {
     if (this.staged || this.retained) throw new RuleViolationError({ message: ROTATION_IN_PROGRESS });
   }
 
+  // A KEK rotation stages copies of the root keys a pod loads, which leaves out a staged root key: once promoted, it
+  // would not open under the new KEK.
   assertCanStage(replaceStaged: boolean): void {
     this.requireActive().assertRotatable();
+    if (this.stagedRootKeyVersion !== null) throw new RuleViolationError({ message: ROOT_KEY_ROTATION_STAGED });
     if (this.staged && !replaceStaged) throw new RuleViolationError({ message: ALREADY_STAGED });
   }
 

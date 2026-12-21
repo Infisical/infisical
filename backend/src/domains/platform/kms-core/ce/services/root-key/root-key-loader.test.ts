@@ -457,7 +457,7 @@ describe("RootKeyLoader", () => {
     expect(rootKeys.decrypt(rootKeys.encrypt(Buffer.from("new"))).toString()).toBe("new");
   });
 
-  test("should not unwrap a staged root key, which has encrypted nothing yet", async () => {
+  test("should boot on the current root key and leave a staged one it cannot open staged", async () => {
     // Setup
     const memory = new InMemoryKmsCoreStores();
     await loadRootKeyWith(depsFor(memory));
@@ -480,6 +480,8 @@ describe("RootKeyLoader", () => {
     // Assert
     expect(rootKeys.versions).toEqual([1]);
     expect(rootKeys.writeVersion).toBe(1);
+    const statuses = (await memory.stores.rootKeyConfigStore.findAll()).map((row) => row.internalRootKeyStatus).sort();
+    expect(statuses).toEqual([InternalRootKeyStatus.Active, InternalRootKeyStatus.Staged]);
   });
 
   test("should not unwrap a retired root key", async () => {
@@ -639,6 +641,136 @@ describe("RootKeyLoader", () => {
 
     // Assert
     expect(booted.writeKey.equals(rootKeys.writeKey)).toBe(true);
+  });
+});
+
+describe("RootKeyLoader with a staged root key rotation", () => {
+  afterEach(() => {
+    resetLegacyKeyMaterial();
+  });
+
+  const statusesByVersion = async (memory: InMemoryKmsCoreStores) =>
+    (await memory.stores.rootKeyConfigStore.findAll())
+      .map((row) => [row.internalRootKeyVersion, row.internalRootKeyStatus] as const)
+      .sort((a, b) => a[0] - b[0]);
+
+  test("should promote the staged root key on boot: it encrypts, and the previous one retires but still decrypts", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    const before = first.encrypt(Buffer.from("old"));
+    await serviceFor(memory, first).createRootKeyRotation();
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect([rootKeys.versions, rootKeys.writeVersion]).toEqual([[1, 2], 2]);
+    expect(await statusesByVersion(memory)).toEqual([
+      [1, InternalRootKeyStatus.Retiring],
+      [2, InternalRootKeyStatus.Active]
+    ]);
+    const second = (await memory.stores.rootKeyConfigStore.findAll()).find((row) => row.internalRootKeyVersion === 2);
+    expect(second?.internalRootKeyActivatedAt).toBeInstanceOf(Date);
+    expect(rootKeys.decrypt(before).toString()).toBe("old");
+    const after = rootKeys.encrypt(Buffer.from("new"));
+    expect(() => first.decrypt(after)).toThrow();
+    expect(rootKeys.decrypt(after).toString()).toBe("new");
+  });
+
+  test("should promote once: a later boot loads the same keys and changes nothing", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    await serviceFor(memory, first).createRootKeyRotation();
+    const promotedBy = await loadRootKeyWith(depsFor(memory));
+    const rows = (await memory.stores.rootKeyConfigStore.findAll()).map((row) => row.toJSON());
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect([rootKeys.versions, rootKeys.writeVersion]).toEqual([[1, 2], 2]);
+    expect(rootKeys.writeKey.equals(promotedBy.writeKey)).toBe(true);
+    expect((await memory.stores.rootKeyConfigStore.findAll()).map((row) => row.toJSON())).toEqual(rows);
+  });
+
+  test("should promote nothing when the configured key cannot open the current root key", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    await serviceFor(memory, first).createRootKeyRotation();
+
+    // Action
+    const result = loadRootKeyWith(depsFor(memory, { env: rootKeyTestEnv({ ENCRYPTION_KEY: OTHER_KEY }) }));
+
+    // Assert
+    await expect(result).rejects.toThrow("does not decrypt this database's root key");
+    expect(await statusesByVersion(memory)).toEqual([
+      [1, InternalRootKeyStatus.Active],
+      [2, InternalRootKeyStatus.Staged]
+    ]);
+  });
+
+  test("should never promote from a migration", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    await serviceFor(memory, first).createRootKeyRotation();
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory, { skipRotationState: true }));
+
+    // Assert
+    expect([rootKeys.versions, rootKeys.writeVersion]).toEqual([[1], 1]);
+    expect(await statusesByVersion(memory)).toEqual([
+      [1, InternalRootKeyStatus.Active],
+      [2, InternalRootKeyStatus.Staged]
+    ]);
+  });
+
+  test("should promote a root key staged on the HSM", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const rootKeyWrapper = fakeHsm({ entitled: true });
+    const env = rootKeyTestEnv({ isHsmConfigured: true });
+    const first = await loadRootKeyWith(depsFor(memory, { env, rootKeyWrapper }));
+    await new KmsRootKeyService(
+      memory.transactionRunner,
+      memory.stores,
+      first,
+      env,
+      rootKeyWrappingsFor(env, { rootKeyWrapper })
+    ).createRootKeyRotation();
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory, { env, rootKeyWrapper }));
+
+    // Assert
+    expect([rootKeys.versions, rootKeys.writeVersion]).toEqual([[1, 2], 2]);
+    expect(await statusesByVersion(memory)).toEqual([
+      [1, InternalRootKeyStatus.Retiring],
+      [2, InternalRootKeyStatus.Active]
+    ]);
+  });
+
+  test("should load the promoted key when another instance promoted it while this one was starting", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const first = await loadRootKeyWith(depsFor(memory));
+    await serviceFor(memory, first).createRootKeyRotation();
+    const staleRead = await memory.stores.rootKeyConfigStore.findAll();
+    await loadRootKeyWith(depsFor(memory));
+    // The strategy read and the resolve read both see the table from before the other instance promoted.
+    vi.spyOn(memory.stores.rootKeyConfigStore, "findAll")
+      .mockResolvedValueOnce(staleRead)
+      .mockResolvedValueOnce(staleRead);
+
+    // Action
+    const rootKeys = await loadRootKeyWith(depsFor(memory));
+
+    // Assert
+    expect([rootKeys.versions, rootKeys.writeVersion]).toEqual([[1, 2], 2]);
   });
 });
 

@@ -12,6 +12,9 @@ import { TKmsCoreStores } from "../dependencies";
 import { removeRootKeyConfig } from "./root-key-helpers";
 import { RootKeyWrappings } from "./root-key-wrappings";
 
+const ROOT_KEY_STRATEGY_CHANGED =
+  "The root key encryption strategy changed while this request was in flight, so no root key rotation was started. Retry the rotation.";
+
 const ROOT_KEYS_CHANGED =
   "The root keys changed while this request was in flight, so the encryption strategy was left unchanged. Retry the change.";
 
@@ -55,6 +58,11 @@ export type TCreatedRotation = {
   removesExpiringKey?: { label: string | null; name: string | null; lastResolvedAt: Date | null };
 };
 
+export type TCreatedRootKeyRotation = {
+  version: number;
+  createdAt: Date;
+};
+
 export type TUpdatedRotation = {
   label: string;
   name: string | null;
@@ -72,6 +80,7 @@ export type TKmsRootKeyService = {
     totalCount: number;
   }>;
   createRotation(input: { replaceStaged?: boolean; name?: string | null }): Promise<TCreatedRotation>;
+  createRootKeyRotation(): Promise<TCreatedRootKeyRotation>;
   updateKeyName(input: { label: string; name: string | null }): Promise<TUpdatedRotation>;
   deleteStagedKey(input: { label: string }): Promise<void>;
   deleteExpiringKey(input: { label: string; force?: boolean }): Promise<void>;
@@ -241,6 +250,44 @@ export class KmsRootKeyService implements TKmsRootKeyService {
           }
         : {})
     };
+  }
+
+  // Stages a new root key under the active one's strategy and KEK. Nothing encrypts with it until a booting pod
+  // promotes it, and there is no cancel once started.
+  async createRootKeyRotation(): Promise<TCreatedRootKeyRotation> {
+    const { currentKekLabel } = this.rootKeyWrappings;
+    const ringBefore = await this.readRing();
+    ringBefore.assertCanStageRootKey(currentKekLabel);
+    const { strategy } = ringBefore.requireActive();
+    const wrapping = this.rootKeyWrappings.for(strategy);
+    wrapping.assertCanBoot();
+
+    // Both can be HSM round trips, so they run before the transaction. A request refused below discards its key unused.
+    const rootKey = await wrapping.generate();
+    const encryptedRootKey = await wrapping.wrap(rootKey);
+
+    const row = await this.transactionRunner.run(async ({ stores }) => {
+      await stores.locks.rootKey();
+      const ring = RootKeyRing.of(await stores.rootKeyConfigStore.findAll());
+      ring.assertCanStageRootKey(currentKekLabel);
+      const active = ring.requireActive();
+      if (active.strategy !== strategy) throw new StateConflictError({ message: ROOT_KEY_STRATEGY_CHANGED });
+
+      const staged = RootKeyConfig.stageRootKey({
+        encryptedRootKey,
+        version: ring.nextRootKeyVersion(),
+        strategy: strategy as RootKeyEncryptionStrategy,
+        kekLabel: active.kekLabel ?? currentKekLabel,
+        kekName: active.kekName
+      });
+      await stores.rootKeyConfigStore.insert(staged);
+      return staged;
+    });
+
+    logger.info(
+      `Root key rotation started [version=${row.internalRootKeyVersion}] [rootConfigId=${row.id}] [strategy=${String(strategy)}]`
+    );
+    return { version: row.internalRootKeyVersion, createdAt: row.createdAt };
   }
 
   async updateKeyName({ label, name }: { label: string; name: string | null }): Promise<TUpdatedRotation> {
