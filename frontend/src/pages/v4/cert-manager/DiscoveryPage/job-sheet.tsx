@@ -45,6 +45,7 @@ import {
   CA_CERTIFICATE_STORES,
   createJobDto,
   DEFAULT_TLS_PORTS,
+  gatewayNote,
   hostConnectionUnusableReason,
   type JobDraft,
   type JobErrors,
@@ -92,6 +93,15 @@ const useUnusableConnections = (
   );
   if (isPending || error) return [];
   return unusableConnections(draft.connections, connections);
+};
+
+// React Query clears the error while it retries a load that has no data, and this list polls, so the last error is kept
+// until the list loads. Otherwise anything shown for the failure would flicker on every poll.
+const useGatewayList = () => {
+  const { data, error } = useV4Adapter("networking").useGateways();
+  const [lastError, setLastError] = useState(error);
+  if (error && error !== lastError) setLastError(error);
+  return { data, error: data ? null : (error ?? lastError) };
 };
 
 const SERVER_STORES = [
@@ -177,11 +187,11 @@ const HostsStep = ({
     isPending,
     error: loadError
   } = useV4Adapter("pkiDiscovery").useHostConnections([app], projectId);
-  const gateways = useV4Adapter("networking").useGateways();
+  const gateways = useGatewayList();
   const unusableReason = (connection: {
     gatewayId?: string | null;
     gatewayPoolId?: string | null;
-  }) => hostConnectionUnusableReason(connection, { capability, gateways });
+  }) => hostConnectionUnusableReason(connection, { capability, gateways: gateways.data });
   const listed = [
     ...connections.filter((connection) => !unusableReason(connection)),
     ...connections.filter((connection) => unusableReason(connection))
@@ -204,25 +214,21 @@ const HostsStep = ({
         );
         return;
       }
-      if (reason) {
-        setCreatedError(
-          `Couldn't check the gateway on ${connection.name}, so it can't be added yet. Try again in a moment.`
-        );
-        return;
-      }
       setCreatedError(undefined);
       if (draft.connections.some((selected) => selected.id === connection.id)) return;
       set("connections", [...draft.connections, { id: connection.id, name: connection.name }]);
     }
   });
   const media = providerMedia("app-connection", app);
+  const selectedIds = draft.connections.map((connection) => connection.id);
   const options = [
     ...listed.map((connection) => ({
       value: connection.id,
       label: connection.name,
       media,
       description: unusableReason(connection),
-      disabled: Boolean(unusableReason(connection))
+      // The picker locks a disabled option that's selected, so a selected one stays enabled and can be removed.
+      disabled: Boolean(unusableReason(connection)) && !selectedIds.includes(connection.id)
     })),
     ...missingSelected.map((connection) => ({
       value: connection.id,
@@ -237,9 +243,6 @@ const HostsStep = ({
     (loadError
       ? `Couldn't load your ${connectionLabel} connections. Try again later.`
       : undefined) ??
-    (capability && gateways.error && !gateways.data
-      ? "Couldn't load your gateways, so connections that use one can't be selected. Try again later."
-      : undefined) ??
     errors.connections;
   let description = `One connection per ${unit}. Only connections that use a gateway can be selected.`;
   if (!capability)
@@ -253,7 +256,9 @@ const HostsStep = ({
     <>
       <Field
         label={`${connectionLabel} connections`}
-        description={description}
+        description={[description, gatewayNote(connections, { capability, gateways, selectedIds })]
+          .filter(Boolean)
+          .join(" ")}
         error={fieldError}
         wide
       >
@@ -277,7 +282,7 @@ const HostsStep = ({
             invalid={Boolean(fieldError)}
             options={options}
             footer={create.footer}
-            value={draft.connections.map((connection) => connection.id)}
+            value={selectedIds}
             onValueChange={(ids) => {
               setCreatedError(undefined);
               set(
@@ -594,10 +599,10 @@ const DetailsStep = ({ draft, errors, set }: StepProps) => (
   </Stack>
 );
 
-const ReviewStep = ({ draft }: { draft: JobDraft }) => {
+export const ReviewStep = ({ draft }: { draft: JobDraft }) => {
   const networking = useV4Adapter("networking");
   const isNetwork = draft.discoveryType === PkiDiscoveryType.Network;
-  const gateways = networking.useGateways();
+  const gateways = useGatewayList();
   const pools = networking.usePools({
     enabled: isNetwork && Boolean(draft.gatewayPoolId)
   });

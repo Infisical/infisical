@@ -1,10 +1,10 @@
+import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
 import { GatewayCapability } from "@app/hooks/api/gateways-v2/types";
 
 import {
-  GATEWAY_CHECK_FAILED_REASON,
-  GATEWAY_CHECKING_REASON,
+  gatewayNote,
   hostConnectionUnusableReason,
   unusableConnections,
   widenHint
@@ -35,60 +35,83 @@ describe("connections the editor can't use", () => {
   });
 });
 
-describe("whether a host connection can run a scan", () => {
-  const capability = GatewayCapability.CertificateScan;
+const capability = GatewayCapability.CertificateScan;
+const current = { id: "gw-1", capabilities: { [capability]: true } };
+const old = { id: "gw-1", capabilities: {} };
+const forbidden = new AxiosError("Forbidden", "ERR_BAD_REQUEST", undefined, undefined, {
+  status: 403,
+  statusText: "",
+  data: {},
+  headers: {},
+  config: { headers: new AxiosHeaders() }
+} as AxiosResponse);
+
+describe("whether a host connection can be picked", () => {
   const direct = { gatewayId: "gw-1" };
-  const current = { id: "gw-1", capabilities: { [capability]: true } };
-  const old = { id: "gw-1", capabilities: {} };
+  const pooled = { gatewayPoolId: "pool-1" };
 
-  it("needs a gateway or a pool", () => {
-    expect(
-      hostConnectionUnusableReason({}, { capability, gateways: { data: [], error: null } })
-    ).toBe("No gateway");
+  it.each([
+    ["gateways that haven't loaded", undefined, undefined],
+    ["a gateway that can scan", [current], undefined],
+    ["a gateway too old to scan", [old], "Update gateway"],
+    ["a gateway missing from the loaded list", [{ ...old, id: "gw-2" }], undefined]
+  ])("with %s", (_, gateways, reason) => {
+    expect(hostConnectionUnusableReason(direct, { capability, gateways })).toBe(reason);
   });
 
-  it("flags a gateway too old to scan", () => {
-    expect(
-      hostConnectionUnusableReason(direct, { capability, gateways: { data: [old], error: null } })
-    ).toBe("Update gateway");
-    expect(
-      hostConnectionUnusableReason(direct, {
-        capability,
-        gateways: { data: [current], error: null }
-      })
-    ).toBeUndefined();
-  });
-
-  it("waits while the gateways load", () => {
-    expect(
-      hostConnectionUnusableReason(direct, {
-        capability,
-        gateways: { data: undefined, error: null }
-      })
-    ).toBe(GATEWAY_CHECKING_REASON);
-  });
-
-  it("refuses a connection whose gateway couldn't be checked", () => {
-    expect(
-      hostConnectionUnusableReason(direct, {
-        capability,
-        gateways: { data: undefined, error: new Error("down") }
-      })
-    ).toBe(GATEWAY_CHECK_FAILED_REASON);
-  });
-
-  it("leaves pools to the scan, which picks a capable gateway from the pool", () => {
-    expect(
-      hostConnectionUnusableReason(
-        { gatewayPoolId: "pool-1" },
-        { capability, gateways: { data: undefined, error: new Error("down") } }
-      )
-    ).toBeUndefined();
+  it.each([
+    ["not loaded", undefined],
+    ["loaded", [old]]
+  ])("leaves a pool to the scan and refuses no gateway when the list is %s", (_, gateways) => {
+    expect(hostConnectionUnusableReason(pooled, { capability, gateways })).toBeUndefined();
+    expect(hostConnectionUnusableReason({}, { capability, gateways })).toBe("No gateway");
   });
 
   it("needs no gateway for types that run on Infisical", () => {
-    expect(hostConnectionUnusableReason({}, { gateways: { data: undefined, error: null } })).toBe(
-      undefined
-    );
+    expect(hostConnectionUnusableReason({}, { gateways: undefined })).toBeUndefined();
+  });
+});
+
+describe("the note about a connection's gateway", () => {
+  const direct = { id: "c-1", name: "prod-ssh", gatewayId: "gw-1" };
+  const pooled = { id: "c-2", name: "pool-ssh", gatewayPoolId: "pool-1" };
+  const note = (
+    gateways: Parameters<typeof gatewayNote>[1]["gateways"],
+    connections: Parameters<typeof gatewayNote>[0] = [direct],
+    selectedIds: string[] = []
+  ) => gatewayNote(connections, { capability, gateways, selectedIds });
+
+  it("says nothing while the gateways load or once they loaded", () => {
+    expect(note({ data: undefined, error: null })).toBeUndefined();
+    expect(note({ data: [current], error: null }, [direct], ["c-1"])).toBeUndefined();
+    expect(note({ data: [old], error: null })).toBeUndefined();
+  });
+
+  it("warns without suggesting a retry when the user may not list gateways", () => {
+    const text = note({ data: undefined, error: forbidden });
+    expect(text).toContain("don't have permission to view gateways");
+    expect(text).toContain("too old");
+    expect(text).not.toMatch(/try again/i);
+  });
+
+  it("warns and suggests a retry for any other failure", () => {
+    const text = note({ data: undefined, error: new AxiosError("Network Error") });
+    expect(text).toContain("Couldn't check your gateways");
+    expect(text).toContain("too old");
+    expect(text).toMatch(/try again/i);
+  });
+
+  it("keeps using the loaded list when a later refresh fails", () => {
+    expect(note({ data: [current], error: forbidden }, [direct], ["c-1"])).toBeUndefined();
+  });
+
+  it("says nothing when no connection has its own gateway", () => {
+    expect(note({ data: undefined, error: forbidden }, [pooled])).toBeUndefined();
+  });
+
+  it("names a selected connection whose gateway turns out to be too old", () => {
+    const text = note({ data: [old], error: null }, [direct, pooled], ["c-1", "c-2"]);
+    expect(text).toContain("prod-ssh");
+    expect(text).not.toContain("pool-ssh");
   });
 });

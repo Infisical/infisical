@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { z } from "zod";
 
 import {
@@ -35,29 +36,51 @@ type SelectedConnection = { id: string; name: string };
 export const unusableConnections = (selected: SelectedConnection[], available: { id: string }[]) =>
   selected.filter((connection) => !available.some(({ id }) => id === connection.id));
 
-export const GATEWAY_CHECKING_REASON = "Checking its gateway";
-export const GATEWAY_CHECK_FAILED_REASON = "Couldn't check its gateway";
+type HostConnection = { gatewayId?: string | null; gatewayPoolId?: string | null };
+type GatewayList = Pick<TGatewayV2, "id" | "capabilities">[] | undefined;
 
 /**
- * Why a connection can't run this job's scans, or undefined when it can. The server accepts a connection whose gateway is
- * too old and only the scan refuses it, so a gateway that can't be checked counts against the connection.
+ * Why a connection can't run this job's scans, or undefined when nothing shows it can't. Listing gateways needs an
+ * organization permission that using a connection doesn't, so a list that hasn't loaded never blocks one.
  */
 export const hostConnectionUnusableReason = (
-  connection: { gatewayId?: string | null; gatewayPoolId?: string | null },
-  {
-    capability,
-    gateways
-  }: {
-    capability?: GatewayCapability;
-    gateways: { data: Pick<TGatewayV2, "id" | "capabilities">[] | undefined; error: unknown };
-  }
+  connection: HostConnection,
+  { capability, gateways }: { capability?: GatewayCapability; gateways: GatewayList }
 ) => {
   if (!capability) return undefined;
   if (!connection.gatewayId && !connection.gatewayPoolId) return "No gateway";
-  if (!connection.gatewayId) return undefined;
-  if (!gateways.data) return gateways.error ? GATEWAY_CHECK_FAILED_REASON : GATEWAY_CHECKING_REASON;
-  const gateway = gateways.data.find(({ id }) => id === connection.gatewayId);
+  const gateway = gateways?.find(({ id }) => id === connection.gatewayId);
   return gateway && gateway.capabilities?.[capability] !== true ? "Update gateway" : undefined;
+};
+
+export const gatewayNote = (
+  connections: (SelectedConnection & HostConnection)[],
+  {
+    capability,
+    gateways,
+    selectedIds
+  }: {
+    capability?: GatewayCapability;
+    gateways: { data: GatewayList; error: unknown };
+    selectedIds: string[];
+  }
+) => {
+  if (!capability) return undefined;
+  if (gateways.data) {
+    const outdated = connections.filter(
+      (connection) =>
+        selectedIds.includes(connection.id) &&
+        hostConnectionUnusableReason(connection, { capability, gateways: gateways.data }) ===
+          "Update gateway"
+    );
+    return outdated.length
+      ? `Update the gateway on ${outdated.map(({ name }) => name).join(", ")} to the latest version. It's too old for certificate scanning, so the scan will fail there.`
+      : undefined;
+  }
+  if (!gateways.error || !connections.some(({ gatewayId }) => gatewayId)) return undefined;
+  return isAxiosError(gateways.error) && gateways.error.response?.status === 403
+    ? "You don't have permission to view gateways, so their versions couldn't be checked. A scan can fail if a connection's gateway is too old."
+    : "Couldn't check your gateways, so a scan can fail if a connection's gateway is too old. Try again later to check them.";
 };
 
 export const widenHint = (unusable: SelectedConnection[], change: string, remaining: string) =>
