@@ -28,12 +28,13 @@ import { logger } from "@app/lib/logger";
 import {
   awsInstanceCredentialsMissingError,
   isAwsInstanceCredentialsMissing,
+  isAwsNetworkError,
   isAwsThrottlingError,
   isAwsTransientError
 } from "@app/services/certificate-authority/certificate-authority-errors";
 
 export const MAX_ACM_CERTIFICATES_PER_PAIR = 5000;
-const ACM_PAGE_SIZE = 100;
+const ACM_PAGE_SIZE = 1000;
 const ACM_CERTIFICATE_CONCURRENCY = 5;
 // Each call already ran the SDK's retries, so this many failing in a row means ACM itself is down in the region. Without
 // a stop, an outage keeps the read (and the connection's scan slot) busy for hours.
@@ -41,8 +42,7 @@ export const ACM_CONSECUTIVE_FAILURE_LIMIT = 10;
 
 // ACM's own quotas per account and region (https://docs.aws.amazon.com/acm/latest/userguide/acm-limits.html). The SDK's
 // adaptive retry absorbs what other callers of the same account spend.
-export type TAcmRequestRates = { list: number; describe: number; get: number };
-export const ACM_REQUEST_RATES: TAcmRequestRates = { list: 8, describe: 10, get: 10 };
+const ACM_REQUEST_RATES = { list: 8, describe: 10, get: 10 };
 
 // Plain ListCertificates returns only RSA_1024 and RSA_2048 certificates, and no ACME or Amazon N2 ones.
 export const ACM_LISTED_STATUSES: CertificateStatus[] = [
@@ -69,7 +69,6 @@ const ACM_FIPS_REGIONS: string[] = [
   AWSRegion.US_WEST_1,
   AWSRegion.US_WEST_2,
   AWSRegion.CA_CENTRAL_1,
-  "ca-west-1",
   AWSRegion.US_GOV_WEST_1,
   AWSRegion.US_GOV_EAST_1
 ];
@@ -84,21 +83,22 @@ export const ACM_REGION_NOT_ENABLED =
   "AWS rejected the connection's credentials in this region, so the region is likely not enabled for this account. Enable it in the account's AWS settings, or remove it from the job.";
 export const ACM_NO_FIPS_ENDPOINT =
   "There is no ACM FIPS endpoint in this region, so a FIPS instance of Infisical can't read AWS Certificate Manager there.";
+export const ACM_JOB_REGIONS_NOT_ENABLED =
+  "AWS rejected the connection's credentials in each of the job's regions, so those regions are likely not enabled for this account. Enable them in the account's AWS settings, or remove them from the job.";
+export const ACM_JOB_HAS_NO_FIPS_REGION =
+  "None of the job's regions has an ACM FIPS endpoint, so a FIPS instance of Infisical can't read AWS Certificate Manager in any of them. ACM has FIPS endpoints in us-east-1, us-east-2, us-west-1, us-west-2, ca-central-1 and the GovCloud regions.";
+export const STS_SESSION_REJECTED =
+  "AWS STS rejected the AWS connection's session when Infisical looked up its account";
+export const STS_ENDPOINT_UNRESOLVED =
+  "Infisical could not resolve the AWS connection's AWS STS endpoint (ENOTFOUND). Check the STS endpoint set on the connection, then try again.";
+export const STS_UNRESOLVED_IN_EVERY_REGION =
+  "Infisical could not resolve AWS STS's endpoint in any of the job's regions (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames, then try again.";
+export const STS_UNEXPECTED_ERROR =
+  "Infisical hit an unexpected error while looking up the AWS connection's account. Try again, and contact support if it keeps failing.";
 
 const REGION_NOT_ENABLED_ERRORS = ["UnrecognizedClientException", "OptInRequired", "InvalidClientTokenId"];
 const ACCESS_DENIED_ERRORS = ["AccessDeniedException", "AccessDenied", "UnauthorizedOperation"];
 const EXPIRED_TOKEN_ERRORS = ["ExpiredTokenException", "ExpiredToken"];
-const TIMEOUT_ERRORS = ["TimeoutError", "RequestTimeout", "RequestTimeoutException"];
-const NETWORK_ERROR_CODES = [
-  "ENOTFOUND",
-  "ECONNRESET",
-  "ECONNREFUSED",
-  "EPIPE",
-  "ETIMEDOUT",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "EAI_AGAIN"
-];
 // STS errors that can be particular to the region asked, so the lookup tries the job's next region.
 const REGION_SPECIFIC_STS_ERRORS = [...REGION_NOT_ENABLED_ERRORS, "RegionDisabledException"];
 // Only these say the region itself is off. InvalidClientTokenId in every region means the access key is wrong.
@@ -106,7 +106,6 @@ const REGION_DISABLED_STS_ERRORS = ["RegionDisabledException", "OptInRequired"];
 
 export type TAcmCertificate = {
   arn: string;
-  status: CertificateStatus;
   inUseBy: string[];
   // Null when GetCertificate failed or the read stopped before it: the certificate is then not imported, and its
   // existing rows are only refreshed.
@@ -163,20 +162,19 @@ const stringField = (value: unknown, field: string): string | undefined => {
   const fieldValue: unknown = Reflect.get(value, field);
   return typeof fieldValue === "string" ? fieldValue : undefined;
 };
-const errorCode = (error: unknown) =>
-  stringField(error, "code") ?? (error instanceof Error ? stringField(error.cause, "code") : undefined);
+const errorCode = (error: unknown) => stringField(error, "code");
+// Only an error that came back from an AWS call, or the network under it, names something a user can look up.
+// Anything else is Infisical's own (a TypeError), and its name stays in the log.
+const isAwsCallError = (error: unknown) =>
+  error instanceof Error && ("$metadata" in error || isAwsNetworkError(error) || errorCode(error) === "ENOTFOUND");
 const isExpiredTokenError = (error: unknown) => EXPIRED_TOKEN_ERRORS.includes(errorName(error));
-const isNetworkError = (error: unknown) => {
-  const code = errorCode(error);
-  return (code !== undefined && NETWORK_ERROR_CODES.includes(code)) || TIMEOUT_ERRORS.includes(errorName(error));
-};
-// Throttling, 5xx, timeouts and network errors: AWS or the path to it is failing, not the connection's setup.
-const isTransientError = (error: unknown) => isAwsTransientError(error) || isNetworkError(error);
+const isUnresolvedHost = (error: unknown) => errorCode(error) === "ENOTFOUND";
+const networkLabel = (error: unknown) => errorCode(error) ?? errorName(error);
 
 const stsUnreachableMessage = (error: unknown) =>
-  `Infisical could not reach AWS STS in any of the job's regions (${errorCode(error) ?? errorName(error)}). Try again later.`;
+  `Infisical could not reach AWS STS in any of the job's regions (${networkLabel(error)}). Try again later.`;
 const stsUnavailableMessage = (error: unknown) =>
-  `AWS STS is temporarily unavailable (${isNetworkError(error) ? (errorCode(error) ?? errorName(error)) : errorName(error)}). Try again later.`;
+  `AWS STS is temporarily unavailable (${isAwsNetworkError(error) ? networkLabel(error) : errorName(error)}). Try again later.`;
 
 // Never returns AWS's own text: denials name the calling principal and the role ARN.
 export const mapAcmError = (error: unknown, action: string, region: AWSRegion): string => {
@@ -192,11 +190,15 @@ export const mapAcmError = (error: unknown, action: string, region: AWSRegion): 
   if (error instanceof Error && isAwsThrottlingError(error)) {
     return "AWS limited requests to AWS Certificate Manager in this region, and Infisical stopped after retrying. Try again later.";
   }
-  if (errorCode(error) === "ENOTFOUND" && crypto.isFipsModeEnabled() && !ACM_FIPS_REGIONS.includes(region)) {
-    return ACM_NO_FIPS_ENDPOINT;
+  if (isUnresolvedHost(error)) {
+    if (crypto.isFipsModeEnabled() && !ACM_FIPS_REGIONS.includes(region)) return ACM_NO_FIPS_ENDPOINT;
+    return "Infisical could not resolve AWS Certificate Manager's endpoint in this region (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames.";
   }
-  if (isNetworkError(error)) {
-    return `Infisical could not reach AWS Certificate Manager in this region (${errorCode(error) ?? name}). The region is unreachable from Infisical; try again later.`;
+  if (isAwsNetworkError(error)) {
+    return `Infisical could not reach AWS Certificate Manager in this region (${networkLabel(error)}). The region is unreachable from Infisical; try again later.`;
+  }
+  if (!isAwsCallError(error)) {
+    return `Infisical hit an unexpected error while calling ${action}. Try again, and contact support if it keeps failing.`;
   }
   if (stringField(error, "$fault") === "server") {
     return `AWS Certificate Manager returned a server error (${name}). Try again later.`;
@@ -205,19 +207,22 @@ export const mapAcmError = (error: unknown, action: string, region: AWSRegion): 
 };
 
 // `regionDisabled`: the region itself is off. `refused`: STS answered and rejected the credentials, which may still be
-// particular to the region (a GovCloud key outside GovCloud). `fatal` ends the lookup.
+// particular to the region (a GovCloud key outside GovCloud). `unresolved`: the region's STS host does not exist.
+// `fatal` ends the lookup.
 type TStsLookupFailure = {
-  kind: "regionDisabled" | "refused" | "transient" | "fatal";
+  kind: "regionDisabled" | "refused" | "unresolved" | "transient" | "fatal";
   error: unknown;
   roleAssumed: boolean;
 };
 
-const classifyStsFailure = (error: unknown, roleAssumed: boolean): TStsLookupFailure => {
+const classifyStsFailure = (error: unknown, roleAssumed: boolean, customEndpoint: boolean): TStsLookupFailure => {
   const name = errorName(error);
   if (isAwsInstanceCredentialsMissing(error)) return { kind: "fatal", error, roleAssumed };
   if (REGION_DISABLED_STS_ERRORS.includes(name)) return { kind: "regionDisabled", error, roleAssumed };
   if (REGION_SPECIFIC_STS_ERRORS.includes(name)) return { kind: "refused", error, roleAssumed };
-  if (isTransientError(error)) return { kind: "transient", error, roleAssumed };
+  // A custom endpoint is the same host in every region, so the next region would not resolve either.
+  if (isUnresolvedHost(error)) return { kind: customEndpoint ? "fatal" : "unresolved", error, roleAssumed };
+  if (isAwsTransientError(error)) return { kind: "transient", error, roleAssumed };
   return { kind: "fatal", error, roleAssumed };
 };
 
@@ -226,19 +231,23 @@ const classifyStsFailure = (error: unknown, roleAssumed: boolean): TStsLookupFai
 const accountLookupError = (failures: TStsLookupFailure[]) => {
   const refusal = failures.find(({ kind }) => kind === "fatal" || kind === "refused");
   if (!refusal) {
-    if (failures.every(({ kind }) => kind === "regionDisabled")) {
-      return new BadRequestError({ message: ACM_REGION_NOT_ENABLED });
+    const reached = failures.filter(({ kind }) => kind !== "unresolved");
+    if (reached.length === 0) return new BadRequestError({ message: STS_UNRESOLVED_IN_EVERY_REGION });
+    if (reached.every(({ kind }) => kind === "regionDisabled")) {
+      return new BadRequestError({ message: ACM_JOB_REGIONS_NOT_ENABLED });
     }
-    if (failures.every(({ error }) => isNetworkError(error))) {
-      return new BadRequestError({ message: stsUnreachableMessage(failures[failures.length - 1].error) });
+    if (reached.every(({ error }) => isAwsNetworkError(error))) {
+      return new BadRequestError({ message: stsUnreachableMessage(reached[reached.length - 1].error) });
     }
     const transient =
-      failures.findLast(({ kind, error }) => kind === "transient" && !isNetworkError(error)) ??
-      failures.findLast(({ kind }) => kind === "transient");
+      reached.findLast(({ kind, error }) => kind === "transient" && !isAwsNetworkError(error)) ??
+      reached.findLast(({ kind }) => kind === "transient");
     return new BadRequestError({ message: stsUnavailableMessage(transient?.error) });
   }
   const { error, roleAssumed } = refusal;
   if (isAwsInstanceCredentialsMissing(error)) return awsInstanceCredentialsMissingError("AWS connection");
+  if (isUnresolvedHost(error)) return new BadRequestError({ message: STS_ENDPOINT_UNRESOLVED });
+  if (!isAwsCallError(error)) return new BadRequestError({ message: STS_UNEXPECTED_ERROR });
   const name = errorName(error);
   if (!roleAssumed) {
     return new BadRequestError({
@@ -246,7 +255,7 @@ const accountLookupError = (failures: TStsLookupFailure[]) => {
     });
   }
   return new BadRequestError({
-    message: `AWS STS could not confirm which account the AWS connection belongs to (${name}). Check the connection's credentials and allow sts:GetCallerIdentity, then try again.`
+    message: `${STS_SESSION_REJECTED} (${name}). Check the connection's credentials or role, then try again.`
   });
 };
 
@@ -269,7 +278,8 @@ export const openAcmAccountSession = async ({
   const lookupRegions = crypto.isFipsModeEnabled()
     ? regions.filter((region) => ACM_FIPS_REGIONS.includes(region))
     : regions;
-  if (lookupRegions.length === 0) throw new BadRequestError({ message: ACM_NO_FIPS_ENDPOINT });
+  if (lookupRegions.length === 0) throw new BadRequestError({ message: ACM_JOB_HAS_NO_FIPS_REGION });
+  const customEndpoint = awsClient.usesCustomStsEndpoint();
 
   let credentials: TAwsSessionCredentials | undefined;
   let accountId: string | undefined;
@@ -290,7 +300,7 @@ export const openAcmAccountSession = async ({
         error,
         `AWS ACM discovery account lookup failed [connectionId=${connection.id}] [region=${region}] [error=${errorName(error)}]`
       );
-      const failure = classifyStsFailure(error, Boolean(credentials));
+      const failure = classifyStsFailure(error, Boolean(credentials), customEndpoint);
       failures.push(failure);
       if (failure.kind === "fatal") break;
     }
@@ -302,22 +312,33 @@ export const openAcmAccountSession = async ({
   // The region whose STS answered goes first: an earlier job region may refuse the role (a GovCloud connection). Only
   // an outage moves on to the other regions; a refusal there would be the same refusal.
   const renewalRegions = [accountRegion, ...lookupRegions.filter((region) => region !== accountRegion)];
+  // A region whose STS answered says more than one Infisical could not reach, which says more than an unresolved host.
+  const renewalErrorRank = (error: unknown) => {
+    if (isUnresolvedHost(error)) return 0;
+    return isAwsNetworkError(error) ? 1 : 2;
+  };
   const assumeRole = async () => {
-    // A network error is reported as "could not reach STS in any region" only when every region failed that way.
     let reportedError: unknown;
     for (const region of renewalRegions) {
       try {
         // eslint-disable-next-line no-await-in-loop
         return (await awsClient.getConfig(region, STS_OPTIONS)).credentials;
       } catch (error) {
-        if (!isTransientError(error)) throw error;
+        if (isUnresolvedHost(error) && customEndpoint) throw new BadRequestError({ message: STS_ENDPOINT_UNRESOLVED });
+        if (!isAwsTransientError(error) && !isUnresolvedHost(error)) throw error;
         logger.warn(
           error,
           `AWS ACM discovery session renewal failed [connectionId=${connection.id}] [region=${region}] [error=${errorName(error)}]`
         );
-        if (reportedError === undefined || isNetworkError(reportedError)) reportedError = error;
+        if (
+          reportedError === undefined ||
+          (renewalErrorRank(reportedError) < 2 && renewalErrorRank(error) >= renewalErrorRank(reportedError))
+        ) {
+          reportedError = error;
+        }
       }
     }
+    if (isUnresolvedHost(reportedError)) throw new BadRequestError({ message: STS_UNRESOLVED_IN_EVERY_REGION });
     throw reportedError;
   };
 
@@ -372,18 +393,28 @@ class AcmSessionExpiredError extends Error {
   }
 }
 
-const sessionExpiredReason = (error: AcmSessionExpiredError, action: string, region: AWSRegion) =>
-  error.renewError !== undefined && isTransientError(error.renewError)
-    ? `The connection's AWS session expired during the read and could not be renewed. ${isNetworkError(error.renewError) ? stsUnreachableMessage(error.renewError) : stsUnavailableMessage(error.renewError)}`
-    : mapAcmError(error.expiredError, action, region);
+const SESSION_NOT_RENEWED = "The connection's AWS session expired during the read and could not be renewed.";
+
+const sessionExpiredReason = (error: AcmSessionExpiredError, action: string, region: AWSRegion) => {
+  const { renewError } = error;
+  if (renewError instanceof BadRequestError) return `${SESSION_NOT_RENEWED} ${renewError.message}`;
+  if (renewError !== undefined && isAwsTransientError(renewError)) {
+    return `${SESSION_NOT_RENEWED} ${isAwsNetworkError(renewError) ? stsUnreachableMessage(renewError) : stsUnavailableMessage(renewError)}`;
+  }
+  return mapAcmError(error.expiredError, action, region);
+};
 
 // Renews the connection's session once per region on an expired token; requests already in flight on the old session
 // retry on the renewed one. An expiry on the renewed session ends the read.
-const createPairClient = (session: TAcmAccountSession, region: AWSRegion, rates: TAcmRequestRates) => {
+const createPairClient = (session: TAcmAccountSession, region: AWSRegion) => {
   let current = session.createClient(region);
   const clients = [current.client];
   let renewal: { from: TAcmSessionClient; done: Promise<void> } | undefined;
-  const pace = { list: createPacer(rates.list), describe: createPacer(rates.describe), get: createPacer(rates.get) };
+  const pace = {
+    list: createPacer(ACM_REQUEST_RATES.list),
+    describe: createPacer(ACM_REQUEST_RATES.describe),
+    get: createPacer(ACM_REQUEST_RATES.get)
+  };
 
   const renewFrom = async (expired: TAcmSessionClient, expiredError: unknown) => {
     try {
@@ -396,7 +427,7 @@ const createPairClient = (session: TAcmAccountSession, region: AWSRegion, rates:
     clients.push(current.client);
   };
 
-  const send = async <T>(operation: keyof TAcmRequestRates, call: (client: ACMClient) => Promise<T>): Promise<T> => {
+  const send = async <T>(operation: keyof typeof pace, call: (client: ACMClient) => Promise<T>): Promise<T> => {
     for (;;) {
       // eslint-disable-next-line no-await-in-loop
       await pace[operation]();
@@ -430,14 +461,15 @@ type TListingStop = "capped" | "repeated-token";
 
 // `stopped`: the read stopped starting requests (the session expired, or ACM kept failing) before this one ran.
 type TDescribeOutcome =
-  | { kind: "present"; status: CertificateStatus; inUseBy: string[] }
+  | { kind: "present"; inUseBy: string[] }
   | { kind: "gone" }
   | { kind: "unreadable"; reason: string }
   | { kind: "stopped" };
 
 const ACM_NO_STATUS_REASON = "AWS Certificate Manager described the certificate with no status.";
 
-const countLabel = (count: number, noun: string) => `${count.toLocaleString("en-US")} ${noun}${count === 1 ? "" : "s"}`;
+const certificateCount = (count: number) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? "certificate" : "certificates"}`;
 
 const groupByReason = (reasons: string[]) => {
   const counts = new Map<string, number>();
@@ -446,11 +478,7 @@ const groupByReason = (reasons: string[]) => {
 };
 
 // Reads one region of one account. Never throws: every problem becomes the snapshot's completeness or a note.
-export const readAcmPair = async (
-  session: TAcmAccountSession,
-  region: AWSRegion,
-  { requestRates = ACM_REQUEST_RATES }: { requestRates?: TAcmRequestRates } = {}
-): Promise<TAcmPairSnapshot> => {
+export const readAcmPair = async (session: TAcmAccountSession, region: AWSRegion): Promise<TAcmPairSnapshot> => {
   const base = { accountId: session.accountId, region, connectionId: session.connectionId };
   const logContext = `[connectionId=${session.connectionId}] [accountId=${session.accountId}] [region=${region}]`;
   const failed = (reason: string): TAcmPairSnapshot => ({
@@ -468,7 +496,7 @@ export const readAcmPair = async (
 
   if (crypto.isFipsModeEnabled() && !ACM_FIPS_REGIONS.includes(region)) return failed(ACM_NO_FIPS_ENDPOINT);
 
-  const acm = createPairClient(session, region, requestRates);
+  const acm = createPairClient(session, region);
   try {
     const arns = new Set<string>();
     const partialReasons: string[] = [];
@@ -535,7 +563,7 @@ export const readAcmPair = async (
     if (foreignCount > 0) {
       logger.warn(`AWS ACM discovery skipped certificates outside the region [count=${foreignCount}] ${logContext}`);
       partialReasons.push(
-        `AWS Certificate Manager listed ${countLabel(foreignCount, "certificate")} from another account or region, which Infisical skipped.`
+        `AWS Certificate Manager listed ${certificateCount(foreignCount)} from another account or region, which Infisical skipped.`
       );
     }
 
@@ -552,10 +580,13 @@ export const readAcmPair = async (
         return reason;
       }
       // A denial mixed into an outage says nothing about whether ACM recovered, so only a success resets the count.
-      if (isTransientError(error)) consecutiveTransientFailures[operation] += 1;
+      if (isAwsTransientError(error) || isUnresolvedHost(error)) consecutiveTransientFailures[operation] += 1;
       if (consecutiveTransientFailures[operation] >= ACM_CONSECUTIVE_FAILURE_LIMIT) {
         logger.warn(`AWS ACM discovery stopped reading after repeated failures ${logContext}`);
-        stopReason ??= `AWS Certificate Manager kept failing in this region (${errorCode(error) ?? errorName(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. Try again later.`;
+        // The per-certificate reason already tells the administrator what to fix, and waiting won't fix it.
+        stopReason ??= isUnresolvedHost(error)
+          ? `Infisical could not resolve AWS Certificate Manager's endpoint in this region on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row, so it stopped reading its certificates and removed nothing.`
+          : `AWS Certificate Manager kept failing in this region (${networkLabel(error)} on ${ACM_CONSECUTIVE_FAILURE_LIMIT} requests in a row), so Infisical stopped reading its certificates and removed nothing. Try again later.`;
       }
       return reason;
     };
@@ -568,7 +599,7 @@ export const readAcmPair = async (
         if (!detail?.Status) return { kind: "unreadable", reason: ACM_NO_STATUS_REASON };
         // Revoked or pending since the listing: it is gone from what ACM holds now.
         if (!ACM_LISTED_STATUSES.includes(detail.Status)) return { kind: "gone" };
-        return { kind: "present", status: detail.Status, inUseBy: detail.InUseBy ?? [] };
+        return { kind: "present", inUseBy: detail.InUseBy ?? [] };
       } catch (error) {
         if (errorName(error) === "ResourceNotFoundException") {
           consecutiveTransientFailures.describe = 0;
@@ -589,7 +620,6 @@ export const readAcmPair = async (
 
           const certificate: TAcmCertificate = {
             arn,
-            status: described.status,
             inUseBy: described.inUseBy,
             pem: null,
             chainPem: null
@@ -612,10 +642,12 @@ export const readAcmPair = async (
 
     if (stopReason) partialReasons.push(stopReason);
     groupByReason(describeFailures).forEach(([reason, count]) =>
-      partialReasons.push(`${countLabel(count, "certificate")} could not be read. ${reason}`)
+      partialReasons.push(`${certificateCount(count)} could not be read. ${reason}`)
     );
     groupByReason(downloadFailures).forEach(([reason, count]) =>
-      notes.push(`${countLabel(count, "certificate")} could not be downloaded, so they were not imported. ${reason}`)
+      notes.push(
+        `${certificateCount(count)} could not be downloaded, so ${count === 1 ? "it was" : "they were"} not imported. ${reason}`
+      )
     );
 
     const certificates = read.filter((certificate): certificate is TAcmCertificate => certificate !== null);

@@ -211,9 +211,20 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findByIdForUpdate = async (id: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.PkiDiscoveryConfig).where({ id }).forUpdate().first()) as
+        | TPkiDiscoveryConfigs
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI discovery config by ID for update" });
+    }
+  };
+
   return {
     ...pkiDiscoveryConfigOrm,
     findByIdForShare,
+    findByIdForUpdate,
     findByProjectId,
     countByProjectId,
     findDueForScan,

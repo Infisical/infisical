@@ -8,6 +8,7 @@ import {
 } from "@aws-sdk/client-acm";
 import { AssumeRoleCommand, GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
 
+import { ExternalSystemError } from "@app/domains/lib/errors";
 import {
   AppConnectionProvider,
   AwsClient,
@@ -17,23 +18,30 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
+  ACM_JOB_HAS_NO_FIPS_REGION,
+  ACM_JOB_REGIONS_NOT_ENABLED,
   ACM_NO_FIPS_ENDPOINT,
   ACM_REGION_NOT_ENABLED,
   MAX_ACM_CERTIFICATES_PER_PAIR,
   openAcmAccountSession,
   readAcmPair,
+  STS_ENDPOINT_UNRESOLVED,
+  STS_UNEXPECTED_ERROR,
+  STS_UNRESOLVED_IN_EVERY_REGION,
   TAcmAccountSession,
   TAcmPairSnapshot
 } from "./pki-discovery-aws-acm-reader";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+// The reader paces itself to ACM's quotas; the tests skip the waits.
+vi.mock("@app/lib/delay", () => ({ delay: vi.fn(async () => {}) }));
 
 const ACCOUNT = "111122223333";
 const REGION = AWSRegion.US_EAST_1;
-const NO_PACING = { list: Infinity, describe: Infinity, get: Infinity };
 const ROLE_ARN = "arn:aws:iam::111122223333:role/infisical-discovery";
 
 const certArn = (id: string, { account = ACCOUNT, region = REGION as string } = {}) =>
@@ -41,6 +49,8 @@ const certArn = (id: string, { account = ACCOUNT, region = REGION as string } = 
 
 const awsError = (name: string, extra: Record<string, unknown> = {}) =>
   Object.assign(new Error(`${name}: User ${ROLE_ARN} is not authorized`), { name, $metadata: {}, ...extra });
+// The SDK adds `$metadata` to a network error once its retries run out.
+const networkError = (code: string) => Object.assign(new Error("socket"), { name: "Error", code, $metadata: {} });
 
 type TFakeAcm = {
   primary: ({ arns: string[]; NextToken?: string } | Error)[] | Error;
@@ -103,10 +113,10 @@ const reasonOf = ({ completeness }: TAcmPairSnapshot) => (completeness.kind === 
 
 const read = (fake: TFakeAcm, region: AWSRegion = REGION, session = fakeSession()) => {
   stubAcm(fake);
-  return readAcmPair(session, region, { requestRates: NO_PACING });
+  return readAcmPair(session, region);
 };
 
-const connection = (method = AwsConnectionMethod.AccessKey) =>
+const connection = (method = AwsConnectionMethod.AccessKey, stsEndpoint?: string) =>
   ({
     id: "connection-1",
     orgId: "org-1",
@@ -117,12 +127,12 @@ const connection = (method = AwsConnectionMethod.AccessKey) =>
     credentials:
       method === AwsConnectionMethod.AccessKey
         ? { accessKeyId: "AKIA", secretAccessKey: "secret" }
-        : { roleArn: ROLE_ARN }
+        : { roleArn: ROLE_ARN, stsEndpoint }
   }) as unknown as TAwsConnection;
 
-const openSession = (regions: AWSRegion[], method = AwsConnectionMethod.AccessKey) =>
+const openSession = (regions: AWSRegion[], method = AwsConnectionMethod.AccessKey, stsEndpoint?: string) =>
   openAcmAccountSession({
-    connection: connection(method),
+    connection: connection(method, stsEndpoint),
     regions,
     instanceConfigService: new FakeInstanceConfigService()
   });
@@ -153,9 +163,58 @@ describe("openAcmAccountSession", () => {
 
     const opening = openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
 
-    await expect(opening).rejects.toThrow(/AWS STS could not confirm/);
-    await expect(opening).rejects.not.toThrow(/arn:/);
+    await expect(opening).rejects.toThrow(
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again."
+    );
+    await expect(opening).rejects.not.toThrow(/arn:|GetCallerIdentity/);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  test("an STS endpoint set on the connection that does not resolve says to check it, without trying other regions", async () => {
+    const send = vi.spyOn(STSClient.prototype, "send").mockRejectedValue(networkError("ENOTFOUND") as never);
+
+    const opening = openSession(
+      [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1],
+      AwsConnectionMethod.AssumeRole,
+      "https://sts.us-east-1.amazonaws.com"
+    );
+
+    await expect(opening).rejects.toThrow(STS_ENDPOINT_UNRESOLVED);
+    await expect(opening).rejects.not.toThrow(/try again later/i);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  test("without an STS endpoint on the connection, an unresolved STS host moves on to the next region", async () => {
+    const send = vi
+      .spyOn(STSClient.prototype, "send")
+      .mockRejectedValueOnce(networkError("ENOTFOUND") as never)
+      .mockResolvedValueOnce({ Account: ACCOUNT } as never);
+
+    const session = await openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]);
+
+    expect(session.accountId).toBe(ACCOUNT);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("says AWS STS could not be resolved, not to try later, when no job region's STS host resolves", async () => {
+    vi.spyOn(STSClient.prototype, "send").mockRejectedValue(networkError("ENOTFOUND") as never);
+
+    await expect(openSession([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1])).rejects.toThrow(
+      STS_UNRESOLVED_IN_EVERY_REGION
+    );
+  });
+
+  test.each([
+    ["ExternalSystemError", new ExternalSystemError({ message: "AWS STS did not return the connection's account ID" })],
+    ["TypeError", new TypeError("Cannot read properties of undefined")]
+  ])("an error of Infisical's own (%s) reads as unexpected and never names the class", async (name, error) => {
+    vi.spyOn(STSClient.prototype, "send").mockRejectedValue(error as never);
+
+    const opening = openSession([AWSRegion.US_EAST_1]);
+
+    await expect(opening).rejects.toThrow(STS_UNEXPECTED_ERROR);
+    await expect(opening).rejects.not.toThrow(name);
+    expect(logger.warn).toHaveBeenCalledWith(error, expect.stringContaining(name));
   });
 
   test("names the role's trust policy when AssumeRole is refused", async () => {
@@ -267,12 +326,13 @@ describe("openAcmAccountSession", () => {
     }
   );
 
-  test("says the regions are likely not enabled when STS refuses every region as disabled", async () => {
+  test("says the job's regions are likely not enabled when STS refuses every region as disabled", async () => {
     vi.spyOn(STSClient.prototype, "send").mockRejectedValue(awsError("RegionDisabledException") as never);
 
     const opening = openSession([AWSRegion.AF_SOUTH_1, AWSRegion.AP_EAST_1]);
 
-    await expect(opening).rejects.toThrow(ACM_REGION_NOT_ENABLED);
+    await expect(opening).rejects.toThrow(ACM_JOB_REGIONS_NOT_ENABLED);
+    await expect(opening).rejects.not.toThrow(/this region/);
     await expect(opening).rejects.not.toThrow(/sts:GetCallerIdentity/);
   });
 
@@ -284,19 +344,18 @@ describe("openAcmAccountSession", () => {
     );
   });
 
-  const networkError = (code: string) => Object.assign(new Error("socket"), { name: "Error", code });
   const unavailable = () => awsError("ServiceUnavailable", { $fault: "server", $metadata: { httpStatusCode: 503 } });
 
   test.each([
     [
       "a network error and a rejected key",
       [networkError("ECONNRESET"), awsError("InvalidClientTokenId")],
-      "AWS STS could not confirm which account the AWS connection belongs to (InvalidClientTokenId). Check the connection's credentials and allow sts:GetCallerIdentity, then try again."
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (InvalidClientTokenId). Check the connection's credentials or role, then try again."
     ],
     [
       "a throttle and a denial",
       [awsError("ThrottlingException"), awsError("AccessDenied")],
-      "AWS STS could not confirm which account the AWS connection belongs to (AccessDenied). Check the connection's credentials and allow sts:GetCallerIdentity, then try again."
+      "AWS STS rejected the AWS connection's session when Infisical looked up its account (AccessDenied). Check the connection's credentials or role, then try again."
     ],
     [
       "a network error and a timeout",
@@ -363,6 +422,52 @@ describe("openAcmAccountSession", () => {
     expect(generation).toBe(1);
   });
 
+  test("renews in the job's next region when STS's host does not resolve where the lookup answered", async () => {
+    const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1];
+    const calls = stsByRegion((command, region, call) =>
+      command === "AssumeRole" && call > 2 && region === AWSRegion.US_EAST_1 ? networkError("ENOTFOUND") : undefined
+    );
+
+    const session = await openSession(regions, AwsConnectionMethod.AssumeRole);
+    await session.renew(0);
+
+    expect(calls.slice(2)).toEqual(regions.map((region) => `AssumeRole@${region}`));
+    expect(session.createClient(REGION).generation).toBe(1);
+  });
+
+  test.each([
+    ["a regional host", "https://sts.us-east-1.amazonaws.com", 1, STS_ENDPOINT_UNRESOLVED],
+    ["the global host, which the client never calls", "https://sts.amazonaws.com", 2, STS_UNRESOLVED_IN_EVERY_REGION]
+  ])(
+    "a renewal whose STS host does not resolve tries the other regions only when the connection's STS endpoint is not a custom one (%s)",
+    async (_, stsEndpoint, renewals, message) => {
+      const calls = stsByRegion((command, _region, call) =>
+        command === "AssumeRole" && call > 2 ? networkError("ENOTFOUND") : undefined
+      );
+
+      const session = await openSession(
+        [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1],
+        AwsConnectionMethod.AssumeRole,
+        stsEndpoint
+      );
+
+      await expect(session.renew(0)).rejects.toThrow(message);
+      expect(calls.slice(2)).toHaveLength(renewals);
+    }
+  );
+
+  test("the global STS endpoint on the connection is not a custom one, so an unresolved STS host moves on to the next region", async () => {
+    stsByRegion((_command, region) => (region === AWSRegion.US_EAST_1 ? networkError("ENOTFOUND") : undefined));
+
+    const session = await openSession(
+      [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1],
+      AwsConnectionMethod.AssumeRole,
+      "https://sts.amazonaws.com"
+    );
+
+    expect(session.accountId).toBe(ACCOUNT);
+  });
+
   test("a refused renewal does not try the other regions", async () => {
     const calls = stsByRegion((command, _, call) =>
       command === "AssumeRole" && call > 2 ? awsError("AccessDenied") : undefined
@@ -391,7 +496,9 @@ describe("openAcmAccountSession", () => {
     vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(true);
     const send = vi.spyOn(STSClient.prototype, "send").mockResolvedValue({ Account: ACCOUNT } as never);
 
-    await expect(openSession([AWSRegion.EU_WEST_1, AWSRegion.AP_SOUTHEAST_1])).rejects.toThrow(ACM_NO_FIPS_ENDPOINT);
+    await expect(openSession([AWSRegion.EU_WEST_1, AWSRegion.AP_SOUTHEAST_1])).rejects.toThrow(
+      ACM_JOB_HAS_NO_FIPS_REGION
+    );
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -412,6 +519,7 @@ describe("readAcmPair listing", () => {
 
     expect(listRequests).toHaveLength(2);
     const [primary, n2] = listRequests;
+    expect(listRequests.map(({ MaxItems }) => MaxItems)).toEqual([1000, 1000]);
     expect(primary.CertificateStatuses).toEqual(["ISSUED", "EXPIRED", "INACTIVE"]);
     expect(primary.Includes?.keyTypes).toEqual(
       expect.arrayContaining([
@@ -547,10 +655,33 @@ describe("readAcmPair errors", () => {
   });
 
   test("an unreachable region fails with unreachable wording", async () => {
-    const snapshot = await read({ primary: Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND" }) });
+    const snapshot = await read({ primary: networkError("ECONNRESET") });
 
-    expect(snapshot.completeness.kind).toBe("failed");
-    expect(reasonOf(snapshot)).toMatch(/unreachable/);
+    expect(snapshot.completeness).toEqual({
+      kind: "failed",
+      reason:
+        "Infisical could not reach AWS Certificate Manager in this region (ECONNRESET). The region is unreachable from Infisical; try again later."
+    });
+  });
+
+  test("an ACM host that does not resolve is not reported as temporary", async () => {
+    const snapshot = await read({ primary: networkError("ENOTFOUND") });
+
+    expect(snapshot.completeness).toEqual({
+      kind: "failed",
+      reason:
+        "Infisical could not resolve AWS Certificate Manager's endpoint in this region (ENOTFOUND). Ask your instance administrator to check that Infisical can resolve AWS hostnames."
+    });
+  });
+
+  test("an error of Infisical's own reads as unexpected and never names the class", async () => {
+    const snapshot = await read({ primary: new TypeError("Cannot read properties of undefined") });
+
+    expect(snapshot.completeness).toEqual({
+      kind: "failed",
+      reason:
+        "Infisical hit an unexpected error while calling acm:ListCertificates. Try again, and contact support if it keeps failing."
+    });
   });
 
   test("on a FIPS instance, a region without an ACM FIPS endpoint fails without calling AWS", async () => {
@@ -609,6 +740,19 @@ describe("readAcmPair errors", () => {
 
     expect(snapshot.completeness.kind).toBe("partial");
     expect(reasonOf(snapshot)).toMatch(/AWS STS is temporarily unavailable \(ThrottlingException\)/);
+  });
+
+  test("a renewal whose STS host resolves in no job region gives that reason, not a temporary one", async () => {
+    const session = fakeSession();
+    session.renew.mockRejectedValue(new BadRequestError({ message: STS_UNRESOLVED_IN_EVERY_REGION }));
+    const snapshot = await read(
+      { primary: [{ arns: [certArn("a")] }], describe: () => awsError("ExpiredTokenException") },
+      REGION,
+      session
+    );
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toContain(`could not be renewed. ${STS_UNRESOLVED_IN_EVERY_REGION}`);
   });
 
   test("a second expiry after renewing marks the region partial", async () => {
@@ -690,6 +834,15 @@ describe("readAcmPair early stop", () => {
     expect(count("GetCertificate")).toBe(0);
   });
 
+  test("an unresolvable ACM host on every description also stops the read, and says so without asking to try later", async () => {
+    const snapshot = await read({ primary: [{ arns }], describe: () => networkError("ENOTFOUND") });
+
+    expect(snapshot.completeness.kind).toBe("partial");
+    expect(reasonOf(snapshot)).toMatch(/could not resolve.*removed nothing/);
+    expect(reasonOf(snapshot)).not.toMatch(/try again later/i);
+    expect(count("DescribeCertificate")).toBeLessThan(30);
+  });
+
   test("AccessDenied on every description is not an outage and never stops the read", async () => {
     const snapshot = await read({ primary: [{ arns }], describe: () => awsError("AccessDeniedException") });
 
@@ -708,18 +861,29 @@ describe("readAcmPair certificates", () => {
     expect(snapshot.completeness.kind).toBe("complete");
     expect(snapshot.certificates.find(({ arn }) => arn.endsWith("b"))?.pem).toBeNull();
     expect(snapshot.notes).toEqual([
-      expect.stringMatching(/1 certificate could not be downloaded.*acm:GetCertificate/)
+      expect.stringMatching(/^1 certificate could not be downloaded, so it was not imported\. .*acm:GetCertificate/)
     ]);
   });
 
-  test("keeps expired and inactive certificates with ACM's status, and drops one revoked since the listing", async () => {
+  test("a note for several failed downloads speaks of them in the plural", async () => {
+    const snapshot = await read({
+      primary: [{ arns: [certArn("a"), certArn("b")] }],
+      get: () => awsError("AccessDeniedException")
+    });
+
+    expect(snapshot.notes).toEqual([
+      expect.stringMatching(/^2 certificates could not be downloaded, so they were not imported\. /)
+    ]);
+  });
+
+  test("keeps expired and inactive certificates, and drops one revoked since the listing", async () => {
     const statuses: Record<string, string> = { e: "EXPIRED", i: "INACTIVE", r: "REVOKED" };
     const snapshot = await read({
       primary: [{ arns: [certArn("e"), certArn("i"), certArn("r")] }],
       describe: (arn) => ({ Status: statuses[arn.slice(-1)] })
     });
 
-    expect(snapshot.certificates.map(({ status }) => status)).toEqual(["EXPIRED", "INACTIVE"]);
+    expect(snapshot.certificates.map(({ arn }) => arn)).toEqual([certArn("e"), certArn("i")]);
     expect(listRequests[0].CertificateStatuses).not.toContain("REVOKED");
   });
 

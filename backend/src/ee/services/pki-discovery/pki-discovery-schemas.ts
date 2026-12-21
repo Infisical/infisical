@@ -48,7 +48,7 @@ export const NetworkTargetConfigSchema = z
 export const LinuxServerTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one SSH connection")
       .max(LINUX_SERVER_MAX_CONNECTIONS)
       .refine((ids) => new Set(ids).size === ids.length, "Each SSH connection can be listed once")
@@ -87,7 +87,7 @@ export const LinuxServerTargetConfigSchema = z
 export const WindowsServerTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one Windows (WinRM) connection")
       .max(WINDOWS_SERVER_MAX_CONNECTIONS)
       .refine((ids) => new Set(ids).size === ids.length, "Each Windows (WinRM) connection can be listed once")
@@ -110,7 +110,7 @@ export const WindowsServerTargetConfigSchema = z
 export const KubernetesTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one Kubernetes connection")
       .max(KUBERNETES_MAX_CONNECTIONS)
       .refine((ids) => new Set(ids).size === ids.length, "Each Kubernetes connection can be listed once")
@@ -137,7 +137,7 @@ export const KubernetesTargetConfigSchema = z
 export const AwsAcmTargetConfigSchema = z
   .object({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one AWS connection")
       .max(AWS_ACM_MAX_CONNECTIONS)
       .refine((ids) => new Set(ids).size === ids.length, "Each AWS connection can be listed once")
@@ -170,7 +170,7 @@ export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partia
   .merge(AwsAcmTargetConfigSchema.partial())
   .extend({
     connectionIds: z
-      .array(z.string().uuid())
+      .array(z.string().uuid().toLowerCase())
       .min(1, "Select at least one connection")
       .max(
         Math.max(

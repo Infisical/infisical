@@ -12,7 +12,6 @@ import {
   isCompleteAcmPair,
   parseArn,
   TAcmPairSnapshot,
-  TAcmReader,
   TCompleteAcmPairSnapshot
 } from "./pki-discovery-aws-acm-reader";
 import { computeLocationFingerprint } from "./pki-discovery-fns";
@@ -30,7 +29,12 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
-import { DB_SHORT_VARCHAR_LIMIT, TPkiDiscoveryScannedTarget, truncateString } from "./pki-discovery-scan-run-fns";
+import {
+  DB_SHORT_VARCHAR_LIMIT,
+  PkiDiscoveryScannedTargetStatus,
+  TPkiDiscoveryScannedTarget,
+  truncateString
+} from "./pki-discovery-scan-run-fns";
 import { AwsAcmTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   PkiCloudLocationKind,
@@ -49,23 +53,20 @@ const ACM_SUBJECT = "AWS Certificate Manager";
 
 type TAcmRun = THostScanRun<TAwsAcmTargetConfig>;
 type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
-type TScannedStatus = TPkiDiscoveryScannedTarget["status"];
 
 // `reusable` once a complete read of the pair was written with nothing left out or unsaved: later connections to the
 // account then skip the pair. Anything less and the next connection reads and writes the pair itself, since its own
 // permissions may download what this one could not, and its write retries what this one failed to save or remove.
 // `readBy` is the connection that read it, which a connection reusing the read records.
-type TAcmPairOutcome = { status: TScannedStatus; reusable: boolean; readBy: string };
+type TAcmPairOutcome = { status: PkiDiscoveryScannedTargetStatus; reusable: boolean; readBy: string };
 
 // Several connections can reach one account, so a run reads each account and region once. Pairs are keyed
 // `${accountId}:${region}`, and the state lives as long as the run object.
 type TAcmRunShare = {
-  // The outcome of the latest connection to claim each pair.
   latestOutcomes: Map<string, Promise<TAcmPairOutcome>>;
   // DER chains by PEM text per pair, so a connection waiting to read a pair again after a read that wasn't reusable
   // doesn't parse bodies again. Dropped as soon as no connection is waiting on the pair, so finished pairs hold none.
   derChains: Map<string, Map<string, Buffer[]>>;
-  // How many connections are waiting on the claim held for each pair.
   waiters: Map<string, number>;
   // Every connection of the run whose account lookup named the account.
   connectionIdsByAccount: Map<string, Set<string>>;
@@ -256,13 +257,27 @@ const pemToDerChain = (pem: string, chainPem: string | null, cache: Map<string, 
   return ders;
 };
 
-const IMPORT_FAILURE_REASONS: Record<Exclude<TCertificateImportOutcome["kind"], "imported">, string> = {
-  unreadable: "Infisical could not read their certificate body, so they were not imported.",
-  duplicateSerial: "Infisical read them, but they could not be saved.",
-  notSaved: "Infisical read them, but they could not be saved. Try the scan again later."
+type TImportFailureKind = Exclude<TCertificateImportOutcome["kind"], "imported">;
+
+const IMPORT_FAILURE_REASONS: Record<TImportFailureKind, { one: string; many: string }> = {
+  unreadable: {
+    one: "Infisical could not read the certificate body of 1 certificate, so it was not imported.",
+    many: "Infisical could not read the certificate body of {count} certificates, so they were not imported."
+  },
+  duplicateSerial: {
+    one: "Infisical read 1 certificate, but it could not be saved.",
+    many: "Infisical read {count} certificates, but they could not be saved."
+  },
+  notSaved: {
+    one: "Infisical read 1 certificate, but it could not be saved. Try the scan again later.",
+    many: "Infisical read {count} certificates, but they could not be saved. Try the scan again later."
+  }
 };
 
-const countLabel = (count: number) => `${count.toLocaleString("en-US")} certificate${count === 1 ? "" : "s"}`;
+const importFailureIssue = (kind: TImportFailureKind, count: number) =>
+  count === 1
+    ? IMPORT_FAILURE_REASONS[kind].one
+    : IMPORT_FAILURE_REASONS[kind].many.replace("{count}", count.toLocaleString("en-US"));
 
 const removeMissingAcmInstallations = async (snapshot: TCompleteAcmPairSnapshot, run: TAcmRun, deps: THostScanDeps) => {
   const existing = await deps.pkiCertificateInstallationDAL.findAwsAcmInstallations(
@@ -297,8 +312,11 @@ export const writeAcmPair = async (
   snapshot: TAcmPairSnapshot,
   run: TAcmRun,
   deps: THostScanDeps
-): Promise<{ issues: string[]; written: boolean }> => {
+): Promise<{ issues: string[]; written: boolean; retryable: boolean }> => {
   const issues: string[] = [];
+  // A serial number held elsewhere settles the same way on every attempt, so it alone never makes the region worth
+  // reading again.
+  let retryable = false;
   const logContext = `[discoveryId=${run.discoveryId}] [connectionId=${snapshot.connectionId}] [accountId=${snapshot.accountId}] [region=${snapshot.region}]`;
 
   const job = await deps.pkiDiscoveryConfigDAL.findById(
@@ -307,12 +325,13 @@ export const writeAcmPair = async (
   );
   if (!acmPairStillScanned(job, accountConnectionIds(run, snapshot), snapshot.region)) {
     issues.push("The job changed while this region was being read, so Infisical ignored this region's results.");
-    return { issues, written: false };
+    return { issues, written: false, retryable: false };
   }
 
   const derChains = derChainsOf(run, `${snapshot.accountId}:${snapshot.region}`);
   const certificateIdByArn = new Map<string, string | null>();
-  const importFailures = new Map<string, number>();
+  const importFailures = new Map<TImportFailureKind, number>();
+  const otherFailures = new Map<string, number>();
   for (const certificate of snapshot.certificates) {
     let certificateId: string | null = null;
     if (certificate.pem) {
@@ -331,18 +350,24 @@ export const writeAcmPair = async (
         if (outcome.kind === "imported") {
           certificateId = outcome.certificateId;
         } else {
-          const reason = IMPORT_FAILURE_REASONS[outcome.kind];
-          importFailures.set(reason, (importFailures.get(reason) ?? 0) + 1);
+          importFailures.set(outcome.kind, (importFailures.get(outcome.kind) ?? 0) + 1);
+          if (outcome.kind === "notSaved") retryable = true;
         }
       } catch (error) {
         const reason = toHostScanErrorMessage(error, `AWS ACM discovery certificate import failed ${logContext}`);
-        importFailures.set(reason, (importFailures.get(reason) ?? 0) + 1);
+        otherFailures.set(reason, (otherFailures.get(reason) ?? 0) + 1);
+        retryable = true;
       }
     }
     certificateIdByArn.set(certificate.arn, certificateId);
     if (certificateId) run.certificateIds.add(certificateId);
   }
-  importFailures.forEach((count, reason) => issues.push(`${countLabel(count)}: ${reason}`));
+  importFailures.forEach((count, kind) => issues.push(importFailureIssue(kind, count)));
+  otherFailures.forEach((count, reason) =>
+    issues.push(
+      `${count.toLocaleString("en-US")} certificate${count === 1 ? " was" : "s were"} not imported. ${reason}`
+    )
+  );
 
   let installationFailures = 0;
   for (const plan of planAcmInstallations(snapshot, certificateIdByArn)) {
@@ -370,6 +395,7 @@ export const writeAcmPair = async (
     }
   }
   if (installationFailures > 0) {
+    retryable = true;
     issues.push(
       `${installationFailures.toLocaleString("en-US")} installation${installationFailures === 1 ? "" : "s"} could not be saved. Try the scan again later.`
     );
@@ -384,19 +410,29 @@ export const writeAcmPair = async (
     } catch (error) {
       const message = toHostScanErrorMessage(error, `AWS ACM discovery cleanup failed ${logContext}`);
       issues.push(`Installations that are gone from AWS could not be removed from the list. ${message}`);
+      retryable = true;
     }
   }
-  return { issues, written: true };
+  return { issues, written: true, retryable };
 };
 
-type TRegionResult = { reasons: string[]; status: TScannedStatus; failure?: string; readBy?: string };
+type TRegionResult = {
+  reasons: string[];
+  status: PkiDiscoveryScannedTargetStatus;
+  failure?: string;
+  readBy?: string;
+};
+
+const COMPLETENESS_STATUS = {
+  complete: PkiDiscoveryScannedTargetStatus.Complete,
+  partial: PkiDiscoveryScannedTargetStatus.Partial
+} as const;
 
 export const scanAwsAcmConnection = async (
   connection: TAppConnectionRow | undefined,
   label: string,
   run: TAcmRun,
-  deps: THostScanDeps,
-  reader: TAcmReader = ACM_READER
+  deps: THostScanDeps
 ): Promise<THostScanOutcome> => {
   const { regions } = run.targetConfig;
   const targetCount = regions.length;
@@ -410,7 +446,7 @@ export const scanAwsAcmConnection = async (
       const revealed = await deps.connectionAccessService.reveal<TAwsConnection>(connection.id);
       if (!revealed || !isUsable(revealed)) throw missingConnection();
 
-      const session = await reader.openAcmAccountSession({
+      const session = await ACM_READER.openAcmAccountSession({
         connection: revealed,
         regions,
         instanceConfigService: deps.instanceConfigService
@@ -431,32 +467,41 @@ export const scanAwsAcmConnection = async (
           const claim = await claimAcmPair(share, pairKey);
           if ("shared" in claim) return { reasons: [], status: claim.shared.status, readBy: claim.shared.readBy };
 
-          let outcome: TAcmPairOutcome = { status: "failed", reusable: false, readBy: label };
+          let outcome: TAcmPairOutcome = {
+            status: PkiDiscoveryScannedTargetStatus.Failed,
+            reusable: false,
+            readBy: label
+          };
           try {
             return await regionLimit(async (): Promise<TRegionResult> => {
               try {
-                const snapshot = await reader.readAcmPair(session, region);
+                const snapshot = await ACM_READER.readAcmPair(session, region);
                 if (snapshot.completeness.kind === "failed") {
-                  outcome = { status: "failed", reusable: false, readBy: label };
-                  return { reasons: [], status: "failed", failure: snapshot.completeness.reason };
+                  return {
+                    reasons: [],
+                    status: PkiDiscoveryScannedTargetStatus.Failed,
+                    failure: snapshot.completeness.reason
+                  };
                 }
                 const reasons = [
                   ...(snapshot.completeness.kind === "partial" ? [snapshot.completeness.reason] : []),
                   ...snapshot.notes
                 ];
-                const { issues, written } = await run.writeLimit(() => writeAcmPair(snapshot, run, deps));
+                const { issues, written, retryable } = await run.writeLimit(() => writeAcmPair(snapshot, run, deps));
                 reasons.push(...issues);
+                const status = written
+                  ? COMPLETENESS_STATUS[snapshot.completeness.kind]
+                  : PkiDiscoveryScannedTargetStatus.Ignored;
                 outcome = {
-                  status: snapshot.completeness.kind,
-                  reusable:
-                    written && isCompleteAcmPair(snapshot) && snapshot.notes.length === 0 && issues.length === 0,
+                  status,
+                  reusable: written && isCompleteAcmPair(snapshot) && snapshot.notes.length === 0 && !retryable,
                   readBy: label
                 };
-                return { reasons, status: snapshot.completeness.kind };
+                return { reasons, status };
               } catch (error) {
                 return {
                   reasons: [],
-                  status: "failed",
+                  status: PkiDiscoveryScannedTargetStatus.Failed,
                   failure: toHostScanErrorMessage(
                     error,
                     `AWS ACM discovery region failed [discoveryId=${run.discoveryId}] [connectionId=${connection.id}] [region=${region}]`
@@ -511,7 +556,7 @@ export const scanAwsAcmConnection = async (
       connectionName: label,
       accountId: null,
       region,
-      status: "failed"
+      status: PkiDiscoveryScannedTargetStatus.Failed
     }));
     return { issues: [], targetCount, scannedTargets, failure: { label, message } };
   }
@@ -524,9 +569,7 @@ export const AWS_ACM_SCAN: THostScanDefinition<TAwsAcmTargetConfig> = {
   runsOn: { kind: "backend" },
   schema: AwsAcmTargetConfigSchema,
   hostConcurrency: ACM_CONNECTION_CONCURRENCY,
-  // Two regions write at once: each write covers one account and region, and the pair's claim keeps a second
-  // connection out of it, so concurrent writes never touch the same installation rows.
   writeConcurrency: 2,
   widensTarget: widensAwsAcmRegions,
-  scanConnection: (connection, label, run, deps) => scanAwsAcmConnection(connection, label, run, deps)
+  scanConnection: scanAwsAcmConnection
 };

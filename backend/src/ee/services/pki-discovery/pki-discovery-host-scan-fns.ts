@@ -41,7 +41,7 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TPkiCertificateInstallationCertDALFactory } from "./pki-certificate-installation-cert-dal";
 import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-installation-dal";
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
-import { computeLocationFingerprint, parseCertificateDer } from "./pki-discovery-fns";
+import { computeCertFingerprint, computeLocationFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
   buildHostInstallationName,
   CertificateScanResponseSchema,
@@ -95,13 +95,7 @@ export type THostScanDeps = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    | "findById"
-    | "findByIds"
-    | "reveal"
-    | "tryClaimJobSlot"
-    | "releaseJobSlot"
-    | "renewJobSlot"
-    | "saveRefreshedCredentials"
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot" | "renewJobSlot"
   >;
   instanceConfigService: TInstanceConfigService;
   gatewayConnectionService: Pick<
@@ -158,7 +152,6 @@ export type TAppConnectionRow = Awaited<ReturnType<THostScanDeps["connectionAcce
 
 export type TScanGateway = { gatewayId: string; gatewayName: string; fingerprintGatewayKey: string };
 
-// Where a type's scan runs: on the gateway of each connection, or from the backend itself (cloud APIs).
 export type THostScanRunsOn = { kind: "gateway"; capability: HostScanCapability } | { kind: "backend" };
 
 export type THostScanType = {
@@ -458,6 +451,7 @@ export const scanHost = (
 // A leaf that could not be parsed is `unreadable`, and no later attempt changes that.
 export type TCertificateImportOutcome = TCertificateSaveOutcome | { kind: "unreadable" };
 type TSettledImport = Exclude<TCertificateImportOutcome, { kind: "notSaved" }>;
+type TUnimportable = Exclude<TSettledImport, { kind: "imported" }>;
 
 export type TWriteContext = {
   projectId: string;
@@ -468,6 +462,9 @@ export type TWriteContext = {
   // Only settled outcomes are kept, so a certificate whose save failed for a temporary reason (`notSaved`) is tried
   // again the next time the scan meets it.
   certificateIdsByFingerprint: Map<string, string>;
+  // Keyed by the leaf's DER fingerprint too, since the same certificate met on another host, secret or region arrives
+  // in a different Buffer.
+  unimportableByFingerprint?: Map<string, TUnimportable>;
   importsByLeaf?: WeakMap<Buffer, TSettledImport>;
   targetInstallationId?: string;
 };
@@ -496,18 +493,19 @@ export const importCertificateChain = async (
   const [leaf] = chain;
   const known = ctx.importsByLeaf?.get(leaf);
   if (known) return known;
+  const fingerprint = computeCertFingerprint(leaf);
+  const settle = (outcome: TSettledImport) => {
+    ctx.importsByLeaf?.set(leaf, outcome);
+    if (outcome.kind === "imported") ctx.certificateIdsByFingerprint.set(fingerprint, outcome.certificateId);
+    else ctx.unimportableByFingerprint?.set(fingerprint, outcome);
+    return outcome;
+  };
+  const knownUnimportable = ctx.unimportableByFingerprint?.get(fingerprint);
+  if (knownUnimportable) return settle(knownUnimportable);
+  const knownCertificateId = ctx.certificateIdsByFingerprint.get(fingerprint);
+  if (knownCertificateId) return settle({ kind: "imported", certificateId: knownCertificateId });
   const parsed = parseCertificateDer(leaf);
-  if (!parsed) {
-    const unreadable = { kind: "unreadable" } as const;
-    ctx.importsByLeaf?.set(leaf, unreadable);
-    return unreadable;
-  }
-  const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
-  if (knownCertificateId) {
-    const imported = { kind: "imported", certificateId: knownCertificateId } as const;
-    ctx.importsByLeaf?.set(leaf, imported);
-    return imported;
-  }
+  if (!parsed) return settle({ kind: "unreadable" });
   parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
   const outcome = await processDiscoveredCertificate(
     parsed,
@@ -526,9 +524,7 @@ export const importCertificateChain = async (
     }
   );
   if (outcome.kind === "notSaved") return outcome;
-  if (outcome.kind === "imported") ctx.certificateIdsByFingerprint.set(parsed.fingerprint, outcome.certificateId);
-  ctx.importsByLeaf?.set(leaf, outcome);
-  return outcome;
+  return settle(outcome);
 };
 
 export const importCertificateChains = async (
@@ -929,6 +925,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
         certificateIdsByFingerprint: new Map(),
+        unimportableByFingerprint: new Map(),
         importsByLeaf: new WeakMap()
       },
       writeLimit: pLimit(definition.writeConcurrency ?? 1),
@@ -946,7 +943,8 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
 
     const outcomes = await Promise.all(
       targetConfig.connectionIds.map((connectionId) => {
-        const connection = connectionsById.get(connectionId);
+        // Jobs saved before the schemas lower-cased connection IDs can hold upper-case ones; Postgres returns lower case.
+        const connection = connectionsById.get(connectionId.toLowerCase());
         return hostLimit(() =>
           definition.scanConnection(connection, connection?.name ?? "Deleted connection", run, deps)
         );

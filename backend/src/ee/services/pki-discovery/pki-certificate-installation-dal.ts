@@ -15,7 +15,10 @@ const SEARCHED_LOCATION_DETAILS = [
   "filePath",
   "clusterName",
   "namespace",
-  "secretName"
+  "secretName",
+  "arn",
+  "accountId",
+  "region"
 ];
 const DELETE_BATCH_SIZE = 500;
 
@@ -319,16 +322,14 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
   const findKubernetesSecretsByCluster = async (projectId: string, clusterId: string, tx?: Knex) => {
     try {
       const knex = tx || db.replicaNode();
-      const docs = await knex(TableName.PkiCertificateInstallation)
-        .select(
+      return await knex(TableName.PkiCertificateInstallation)
+        .select<{ id: string; namespace: string | null; secretName: string | null }[]>(
           "id",
           knex.raw(`"locationDetails"->>'namespace' as "namespace"`),
           knex.raw(`"locationDetails"->>'secretName' as "secretName"`)
         )
         .where({ projectId, locationType: PkiInstallationLocationType.KubernetesSecret })
         .whereRaw(`"locationDetails"->>'clusterId' = ?`, [clusterId]);
-
-      return docs as unknown as { id: string; namespace: string | null; secretName: string | null }[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI Kubernetes secret installations by cluster" });
     }
@@ -337,8 +338,8 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
   const findAwsAcmInstallations = async (projectId: string, accountId: string, region: string, tx?: Knex) => {
     try {
       const knex = tx || db.replicaNode();
-      const docs = await knex(TableName.PkiCertificateInstallation)
-        .select("id", knex.raw(`"locationDetails"->>'arn' as "arn"`))
+      return await knex(TableName.PkiCertificateInstallation)
+        .select<{ id: string; arn: string | null }[]>("id", knex.raw(`"locationDetails"->>'arn' as "arn"`))
         .where({ projectId, locationType: PkiInstallationLocationType.Cloud })
         .whereRaw(`"locationDetails"->>'kind' in (?, ?)`, [
           PkiCloudLocationKind.AwsAcmCertificate,
@@ -346,8 +347,6 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
         ])
         .whereRaw(`"locationDetails"->>'accountId' = ?`, [accountId])
         .whereRaw(`"locationDetails"->>'region' = ?`, [region]);
-
-      return docs as unknown as { id: string; arn: string | null }[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find PKI AWS Certificate Manager installations by account and region" });
     }

@@ -20,7 +20,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ResourceLimit } from "@app/lib/resource-limits";
 import { assertCertManagerOrgResourceLimit } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
 
@@ -59,8 +59,11 @@ import {
 const SCAN_RATE_LIMIT_HOURS = 24;
 const CONNECTION_VALIDATION_CONCURRENCY = 5;
 
+// Jobs saved before the schemas lower-cased connection IDs can hold upper-case ones; Postgres returns uuids lower-case.
 const hostConnectionIds = (discoveryType: string, targetConfig: unknown) =>
-  isHostDiscoveryType(discoveryType) ? (targetConfig as THostTargetConfig).connectionIds : [];
+  isHostDiscoveryType(discoveryType)
+    ? (targetConfig as THostTargetConfig).connectionIds.map((connectionId) => connectionId.toLowerCase())
+    : [];
 
 type TPkiDiscoveryServiceFactoryDep = {
   pkiDiscoveryConfigDAL: Pick<
@@ -74,6 +77,7 @@ type TPkiDiscoveryServiceFactoryDep = {
     | "findByIdWithInstallationCounts"
     | "claimScanSlot"
     | "transaction"
+    | "findByIdForUpdate"
   >;
   pkiDiscoveryScanHistoryDAL: Pick<
     TPkiDiscoveryScanHistoryDALFactory,
@@ -348,18 +352,18 @@ export const pkiDiscoveryServiceFactory = ({
 
     // A connection the job already uses skips the Connect check, unless the edit lets the scan read more through it
     // (more namespaces of a cluster, more regions of an account): then every connection of the job is checked again.
-    const widensHostTarget = (hostDiscoveryType: THostDiscoveryType) => {
-      const hostType = getHostScanDefinition(hostDiscoveryType);
-      if (!targetConfig || !hostType.widensTarget) return false;
-      return hostType.widensTarget(
-        discovery.targetConfig as THostTargetConfig,
+    const connectionsSkippingConnectCheck = (savedTargetConfig: unknown): string[] => {
+      if (!targetConfig || !isHostDiscoveryType(discoveryType)) return [];
+      const hostType = getHostScanDefinition(discoveryType);
+      const widens = hostType.widensTarget?.(
+        savedTargetConfig as THostTargetConfig,
         $parseTargetConfig<THostTargetConfig>(hostType.schema, targetConfig)
       );
+      return widens ? [] : hostConnectionIds(discoveryType, savedTargetConfig);
     };
-    const existingConnectionIds =
-      isHostDiscoveryType(discoveryType) && !widensHostTarget(discoveryType)
-        ? hostConnectionIds(discoveryType, discovery.targetConfig)
-        : undefined;
+    const existingConnectionIds = isHostDiscoveryType(discoveryType)
+      ? connectionsSkippingConnectCheck(discovery.targetConfig)
+      : undefined;
 
     const validatedTargetConfig = targetConfig
       ? await $validateTarget({
@@ -403,15 +407,40 @@ export const pkiDiscoveryServiceFactory = ({
     }
 
     try {
-      const updatedDiscovery = await pkiDiscoveryConfigDAL.updateById(discoveryId, {
-        name,
-        description,
-        targetConfig: validatedTargetConfig,
-        isAutoScanEnabled,
-        scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
-        gatewayId: gatewayIdValue,
-        gatewayPoolId: gatewayPoolIdValue,
-        isActive
+      // The Connect checks above call KMS, so they run before the transaction against a replica read. Under the lock,
+      // the saved job decides which connections needed one, and an edit that raced another is refused rather than
+      // saved with a connection left unchecked.
+      const updatedDiscovery = await pkiDiscoveryConfigDAL.transaction(async (tx) => {
+        const locked = await pkiDiscoveryConfigDAL.findByIdForUpdate(discoveryId, tx);
+        if (!locked) {
+          throw new NotFoundError({ message: `Discovery configuration with ID '${discoveryId}' not found` });
+        }
+        if (validatedTargetConfig && existingConnectionIds) {
+          const skippedEarlier = new Set(existingConnectionIds);
+          const skippable = new Set(connectionsSkippingConnectCheck(locked.targetConfig));
+          const unchecked = hostConnectionIds(discoveryType, validatedTargetConfig).some(
+            (connectionId) => skippedEarlier.has(connectionId) && !skippable.has(connectionId)
+          );
+          if (unchecked) {
+            throw new ConflictError({
+              message: "The discovery job changed while your edit was being saved. Reload the job and try again."
+            });
+          }
+        }
+        return pkiDiscoveryConfigDAL.updateById(
+          discoveryId,
+          {
+            name,
+            description,
+            targetConfig: validatedTargetConfig,
+            isAutoScanEnabled,
+            scanIntervalDays: isAutoScanEnabled ? scanIntervalDays : null,
+            gatewayId: gatewayIdValue,
+            gatewayPoolId: gatewayPoolIdValue,
+            isActive
+          },
+          tx
+        );
       });
 
       return updatedDiscovery;

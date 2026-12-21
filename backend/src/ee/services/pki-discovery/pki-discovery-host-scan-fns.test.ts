@@ -27,6 +27,13 @@ import {
   THostScanOutcome,
   writeHostFile
 } from "./pki-discovery-host-scan-fns";
+import { PkiDiscoveryScannedTargetStatus } from "./pki-discovery-scan-run-fns";
+import {
+  AwsAcmTargetConfigSchema,
+  KubernetesTargetConfigSchema,
+  LinuxServerTargetConfigSchema,
+  WindowsServerTargetConfigSchema
+} from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
   HostCertificateFileStatus,
@@ -78,7 +85,7 @@ const scanDeps = (admitted: boolean) => {
 };
 
 describe("collectScannedTargets", () => {
-  const target = (connectionName: string, region: string, status: "complete" | "partial" | "failed") => ({
+  const target = (connectionName: string, region: string, status: PkiDiscoveryScannedTargetStatus) => ({
     connectionName,
     accountId: connectionName === "down" ? null : "111122223333",
     region,
@@ -92,8 +99,14 @@ describe("collectScannedTargets", () => {
   });
 
   test("keeps every connection's targets in connection order, failed connections included", () => {
-    const prod = [target("prod", "us-east-1", "complete"), target("prod", "eu-west-1", "partial")];
-    const down = [target("down", "us-east-1", "failed"), target("down", "eu-west-1", "failed")];
+    const prod = [
+      target("prod", "us-east-1", PkiDiscoveryScannedTargetStatus.Complete),
+      target("prod", "eu-west-1", PkiDiscoveryScannedTargetStatus.Partial)
+    ];
+    const down = [
+      target("down", "us-east-1", PkiDiscoveryScannedTargetStatus.Failed),
+      target("down", "eu-west-1", PkiDiscoveryScannedTargetStatus.Failed)
+    ];
 
     expect(
       collectScannedTargets([
@@ -575,7 +588,7 @@ describe("importCertificateChains with a serial number held by another live cert
     );
   };
 
-  const run = async (saveError: unknown) => {
+  const run = async (saveError: unknown, copies: "same buffer" | "own buffer" = "same buffer") => {
     const der = await selfSigned();
     const kmsEncryptor = vi.fn().mockResolvedValue({ cipherTextBlob: Buffer.from("encrypted") });
     const deps = {
@@ -592,10 +605,11 @@ describe("importCertificateChains with a serial number held by another live cert
       importStandaloneCaCertificates: false,
       kmsEncryptor,
       certificateIdsByFingerprint: new Map<string, string>(),
+      unimportableByFingerprint: new Map(),
       importsByLeaf: new WeakMap()
     };
-    // One pooled leaf met in 50 files of one host scan.
-    const chains = Array.from({ length: 50 }, () => [der]);
+    // One leaf met in 50 places of one scan: pooled into one buffer, or read separately on each host, secret or region.
+    const chains = Array.from({ length: 50 }, () => [copies === "same buffer" ? der : Buffer.from(der)]);
     await expect(importCertificateChains(chains, {}, ctx, deps)).resolves.toEqual([]);
     return kmsEncryptor;
   };
@@ -603,6 +617,14 @@ describe("importCertificateChains with a serial number held by another live cert
   test("is attempted at most once per run, not once per file", async () => {
     const kmsEncryptor = await run(
       Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" })
+    );
+    expect(kmsEncryptor).toHaveBeenCalledTimes(1);
+  });
+
+  test("is attempted at most once per run when each place it was met read its own copy", async () => {
+    const kmsEncryptor = await run(
+      Object.assign(new Error("duplicate key"), { code: "23505", constraint: "certificates_serialnumber_live_unique" }),
+      "own buffer"
     );
     expect(kmsEncryptor).toHaveBeenCalledTimes(1);
   });
@@ -675,6 +697,42 @@ test("importCertificateChain answers a repeated leaf buffer from the scan's cach
     kind: "unreadable"
   });
   expect(parseCertificateDer).toHaveBeenCalledTimes(1);
+});
+
+test("importCertificateChain parses an unreadable body met again in another buffer only once", async () => {
+  const ctx: TWriteContext = {
+    projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+    scanTime: new Date("2026-10-07T00:00:00Z"),
+    importStandaloneCaCertificates: false,
+    kmsEncryptor: vi.fn(),
+    certificateIdsByFingerprint: new Map(),
+    unimportableByFingerprint: new Map(),
+    importsByLeaf: new WeakMap()
+  };
+  vi.mocked(parseCertificateDer).mockClear();
+
+  for (const leaf of [Buffer.from("not a certificate"), Buffer.from("not a certificate")]) {
+    // eslint-disable-next-line no-await-in-loop
+    await expect(importCertificateChain([leaf], {}, ctx, {} as THostScanDeps)).resolves.toEqual({
+      kind: "unreadable"
+    });
+  }
+  expect(parseCertificateDer).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["Linux", LinuxServerTargetConfigSchema, { searchFolderPaths: ["/etc/ssl"] }],
+  ["Windows", WindowsServerTargetConfigSchema, {}],
+  ["Kubernetes", KubernetesTargetConfigSchema, {}],
+  ["AWS Certificate Manager", AwsAcmTargetConfigSchema, { regions: [AWSRegion.US_EAST_1] }]
+])("a %s job saves connection IDs in lower case, as Postgres returns them", (_type, schema, config) => {
+  const connectionId = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+
+  const parsed = schema.parse({ ...config, connectionIds: [connectionId.toUpperCase()] }) as {
+    connectionIds: string[];
+  };
+
+  expect(parsed.connectionIds).toEqual([connectionId]);
 });
 
 describe("withConnectionScanSlot", () => {

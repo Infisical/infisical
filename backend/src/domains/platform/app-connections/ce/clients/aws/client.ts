@@ -239,6 +239,12 @@ export class AwsClient {
     return this.connection.credentials;
   }
 
+  // True when STS calls go to the connection's own endpoint instead of the SDK's endpoint for the region.
+  usesCustomStsEndpoint() {
+    if (this.connection.method !== AwsConnectionMethod.AssumeRole) return false;
+    return AwsClient.getStsSigningRegion(this.connection.credentials.stsEndpoint).isValidEndpoint;
+  }
+
   async getAccountId(): Promise<string | null> {
     try {
       const response = await this.getCallerIdentity();

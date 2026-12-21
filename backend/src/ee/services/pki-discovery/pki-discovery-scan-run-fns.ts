@@ -11,14 +11,28 @@ import { PkiDiscoveryScanStatus, PkiDiscoveryType } from "./pki-discovery-types"
 export const DB_SHORT_VARCHAR_LIMIT = 255;
 export const DB_VARCHAR_LIMIT = 4096;
 
-// One target a scan run covered. Only AWS Certificate Manager scans record them: one per connection and region, with
-// accountId null when the connection failed before its account was known. readBy names the connection whose read of
-// the same account and region this one reused, and is left out when the connection read the region itself.
+export enum PkiDiscoveryScannedTargetStatus {
+  Complete = "complete",
+  Partial = "partial",
+  Failed = "failed",
+  Ignored = "ignored"
+}
+
+// Only AWS Certificate Manager scans record scanned targets: one per connection and region.
 export const PkiDiscoveryScannedTargetSchema = z.object({
-  connectionName: z.string(),
-  accountId: z.string().nullable(),
-  region: z.string(),
-  status: z.enum(["complete", "partial", "failed"]),
+  connectionName: z.string().describe("The name of the connection that covered this target."),
+  accountId: z
+    .string()
+    .nullable()
+    .describe(
+      "The AWS account the connection reached, or null when the connection failed before its account was known."
+    ),
+  region: z.string().describe("The AWS region of this target."),
+  status: z
+    .nativeEnum(PkiDiscoveryScannedTargetStatus)
+    .describe(
+      "complete when the whole region was read and saved, partial when only part of it was read, failed when it could not be read, and ignored when it was read but the job changed during the scan, so its results were not saved."
+    ),
   readBy: z
     .string()
     .nullable()
@@ -32,10 +46,11 @@ export type TPkiDiscoveryScannedTarget = z.infer<typeof PkiDiscoveryScannedTarge
 
 export const MAX_SCANNED_TARGETS_IN_RESPONSE = 50;
 
-const SCANNED_TARGET_STATUS_ORDER: Record<TPkiDiscoveryScannedTarget["status"], number> = {
-  failed: 0,
-  partial: 1,
-  complete: 2
+const SCANNED_TARGET_STATUS_ORDER: Record<PkiDiscoveryScannedTargetStatus, number> = {
+  [PkiDiscoveryScannedTargetStatus.Failed]: 0,
+  [PkiDiscoveryScannedTargetStatus.Partial]: 1,
+  [PkiDiscoveryScannedTargetStatus.Ignored]: 2,
+  [PkiDiscoveryScannedTargetStatus.Complete]: 3
 };
 
 // A job can cover 100 connections in every region, and the scan list is polled while a scan runs, so a response

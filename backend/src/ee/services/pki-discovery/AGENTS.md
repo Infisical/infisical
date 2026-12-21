@@ -26,8 +26,10 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   `runsOn: { kind: "gateway" }` scans through `resolveScanConnection` and `runGatewayScan`; a `runsOn: { kind: "backend" }`
   type (ACM) calls the cloud API itself, and the service never checks gateways for it and refuses a job gateway.
 - `targetsScannedCount` is the sum of each connection's `THostScanOutcome.targetCount` (1 when unset); ACM counts
-  connections x regions. A scan is Failed only when every connection returns a `failure`, so a type returns one only
-  when nothing of the connection could be read and puts partial problems in `issues` or `placedIssues`. A type whose
+  connections x regions. A scan is Failed only when every connection returns a `failure`. A type returns one when it
+  read nothing of the connection, or when it dropped what it read because the job changed during the scan
+  (Kubernetes), and puts partial problems in `issues` or `placedIssues`. ACM drops per region instead: a region read
+  while the job changed is recorded in `scannedTargets` as `ignored`, never `complete`. A type whose
   problems happen per place (ACM's regions) returns them as `placedIssues`, which `buildHostScanMessage` merges into
   one line per reason across places and connections; `issues` lines are shown as they are.
 - Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
@@ -58,14 +60,19 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   - ACM: the reader (`pki-discovery-aws-acm-reader.ts`, the only importer of `@aws-sdk/client-acm` here) returns one
     snapshot per account and region that is `complete`, `partial` or `failed`; only `selectAcmInstallationsToRemove`
     decides what is gone, and it takes a `TCompleteAcmPairSnapshot`, so a partial read can't reach a delete. A row is
-    removed when its ARN is in neither the listing nor any certificate's `InUseBy`. Links are replaced only from a
-    complete read where every certificate the location serves imported.
+    removed when its ARN is in no certificate's `InUseBy` and in no certificate of the snapshot, which leaves out a
+    certificate ListCertificates no longer returns and one DescribeCertificate reports as gone or revoked. Links are
+    replaced only from a complete read where every certificate the location serves imported.
 - An ACM installation's identity is (aws, account ID, region, ARN) (`computeAwsAcmFingerprint`), never the connection,
   so two connections to one account write the same rows. A CloudFront ARN has no region and is keyed under
   `us-east-1`. Rows use `locationType: cloud` with `locationDetails.kind` from `PkiCloudLocationKind`: one per ACM
   certificate and one per resource in its `InUseBy`, linked to every certificate it serves (SNI).
-- Discovery never writes a certificate's status; status comes from `notAfter` at read time. ACM lists only ISSUED,
-  EXPIRED and INACTIVE certificates, so a revoked one is never imported, and its ACM rows go on the next complete read.
+- Discovery sets a certificate `active` when it inserts it and never changes its status afterwards; expiry comes from
+  `notAfter` at read time. ACM lists only ISSUED, EXPIRED and INACTIVE certificates, so a revoked one is never
+  imported, and its ACM rows go on the next complete read.
+- Connection IDs in every target schema are lower-cased on parse, because Postgres returns them lower case and the scan
+  and `acmPairStillScanned` compare them as strings. Jobs saved before that can still hold upper-case IDs, so read a
+  saved job's IDs through its schema or `hostConnectionIds` (`pki-discovery-service.ts`), never off `targetConfig`.
 - Keystore passwords live on the installation (`encryptedCredentials`), never on the job, and are never returned
   (`sanitizePkiInstallation`). They are looked up by installation identity, not by the connection that found the
   file. Only PKCS#12 takes a password.

@@ -1,4 +1,9 @@
-import { finishScanRun, MAX_SCANNED_TARGETS_IN_RESPONSE, summarizeScannedTargets } from "./pki-discovery-scan-run-fns";
+import {
+  finishScanRun,
+  MAX_SCANNED_TARGETS_IN_RESPONSE,
+  PkiDiscoveryScannedTargetStatus,
+  summarizeScannedTargets
+} from "./pki-discovery-scan-run-fns";
 import { PkiDiscoveryScanStatus } from "./pki-discovery-types";
 
 const deps = () => {
@@ -31,8 +36,18 @@ describe("finishScanRun", () => {
   test("stores the targets as one JSON document, since a bare array would be sent as a Postgres array", async () => {
     const { deps: scanDeps, historyUpdate } = deps();
     const scannedTargets = [
-      { connectionName: "prod", accountId: "111122223333", region: "us-east-1", status: "complete" as const },
-      { connectionName: "prod", accountId: "111122223333", region: "eu-west-1", status: "failed" as const }
+      {
+        connectionName: "prod",
+        accountId: "111122223333",
+        region: "us-east-1",
+        status: PkiDiscoveryScannedTargetStatus.Complete
+      },
+      {
+        connectionName: "prod",
+        accountId: "111122223333",
+        region: "eu-west-1",
+        status: PkiDiscoveryScannedTargetStatus.Failed
+      }
     ];
 
     await finishScanRun({ ...run, scannedTargets }, scanDeps);
@@ -52,7 +67,7 @@ describe("finishScanRun", () => {
 });
 
 describe("summarizeScannedTargets", () => {
-  const target = (region: string, status: "complete" | "partial" | "failed") => ({
+  const target = (region: string, status: PkiDiscoveryScannedTargetStatus) => ({
     connectionName: "aws-prod",
     accountId: "111122223333",
     region,
@@ -61,9 +76,13 @@ describe("summarizeScannedTargets", () => {
 
   test("returns failed and partial targets first, caps the list and reports the total", () => {
     const complete = Array.from({ length: MAX_SCANNED_TARGETS_IN_RESPONSE + 10 }, (_, index) =>
-      target(`region-${index}`, "complete")
+      target(`region-${index}`, PkiDiscoveryScannedTargetStatus.Complete)
     );
-    const scannedTargets = [...complete, target("eu-west-1", "partial"), target("ap-southeast-2", "failed")];
+    const scannedTargets = [
+      ...complete,
+      target("eu-west-1", PkiDiscoveryScannedTargetStatus.Partial),
+      target("ap-southeast-2", PkiDiscoveryScannedTargetStatus.Failed)
+    ];
 
     const summary = summarizeScannedTargets({ id: "scan-1", scannedTargets });
 

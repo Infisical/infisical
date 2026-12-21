@@ -1,34 +1,57 @@
 import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 
 import { pkiDiscoveryServiceFactory } from "./pki-discovery-service";
-import { PkiDiscoveryType, TPkiDiscoveryTargetConfig, TUpdatePkiDiscoveryDTO } from "./pki-discovery-types";
+import {
+  PkiDiscoveryType,
+  TGetPkiDiscoveryDTO,
+  TPkiDiscoveryTargetConfig,
+  TUpdatePkiDiscoveryDTO
+} from "./pki-discovery-types";
 
 const CONNECTION_A = "6f9619ff-8b86-4d01-b42d-00c04fc964ff";
 const CONNECTION_B = "7a9619ff-8b86-4d01-b42d-00c04fc964ff";
 const actor = { org: { id: "org-1" } } as unknown as TUpdatePkiDiscoveryDTO["actor"];
 
-const setup = (discoveryType: PkiDiscoveryType, targetConfig: TPkiDiscoveryTargetConfig) => {
+const setup = (
+  discoveryType: PkiDiscoveryType,
+  targetConfig: TPkiDiscoveryTargetConfig,
+  lockedTargetConfig: TPkiDiscoveryTargetConfig = targetConfig
+) => {
   const connectForProject = vi.fn(async (_app: unknown, { connectionId }: { connectionId: string }) => ({
     id: connectionId,
     name: connectionId,
     gatewayId: "gateway-1",
     gatewayPoolId: null
   }));
+  const updateById = vi.fn(async (_id: string, update: unknown) => update);
+  const job = { id: "job-1", projectId: "project-1", discoveryType, targetConfig };
   const service = pkiDiscoveryServiceFactory({
     pkiDiscoveryConfigDAL: {
-      findById: vi.fn(async () => ({ id: "job-1", projectId: "project-1", discoveryType, targetConfig })),
-      updateById: vi.fn(async (_id: string, update: unknown) => update)
+      findById: vi.fn(async () => job),
+      findByIdWithInstallationCounts: vi.fn(async () => job),
+      findByIdForUpdate: vi.fn(async () => ({
+        id: "job-1",
+        projectId: "project-1",
+        discoveryType,
+        targetConfig: lockedTargetConfig
+      })),
+      transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run("tx")),
+      updateById
     },
     projectPermissionService: {
       getProjectPermission: vi.fn(async () => ({ assert: vi.fn() }))
     },
-    connectionAccessService: { connectForProject, findByIds: vi.fn() }
+    connectionAccessService: {
+      connectForProject,
+      // Postgres returns uuids lower case whatever case the query used.
+      findByIds: vi.fn(async (ids: string[]) => ids.map((id) => ({ id: id.toLowerCase(), name: id, app: "aws" })))
+    }
   } as unknown as Parameters<typeof pkiDiscoveryServiceFactory>[0]);
 
   const update = (next: TPkiDiscoveryTargetConfig) =>
     service.updateDiscovery({ discoveryId: "job-1", targetConfig: next, actor } as TUpdatePkiDiscoveryDTO);
   const checkedConnections = () => connectForProject.mock.calls.map(([, { connectionId }]) => connectionId).sort();
-  return { update, checkedConnections };
+  return { service, update, checkedConnections, updateById };
 };
 
 describe("updateDiscovery re-checks Connect on connections the job already uses", () => {
@@ -62,6 +85,44 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
     expect(checkedConnections()).toEqual([CONNECTION_B]);
   });
 
+  test("refuses an edit that widens the regions the locked job holds when the earlier read saw no widening", async () => {
+    const { update, checkedConnections, updateById } = setup(
+      PkiDiscoveryType.AwsAcm,
+      acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]),
+      acm([AWSRegion.US_EAST_1])
+    );
+
+    await expect(update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]))).rejects.toThrow(
+      "The discovery job changed while your edit was being saved. Reload the job and try again."
+    );
+    expect(checkedConnections()).toEqual([]);
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  test("saves an edit through the locked transaction when the locked job matches the earlier read", async () => {
+    const { update, updateById } = setup(PkiDiscoveryType.AwsAcm, acm([AWSRegion.US_EAST_1]));
+
+    await update(acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]));
+
+    expect(updateById).toHaveBeenCalledWith(
+      "job-1",
+      expect.objectContaining({ targetConfig: acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1]) }),
+      "tx"
+    );
+  });
+
+  test("saves a narrowing edit when the locked job was widened by someone else", async () => {
+    const { update, updateById } = setup(
+      PkiDiscoveryType.AwsAcm,
+      acm([AWSRegion.US_EAST_1]),
+      acm([AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.US_WEST_2])
+    );
+
+    await update(acm([AWSRegion.US_EAST_1]));
+
+    expect(updateById).toHaveBeenCalled();
+  });
+
   const kubernetes = (namespaces: string[]) =>
     ({ connectionIds: [CONNECTION_A, CONNECTION_B], namespaces }) as TPkiDiscoveryTargetConfig;
 
@@ -83,6 +144,29 @@ describe("updateDiscovery re-checks Connect on connections the job already uses"
     const { update, checkedConnections } = setup(PkiDiscoveryType.Kubernetes, kubernetes(previous));
 
     await update(kubernetes(next));
+
+    expect(checkedConnections()).toEqual([]);
+  });
+});
+
+describe("a job saved before connection IDs were lower-cased", () => {
+  const legacy = {
+    connectionIds: [CONNECTION_A.toUpperCase()],
+    regions: [AWSRegion.US_EAST_1]
+  } as TPkiDiscoveryTargetConfig;
+
+  test("the job's page still lists its connection", async () => {
+    const { service } = setup(PkiDiscoveryType.AwsAcm, legacy);
+
+    const discovery = await service.getDiscovery({ discoveryId: "job-1", actor } as TGetPkiDiscoveryDTO);
+
+    expect(discovery.connections.map(({ id }) => id)).toEqual([CONNECTION_A]);
+  });
+
+  test("an edit that sends the saved target unchanged needs no Connect", async () => {
+    const { update, checkedConnections } = setup(PkiDiscoveryType.AwsAcm, legacy);
+
+    await update(legacy);
 
     expect(checkedConnections()).toEqual([]);
   });

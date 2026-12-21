@@ -33,6 +33,7 @@ import {
   THostScanRun
 } from "./pki-discovery-host-scan-fns";
 import { TPkiDiscoveryScannedTarget } from "./pki-discovery-scan-run-fns";
+import { AwsAcmTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   PkiCloudLocationKind,
   PkiDiscoveryScanStatus,
@@ -42,6 +43,11 @@ import {
 } from "./pki-discovery-types";
 
 const hostScan = vi.hoisted(() => ({ importCertificateChain: vi.fn(), upsertInstallationWithLinks: vi.fn() }));
+const acmReader = vi.hoisted(() => ({ openAcmAccountSession: vi.fn(), readAcmPair: vi.fn() }));
+vi.mock("./pki-discovery-aws-acm-reader", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pki-discovery-aws-acm-reader")>()),
+  ACM_READER: acmReader
+}));
 vi.mock("./pki-discovery-host-scan-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pki-discovery-host-scan-fns")>()),
   ...hostScan
@@ -78,7 +84,6 @@ beforeAll(async () => {
 
 const cert = (id: string, overrides: Partial<TAcmCertificate> = {}): TAcmCertificate => ({
   arn: certArn(id),
-  status: "ISSUED",
   inUseBy: [],
   pem: PEM,
   chainPem: null,
@@ -109,12 +114,12 @@ const session: TAcmAccountSession = {
   renew: async () => {}
 };
 
-const fakeReader = (
-  byRegion: Partial<Record<AWSRegion, TAcmPairSnapshot>>
-): {
+type TFakeReader = {
   openAcmAccountSession: Mock<TAcmReader["openAcmAccountSession"]>;
   readAcmPair: Mock<TAcmReader["readAcmPair"]>;
-} => ({
+};
+
+const fakeReader = (byRegion: Partial<Record<AWSRegion, TAcmPairSnapshot>>): TFakeReader => ({
   openAcmAccountSession: vi.fn<TAcmReader["openAcmAccountSession"]>(async ({ connection }) => ({
     ...session,
     connectionId: connection.id
@@ -123,6 +128,17 @@ const fakeReader = (
     async (_session: TAcmAccountSession, region: AWSRegion) => byRegion[region] ?? snapshot([], undefined, region)
   )
 });
+
+// Routes the mocked ACM_READER to the fake, so its calls are recorded on the fake.
+const installReader = (reader: TFakeReader) => {
+  acmReader.openAcmAccountSession.mockImplementation((...args: Parameters<TAcmReader["openAcmAccountSession"]>) =>
+    reader.openAcmAccountSession(...args)
+  );
+  acmReader.readAcmPair.mockImplementation((...args: Parameters<TAcmReader["readAcmPair"]>) =>
+    reader.readAcmPair(...args)
+  );
+  return reader;
+};
 
 type TJob = { isActive: boolean; targetConfig: TAwsAcmTargetConfig } | undefined;
 
@@ -194,10 +210,14 @@ const setup = (
     installationIds: new Set<string>(),
     removedInstallationIds: new Set<string>()
   } as unknown as THostScanRun<TAwsAcmTargetConfig>;
-  const scan = (reader: TAcmReader) =>
-    scanAwsAcmConnection(connection as unknown as TAppConnectionRow, "prod-aws", run, deps, reader);
-  const scanAs = (connectionId: string, label: string, reader: TAcmReader) =>
-    scanAwsAcmConnection({ ...connection, id: connectionId } as unknown as TAppConnectionRow, label, run, deps, reader);
+  const scan = (reader: TFakeReader) => {
+    installReader(reader);
+    return scanAwsAcmConnection(connection as unknown as TAppConnectionRow, "prod-aws", run, deps);
+  };
+  const scanAs = (connectionId: string, label: string, reader: TFakeReader) => {
+    installReader(reader);
+    return scanAwsAcmConnection({ ...connection, id: connectionId } as unknown as TAppConnectionRow, label, run, deps);
+  };
   return { deps, run, scan, scanAs, deleteByIds };
 };
 
@@ -524,7 +544,7 @@ describe("connections to one account in one run", () => {
       const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
 
       expect(messageOf(first)).toBe(
-        "AWS Certificate Manager in us-east-1 (prod-aws): 1 certificate: Infisical read them, but they could not be saved. Try the scan again later."
+        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical read 1 certificate, but it could not be saved. Try the scan again later."
       );
       expect(messageOf(second)).toBe("");
       expect(
@@ -548,7 +568,7 @@ describe("connections to one account in one run", () => {
       );
 
       expect(messageOf(outcome)).toBe(
-        "AWS Certificate Manager in us-east-1 (prod-aws): 1 certificate: Infisical could not read their certificate body, so they were not imported."
+        "AWS Certificate Manager in us-east-1 (prod-aws): Infisical could not read the certificate body of 1 certificate, so it was not imported."
       );
       expect(deps.certificateDAL.findOneLiveFirst).not.toHaveBeenCalled();
     });
@@ -675,6 +695,31 @@ describe("connections to one account in one run", () => {
     expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
   });
 
+  test("a region whose only problem is a serial number held elsewhere is not read again by the next connection", async () => {
+    const { scanAs } = setup({ connectionIds });
+    hostScan.importCertificateChain.mockResolvedValue({ kind: "duplicateSerial" });
+    const reader = readerBy(() => snapshot([cert("a")]));
+
+    const first = await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(messageOf(first)).toContain("Infisical read 1 certificate, but it could not be saved.");
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
+    expect(second.scannedTargets?.[0]).toMatchObject({ status: "complete", readBy: "prod-aws" });
+  });
+
+  test("a region whose only problem is a certificate body no attempt can read is not read again by the next connection", async () => {
+    const { scanAs } = setup({ connectionIds });
+    hostScan.importCertificateChain.mockResolvedValue({ kind: "unreadable" });
+    const reader = readerBy(() => snapshot([cert("a")]));
+
+    await scanAs(CONNECTION_ID, "prod-aws", reader);
+    const second = await scanAs(SECOND_CONNECTION_ID, "prod-aws-2", reader);
+
+    expect(readsBy(reader)).toEqual([`${CONNECTION_ID}:us-east-1`]);
+    expect(second.scannedTargets?.[0]).toMatchObject({ readBy: "prod-aws" });
+  });
+
   test("connections to different accounts each read their own regions", async () => {
     const { scanAs } = setup({ connectionIds });
     const reader = readerBy(() => snapshot([cert("a")]));
@@ -774,7 +819,7 @@ describe("writing a region", () => {
       replaceCertificateLinks: false,
       refreshOnly: false
     });
-    expect(messageOf(outcome)).toMatch(/1 certificate: Infisical could not read their certificate body/);
+    expect(messageOf(outcome)).toMatch(/Infisical could not read the certificate body of 1 certificate/);
   });
 
   test("a serial number held elsewhere is reported without retry advice or naming who holds it", async () => {
@@ -786,10 +831,8 @@ describe("writing a region", () => {
     const outcome = await scan(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a"), cert("b")]) }));
 
     const message = messageOf(outcome);
-    expect(message).toContain("1 certificate: Infisical read them, but they could not be saved.;");
-    expect(message).toContain(
-      "1 certificate: Infisical read them, but they could not be saved. Try the scan again later."
-    );
+    expect(message).toContain("Infisical read 1 certificate, but it could not be saved.;");
+    expect(message).toContain("Infisical read 1 certificate, but it could not be saved. Try the scan again later.");
     expect(message).not.toMatch(/project|organization|serial/i);
   });
 
@@ -809,7 +852,7 @@ describe("writing a region", () => {
 
     await scan(
       fakeReader({
-        [AWSRegion.US_EAST_1]: snapshot([cert("e", { status: "EXPIRED" }), cert("i", { status: "INACTIVE" })])
+        [AWSRegion.US_EAST_1]: snapshot([cert("e"), cert("i")])
       })
     );
 
@@ -908,6 +951,7 @@ describe("writing a region", () => {
     expect(hostScan.upsertInstallationWithLinks).not.toHaveBeenCalled();
     expect(deleteByIds).not.toHaveBeenCalled();
     expect(messageOf(outcome)).toMatch(/^AWS Certificate Manager in us-east-1 \(prod-aws\): The job changed/);
+    expect(outcome.scannedTargets?.[0]?.status).toBe("ignored");
   });
 
   test("reads the job once per region before writing it, not once per row", async () => {
@@ -1052,6 +1096,49 @@ describe("selectAcmInstallationsToRemove", () => {
   });
 });
 
+describe("executeHostScan connection IDs", () => {
+  test("a job saved with an upper-case connection ID scans that connection", async () => {
+    const regions = [AWSRegion.US_EAST_1];
+    const upper = CONNECTION_ID.toUpperCase();
+    const parsed = AwsAcmTargetConfigSchema.parse({ connectionIds: [upper], regions });
+    expect(parsed.connectionIds).toEqual([CONNECTION_ID]);
+
+    const { deps } = setup({ regions });
+    const job = { id: "discovery-1", name: "acm", projectId: "project-1", isActive: true };
+    const scanHistoryDAL = { create: vi.fn().mockResolvedValue({ id: "history-1" }), updateById: vi.fn() };
+    Object.assign(deps, {
+      pkiDiscoveryConfigDAL: {
+        findById: vi.fn().mockResolvedValue({ ...job, targetConfig: { connectionIds: [upper], regions } }),
+        findByIdForShare: vi.fn().mockResolvedValue({ ...job, targetConfig: parsed }),
+        transaction: vi.fn(async (write: (tx: unknown) => Promise<unknown>) => write("tx")),
+        updateById: vi.fn()
+      },
+      pkiDiscoveryScanHistoryDAL: scanHistoryDAL,
+      projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) },
+      connectionAccessService: {
+        ...deps.connectionAccessService,
+        findByIds: vi.fn(async (ids: string[]) =>
+          ids.map((id) => ({ id: id.toLowerCase(), orgId: "org-1", app: AppConnectionProvider.AWS, name: "prod-aws" }))
+        )
+      },
+      telemetryService: { sendPostHogEvents: vi.fn() }
+    });
+    const reader = installReader(fakeReader({ [AWSRegion.US_EAST_1]: snapshot([cert("a")]) }));
+
+    await executeHostScan("discovery-1", AWS_ACM_SCAN, deps);
+
+    expect(reader.readAcmPair).toHaveBeenCalled();
+    expect(hostScan.upsertInstallationWithLinks).toHaveBeenCalled();
+    expect(scanHistoryDAL.updateById).toHaveBeenCalledWith(
+      "history-1",
+      expect.objectContaining({ status: PkiDiscoveryScanStatus.Completed, errorMessage: null }),
+      "tx"
+    );
+  });
+});
+
 describe("executeHostScan write concurrency", () => {
   // Gives setup's deps what a whole scan run needs, for a job over the given connections and regions.
   const runDeps = (connectionIds: string[], regions: AWSRegion[]) => {
@@ -1108,9 +1195,14 @@ describe("executeHostScan write concurrency", () => {
   test("an ACM scan writes two regions at once, never more, and counts every region's installations", async () => {
     const regions = [AWSRegion.US_EAST_1, AWSRegion.EU_WEST_1, AWSRegion.US_WEST_2];
     const { deps, scanHistoryDAL } = runDeps([CONNECTION_ID], regions);
-    const reader = fakeReader(
-      Object.fromEntries(
-        regions.map((region) => [region, snapshot([cert(region, { arn: certArn(region, region) })], undefined, region)])
+    installReader(
+      fakeReader(
+        Object.fromEntries(
+          regions.map((region) => [
+            region,
+            snapshot([cert(region, { arn: certArn(region, region) })], undefined, region)
+          ])
+        )
       )
     );
     const tracker = overlapTracker();
@@ -1119,15 +1211,7 @@ describe("executeHostScan write concurrency", () => {
       return `installation-${fingerprint}`;
     });
 
-    await executeHostScan(
-      "discovery-1",
-      {
-        ...AWS_ACM_SCAN,
-        scanConnection: (connection, label, run, scanDeps) =>
-          scanAwsAcmConnection(connection, label, run, scanDeps, reader)
-      },
-      deps
-    );
+    await executeHostScan("discovery-1", AWS_ACM_SCAN, deps);
 
     expect(tracker.peak()).toBe(2);
     expect(scanHistoryDAL.updateById).toHaveBeenCalledWith(
