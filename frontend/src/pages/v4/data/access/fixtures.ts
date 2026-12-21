@@ -489,7 +489,7 @@ const identityOrgMembership = (
 ): DemoIdentityOrgMembership => {
   const ref = orgRoleRef(roleSlug);
   return {
-    id: `iom-${identityId.slice(0, 8)}`,
+    id: `iom-${identityId}`,
     identityId,
     role: ref.role,
     roleId: ref.role === "custom" ? ref.roleId : undefined,
@@ -1835,10 +1835,10 @@ const serviceTokens: ServiceToken[] = [
 ];
 
 export const demoProjectIdentities = (projectId: string) =>
-  projectMemberships.flatMap((membership) =>
-    membership.kind === "identity" && membership.projectId === projectId
+  projectMemberships.flatMap((member) =>
+    member.kind === "identity" && member.projectId === projectId
       ? identities
-          .filter((entry) => entry.id === membership.identityId)
+          .filter((entry) => entry.id === member.identityId)
           .map(({ id, name }) => ({ id, name }))
       : []
   );

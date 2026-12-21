@@ -736,13 +736,9 @@ export const PkiResourceAccessCard = (props: ResourceAccessProps) => {
   const [open, setOpen] = useState(false);
 
   if (accessError && !summary) {
-    const loadError = errorMessage(accessError);
     return (
       <Card variant="framed" title="Access">
-        <Stack gap={4}>
-          <SmallText muted>Could not load access roles.</SmallText>
-          {loadError && <SmallText muted>{loadError}</SmallText>}
-        </Stack>
+        <SmallText muted>Could not load access roles.</SmallText>
       </Card>
     );
   }
