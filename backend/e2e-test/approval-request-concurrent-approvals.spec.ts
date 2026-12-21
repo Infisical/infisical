@@ -6,6 +6,7 @@ import { OrgMembershipRole, TableName } from "@app/db/schemas";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyType,
@@ -118,6 +119,7 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     connectionAccessService: new FakeDelegatedConnections(),
     gatewayConnectionService: new FakeGatewayConnectionService(),
     gatewayRoutingService: new FakeGatewayRoutingService(),
+    aiService: new FakeAiService(),
     kmsDataKeyService: new FakeKmsCore().kmsDataKeyService,
     organizationsService: new FakeOrganizationsService(),
     workflowIntegrationService: new FakeWorkflowIntegrationService(),
@@ -131,12 +133,6 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     autoApprovalService: new FakeAutoApprovalService()
   });
   approvals.registerLegacyPorts({
-    aiJudge: {
-      getOrgAiModel: async () => null,
-      runJudge: async () => {
-        throw new Error("No AI judge in this test");
-      }
-    },
     devicePostureJudge: () => ({ checks: [], error: "No device posture judge in this test" }),
     delegatedApproval: new FakeDelegatedApprovalLegacyPorts(),
     slackDecisions: new FakeApprovalSlackDecisionPorts()

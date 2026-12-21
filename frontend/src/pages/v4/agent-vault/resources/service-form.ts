@@ -3,6 +3,7 @@ import slugify from "@sindresorhus/slugify";
 
 import { BLANK_OAUTH_VARIABLE_FORM } from "@app/components/agent-vault/oauthVariableForm";
 import {
+  defaultNativePorts,
   displayHostPattern,
   HTTP_METHODS,
   isNativeService,
@@ -26,7 +27,6 @@ import {
   lastPathSegment
 } from "@app/helpers/agentVaultTemplates";
 import {
-  AGENT_VAULT_NATIVE_DEFAULT_PORTS,
   AgentVaultCredentialType,
   AgentVaultMcpTransport,
   AgentVaultServiceType,
@@ -75,6 +75,7 @@ export const BLANK_SERVICE_FORM: TServiceForm = {
   hosts: [],
   host: "",
   port: "",
+  nativePort: "",
   database: "",
   tlsEnabled: true,
   tlsVerify: true,
@@ -122,8 +123,17 @@ export const blankFormOf = (serviceType: AgentVaultServiceType): TServiceForm =>
   return {
     ...BLANK_SERVICE_FORM,
     serviceType,
-    port: String(AGENT_VAULT_NATIVE_DEFAULT_PORTS[serviceType as TAgentVaultNativeServiceType]),
-    credentialType: AgentVaultCredentialType.Basic
+    ...defaultNativePorts(
+      serviceType as TAgentVaultNativeServiceType,
+      BLANK_SERVICE_FORM.tlsEnabled
+    ),
+    database: serviceType === AgentVaultServiceType.Clickhouse ? "default" : "",
+    credentialType: AgentVaultCredentialType.Basic,
+    username:
+      serviceType === AgentVaultServiceType.Redis ||
+      serviceType === AgentVaultServiceType.Clickhouse
+        ? "default"
+        : ""
   };
 };
 
@@ -138,7 +148,11 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
 
   if (isNativeService(service)) {
     const { credential } = service;
-    const databaseService = service.type === AgentVaultServiceType.Ssh ? null : service;
+    const tlsService = service.type === AgentVaultServiceType.Ssh ? null : service;
+    const databaseService =
+      service.type === AgentVaultServiceType.Ssh || service.type === AgentVaultServiceType.Redis
+        ? null
+        : service;
     const isSshKey = credential.type === AgentVaultCredentialType.SshKey;
     return {
       ...blankFormOf(service.type),
@@ -146,10 +160,14 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
       description: service.description ?? "",
       host: service.host,
       port: String(service.port),
+      nativePort:
+        service.type === AgentVaultServiceType.Clickhouse && service.nativePort
+          ? String(service.nativePort)
+          : "",
       database: databaseService?.database ?? "",
-      tlsEnabled: databaseService?.tls.enabled ?? true,
-      tlsVerify: databaseService?.tls.verify ?? true,
-      tlsCa: databaseService?.tls.ca ?? "",
+      tlsEnabled: tlsService?.tls.enabled ?? true,
+      tlsVerify: tlsService?.tls.verify ?? true,
+      tlsCa: tlsService?.tls.ca ?? "",
       credentialType: credential.type,
       username:
         credential.type === AgentVaultCredentialType.Basic

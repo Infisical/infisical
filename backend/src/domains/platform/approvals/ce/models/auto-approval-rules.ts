@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
+import type { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
 import { logger } from "@app/lib/logger";
-import type { TAiJudgeResult } from "@app/services/ai/ai-types";
 
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,

@@ -245,7 +245,7 @@ site that receives a plain `Buffer`.
 
 ### Domain Modules (new structure)
 
-New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
+New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/ai/AGENTS.md` before changing the org AI model, the AI judge or structured output calls. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
 
 ### Service Factory + Manual DI
 
@@ -1484,6 +1484,11 @@ The gate has to sit at the call site because **a `DROP` aggregation does not bou
 Knex config in `src/db/knexfile.ts`. Loads `.env.migration` then `.env`. Supports `DB_CONNECTION_URI` or individual host/port/user/name/password fields. Optional SSL via `DB_ROOT_CERT` (base64-encoded CA cert). Connection pool: min 2, max 10. Migrations table: `infisical_migrations`. Separate audit log DB supported via `auditlog-migration:*` scripts. ClickHouse for analytics (optional).
 
 Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schemas/`.
+
+A data migration that opens a project's key (`createCipherPairWithDataKey` and the like) must catch a failure on a
+project whose key is on an external KMS, log the project and skip it, and rethrow any other failure. A customer's KMS
+can refuse this instance (revoked access, a role that trusts another account), and a throw stops every API pod from
+booting. `20261216120000_add-secret-approval-policy-approver-alerts.ts` shows the pattern.
 
 ## Wiring a New Feature (Checklist)
 

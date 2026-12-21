@@ -17,6 +17,7 @@ import {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationSettings,
+  TOrgAiSettings,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
@@ -58,6 +59,10 @@ export type TOrganizationsService = {
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
   // The org's own settings, not its root's. Null when the org does not exist.
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
+  // AI domain only; it does the permission and connection checks. Null when the org doesn't exist.
+  findAiSettings(orgId: string): Promise<TOrgAiSettings | null>;
+  // AI domain only, same as findAiSettings. False when the org doesn't exist.
+  updateAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean>;
   // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
   // Root orgs and sub-orgs alike. Missing orgs are left out.
@@ -158,6 +163,14 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null> {
     return this.organizationStore.findSettings(orgId);
+  }
+
+  findAiSettings(orgId: string): Promise<TOrgAiSettings | null> {
+    return this.organizationStore.findAiSettings(orgId);
+  }
+
+  updateAiSettings(orgId: string, settings: TOrgAiSettings): Promise<boolean> {
+    return this.organizationStore.saveAiSettings(orgId, settings);
   }
 
   async listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {

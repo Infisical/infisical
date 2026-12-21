@@ -12,7 +12,6 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import type { TSlackPayload } from "@app/lib/slack/slack-webhook";
-import type { TAiJudgeResult, TAiRequestContext, TAiTool } from "@app/services/ai/ai-types";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
@@ -590,20 +589,6 @@ export type TApprovalScope = {
   verifyApprovers(args: { projectId: string; scopeId: string; approvers: TApprovalApprover[] }): Promise<void>;
 };
 
-// Declared exception until AI features move into a domain: the organization's model and the judge that runs it stay
-// in services/ai and come in through registerLegacyPorts, together with the judge's prompts and tool contract.
-export type TAutoApprovalAiJudge = {
-  getOrgAiModel(orgId: string): Promise<{ model: string } | null>;
-  // Never throws: a failure comes back as a result that doesn't approve.
-  runJudge(input: {
-    orgId: string;
-    instructions: string;
-    request: TAiRequestContext;
-    tools: TAiTool[];
-    deadline?: number;
-  }): Promise<TAiJudgeResult>;
-};
-
 // The approval policy types a delegated approval system may review.
 
 export type TSecretAccessDispatchDetails = {
@@ -705,7 +690,6 @@ export type TApprovalSlackDecisionLegacyPorts = {
 };
 
 export type TApprovalsLegacyPorts = {
-  aiJudge: TAutoApprovalAiJudge;
   // Declared exception until PAM device posture moves into a domain: PAM owns the rules a device is judged by.
   devicePostureJudge: TDevicePostureJudge;
   delegatedApproval: TDelegatedApprovalLegacyPorts;

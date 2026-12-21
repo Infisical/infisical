@@ -109,7 +109,6 @@ import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
-import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
@@ -470,7 +469,6 @@ declare module "fastify" {
     subOrganization: TSubOrgServiceFactory;
     pkiAlertV2: TPkiAlertV2ServiceFactory;
     approvals: ApprovalsModule;
-    ai: TAiServiceFactory;
     delegatedApproval: TDelegatedApprovalService;
     delegatedApprovalCallback: TDelegatedApprovalCallbackService;
     caSigningConfig: TCaSigningConfigServiceFactory;

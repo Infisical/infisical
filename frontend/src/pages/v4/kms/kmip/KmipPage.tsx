@@ -60,7 +60,7 @@ type Overlay =
 
 const KmipPageContent = () => {
   const { projectId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/$projectId/kmip"
+    from: "/organizations/$orgId/projects/kms/$projectId/kmip"
   });
   const orgId = useOrgId();
   const kmip = useV4Adapter("kmip");

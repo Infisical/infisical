@@ -79,7 +79,7 @@ const useEnrollment = (server: TKmipServerWithAuthMethod | undefined) => {
 
 const KmipServerDetailsByIDPageContent = () => {
   const { kmipServerId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
+    from: "/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
   });
   const orgId = useOrgId();
   const go = useGo();

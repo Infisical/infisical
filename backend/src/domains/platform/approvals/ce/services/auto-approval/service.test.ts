@@ -1,12 +1,14 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { TAiJudgeResult } from "@app/domains/platform/ai/ce/module";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import { TAiJudgeResult } from "@app/services/ai/ai-types";
 
+import { AUTO_APPROVAL_AI_TOOL_CATALOG } from "../../clients/auto-approval-ai-tools";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
@@ -22,7 +24,6 @@ import {
   TStoredAutoApproval
 } from "../../models/auto-approval-types";
 import { ApprovalPolicyType, ApproverType } from "../../models/enums";
-import { TAutoApprovalAiJudge } from "../dependencies";
 import { AutoApprovalService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -89,14 +90,14 @@ const registry: TAutoApprovalProviderRegistry = {
 
 const buildService = ({
   connectionAccessService = {},
-  aiJudge = {},
+  aiService = new FakeAiService(),
   groupService = {},
   groupMemberService = {},
   membershipService = {},
   userService = {}
 }: {
   connectionAccessService?: object;
-  aiJudge?: object;
+  aiService?: FakeAiService;
   groupService?: object;
   groupMemberService?: object;
   membershipService?: object;
@@ -112,10 +113,10 @@ const buildService = ({
     userService as never,
     {} as never,
     {} as never,
+    aiService,
+    AUTO_APPROVAL_AI_TOOL_CATALOG,
     registry,
-    {
-      get: () => ({ aiJudge: aiJudge as TAutoApprovalAiJudge, devicePostureJudge: () => ({ checks: [], error: null }) })
-    }
+    { get: () => ({ devicePostureJudge: () => ({ checks: [], error: null }) }) }
   );
 
 type TCondition = TStoredAutoApproval["rules"][number]["conditions"][number];
@@ -151,14 +152,14 @@ const judge = (approve: boolean): TAiJudgeResult => ({
 });
 
 const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult>) => {
-  const aiService = { getOrgAiModel: vi.fn(), runJudge: vi.fn(runJudge) };
+  const aiService = new FakeAiService().answerJudge(runJudge);
   const incidentIo = (id: string) => ({ id, orgId: "org-1", projectId: null, app: "incident-io", name: "incident.io" });
   const service = buildService({
     connectionAccessService: {
       findById: async (id: string) => incidentIo(id),
       reveal: async (id: string) => incidentIo(id)
     },
-    aiJudge: aiService
+    aiService
   });
 
   const evaluate = (rules: TStoredAutoApproval["rules"]) =>
@@ -190,7 +191,7 @@ describe("autoApprovalService.evaluate AI conditions", () => {
       { id: "rule-1", name: "AI", conditions: [statusCondition("c-1", "Scheduled"), aiCondition("ai-1")] }
     ]);
 
-    expect(aiService.runJudge).not.toHaveBeenCalled();
+    expect(aiService.judgeCalls).toHaveLength(0);
     expect(evidence.approvedByRuleId).toBeNull();
     expect(conditionResult(evidence, "ai-1")).toMatchObject({
       passed: false,
@@ -206,7 +207,7 @@ describe("autoApprovalService.evaluate AI conditions", () => {
       { id: "rule-2", name: "Second AI", conditions: [aiCondition("ai-2")] }
     ]);
 
-    expect(aiService.runJudge).toHaveBeenCalledTimes(1);
+    expect(aiService.judgeCalls).toHaveLength(1);
     expect(evidence.approvedByRuleId).toBe("rule-1");
     expect(conditionResult(evidence, "ai-2")).toMatchObject({
       passed: false,
@@ -222,7 +223,7 @@ describe("autoApprovalService.evaluate AI conditions", () => {
       { id: "rule-2", name: "Status", conditions: [statusCondition("c-1", "Approved")] }
     ]);
 
-    expect(aiService.runJudge).not.toHaveBeenCalled();
+    expect(aiService.judgeCalls).toHaveLength(0);
     expect(evidence.approvedByRuleId).toBe("rule-2");
   });
 
@@ -239,8 +240,8 @@ describe("autoApprovalService.evaluate AI conditions", () => {
       { id: "rule-2", name: "Second AI", conditions: [aiCondition("ai-2")] }
     ]);
 
-    expect(aiService.runJudge).toHaveBeenCalledTimes(1);
-    expect(aiService.runJudge.mock.calls[0][0].deadline).toBe(1_030_000);
+    expect(aiService.judgeCalls).toHaveLength(1);
+    expect(aiService.judgeCalls[0].deadline).toBe(1_030_000);
     expect(evidence.approvedByRuleId).toBeNull();
     expect(conditionResult(evidence, "ai-2")).toMatchObject({
       passed: false,
@@ -454,7 +455,11 @@ describe("autoApprovalService.validateConfig availability", () => {
   };
 
   const setupValidate = () => {
-    const aiService = { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() };
+    const aiService = new FakeAiService().setModel("org-1", {
+      connectionId: "anthropic-1",
+      connectionName: "Anthropic",
+      model: "claude-test"
+    });
     const service = buildService({
       connectionAccessService: {
         connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
@@ -463,7 +468,7 @@ describe("autoApprovalService.validateConfig availability", () => {
           name: "Change tickets"
         })
       },
-      aiJudge: aiService
+      aiService
     });
 
     const validate = (
@@ -555,7 +560,7 @@ describe("autoApprovalService.validateConfig availability", () => {
     ).rejects.toThrow(
       "Rule 'Approved change ticket' has an AI check, which can't be used for auto-approval on this type of policy"
     );
-    expect(aiService.getOrgAiModel).not.toHaveBeenCalled();
+    expect(aiService.modelLookups).toHaveLength(0);
   });
 
   test("refuses a device posture check when an availability is given", async () => {
@@ -631,7 +636,11 @@ describe("autoApprovalService catalog availability", () => {
           name: "Change tickets"
         })
       },
-      aiJudge: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() }
+      aiService: new FakeAiService().setModel("org-1", {
+        connectionId: "anthropic-1",
+        connectionName: "Anthropic",
+        model: "claude-test"
+      })
     });
     return service;
   };
@@ -724,7 +733,7 @@ describe("autoApprovalService catalog availability", () => {
 describe("autoApprovalService checks that need another check", () => {
   const service = buildService({
     connectionAccessService: { connectForProject: async () => ({ app: "jira", name: "Jira" }) },
-    aiJudge: { getOrgAiModel: vi.fn(), runJudge: vi.fn() }
+    aiService: new FakeAiService()
   });
 
   const validate = (constraints: string[]) =>

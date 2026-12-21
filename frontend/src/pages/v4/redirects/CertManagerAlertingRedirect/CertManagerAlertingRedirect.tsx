@@ -3,7 +3,7 @@ import { Navigate, useParams } from "@tanstack/react-router";
 import { v4Path } from "../../links";
 
 export const CertManagerAlertingRedirect = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/alerting" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/cert-manager/alerting" });
   return (
     <Navigate
       replace

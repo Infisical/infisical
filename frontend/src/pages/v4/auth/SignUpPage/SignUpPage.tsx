@@ -73,7 +73,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     Partial<Record<SignupProductType, Project>>
   >({});
   const navigate = useNavigate();
-  const { callback_port: callbackPort } = useSearch({ from: "/v4/_v4-auth" });
+  const { callback_port: callbackPort } = useSearch({ from: "/_v4-auth" });
   const { data: serverDetails } = useFetchServerStatus();
   const { config } = useServerConfig();
   const { mutateAsync: selectOrganization } = useSelectOrganization();

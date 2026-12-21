@@ -19,6 +19,7 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AiModule } from "./platform/ai/ce/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
 import { ApprovalsModule } from "./platform/approvals/ce/module";
@@ -683,6 +684,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     }
   });
 
+  const ai = new AiModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    connectionAccessService: appConnections.connectionAccessService
+  });
+
   // After App Connections: delegated approval systems are reached through a connection.
   const approvals = new ApprovalsModule({
     db: deps.db,
@@ -695,6 +702,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     userService: userAccounts.userService,
     projectsService,
     connectionAccessService: appConnections.connectionAccessService,
+    aiService: ai.aiService,
     gatewayConnectionService: gatewayEe.gatewayConnectionService,
     gatewayRoutingService: gatewayEe.gatewayRoutingService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
@@ -856,6 +864,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   return {
     accessControl,
     appConnections,
+    ai,
     auditLog,
     auditLogEe,
     accessControlEe,

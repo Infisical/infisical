@@ -25,6 +25,8 @@ export type ShellNavItem = {
   count?: number;
   drillIn?: boolean;
   children?: readonly ShellNavItem[];
+  // A group otherwise starts open only while it holds the current page.
+  defaultOpen?: boolean;
 };
 
 export type ShellNavSection = {
@@ -619,12 +621,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
       { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
       {
-        id: "access-bundles",
-        label: "Access bundles",
-        icon: "package",
-        path: `${base}/access-bundles`
-      },
-      {
         id: "personal-variables",
         label: "Personal variables",
         icon: "braces",
@@ -654,6 +650,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         icon: "layers",
         path: `${base}/services`,
         search: allResourcesSearch,
+        defaultOpen: true,
         children: [
           {
             id: "all-services",
@@ -683,6 +680,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         label: "Infrastructure",
         icon: "network",
         path: `${base}/proxies`,
+        defaultOpen: true,
         children: [
           {
             id: "proxies",
@@ -705,7 +703,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         path: `${base}/variables`,
         search: { selectedTab: AgentVaultVariableScope.Global }
       },
-      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
       access(base),
       audit(base),
       settings(base, (tab) => [

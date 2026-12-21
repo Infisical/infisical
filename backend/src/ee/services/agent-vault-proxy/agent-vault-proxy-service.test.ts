@@ -1225,6 +1225,48 @@ describe("database and SSH services on resolve", () => {
     });
   });
 
+  test("send a ClickHouse service's native port, and null for Redis and CockroachDB", async () => {
+    const tls = { enabled: true, verify: true };
+    const basic = {
+      credentialType: AgentVaultCredentialType.Basic,
+      credentialConfig: { type: AgentVaultCredentialType.Basic },
+      encryptedCredential: Buffer.from(JSON.stringify({ username: "default", password: "p" }))
+    };
+    const { service } = setup(
+      async () => refreshed,
+      [
+        serviceRow({
+          type: AgentVaultServiceType.Clickhouse,
+          hostPattern: null,
+          config: { host: "ch.internal", port: 8443, nativePort: 9440, database: "default", tls },
+          ...basic
+        }),
+        serviceRow({
+          id: "55555555-5555-4555-8555-555555555555",
+          name: "cache",
+          type: AgentVaultServiceType.Redis,
+          hostPattern: null,
+          config: { host: "cache.internal", port: 6379, tls },
+          ...basic
+        }),
+        serviceRow({
+          id: "66666666-6666-4666-8666-666666666666",
+          name: "crdb",
+          type: AgentVaultServiceType.Cockroachdb,
+          hostPattern: null,
+          config: { host: "crdb.internal", port: 26257, database: "app", tls },
+          ...basic
+        })
+      ]
+    );
+    const { services } = await resolve(service);
+    expect(services.map((resolved) => resolved.native)).toEqual([
+      { host: "ch.internal", port: 8443, nativePort: 9440, database: "default", tls: { ...tls, ca: null } },
+      { host: "cache.internal", port: 6379, nativePort: null, database: null, tls: { ...tls, ca: null } },
+      { host: "crdb.internal", port: 26257, nativePort: null, database: "app", tls: { ...tls, ca: null } }
+    ]);
+  });
+
   test("send an SSH key with its certificate, and HTTP and MCP services send no native target", async () => {
     const { service } = setup(
       async () => refreshed,

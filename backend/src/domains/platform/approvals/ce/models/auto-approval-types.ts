@@ -1,6 +1,6 @@
-import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import type { TAiJudgeResult, TAiRequestContext, TAiTool } from "@app/domains/platform/ai/ce/module";
+import { AppConnectionProvider, type TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import type { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
 
 import { ApprovalPolicyType, AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT, AutoApprovalBuiltInSubject } from "./enums";
 import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
@@ -125,6 +125,13 @@ export type TAutoApprovalProvider<TConn = unknown> = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type TAutoApprovalProviderRegistry = Partial<Record<AppConnectionProvider, TAutoApprovalProvider<any>>>;
+
+// The apps an AI condition may read from, and the read-only tools each offers the judge.
+export type TAutoApprovalAiToolCatalog = {
+  apps: AppConnectionProvider[];
+  list(app: string): { name: string; description: string }[];
+  build(connections: TAppConnection[], deps: Omit<TAutoApprovalProviderDeps, "signal">): TAiTool[];
+};
 
 export type TAutoApprovalInputConfig = { connectionId: string; subject: string };
 

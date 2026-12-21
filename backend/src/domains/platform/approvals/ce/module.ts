@@ -7,6 +7,7 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
+import type { TAiService } from "@app/domains/platform/ai/ce/module";
 import type { TAlertProviderRegistry } from "@app/domains/platform/alerting/ce/module";
 import type { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -21,6 +22,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { AUTO_APPROVAL_AI_TOOL_CATALOG } from "./clients/auto-approval-ai-tools";
 import { AUTO_APPROVAL_PROVIDER_REGISTRY } from "./clients/auto-approval-providers";
 import { ServiceNowApprovalClient } from "./clients/servicenow/client";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
@@ -106,7 +108,6 @@ export type {
   TApprovalSlackDirectMessage,
   TApprovalsBlocklist,
   TApprovalType,
-  TAutoApprovalAiJudge,
   TAutoApprovalDevice,
   TReportApprovedActionFailure
 } from "./services/dependencies";
@@ -250,6 +251,8 @@ export type TApprovalsDeps = (
   // Auto-approval providers reach services behind a gateway.
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">;
+  // The org's AI model, which judges AI auto-approval conditions.
+  aiService: Pick<TAiService, "getOrgAiModel" | "runJudge">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   // Approver Slack DMs and the clicks on them.
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
@@ -375,6 +378,8 @@ export class ApprovalsModule {
         deps.userService,
         deps.gatewayConnectionService,
         deps.gatewayRoutingService,
+        deps.aiService,
+        AUTO_APPROVAL_AI_TOOL_CATALOG,
         deps.autoApprovalProviders ?? AUTO_APPROVAL_PROVIDER_REGISTRY,
         this.legacyPorts
       );

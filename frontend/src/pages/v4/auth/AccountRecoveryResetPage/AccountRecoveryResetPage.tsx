@@ -150,7 +150,7 @@ export const AccountRecoveryResetPage = () => {
   const preview = useAuthPreview();
   const isPreview = Boolean(preview);
   const navigate = useNavigate();
-  const { token, to } = useSearch({ from: "/v4/_v4-auth/account-recovery-reset" });
+  const { token, to } = useSearch({ from: "/_v4-auth/account-recovery-reset" });
   const email = isPreview ? "ada@acme.dev" : to;
   const [userDetails, setUserDetails] = useState({
     verificationToken: "",

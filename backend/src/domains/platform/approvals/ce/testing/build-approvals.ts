@@ -1,5 +1,6 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
+import { FakeAiService } from "@app/domains/platform/ai/ce/testing/fake-ai-service";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { FakeGatewayRoutingService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-routing-service";
@@ -93,18 +94,13 @@ export const buildApprovals = ({
       messageClosingKeys: () => new Set<string>()
     },
     blocklist,
+    aiService: new FakeAiService(),
     siteUrl,
     delegatedApprovalProviders: { [DelegatedApprovalPolicyType.ServiceNow]: serviceNow },
     autoApprovalService: engine,
     now
   });
   module.registerLegacyPorts({
-    aiJudge: {
-      getOrgAiModel: async () => null,
-      runJudge: async () => {
-        throw new Error("buildApprovals has no AI judge");
-      }
-    },
     devicePostureJudge: () => ({ checks: [], error: "buildApprovals has no device posture judge" }),
     delegatedApproval: delegatedPorts,
     slackDecisions: slackDecisionPorts

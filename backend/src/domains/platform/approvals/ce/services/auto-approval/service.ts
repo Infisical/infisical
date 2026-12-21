@@ -7,12 +7,10 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
+import { failedAiJudgeResult, type TAiService } from "@app/domains/platform/ai/ce/module";
 import {
-  AI_CONTEXT_APPS,
   APP_CONNECTION_NAME_MAP,
   AppConnectionProvider,
-  buildAppConnectionAiTools,
-  listAppConnectionAiTools,
   TAppConnection,
   TConnectionAccessService
 } from "@app/domains/platform/app-connections/ce/module";
@@ -20,7 +18,6 @@ import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/dom
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import type { TAiJudgeResult } from "@app/services/ai/ai-types";
 
 import { AutoApprovalConfig } from "../../models/auto-approval-config";
 import {
@@ -60,6 +57,7 @@ import {
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
   TAutoApprovalOption,
+  TAutoApprovalAiToolCatalog,
   TAutoApprovalProviderDeps,
   TAutoApprovalProviderRegistry,
   TParsedAutoApprovalInput,
@@ -298,9 +296,11 @@ export class AutoApprovalService implements TAutoApprovalService {
     private readonly userService: Pick<TUserService, "listUsersByIds">,
     gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "runWithPoolFailover">,
+    private readonly aiService: Pick<TAiService, "getOrgAiModel" | "runJudge">,
+    private readonly aiTools: TAutoApprovalAiToolCatalog,
     private readonly registry: TAutoApprovalProviderRegistry,
-    // The AI judge and the device posture judge, registered after construction
-    private readonly legacyPorts: { get(): Pick<TApprovalsLegacyPorts, "aiJudge" | "devicePostureJudge"> }
+    // The device posture judge, registered after construction
+    private readonly legacyPorts: { get(): Pick<TApprovalsLegacyPorts, "devicePostureJudge"> }
   ) {
     this.providerDeps = { gatewayConnectionService, gatewayRoutingService };
     this.apps = Object.keys(registry) as AppConnectionProvider[];
@@ -312,10 +312,6 @@ export class AutoApprovalService implements TAutoApprovalService {
 
   private provider(app: string) {
     return this.registry[app as AppConnectionProvider];
-  }
-
-  private aiJudge() {
-    return this.legacyPorts.get().aiJudge;
   }
 
   private async loadConnection({
@@ -443,7 +439,7 @@ export class AutoApprovalService implements TAutoApprovalService {
 
     if (
       config.rules.some((rule) => rule.conditions.some(isAiCondition)) &&
-      !(await this.aiJudge().getOrgAiModel(actor.org.id))
+      !(await this.aiService.getOrgAiModel(actor.org.id))
     ) {
       throw new RuleViolationError({
         message:
@@ -452,7 +448,7 @@ export class AutoApprovalService implements TAutoApprovalService {
     }
 
     for await (const connectionId of contextConnectionIds) {
-      await this.connectionAccessService.connectForProject(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
+      await this.connectionAccessService.connectForProject(this.aiTools.apps, { connectionId, projectId }, actor);
     }
 
     const appByConnectionId = new Map<string, { app: string; name: string }>();
@@ -1038,8 +1034,7 @@ export class AutoApprovalService implements TAutoApprovalService {
     const runAiCondition = async (condition: TStoredAutoApproval["rules"][number]["conditions"][number]) => {
       const contextConnections = await Promise.all(condition.contextConnectionIds.map(loadConnection));
       if (contextConnections.some((connection) => !connection)) {
-        const error = "A connection this AI check reads from is no longer available";
-        return { approve: false, reason: error, model: "", toolCalls: [], error } satisfies TAiJudgeResult;
+        return failedAiJudgeResult("A connection this AI check reads from is no longer available");
       }
 
       // The connections the request form fields read from are context too, so the AI can open a linked record
@@ -1050,7 +1045,7 @@ export class AutoApprovalService implements TAutoApprovalService {
             .map(loadConnection)
         )
       ).filter((connection): connection is TAppConnection =>
-        Boolean(connection && AI_CONTEXT_APPS.includes(connection.app as AppConnectionProvider))
+        Boolean(connection && this.aiTools.apps.includes(connection.app as AppConnectionProvider))
       );
 
       const inputs = await Promise.all(
@@ -1061,7 +1056,7 @@ export class AutoApprovalService implements TAutoApprovalService {
         }))
       );
 
-      return this.aiJudge().runJudge({
+      return this.aiService.runJudge({
         orgId,
         instructions: condition.prompt ?? "",
         request: {
@@ -1073,7 +1068,7 @@ export class AutoApprovalService implements TAutoApprovalService {
           details: ctx.request?.details ?? null,
           inputs
         },
-        tools: buildAppConnectionAiTools(
+        tools: this.aiTools.build(
           [...(contextConnections as TAppConnection[]), ...inputConnections],
           this.providerDeps
         ),
@@ -1179,10 +1174,10 @@ export class AutoApprovalService implements TAutoApprovalService {
       }
     };
 
-    const apps = [...new Set([...this.apps, ...AI_CONTEXT_APPS])];
+    const apps = [...new Set([...this.apps, ...this.aiTools.apps])];
     const [listed, aiModel] = await Promise.all([
       Promise.all(apps.map(async (app) => [app, await listConnections(app)] as const)),
-      this.aiJudge().getOrgAiModel(actor.org.id)
+      this.aiService.getOrgAiModel(actor.org.id)
     ]);
     const connectionsByApp = new Map(listed);
 
@@ -1192,13 +1187,15 @@ export class AutoApprovalService implements TAutoApprovalService {
       requesterApps: filterAvailableAutoApprovalApps(this.requesterApps, availability),
       ai: {
         model: isAutoApprovalAiAvailable(availability) ? (aiModel?.model ?? null) : null,
-        contextApps: AI_CONTEXT_APPS,
-        contextConnections: AI_CONTEXT_APPS.flatMap((app) => connectionsByApp.get(app) ?? []).map((connection) => ({
-          id: connection.id,
-          name: connection.name,
-          app: connection.app,
-          tools: listAppConnectionAiTools(connection.app)
-        }))
+        contextApps: this.aiTools.apps,
+        contextConnections: this.aiTools.apps
+          .flatMap((app) => connectionsByApp.get(app) ?? [])
+          .map((connection) => ({
+            id: connection.id,
+            name: connection.name,
+            app: connection.app,
+            tools: this.aiTools.list(connection.app)
+          }))
       },
       connections: filterAvailableAutoApprovalApps(this.apps, availability)
         .flatMap((app) => connectionsByApp.get(app) ?? [])

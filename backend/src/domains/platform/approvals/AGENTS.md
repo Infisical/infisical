@@ -177,7 +177,9 @@ service never grows a callback branch):
 The engine is `AutoApprovalService` (`services/auto-approval/`): rule validation, the request form fields, the
 catalog and evaluation. Pure rules live in `models/` (`auto-approval-rules.ts`, `auto-approval-types.ts`,
 `auto-approval-requester-checks.ts`), the providers that call Jira, Linear and incident.io in `clients/`, each a class
-implementing `TAutoApprovalProvider` in `clients/<name>/client.ts`, and the API schemas in
+implementing `TAutoApprovalProvider` in `clients/<name>/client.ts`, the read-only tools an AI condition may call in
+`clients/<name>/ai-tools.ts` (listed in `clients/auto-approval-ai-tools.ts`; the AI domain's `aiService` runs the
+judge), and the API schemas in
 `router/auto-approval-schemas.ts`; legacy code imports all of them from `ce/module`.
 
 - Never change what `evaluate` stores as evidence, or the shape of the catalog, options or outcome: stored evidence
@@ -188,9 +190,8 @@ implementing `TAutoApprovalProvider` in `clients/<name>/client.ts`, and the API 
 
 ## Legacy ports
 
-The AI judge (`aiJudge`: the organization's model and `runJudge`, with its prompts and tool contract, in
-`services/ai/`), PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), what delegated approval
-needs from legacy code (`TDelegatedApprovalLegacyPorts`: decision notifiers and the platform audit log writer, built in
+PAM's device posture rules (`devicePostureJudge`, `evaluateDevicePosture`), what delegated approval needs from legacy
+code (`TDelegatedApprovalLegacyPorts`: decision notifiers and the platform audit log writer, built in
 `services/approval-policy/delegated-approval-legacy-ports.ts`) and what a Slack decision needs from the top level
 (`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live outside
 the domain, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`), a declared

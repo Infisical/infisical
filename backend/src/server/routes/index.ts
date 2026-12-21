@@ -250,7 +250,6 @@ import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-sca
 import { registerApiRoutes } from "@app/server/routes/api-routes";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { announcementServiceFactory } from "@app/services/announcement/announcement-service";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
 import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
@@ -1857,12 +1856,6 @@ export const registerRoutes = async (
     handler: () => iacIntegrationsService.expireLeases()
   });
 
-  const aiService = aiServiceFactory({
-    orgPermissionService,
-    orgDAL,
-    connectionAccessService
-  });
-
   const secretChangePolicyService = secretChangePolicyServiceFactory({
     secretsPermissionService,
     approvalPolicyService: domains.approvals.approvalPolicyService,
@@ -3183,7 +3176,7 @@ export const registerRoutes = async (
   );
 
   const auditLogAiFilterService = auditLogAiFilterServiceFactory({
-    aiService,
+    aiService: domains.ai.aiService,
     orgPermissionService,
     projectPermissionService,
     projectEnvDAL,
@@ -3194,7 +3187,6 @@ export const registerRoutes = async (
 
   domains.approvals.registerLegacyPorts(
     buildApprovalsLegacyPorts({
-      aiService,
       delegatedApproval: buildDelegatedApprovalLegacyPorts({
         auditLogService,
         secretAccessApprovalRequestService
@@ -4514,7 +4506,6 @@ export const registerRoutes = async (
     approvals: domains.approvals,
     delegatedApproval: delegatedApprovalService,
     delegatedApprovalCallback: domains.approvals.delegatedApprovalCallbackService,
-    ai: aiService,
     caAutoRenewalQueue
   });
 
