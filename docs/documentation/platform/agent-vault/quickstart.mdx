@@ -1,116 +1,77 @@
 ---
-title: "Add your credentials to Agent Vault"
+title: "Quickstart: Add a service"
 sidebarTitle: "Quickstart"
-description: "Add the services your agent uses to Agent Vault and connect your agent to them."
+description: "Add a service your agent uses to Agent Vault and connect your agent to it."
 ---
 
-import { Tip } from "/snippets/Tip.jsx";
-
-This quickstart walks you through the setup shared by every Agent Vault workflow. You'll create an [Agent Vault project](/documentation/platform/agent-vault/projects), add a [service](/documentation/platform/agent-vault/services) for a tool your agent uses, and then connect your agent.
-
-## Prerequisites
-
-- An Infisical organization where you can [create projects](/documentation/platform/access-controls/role-based-access-controls#organization-level-access-controls)
-- An account with a tool you want your agent to use, such as Linear or GitHub
-
-## Step 1: Create an Agent Vault project
-
-An Agent Vault project holds the services your agents use and the people who manage them. If you already have a project for this agent, open it and skip to [Step 2](#step-2-add-a-service).
+## Add a service
 
 <Steps>
   <Step>
-    On your organization's overview in Infisical, select **Agent Vault**.
+    On your organization's overview in Infisical, select **Agent Vault**. Select an existing [project](/documentation/platform/agent-vault/projects) or select **New project** to create one.
   </Step>
   <Step>
-    Select **New project**, enter a **Project name**, then select **Create project**.
+    Add a [service](/documentation/platform/agent-vault/services) for a tool your agent uses. Go to **All resources** > **Services**, select **Add service**, and configure a tool from one of the templates.
+  </Step>
+  <Step>
+    Continue with one of the guides below.
   </Step>
 </Steps>
 
-You become the project's admin.
+## Connect an agent
 
-## Step 2: Add a service
-
-A service holds the credential for one tool your agent uses, such as Linear or GitHub. Agent Vault attaches the credential to your agent's requests, so your agent never holds it.
-
-<Steps>
-  <Step>
-    In your Agent Vault project, go to **All resources** > **Services** and select **Add service**.
-  </Step>
-  <Step>
-    Pick the tool from the templates, such as Linear or GitHub.
-  </Step>
-  <Step>
-    Follow the remaining steps to add your credential or sign in to the tool, then select **Add service**.
-  </Step>
-</Steps>
-
-To give your agent more tools, add a service for each one.
-
-## Step 3: Connect your agent
-
-Pick the guide for your agent. Each guide continues from the service you just added.
-
-<Tip>
-If you're not sure which guide fits, [plan your setup](/documentation/platform/agent-vault/plan-your-setup) to get a recommendation.
-</Tip>
-
-### Agent guides
-
-<Columns cols={2}>
+<Columns cols={3}>
   <Card title="Claude Code" icon="/images/agent-vault-agents/claude-code.svg" href="/documentation/platform/agent-vault/guides/claude-code">
-    Connect Claude Code through an MCP gateway or a proxy.
+    Connect through an MCP gateway or a proxy.
   </Card>
   <Card title="Claude app" icon="/images/agent-vault-agents/claude-code.svg" href="/documentation/platform/agent-vault/guides/claude">
-    Let the Claude app use your Agent Vault MCP services without holding their credentials.
+    Connect through an MCP gateway.
   </Card>
   <Card title="Hermes Agent" icon="/images/agent-vault-agents/hermes.png" href="/documentation/platform/agent-vault/guides/hermes">
-    Launch Hermes Agent with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+    Connect through a proxy.
   </Card>
   <Card title="Codex" icon="/images/agent-vault-agents/OpenAI.png" href="/documentation/platform/agent-vault/guides/codex">
-    Connect Codex through an MCP gateway or a proxy.
+    Connect through an MCP gateway or a proxy.
   </Card>
   <Card title="ChatGPT" icon="/images/agent-vault-agents/OpenAI.png" href="/documentation/platform/agent-vault/guides/chatgpt">
-    Let ChatGPT use your Agent Vault MCP services without holding their credentials.
+    Connect through an MCP gateway.
   </Card>
   <Card title="OpenClaw" icon="/images/agent-vault-agents/openclaw.svg" href="/documentation/platform/agent-vault/guides/openclaw">
-    Launch OpenClaw with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+    Connect through a proxy.
   </Card>
   <Card title="OpenCode" icon="/images/agent-vault-agents/opencode.svg" href="/documentation/platform/agent-vault/guides/opencode">
-    Connect OpenCode through an MCP gateway or a proxy.
+    Connect through an MCP gateway or a proxy.
   </Card>
   <Card title="VS Code" icon="/images/agent-vault-agents/vs-code.svg" href="/documentation/platform/agent-vault/guides/vs-code">
-    Let the agents in VS Code use your Agent Vault MCP services without holding their credentials.
-  </Card>
-  <Card title="Any MCP client" icon="plug" href="/documentation/platform/agent-vault/guides/apps">
-    Let any MCP client use your Agent Vault MCP services without holding their credentials.
+    Connect through an MCP gateway.
   </Card>
 </Columns>
 
-### Infrastructure guides
+## Connect your infrastructure
 
 <Columns cols={2}>
   <Card title="AWS Nitro Sandboxes" icon="/images/agent-vault-agents/aws.png" href="/documentation/platform/agent-vault/guides/aws-nitro-sandboxes">
-    Run each AI agent in its own Nitro Sandbox on Amazon EKS with no credentials in its pod.
+    Run each agent in its own Nitro Sandbox on Amazon EKS.
   </Card>
   <Card title="Cursor Cloud Agents" icon="/images/agent-vault-agents/cursor.svg" href="/documentation/platform/agent-vault/guides/cursor">
-    Give Cursor Cloud Agents in your Kubernetes cluster access to APIs without putting credentials in worker pods.
+    Run Cursor Cloud Agents' commands on your Kubernetes cluster.
   </Card>
   <Card title="Daytona" icon="/images/agent-vault-agents/daytona.svg" href="/documentation/platform/agent-vault/guides/daytona">
-    Run an Agent Vault proxy beside each Daytona sandbox so the agent never has access to a credential.
+    Run a proxy beside each Daytona sandbox.
   </Card>
   <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
-    Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
+    Run a proxy beside each agent container.
   </Card>
   <Card title="E2B" icon="/images/agent-vault-agents/e2b.svg" href="/documentation/platform/agent-vault/guides/e2b">
-    Send each E2B sandbox's traffic to an Agent Vault proxy over SOCKS5 so the agent never has access to a credential.
+    Send each E2B sandbox's traffic to a proxy over SOCKS5.
   </Card>
   <Card title="Kubernetes" icon="/images/stack/kubernetes.png" href="/documentation/platform/agent-vault/guides/kubernetes">
-    Learn how to run AI agents in Kubernetes pods that contain no credentials and can only connect to the Agent Vault proxy.
+    Run agent pods that can only reach the proxy.
   </Card>
   <Card title="Modal" icon="/images/agent-vault-agents/modal.svg" href="/documentation/platform/agent-vault/guides/modal">
-    Run an Agent Vault proxy in each Modal sandbox so the agent never has access to a credential.
+    Run a proxy in each Modal sandbox.
   </Card>
   <Card title="Vercel" icon="/images/agent-vault-agents/vercel.svg" href="/documentation/platform/agent-vault/guides/vercel">
-    Run an Agent Vault proxy and a non-root agent in each Vercel sandbox.
+    Run a proxy and a non-root agent in each Vercel sandbox.
   </Card>
 </Columns>
