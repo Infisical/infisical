@@ -329,11 +329,7 @@ export function DynamicSecretFlow({
   };
   const requestBack = () => (isDirty ? setDiscardAction("back") : back());
   const isPending = form.formState.isSubmitting || submitState.isPending;
-  const requestClose = () => {
-    if (isPending) return;
-    if (isDirty) setDiscardAction("close");
-    else close();
-  };
+  const requestClose = () => (isDirty ? setDiscardAction("close") : close());
 
   const submit = form.handleSubmit(async (values) => {
     if (!definition) return;
@@ -373,7 +369,11 @@ export function DynamicSecretFlow({
   return (
     <>
       <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
-        <SheetContent ref={sheetRef} className="w-full data-[side=right]:sm:max-w-3xl">
+        <SheetContent
+          ref={sheetRef}
+          className="w-full data-[side=right]:sm:max-w-3xl"
+          pending={isPending}
+        >
           {!definition && (
             <SheetHeader>
               <SheetTitle>Choose a dynamic secret provider</SheetTitle>
