@@ -46546,6 +46546,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 	// Description Description of the discovery configuration
 	Description *string `json:"description,omitempty"`
 
+	// ExpectedEditVersion The editVersion of the job when you read it. When set and the job changed since, the update is refused with a 409 whose error is StaleDiscoveryJobEdit, and nothing is saved. Leave it out to save regardless.
+	ExpectedEditVersion *string `json:"expectedEditVersion,omitempty"`
+
 	// GatewayId Gateway ID for scanning private networks
 	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
 
@@ -123980,9 +123983,12 @@ type ListPkiDiscoveriesResponse struct {
 				Id   openapi_types.UUID                                             `json:"id"`
 				Name string                                                         `json:"name"`
 			} `json:"connections,omitempty"`
-			CreatedAt          time.Time           `json:"createdAt"`
-			Description        *string             `json:"description,omitempty"`
-			DiscoveryType      *string             `json:"discoveryType,omitempty"`
+			CreatedAt     time.Time `json:"createdAt"`
+			Description   *string   `json:"description,omitempty"`
+			DiscoveryType *string   `json:"discoveryType,omitempty"`
+
+			// EditVersion Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job.
+			EditVersion        string              `json:"editVersion"`
 			GatewayId          *openapi_types.UUID `json:"gatewayId,omitempty"`
 			GatewayPoolId      *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
 			Id                 openapi_types.UUID  `json:"id"`
@@ -123995,9 +124001,15 @@ type ListPkiDiscoveriesResponse struct {
 			LastScannedAt      *time.Time          `json:"lastScannedAt,omitempty"`
 			Name               string              `json:"name"`
 			ProjectId          string              `json:"projectId"`
-			ScanIntervalDays   *float32            `json:"scanIntervalDays,omitempty"`
-			TargetConfig       interface{}         `json:"targetConfig,omitempty"`
-			UpdatedAt          time.Time           `json:"updatedAt"`
+
+			// ProjectScanInFlight True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes.
+			ProjectScanInFlight bool `json:"projectScanInFlight"`
+
+			// ScanInFlight True while this job's own scan is pending or running. A manual scan of it is refused until it finishes.
+			ScanInFlight     bool        `json:"scanInFlight"`
+			ScanIntervalDays *float32    `json:"scanIntervalDays,omitempty"`
+			TargetConfig     interface{} `json:"targetConfig,omitempty"`
+			UpdatedAt        time.Time   `json:"updatedAt"`
 		} `json:"discoveries"`
 		TotalCount float32 `json:"totalCount"`
 	}
@@ -124020,9 +124032,12 @@ func (c *ClientWithResponses) ListPkiDiscoveriesWithResponse(ctx context.Context
 type CreatePkiDiscoveryResponse struct {
 	Response
 	JSON200 *struct {
-		CreatedAt         time.Time           `json:"createdAt"`
-		Description       *string             `json:"description,omitempty"`
-		DiscoveryType     *string             `json:"discoveryType,omitempty"`
+		CreatedAt     time.Time `json:"createdAt"`
+		Description   *string   `json:"description,omitempty"`
+		DiscoveryType *string   `json:"discoveryType,omitempty"`
+
+		// EditVersion Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job.
+		EditVersion       string              `json:"editVersion"`
 		GatewayId         *openapi_types.UUID `json:"gatewayId,omitempty"`
 		GatewayPoolId     *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
 		Id                openapi_types.UUID  `json:"id"`
@@ -124034,9 +124049,15 @@ type CreatePkiDiscoveryResponse struct {
 		LastScannedAt     *time.Time          `json:"lastScannedAt,omitempty"`
 		Name              string              `json:"name"`
 		ProjectId         string              `json:"projectId"`
-		ScanIntervalDays  *float32            `json:"scanIntervalDays,omitempty"`
-		TargetConfig      interface{}         `json:"targetConfig,omitempty"`
-		UpdatedAt         time.Time           `json:"updatedAt"`
+
+		// ProjectScanInFlight True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes.
+		ProjectScanInFlight bool `json:"projectScanInFlight"`
+
+		// ScanInFlight True while this job's own scan is pending or running. A manual scan of it is refused until it finishes.
+		ScanInFlight     bool        `json:"scanInFlight"`
+		ScanIntervalDays *float32    `json:"scanIntervalDays,omitempty"`
+		TargetConfig     interface{} `json:"targetConfig,omitempty"`
+		UpdatedAt        time.Time   `json:"updatedAt"`
 	}
 }
 
@@ -124094,9 +124115,12 @@ type GetPkiDiscoveryResponse struct {
 			Id   openapi_types.UUID                               `json:"id"`
 			Name string                                           `json:"name"`
 		} `json:"connections,omitempty"`
-		CreatedAt                time.Time           `json:"createdAt"`
-		Description              *string             `json:"description,omitempty"`
-		DiscoveryType            *string             `json:"discoveryType,omitempty"`
+		CreatedAt     time.Time `json:"createdAt"`
+		Description   *string   `json:"description,omitempty"`
+		DiscoveryType *string   `json:"discoveryType,omitempty"`
+
+		// EditVersion Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job.
+		EditVersion              string              `json:"editVersion"`
 		GatewayId                *openapi_types.UUID `json:"gatewayId,omitempty"`
 		GatewayName              *string             `json:"gatewayName,omitempty"`
 		GatewayPoolId            *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
@@ -124111,9 +124135,15 @@ type GetPkiDiscoveryResponse struct {
 		LinkedInstallationsCount *float32            `json:"linkedInstallationsCount,omitempty"`
 		Name                     string              `json:"name"`
 		ProjectId                string              `json:"projectId"`
-		ScanIntervalDays         *float32            `json:"scanIntervalDays,omitempty"`
-		TargetConfig             interface{}         `json:"targetConfig,omitempty"`
-		UpdatedAt                time.Time           `json:"updatedAt"`
+
+		// ProjectScanInFlight True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes.
+		ProjectScanInFlight bool `json:"projectScanInFlight"`
+
+		// ScanInFlight True while this job's own scan is pending or running. A manual scan of it is refused until it finishes.
+		ScanInFlight     bool        `json:"scanInFlight"`
+		ScanIntervalDays *float32    `json:"scanIntervalDays,omitempty"`
+		TargetConfig     interface{} `json:"targetConfig,omitempty"`
+		UpdatedAt        time.Time   `json:"updatedAt"`
 	}
 }
 
@@ -124129,9 +124159,12 @@ func (c *ClientWithResponses) GetPkiDiscoveryWithResponse(ctx context.Context, d
 type UpdatePkiDiscoveryResponse struct {
 	Response
 	JSON200 *struct {
-		CreatedAt         time.Time           `json:"createdAt"`
-		Description       *string             `json:"description,omitempty"`
-		DiscoveryType     *string             `json:"discoveryType,omitempty"`
+		CreatedAt     time.Time `json:"createdAt"`
+		Description   *string   `json:"description,omitempty"`
+		DiscoveryType *string   `json:"discoveryType,omitempty"`
+
+		// EditVersion Changes whenever the job's name, description, target, schedule, gateway or paused state changes, and not when a scan runs. Send it back as expectedEditVersion when you update the job.
+		EditVersion       string              `json:"editVersion"`
 		GatewayId         *openapi_types.UUID `json:"gatewayId,omitempty"`
 		GatewayPoolId     *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
 		Id                openapi_types.UUID  `json:"id"`
@@ -124143,9 +124176,15 @@ type UpdatePkiDiscoveryResponse struct {
 		LastScannedAt     *time.Time          `json:"lastScannedAt,omitempty"`
 		Name              string              `json:"name"`
 		ProjectId         string              `json:"projectId"`
-		ScanIntervalDays  *float32            `json:"scanIntervalDays,omitempty"`
-		TargetConfig      interface{}         `json:"targetConfig,omitempty"`
-		UpdatedAt         time.Time           `json:"updatedAt"`
+
+		// ProjectScanInFlight True while another discovery job in the project has a scan pending or running. A manual scan of this job is refused until that scan finishes.
+		ProjectScanInFlight bool `json:"projectScanInFlight"`
+
+		// ScanInFlight True while this job's own scan is pending or running. A manual scan of it is refused until it finishes.
+		ScanInFlight     bool        `json:"scanInFlight"`
+		ScanIntervalDays *float32    `json:"scanIntervalDays,omitempty"`
+		TargetConfig     interface{} `json:"targetConfig,omitempty"`
+		UpdatedAt        time.Time   `json:"updatedAt"`
 	}
 }
 
